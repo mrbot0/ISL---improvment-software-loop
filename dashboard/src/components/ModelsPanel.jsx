@@ -1,147 +1,149 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api.js';
+import { invalidateResource, useResource } from '../hooks.js';
+import { SAFETY_NET_MS } from '../liveKeys.js';
+import { t as tr } from '../i18n.js';
+import { useConfirm } from './ConfirmDialog.jsx';
 import Icon from './Icon.jsx';
+import { DraftForm, Field, useDraft } from './metrics/draft.jsx';
+import { num, when } from './metrics/parts.jsx';
+import { Resource } from './Resource.jsx';
 
-/**
- * Models & LLM — pick the brain per phase from what is ACTUALLY installed, without editing .env or
- * restarting. Detection probes Ollama (and any OpenAI-compatible endpoint), reports size, family and
- * embedding capability, and shows which model each role resolves to and WHY (your setting →
- * environment variable → default). Every model can be liveness-tested from here.
- */
-const ROLE_LABEL = { implement: 'Implement', review: 'Review', security: 'Security', plan: 'Plan', research: 'Research' };
-const ROLE_HINT = {
-  implement: 'writes the change — where quality is decided',
-  review: 'grades the diff, catches dead code',
-  security: 'scans the diff for weakened controls',
-  plan: 'composes the batch — fast is fine',
-  research: 'reads the web, proposes features',
+/** The steps that can have a model of their own, and what each one does with it. */
+const STEPS = [
+  { id: 'implement', label: 'Implement', hint: 'Writes the changes. This is where a strong model pays off most.' },
+  { id: 'review', label: 'Review', hint: 'Reads the change and grades it.' },
+  { id: 'security', label: 'Security', hint: 'Looks for weakened protections in the change.' },
+  { id: 'plan', label: 'Plan', hint: 'Chooses the tasks of a run. A fast model is enough.' },
+  { id: 'research', label: 'Research', hint: 'Reads the web and proposes ideas.' },
+];
+
+/** Why a model is the one in use: chosen here, set where the server starts, or simply the default. */
+const inUse = ({ model, from } = {}) => {
+  if (!model) return tr('In use: none.');
+  if (from === 'setting') return tr('In use: {model}, chosen here.', { model });
+  if (from === 'env') return tr('In use: {model}, set where the server is started.', { model });
+  return tr('In use: {model}, the default.', { model });
 };
 
-export default function ModelsPanel({ toast }) {
-  const [d, setD] = useState(null);
-  const [form, setForm] = useState(null);
+/**
+ * Which model does what, chosen among the ones that are really installed. It does not touch what a
+ * manager or a person has set for a single agent: that is on the Models page.
+ */
+export default function ModelsPanel({ toast, onDirty }) {
+  const res = useResource('models', api.models, { interval: SAFETY_NET_MS });
+  const { default: base, chat, embed, roles = {} } = res.data?.config || {};
+  // Kept up here so that a refresh that fails, and shows its error, does not throw away the choices.
+  const draft = useDraft({ default: base, chat, embed, ...Object.fromEntries(STEPS.map((s) => [`step:${s.id}`, roles[s.id]])) });
+  return (
+    <Resource {...res} rows={4} isEmpty={(d) => !d?.config || !d?.effective}>
+      {(d) => <ModelChoice d={d} draft={draft} toast={toast} onDirty={onDirty} />}
+    </Resource>
+  );
+}
+
+function ModelChoice({ d, draft, toast, onDirty }) {
   const [busy, setBusy] = useState(null);
   const [tested, setTested] = useState({});
+  const [confirm, confirmUI] = useConfirm();
+  const found = d.detected;
 
-  const load = () => api.models().then((r) => { setD(r); setForm(r.config); }).catch(() => {});
-  useEffect(() => { load(); }, []);
-  if (!d || !form) return null;
-
-  const det = d.detected;
-  const chat = det?.chatModels || [];
-  const embed = det?.embedModels || [];
-  const eff = d.effective;
-  const dirty = JSON.stringify(form) !== JSON.stringify(d.config);
-
-  const detect = async () => {
-    setBusy('detect');
-    try { const r = await api.detectModels(); setD(r); toast?.(`Detected ${r.detected.models.length} model(s)`, { type: 'success' }); }
-    catch (e) { toast?.(e.message, { type: 'error' }); } finally { setBusy(null); }
-  };
-  const save = async () => {
-    setBusy('save');
-    try { await api.setModelConfig(form); await load(); toast?.('Models updated — in force on the next call, no restart', { type: 'success' }); }
-    catch (e) { toast?.(e.message, { type: 'error' }); } finally { setBusy(null); }
-  };
-  const reset = async () => {
-    setBusy('save');
-    try { await api.resetModelConfig(); await load(); toast?.('Back to defaults', { type: 'info' }); }
-    finally { setBusy(null); }
-  };
-  const test = async (id, isEmbed) => {
-    setBusy(`test:${id}`);
+  const act = async (name, fn) => {
+    setBusy(name);
     try {
-      const r = await api.testModel(id, isEmbed);
-      setTested((t) => ({ ...t, [id]: r }));
-      toast?.(`${id}: ${r.ok ? 'OK' : 'failed'} — ${r.detail}`, { type: r.ok ? 'success' : 'error' });
-    } catch (e) { toast?.(e.message, { type: 'error' }); } finally { setBusy(null); }
+      await fn();
+    } catch (e) {
+      toast?.(e.message, { type: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const detect = () => act('detect', async () => {
+    const n = (await api.detectModels()).detected.models.length;
+    invalidateResource('models');
+    toast?.(n === 1 ? tr('1 model found') : tr('{n} models found', { n }), { type: n ? 'success' : 'warn' });
+  });
+  const reset = async () => {
+    const sure = await confirm({ title: tr('Go back to the default models?'), message: tr('The choices made here are cleared. Models chosen for a single agent stay.'), confirmLabel: tr('Use the defaults') });
+    if (sure) await act('reset', async () => { await api.resetModelConfig(); draft.reset(); invalidateResource('models'); toast?.(tr('Saved'), { type: 'success' }); });
+  };
+  const test = (m) => act(m.id, async () => {
+    const r = await api.testModel(m.id, !!m.embedding);
+    setTested((t) => ({ ...t, [m.id]: r }));
+    if (!r.ok) toast?.(tr('{model} did not answer: {why}', { model: m.id, why: r.detail }), { type: 'error' });
+  });
+  const save = async (changed) => {
+    const steps = Object.entries(changed).filter(([k]) => k.startsWith('step:')).map(([k, v]) => [k.slice(5), v]);
+    const top = Object.fromEntries(Object.entries(changed).filter(([k]) => !k.startsWith('step:')));
+    await api.setModelConfig({ ...top, ...(steps.length ? { roles: Object.fromEntries(steps) } : {}) });
+    invalidateResource('models');
   };
 
-  const Select = ({ value, onChange, options, emptyLabel = 'use default' }) => (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className="input">
-      <option value="">{emptyLabel}</option>
-      {options.map((m) => <option key={m} value={m}>{m}</option>)}
-      {value && !options.includes(value) && <option value={value}>{value} (not installed)</option>}
-    </select>
+  const provider = (name, p) => (
+    <span key={name} className={`flex items-center gap-1.5 text-[12px] ${p?.ok ? 'text-emerald-300' : 'text-amber-300'}`}>
+      <Icon name={p?.ok ? 'check' : 'alert'} /> {name}
+      <span className="text-slate-500">{p?.ok ? (p.count === 1 ? tr('1 model') : p.count == null ? tr('reachable') : tr('{n} models', { n: num(p.count) })) : p?.error || tr('unreachable')}</span>
+    </span>
   );
-  const From = ({ from }) => (
-    <span className={`pill ${from === 'setting' ? 'bg-emerald-500/15 text-emerald-300' : from === 'env' ? 'bg-sky-500/15 text-sky-300' : 'bg-ink-800 text-slate-500'}`}>{from}</span>
+  const choice = (name, label, hint, options, none = tr('Use the default')) => (
+    <Field key={name} label={label} hint={hint}>
+      {(ids) => (
+        <select {...ids} className="input" value={draft.value(name) || ''} onChange={(e) => draft.set(name, e.target.value)}>
+          <option value="">{none}</option>
+          {options.map((m) => <option key={m} value={m}>{m}</option>)}
+          {draft.value(name) && !options.includes(draft.value(name)) && <option value={draft.value(name)}>{tr('{model} (not installed)', { model: draft.value(name) })}</option>}
+        </select>
+      )}
+    </Field>
   );
-  const Field = ({ label, hint, children }) => (
-    <label className="block">
-      <span className="mb-1 block text-[11px] font-medium text-slate-400">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-[10px] leading-relaxed text-slate-600">{hint}</span>}
-    </label>
-  );
+  const answering = found?.chatModels || [];
 
   return (
-    <div className="card p-5">
-      <h3 className="text-sm font-semibold text-white">Models &amp; LLM</h3>
-      <p className="mt-0.5 text-[11px] text-slate-500">
-        Pick the model for each phase from what is actually installed. Changes take effect on the next call — no restart.
-        Precedence: your setting → environment variable → default.
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className={`pill ${det?.providers?.ollama?.ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
-          Ollama {det?.providers?.ollama?.ok ? `· ${det.providers.ollama.count} models` : `· ${det?.providers?.ollama?.error || 'unreachable'}`}
-        </span>
-        {det?.providers?.openaiCompat && (
-          <span className={`pill ${det.providers.openaiCompat.ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
-            OpenAI-compat · {det.providers.openaiCompat.ok ? `${det.providers.openaiCompat.count} models` : det.providers.openaiCompat.error}
-          </span>
-        )}
-        <span className="pill bg-ink-800 text-slate-400">provider: {eff?.provider}</span>
+    <div className="space-y-4">
+      {confirmUI}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {found ? provider('Ollama', found.providers?.ollama) : <span className="text-[12px] text-slate-400">{tr('Nobody has looked for models yet.')}</span>}
+        {found?.providers?.openaiCompat && provider(tr('Compatible server'), found.providers.openaiCompat)}
         <div className="flex-1" />
-        <button onClick={detect} disabled={!!busy} className="btn-ghost text-[11px]">{busy === 'detect' ? '…' : <><Icon name="refresh" /> detect models</>}</button>
+        <button type="button" onClick={detect} disabled={!!busy} className="btn-ghost"><Icon name="refresh" /> {busy === 'detect' ? tr('Looking…') : tr('Look for models')}</button>
       </div>
 
-      {!!det?.models?.length && (
-        <div className="mt-3 max-h-44 divide-y divide-ink-800 overflow-y-auto rounded-lg border border-ink-800">
-          {det.models.map((m) => (
-            <div key={m.id} className="flex items-center gap-2 px-2 py-1.5 text-[11px]">
-              <span className="min-w-0 flex-1 truncate font-mono text-slate-300">{m.id}</span>
-              {m.loaded && <span className="pill bg-emerald-500/15 text-emerald-300">loaded{m.vramGB ? ` ${m.vramGB}GB` : ''}</span>}
-              <span className={`pill ${m.embedding ? 'bg-violet-500/15 text-violet-300' : 'bg-ink-800 text-slate-500'}`}>{m.embedding ? 'embedding' : 'chat'}</span>
-              {m.params && <span className="hidden text-slate-600 sm:inline">{m.params}</span>}
-              {m.sizeGB != null && <span className="w-14 text-right text-slate-600">{m.sizeGB} GB</span>}
-              <button onClick={() => test(m.id, m.embedding)} disabled={!!busy} className="btn-ghost text-[10px]" title="Send a one-token probe to this model">
-                {busy === `test:${m.id}` ? '…' : tested[m.id] ? (tested[m.id].ok ? <><Icon name="check" /> {`${tested[m.id].ms}ms`}</> : <><Icon name="x" /> failed</>) : 'test'}
-              </button>
-            </div>
-          ))}
+      <DraftForm
+        draft={draft}
+        onDirty={onDirty}
+        onSave={save}
+        saved={tr('Saved: it applies from the next call')}
+        extra={<button type="button" className="btn-ghost" disabled={!!busy} onClick={reset}>{tr('Use the defaults')}</button>}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          {choice('default', tr('Default model'), `${tr('Does everything that has no model of its own.')} ${inUse(d.effective.default)}`, answering, tr('As set on the server'))}
+          {choice('chat', tr('Alfred, your assistant'), `${tr('Answers in the chat.')} ${inUse(d.effective.chat)}`, answering)}
+          {choice('embed', tr('Search by meaning'), `${tr('Used to find code by what it does. Without it the search goes by words.')} ${inUse(d.effective.embed)}`, found?.embedModels || [], tr('None: search by words'))}
         </div>
+        <details className="rounded-lg border border-ink-800 px-3 py-2">
+          <summary className="cursor-pointer text-[12px] font-medium text-slate-300">{tr('A different model for each step')}</summary>
+          <div className="mt-3 grid gap-4 pb-1 sm:grid-cols-2">
+            {STEPS.map((s) => choice(`step:${s.id}`, tr(s.label), `${tr(s.hint)} ${inUse(d.effective.roles?.[s.id])}`, answering))}
+          </div>
+        </details>
+      </DraftForm>
+
+      {found?.models?.length > 0 && (
+        <details className="rounded-lg border border-ink-800 px-3 py-2">
+          <summary className="cursor-pointer text-[12px] font-medium text-slate-300">{tr('Try the installed models ({n})', { n: found.models.length })}</summary>
+          <ul className="mt-2 divide-y divide-ink-800">
+            {found.models.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[12px]">
+                <span className="min-w-0 flex-1 basis-40 truncate text-slate-300" title={m.id}>{m.id}</span>
+                <span className="text-[11px] text-slate-500">{[m.embedding && tr('search by meaning'), m.remote && tr('runs elsewhere'), m.loaded && tr('in memory'), m.params, m.sizeGB != null && `${m.sizeGB} GB`].filter(Boolean).join(' · ')}</span>
+                {tested[m.id] && <span className={tested[m.id].ok ? 'text-emerald-300' : 'text-rose-300'}><Icon name={tested[m.id].ok ? 'check' : 'x'} /> {tested[m.id].ok ? `${num(tested[m.id].ms)} ms` : tr('no answer')}</span>}
+                <button type="button" onClick={() => test(m)} disabled={!!busy} className="btn-ghost" aria-label={tr('Try {model}', { model: m.id })}>{busy === m.id ? tr('Trying…') : tr('Try it')}</button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <Field label="Default model" hint={<>in force: {eff.default.model} <From from={eff.default.from} /></>}>
-          <Select value={form.default} onChange={(v) => setForm({ ...form, default: v })} options={chat} />
-        </Field>
-        <Field label="Alfred (chat)" hint={<>in force: {eff.chat.model} <From from={eff.chat.from} /></>}>
-          <Select value={form.chat} onChange={(v) => setForm({ ...form, chat: v })} options={chat} />
-        </Field>
-        <Field label="Embeddings" hint={<>in force: {eff.embed.model || '(none — lexical only)'} <From from={eff.embed.from} /></>}>
-          <Select value={form.embed} onChange={(v) => setForm({ ...form, embed: v })} options={embed} emptyLabel="none (lexical only)" />
-        </Field>
-      </div>
-
-      <div className="mt-4">
-        <div className="mb-2 text-[11px] font-medium text-slate-400">Per phase — put the strong model where quality is decided</div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Object.keys(ROLE_LABEL).map((r) => (
-            <Field key={r} label={ROLE_LABEL[r]} hint={<>{ROLE_HINT[r]} · now: {eff.roles[r].model} <From from={eff.roles[r].from} /></>}>
-              <Select value={form.roles[r] || ''} onChange={(v) => setForm({ ...form, roles: { ...form.roles, [r]: v } })} options={chat} />
-            </Field>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button className="btn-primary" disabled={!!busy || !dirty} onClick={save}>{busy === 'save' ? '…' : dirty ? 'save models' : 'saved'}</button>
-        <button className="btn-ghost" disabled={!!busy} onClick={reset}>reset to defaults</button>
-        {det?.detectedAt && <span className="text-[11px] text-slate-600">detected {new Date(det.detectedAt).toLocaleTimeString()}</span>}
-      </div>
+      {found?.detectedAt && <p className="text-[11px] text-slate-500">{tr('Last looked for models: {when}', { when: when(found.detectedAt) })}</p>}
     </div>
   );
 }

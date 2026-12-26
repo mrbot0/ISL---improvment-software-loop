@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { testPathFor } from '../src/iteration/implementer.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { findTestFile, isTestPath, testPathFor } from '../src/iteration/implementer.js';
 
 /**
  * Where a test file lives beside its source.
@@ -44,4 +47,35 @@ test('backslashes are normalised', () => {
 
 test('a name containing a dot is not truncated at it', () => {
   assert.equal(testPathFor('lib/api.v2.js'), 'lib/__tests__/api.v2.test.js');
+});
+
+test('every other language gets the place its own tools look in', () => {
+  assert.equal(testPathFor('rates/tax.go'), 'rates/tax_test.go');
+  assert.equal(testPathFor('lending/rates.py'), 'lending/test_rates.py');
+  assert.equal(testPathFor('lib/rates.rb'), 'spec/rates_spec.rb');
+  assert.equal(testPathFor('src/main/java/desk/Loan.java'), 'src/test/java/desk/LoanTest.java');
+  assert.equal(testPathFor('Desk/Loan.cs'), 'Desk/LoanTests.cs');
+});
+
+test('an existing test is found wherever the project keeps it', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-testpath-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const f of ['tests/test_rates.py', 'rates/tax_test.go', 'src/test/java/desk/LoanTest.java', 'lib/__tests__/crypto.test.js', 'pkg/test/util.test.js', 'test/index.test.js', 'src/contest.js']) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), '');
+  }
+  assert.equal(findTestFile(root, 'src/lending/rates.py'), 'tests/test_rates.py');
+  assert.equal(findTestFile(root, 'rates/tax.go'), 'rates/tax_test.go');
+  assert.equal(findTestFile(root, 'src/main/java/desk/Loan.java'), 'src/test/java/desk/LoanTest.java');
+  assert.equal(findTestFile(root, 'lib/crypto.js'), 'lib/__tests__/crypto.test.js');
+  assert.equal(findTestFile(root, 'pkg/src/util.js'), 'pkg/test/util.test.js');
+  assert.equal(findTestFile(root, 'src/desk/index.js'), null, 'the test of another index.js is not the test of this one');
+  assert.equal(findTestFile(root, 'src/con.js'), null);
+  // A project with a tests/ folder gets its new test there.
+  assert.equal(testPathFor('src/lending/fines.py', root), 'tests/test_fines.py');
+});
+
+test('a test file is recognised in any language, and ordinary names are not', () => {
+  for (const f of ['a/test_x.py', 'a/x_test.go', 'spec/x_spec.rb', 'a/LoanTest.java', 'a/__tests__/x.js', 'tests/x.rs', 'a/x.spec.ts']) assert.ok(isTestPath(f), f);
+  for (const f of ['src/contest.js', 'src/latest.py', 'src/attestation/x.go', 'src/Protest.java']) assert.ok(!isTestPath(f), f);
 });

@@ -268,23 +268,39 @@ function snippetFor(doc, qTokens) {
 }
 
 // --- background embedding build (incremental by content hash) ---
-let _building = false;
-let _buildProgress = null;
-export const isEmbeddingBuildRunning = () => _building;
-export const getEmbeddingBuildStatus = () => _buildProgress;
+// The build in progress, stamped with its project: `peek()` answers null once another project is open, and
+// that is how a build finds out that the table it was filling is not the one behind `db` any more.
+const _build = projectCache('embedding-build');
 
 export async function buildEmbeddings() {
   if (!ollama.embedModel) return { embedded: 0, skipped: 0, reason: 'no embed model configured' };
   const idx = buildIndex(); // fresh doc set
   const cached = idx.vectors;
   const stale = idx.postings.filter((p) => { const c = cached.get(p.doc.id); return !c || c.hash !== p.doc.hash; });
-  _buildProgress = { total: stale.length, done: 0, startedAt: Date.now() };
+  const job = _build.set({ running: true, total: stale.length, done: 0, startedAt: Date.now() });
+  try {
+    return await fillVectors(job, idx, stale);
+  } finally {
+    job.running = false;
+    job.finishedAt = Date.now();
+  }
+}
+
+async function fillVectors(job, idx, stale) {
   let embedded = 0;
-  const upsert = db.prepare('INSERT INTO knowledge_embeddings (id, hash, vector) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET hash=excluded.hash, vector=excluded.vector');
   for (const p of stale) {
     const vec = await embed(p.doc.text);
-    if (vec) { upsert.run(p.doc.id, p.doc.hash, JSON.stringify(Array.from(vec))); embedded++; }
-    _buildProgress.done++;
+    if (_build.peek() !== job) {
+      lg.info(`embedding build stopped after ${job.done} of ${job.total}: another project was opened`);
+      return { embedded, total: idx.N, stale: stale.length, reason: 'another project was opened' };
+    }
+    // Prepared for each write: a statement belongs to the database that was open when it was made.
+    if (vec) {
+      db.prepare('INSERT INTO knowledge_embeddings (id, hash, vector) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET hash=excluded.hash, vector=excluded.vector')
+        .run(p.doc.id, p.doc.hash, JSON.stringify(Array.from(vec)));
+      embedded++;
+    }
+    job.done++;
   }
   // Drop embeddings for docs that no longer exist.
   try {
@@ -292,16 +308,14 @@ export async function buildEmbeddings() {
     for (const r of db.prepare('SELECT id FROM knowledge_embeddings').all()) if (!liveIds.has(r.id)) db.prepare('DELETE FROM knowledge_embeddings WHERE id = ?').run(r.id);
   } catch { /* best-effort */ }
   invalidateKnowledgeIndex();
-  _buildProgress.finishedAt = Date.now();
   lg.info(`embedded ${embedded} document(s) (${stale.length} stale of ${idx.N})`);
   return { embedded, total: idx.N, stale: stale.length };
 }
 
 export function startEmbeddingBuild() {
-  if (_building) return false;
+  if (_build.peek()?.running) return false;
   if (!ollama.embedModel) return false;
-  _building = true;
-  buildEmbeddings().catch((e) => lg.warn(`embedding build failed: ${e.message}`)).finally(() => { _building = false; });
+  buildEmbeddings().catch((e) => lg.warn(`embedding build failed: ${e.message}`));
   return true;
 }
 
@@ -316,7 +330,7 @@ export function knowledgeStats() {
     avgTokens: Math.round(idx.avgLen),
     embedModel: ollama.embedModel || null,
     embedded: idx.vectors.size,
-    building: _building,
-    buildProgress: _buildProgress,
+    building: _build.peek()?.running === true,
+    buildProgress: _build.peek(),
   };
 }

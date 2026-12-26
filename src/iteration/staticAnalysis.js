@@ -163,6 +163,11 @@ export function stripNonCode(src) {
   return out;
 }
 
+const PARAMS = String.raw`(?:[^()]|\((?:[^()]|\([^()]*\))*\))*`; // two levels of parentheses inside
+const METHOD_WITH_CALLS = new RegExp(String.raw`(?:^|[\s,{;])(?!(?:if|for|while|switch|with|catch)\b)([A-Za-z_$][\w$]*)\s*\((${PARAMS})\)\s*\{`, 'g');
+const ARROW_WITH_CALLS = new RegExp(String.raw`\((${PARAMS})\)\s*=>`, 'g');
+const DEFAULT_CALL = new RegExp(String.raw`[\w$.]+\(${PARAMS}\)`, 'g');
+
 /** Names this module can legitimately use. Deliberately over-permissive: it hunts for the name that is nowhere. */
 export function boundNames(code) {
   const n = new Set();
@@ -191,6 +196,14 @@ export function boundNames(code) {
     n.add(m[1]);
     add(m[2]);
   }
+  /*
+   * The same forms with a call inside the parameter list, `open(items = list({ limit: 3 }), then) {`:
+   * the patterns above stop at the first closing parenthesis. The functions the defaults call are not
+   * bound here, and `if (missing(x)) {` is not a method, or a missing helper would look defined.
+   */
+  const names = (params) => add(params.replace(DEFAULT_CALL, ''));
+  for (const m of code.matchAll(METHOD_WITH_CALLS)) { n.add(m[1]); names(m[2]); }
+  for (const m of code.matchAll(ARROW_WITH_CALLS)) names(m[1]);
   return n;
 }
 
@@ -215,9 +228,10 @@ export function calledNames(code, { minLength = 1 } = {}) {
    * space before the parenthesis, so the adjacency rule above does not catch it either. It was the
    * last source of false positives on healthy code: 17 files out of 220, every one of them this.
    */
-  for (const m of code.matchAll(/(^|[^.\w$?])([a-zA-Z_$][\w$]*)\((s\))?/gm)) {
-    if (m[3]) continue;
-    if (m[2].length >= minLength) out.add(m[2]);
+  // Looked at, not consumed: in `wrap(helper(x))` the parenthesis of the first call comes before the second.
+  for (const m of code.matchAll(/(?<=^|[^.\w$?])([a-zA-Z_$][\w$]*)\((s\))?/gm)) {
+    if (m[2]) continue;
+    if (m[1].length >= minLength) out.add(m[1]);
   }
   return out;
 }
@@ -229,7 +243,12 @@ export function calledNames(code, { minLength = 1 } = {}) {
  * consultava, quindi il gate continuava a segnalarlo.
  */
 
-/** Class members declared more than once in the same class body. */
+/**
+ * Class members declared more than once in the same class body.
+ *
+ * A getter with its setter, and a static member with an instance one of the same name, are two members:
+ * neither replaces the other.
+ */
 export function duplicateClassMembers(code) {
   const dupes = [];
   for (const cls of code.matchAll(/\bclass\s+([A-Za-z_$][\w$]*)[^{]*\{/g)) {
@@ -246,11 +265,16 @@ export function duplicateClassMembers(code) {
     const seen = new Map();
     let d = 0;
     for (const line of body.split('\n')) {
-      const m = d === 0 && /^\s*(?:static\s+)?(?:async\s+)?(?:get\s+|set\s+)?([A-Za-z_$][\w$]*)\s*\(/.exec(line);
+      const m = d === 0 && /^\s*(static\s+)?(?:async\s+)?(get\s+|set\s+)?\*?\s*([A-Za-z_$][\w$]*)\s*\(/.exec(line);
       if (m && !/^\s*(?:if|for|while|switch|catch|return)\b/.test(line)) {
-        const name = m[1];
-        if (seen.has(name)) dupes.push({ cls: cls[1], name, first: seen.get(name), second: line.trim().slice(0, 60) });
-        else seen.set(name, line.trim().slice(0, 60));
+        const name = m[3];
+        const key = `${m[1] ? 'static ' : ''}${name}`;
+        const kind = (m[2] || 'method').trim();
+        const text = line.trim().slice(0, 60);
+        const earlier = seen.get(key) || [];
+        const clash = earlier.find((e) => e.kind === kind || e.kind === 'method' || kind === 'method');
+        if (clash) dupes.push({ cls: cls[1], name, first: clash.text, second: text });
+        else seen.set(key, [...earlier, { kind, text }]);
       }
       d += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
       if (d < 0) d = 0;
@@ -259,3 +283,13 @@ export function duplicateClassMembers(code) {
   return dupes;
 }
 
+/**
+ * The duplicate members a change introduces in one file. What was already there is not its fault.
+ *
+ * JavaScript only: in TypeScript a repeated declaration is an overload.
+ */
+export function newDuplicateMembers(file, before, after) {
+  if (!/\.(js|jsx|mjs|cjs)$/i.test(file) || !after) return [];
+  const known = new Set(before ? duplicateClassMembers(stripNonCode(before)).map((d) => `${d.cls}.${d.name}`) : []);
+  return duplicateClassMembers(stripNonCode(after)).filter((d) => !known.has(`${d.cls}.${d.name}`));
+}

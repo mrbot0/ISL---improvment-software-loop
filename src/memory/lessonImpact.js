@@ -47,10 +47,13 @@ const WINDOW_RUNS = 30;
 export function lessonImpact() {
   let lessons = [];
   try {
-    // `source` is `lesson:<code>` — set by `lessonFor`, so a hand-written memory is not measured as
-    // if it were one of the curated lessons.
+    // `source` is `lesson:<code>` (set by `lessonFor`) or `engine:<code>` (the engine teaches the same
+    // curated lessons), so a hand-written memory is not measured as if it were one of them.
     lessons = db
-      .prepare(`SELECT source, MIN(created_at) taught_at FROM memory WHERE source LIKE 'lesson:%' GROUP BY source`)
+      .prepare(
+        `SELECT substr(source, instr(source, ':') + 1) code, MIN(created_at) taught_at FROM memory
+         WHERE source LIKE 'lesson:%' OR source LIKE 'engine:%' GROUP BY code`,
+      )
       .all();
   } catch {
     return [];
@@ -58,7 +61,7 @@ export function lessonImpact() {
 
   const out = [];
   for (const row of lessons) {
-    const code = String(row.source).slice('lesson:'.length);
+    const code = row.code;
     if (!FAILURE_LESSONS[code]) continue; // a code we no longer teach
     const taughtAt = row.taught_at;
 
@@ -70,15 +73,16 @@ export function lessonImpact() {
      * measured against a project that no longer exists. It also makes the two sides incomparable —
      * six months on one side, a week on the other.
      *
-     * The same number of runs either side of the moment the lesson was written is the honest
-     * comparison, and it is the one a person would make by hand.
+     * So: the runs just before the lesson, against the most RECENT ones since. Not the first ones after
+     * it: that window fills once and never moves again, and a lesson that was learned and then
+     * forgotten would be called learned for ever.
      */
     const side = (order, boundary) => {
       const rows = db
         .prepare(
           `SELECT failure_code FROM iterations
            WHERE started_at ${order === 'before' ? '<' : '>='} ?
-           ORDER BY started_at ${order === 'before' ? 'DESC' : 'ASC'}
+           ORDER BY started_at DESC
            LIMIT ?`,
         )
         .all(boundary, WINDOW_RUNS);
@@ -133,7 +137,20 @@ export function learnedCodes() {
   return lessonImpact().filter((l) => l.verdict === 'learned').map((l) => l.code);
 }
 
-/** The lessons a human should look at, because instruction is not fixing them. */
+/** The agent whose tasks are most often in the runs that failed this way since `since`, or null. */
+function agentBehind(code, since) {
+  return db
+    .prepare(
+      `SELECT t.agent, COUNT(DISTINCT i.id) n FROM iterations i JOIN tasks t ON t.iteration_id = i.id
+       WHERE i.failure_code = ? AND i.started_at >= ? AND t.agent IS NOT NULL
+       GROUP BY t.agent ORDER BY n DESC, t.agent LIMIT 1`,
+    )
+    .get(code, since)?.agent ?? null;
+}
+
+/** The lessons instruction is not fixing, with the agent that keeps needing them. Reliability acts on it. */
 export function lessonsNotLanding() {
-  return lessonImpact().filter((l) => l.verdict === 'not-landing' || l.verdict === 'no-change');
+  return lessonImpact()
+    .filter((l) => l.verdict === 'not-landing' || l.verdict === 'no-change')
+    .map((l) => ({ ...l, title: FAILURE_LESSONS[l.code].title, agent: agentBehind(l.code, l.taughtAt) }));
 }

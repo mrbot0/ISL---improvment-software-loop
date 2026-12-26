@@ -160,6 +160,12 @@ every manager has to remember to wire up is a channel half of them do not wire u
 others are reporting. *"The tests are failing"* means something different when Workbench is saying
 the application does not start at all: in that case there is nothing in the tests to repair.
 
+### They choose the models
+
+Each agent has one manager that answers for it, and that manager picks its model among the ones installed at that
+moment, from how each has done on that agent's work. It never chooses a model that runs on somebody else's computer
+by itself, and a model you pin stays pinned.
+
 ---
 
 ## Multi-project
@@ -175,13 +181,32 @@ that project.
 
 ## The dashboard
 
-React + Vite behind a login. Runs in progress and past runs, the backlog, proposals waiting for
-approval, the state of agents and managers, services and containers, the database schema, the fleet's
-memory.
+React + Vite behind a login, in English and Italian, dark and light, from a phone to a large screen. Fifteen pages,
+each with one question to answer:
+
+- **Overview** — what is happening right now, and whether it is helping
+- **Inbox** — everything that waits for a person, in one list, most urgent first
+- **Runs** and **Backlog** — what each iteration did, why it failed, what comes next
+- **Agents** and **Memory** — who does the work, with which model, and what was learned
+- **Projects** and **Codebase** — the codebases, and what ISL understood of them
+- **Security & rules** and **Metrics** — what is allowed, and the measurements
+- **Run the app** and **Release** — whether the application runs, and what reaches the main branch
+- **System**, **Settings**, **Admin** — whether ISL itself is well, and its configuration
 
 From here you start and stop the loop, promote commits, repair a dirty working tree — and **shut ISL
 down entirely**: the server exits with a code the supervisor recognizes as an intentional shutdown
 and exits in turn, instead of restarting it.
+
+What a person may do depends on their role in the project (viewer, operator, approver, owner, auditor), and it is
+checked by the server on every request, not only hidden in the page.
+
+---
+
+## Where the tests of your project run
+
+The suites ISL runs are code an agent has just written. With Docker or Podman running they go in a container with
+the network off, when an image that fits is already on the machine; otherwise they run on the machine, and *System*
+says so. *Only isolated runs* refuses the second case. Details and limits: [ISL.md](ISL.md), section 8.1.
 
 ---
 
@@ -222,8 +247,8 @@ ISL **must not be exposed on a public network**. See [SECURITY.md](SECURITY.md).
 ## Tests
 
 ```bash
-npm test                      # 254 tests, Node's test runner, no dependencies
-npm --prefix dashboard test   # 356 tests, Vitest
+npm test                      # Node's test runner, no dependencies
+npm --prefix dashboard test   # Vitest
 ```
 
 A few deserve a mention, because they do not check functions but **properties that would be lost
@@ -235,6 +260,9 @@ without anything failing**:
   wipes the database volume and, unlike everything else, has no undo
 - `standingRules.test.js` — that the standing rules stay generic: it takes the active project's name
   from the configuration, so it holds for whatever product ISL is governing
+- `dashboardContract.test.js` — starts a real server and compares it with the answers the dashboard's tests
+  invent, because those tests used to stay green over pages that read fields nobody sent
+- `accessPolicy.test.js` — that every route has a line saying who may use it
 - `floorBreaches.test.js` — that an **unmeasured** dimension is not mistaken for a failed one: a
   skipped phase must not roll back a run
 

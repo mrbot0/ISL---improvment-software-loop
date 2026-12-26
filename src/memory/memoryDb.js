@@ -114,7 +114,7 @@ export function remember({ scope = 'global', kind = 'lesson', title, content = '
  * Recall the most relevant memories for a context: the given scopes, plus 'global',
  * ranked by pinned → uses → recency.
  */
-export function recall({ scopes = [], limit = 12 } = {}) {
+function recall({ scopes = [], limit = 12 } = {}) {
   const wanted = [...new Set(['global', ...scopes])];
   const placeholders = wanted.map(() => '?').join(',');
   /*
@@ -172,7 +172,7 @@ export function memoryBlurb({ agentId = null, area = null, extraScopes = [], lim
    */
   let learned = new Set();
   try {
-    learned = new Set(learnedCodes().map((c) => `lesson:${c}`));
+    learned = new Set(learnedCodes().flatMap((c) => [`lesson:${c}`, `engine:${c}`]));
   } catch { /* no history yet, or the table is mid-migration */ }
   const relevant = learned.size ? mems.filter((m) => !learned.has(m.source)) : mems;
   if (!relevant.length) return '';
@@ -193,7 +193,7 @@ export const listMemory = ({ scope = null, limit = 300 } = {}) =>
     : db.prepare('SELECT * FROM memory ORDER BY pinned DESC, uses DESC, updated_at DESC LIMIT ?').all(limit)
   ).map(rowToMem);
 
-export const countMemory = () => db.prepare('SELECT COUNT(*) n FROM memory').get().n;
+const countMemory = () => db.prepare('SELECT COUNT(*) n FROM memory').get().n;
 
 export function memoryStats() {
   const byScope = db.prepare("SELECT CASE WHEN scope LIKE 'agent:%' THEN 'agent' WHEN scope LIKE 'manager:%' THEN 'manager' WHEN scope LIKE 'area:%' THEN 'area' ELSE scope END g, COUNT(*) n FROM memory GROUP BY g").all();
@@ -207,6 +207,11 @@ export function memoryStats() {
 
 export function pinMemory(id, pinned = true) {
   db.prepare('UPDATE memory SET pinned = ?, updated_at = ? WHERE id = ?').run(pinned ? 1 : 0, now(), id);
+}
+
+/** Forget everything one source wrote, except what a person pinned. */
+export function forgetSource(source) {
+  return Number(db.prepare('DELETE FROM memory WHERE source = ? AND pinned = 0').run(source).changes);
 }
 
 export function deleteMemory(id) {

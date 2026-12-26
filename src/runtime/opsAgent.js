@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { llmJson } from '../iteration/llm.js';
 import { DENY_GLOBS, PRODUCT_WRITE_GLOBS, SECRET_GLOBS } from '../config.js';
+import { repoFiles } from '../core/projectRoots.js';
+import { NO_COMPOSE, getComposeFile } from './compose.js';
 import { matchesAny } from '../glob.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
@@ -14,20 +16,59 @@ import { log } from '../logger.js';
  * secrets or lockfiles — and gives up cleanly rather than guessing wildly.
  */
 
-// Product source (in this branch's real layout) plus the infra files a boot failure
-// usually points at.
-// A function, not a const: PRODUCT_WRITE_GLOBS is a live binding (empty until a
-// project is activated), so build the editable set at call time.
-const editable = () => [...PRODUCT_WRITE_GLOBS, 'backend/prisma*/**', 'docker/**', 'docker-compose*.yml'];
+/**
+ * What a repair may write: the product source, plus the infrastructure files a boot failure usually
+ * points at, wherever the project keeps them. Read at call time: PRODUCT_WRITE_GLOBS is a live
+ * binding, empty until a project is activated.
+ */
+const INFRA_GLOBS = [
+  '**/Dockerfile', '**/Dockerfile.*', '**/*.dockerfile', '**/.dockerignore', 'docker/**',
+  '**/docker-compose*.yml', '**/docker-compose*.yaml', '**/compose*.yml', '**/compose*.yaml', '**/prisma*/**',
+];
+/** Written by a package manager, never by hand. */
+const LOCKFILES = [
+  '**/*.lock', '**/*.lockb', '**/*-lock.json', '**/*-lock.yaml', '**/npm-shrinkwrap.json', '**/go.sum', '**/packages.lock.json',
+  '**/Package.resolved', '**/gradle.lockfile',
+];
+const mayWrite = (rel) => !rel.startsWith('..')
+  && matchesAny(rel, [...PRODUCT_WRITE_GLOBS, ...INFRA_GLOBS])
+  && ![DENY_GLOBS, SECRET_GLOBS, LOCKFILES].some((globs) => matchesAny(rel, globs));
 
 const lg = log.for('ops-agent');
 
-/** Pull file paths mentioned in an error log so we can show the model their content. */
-function filesFromLogs(logs) {
+const NOT_IN_A_PATH = /[^\w.@+\\/-]+/;
+const FOREIGN = /(^|\/)(node_modules|site-packages|dist-packages|pkg\/mod|\.cargo|vendor)\/|^\/usr\/(local\/)?lib\//;
+
+/**
+ * The project files a log talks about, so we can show the model their content.
+ *
+ * A log names them as the container sees them (`/app/shop/api.py`, `/go/src/app/main.go`), or by name
+ * alone (`Pay.java:9`), so what is looked for is the longest end of the path that is a real file. When
+ * several projects have that file, the service name compose prints on the line tells which one.
+ */
+export function filesFromLogs(logs, root) {
+  const byName = Map.groupBy(repoFiles(root), (f) => path.posix.basename(f));
   const found = new Set();
-  const re = /(?:\/app\/|\.\/|\b)((?:backend|frontend|services)\/[A-Za-z0-9_./-]+\.(?:js|jsx|mjs|cjs|json|prisma))/g;
-  let m;
-  while ((m = re.exec(logs)) && found.size < 4) found.add(m[1]);
+  for (const line of new Set(String(logs).split('\n'))) {
+    for (const word of line.split(NOT_IN_A_PATH)) {
+      if (found.size >= 4) return [...found];
+      const named = word.replace(/\\/g, '/').replace(/\.+$/, '');
+      if (!named.includes('.') || FOREIGN.test(named)) continue;
+      const parts = named.split('/').filter((s) => s && s !== '.' && s !== '..');
+      const files = byName.get(parts.at(-1)) || [];
+      for (let i = 0; i < parts.length; i++) {
+        const tail = parts.slice(i).join('/');
+        let hits = files.filter((f) => f === tail || f.endsWith(`/${tail}`));
+        if (!hits.length) continue;
+        if (hits.length > 1) {
+          const service = /^\s*([\w.-]+?)(?:-\d+)?\s*\|/.exec(line)?.[1];
+          hits = hits.filter((f) => f === tail || (service && f.split('/').includes(service)));
+        }
+        if (hits.length === 1) found.add(hits[0]);
+        break;
+      }
+    }
+  }
   return [...found];
 }
 
@@ -46,10 +87,11 @@ function readIfSafe(root, rel) {
  * @returns {Promise<null | {path, newContent, diagnosis, summary}>}
  */
 export async function diagnoseAndFix({ target, targetRoot, logs, signal }) {
+  if (!getComposeFile()) return { diagnosis: NO_COMPOSE, path: null };
   emit('ops.diagnosing', { target });
   lg.info(`diagnosing ${target} failure`);
 
-  const referenced = filesFromLogs(logs);
+  const referenced = filesFromLogs(logs, targetRoot);
   const context = referenced
     .map((rel) => {
       const c = readIfSafe(targetRoot, rel);
@@ -92,7 +134,7 @@ export async function diagnoseAndFix({ target, targetRoot, logs, signal }) {
   }
 
   const rel = String(data.path).replace(/\\/g, '/').replace(/^\.?\//, '');
-  if (!matchesAny(rel, editable()) || matchesAny(rel, SECRET_GLOBS) || matchesAny(rel, DENY_GLOBS)) {
+  if (!mayWrite(rel)) {
     lg.warn(`refused fix outside editable scope: ${rel}`);
     return { diagnosis: data.diagnosis, path: null };
   }
@@ -103,7 +145,7 @@ export async function diagnoseAndFix({ target, targetRoot, logs, signal }) {
 export function applyFix(targetRoot, fix) {
   const abs = path.join(targetRoot, fix.path);
   const norm = path.relative(targetRoot, abs).split(path.sep).join('/');
-  if (norm.startsWith('..') || !matchesAny(norm, editable()) || matchesAny(norm, SECRET_GLOBS)) {
+  if (!mayWrite(norm)) {
     throw new Error(`refusing to write ${norm}`);
   }
   const before = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';

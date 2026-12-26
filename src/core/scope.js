@@ -19,7 +19,7 @@ import { getSetting, setSetting } from '../db.js';
  *   - research  : what the online research should look for (so proposals match the focus).
  *
  * Everything is deterministic and inspectable: `scopeBrief()` is the exact text the agents read, and
- * `themeAllowance()` is the exact arithmetic the planner applies.
+ * `focusShare()` with `themeBlocked()` is the exact arithmetic the planner applies.
  */
 
 /** The themes a human thinks in — mapped to the agents that deliver them. */
@@ -125,21 +125,6 @@ const AGENT_THEME = {
   workbench: 'infra',
 };
 export const themeForAgent = (agent) => AGENT_THEME[agent] || 'backend';
-
-/**
- * How many tasks of `n` a theme may take, given the focus share and its hard cap.
- * The planner uses this to shape the batch instead of letting one theme dominate.
- */
-export function themeAllowance(n, scope = getScope()) {
-  const share = focusShare(scope);
-  const out = {};
-  for (const k of THEME_KEYS) {
-    const byShare = share[k] * n;
-    const cap = scope.caps[k] != null ? (scope.caps[k] / 100) * n : Infinity;
-    out[k] = Math.min(byShare, cap);
-  }
-  return out;
-}
 
 /** Is this theme excluded or already at its cap in the current batch? */
 export function themeBlocked(theme, countSoFar, batchSize, scope = getScope()) {

@@ -8,11 +8,13 @@ import { briefingFor } from '../context/fleetBriefing.js';
 import { controller } from '../core/controller.js';
 import { remember } from '../memory/memoryDb.js';
 import { lessonFor } from '../memory/lessons.js';
+import { lessonsNotLanding } from '../memory/lessonImpact.js';
+import { managerOf } from '../core/modelAssignments.js';
 import { getProposal } from '../db.js';
 import {
-  signatureOf,
   recordError,
   recordAnomaly,
+  resolveAnomalies,
   errorClusters,
   errorsByAgent,
   countErrors,
@@ -21,12 +23,16 @@ import {
   listErrors,
   listSignals,
   upsertSignal,
+  expireSignals,
   setSignalStatus,
   getSignal,
 } from './reliabilityDb.js';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+const TWIN_MS = 2000; // a failure and the log line about it arrive within this
+const short = (s, n = 140) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const pct = (x) => `${Math.round((x ?? 0) * 100)}%`;
 
 /**
  * The Reliability Manager — the platform's self-monitoring layer.
@@ -45,18 +51,30 @@ export class ReliabilityManager extends BaseManager {
   constructor() {
     super('Reliability', { icon: 'health', accent: 'rose', role: 'Agent errors, anomalies & self-improvement' });
     this.failureStreak = 0;
-    this.zeroOutputStreak = 0;
+    this._handed = new Map(); // lessons given to another manager: code → manager
+    this.emptyStreak = 0; // runs in a row that ended without changing a file
+    this._last = null; //     the last failure seen, and through which channel
+    this.answers.what_is_failing = () => {
+      const [top] = errorClusters({ sinceMs: Date.now() - DAY, limit: 1 });
+      if (!top) return null;
+      const who = top.agents.length ? ` (${top.agents.join(', ')})` : '';
+      return {
+        count: top.count, sample: top.sample, agents: top.agents,
+        summary: `The most common error of the last day, seen ${top.count} time(s)${who}: “${short(top.sample)}”`,
+        advice: `Start from the most common error${who}: “${short(top.sample, 100)}”`,
+      };
+    };
 
     // collector: capture every error-shaped event.
-    this.on('agent.error', (e) => this.collect({ source: e.agentId || 'agent', agentId: e.agentId, runId: e.runId, category: 'error', message: e.error || e.message || 'agent error' }));
-    this.on('proposal.apply_failed', (e) => this.collect({ source: 'apply', agentId: e.agentId, category: 'apply', message: e.error || e.reason || 'apply failed' }));
+    this.on('agent.error', (e) => this.collect({ source: e.agentId || 'agent', agentId: e.agentId, runId: e.runId, category: 'error', message: e.error || 'agent error' }));
+    this.on('proposal.apply_failed', (e) => this.collect({ source: 'apply', agentId: e.agentId, category: 'apply', message: e.error || 'apply failed' }));
     this.on('log.error', (e) => {
       // Ignore our own noise; capture everything else.
       if (String(e.source || '').startsWith('manager:Reliability')) return;
-      this.collect({ source: e.source || 'log', agentId: e.agentId, runId: e.runId, category: 'error', message: e.message });
+      this.collect({ source: e.source || 'log', agentId: e.agentId, runId: e.runId, category: 'error', message: e.message }, 'log');
     });
     this.on('verify.finished', (e) => {
-      if (e && e.ok === false) this.collect({ source: 'verifier', category: 'verify', message: e.summary || 'verification failed', detail: e.checks });
+      if (e.ok === false) this.collect({ source: 'verifier', agentId: e.agentId, runId: e.runId, category: 'verify', message: e.failed ? `verification failed at ${e.failed}` : 'verification failed' });
     });
 
     // detective: iteration outcomes → streaks + anomalies.
@@ -66,31 +84,22 @@ export class ReliabilityManager extends BaseManager {
     for (const ev of ['iteration.finished', 'verify.finished', 'proposal.rejected', 'control.loop']) this.on(ev, () => this.analyze());
   }
 
-  collect(err) {
+  /**
+   * Record an error, for the clusters. It is not taught to anybody: what an agent can learn from comes
+   * from a judged run, through `lessonFor`.
+   *
+   * Whoever fails usually says it twice, with an event and with a log line that quotes it. Counting
+   * both doubled every failure in the health score, so the second one within a moment is skipped.
+   */
+  collect(err, channel = 'event') {
     try {
-      recordError(err);
-      this.learn(err);
+      const said = String(err.message || '');
+      const last = this._last;
+      const twin = last && last.channel !== channel && Date.now() - last.at < TWIN_MS && (said.includes(last.said) || last.said.includes(said));
+      this._last = twin ? null : { said, channel, at: Date.now() };
+      if (!twin) recordError(err);
     } catch {
       /* the project DB may be between switches */
-    }
-  }
-
-  /**
-   * Record an error. It becomes a shared-memory PITFALL only if there is something an agent could
-   * do differently — see `memory/lessons.js`.
-   *
-   * This used to write a pitfall for every error it saw, which is how the top of every prompt came
-   * to read "Recurring error: fetch failed" and "Recurring failure: cause not recognised". Neither
-   * changes an agent's behaviour, and the memory block has a budget: a line spent on a network
-   * hiccup is a line not spent on something the agent could have done better. The error itself is
-   * still recorded, clustered and shown on the Reliability page — it is simply not taught.
-   */
-  learn(err) {
-    try {
-      const lesson = lessonFor({ kind: err.failureKind, code: err.failureCode }, { agentId: err.agentId });
-      if (lesson) remember(lesson);
-    } catch {
-      /* memory is best-effort */
     }
   }
 
@@ -98,7 +107,7 @@ export class ReliabilityManager extends BaseManager {
     try {
       const p = e.proposalId ? getProposal(e.proposalId) : null;
       const agentId = e.agentId || p?.agentId || null;
-      const reason = e.reason || p?.reviewNote || p?.review_note || 'rejected in review';
+      const reason = e.note || p?.reviewNote || 'rejected in review';
       const title = p?.title || e.title || 'a proposed change';
       remember({
         scope: agentId ? `agent:${agentId}` : 'global',
@@ -129,7 +138,14 @@ export class ReliabilityManager extends BaseManager {
       // the lessons that do.
       const lesson = lessonFor(failure);
       if (lesson) remember(lesson);
+      this.emptyStreak = failure.code === 'empty' ? this.emptyStreak + 1 : 0;
+      if (this.emptyStreak >= 2) {
+        resolveAnomalies(['no_output']);
+        recordAnomaly({ kind: 'no_output', iterationId: e.iterationId, message: `${this.emptyStreak} runs in a row ended without changing a file` });
+      }
       if (this.failureStreak >= 3) {
+        // One open anomaly that says how long the streak is now, not one for each run of it.
+        resolveAnomalies(['repeated_failure']);
         recordAnomaly({
           kind: 'repeated_failure',
           iterationId: e.iterationId,
@@ -138,31 +154,67 @@ export class ReliabilityManager extends BaseManager {
           detail: failure,
         });
       }
+    } else if (failure) {
+      // Interrupted, not judged: the engine logs it as an error all the same.
+      this._last = failure.title ? { said: failure.title, channel: 'event', at: Date.now() } : null;
     } else if (e.status === 'committed') {
+      // A change that landed ends both streaks; nothing else ever closed these, so one bad evening kept
+      // this manager in alarm for good.
       this.failureStreak = 0;
-      // No-output detection: a committed iteration that changed nothing is odd.
-      if ((e.improvements ?? e.total ?? null) != null && e.filesChanged === 0) {
-        this.zeroOutputStreak++;
-        if (this.zeroOutputStreak >= 2) {
-          recordAnomaly({ kind: 'no_output', iterationId: e.iterationId, message: 'Iterations committing with zero file changes' });
-        }
-      } else {
-        this.zeroOutputStreak = 0;
+      this.emptyStreak = 0;
+      resolveAnomalies(['repeated_failure', 'no_output']);
+    }
+  }
+
+  /**
+   * A lesson that is taught and changes nothing goes to the manager of the agent that keeps making the
+   * mistake: it can put a stronger model on the work, and it puts the rest in front of a person.
+   */
+  handOverLessons(stuck) {
+    const now = new Map();
+    for (const l of stuck) {
+      const owner = managerOf(l.agent) ?? 'Implementation';
+      now.set(l.code, owner);
+      const about = { code: l.code, title: l.title, agent: l.agent, verdict: l.verdict };
+      const note = `It went from ${pct(l.before.rate)} to ${pct(l.after.rate)} of the runs.`;
+      if (owner === this.name) this._takeLesson({ ...about, note });
+      else {
+        this.ask(owner, 'lesson_not_landing', about, {
+          topic: l.code, detail: { note }, again: Infinity,
+          title: `“${l.title}” is taught and keeps happening${l.agent ? ` to ${l.agent}` : ''}. What can you change?`,
+        });
       }
     }
+    for (const [code, owner] of this._handed) {
+      if (now.get(code) === owner) continue;
+      if (owner === this.name) this._lessons.delete(code);
+      else this.withdraw(owner, 'lesson_not_landing', code);
+    }
+    this._handed = now;
   }
 
   /**
    * Deterministic advisor pass: turn clusters + agent stats into signals, each
    * carrying a CONCRETE, APPLICABLE patch where one is safe to derive.
+   *
+   * It runs at every event, so three things matter more than the advice itself: two different problems
+   * must not overwrite each other (`topic`), one the operator has answered must not come straight back
+   * (`quietMs`), and one that is over must leave the list.
    */
-  deriveSignals() {
+  deriveSignals(stuckLessons = []) {
+    const stillTrue = [];
+    const advise = (s) => {
+      const id = upsertSignal({ quietMs: 7 * DAY, ...s });
+      if (id) stillTrue.push(id);
+    };
     const clusters = errorClusters({ sinceMs: Date.now() - 7 * DAY, limit: 10 });
     for (const c of clusters) {
       if (c.count >= 3) {
-        upsertSignal({
+        advise({
           agentId: c.agents[0] || null,
           kind: 'reliability',
+          topic: `error:${c.signature}`,
+          quietMs: 0, // answering it closes the errors: if there is a cluster again, they came back
           recommendation: `Recurring error (${c.count}×): "${c.sample?.slice(0, 140)}". Needs investigation${c.agents.length ? ` in ${c.agents.join(', ')}` : ''}.`,
           evidence: c.signature,
           confidence: Math.min(95, 50 + c.count * 5),
@@ -171,25 +223,41 @@ export class ReliabilityManager extends BaseManager {
       }
     }
 
+    for (const l of stuckLessons) {
+      advise({
+        agentId: l.agent,
+        kind: 'lesson',
+        topic: `lesson:${l.code}`,
+        recommendation: `“${l.title}” has been taught for ${l.after.runs} run(s) and changes nothing. Look for a cause the agent cannot act on: a tool that refuses its edits, a guard that is too strict, a difference in the environment.`,
+        evidence: `${pct(l.before.rate)} of the runs before, ${pct(l.after.rate)} after`,
+        confidence: l.verdict === 'not-landing' ? 85 : 65,
+        applyTo: 'none',
+      });
+    }
+
     const m = computeMetrics();
     for (const a of m.byAgent || []) {
       const decided = a.applied + a.rejected;
       if (decided < 3) continue;
+      const agent = getAgent(a.agentId);
+      if (agent?.enabled === false) continue; // nothing left to advise about
       const ratio = a.applied / decided;
       if (ratio < 0.1) {
-        upsertSignal({
+        advise({
           agentId: a.agentId,
           kind: 'disable',
+          topic: 'rejections',
           recommendation: `The ${a.agentId} agent's proposals are rejected ${Math.round((a.rejected / decided) * 100)}% of the time — disable it until its objective is reworked.`,
           evidence: `applied ${a.applied} / rejected ${a.rejected}`,
           confidence: 80,
           applyTo: 'agent',
           patch: { enabled: false },
         });
-      } else if (ratio < 0.25) {
-        upsertSignal({
+      } else if (ratio < 0.25 && (agent?.maxProposals ?? 2) > 1) {
+        advise({
           agentId: a.agentId,
           kind: 'objective',
+          topic: 'rejections',
           recommendation: `The ${a.agentId} agent is rejected ${Math.round((a.rejected / decided) * 100)}% of the time — cap it at 1 proposal per run so it only proposes its most confident change.`,
           evidence: `applied ${a.applied} / rejected ${a.rejected}`,
           confidence: 70,
@@ -201,9 +269,10 @@ export class ReliabilityManager extends BaseManager {
 
     const { passed, failed, passRate } = m.verification || {};
     if (passRate != null && passRate < 50 && passed + failed >= 4) {
-      upsertSignal({
+      advise({
         agentId: null,
         kind: 'reliability',
+        topic: 'pass-rate',
         recommendation: `Verification pass rate is ${passRate}% — the fleet is producing broken changes. Reduce parallelism to 1 and the batch to 2 improvements until quality recovers.`,
         evidence: `${passed} passed / ${failed} failed`,
         confidence: 75,
@@ -211,6 +280,7 @@ export class ReliabilityManager extends BaseManager {
         patch: { parallelism: 1, improvements: 2 },
       });
     }
+    expireSignals(stillTrue);
   }
 
   analyze() {
@@ -225,7 +295,9 @@ export class ReliabilityManager extends BaseManager {
       const iters = listIterations(20);
       const failed = iters.filter((i) => i.failure && i.failure.kind && i.failure.kind !== 'interruption').length;
       const health = Math.max(0, 100 - errors24h * 3 - openAnoms * 8 - failed * 5);
-      this.deriveSignals();
+      const stuck = lessonsNotLanding();
+      this.handOverLessons(stuck);
+      this.deriveSignals(stuck);
       const signals = listSignals({ status: 'open', limit: 20 });
       stats = {
         errors24h,
@@ -240,6 +312,7 @@ export class ReliabilityManager extends BaseManager {
 
       let status = 'idle';
       let headline = `No agent errors in the last 24h. Fleet reliability ${health}/100.`;
+      stats.lessonsNotLanding = stuck.length;
       const recommendations = signals.slice(0, 3).map((s) => s.recommendation);
       if (anomalies.some((a) => a.severity === 'critical') || this.failureStreak >= 3) {
         status = 'alert';
@@ -341,7 +414,7 @@ export async function applySignal(id) {
     applied = `control ← ${JSON.stringify(s.patch)}`;
   } else if (s.applyTo === 'manager' && s.patch?.manager) {
     const { setManagerEnabled } = await import('../managers/index.js');
-    setManagerEnabled(s.patch.manager, s.patch.enabled !== false);
+    if (!setManagerEnabled(s.patch.manager, s.patch.enabled !== false)) throw new Error(`Unknown manager: ${s.patch.manager}`);
     applied = `manager ${s.patch.manager} ${s.patch.enabled === false ? 'disabled' : 'enabled'}`;
   }
 

@@ -1,4 +1,8 @@
+import { useState } from 'react';
+import { api } from '../../api.js';
 import Menu, { MenuItem, MenuLine, Segmented } from '../Menu.jsx';
+import { useToast } from '../Toast.jsx';
+import PasswordDialog from '../ship/PasswordDialog.jsx';
 import { LOCALES, t as tr } from '../../i18n.js';
 
 const LANGUAGES = { en: 'English', it: 'Italiano' };
@@ -12,7 +16,26 @@ const LANGUAGES = { en: 'English', it: 'Italiano' };
 export default function UserMenu({ user, role, theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts, onLogout, onShutdown, shuttingDown, collapsed }) {
   const online = wsStatus === 'online';
   const name = user.name || user.email;
+  const toast = useToast();
+  // The dialog lives outside the menu: the panel is gone as soon as one of its items is chosen.
+  const [changing, setChanging] = useState(false);
   return (
+    <>
+    {changing && (
+      <PasswordDialog
+        title={tr('Change password')}
+        message={tr('Your other devices stay signed in: this only changes the password for the next time.')}
+        username={user.email}
+        askCurrent
+        confirmLabel={tr('Change password')}
+        onClose={() => setChanging(false)}
+        onSubmit={async (current, next) => {
+          await api.changePassword(current, next);
+          setChanging(false);
+          toast(tr('Password changed'), { type: 'success' });
+        }}
+      />
+    )}
     <Menu
       side="top"
       label={tr('Your account')}
@@ -45,6 +68,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
           <Segmented label={tr('Language')} value={locale} onChange={setLocale} options={LOCALES.map((l) => ({ value: l, label: LANGUAGES[l] || l }))} />
           <MenuLine />
           <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
+          <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />
           <MenuItem icon="logout" label={tr('Sign out')} onClick={() => { close(); onLogout(); }} />
           {onShutdown && (
             <>
@@ -55,5 +79,6 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
         </>
       )}
     </Menu>
+    </>
   );
 }

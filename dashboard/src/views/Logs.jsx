@@ -1,101 +1,82 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getLocale, t as tr } from '../i18n.js';
 
-const LEVELS = ['all', 'debug', 'info', 'warn', 'error'];
-const LEVEL_CLS = {
-  debug: 'text-slate-500',
-  info: 'text-sky-400',
-  warn: 'text-amber-400',
-  error: 'text-rose-400',
+const ORDER = { debug: 0, info: 1, warn: 2, error: 3 };
+const LEVEL_CLS = { debug: 'text-slate-500', info: 'text-sky-300', warn: 'text-amber-300', error: 'text-rose-300' };
+const LEVEL_NAME = { debug: 'Detail', info: 'Info', warn: 'Warning', error: 'Error' };
+/** Each choice shows its level and everything more serious. */
+const SHOW = [
+  { from: 0, label: 'Everything' },
+  { from: 1, label: 'Without the details' },
+  { from: 2, label: 'Warnings and errors' },
+  { from: 3, label: 'Errors only' },
+];
+
+const clock = (ts) => {
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(getLocale(), { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 });
 };
 
-const time = (ts) => new Date(ts).toLocaleTimeString('it-IT', { hour12: false }) + '.' + String(new Date(ts).getMilliseconds()).padStart(3, '0');
-
-export default function Logs({ logs }) {
-  const [level, setLevel] = useState('all');
-  const [source, setSource] = useState('all');
+/** The log of the server, as it is written. */
+export default function Logs({ logs = [] }) {
+  const [from, setFrom] = useState(0);
+  const [source, setSource] = useState('');
   const [query, setQuery] = useState('');
-  const [pinned, setPinned] = useState(true);
+  const [follow, setFollow] = useState(true);
   const scroller = useRef(null);
 
-  const order = { debug: 0, info: 1, warn: 2, error: 3 };
-  const sources = useMemo(() => ['all', ...new Set(logs.map((l) => l.source))].sort(), [logs]);
-
-  const filtered = useMemo(() => {
-    const floor = level === 'all' ? -1 : order[level];
-    const q = query.toLowerCase();
-    return logs.filter(
-      (l) =>
-        (level === 'all' || order[l.level] >= floor) &&
-        (source === 'all' || l.source === source) &&
-        (!q || l.message.toLowerCase().includes(q) || l.source.toLowerCase().includes(q)),
-    );
-  }, [logs, level, source, query]);
+  const sources = useMemo(() => [...new Set(logs.map((l) => l.source))].filter(Boolean).sort(), [logs]);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return logs.filter((l) => (ORDER[l.level] ?? 1) >= from && (!source || l.source === source) && (!q || `${l.source} ${l.message}`.toLowerCase().includes(q)));
+  }, [logs, from, source, query]);
 
   useEffect(() => {
-    if (pinned && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [filtered, pinned]);
-
-  const counts = useMemo(() => {
-    const c = { debug: 0, info: 0, warn: 0, error: 0 };
-    for (const l of logs) c[l.level] = (c[l.level] || 0) + 1;
-    return c;
-  }, [logs]);
+    if (follow && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  }, [shown, follow]);
 
   return (
-    <div className="card flex h-full flex-col">
+    <div className="card flex h-full min-h-[20rem] flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Logs</h2>
-        <div className="flex items-center gap-1">
-          {LEVELS.map((lv) => (
-            <button
-              key={lv}
-              onClick={() => setLevel(lv)}
-              className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                level === lv ? 'bg-ink-700 text-white' : 'text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              {lv}
-              {lv !== 'all' && <span className="ml-1 font-mono text-slate-600">{counts[lv] || 0}</span>}
-            </button>
-          ))}
-        </div>
-        <select aria-label="Filter logs by source" value={source} onChange={(e) => setSource(e.target.value)} className="input h-7 w-auto py-0 text-[11px]">
-          {sources.map((s) => <option key={s} value={s}>{s === 'all' ? 'all sources' : s}</option>)}
+        <h2 className="mr-1 text-[13px] font-medium text-slate-200">{tr('Logs')}</h2>
+        <select aria-label={tr('How serious')} value={from} onChange={(e) => setFrom(Number(e.target.value))} className="input w-auto py-1 text-[12px]">
+          {SHOW.map((s) => <option key={s.from} value={s.from}>{tr(s.label)} ({logs.filter((l) => (ORDER[l.level] ?? 1) >= s.from).length})</option>)}
         </select>
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="filter…"
-          className="input h-7 w-40 py-0 text-[11px]"
-        />
+        <select aria-label={tr('Written by')} value={source} onChange={(e) => setSource(e.target.value)} className="input w-auto max-w-[12rem] py-1 text-[12px]">
+          <option value="">{tr('Written by anyone')}</option>
+          {sources.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={tr('Search in the log')} placeholder={tr('Search in the log')} className="input w-44 py-1 text-[12px]" />
         <div className="flex-1" />
-        <label className="flex items-center gap-1 text-[10px] text-slate-500">
-          <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="accent-emerald-500" />
-          follow
+        <label className="flex items-center gap-1.5 text-[12px] text-slate-400">
+          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="accent-emerald-500" />
+          {tr('Follow new lines')}
         </label>
-        <span className="font-mono text-[10px] text-slate-600">{filtered.length}/{logs.length}</span>
+        <span className="text-[12px] tabular-nums text-slate-500">{tr('{n} of {m}', { n: shown.length, m: logs.length })}</span>
       </div>
 
       <div
         ref={scroller}
+        role="region"
+        aria-label={tr('Log lines')}
+        tabIndex={0}
+        // Scrolling up means reading: new lines must not pull the page away.
         onScroll={() => {
           const el = scroller.current;
-          if (el) setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+          if (el) setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
         }}
         className="min-h-0 flex-1 overflow-auto bg-ink-950/50 p-2 font-mono text-[11px] leading-relaxed"
       >
-        {!filtered.length ? (
-          <div className="grid h-full place-items-center text-slate-600">No matching log lines.</div>
-        ) : (
-          filtered.map((l) => (
-            <div key={l.id ?? l.ts} className="flex gap-2 px-1 py-0.5 hover:bg-ink-800/40">
-              <span className="shrink-0 text-slate-600">{time(l.ts)}</span>
-              <span className={`w-11 shrink-0 uppercase ${LEVEL_CLS[l.level] || 'text-slate-500'}`}>{l.level}</span>
-              <span className="w-32 shrink-0 truncate text-slate-500" title={l.source}>{l.source}</span>
-              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-slate-300">{l.message}</span>
-            </div>
-          ))
-        )}
+        {!shown.length ? (
+          <p className="grid h-full place-items-center p-6 text-center font-sans text-[12px] text-slate-500">{logs.length ? tr('No line matches what you are looking for.') : tr('No line yet. They appear here as ISL works.')}</p>
+        ) : shown.map((l, i) => (
+          <div key={l.id ?? `${l.ts}-${i}`} className="flex flex-wrap gap-x-2 px-1 py-0.5 hover:bg-ink-800/40 sm:flex-nowrap">
+            <span className="shrink-0 text-slate-500">{clock(l.ts)}</span>
+            <span className={`w-14 shrink-0 ${LEVEL_CLS[l.level] || 'text-slate-500'}`}>{tr(LEVEL_NAME[l.level] || l.level)}</span>
+            <span className="w-28 shrink-0 truncate text-slate-500" title={l.source}>{l.source}</span>
+            <span className="min-w-0 basis-full whitespace-pre-wrap break-words text-slate-300 sm:flex-1 sm:basis-0">{l.message}</span>
+          </div>
+        ))}
       </div>
     </div>
   );

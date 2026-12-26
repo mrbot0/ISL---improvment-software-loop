@@ -26,7 +26,6 @@ export const api = {
   health: () => get('/api/health'),
   inbox: () => get('/api/inbox'),
   setIsolation: (body) => put('/api/isolation', body),
-  metrics: () => get('/api/metrics'),
   managers: () => get('/api/managers'),
   logs: (q = {}) => get('/api/logs?' + new URLSearchParams(q)),
 
@@ -47,7 +46,6 @@ export const api = {
   controlRun: () => post('/api/control/run'),
   controlRestart: (id) => post(`/api/control/restart/${id}`),
   controlConfig: (body) => post('/api/control/config', body),
-  restartable: () => get('/api/control/restartable'),
 
   // Failed-runs board: error / interrupted / empty / rolled_back runs to triage.
   problemRuns: (status) => get('/api/runs/problems' + (status ? '?' + new URLSearchParams({ status }) : '')),
@@ -77,22 +75,13 @@ export const api = {
   events: (limit) => get('/api/events' + (limit ? `?${new URLSearchParams({ limit })}` : '')),
   iterations: (limit) => get('/api/iterations' + (limit ? `?${new URLSearchParams({ limit })}` : '')),
   iteration: (id) => get(`/api/iterations/${id}`),
-  runIteration: () => post('/api/iterations/run'),
-  iterStart: () => post('/api/iteration/loop/start'),
-  iterStop: () => post('/api/iteration/loop/stop'),
-  iterCancel: () => post('/api/iteration/loop/cancel'),
-  iterSettings: (body) => post('/api/iteration/loop/settings', body),
   backlog: () => get('/api/backlog'),
-  kpi: () => get('/api/kpi'),
   setKpi: (body) => post('/api/kpi', body),
   // Per-user preferences: scoped to the session server-side, never by a user id in the request.
   preferences: () => get('/api/preferences'),
   savePreferences: (body) => put('/api/preferences', body),
-  notifications: () => get('/api/notifications'),
   readNotifications: () => post('/api/notifications/read'),
-  deploy: () => get('/api/deploy'),
   promote: (upTo, opts = {}) => post('/api/deploy/promote', { ...(upTo ? { upTo } : {}), ...opts }),
-  plans: () => get('/api/plans'),
   filesTree: (p = '', ref = 'main') => get('/api/files/tree?' + new URLSearchParams({ path: p, ref })),
   fileRead: (p, ref = 'main') => get('/api/files/read?' + new URLSearchParams({ path: p, ref })),
   fileWrite: (p, content) => post('/api/files/write', { path: p, content }),
@@ -111,7 +100,6 @@ export const api = {
   runtimeServiceLogs: (name, lines = 200) => get(`/api/runtime/service/${encodeURIComponent(name)}/logs?lines=${lines}`),
   runtimeSchema: () => get('/api/runtime/schema'),
   runtimeSchemaIntegrity: () => get('/api/runtime/schema/integrity'),
-  runtimeComposeFiles: () => get('/api/runtime/compose-files'),
   runtimeSetCompose: (file) => post('/api/runtime/compose', { file }),
   runtimeBrowse: (dir = '') => get('/api/runtime/browse?' + new URLSearchParams({ dir })),
   addFeature: (body) => post('/api/backlog/features', body),
@@ -127,7 +115,6 @@ export const api = {
 
   /* ----------------------------- projects ------------------------------ */
   projects: () => get('/api/projects'),
-  activeProject: () => get('/api/projects/active'),
   switchProject: (id) => post('/api/projects/active', { id }),
   createProject: (body) => post('/api/projects', body),
   updateProject: (id, body) => patch(`/api/projects/${id}`, body),
@@ -250,6 +237,38 @@ export const api = {
   // Cost governance. The hard cap here is what stops iterations starting, so the screen that
   // shows it is the one an operator reaches from the "iterations stopped" notification.
   costGovernance: () => get('/api/governance/cost'),
+
+  // ── the rules a change has to pass, and how much the fleet may do alone ─────
+  coverageGate: () => get('/api/coverage-gate'), // { mode, minPct, modes, defaultMinPct }
+  setCoverageGate: (body) => post('/api/coverage-gate', body), // { mode?, minPct? }
+  scopeGate: () => get('/api/scope-gate'), // { mode, modes }
+  setScopeGate: (mode) => post('/api/scope-gate', { mode }),
+  autonomy: () => get('/api/autonomy'), // { mode, health, guardDrop, … }
+  setAutonomy: (guardDrop) => post('/api/autonomy', { guardDrop }),
+  modelRouting: () => get('/api/models/routing'), // { config }
+  setModelRouting: (body) => post('/api/models/routing', body), // a partial config, or { reset: true }
+  policy: () => get('/api/governance/policy'), // { policy, outcomes, conditions }
+  setPolicy: (policy) => post('/api/governance/policy', policy),
+  simulatePolicy: (policy) => post('/api/governance/policy/simulate', { policy }),
+  roles: () => get('/api/governance/roles'), // { roles, capabilities, grants, you }
+  grantRole: (userId, role) => post('/api/governance/roles', { userId, role }),
+  revokeRole: (userId) => del(`/api/governance/roles/${encodeURIComponent(userId)}`),
+  evalSet: () => get('/api/governance/eval'), // { set, baseline }
+  freezeEvalSet: () => post('/api/governance/eval/freeze', {}),
+  compareConfigs: (candidate) => post('/api/governance/eval/compare', { candidate }),
+  checkProtected: (files) => post('/api/governance/protected/check', { files }),
+  sealAudit: (note) => post('/api/governance/audit/seal', { note }),
+  verifyEvidence: (pack) => post('/api/governance/evidence/verify', { pack }),
+
+  // ── what consumers outside the repository depend on ─────────────────────────
+  contract: () => get('/api/contract'), // { counts, … }
+  contractDiff: (base = 'HEAD') => get('/api/contract/diff?' + new URLSearchParams({ base })),
+  similarChanges: (q) => get('/api/similar-changes?' + new URLSearchParams({ q })), // { query, changes }
+
+  // ── work that never reached the main branch ─────────────────────────────────
+  unlanded: (branch) => get('/api/deploy/unlanded' + (branch ? '?' + new URLSearchParams({ branch }) : '')),
+  recoveryPatch: (branch) => get('/api/deploy/recovery-patch' + (branch ? '?' + new URLSearchParams({ branch }) : '')),
+  parkBranch: (body) => post('/api/deploy/park', body), // { dryRun?, force? }
   setCostBudget: (body) => post('/api/governance/cost/budget', body),
   setCostRates: (body) => post('/api/governance/cost/rates', body),
   qualityGates: () => get('/api/governance/gates'),
@@ -261,7 +280,6 @@ export const api = {
   licences: () => get('/api/governance/licences'),
   scanLicences: () => post('/api/governance/licences/scan', {}),
   // Data egress: which models ISL may talk to, and the tamper-evident record of what it sent.
-  governanceCost: () => get('/api/governance/cost'),
   egress: () => get('/api/governance/egress'),
   setEgress: (body) => post('/api/governance/egress', body),
   egressLedger: (limit = 100) => get(`/api/governance/egress/ledger?limit=${limit}`),

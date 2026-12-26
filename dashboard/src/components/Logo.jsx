@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { t as tr } from '../i18n.js';
 
 /**
  * The ISL mark — a software-improvement loop that visibly *ascends*.
@@ -23,7 +24,7 @@ export function LogoMark({ size = 28, tone = 'brand', className = '', animated =
   return (
     <svg
       viewBox="0 0 400 400" width={size} height={size} className={className}
-      role="img" aria-label="ISL — Improvement Software Loop"
+      role="img" aria-label={tr('ISL, Improvement Software Loop')}
     >
       <defs>
         <linearGradient id={gid} x1="0" y1="1" x2="1" y2="0">
@@ -64,6 +65,8 @@ export function LogoMark({ size = 28, tone = 'brand', className = '', animated =
   );
 }
 
+const WORDMARK = ['IS', 'L']; // the last letter is red
+
 /** The full lockup: mark + wordmark, in the brand's display face. */
 export function Logo({ size = 28, subtitle = 'Improvement Loop', className = '', animated = false }) {
   return (
@@ -71,7 +74,7 @@ export function Logo({ size = 28, subtitle = 'Improvement Loop', className = '',
       <LogoMark size={size} animated={animated} />
       <div className="leading-none">
         <div className="font-display text-[19px] tracking-[0.12em] text-white">
-          IS<span className="text-brand">L</span>
+          {WORDMARK[0]}<span className="text-brand">{WORDMARK[1]}</span>
         </div>
         {subtitle && (
           <div className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.18em] text-slate-500">{subtitle}</div>

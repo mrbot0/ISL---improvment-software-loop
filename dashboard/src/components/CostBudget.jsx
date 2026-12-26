@@ -1,171 +1,120 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
+import { SAFETY_NET_MS } from '../liveKeys.js';
+import { Resource } from './Resource.jsx';
 import { Spinner } from './ui.jsx';
 import Icon from './Icon.jsx';
+import { getLocale, t as tr } from '../i18n.js';
+import { useAction } from './rules/hooks.js';
+import { Field, Note, Panel } from './rules/parts.jsx';
+import CostRates from './rules/CostRates.jsx';
 
 /**
- * THE CONTROL THAT COULD STOP THE LOOP AND HAD NO SCREEN.
- *
- * `canStartIteration()` refuses to begin a run once a hard budget is breached, and the engine
- * raises `budget stop: …` and notifies the operator — with a link to Governance. Governance had
- * panels for egress, audit, evidence, quality gates, licences, protected paths, secrets and
- * webhooks, and nothing at all about cost. So the one journey the notification promises ends on a
- * page that neither explains why the loop stopped nor offers a way to restart it.
- *
- * A route audit found seven server features in this state — built, reachable over HTTP, and with no
- * client anywhere in the dashboard. This is the one that can silently halt the product.
- *
- * The panel is read-first: what has been spent this period, what the forecast is, and only then the
- * caps. An operator arriving from that notification needs the explanation before the dial.
+ * What the models consumed in this period, and the limits on it. A hard limit is the one setting here that
+ * stops the fleet, so the page says first whether that happened, and only then offers the numbers to change.
  */
-
-const money = (n) => (n == null ? '—' : `$${Number(n).toFixed(2)}`);
-const compact = (n) => {
-  const v = Number(n) || 0;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
-  return String(v);
+const count = (n) => new Intl.NumberFormat(getLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(Number(n) || 0);
+const money = (n, currency = 'EUR') => {
+  try { return new Intl.NumberFormat(getLocale(), { style: 'currency', currency }).format(n); } catch { return `${Number(n).toFixed(2)} ${currency}`; }
 };
+const FIELDS = [
+  ['softCost', 'Warn me at (money)'], ['hardCost', 'Stop at (money)'],
+  ['softTokens', 'Warn me at (tokens)'], ['hardTokens', 'Stop at (tokens)'],
+];
 
-export default function CostBudget({ toast }) {
-  const res = useResource('governance-cost', () => api.costGovernance(), { interval: 0 });
-  const { data, refetch } = res;
-  const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState(null);
-
-  // `data?.state` is read field by field rather than trusted wholesale: assuming a nested API shape
-  // has blanked a page in this dashboard more than once.
-  const s = data?.state || {};
-  const used = s.used || {};
-  const budget = s.budget || {};
-  const forecast = s.forecast || {};
-
-  const edit = () =>
-    setForm({
-      period: budget.period || 'day',
-      softCost: budget.softCost ?? '',
-      hardCost: budget.hardCost ?? '',
-      softTokens: budget.softTokens ?? '',
-      hardTokens: budget.hardTokens ?? '',
-    });
-
-  const save = async () => {
-    setBusy(true);
-    try {
-      const num = (v) => (v === '' || v == null ? null : Number(v));
-      await api.setCostBudget({
-        period: form.period,
-        softCost: num(form.softCost),
-        hardCost: num(form.hardCost),
-        softTokens: num(form.softTokens),
-        hardTokens: num(form.hardTokens),
-      });
-      toast?.('Budget saved', { type: 'success' });
-      setForm(null);
-      refetch();
-    } catch (e) {
-      toast?.(e.message, { type: 'error', title: 'Could not save the budget' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!data) {
-    return (
-      <div className="card p-3 text-[11px] text-slate-600">
-        {res.error ? `Cost governance unavailable — ${res.error}` : 'Loading cost governance…'}
-      </div>
-    );
-  }
-
-  const hard = s.hardBreached;
-  const soft = s.softBreached;
-
+export default function CostBudget({ toast, canWrite = true }) {
+  const res = useResource('governance-cost', () => api.costGovernance(), { interval: SAFETY_NET_MS });
+  const [editing, setEditing] = useState(null); // 'limits' | 'prices'
   return (
-    <div className={`card p-3 ${hard ? 'border-rose-900/50 bg-rose-950/10' : soft ? 'border-amber-900/50 bg-amber-950/10' : ''}`}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Cost &amp; budget</h3>
-        {hard && <span className="pill bg-rose-500/20 text-rose-300">iterations stopped</span>}
-        {!hard && soft && <span className="pill bg-amber-500/20 text-amber-300">soft cap reached</span>}
-        <div className="flex-1" />
-        <span className="text-[10px] text-slate-600">per {budget.period || 'day'}</span>
-        {!form && <button onClick={edit} className="btn-ghost"><Icon name="edit" /> set caps</button>}
-      </div>
+    <Panel
+      title={tr('Costs')}
+      subtitle={tr('What the models used in this period, and the limits you put on it.')}
+      action={canWrite && res.data?.state && !editing && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-ghost" onClick={() => setEditing('limits')}><Icon name="edit" /> {tr('Set the limits')}</button>
+          <button type="button" className="btn-ghost" onClick={() => setEditing('prices')}><Icon name="cost" /> {tr('Set the prices')}</button>
+        </div>
+      )}
+    >
+      <Resource {...res} isEmpty={(d) => !d?.state?.budget} emptyIcon="cost" emptyTitle={tr('No figures yet')}>
+        {(d) => (
+          <>
+            <Figures state={d.state} />
+            {editing === 'limits' && <Limits budget={d.state.budget} toast={toast} onSaved={res.refetch} onClose={() => setEditing(null)} />}
+            {editing === 'prices' && <CostRates rates={d.rates} used={d.breakdown?.byModel} toast={toast} onSaved={res.refetch} onClose={() => setEditing(null)} />}
+            {d.breakdown?.byPurpose?.length > 0 && (
+              <div>
+                <div className="stat-label mb-1.5">{tr('What the tokens were used for')}</div>
+                <ul className="flex flex-wrap gap-1.5">{d.breakdown.byPurpose.slice(0, 8).map((b) => <li key={b.key} className="rounded-lg bg-ink-800/60 px-2 py-1 text-[11px] text-slate-400">{b.key} <span className="tabular-nums text-slate-200">{count(b.tokens)}</span></li>)}</ul>
+              </div>
+            )}
+          </>
+        )}
+      </Resource>
+    </Panel>
+  );
+}
 
-      <p className="mt-1 text-[11px] text-slate-500">
-        {hard
-          ? 'The hard cap for this period has been reached, so no new iteration will start. Raise it, or wait for the next period.'
-          : soft
-            ? 'The soft cap has been reached. Iterations continue; this is the warning before the hard cap.'
-            : 'Iterations run while spending stays under the caps. A hard cap stops new runs; a resumed run is always allowed to finish.'}
-      </p>
-
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          ['spent', money(used.cost), budget.hardCost != null ? `cap ${money(budget.hardCost)}` : 'no cap'],
-          ['tokens', compact(used.tokens), budget.hardTokens != null ? `cap ${compact(budget.hardTokens)}` : 'no cap'],
-          ['forecast', money(forecast.cost), 'end of period'],
-          ['unpriced', String(used.unpricedCalls ?? 0), 'calls with no rate'],
-        ].map(([label, value, sub]) => (
-          <div key={label} className="rounded-lg bg-ink-800/40 px-2 py-1.5">
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">{label}</div>
-            <div className="font-mono text-[15px] text-white">{value}</div>
-            <div className="text-[10px] text-slate-600">{sub}</div>
+function Figures({ state: s }) {
+  const { budget } = s;
+  const noPrice = s.calls > 0 && s.unpricedCalls >= s.calls;
+  const cost = (n) => (noPrice ? '—' : money(n, s.currency));
+  const limit = (soft, hard, show) => (hard != null ? tr('stops at {n}', { n: show(hard) }) : soft != null ? tr('warns at {n}', { n: show(soft) }) : tr('no limit'));
+  const tiles = [
+    [tr('Spent'), cost(s.cost), limit(budget.softCost, budget.hardCost, (n) => money(n, s.currency))],
+    [tr('Tokens used'), count(s.tokens), limit(budget.softTokens, budget.hardTokens, count)],
+    [tr('At this pace'), cost(s.forecast?.cost), budget.period === 'month' ? tr('{n} tokens at the end of the month', { n: count(s.forecast?.tokens) }) : tr('{n} tokens at the end of the day', { n: count(s.forecast?.tokens) })],
+  ];
+  return (
+    <>
+      {s.hardBreached && <Note tone="bad" role="alert"><p className="font-medium">{tr('The limit is reached: no new run starts.')}</p><p>{budget.period === 'month' ? tr('Raise the limit, or wait for next month.') : tr('Raise the limit, or wait for tomorrow.')}</p></Note>}
+      {!s.hardBreached && s.softBreached && <Note tone="warn" role="alert">{tr('The warning level is reached. Runs go on.')}</Note>}
+      <div className="grid gap-2 sm:grid-cols-3">
+        {tiles.map(([label, value, sub]) => (
+          <div key={label} className="rounded-lg bg-ink-800/40 px-3 py-2">
+            <div className="stat-label">{label}</div>
+            <div className="mt-0.5 text-lg font-semibold tabular-nums text-white">{value}</div>
+            <div className="text-[11px] text-slate-500">{sub}</div>
           </div>
         ))}
       </div>
+      <p className="text-[11px] text-slate-500">
+        {budget.period === 'month' ? tr('Counted since the first of the month.') : tr('Counted since midnight.')}{' '}
+        {s.unpricedCalls === 1 ? tr('1 call has no price: its cost is not included.') : s.unpricedCalls > 1 ? tr('{n} calls have no price: their cost is not included.', { n: s.unpricedCalls }) : ''}
+      </p>
+    </>
+  );
+}
 
-      {form && (
-        <div className="mt-3 border-t border-ink-800 pt-2">
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="text-[10px] text-slate-500">
-              period
-              <select
-                value={form.period}
-                onChange={(e) => setForm({ ...form, period: e.target.value })}
-                className="input mt-0.5 block h-7 w-24 py-0 text-[11px]"
-              >
-                {['hour', 'day', 'week', 'month'].map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </label>
-            {[
-              ['softCost', 'soft $'],
-              ['hardCost', 'hard $'],
-              ['softTokens', 'soft tokens'],
-              ['hardTokens', 'hard tokens'],
-            ].map(([k, label]) => (
-              <label key={k} className="text-[10px] text-slate-500">
-                {label}
-                <input
-                  type="number"
-                  min="0"
-                  value={form[k]}
-                  placeholder="none"
-                  onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                  className="input mt-0.5 block h-7 w-24 py-0 text-[11px]"
-                />
-              </label>
-            ))}
-            <button onClick={save} disabled={busy} className="btn-primary h-7">{busy ? <Spinner /> : 'save'}</button>
-            <button onClick={() => setForm(null)} className="btn-ghost h-7">cancel</button>
-          </div>
-          <p className="mt-1.5 text-[10px] text-slate-600">Leave a field empty for “no cap”. Rates are per-model; unpriced calls are counted but not charged.</p>
-        </div>
-      )}
-
-      {!!(data.breakdown?.byPurpose || []).length && (
-        <div className="mt-2 border-t border-ink-800 pt-2">
-          <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">where it went, this period</div>
-          <div className="flex flex-wrap gap-1">
-            {data.breakdown.byPurpose.slice(0, 8).map((b) => (
-              <span key={b.key || b.purpose} className="pill bg-ink-800 text-slate-400">
-                {b.key || b.purpose}: {compact(b.tokens)}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+function Limits({ budget, toast, onSaved, onClose }) {
+  const [form, setForm] = useState({ period: budget.period || 'day', ...Object.fromEntries(FIELDS.map(([k]) => [k, budget[k] ?? ''])) });
+  const [busy, act] = useAction(toast);
+  const over = (soft, hard) => form[soft] !== '' && form[hard] !== '' && Number(form[hard]) < Number(form[soft]);
+  const upsideDown = over('softCost', 'hardCost') || over('softTokens', 'hardTokens');
+  const save = async (e) => {
+    e.preventDefault();
+    const body = { period: form.period, ...Object.fromEntries(FIELDS.map(([k]) => [k, form[k] === '' ? null : Number(form[k])])) };
+    if (await act(() => api.setCostBudget(body), tr('Limits saved'))) { onSaved(); onClose(); }
+  };
+  return (
+    <form className="space-y-3 border-t border-ink-800 pt-3" onSubmit={save}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={tr('Count for each')} className="sm:col-span-2">
+          <select className="input sm:w-44" value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })}><option value="day">{tr('Day')}</option><option value="month">{tr('Month')}</option></select>
+        </Field>
+        {FIELDS.map(([k, label]) => (
+          <Field key={k} label={tr(label)}>
+            <input type="number" min="0" step="any" className="input" value={form[k]} placeholder={tr('no limit')} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+          </Field>
+        ))}
+      </div>
+      <p className="text-[11px] leading-relaxed text-slate-500">{tr('At the stop level no new run starts, but the one in progress is allowed to finish. Leave a field empty for no limit. A limit in money only counts the models that have a price.')}</p>
+      {upsideDown && <p role="alert" className="text-[12px] text-amber-300">{tr('The stop level must be higher than the warning.')}</p>}
+      <div className="flex gap-2">
+        <button type="submit" className="btn-primary" disabled={busy || upsideDown}>{busy && <Spinner />}{tr('Save the limits')}</button>
+        <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
+      </div>
+    </form>
   );
 }

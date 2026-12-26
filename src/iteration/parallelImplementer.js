@@ -5,6 +5,8 @@ import { mapLimit } from '../core/semaphore.js';
 import { runTask, changeNote, readSource } from './implementer.js';
 import { checkScope, scopeGateMode } from './scopeGate.js';
 import { checkConflictMarkers } from './conflictGate.js';
+import { fileAtBase } from './sandboxTools.js';
+import { newDuplicateMembers } from './staticAnalysis.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 
@@ -88,6 +90,13 @@ function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
       scopeChecked = scope.checked;
       for (const f of scope.findings) {
         found.push({ kind: f.kind === 'component' ? 'scope/component' : 'scope/call', file: f.file, name: f.name });
+      }
+    }
+
+    // No mode here: a member defined twice loses its first definition whatever the operator prefers.
+    for (const file of changedFiles(accumulator).filter((f) => /\.(js|jsx|mjs|cjs)$/i.test(f))) {
+      for (const d of newDuplicateMembers(file, fileAtBase(accumulator, file), readSource(accumulator, file))) {
+        found.push({ kind: 'duplicate-member', file, name: `${d.cls}.${d.name}` });
       }
     }
 
@@ -231,6 +240,8 @@ export async function implementParallel({
   // Cosa le onde già finite hanno REALMENTE cambiato, una riga per task. Non i titoli del piano:
   // i file toccati e il delta delle export. È ciò che le onde successive leggono nel prompt.
   const landed = [];
+  // The other half of what a wave teaches: the tasks that did not make it, and why.
+  const notLanded = []; // { ref, agent, title, why }
 
   for (let w = 0; w < waves.length; w++) {
     if (signal?.aborted) throw new Error('interrupted');
@@ -239,9 +250,14 @@ export async function implementParallel({
 
     // Whatever previous waves produced must be visible to this one.
     const carry = changedFiles(accumulator);
-    // …e insieme ai file, il resoconto di cosa quelle onde hanno fatto a quei file. Le ultime
-    // otto righe: deve stare in un prompt, dove le righe sono poche e contate.
-    const priorWork = landed.slice(-8);
+    // With the files goes what those waves learned. `handoffBlurb` keeps it short.
+    const learned = {
+      landed: [...landed],
+      notLanded: [...notLanded],
+      defects: [...defects.values()].filter((d) => d.lastSeen === lastAudited),
+    };
+    // Which task of this wave already folded which file. See the fold below.
+    const folded = new Map();
 
     const outcomes = await mapLimit(wave, wave.length, async ({ task, index }) => {
       if (signal?.aborted) throw new Error('interrupted');
@@ -258,6 +274,8 @@ export async function implementParallel({
       // The peers this task runs beside: every other task in the iteration. The
       // Context Agent turns this into "what the rest of the fleet is doing now".
       const siblings = tasks.filter((_, j) => j !== index).map((t) => ({ agent: t.agent, title: t.title, area: t.area }));
+      const beside = wave.filter((x) => x.index !== index)
+        .map(({ task: t }) => ({ agent: t.agent, title: t.title, files: [...new Set([...(t.files || []), ...(t.newFiles || [])])] }));
 
       // Lo stato dei file dichiarati PRIMA dell'edit, per poter dire dopo cosa è cambiato. Si
       // cattura adesso perché in un'onda di uno `root` È l'accumulatore: dopo, il "prima" non
@@ -268,7 +286,7 @@ export async function implementParallel({
       try {
         const r = await runWithEscalation({
           task, iterationId, taskId: taskIds?.[index], signal, logger,
-          attempt: (extra) => runTask(root, task, { iterationId, signal, iterationBrief, siblings, priorWork, ...extra }),
+          attempt: (extra) => runTask(root, task, { iterationId, signal, iterationBrief, siblings, handoff: { ...learned, beside }, ...extra }),
         });
         r.ms = Date.now() - t0;
 
@@ -284,11 +302,20 @@ export async function implementParallel({
           files: r.filesChanged,
           before: (rel) => (before.has(rel) ? before.get(rel) : solo ? undefined : readSource(accumulator, rel)),
           after: (rel) => readSource(root, rel),
+          said: r.filesChanged.length ? r.summary : null,
         });
 
-        // Fold this task's edits into the accumulator. Safe by construction: no
-        // other task in this wave declared any of these files.
+        // Fold this task's edits into the accumulator. No other task in this wave DECLARED any of
+        // these files, but a task can also change one nobody declared, and two can choose the same.
+        // The second copy would erase the first without a word, so the second task does not land.
+        const taken = solo ? undefined : r.filesChanged.find((f) => folded.has(f));
+        if (taken) {
+          const why = `${taken} was also changed by "${folded.get(taken)}", which ran at the same time and landed first. `
+            + `Nothing of this task was kept: plan it after that one, with ${taken} among its files`;
+          return { ...r, ok: false, note: null, filesChanged: [], summary: why, error: why };
+        }
         if (!solo && r.filesChanged.length) copyFiles(root, accumulator, r.filesChanged);
+        for (const f of r.filesChanged) folded.set(f, task.title);
 
         return r;
       } finally {
@@ -311,6 +338,7 @@ export async function implementParallel({
       // Solo i task riusciti: un task che non ha scritto niente non ha niente da raccontare, e un
       // resoconto che elenca lavoro mai avvenuto è peggio di un resoconto assente.
       if (r.ok && r.note) landed.push(r.note);
+      if (!r.ok) notLanded.push({ ref: task.ref, agent: task.agent, title: task.title, why: r.error || r.summary });
       tokensIn += r.tokensIn || 0;
       tokensOut += r.tokensOut || 0;
       serialMs += r.ms || 0;

@@ -34,7 +34,7 @@ export default function Login({ onLogin }) {
     <div className="grid h-screen place-items-center bg-ink-950 px-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex justify-center">
-          <Logo size={34} subtitle="Improvement Software Loop" />
+          <Logo size={34} subtitle={tr('Improvement Software Loop')} />
         </div>
 
         <form onSubmit={submit} className="card space-y-4 p-6">
@@ -53,7 +53,7 @@ export default function Login({ onLogin }) {
               className="input mt-1"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder={tr('name@example.com')}
               required
               autoFocus
             />
@@ -86,8 +86,6 @@ export default function Login({ onLogin }) {
             {busy ? <Spinner /> : tr('Sign in')}
           </button>
         </form>
-
-        
       </div>
     </div>
   );

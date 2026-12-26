@@ -48,7 +48,7 @@ function jsFiles(dir, out = []) {
  * dovesse regredire, questo test regredisce con lui — che è esattamente ciò che serve:
  * una guardia che misura una copia diversa da quella in esercizio non misura nulla.
  */
-import { stripNonCode, boundNames, calledNames, duplicateClassMembers } from '../src/iteration/staticAnalysis.js';
+import { stripNonCode, boundNames, calledNames, duplicateClassMembers, newDuplicateMembers } from '../src/iteration/staticAnalysis.js';
 import { GLOBALS } from '../src/iteration/scopeGate.js';
 
 const files = jsFiles(SRC);
@@ -106,4 +106,29 @@ test('the detector does not flag ordinary code', () => {
   const unbound = [...calledNames(code)].filter((n) => !bound.has(n) && !GLOBALS.has(n));
   assert.deepEqual(unbound, []);
   assert.deepEqual(duplicateClassMembers(code), []);
+});
+
+test('a getter with its setter, and a static beside an instance member, are not duplicates', () => {
+  const code = 'class Desk {\n  get open() { return 1; }\n  set open(v) { this.v = v; }\n  static from() {}\n  from() {}\n}';
+  assert.deepEqual(duplicateClassMembers(code), []);
+  assert.equal(duplicateClassMembers('class Desk {\n  get open() { return 1; }\n  get open() { return 2; }\n}').length, 1);
+});
+
+test('a change answers only for the duplicates it adds, and TypeScript overloads are not some', () => {
+  const old = 'class Desk {\n  open() {}\n  open() {}\n}';
+  assert.deepEqual(newDuplicateMembers('a.js', old, `${old}\n`), []);
+  assert.equal(newDuplicateMembers('a.js', null, old).length, 1);
+  assert.deepEqual(newDuplicateMembers('a.ts', null, old), []);
+});
+
+test('a parameter whose default is a call does not hide the function, nor a helper that is missing', () => {
+  const unbound = (src) => {
+    const code = stripNonCode(src);
+    const bound = boundNames(code);
+    return [...calledNames(code)].filter((n) => !bound.has(n) && !GLOBALS.has(n) && !['if', 'while'].includes(n));
+  };
+  assert.deepEqual(unbound('function list() {}\nclass Desk {\n  open(items = list({ limit: 3 }), then) { return then(items); }\n}'), []);
+  assert.deepEqual(unbound('function list() {}\nconst f = (items = list(), then) => then(items);'), []);
+  assert.deepEqual(unbound('class Desk {\n  open(items = missing(list({ a: 1 })), then) { return then(items); }\n}').sort(), ['list', 'missing']);
+  assert.deepEqual(unbound('const x = 1;\nif (missing(x)) { x; }'), ['missing']);
 });

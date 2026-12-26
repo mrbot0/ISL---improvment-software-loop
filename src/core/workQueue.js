@@ -199,15 +199,6 @@ export function queueStats() {
   }
 }
 
-/** Recent jobs, newest first. */
-export const listJobs = (limit = 50) => {
-  try {
-    return db.prepare('SELECT * FROM work_queue ORDER BY id DESC LIMIT ?').all(limit).map(toJob);
-  } catch {
-    return [];
-  }
-};
-
 /* ----------------------------- leader election ---------------------------- */
 
 /**

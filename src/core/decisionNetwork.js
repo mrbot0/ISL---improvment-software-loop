@@ -1,5 +1,6 @@
+import { REPO_ROOT } from '../config.js';
 import { db } from '../db.js';
-import { recall } from '../memory/memoryDb.js';
+import { isTestPath, owningProject, repoShape } from './projectRoots.js';
 
 /**
  * THE DECISION NETWORK — the fleet's choice brain.
@@ -18,6 +19,9 @@ import { recall } from '../memory/memoryDb.js';
  * neutral (Laplace-smoothed) so the network explores before it exploits, then it leans
  * into what works — e.g. it learns that resilience/services lands ~100% while
  * refactor/frontend lands ~0%, and routes accordingly.
+ *
+ * An AREA is a folder of the project: `backend`, `frontend` and `services` where they exist, the
+ * package or the top-level folder a file is in everywhere else.
  */
 
 const AGENTS = [
@@ -27,23 +31,45 @@ const AGENTS = [
 
 /* ----------------------------- static fitness ----------------------------- */
 // The prior: which specialists are even PLAUSIBLE for a file, before we look at history.
+const INFRA = /\.tf(vars)?$|(^|[\s/])(docker(-[\w-]+)?|\.github|helm|k8s)\/|(^|[\s/])(dockerfile[^/\s]*|[^/\s]+\.dockerfile|docker-?compose[^/\s]*|compose[^/\s]*\.ya?ml)(\s|$)/i;
+const INTERFACE = /\.(jsx|tsx|vue|svelte|astro|css|scss|sass|less|html|storyboard|xib|xaml)(\s|$)|(^|[\s/])(components|screens|widgets|pages|ui)\//;
+
 function candidateAgentsFor(files = []) {
   const f = files.join(' ');
-  if (/\.md$|(^|\s)docs\//.test(f)) return ['docs'];
-  if (/\.tf$|\.tfvars$|docker|compose|\.github\//i.test(f)) return ['infra'];
-  if (/tests?\//.test(f) || /\.(test|spec)\./.test(f)) return ['tests'];
+  if (/\.(md|mdx|rst|adoc)$|(^|\s)docs\//.test(f)) return ['docs'];
+  if (INFRA.test(f)) return ['infra'];
+  if (files.some(isTestPath)) return ['tests'];
   if (/(^|\s)services\//.test(f)) return ['services', 'resilience', 'security', 'performance', 'quality', 'refactor'];
-  if (/(^|\s)frontend\//.test(f)) return ['frontend', 'ux', 'performance', 'refactor', 'quality'];
-  // backend / everything else
+  if (/(^|\s)frontend\//.test(f) || (INTERFACE.test(f) && !/(^|\s)backend\//.test(f))) return ['frontend', 'ux', 'performance', 'refactor', 'quality'];
+  // server code, a library, everything else
   return ['quality', 'security', 'performance', 'resilience', 'tests', 'refactor', 'compliance'];
 }
 
+/** The area of files at the root of the repository, and of work that names no file. */
+const WHOLE_PROJECT = 'project';
+
+/** The area a change is about. The first file decides: it is the one the task was planned for. */
 export function inferArea(files = []) {
   const f = files.join(' ');
+  // These names come first because the track record of the projects that have them is kept under them.
   if (/services\//.test(f)) return 'services';
   if (/frontend\//.test(f)) return 'frontend';
   if (/backend\//.test(f)) return 'backend';
-  return 'backend';
+  const { folders, projects } = repoShape(REPO_ROOT);
+  if (folders.some((d) => d.dir === 'backend')) return 'backend';
+  const file = String(files[0] || '');
+  const owner = owningProject(file, projects.map((p) => p.dir));
+  if (owner && owner !== '.') return owner;
+  return file.includes('/') ? file.split('/')[0] : WHOLE_PROJECT;
+}
+
+/**
+ * The area of a recorded outcome, in today's terms. `backend` used to be the answer for every file of
+ * a project without a `backend/`, so those rows are read again from the files they were about.
+ */
+export function recordedArea(area, filesJson) {
+  if (area && area !== 'backend') return area;
+  try { return inferArea(JSON.parse(filesJson || '[]')); } catch { return inferArea([]); }
 }
 
 /* --------------------------- learned competence --------------------------- */
@@ -53,15 +79,17 @@ function outcomeRows() {
   try {
     return db
       .prepare(
-        `SELECT t.agent AS agent, COALESCE(t.area,'backend') AS area,
+        `SELECT t.agent AS agent, t.area AS area,
+                CASE WHEN COALESCE(t.area,'backend') = 'backend' THEN t.files END AS files,
                 COUNT(*) AS attempts,
                 SUM(CASE WHEN t.status='done' AND i.status IN ('committed','promoted') THEN 1 ELSE 0 END) AS landed,
                 SUM(CASE WHEN t.status='failed' OR i.status IN ('rolled_back','empty') THEN 1 ELSE 0 END) AS failed
          FROM tasks t JOIN iterations i ON i.id = t.iteration_id
          WHERE t.agent IS NOT NULL
-         GROUP BY t.agent, area`,
+         GROUP BY 1, 2, 3`,
       )
-      .all();
+      .all()
+      .map((r) => ({ ...r, area: recordedArea(r.area, r.files) }));
   } catch {
     return [];
   }
@@ -81,14 +109,15 @@ export function competenceMatrix() {
   const byPair = new Map(); // `${agent}:${area}` -> {attempts,landed,failed}
   const byAgent = new Map();
   const byArea = new Map();
+  const count = (map, key, r) => {
+    const sum = map.get(key) || { attempts: 0, landed: 0, failed: 0 };
+    sum.attempts += r.attempts; sum.landed += r.landed; sum.failed += r.failed;
+    map.set(key, sum);
+  };
   for (const r of outcomeRows()) {
-    byPair.set(`${r.agent}:${r.area}`, { attempts: r.attempts, landed: r.landed, failed: r.failed });
-    const a = byAgent.get(r.agent) || { attempts: 0, landed: 0, failed: 0 };
-    a.attempts += r.attempts; a.landed += r.landed; a.failed += r.failed;
-    byAgent.set(r.agent, a);
-    const ar = byArea.get(r.area) || { attempts: 0, landed: 0, failed: 0 };
-    ar.attempts += r.attempts; ar.landed += r.landed; ar.failed += r.failed;
-    byArea.set(r.area, ar);
+    count(byPair, `${r.agent}:${r.area}`, r);
+    count(byAgent, r.agent, r);
+    count(byArea, r.area, r);
   }
   return { byPair, byAgent, byArea };
 }
@@ -110,8 +139,7 @@ function landRate(m, agent, area) {
  * planner may pass the agent the LLM suggested as a hint; a strong track record can still
  * override a weak suggestion, and a proven-bad pairing is avoided.
  */
-export function chooseAgent({ files = [], kind = 'improvement', hint = null } = {}) {
-  const m = competenceMatrix();
+export function chooseAgent({ files = [], kind = 'improvement', hint = null, m = competenceMatrix() } = {}) {
   const area = inferArea(files);
   const plausible = candidateAgentsFor(files);
   // The LLM's hint is considered, but only if it's plausible for these files.
@@ -145,7 +173,7 @@ export function chooseAgent({ files = [], kind = 'improvement', hint = null } = 
 export function scoreCandidate(candidate, m = competenceMatrix()) {
   const files = candidate.file ? [candidate.file] : [];
   const area = inferArea(files);
-  const owner = chooseAgent({ files, kind: candidate.kind });
+  const owner = chooseAgent({ files, kind: candidate.kind, m });
   const likelihood = landRate(m, owner.agent, area).rate;
 
   // Impact proxy from the catalog signals the candidate carries.

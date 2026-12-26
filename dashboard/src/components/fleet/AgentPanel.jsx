@@ -1,0 +1,167 @@
+import { useState } from 'react';
+import { api } from '../../api.js';
+import { useResource } from '../../hooks.js';
+import { SAFETY_NET_MS } from '../../liveKeys.js';
+import { AgentState } from '../AgentCard.jsx';
+import Icon from '../Icon.jsx';
+import { Resource } from '../Resource.jsx';
+import { AGENT_META, ago } from '../ui.jsx';
+import ModelPicker, { decidedBy, pin, whyModel } from './ModelPicker.jsx';
+import Overlay from './Overlay.jsx';
+import ScopeEditor from './ScopeEditor.jsx';
+import Switch from './Switch.jsx';
+import { t as tr } from '../../i18n.js';
+
+const RUN_STATUS = { running: 'in progress', done: 'finished', error: 'failed' };
+
+/** Everything about one agent, and everything that can be done to it, next to the list it came from. */
+export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, stats, onClose, onRun, onUpdate, toast }) {
+  const assignments = useResource('model-assignments', api.modelAssignments, { interval: SAFETY_NET_MS });
+  const decisions = useResource('decisions', () => api.decisions(), { interval: SAFETY_NET_MS });
+  const row = assignments.data?.agents.find((a) => a.agent === agent.id);
+  const meta = AGENT_META[agent.id] ?? { icon: 'agents', tint: 'text-slate-300' };
+
+  return (
+    <Overlay side label={agent.name} onClose={onClose}>
+      <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
+        <span className={`mt-0.5 ${meta.tint}`}><Icon name={meta.icon} size="1.25rem" /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[13px] font-semibold text-white">{agent.name}</h2>
+          {row && <p className="text-[12px] text-slate-500">{tr('Looked after by {manager}', { manager: row.manager })}</p>}
+        </div>
+        <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
+      </header>
+
+      <div className="min-h-0 flex-1 divide-y divide-ink-800 overflow-y-auto">
+        <section className="space-y-3 px-5 py-4">
+          <p className="text-[12px] leading-relaxed text-slate-300">{agent.description}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="btn-primary" onClick={() => onRun()} disabled={isRunning || isQueued || !agent.enabled}><Icon name="play" /> {tr('Run now')}</button>
+            <span className="flex items-center gap-2 text-[12px] text-slate-400">
+              <Switch checked={agent.enabled} onChange={(enabled) => onUpdate({ enabled })} label={tr('Takes part in the work')} />
+              {agent.enabled ? tr('Takes part in the work') : tr('Does not take part in the work')}
+            </span>
+            {(isRunning || isQueued) && <AgentState agent={agent} isRunning={isRunning} isQueued={isQueued} />}
+          </div>
+          <OneOff agent={agent} disabled={isRunning || isQueued || !agent.enabled} onRun={onRun} />
+        </section>
+
+        <Part title={tr('Model')}>
+          <Resource {...assignments} rows={2}>
+            {(d) => (row ? <ModelPart row={row} models={d.models} name={agent.name} toast={toast} /> : <Quiet>{tr('This agent always uses the model set in Settings.')}</Quiet>)}
+          </Resource>
+        </Part>
+
+        <Part title={tr('How its changes went')}>
+          <Resource {...decisions} rows={2}>
+            {(d) => <Results agent={agent.id} network={d} stats={stats} />}
+          </Resource>
+        </Part>
+
+        <Part title={tr('Last runs')}>
+          {isRunning && thought && <p className="border-l-2 border-emerald-700/60 pl-2 text-[12px] italic leading-relaxed text-slate-400">{thought}</p>}
+          {!runs.length && <Quiet>{tr('No recent run of its own. Its work inside the improvement cycle is counted above.')}</Quiet>}
+          <ul className="space-y-2.5">{runs.slice(0, 6).map((r) => <RunLine key={r.id} run={r} />)}</ul>
+        </Part>
+
+        <Part title={tr('Objective and files')}>
+          <ScopeEditor agent={agent} onSave={(patch) => onUpdate(patch, tr('Saved'))} />
+        </Part>
+      </div>
+    </Overlay>
+  );
+}
+
+function OneOff({ agent, disabled, onRun }) {
+  const [text, setText] = useState('');
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await onRun(text.trim())) setText('');
+      }}
+    >
+      <label className="block">
+        <span className="mb-1 block text-[12px] text-slate-400">{tr('Ask it for one thing, just this once')}</span>
+        <span className="flex gap-2">
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('For example: look only at the sign-in form')} className="input py-1.5 text-[12px]" />
+          <button type="submit" className="btn-ghost shrink-0" disabled={disabled || !text.trim()} aria-label={tr('Run {name} with this request', { name: agent.name })}>{tr('Send')}</button>
+        </span>
+      </label>
+    </form>
+  );
+}
+
+function ModelPart({ row, models, name, toast }) {
+  const [busy, setBusy] = useState(false);
+  const choose = async (model) => {
+    setBusy(true);
+    try {
+      await pin(row.agent, model);
+    } catch (e) {
+      toast?.(e.message, { type: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <ModelPicker row={row} models={models} name={name} disabled={busy} onPick={choose} />
+      <p className="text-[12px] leading-relaxed text-slate-400"><span className="text-slate-300">{decidedBy(row)}</span> · {whyModel(row)}</p>
+      {row.record.some((r) => r.decided) && (
+        <ul className="space-y-1.5" aria-label={tr('Results by model')}>
+          {row.record.filter((r) => r.decided).map((r) => <Bar key={r.model} label={r.model} mono landed={r.landed} total={r.decided} />)}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function Results({ agent, network, stats }) {
+  const all = network.agents.find((a) => a.agent === agent);
+  const areas = network.cells.filter((c) => c.agent === agent && c.attempts).sort((a, b) => b.attempts - a.attempts);
+  return (
+    <>
+      {all?.attempts ? (
+        <ul className="space-y-1.5">
+          <Bar label={tr('Everywhere')} landed={all.landed} total={all.attempts} />
+          {areas.map((c) => <Bar key={c.area} label={c.area} landed={c.landed} total={c.attempts} />)}
+        </ul>
+      ) : <Quiet>{tr('It has not worked on any change yet.')}</Quiet>}
+      {stats?.proposals > 0 && (
+        <p className="text-[12px] text-slate-500">{tr('Proposals written on its own: {n}. Applied {applied}, rejected {rejected}, to review {pending}.', { n: stats.proposals, applied: stats.applied, rejected: stats.rejected, pending: stats.pending })}</p>
+      )}
+    </>
+  );
+}
+
+function Bar({ label, landed, total, mono }) {
+  const rate = landed / total;
+  // Under three attempts the share says nothing, so it gets no colour.
+  const tone = total < 3 ? 'bg-slate-600' : rate >= 0.6 ? 'bg-emerald-500' : rate >= 0.35 ? 'bg-amber-500' : 'bg-rose-500';
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_5rem_7.5rem] items-center gap-3 text-[12px]">
+      <span className={`truncate text-slate-300 ${mono ? 'font-mono text-[11px]' : ''}`}>{label}</span>
+      <span className="h-1.5 overflow-hidden rounded-full bg-ink-800" aria-hidden="true"><span className={`block h-full ${tone}`} style={{ width: `${Math.round(rate * 100)}%` }} /></span>
+      <span className="text-right tabular-nums text-slate-400">{tr('{n} of {m} landed', { n: landed, m: total })}</span>
+    </li>
+  );
+}
+
+const RunLine = ({ run }) => (
+  <li className="text-[12px] leading-relaxed">
+    <span className="flex flex-wrap items-baseline gap-x-2 text-slate-500">
+      <span className={run.status === 'error' ? 'text-rose-300' : 'text-slate-300'}>{tr(RUN_STATUS[run.status] || run.status)}</span>
+      <span>{ago(run.startedAt)}</span>
+    </span>
+    {(run.error || run.summary) && <span className="line-clamp-3 break-words text-slate-400">{run.error || run.summary}</span>}
+  </li>
+);
+
+const Quiet = ({ children }) => <p className="text-[12px] leading-relaxed text-slate-500">{children}</p>;
+const Part = ({ title, children }) => (
+  <section className="space-y-2.5 px-5 py-4">
+    <h3 className="text-[12px] font-medium text-slate-200">{title}</h3>
+    {children}
+  </section>
+);

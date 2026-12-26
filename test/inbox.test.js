@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openProjectDb, closeProjectDb, initCoreSchema, publishManagerBrief } from '../src/db.js';
-import { collectInbox, sortInbox } from '../src/platform/inbox.js';
+import { collectInbox, modelTrouble, sortInbox } from '../src/platform/inbox.js';
 import { recordAnomaly } from '../src/reliability/reliabilityDb.js';
 import { replaceQuestions, listQuestions, answerQuestion } from '../src/context/contextDb.js';
 import { DATA_DIR } from '../src/config.js';
@@ -58,6 +58,18 @@ test('urgent first, then whoever has waited longest', () => {
     { id: 'early', level: 'soon', at: 10 }, { id: 'now', level: 'urgent', at: 30 }, { id: 'undated', level: 'soon', at: null },
   ]).map((i) => i.id);
   assert.deepEqual(order, ['now', 'early', 'late', 'undated', 'never']);
+});
+
+test('a model server that does not answer is urgent, and a working one is silent', () => {
+  const seen = (ok, chat, extra) => ({ detectedAt: 5, activeProvider: 'ollama', providers: { ollama: { ok, host: 'http://h', error: ok ? null : 'fetch failed' }, openaiCompat: null }, chatModels: chat, ...extra });
+  assert.deepEqual(modelTrouble(null), []);
+  assert.deepEqual(modelTrouble(seen(true, ['m:7b'])), []);
+  const [down] = modelTrouble(seen(false, []));
+  assert.equal(down.level, 'urgent');
+  assert.match(down.title, /does not answer/);
+  assert.match(down.detail, /http:\/\/h: fetch failed/);
+  assert.match(modelTrouble(seen(true, []))[0].title, /No model is installed/);
+  assert.match(modelTrouble(seen(true, ['m:7b'], { activeProvider: 'openai' }))[0].title, /No model server is configured/);
 });
 
 test('a test never works on the databases of the operator', () => {

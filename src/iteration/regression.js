@@ -1,109 +1,78 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CODE_DIRS } from '../config.js';
-import { getGoldenSurface, saveGoldenSurface } from '../db_iteration.js';
+import { isCodeLanguage, languageOf } from '../languages.js';
+import { git } from '../sandbox/worktree.js';
+import { fileAtBase } from './sandboxTools.js';
 import { log } from '../logger.js';
 
 /**
- * Regression guard via a "golden surface": the set of public exports and routes
- * the app exposes. If an iteration removes or renames items from that surface it
- * has probably broken a caller the tests don't cover, so we score it down and —
- * for outright removals — veto the whole iteration regardless of other scores.
+ * Regression guard on the public surface: what other code can import from a file, and the routes it
+ * answers. A change that removes or renames one of them has probably broken a caller the tests do not
+ * cover, so it is vetoed whatever the other scores say.
  *
- * The surface is captured from a directory tree (the sandbox during an iteration,
- * or the real repo when taking the initial baseline).
+ * The comparison is with the commit the sandbox was cut from, file by file. A list kept from an earlier
+ * day would blame this change for what a person removed on purpose since then, on every run.
  */
 
-const SKIP = /node_modules|\.test\.|\.spec\.|\.min\./;
+const JS = /\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/;
+const NOT_PUBLIC = /(^|\/)(node_modules|dist|build|coverage|__tests__|tests?)\/|\.(test|spec|min)\./;
+const NAME = /^[A-Za-z_$][\w$]*$/;
 
-function walk(dir, out = []) {
-  let entries;
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return out;
+/** What one JavaScript or TypeScript file exposes: names, and routes as "GET /path". */
+export function surfaceOf(src) {
+  const surface = new Set();
+  const put = (name) => { if (NAME.test(name)) surface.add(name); };
+  const code = String(src || '');
+
+  for (const m of code.matchAll(/(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/g)) put(m[1]);
+  const block = code.match(/module\.exports\s*=\s*\{([\s\S]*?)\}/);
+  if (block) for (const part of block[1].split(',')) put(part.split(':')[0].trim());
+
+  for (const m of code.matchAll(/^\s*export\s+(?:declare\s+)?(?:async\s+|abstract\s+)*(?:const\s+enum|const|let|var|function\s*\*?|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm)) put(m[1]);
+  // `export { a as b }`: a caller sees b.
+  for (const m of code.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)) {
+    for (const part of m[1].split(',')) put(part.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop().trim());
   }
-  for (const e of entries) {
-    const abs = path.join(dir, e.name);
-    if (e.isDirectory()) {
-      if (!/node_modules|\.git|dist|build|coverage/.test(e.name)) walk(abs, out);
-    } else if (/\.(js|jsx|mjs|cjs)$/.test(e.name) && !SKIP.test(abs)) out.push(abs);
-  }
-  return out;
-}
+  if (/^\s*export\s+default\b/m.test(code)) surface.add('default');
 
-/** Collect the public surface of a checkout rooted at `root`. */
-export function collectSurface(root) {
-  const surface = [];
-  for (const d of CODE_DIRS) {
-    // CODE_DIRS read live — it is empty until a project is activated.
-    for (const abs of walk(path.join(root, d))) {
-      let src;
-      try {
-        src = fs.readFileSync(abs, 'utf8');
-      } catch {
-        continue;
-      }
-      const rel = path.relative(root, abs).split(path.sep).join('/');
-      const push = (name) => name && surface.push(`${rel}#${name}`);
-
-      // CommonJS: module.exports = { a, b } and module.exports.x = / exports.x =
-      let m;
-      const reCjs = /(?:module\.)?exports\.([A-Za-z0-9_]+)\s*=/g;
-      while ((m = reCjs.exec(src))) push(m[1]);
-      const block = src.match(/module\.exports\s*=\s*\{([\s\S]*?)\}/);
-      if (block) for (const part of block[1].split(',')) {
-        const nm = part.split(':')[0].trim();
-        if (/^[A-Za-z0-9_]+$/.test(nm)) push(nm);
-      }
-      // ESM: export const/function/class X, export { a, b }
-      const reEsm = /export\s+(?:async\s+)?(?:const|function|class|let)\s+([A-Za-z0-9_]+)/g;
-      while ((m = reEsm.exec(src))) push(m[1]);
-      const named = src.match(/export\s*\{([^}]*)\}/g) || [];
-      for (const grp of named) for (const part of grp.replace(/export\s*\{|\}/g, '').split(',')) {
-        const nm = part.split(/\s+as\s+/)[0].trim();
-        if (/^[A-Za-z0-9_]+$/.test(nm)) push(nm);
-      }
-      // Routes
-      const reRoute = /\b(?:router|app)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]/g;
-      while ((m = reRoute.exec(src))) push(`${m[1].toUpperCase()} ${m[2]}`);
-    }
-  }
-  return [...new Set(surface)];
-}
-
-/** Take (or refresh) the baseline from the real repo. */
-export function takeBaseline(root, commitSha) {
-  const surface = collectSurface(root);
-  saveGoldenSurface(surface, commitSha);
-  return surface.length;
+  for (const m of code.matchAll(/\b(?:router|app)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]/g)) surface.add(`${m[1].toUpperCase()} ${m[2]}`);
+  return surface;
 }
 
 /**
- * Compare a candidate checkout against the golden surface.
+ * Compare a candidate checkout with the commit it was cut from.
  * @returns {{score:number, removed:string[], added:number, veto:boolean, summary:string}}
  */
 export function check({ root, logger = log.for('regression') } = {}) {
-  const golden = getGoldenSurface();
-  if (!golden || !golden.surface.length) {
-    // No baseline yet: adopt the candidate as the baseline, don't penalise.
-    const surface = collectSurface(root);
-    saveGoldenSurface(surface, null);
-    const summary = `No baseline — captured ${surface.length} surface items as the golden set.`;
-    logger.info?.(summary);
-    return { score: 100, removed: [], added: surface.length, veto: false, summary };
+  // The new files of a run are staged before the graders look, so this sees them too.
+  const changed = git(['diff', '--name-only', '--no-renames', '-z', 'HEAD'], root).split('\0').filter((f) => f && !NOT_PUBLIC.test(f));
+  const read = (rel) => { try { return fs.readFileSync(path.join(root, rel), 'utf8'); } catch { return ''; } };
+
+  const files = changed.filter((f) => JS.test(f)).map((file) => {
+    const src = read(file);
+    return { file, before: surfaceOf(fileAtBase(root, file)), after: surfaceOf(src), passesOn: /^\s*export\s*\*/m.test(src) };
+  });
+  const everywhere = new Set(files.flatMap((f) => [...f.after]));
+
+  const removed = [];
+  let added = 0;
+  for (const { file, before, after, passesOn } of files) {
+    for (const name of before) {
+      if (after.has(name)) continue;
+      // A route has no file for whoever calls it; an export moved behind `export *` is still there.
+      if ((name.includes(' ') || passesOn) && everywhere.has(name)) continue;
+      removed.push(`${file}#${name}`);
+    }
+    for (const name of after) if (!before.has(name)) added++;
   }
 
-  const current = new Set(collectSurface(root));
-  const removed = golden.surface.filter((s) => !current.has(s));
-  const added = [...current].filter((s) => !golden.surface.includes(s)).length;
-
+  const unread = changed.filter((f) => !JS.test(f) && isCodeLanguage(languageOf(f))).length;
   // Every removed public item is a potential breaking change. Score falls fast.
   const score = Math.max(0, 100 - removed.length * 20);
-  const veto = removed.length > 0;
-  const summary = removed.length
+  const summary = (removed.length
     ? `${removed.length} public surface item(s) removed: ${removed.slice(0, 5).join(', ')}${removed.length > 5 ? '…' : ''}`
-    : `Public surface intact (+${added} new). No regressions.`;
+    : files.length ? `Public surface intact (+${added} new). No regressions.` : 'No public surface to compare in this change.')
+    + (unread ? ` ${unread} changed file(s) in languages whose exports ISL does not read were not compared.` : '');
   logger[removed.length ? 'warn' : 'info']?.(summary);
-  return { score, removed, added, veto, summary };
+  return { score, removed, added, veto: removed.length > 0, summary };
 }

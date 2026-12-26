@@ -1,9 +1,13 @@
 import { OWNERS, reviewAssignments } from '../core/modelAssignments.js';
 import { bus, emit as busEmit } from '../bus.js';
-import { getAllManagerBriefs, getManagerBrief, publishManagerBrief, sendManagerMessage, getSetting, setSetting } from '../db.js';
-import { remember as memRemember, recall as memRecall } from '../memory/memoryDb.js';
-import { networkInsight, networkSnapshot } from '../core/decisionNetwork.js';
+import { getAllManagerBriefs, publishManagerBrief, sendManagerMessage, getSetting, setSetting } from '../db.js';
+import { remember as memRemember, forgetSource } from '../memory/memoryDb.js';
+import { networkSnapshot } from '../core/decisionNetwork.js';
 import { log } from '../logger.js';
+
+const ANSWER_WITHIN_MS = 60_000; //    after this a question is shown as not answered
+const ASK_AGAIN_MS = 5 * 60_000; //    the same question is not put again before this
+const DECISION_SHOWN_MS = 30 * 60_000; // how long something a manager did stays on its brief
 
 /**
  * A Manager is a supervisory layer sitting above the five worker agents. It does
@@ -15,6 +19,12 @@ import { log } from '../logger.js';
  * (Operations) and may take a bounded, recorded action such as pausing the loop.
  *
  * status: idle (all well) | watching (normal) | acting | alert (needs attention)
+ *
+ * A brief answers three questions, for every manager in the same place:
+ *   observed  what it sees
+ *   decided   [{ what, at }]          what it did or chose because of that (`at` null = still in force)
+ *   needs     [{ who, what }]         what it is waiting for, and from whom ('you' or a manager)
+ * `asks` lists its questions to peers: waiting, answered or unanswered, never silently dropped.
  */
 export class BaseManager {
   constructor(name, opts = {}) {
@@ -35,6 +45,23 @@ export class BaseManager {
       recommendations: [],
       lastEventAt: null,
     };
+    this._says = { observed: this.brief.headline, decided: [], needs: [] };
+    this._did = []; //            things done, newest first: [{ what, at }]
+    this._asks = new Map(); //    questions to peers
+    this._requests = new Map(); // questions from peers, until they withdraw them
+    this._lessons = new Map(); // lessons Reliability handed over because they are not landing
+    this._said = new Map(); //    see changed()
+    this._published = null;
+    this._stopped = false;
+    /**
+     * Questions this manager can answer: name → (params, from) => ({ summary, ...data }) or null.
+     * `summary` is the sentence a person reads; null means "looked, and have nothing to say".
+     */
+    this.answers = { lesson_not_landing: (p) => this._takeLesson(p) };
+    // A disabled manager is asked to analyse from many places (boot, project switch, debounced
+    // events) and a stopped one still has timers in flight: one guard here instead of one in each.
+    const analyze = this.analyze;
+    if (analyze) this.analyze = (...args) => (this._stopped || !this.isEnabled() ? undefined : analyze.apply(this, args));
     this._timer = null;
     this._subs = [];
     this._peers = [];
@@ -48,12 +75,19 @@ export class BaseManager {
 
   /** A disabled manager stops reacting and acting — used to "fix" a misbehaving one. */
   isEnabled() {
-    return getSetting(`manager.enabled.${this.name}`, true);
+    try {
+      return getSetting(`manager.enabled.${this.name}`, true);
+    } catch {
+      return true; // no project open: nothing has been switched off
+    }
   }
 
   setEnabled(on) {
     setSetting(`manager.enabled.${this.name}`, !!on);
     if (!on) {
+      this._asks.clear();
+      this._requests.clear();
+      this._lessons.clear();
       this.setBrief({ status: 'idle', headline: `${this.name} is disabled.`, recommendations: [] });
     } else {
       this.analyze?.();
@@ -121,16 +155,17 @@ export class BaseManager {
    * @param {'risk'|'insight'|'blocker'} kind  what sort of knowledge this is
    * @param {string} title    one line, the finding itself
    * @param {string} detail   what to do about it, or why it matters
-   * @param {{severity?: string, area?: string|null}} opts
+   * @param {{severity?: string, area?: string|null, lasting?: boolean}} opts
+   *   `lasting: false` for a STATE rather than a lesson: it is taken out of memory when the alarm ends.
    */
-  shareFinding(kind, title, detail = '', { severity = 'warn', area = null } = {}) {
+  shareFinding(kind, title, detail = '', { severity = 'warn', area = null, lasting = true } = {}) {
     if (!title) return;
     try {
       // 1. the peers, through the existing channel.
       this.broadcast(kind, { title, detail, area }, { severity, title: `${this.name}: ${title}` });
       // 2. the agents, through shared memory — scoped where they will look. An area-specific risk
       //    reaches whoever works that area; a general one reaches everyone via `global`.
-      this.remember(kind === 'risk' ? 'pitfall' : 'insight', title, detail, area ? `area:${area}` : 'global');
+      this.remember(kind === 'risk' ? 'pitfall' : 'insight', title, detail, area ? `area:${area}` : 'global', lasting ? undefined : this._alarmSource);
       // 3. the operator, live.
       busEmit('manager.finding', { from: this.name, kind, title, detail, area, severity });
     } catch (err) {
@@ -171,20 +206,44 @@ export class BaseManager {
    *   - solo sulla TRANSIZIONE verso l'allarme, non a ogni pubblicazione;
    *   - solo se il titolo è cambiato, così un allarme che lampeggia non ripete se stesso.
    */
-  setBrief(patch) {
+  setBrief({ observed, decided, needs, quiet = false, ...patch }) {
+    if (this._stopped) return;
     const prima = this.brief.status;
     const titoloPrima = this.brief.headline;
-    Object.assign(this.brief, patch);
+    // A brief is a whole statement: advice a patch leaves out is over, not unchanged.
+    Object.assign(this.brief, { summary: '', recommendations: [] }, patch);
+    this._says = {
+      observed: observed || this.brief.headline,
+      decided: [].concat(decided || []),
+      needs: [].concat(needs ?? this.brief.recommendations ?? []),
+    };
     this.brief.lastEventAt = Date.now();
 
     const entraInAllarme = this.brief.status === 'alert' && prima !== 'alert';
     const titoloNuovo = this.brief.headline && this.brief.headline !== titoloPrima;
-    if (entraInAllarme && titoloNuovo && this.brief.headline !== this._lastShared) {
+    // `quiet`: the manager has shared this alarm in its own words.
+    if (entraInAllarme && titoloNuovo && !quiet) {
+      const detail = this.brief.recommendations?.[0] || this.brief.summary || '';
+      // An alarm that comes and goes is told once, but is in memory whenever it is true.
+      if (this.brief.headline === this._lastShared) this.remember('pitfall', this.brief.headline, detail, 'global', this._alarmSource);
+      else this.shareFinding('risk', this.brief.headline, detail, { lasting: false });
       this._lastShared = this.brief.headline;
-      this.shareFinding('risk', this.brief.headline, this.brief.recommendations?.[0] || this.brief.summary || '');
     }
+    if (prima === 'alert' && this.brief.status !== 'alert') this._forgetAlarm();
 
     this._publish();
+  }
+
+  /** An alarm that is over must leave the agents' prompts: "the app does not start" was true for an hour. */
+  _forgetAlarm() {
+    try {
+      forgetSource(this._alarmSource);
+    } catch {
+      /* memory is best-effort */
+    }
+  }
+  get _alarmSource() {
+    return `alarm:${this.name}`;
   }
 
   /**
@@ -235,20 +294,184 @@ export class BaseManager {
   reviewModels() {
     if (!this.isEnabled()) return;
     try {
+      const before = new Map((this.brief.models || []).map((m) => [m.agent, m.model]));
       this.brief.models = reviewAssignments(this.name);
+      for (const m of this.brief.models) {
+        if (before.has(m.agent) && before.get(m.agent) !== m.model) this.did(`${m.agent} now works with ${m.model || 'the configured model'}: ${m.reason}`);
+      }
     } catch (err) {
       this.reportError('model review', err);
     }
   }
 
+  /** Record something this manager DID, for the brief. Repeating the last one only refreshes it. */
+  did(what) {
+    if (this._did[0]?.what === what) this._did.shift();
+    this._did = [{ what, at: Date.now() }, ...this._did].slice(0, 4);
+  }
+
+  /**
+   * Is there something NEW to say about `topic`? `analyze()` runs at every event, so a message sent
+   * while a condition holds must be sent when it changes, not every time it is still true.
+   * Pass null (or 0) when the condition is over: if it comes back, it is news again.
+   */
+  changed(topic, value) {
+    const now = value ? JSON.stringify(value) : null;
+    if ((this._said.get(topic) ?? null) === now) return false;
+    this._said.set(topic, now);
+    return now !== null;
+  }
+
+  /** Put the three answers (observed, decided, needs) together from what the manager said and did. */
+  _compose() {
+    const b = this.brief;
+    b.enabled = this.isEnabled();
+    b.observed = this._says.observed;
+    this._did = this._did.filter((d) => Date.now() - d.at < DECISION_SHOWN_MS);
+    b.decided = [...this._says.decided.map((what) => ({ what, at: null })), ...this._did];
+    b.asks = [...this._asks.values()].map((q) => ({ to: q.to, question: q.title, status: q.status, answer: q.said, at: q.at, answeredAt: q.answeredAt }));
+    b.needs = [
+      ...this._says.needs.map((n) => (typeof n === 'string' ? { who: 'you', what: n } : n)),
+      ...(b.models || []).filter((m) => m.advice).map((m) => ({ who: 'you', what: m.advice })),
+      ...[...this._lessons.values()].map((l) => ({ who: 'you', what: `Find what makes “${l.title}” keep happening${l.agent ? ` to ${l.agent}` : ''}: teaching it has not helped. ${l.note}` })),
+      ...b.asks.filter((q) => q.status === 'waiting').map((q) => ({ who: q.to, what: q.question })),
+      ...b.asks.filter((q) => q.status === 'unanswered').map((q) => ({ who: q.to, what: `${q.question} Not answered: ${q.answer}` })),
+    ];
+  }
+
   _publish() {
+    if (this._stopped) return;
     try {
+      this._expireAsks();
       this._attachPeerContext();
+      this._compose();
+      // The timer comes here every few seconds. The same brief again is a write for nothing, a refetch
+      // in every open dashboard, and an "updated just now" that is not true.
+      const { lastEventAt, ...said } = this.brief;
+      const print = JSON.stringify(said);
+      if (print === this._published) return;
       publishManagerBrief(this.name, this.brief);
+      this._published = print;
       busEmit('manager.brief', { manager: this.name, brief: this.brief });
     } catch {
       /* ignore */
     }
+  }
+
+  /* --------------------------- questions and answers --------------------------- */
+
+  /**
+   * Ask a peer something it can answer (see `answers`). The reply normally arrives before this returns;
+   * when it does not, the question ends as `unanswered`, with the reason, on the brief and in the log.
+   *
+   * @param {string} target    the manager asked
+   * @param {string} question  a key of its `answers`
+   * @param {object} params    what the question is about: asking again with the same ones is not repeated
+   * @param {{title: string, topic?: string, detail?: object, severity?: string, again?: number}} opts
+   *   `title` is the question as a person reads it; `topic` tells apart two questions of the same kind
+   *   to the same peer; `detail` travels with the question without making it a different one.
+   * @returns {{status: 'waiting'|'answered'|'unanswered', reply: object|null, said: string|null}}
+   */
+  ask(target, question, params = {}, { title = question, topic = '', detail = {}, severity = 'warn', again = ASK_AGAIN_MS } = {}) {
+    const id = `${target}:${question}:${topic}`;
+    const about = JSON.stringify(params);
+    const prev = this._asks.get(id);
+    if (prev && prev.about === about) {
+      if (prev.status === 'unanswered' ? this._whyDeaf(target) : Date.now() - prev.at < again) return prev;
+      if (Date.now() - prev.at < Math.min(again, ASK_AGAIN_MS)) return prev;
+    }
+    const q = { to: target, question, topic, title, about, at: Date.now(), status: 'waiting', reply: null, said: null, answeredAt: null };
+    this._asks.set(id, q);
+    this._asking = true;
+    try {
+      this.send(target, 'request', { ...detail, ...params, ask: question, topic }, { severity, title });
+      const deaf = this._whyDeaf(target);
+      if (deaf && q.status === 'waiting') this._unanswered(q, deaf);
+    } finally {
+      this._asking = false;
+    }
+    return q;
+  }
+
+  /** The reason for asking is over, so the peer can stop acting on it. */
+  withdraw(target, question, topic = '') {
+    const id = `${target}:${question}:${topic}`;
+    const q = this._asks.get(id);
+    if (!q) return;
+    this._asks.delete(id);
+    this.send(target, 'withdrawn', { ask: question, topic }, { title: `No longer needed: ${q.title}` });
+  }
+
+  /** A question a peer has put and not withdrawn, or null. */
+  requestFrom(from, question, topic = '') {
+    return this._requests.get(`${from}:${question}:${topic}`) ?? null;
+  }
+
+  _whyDeaf(target) {
+    if (this._peers.length && !this._peers.includes(target)) return `there is no manager called ${target}.`;
+    try {
+      if (getSetting(`manager.enabled.${target}`, true) === false) return `${target} is switched off.`;
+    } catch {
+      /* no project open */
+    }
+    return null;
+  }
+
+  _unanswered(q, why) {
+    Object.assign(q, { status: 'unanswered', said: why });
+    this.send(q.to, 'unanswered', { ask: q.question, topic: q.topic, reason: why }, { severity: 'warn', title: `Not answered: ${q.title}` });
+  }
+
+  _expireAsks() {
+    for (const q of this._asks.values()) {
+      if (q.status === 'waiting' && Date.now() - q.at > ANSWER_WITHIN_MS) this._unanswered(q, `no reply within ${ANSWER_WITHIN_MS / 1000} seconds.`);
+    }
+  }
+
+  /** Every request gets a reply, including "I do not know": silence is what the asker cannot act on. */
+  _reply({ from, payload }) {
+    const { ask, topic = '', ...params } = payload || {};
+    if (!ask) return;
+    this._requests.set(`${from}:${ask}:${topic}`, params);
+    const reply = this.answers[ask];
+    let answer = null;
+    let reason = reply ? 'it has nothing to say about this yet.' : 'this is not something it can answer.';
+    try {
+      answer = reply?.(params, from) ?? null;
+    } catch (err) {
+      reason = `it failed while looking: ${err.message}.`;
+      this.reportError(`answering ${from} on ${ask}`, err);
+    }
+    this.send(from, 'answer', answer ? { ...answer, ask, topic } : { ask, topic, unanswered: true, reason }, {
+      severity: answer ? 'info' : 'warn',
+      title: answer ? `${this.name}: ${answer.summary}` : `${this.name} could not answer: ${reason}`,
+    });
+  }
+
+  _takeAnswer({ from, payload }) {
+    const q = this._asks.get(`${from}:${payload?.ask}:${payload?.topic ?? ''}`);
+    if (!q) return;
+    if (payload.unanswered) Object.assign(q, { status: 'unanswered', said: payload.reason });
+    else Object.assign(q, { status: 'answered', reply: payload, said: payload.summary ?? null, answeredAt: Date.now() });
+    if (!this._asking) this.analyze?.(); // a late answer is still worth a new conclusion
+  }
+
+  /**
+   * Reliability hands over a lesson that has been taught and changes nothing. More words will not help,
+   * so its owner does the one thing it controls, who does the work, and asks a person for the rest.
+   */
+  _takeLesson({ code, title, agent = null, note = '' }) {
+    this._lessons.set(code, { title, agent, note });
+    this.reviewModels();
+    const m = (this.brief.models || []).find((x) => x.agent === agent);
+    return {
+      code,
+      agent,
+      model: m?.model ?? null,
+      summary: m
+        ? `${m.advice || `${agent} works with ${m.model || 'the configured model'}: ${m.reason}`}. The cause still has to be found by a person.`
+        : 'no other model to offer for this. The cause has to be found by a person.',
+    };
   }
 
   /**
@@ -265,12 +488,21 @@ export class BaseManager {
         severity: e.severity || 'info', payload: e.payload, at: Date.now(),
       });
       if (this._inbox.length > this._inboxMax) this._inbox.shift();
+      if (e.to !== this.name) return;
+      if (e.kind === 'request') this._reply(e);
+      else if (e.kind === 'answer') this._takeAnswer(e);
+      else if (e.kind === 'withdrawn') {
+        this._requests.delete(`${e.from}:${e.payload?.ask}:${e.payload?.topic ?? ''}`);
+        if (e.payload?.ask === 'lesson_not_landing') this._lessons.delete(e.payload.topic);
+      }
     });
   }
 
   start() {
     if (this._timer) return;
+    this._stopped = false;
     this._listenForMessages();
+    this._forgetAlarm(); // from before a restart: if it is still true it is raised again in a moment
     this._publish();
     this._timer = setInterval(() => this._publish(), this.publishIntervalMs);
     if (this._timer.unref) this._timer.unref();
@@ -282,7 +514,9 @@ export class BaseManager {
     }
   }
 
+  /** Final: whatever is still in flight (a debounced analysis, a model review) finds a manager that is gone. */
   stop() {
+    this._stopped = true;
     if (this._timer) clearInterval(this._timer);
     if (this._modelTimer) clearInterval(this._modelTimer);
     this._timer = null;
@@ -310,15 +544,8 @@ export class BaseManager {
     this.send('broadcast', kind, payload, opts);
   }
 
-  readPeer(name) {
-    return getManagerBrief(name);
-  }
-  readAllPeers() {
-    return getAllManagerBriefs().filter((b) => b.name !== this.name);
-  }
-
   /* ----------------------------- shared memory ---------------------------- */
-  // Managers write insights the whole fleet can read, and read what's been learned.
+  // Managers write insights the whole fleet can read.
 
   /**
    * @param {string} kind
@@ -332,19 +559,11 @@ export class BaseManager {
    * Findings that the fleet should act on have to be written where the fleet looks, which is what
    * `broadcast()` does.
    */
-  remember(kind, title, content = '', scope = null) {
+  remember(kind, title, content = '', scope = null, source = `manager:${this.name}`) {
     try {
-      memRemember({ scope: scope || `manager:${this.name}`, kind, title, content, source: `manager:${this.name}` });
+      memRemember({ scope: scope || `manager:${this.name}`, kind, title, content, source });
     } catch {
       /* memory is best-effort */
-    }
-  }
-
-  recall(limit = 8) {
-    try {
-      return memRecall({ scopes: [`manager:${this.name}`], limit });
-    } catch {
-      return [];
     }
   }
 
@@ -352,14 +571,6 @@ export class BaseManager {
   // Every manager can consult the learned (agent × area) competence graph to make
   // smarter calls — reroute work away from a failing pairing, flag a weak specialist,
   // double down on a strong one.
-
-  decisionInsight() {
-    try {
-      return networkInsight();
-    } catch {
-      return '';
-    }
-  }
 
   decisions() {
     try {

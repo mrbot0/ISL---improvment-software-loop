@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import DataTable from './DataTable.jsx';
 
@@ -39,11 +39,11 @@ describe('DataTable', () => {
     render(<DataTable id="t3" rows={rows(30)} columns={cols} />);
     const header = screen.getByRole('button', { name: /^Count/ });
     fireEvent.click(header);
-    expect(screen.getByText(/sorted by Count, lowest first/)).toBeTruthy();
+    expect(screen.getByText(/Sorted by Count, lowest first/)).toBeTruthy();
     fireEvent.click(header);
-    expect(screen.getByText(/sorted by Count, highest first/)).toBeTruthy();
+    expect(screen.getByText(/Sorted by Count, highest first/)).toBeTruthy();
     fireEvent.click(header);
-    expect(screen.queryByText(/sorted by/)).toBeNull();
+    expect(screen.queryByText(/Sorted by/)).toBeNull();
   });
 
   // Mixed types and nulls are the norm in these lists; a naive comparator reorders them per render.
@@ -60,7 +60,7 @@ describe('DataTable', () => {
 
   it('hides a column and remembers the choice per table id', () => {
     const { unmount } = render(<DataTable id="t5" rows={rows(10)} columns={cols} />);
-    fireEvent.click(screen.getByText('columns'));
+    fireEvent.click(screen.getByText('Columns'));
     fireEvent.click(screen.getByLabelText('Note'));
     expect(screen.queryByRole('button', { name: /^Note/ })).toBeNull();
     unmount();
@@ -70,7 +70,7 @@ describe('DataTable', () => {
 
   it('does not leak column choices between different tables', () => {
     const { unmount } = render(<DataTable id="a" rows={rows(5)} columns={cols} />);
-    fireEvent.click(screen.getByText('columns'));
+    fireEvent.click(screen.getByText('Columns'));
     fireEvent.click(screen.getByLabelText('Note'));
     unmount();
     render(<DataTable id="b" rows={rows(5)} columns={cols} />);
@@ -80,5 +80,12 @@ describe('DataTable', () => {
   it('uses a custom renderer when given one', () => {
     render(<DataTable id="t6" rows={[{ id: 1, name: 'x', n: 1 }]} columns={[{ key: 'name', label: 'Name', render: () => <b>rendered</b> }]} />);
     expect(screen.getAllByText('rendered').length).toBeGreaterThan(0);
+  });
+
+  it('opens a row from the keyboard as well as with a click', () => {
+    const open = vi.fn();
+    render(<DataTable id="t7" rows={rows(1)} columns={cols} onRowClick={open} />);
+    fireEvent.keyDown(screen.getAllByRole('button', { name: /pkg-000/ })[0], { key: 'Enter' });
+    expect(open).toHaveBeenCalledOnce();
   });
 });

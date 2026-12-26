@@ -106,11 +106,6 @@ export function findDeadCode({ diff, sandboxRoot }) {
   return findings.slice(0, 12);
 }
 
-/** Just the created-but-unimported files — the high-confidence subset used as a hard gate. */
-export function findUnusedNewFiles({ diff, sandboxRoot }) {
-  return findDeadCode({ diff, sandboxRoot }).filter((f) => f.kind === 'unused-file');
-}
-
 /**
  * Given the files a task CREATED, return the ones nothing imports. Used by the
  * implementer to catch dead code at the source — before it ever reaches review — so

@@ -12,6 +12,8 @@
  *
  *   artefatto   scarti di build e di strumenti — `nul`, cartelle con i due punti nel nome, output
  *               di bundler finiti nel repo. Nessuno li ha scritti a mano, si rigenerano. Eliminabili.
+ *               Recognised by name and never by exclusion: an untracked file nobody recognises is
+ *               work that was not added yet, and may be the only copy.
  *   ingombro    directory non tracciate che contengono un progetto (node_modules, package.json).
  *               MAI eliminate: si propone una riga in .gitignore, perché il problema non è che
  *               esistano, è che git le guardi.
@@ -31,6 +33,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { REPO_ROOT } from '../config.js';
+import { projectRoots } from '../core/projectRoots.js';
 import { log } from '../logger.js';
 
 /*
@@ -48,7 +51,10 @@ const git = (args, cwd) => execFileSync(gitBin(), ['-C', cwd, ...args], {
 });
 const gitTrim = (args, cwd) => git(args, cwd).trim();
 
-/** Nomi che nessuno scrive a mano: sono ricadute di uno strumento mal configurato. */
+/**
+ * Nomi che nessuno scrive a mano: sono ricadute di uno strumento mal configurato.
+ * A trailing slash is how git lists an untracked folder, so those patterns never match a file.
+ */
 const ARTEFATTI = [
   /(^|\/)nul$/i,              // Windows: `> /dev/null` eseguito dove /dev non esiste
   /(^|\/)NUL$/,
@@ -57,14 +63,19 @@ const ARTEFATTI = [
   /(^|\/)Thumbs\.db$/,
   /(^|\/)npm-debug\.log$/,
   /(^|\/)core\.\d+$/,
+  /(^|\/)(dist|build|coverage|htmlcov|__pycache__|\.(pytest|mypy|ruff)_cache|\.nyc_output|\.next|\.nuxt|\.turbo|\.gradle|\.dart_tool|[^/]+\.egg-info)\/$/,
+  /\.(pyc|pyo|class|o|obj|tsbuildinfo|log|tmp|swp|orig|rej)$/i,
 ];
+/** Installed dependencies: heavy, needed, and git should not look at them. */
+const DEPENDENCIES = /(^|\/)(node_modules|bower_components|vendor|\.?venv|Pods|target)\/$/;
+const BACKUP_DIR = '.isl-cleanup';
 
 const CATEGORIE = {
-  artefatto: { rischio: 0, azione: 'elimina', etichetta: 'Scarto di build o di strumento' },
-  formato: { rischio: 0, azione: 'ripristina', etichetta: 'Solo spazi o fine riga' },
-  ingombro: { rischio: 1, azione: 'ignora', etichetta: 'Progetto o dipendenze non tracciate' },
-  ripristino: { rischio: 2, azione: 'ripristina', etichetta: 'File tracciato cancellato' },
-  lavoro: { rischio: 3, azione: 'salva', etichetta: 'Modifiche a sorgenti' },
+  artefatto: { rischio: 0, azione: 'delete', etichetta: 'Build or tool leftover' },
+  formato: { rischio: 0, azione: 'restore', etichetta: 'Only spaces or line endings' },
+  ingombro: { rischio: 1, azione: 'ignore', etichetta: 'Untracked project or dependencies' },
+  ripristino: { rischio: 2, azione: 'restore', etichetta: 'Deleted tracked file' },
+  lavoro: { rischio: 3, azione: 'save', etichetta: 'Unsaved work' },
 };
 
 /** Una directory non tracciata che contiene un progetto a sé: pesante, e da non toccare mai. */
@@ -73,10 +84,11 @@ function isIngombro(root, rel) {
   try {
     if (!fs.statSync(full).isDirectory()) return false;
   } catch { return false; }
-  for (const marker of ['node_modules', 'package.json', '.git', 'vendor', 'target']) {
+  if (DEPENDENCIES.test(rel)) return true;
+  for (const marker of ['node_modules', '.git', 'vendor', 'target']) {
     if (fs.existsSync(path.join(full, marker))) return true;
   }
-  return false;
+  return projectRoots(full).includes('.');
 }
 
 /** Byte occupati, per dire all'operatore quanto pesa ciò che sta guardando. */
@@ -107,9 +119,8 @@ export function analyseTree(root = REPO_ROOT) {
   try {
     porcelain = git(['status', '--porcelain'], root).replace(/\n$/, '');
   } catch (err) {
-    return { ok: false, error: `git non risponde in ${root}: ${err.message}`, items: [] };
+    return { ok: false, error: `git does not answer in ${root}: ${err.message}`, items: [] };
   }
-  if (!porcelain.trim()) return { ok: true, clean: true, items: [], summary: 'albero pulito' };
 
   const items = [];
   const decoder = new TextDecoder('utf-8');
@@ -117,6 +128,7 @@ export function analyseTree(root = REPO_ROOT) {
     if (!riga.trim()) continue;
     const stato = riga.slice(0, 2);
     let rel = riga.slice(3).trim();
+    if (/[RC]/.test(stato)) rel = rel.split(' -> ').pop(); // a rename is listed as "old -> new"
     /*
      * I nomi non ASCII arrivano fra virgolette con ogni BYTE in ottale. Decodificarli con
      * `String.fromCharCode` uno per uno tratta ciascun byte come un carattere e produce mojibake:
@@ -134,12 +146,14 @@ export function analyseTree(root = REPO_ROOT) {
       }
       rel = decoder.decode(new Uint8Array(bytes));
     }
+    if (rel.startsWith(`${BACKUP_DIR}/`)) continue; // the copies made by an earlier clean-up
 
     let categoria;
-    if (ARTEFATTI.some((re) => re.test(rel))) categoria = 'artefatto';
-    else if (stato.includes('?') && isIngombro(root, rel)) categoria = 'ingombro';
+    if (stato.includes('?')) {
+      if (ARTEFATTI.some((re) => re.test(rel))) categoria = 'artefatto';
+      else categoria = isIngombro(root, rel) ? 'ingombro' : 'lavoro';
+    } else if (/[RCU]/.test(stato)) categoria = 'lavoro'; // renamed, or in the middle of a merge
     else if (stato.includes('D')) categoria = 'ripristino';
-    else if (stato.includes('?')) categoria = 'artefatto';
     else {
       /*
        * Una modifica che sparisce ignorando spazi e fine riga non cambia il programma.
@@ -167,6 +181,7 @@ export function analyseTree(root = REPO_ROOT) {
     });
   }
 
+  if (!items.length) return { ok: true, clean: true, items, summary: 'the working tree is clean' };
   const per = (c) => items.filter((i) => i.categoria === c).length;
   return {
     ok: true,
@@ -174,10 +189,21 @@ export function analyseTree(root = REPO_ROOT) {
     root,
     items: items.sort((a, b) => a.rischio - b.rischio),
     conteggi: Object.fromEntries(Object.keys(CATEGORIE).map((c) => [c, per(c)])),
-    summary: `${items.length} voci: ${Object.entries(CATEGORIE)
+    summary: `${items.length} item${items.length === 1 ? '' : 's'}: ${Object.entries(CATEGORIE)
       .map(([c, m]) => (per(c) ? `${per(c)} ${m.etichetta.toLowerCase()}` : null))
       .filter(Boolean).join(', ')}`,
   };
+}
+
+/** Keep the copies out of `git status`, in this clone only: a clean-up must not leave the tree dirty. */
+function hideBackups(root) {
+  try {
+    const file = path.resolve(root, gitTrim(['rev-parse', '--git-path', 'info/exclude'], root));
+    const now = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    if (now.split(/\r?\n/).includes(`${BACKUP_DIR}/`)) return;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${now}${now && !now.endsWith('\n') ? '\n' : ''}${BACKUP_DIR}/\n`, 'utf8');
+  } catch { /* cosmetic: the copies are there either way */ }
 }
 
 /**
@@ -197,14 +223,14 @@ export function applyCleanup(paths, { root = REPO_ROOT, dryRun = false } = {}) {
   if (!analisi.ok) return analisi;
 
   const scelti = analisi.items.filter((i) => paths.includes(i.path));
-  if (!scelti.length) return { ok: false, error: 'nessuno dei percorsi indicati risulta sporco', done: [] };
+  if (!scelti.length) return { ok: false, error: 'none of these paths has uncommitted changes', done: [] };
 
   const rifiutati = scelti.filter((i) => i.categoria === 'lavoro');
   if (rifiutati.length) {
     return {
       ok: false,
-      error: `${rifiutati.length} file contengono modifiche vere e questo agente non le tocca: `
-        + `${rifiutati.slice(0, 3).map((i) => i.path).join(', ')}. Salvale con un commit o uno stash.`,
+      error: `${rifiutati.length} of these contain real changes, which are never touched here: `
+        + `${rifiutati.slice(0, 3).map((i) => i.path).join(', ')}. Commit or stash them.`,
       done: [],
     };
   }
@@ -221,7 +247,7 @@ export function applyCleanup(paths, { root = REPO_ROOT, dryRun = false } = {}) {
    * è che ogni azione sia annullabile, e senza copia quella garanzia non esiste più.
    */
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupDir = path.join(root, '.isl-cleanup', stamp);
+  const backupDir = path.join(root, BACKUP_DIR, stamp);
   const done = [];
   const tracciati = scelti.filter((i) => i.categoria === 'formato' || i.categoria === 'ripristino');
   let stashLabel = null;
@@ -234,12 +260,12 @@ export function applyCleanup(paths, { root = REPO_ROOT, dryRun = false } = {}) {
       // Un `stash push` che non trova nulla da salvare non è un fallimento: i file cancellati
       // possono già essere interamente rappresentati dall'indice.
       if (!/No local changes/i.test(err.message)) {
-        return { ok: false, error: `copia di sicurezza non riuscita, non tocco niente: ${err.message}`, done: [] };
+        return { ok: false, error: `the safety copy could not be made, so nothing was touched: ${err.message}`, done: [] };
       }
       stashLabel = null;
     }
     // Lo stash ha già riportato i file allo stato di HEAD: è esattamente il ripristino voluto.
-    for (const i of tracciati) done.push({ path: i.path, azione: 'ripristinato', recupero: stashLabel });
+    for (const i of tracciati) done.push({ path: i.path, azione: 'restored', recupero: stashLabel });
   }
 
   for (const i of scelti.filter((x) => x.categoria === 'artefatto')) {
@@ -249,16 +275,18 @@ export function applyCleanup(paths, { root = REPO_ROOT, dryRun = false } = {}) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.cpSync(full, dest, { recursive: true });
     } catch (err) {
-      done.push({ path: i.path, azione: 'saltato', motivo: `copia non riuscita: ${err.message}` });
+      done.push({ path: i.path, azione: 'skipped', motivo: `the safety copy failed: ${err.message}` });
       continue;
     }
     try {
       fs.rmSync(full, { recursive: true, force: true });
-      done.push({ path: i.path, azione: 'eliminato', recupero: path.relative(root, dest) });
+      done.push({ path: i.path, azione: 'deleted', recupero: path.relative(root, dest) });
     } catch (err) {
-      done.push({ path: i.path, azione: 'saltato', motivo: err.message });
+      done.push({ path: i.path, azione: 'skipped', motivo: err.message });
     }
   }
+
+  if (fs.existsSync(backupDir)) hideBackups(root);
 
   const daIgnorare = scelti.filter((i) => i.categoria === 'ingombro');
   if (daIgnorare.length) {
@@ -269,12 +297,12 @@ export function applyCleanup(paths, { root = REPO_ROOT, dryRun = false } = {}) {
       .map((i) => (i.path.endsWith('/') ? i.path : `${i.path}/`))
       .filter((r) => !attuale.split('\n').some((l) => l.trim() === r.trim()));
     if (nuove.length) {
-      fs.writeFileSync(gi, `${attuale}${attuale.endsWith('\n') || !attuale ? '' : '\n'}\n# aggiunte da ISL — cartelle non tracciate che contengono un progetto\n${nuove.join('\n')}\n`, 'utf8');
+      fs.writeFileSync(gi, `${attuale}${attuale.endsWith('\n') || !attuale ? '' : '\n'}\n# added by ISL: untracked folders that hold a project or dependencies\n${nuove.join('\n')}\n`, 'utf8');
     }
-    for (const i of daIgnorare) done.push({ path: i.path, azione: 'ignorato in .gitignore' });
+    for (const i of daIgnorare) done.push({ path: i.path, azione: 'added to .gitignore' });
   }
 
-  log.info('cleanup', `albero ripulito: ${done.length} voci (recupero in ${stashLabel || path.relative(root, backupDir)})`);
+  log.info('cleanup', `working tree cleaned: ${done.length} item(s), recoverable from ${stashLabel || path.relative(root, backupDir)}`);
   return {
     ok: true,
     done,
@@ -282,8 +310,8 @@ export function applyCleanup(paths, { root = REPO_ROOT, dryRun = false } = {}) {
       stash: stashLabel,
       backup: fs.existsSync(backupDir) ? path.relative(root, backupDir) : null,
       come: stashLabel
-        ? `Per annullare il ripristino: git stash pop (cerca "${stashLabel}")`
-        : 'I file eliminati sono copiati sotto .isl-cleanup/',
+        ? `To undo the restore: git stash pop (look for "${stashLabel}")`
+        : `Deleted files are copied under ${BACKUP_DIR}/`,
     },
   };
 }

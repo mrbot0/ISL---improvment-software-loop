@@ -30,7 +30,8 @@
  */
 import { getProfile } from './contextDb.js';
 import { situationSnapshot } from './contextAgent.js';
-import { getAllManagerBriefs } from '../db.js';
+import { asProjectData } from './contextManager.js';
+import { db, getAllManagerBriefs } from '../db.js';
 
 const arr = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);
 const clip = (s, n) => {
@@ -113,7 +114,8 @@ function riskBlock(p, limit = 6) {
 function areaBlock(areas, { detail = true } = {}) {
   if (!areas.length) return '';
   return `AREAS THIS TOUCHES:\n${areas
-    .map((a) => `  • ${a.name}${a.path ? ` (${a.path})` : ''}${detail && a.responsibility ? ` — ${clip(a.responsibility, 180)}` : ''}`)
+    .slice(0, 12)
+    .map((a) => `  • ${clip(a.name, 60)}${a.path ? ` (${clip(a.path, 80)})` : ''}${detail && a.responsibility ? ` — ${clip(a.responsibility, 180)}` : ''}`)
     .join('\n')}`;
 }
 
@@ -165,7 +167,7 @@ function situationLine() {
 /**
  * Compose the briefing for one audience.
  *
- * @param {'planner'|'reviewer'|'security'|'implementer'|'manager'|'agent'} audience
+ * @param {'planner'|'surveyor'|'reviewer'|'security'|'implementer'|'manager'|'agent'} audience
  * @param {{files?: string[], area?: string|null, includeSituation?: boolean}} opts
  * @returns {string} a prompt block, or '' when there is nothing worth saying
  */
@@ -187,6 +189,8 @@ export function briefingFor(audience, { files = [], area = null, includeSituatio
      * it is divided, which journeys must keep working — plus the rules and the known traps, because
      * the cheapest place to stop a bad change is before it is proposed.
      */
+    // The surveyor writes the backlog the planner chooses from: the same picture, one step earlier.
+    case 'surveyor':
     case 'planner':
       parts.push(identityBlock(p), areaBlock(arr(p.areas), { detail: true }), flowBlock(p), invariantBlock(p), riskBlock(p), managerConcerns());
       break;
@@ -229,25 +233,47 @@ export function briefingFor(audience, { files = [], area = null, includeSituatio
 
   if (includeSituation) parts.push(situationLine());
 
-  const body = parts.filter(Boolean).join('\n\n');
-  if (!body) return '';
-  return `PROJECT BRIEFING (from the Context Manager — treat as ground truth about this application):\n${body}`;
+  return asProjectData('PROJECT BRIEFING', parts.filter(Boolean).join('\n\n'));
 }
 
-/** Everything at once, for the dashboard and for anything that wants to inspect the briefing. */
-export function briefingSnapshot() {
-  const p = profile();
-  return {
-    hasProfile: !!p,
-    updatedAt: p?.updatedAt || null,
-    counts: {
-      invariants: arr(p?.invariants).length,
-      risks: arr(p?.risks).length,
-      areas: arr(p?.areas).length,
-      keyFlows: arr(p?.keyFlows).length,
-    },
-    audiences: Object.fromEntries(
-      ['planner', 'reviewer', 'security', 'implementer', 'manager'].map((a) => [a, briefingFor(a, { includeSituation: false }).length]),
-    ),
-  };
+/* ------------------------------ what was tried ------------------------------ */
+
+/** `%` and `_` are wildcards in LIKE, and both are ordinary in a file name. */
+const likeText = (s) => String(s).replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * What earlier runs tried on this target, or on these files, and why it did not land. Newest first.
+ *
+ * A run that was interrupted is left out: nobody judged that change, so it says nothing about it.
+ */
+export function pastAttempts({ functionId = null, featureId = null, files = [], before = null, limit = 3 } = {}) {
+  const where = [];
+  const args = [];
+  if (functionId) { where.push('t.function_id = ?'); args.push(functionId); }
+  if (featureId) { where.push('t.feature_id = ?'); args.push(featureId); }
+  for (const f of files.slice(0, 6)) { where.push("t.files LIKE ? ESCAPE '\\'"); args.push(`%${likeText(JSON.stringify(String(f)))}%`); }
+  if (!where.length) return [];
+  let rows = [];
+  try {
+    rows = db.prepare(
+      `SELECT t.title, t.agent, t.status AS task_status, t.error, t.summary, i.id AS run, i.error AS run_error
+         FROM tasks t JOIN iterations i ON i.id = t.iteration_id
+        WHERE (${where.join(' OR ')})
+          AND i.status NOT IN ('running', 'interrupted')
+          AND (t.status = 'failed' OR i.status IN ('rolled_back', 'error', 'empty', 'rejected'))
+          AND (? IS NULL OR i.id < ?)
+        ORDER BY t.id DESC LIMIT ?`,
+    ).all(...args, before, before, limit);
+  } catch {
+    return []; // no history yet
+  }
+  return rows.map((r) => ({
+    run: r.run,
+    agent: r.agent || 'agent',
+    title: clip(r.title, 110),
+    why: clip((r.task_status === 'failed' && (r.error || r.summary)) || r.run_error || r.error || r.summary || 'no reason was recorded', 200),
+  }));
 }
+
+/** One attempt, as a line of a prompt. */
+export const attemptLine = (a) => `run #${a.run} [${a.agent}] ${a.title} — did not land: ${a.why}`;

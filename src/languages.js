@@ -98,8 +98,7 @@ export function languageOf(fileName) {
 }
 
 export const languageName = (key) => LANGUAGES[key]?.name || key;
-export const languageAccent = (key) => LANGUAGES[key]?.accent || 'slate';
-export const isCodeLanguage = (key) => LANGUAGES[key] && !NON_CODE_FAMILIES.has(LANGUAGES[key].family);
+export const isCodeLanguage = (key) => !!LANGUAGES[key] && !NON_CODE_FAMILIES.has(LANGUAGES[key].family);
 
 /** All code file extensions (excludes markup/config/docs) — used for agent scopes. */
 export const CODE_EXTENSIONS = Object.entries(LANGUAGES)

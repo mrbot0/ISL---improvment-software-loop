@@ -1,5 +1,7 @@
+import path from 'node:path';
 import { can } from './platform/rbac.js';
-import { ACTIVE_PROJECT_ID, ollama } from './config.js';
+import { ACTIVE_PROJECT_ID, REPO_ROOT, ollama } from './config.js';
+import { describeShape, exampleGlob, repoShape } from './core/projectRoots.js';
 import { chat as ollamaChat, toolArgs } from './ollama.js';
 import {
   addMessage,
@@ -42,11 +44,21 @@ BEHAVIOUR
 - approve_proposal LANDS CODE, and switch_project changes the runtime for everyone. Only call these
   when the operator explicitly asked for that exact action. If a proposal failed verification, say so
   and make them confirm before approving anyway.
-- The project may be in ANY language (JavaScript, Python, Java, Go, ABAP, Apex, COBOL, …). Do not
-  assume a stack — read the context and code composition.
+- What the active project is made of is stated at the end of this message, read from its files. Do not
+  assume any other language, framework, folder or service.
 - When you change an agent's scope/objective, restate the new value so the operator can catch a mistake.
 - Be concise. The operator reads you in a sidebar, not a report. Answer in the operator's language.
 `.trim();
+
+/** The standing instructions, then the project as its own files and its profile describe it. */
+export function systemPrompt() {
+  const name = getActiveProject()?.project?.name || path.basename(REPO_ROOT);
+  return [
+    SYSTEM,
+    `ACTIVE PROJECT: ${name}\n${describeShape(repoShape(REPO_ROOT))}`,
+    projectContextBlurb() || 'This project has no profile yet: what it is for is unknown until build_context has run. Say so instead of guessing.',
+  ].join('\n\n');
+}
 
 const TOOLS = [
   {
@@ -81,7 +93,7 @@ const TOOLS = [
           include_globs: {
             type: 'array',
             items: { type: 'string' },
-            description: 'Files the agent may modify, e.g. ["backend/src/routes/stripe.js"]',
+            get description() { return `Files the agent may modify, as globs of folders that exist, e.g. ["${exampleGlob(repoShape(REPO_ROOT))}"]`; },
           },
           exclude_globs: { type: 'array', items: { type: 'string' } },
           max_proposals: { type: 'integer', description: 'Proposals per run, 1-5' },
@@ -463,7 +475,7 @@ const HANDLERS = {
 
   run_research: () => {
     researchProposals({ count: 8 }).catch((e) => log.error('chat', `research failed: ${e.message}`));
-    return 'Started online feature research (incl. similar apps, frontend & backend). Idea proposals will appear on the Proposals page shortly.';
+    return 'Started online feature research, including what similar projects offer. Idea proposals will appear on the Proposals page shortly.';
   },
 
   build_context: () => {
@@ -535,8 +547,7 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
     .filter((m) => m.role === 'user' || m.role === 'assistant')
     .map((m) => ({ role: m.role, content: m.content }));
 
-  const ctx = projectContextBlurb();
-  const messages = [{ role: 'system', content: ctx ? `${SYSTEM}\n\n${ctx}` : SYSTEM }, ...history];
+  const messages = [{ role: 'system', content: systemPrompt() }, ...history];
 
   // Attach imported images to the current (last) user message. Ollama expects
   // raw base64 (no data: prefix). Only vision-capable chat models will use them.

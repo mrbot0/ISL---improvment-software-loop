@@ -288,9 +288,3 @@ export async function verifyAtCommit(sha, { signal } = {}) {
     if (sandbox) removeWorktree(sandbox);
   }
 }
-
-/** A one-line verdict for a single commit, for the API and the tooltip. */
-export function riskSummary(commit) {
-  if (!commit.risks.length) return 'no recorded risk';
-  return commit.risks.map((r) => r.label).join(' · ');
-}

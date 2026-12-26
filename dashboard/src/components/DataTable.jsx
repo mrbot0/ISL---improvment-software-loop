@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Empty } from './ui.jsx';
 import Icon from './Icon.jsx';
+import { getLocale, t as tr } from '../i18n.js';
 
 /**
  * Density-aware, virtualised data table (ISL_Frontend §15, P2).
@@ -92,19 +93,23 @@ export default function DataTable({
   const toggleSort = (key) =>
     setSort((s) => (s?.key !== key ? { key, dir: 'asc' } : s.dir === 'asc' ? { key, dir: 'desc' } : null));
 
-  if (!rows.length) return empty || <Empty icon="circle" title="Nothing here" hint="No rows to show." />;
+  if (!rows.length) return empty || <Empty icon="circle" title={tr('Nothing here')} />;
+
+  const sortedBy = sort && (columns.find((c) => c.key === sort.key)?.label || sort.key);
+  // A row that does something on a click does it from the keyboard too.
+  const opens = (row) => (onRowClick ? { role: 'button', tabIndex: 0, onClick: () => onRowClick(row), onKeyDown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onRowClick(row); } } : {});
 
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-1 text-[10px] text-slate-600">
-        <span>{total.toLocaleString()} row{total === 1 ? '' : 's'}</span>
+        <span>{total === 1 ? tr('1 row') : tr('{n} rows', { n: total.toLocaleString(getLocale()) })}</span>
         {sort && (
-          <button onClick={() => setSort(null)} className="hover:text-slate-400" title="Clear sorting">
-            sorted by {columns.find((c) => c.key === sort.key)?.label || sort.key}, {sort.dir === 'asc' ? 'lowest first' : 'highest first'} <Icon name="x" />
+          <button type="button" onClick={() => setSort(null)} className="hover:text-slate-400" title={tr('Clear the sorting')}>
+            {sort.dir === 'asc' ? tr('Sorted by {column}, lowest first', { column: sortedBy }) : tr('Sorted by {column}, highest first', { column: sortedBy })} <Icon name="x" />
           </button>
         )}
         <div className="flex-1" />
-        <button onClick={() => setShowCols((v) => !v)} className="hover:text-slate-400">columns</button>
+        <button type="button" onClick={() => setShowCols((v) => !v)} aria-expanded={showCols} className="hover:text-slate-400">{tr('Columns')}</button>
       </div>
 
       {showCols && (
@@ -127,6 +132,7 @@ export default function DataTable({
         <div className="flex border-b border-ink-800 bg-ink-900/60 px-3 py-1 text-[10px] uppercase tracking-wide text-slate-500">
           {visibleCols.map((c) => (
             <button
+              type="button"
               key={c.key}
               onClick={() => c.sortable !== false && toggleSort(c.key)}
               style={{ width: c.width || 'auto', flex: c.width ? '0 0 auto' : '1 1 0' }}
@@ -145,7 +151,7 @@ export default function DataTable({
               {slice.map((row, i) => (
                 <div
                   key={rowKey(row, first + i)}
-                  onClick={() => onRowClick?.(row)}
+                  {...opens(row)}
                   style={{ height: ROW_H }}
                   className={`flex items-center border-b border-ink-800/50 px-3 text-[12px] ${onRowClick ? 'cursor-pointer hover:bg-ink-800/50' : ''}`}
                 >
@@ -170,7 +176,7 @@ export default function DataTable({
         {sorted.slice(0, 200).map((row, i) => (
           <div
             key={rowKey(row, i)}
-            onClick={() => onRowClick?.(row)}
+            {...opens(row)}
             className={`px-3 py-2 text-[12px] ${onRowClick ? 'cursor-pointer active:bg-ink-800/50' : ''}`}
           >
             {visibleCols.map((c) => (
@@ -185,7 +191,7 @@ export default function DataTable({
             scrolling problem no windowing fixes, so it is capped and says so. */}
         {sorted.length > 200 && (
           <div className="px-3 py-2 text-[11px] text-slate-600">
-            showing the first 200 of {sorted.length.toLocaleString()} — narrow the list or use a wider screen
+            {tr('Only the first 200 of {n} are shown. On a wider screen you see them all.', { n: sorted.length.toLocaleString(getLocale()) })}
           </div>
         )}
       </div>

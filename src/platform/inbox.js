@@ -6,6 +6,8 @@ import { listQuestions } from '../context/contextDb.js';
 import { listAnomalies } from '../reliability/reliabilityDb.js';
 import { listDeployments } from '../deploy/dora.js';
 import { unlandedWork } from '../iteration/parkWork.js';
+import { getDetected } from '../core/models.js';
+import { refreshIfStale } from '../core/modelAssignments.js';
 
 /**
  * EVERYTHING THAT IS WAITING FOR A PERSON, IN ONE LIST.
@@ -27,7 +29,25 @@ const oneLine = (s, max = 240) => String(s ?? '').replace(/\s+/g, ' ').trim().sl
  */
 const say = (key, vars = {}) => ({ title: key.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? ''), key, vars });
 
+/** Without a model nothing in ISL works, and until now only the log said so. */
+export function modelTrouble(detected) {
+  if (!detected) return []; // nobody has looked yet
+  const local = detected.activeProvider === 'ollama';
+  const provider = local ? detected.providers.ollama : detected.providers.openaiCompat;
+  const entry = (title, detail) => [{ id: 'models', kind: 'model', level: 'urgent', ...title, detail, at: detected.detectedAt, to: 'models' }];
+  if (!provider) return entry(say('No model server is configured'), null);
+  if (!provider.ok) return entry(say('The model server does not answer'), `${provider.host || provider.baseUrl}: ${provider.error}`);
+  if (!detected.chatModels.length) return entry(say('No model is installed'), provider.host || provider.baseUrl);
+  return [];
+}
+
 const SOURCES = {
+  models: () => {
+    const detected = getDetected();
+    if (detected) refreshIfStale();
+    return modelTrouble(detected);
+  },
+
   releases: () => listDeployments(25)
     .filter((d) => d.bakeStatus === 'breached' && !d.resolvedAt)
     .map((d) => ({ id: `release:${d.id}`, kind: 'release', level: 'urgent', ...say('Release {to} went wrong', { to: d.to }), detail: d.breachReason, at: d.ts, to: 'deploy' })),

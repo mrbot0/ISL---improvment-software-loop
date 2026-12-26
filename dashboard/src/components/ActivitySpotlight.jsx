@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { t as tr } from '../i18n.js';
 import Icon from './Icon.jsx';
+import { PHASES, phaseLabel, phaseWhat } from './runs/phases.js';
+import { elapsed } from './runs/words.js';
 
 /**
  * Live activity spotlight — "what is happening right now", always visible (ISL_Frontend §15, P1).
@@ -12,14 +15,6 @@ import Icon from './Icon.jsx';
  * It shows only while something is actually running, because a permanent "idle" bar would be
  * furniture: it would occupy the space without ever carrying information.
  */
-
-/** The phases, in pipeline order, so progress is positional rather than a number to interpret. */
-const PHASES = ['catalog', 'survey', 'plan', 'implement', 'review', 'security', 'regression', 'test', 'workbench', 'finalize'];
-
-const elapsed = (since) => {
-  const s = Math.max(0, Math.round((Date.now() - since) / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-};
 
 export default function ActivitySpotlight({ activeRun, iteration, onOpen }) {
   const [, tick] = useState(0);
@@ -53,15 +48,16 @@ export default function ActivitySpotlight({ activeRun, iteration, onOpen }) {
 
   if (!running) return null;
 
-  const phaseIdx = run?.phase ? PHASES.indexOf(run.phase) : -1;
+  const phaseIdx = run.phase ? PHASES.indexOf(run.phase) : -1;
   // The controller exposes the running iteration as `current`. The event-derived id is preferred
   // because it is available the instant the run starts, before the next state snapshot lands.
-  const id = run?.id ?? iteration?.controller?.current ?? null;
+  const id = run.id ?? iteration?.controller?.current ?? null;
 
   return (
     <button
+      type="button"
       onClick={onOpen}
-      title="Open the Flow view for the full picture"
+      title={tr('See this run step by step')}
       className="flex w-full items-center gap-2 overflow-hidden border-b border-ink-800 bg-ink-900/70 px-3 py-1.5 text-left text-[11px] hover:bg-ink-800/70"
     >
       {/* A pulsing dot is the cheapest possible "this is alive" signal, and the one an operator
@@ -71,14 +67,14 @@ export default function ActivitySpotlight({ activeRun, iteration, onOpen }) {
         <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
       </span>
 
-      <span className="shrink-0 font-mono text-slate-400" data-spotlight="run-id">{id != null ? `#${id}` : 'run'}</span>
+      <span className="shrink-0 font-mono text-slate-400" data-spotlight="run-id">{id != null ? `#${id}` : tr('Running')}</span>
 
       {/* Positional progress: which phase, out of the pipeline you can see. */}
       <span className="hidden shrink-0 items-center gap-0.5 sm:flex">
         {PHASES.map((p, i) => (
           <span
             key={p}
-            title={p}
+            title={phaseLabel(p)}
             className={`h-1.5 w-3 rounded-sm ${
               phaseIdx < 0 ? 'bg-ink-700' : i < phaseIdx ? 'bg-emerald-600/70' : i === phaseIdx ? 'bg-emerald-400' : 'bg-ink-700'
             }`}
@@ -86,16 +82,16 @@ export default function ActivitySpotlight({ activeRun, iteration, onOpen }) {
         ))}
       </span>
 
-      <span className="shrink-0 font-medium text-slate-200">{run?.phase || 'starting'}</span>
-      {run?.summary && <span className="min-w-0 flex-1 truncate text-slate-500">{run.summary}</span>}
+      <span className="shrink-0 font-medium text-slate-200" title={run.phase ? phaseWhat(run.phase) : undefined}>{run.phase ? phaseLabel(run.phase) : tr('Starting')}</span>
+      {run.summary && <span className="min-w-0 flex-1 truncate text-slate-500">{run.summary}</span>}
       <div className="flex-1" />
-      <span className="shrink-0 tabular-nums text-slate-500" title="time in this phase">
-        {run?.phaseAt ? elapsed(run.phaseAt) : ''}
+      <span className="shrink-0 tabular-nums text-slate-500" title={tr('time in this step')}>
+        {run.phaseAt ? elapsed(Date.now() - run.phaseAt) : ''}
       </span>
-      <span className="hidden shrink-0 tabular-nums text-slate-600 sm:inline" title="total run time">
-        · {run?.startedAt ? elapsed(run.startedAt) : ''}
+      <span className="hidden shrink-0 tabular-nums text-slate-500 sm:inline" title={tr('Total time')}>
+        {run.startedAt ? `· ${elapsed(Date.now() - run.startedAt)}` : ''}
       </span>
-      <span className="shrink-0 text-slate-600"><Icon name="pulse" /></span>
+      <span className="shrink-0 text-slate-500"><Icon name="pulse" /></span>
     </button>
   );
 }

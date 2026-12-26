@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createTwoFilesPatch } from 'diff';
 import { DENY_GLOBS, MAX_READ_BYTES, REPO_ROOT, SECRET_GLOBS } from '../config.js';
+import { GENERATED_DIRS, exampleGlob, repoShape } from '../core/projectRoots.js';
 import { matchesAny } from '../glob.js';
 
 /** Repo-relative, forward-slashed. The only path format tools ever speak. */
@@ -42,19 +43,7 @@ function resolveInScope(p, scope, { write = false } = {}) {
 }
 
 /** Pruned by name before the glob check — cheaper, and stops us descending into huge trees. */
-const SKIP_DIRS = new Set([
-  'node_modules',
-  '.git',
-  '.claude',
-  'dist',
-  'build',
-  'coverage',
-  '.data',
-  '_archive',
-  'graphify-out',
-  'logs',
-  'uploads',
-]);
+const SKIP_DIRS = new Set([...GENERATED_DIRS, '.git', '.claude', '.data', '_archive', 'graphify-out', 'logs', 'uploads']);
 
 /** Walk the repo once, cheaply, skipping denylisted trees. */
 function walk(dirAbs, out = [], depth = 0) {
@@ -101,7 +90,7 @@ export const TOOL_SCHEMAS = [
       parameters: {
         type: 'object',
         properties: {
-          glob: { type: 'string', description: 'Optional filter, e.g. "backend/src/routes/*.js"' },
+          glob: { type: 'string', get description() { return `Optional filter, e.g. "${exampleGlob(repoShape(REPO_ROOT))}"`; } },
         },
       },
     },
@@ -272,6 +261,13 @@ export const TOOL_SCHEMAS = [
 
 /* ------------------------------ implementations ---------------------------- */
 
+/** How the languages without a pattern of their own in `outline` declare things. */
+const DECLARATIONS = [
+  /^\s*((?:(?:pub(?:\([^)]*\))?|public|private|protected|internal|static|final|abstract|override|open|suspend|async|unsafe|sealed|partial|data|inline)\s+)*(?:class|interface|trait|struct|enum|record|object|protocol|module|impl|def|func|fun|fn|function|sub|type|mixin|extension|namespace)\s+(?:\([^)]*\)\s*)?[\w.:<>]+)/,
+  /^\s*((?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async)\s+)+[\w<>[\],.?]+\s+\w+\s*\([^)]*\))/,
+  /^\s*([@[][\w.]*(?:get|post|put|patch|delete|route|mapping)\w*\(\s*["'][^"']*["'])/i,
+];
+
 /**
  * @param {object} ctx  { scope, agentId, runId, maxProposals, onProposal }
  * Returns a map of tool name → async (args) => string (the observation shown to the model).
@@ -336,6 +332,7 @@ export function makeTools(ctx) {
       const { abs, rel: r } = resolveInScope(p, ctx.scope);
       if (!fs.existsSync(abs)) return `File does not exist: ${r}`;
       const lines = fs.readFileSync(abs, 'utf8').split('\n');
+      const script = /\.([cm]?[jt]sx?|vue|svelte)$/.test(r);
       const out = [];
       lines.forEach((line, i) => {
         const ln = i + 1;
@@ -345,6 +342,7 @@ export function makeTools(ctx) {
         else if ((m = line.match(/^\s*(?:export\s+)?class\s+([A-Za-z0-9_]+)/))) out.push(`${ln}: class ${m[1]}`);
         else if ((m = line.match(/\b(?:router|app)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]/))) out.push(`${ln}: ${m[1].toUpperCase()} ${m[2]}`);
         else if ((m = line.match(/^\s*(?:module\.)?exports\.([A-Za-z0-9_]+)\s*=/))) out.push(`${ln}: exports.${m[1]}`);
+        else if (!script && DECLARATIONS.some((re) => (m = line.match(re)))) out.push(`${ln}: ${m[1]}`);
       });
       return out.length ? `=== outline of ${r} (${lines.length} lines) ===\n${out.join('\n')}` : `No named declarations found in ${r}.`;
     },

@@ -153,6 +153,3 @@ export function lessonFor(failure, { agentId = null } = {}) {
     source: `lesson:${failure.code}`,
   };
 }
-
-/** Is there anything worth teaching the fleet about this failure? */
-export const isTeachable = (failure) => lessonFor(failure) !== null;

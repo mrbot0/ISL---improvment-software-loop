@@ -8,6 +8,7 @@ import { PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 
 const KINDS = {
+  model: { icon: 'model', label: 'Models' },
   release: { icon: 'rocket', label: 'Release' },
   budget: { icon: 'cost', label: 'Budget' },
   review: { icon: 'square-check', label: 'Review' },

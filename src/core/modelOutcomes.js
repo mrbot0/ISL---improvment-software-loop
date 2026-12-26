@@ -80,7 +80,7 @@ export const GENRE_NONE = '*';
 
 /**
  * Il "genere di task", preso da cio' che il progetto registra GIA' sulla riga del task: `kind`
- * (improvement | feature) e `area` (backend | frontend | services | infra). Niente tassonomia
+ * (improvement | feature) e `area` (il nome dell'area, quando il progetto ne ha). Niente tassonomia
  * nuova da mantenere allineata, e niente giudizio su quanto un task "sembri facile".
  *
  * Due dimensioni sono anche il massimo che si possa permettere: ogni dimensione in piu' divide i
@@ -90,14 +90,14 @@ export function genreOf(task = {}) {
   const kind = String(task?.kind ?? '').trim();
   const area = String(task?.area ?? '').trim();
   if (!kind && !area) return GENRE_NONE;
-  return `${kind || 'task'}/${area || 'backend'}`;
+  return `${kind || 'task'}/${area || 'general'}`;
 }
 
 // La stessa espressione, in SQL. Deve restare d'accordo con genreOf(): e' l'unica cosa che lega
 // quello che si scrive a quello che si interroga.
 const GENRE_SQL =
   "CASE WHEN COALESCE(a.kind,'') = '' AND COALESCE(a.area,'') = '' THEN '" + GENRE_NONE + "'" +
-  " ELSE COALESCE(NULLIF(a.kind,''),'task') || '/' || COALESCE(NULLIF(a.area,''),'backend') END";
+  " ELSE COALESCE(NULLIF(a.kind,''),'task') || '/' || COALESCE(NULLIF(a.area,''),'general') END";
 
 /* ------------------------------- registrazione ---------------------------- */
 

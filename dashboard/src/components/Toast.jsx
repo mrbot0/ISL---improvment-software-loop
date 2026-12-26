@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState } from 'react';
+import { t as tr } from '../i18n.js';
 import Icon from './Icon.jsx';
 
 const ToastCtx = createContext(() => {});
@@ -19,7 +20,8 @@ export function ToastProvider({ children }) {
   const dismiss = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const push = useCallback(
-    (message, { type = 'info', title, ttl = 4500 } = {}) => {
+    // An error is read, not glanced at: it stays long enough for that.
+    (message, { type = 'info', title, ttl = type === 'error' ? 10_000 : 4500 } = {}) => {
       const id = ++seq;
       setToasts((t) => [...t, { id, message, type, title }].slice(-5));
       if (ttl) setTimeout(() => dismiss(id), ttl);
@@ -37,16 +39,16 @@ export function ToastProvider({ children }) {
           return (
             <div
               key={t.id}
-              role="status"
+              role={t.type === 'error' ? 'alert' : 'status'}
               className={`pointer-events-auto animate-slideIn rounded-xl border ${s.ring} bg-ink-900/95 px-3.5 py-2.5 shadow-2xl backdrop-blur`}
             >
               <div className="flex items-start gap-2.5">
                 <span className={`mt-0.5 text-sm font-bold ${s.dot}`}><Icon name={s.icon} /></span>
                 <div className="min-w-0 flex-1">
                   {t.title && <div className="text-[12px] font-semibold text-white">{t.title}</div>}
-                  <div className="break-words text-[11px] text-slate-400">{t.message}</div>
+                  <div className="break-words text-[12px] text-slate-400">{t.message}</div>
                 </div>
-                <button onClick={() => dismiss(t.id)} className="text-slate-600 hover:text-slate-300" aria-label="Dismiss">
+                <button type="button" onClick={() => dismiss(t.id)} className="text-slate-500 hover:text-slate-300" aria-label={tr('Close')}>
                   <Icon name="x" />
                 </button>
               </div>

@@ -108,7 +108,7 @@ export function usableModels(detected = getDetected(), { memoryBytes = os.totalm
 
 let refreshing = null;
 /** Keep "available right now" true without making anybody wait for the network. */
-function refreshIfStale() {
+export function refreshIfStale() {
   const at = getDetected()?.detectedAt ?? 0;
   if (Date.now() - at < RULES.staleMs || refreshing) return;
   refreshing = detectModels().catch(() => {}).finally(() => { refreshing = null; });

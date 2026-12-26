@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { api, chatStream } from '../api.js';
 import { Spinner } from './ui.jsx';
 import Icon from './Icon.jsx';
+import Menu, { MenuItem, MenuTitle } from './Menu.jsx';
+import { t as tr } from '../i18n.js';
 
-const SUGGESTIONS = [
-  'What is this project and what are its main risks?',
-  'What needs my review right now?',
-  'Run a compliance check across all languages',
-  'Search online for new features worth adding',
-  'Give me a summary of what has shipped',
+/** Good first questions for any project. They are sent in the language of the person. */
+export const SUGGESTIONS = [
+  'What does this project do, and where is it weakest?',
+  'What is waiting for my decision?',
+  'What has changed in the last few days?',
 ];
 
 /** Tool calls that mutate state get a louder colour than read-only lookups. */
@@ -18,16 +19,16 @@ const MUTATING = new Set([
 ]);
 
 /** Downloadable exports Alfred can produce — logs and data from agents, managers, the DB. */
-const EXPORTS = [
-  ['Full snapshot (report)', () => api.report()],
+export const EXPORTS = [
+  ['Full report', () => api.report()],
   ['Logs', () => api.logs({ limit: 1000 })],
   ['Agents', () => api.agentsList()],
   ['Managers', () => api.managers()],
-  ['Reliability data', () => api.reliability()],
-  ['Compliance findings', () => api.compliance()],
+  ['Reliability', () => api.reliability()],
+  ['Best practices', () => api.compliance()],
   ['Backlog', () => api.backlog()],
   ['Proposals', () => api.proposalsAll()],
-  ['Cloud / deploy', () => api.cloudReport()],
+  ['Cloud', () => api.cloudReport()],
 ];
 
 async function downloadJson(name, dataPromise) {
@@ -56,7 +57,6 @@ export default function Chat({ onStateChange, onClose }) {
   const [live, setLive] = useState(null); // { content, tools }
   const [error, setError] = useState(null);
   const [attachments, setAttachments] = useState([]); // {name, dataUrl}
-  const [exportOpen, setExportOpen] = useState(false);
   const scroller = useRef(null);
   const abortRef = useRef(null);
   const fileRef = useRef(null);
@@ -114,8 +114,19 @@ export default function Chat({ onStateChange, onClose }) {
   };
 
   const clear = async () => {
-    await api.clearMessages();
-    setMessages([]);
+    try {
+      await api.clearMessages();
+      setMessages([]);
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+  const download = async (label, fn) => {
+    try {
+      await downloadJson(label, fn());
+    } catch (e) {
+      setError(tr('The export did not work: {reason}', { reason: e.message }));
+    }
   };
 
   return (
@@ -125,57 +136,38 @@ export default function Chat({ onStateChange, onClose }) {
         <span className="grid h-6 w-6 place-items-center rounded-full bg-brand/20 text-[13px]"><Icon name="hat" /></span>
         <div className="leading-tight">
           <div className="text-xs font-semibold text-slate-200">Alfred</div>
-          <div className="text-[10px] text-slate-600">your operations assistant</div>
+          <div className="text-[11px] text-slate-500">{tr('your assistant')}</div>
         </div>
         <div className="flex-1" />
-        <div className="relative">
-          <button onClick={() => setExportOpen((v) => !v)} className="btn-ghost h-7 px-2 text-[11px]" title="Export logs & data"><Icon name="download" /> export</button>
-          {exportOpen && (
+        <Menu align="right" label={tr('Export the data')} className="btn-ghost h-7 px-2" panelClass="w-56" trigger={<Icon name="download" />}>
+          {(close) => (
             <>
-              <div className="fixed inset-0 z-40" onClick={() => setExportOpen(false)} />
-              <div className="absolute right-0 z-50 mt-1 w-52 rounded-xl border border-ink-700 bg-ink-900 p-1 shadow-lift">
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">Download as JSON</div>
-                {EXPORTS.map(([label, fn]) => (
-                  <button
-                    key={label}
-                    onClick={async () => {
-                      setExportOpen(false);
-                      try {
-                        await downloadJson(label, fn());
-                      } catch (e) {
-                        setError(`Export failed: ${e.message}`);
-                      }
-                    }}
-                    className="block w-full rounded-lg px-2 py-1.5 text-left text-[12px] text-slate-300 hover:bg-ink-800"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <MenuTitle>{tr('Download as JSON')}</MenuTitle>
+              {EXPORTS.map(([label, fn]) => <MenuItem key={label} label={tr(label)} onClick={() => { close(); download(label, fn); }} />)}
             </>
           )}
-        </div>
+        </Menu>
         {messages.length > 0 && (
-          <button onClick={clear} className="text-[10px] text-slate-600 hover:text-slate-300">clear</button>
+          <button type="button" onClick={clear} disabled={streaming} className="btn-ghost h-7 px-2">{tr('Clear')}</button>
         )}
-        {onClose && <button onClick={onClose} className="btn-ghost h-7 px-1.5" aria-label="Close Alfred"><Icon name="x" /></button>}
+        {onClose && <button type="button" onClick={onClose} className="btn-ghost h-7 px-1.5" aria-label={tr('Close the chat')} title={tr('Close the chat')}><Icon name="x" /></button>}
       </div>
 
       {/* messages — scrollable */}
       <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
         {!messages.length && !live && (
           <div className="space-y-2 pt-2">
-            <p className="text-center text-[11px] leading-relaxed text-slate-600">
-              Ask Alfred anything about the project, or tell him what to do — he can run agents and research,
-              check compliance, review proposals, switch projects, steer the loop, and export logs & data.
+            <p className="text-center text-[12px] leading-relaxed text-slate-500">
+              {tr('Ask about the project, or say what to do: Alfred can start agents and research, handle proposals and steer the work.')}
             </p>
             {SUGGESTIONS.map((s) => (
               <button
                 key={s}
-                onClick={() => submit(s)}
-                className="block w-full rounded-lg border border-ink-800 px-2.5 py-1.5 text-left text-[11px] text-slate-400 transition-colors hover:border-ink-600 hover:text-slate-200"
+                type="button"
+                onClick={() => submit(tr(s))}
+                className="block w-full rounded-lg border border-ink-800 px-2.5 py-2 text-left text-[12px] text-slate-400 transition-colors hover:border-ink-600 hover:text-slate-200"
               >
-                {s}
+                {tr(s)}
               </button>
             ))}
           </div>
@@ -186,7 +178,7 @@ export default function Chat({ onStateChange, onClose }) {
         ))}
 
         {live && <Bubble role="assistant" content={live.content} tools={live.tools} streaming />}
-        {error && <p className="rounded-lg bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-300">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-300">{error}</p>}
       </div>
 
       {/* attachment thumbnails */}
@@ -196,6 +188,8 @@ export default function Chat({ onStateChange, onClose }) {
             <div key={i} className="relative">
               <img src={a.dataUrl} alt={a.name} className="h-12 w-12 rounded-lg border border-ink-700 object-cover" />
               <button
+                type="button"
+                aria-label={tr('Remove {name}', { name: a.name })}
                 onClick={() => setAttachments((list) => list.filter((_, j) => j !== i))}
                 className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-ink-800 text-[10px] text-slate-300 hover:bg-rose-900 hover:text-white"
               >
@@ -221,7 +215,8 @@ export default function Chat({ onStateChange, onClose }) {
             onClick={() => fileRef.current?.click()}
             disabled={streaming || attachments.length >= 4}
             className="btn-ghost h-9 w-9 shrink-0 justify-center px-0"
-            title="Attach image(s)"
+            aria-label={tr('Attach images')}
+            title={tr('Attach images')}
           >
             <Icon name="attach" />
           </button>
@@ -235,15 +230,15 @@ export default function Chat({ onStateChange, onClose }) {
               }
             }}
             rows={1}
-            placeholder={streaming ? 'Alfred is thinking…' : 'Ask Alfred… (Enter to send)'}
+            placeholder={streaming ? tr('Alfred is thinking…') : tr('Write to Alfred. Enter sends.')}
             disabled={streaming}
             className="input max-h-28 min-h-[36px] flex-1 resize-none py-2"
-            aria-label="Message Alfred"
+            aria-label={tr('Message for Alfred')}
           />
           {streaming ? (
-            <button type="button" onClick={() => abortRef.current?.abort()} className="btn-danger h-9 shrink-0">stop</button>
+            <button type="button" onClick={() => abortRef.current?.abort()} className="btn-danger h-9 shrink-0">{tr('Stop')}</button>
           ) : (
-            <button type="submit" disabled={!draft.trim() && !attachments.length} className="btn-primary h-9 shrink-0">send</button>
+            <button type="submit" disabled={!draft.trim() && !attachments.length} className="btn-primary h-9 shrink-0">{tr('Send')}</button>
           )}
         </div>
       </form>
@@ -266,7 +261,7 @@ function Bubble({ role, content, tools, images, streaming }) {
         {!!images?.length && (
           <div className="mb-1 flex flex-wrap gap-1">
             {images.map((src, i) => (
-              <img key={i} src={src} alt="attachment" className="h-16 w-16 rounded-lg border border-ink-700 object-cover" />
+              <img key={i} src={src} alt={tr('attached image')} className="h-16 w-16 rounded-lg border border-ink-700 object-cover" />
             ))}
           </div>
         )}

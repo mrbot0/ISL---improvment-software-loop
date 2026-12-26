@@ -1,0 +1,269 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
+import { axe } from 'vitest-axe';
+import { VIEW_PROPS } from '../../test/fixtures.js';
+import { API_SHAPES } from '../../test/shapes.js';
+import { invalidateResource } from '../../hooks.js';
+import { setLocale } from '../../i18n.js';
+import italian from '../../i18n.it.js';
+import { ALL_PAGES } from '../../pages.js';
+
+const ROUTING = { config: { enabled: true, minParamsB: 4, minSavingRatio: 0.6, maxFiles: 1, maxSteps: 2, maxTargetBytes: 24576, agents: ['docs', 'quality'], readable: true, from: 'default', reason: null } };
+const api = vi.hoisted(() => ({}));
+const CALLS = ['pinModel', 'setModelRouting', 'setModelConfig', 'updateFeature', 'deleteFeature', 'addFeature', 'deleteMemory'];
+vi.mock('../../api.js', () => ({ api }));
+
+import Backlog from '../../views/Backlog.jsx';
+import Fleet from '../../views/Fleet.jsx';
+import Managers from '../../views/Managers.jsx';
+import Memory from '../../views/Memory.jsx';
+import Scope from '../../views/Scope.jsx';
+import ModelLibrary from './ModelLibrary.jsx';
+import RoutingCard from './RoutingCard.jsx';
+import ScopeEditor from './ScopeEditor.jsx';
+import { ABOUT, FIGURES, lastDecision } from './ManagerCard.jsx';
+
+const toast = vi.fn();
+const answers = (extra) => Object.entries({ ...API_SHAPES, modelRouting: ROUTING, goal: { text: '', area: '' }, backlogClaims: { features: 0, functions: 0, total: 0, running: 0, selectable: { features: 1, functions: 2 } }, agentsList: VIEW_PROPS.agents, ...extra })
+  .forEach(([name, value]) => { api[name] = vi.fn().mockResolvedValue(value); });
+const said = (type) => toast.mock.calls.filter(([, o]) => o.type === type).map(([text]) => text);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setLocale('en');
+  for (const name of CALLS) api[name] = vi.fn().mockResolvedValue({ ok: true });
+  answers();
+  act(() => invalidateResource('*'));
+});
+
+describe('the agents', () => {
+  const agent = { ...VIEW_PROPS.agents[0], objective: 'Keep it simple', maxProposals: 2 };
+  const actions = { runAgent: vi.fn(), updateAgent: vi.fn() };
+  const fleet = (props = {}) => render(<Fleet {...VIEW_PROPS} agents={[agent]} actions={actions} toast={toast} {...props} />);
+  const open = async () => {
+    const name = screen.getByRole('button', { name: 'Implementer' });
+    name.focus();
+    fireEvent.click(name);
+    return screen.findByRole('dialog', { name: 'Implementer' });
+  };
+
+  it('opens one in a panel with its manager, its model and how its changes went, and gives the focus back', async () => {
+    fleet();
+    const panel = await open();
+    await within(panel).findByText('Looked after by Quality');
+    expect(within(panel).getByRole('combobox', { name: 'Model: Implementer' })).toBeTruthy();
+    expect(within(panel).getByText('6 of 8 landed')).toBeTruthy();
+    expect(within(panel).getByText('backend')).toBeTruthy();
+    expect(await axe(panel, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Implementer' })).toHaveFocus();
+  });
+
+  it('fixes a model from the panel and gives the choice back', async () => {
+    fleet();
+    const panel = await open();
+    fireEvent.change(await within(panel).findByRole('combobox', { name: 'Model: Implementer' }), { target: { value: 'qwen3.6' } });
+    await waitFor(() => expect(api.pinModel).toHaveBeenCalledWith('implementer', 'qwen3.6'));
+  });
+
+  it('says who is working from the job in the queue, not from the number of the run', () => {
+    fleet({ orchestrator: { current: 41, fleet: { current: { agentId: 'implementer' }, queued: [] } } });
+    expect(screen.getByText('working now')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Run Implementer now' })).toBeDisabled();
+  });
+
+  it('reports a refusal instead of announcing a start', async () => {
+    actions.runAgent.mockRejectedValueOnce(new Error('the queue is full'));
+    fleet({ orchestrator: { current: null, fleet: { current: null, queued: [] } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run Implementer now' }));
+    await waitFor(() => expect(said('error')).toEqual(['the queue is full']));
+    expect(said('success')).toEqual([]);
+  });
+
+  it('keeps what is being typed when the agents are read again', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    const { rerender } = render(<ScopeEditor agent={agent} onSave={onSave} />);
+    fireEvent.change(screen.getByLabelText('Objective'), { target: { value: 'New aim' } });
+    rerender(<ScopeEditor agent={{ ...agent, scope: { ...agent.scope } }} onSave={onSave} />);
+    expect(screen.getByLabelText('Objective').value).toBe('New aim');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
+    expect(onSave).toHaveBeenCalledWith({ objective: 'New aim', maxProposals: 2, scope: { include: ['src/**'], exclude: [] } });
+  });
+});
+
+describe('the models', () => {
+  it('turns the smaller models on and off without touching the limits', async () => {
+    render(<RoutingCard toast={toast} agents={[{ id: 'docs', name: 'Docs' }]} models={[]} />);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Small tasks on smaller models' }));
+    await waitFor(() => expect(api.setModelRouting).toHaveBeenCalledWith({ enabled: false }));
+  });
+
+  it('shows the limits in units people read and sends them in those of the server', async () => {
+    render(<RoutingCard toast={toast} agents={[{ id: 'docs', name: 'Docs' }]} models={[]} />);
+    const size = await screen.findByLabelText('Size of those files, at most (KB)');
+    expect(size.value).toBe('24');
+    expect(screen.getByLabelText('Size of the smaller model, at most (% of the usual one)').value).toBe('60');
+    fireEvent.change(size, { target: { value: '32' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.setModelRouting).toHaveBeenCalled());
+    const sent = api.setModelRouting.mock.calls[0][0];
+    expect(sent).toMatchObject({ maxTargetBytes: 32768, minSavingRatio: 0.6, maxFiles: 1, agents: ['docs'] });
+    expect(sent).not.toHaveProperty('enabled');
+  });
+
+  const use = async () => {
+    render(<ModelLibrary toast={toast} events={[]} />);
+    const button = await screen.findByRole('button', { name: 'Use qwen3.6' });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Test and use it' }));
+  };
+
+  it('assigns the work the server tested the model for and did not hand over', async () => {
+    api.adoptModel = vi.fn().mockResolvedValue({ adopted: true, config: { roles: { plan: 'qwen3.6', implement: '', review: '' } } });
+    await use();
+    await waitFor(() => expect(said('success')).toHaveLength(1));
+    expect(api.setModelConfig).toHaveBeenCalledWith({ roles: { implement: 'qwen3.6', review: 'qwen3.6' } });
+  });
+
+  it('changes nothing and says why when the model does not answer', async () => {
+    api.adoptModel = vi.fn().mockResolvedValue({ adopted: false, error: 'no answer' });
+    await use();
+    await waitFor(() => expect(said('error')).toEqual(['no answer']));
+    expect(api.setModelConfig).not.toHaveBeenCalled();
+    expect(said('success')).toEqual([]);
+  });
+});
+
+describe('the managers', () => {
+  const brief = { name: 'Risk', role: 'r', icon: 'shield', accent: 'rose', status: 'alert', headline: '2 critical proposals are open.', stats: { critical: 2, loopRunning: true }, recommendations: ['Review them first'], models: [{ agent: 'security', model: 'qwen3.6', kind: 'kept', reason: 'r', advice: 'Install a larger model' }] };
+
+  it('says what each one decided, for whom, and what it needs from a person', async () => {
+    api.modelAssignments = vi.fn().mockResolvedValue({ ...API_SHAPES.modelAssignments, history: [{ id: 1, ts: 2000, agent: 'security', decided_by: 'Risk', model: 'big:70b', reason: 'the last changes failed' }] });
+    render(<Managers managers={{ briefs: [brief], messages: [{ id: 1, from: 'Risk', to: 'broadcast', kind: 'alert', severity: 'critical', title: 'Older', ts: 1000 }] }} />);
+    expect(await screen.findByText(/security now works with big:70b/)).toBeTruthy();
+    expect(screen.getByText('Review them first')).toBeTruthy();
+    expect(screen.getByText('Install a larger model')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open the page: Risk' }).getAttribute('href')).toBe('#/proposals');
+  });
+
+  it('takes the latest of what it said and what it changed', () => {
+    const said = [{ from: 'Risk', kind: 'decision', title: 'Newer', ts: 3000, payload: { agent: 'security' } }];
+    expect(lastDecision(brief, said, [{ decided_by: 'Risk', ts: 2000, agent: 'docs', model: 'm' }])).toMatchObject({ title: 'Newer', agents: ['security'] });
+    expect(lastDecision(brief, [{ from: 'Risk', kind: 'report', title: 'Older', ts: 1 }, { from: 'Risk', kind: 'alert', title: 'Later', ts: 2 }], [])).toMatchObject({ title: 'Later', decided: false });
+    expect(lastDecision(brief, [], [])).toBeNull();
+  });
+
+  it('sends to pages that exist and has Italian for every word it can show', () => {
+    const tabs = ALL_PAGES.flatMap((p) => p.tabs.map((t) => t.id));
+    expect(Object.values(ABOUT).map((a) => a.page).filter((p) => !tabs.includes(p))).toEqual([]);
+    expect([...Object.values(FIGURES), ...Object.values(ABOUT).map((a) => a.text)].filter((w) => !italian[w])).toEqual([]);
+  });
+});
+
+describe('the backlog', () => {
+  const entry = { id: 7, title: 'Add coupons', area: 'shop', priority: 95, status: 'pending', failures: 0, source: 'survey', description: '' };
+  const backlog = { functions: { counts: { pending: 0 }, top: [] }, features: { counts: { pending: 1, in_progress: 0, deferred: 0, done: 0 }, pending: [entry], all: [entry] } };
+  const show = async (extra = {}) => {
+    answers({ backlog, ...extra });
+    render(<Backlog toast={toast} />);
+    await screen.findByText('Add coupons');
+  };
+
+  it('raises the priority up to the top and puts an entry aside, in one click each', async () => {
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Raise the priority' }));
+    await waitFor(() => expect(api.updateFeature).toHaveBeenCalledWith(7, { priority: 100 }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Put aside: Add coupons' })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Put aside: Add coupons' }));
+    await waitFor(() => expect(api.updateFeature).toHaveBeenCalledWith(7, { status: 'deferred' }));
+  });
+
+  it('asks before deleting', async () => {
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete: Add coupons' }));
+    expect(api.deleteFeature).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(api.deleteFeature).toHaveBeenCalledWith(7));
+  });
+
+  it('refuses a title that is already there and keeps what was written', async () => {
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'Add an entry' }));
+    const title = screen.getByLabelText('What should be done?');
+    fireEvent.change(title, { target: { value: 'Add coupons' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(said('error')).toEqual(['There is already an entry with this title']));
+    expect(api.addFeature).not.toHaveBeenCalled();
+    fireEvent.change(title, { target: { value: 'Something else' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(api.addFeature).toHaveBeenCalledWith({ title: 'Something else', description: '', area: null, priority: 60 }));
+    await waitFor(() => expect(screen.queryByLabelText('What should be done?')).toBeNull());
+  });
+
+  const stuck = { features: 3, functions: 1, total: 4, selectable: { features: 1, functions: 0 } };
+  it('offers to free the entries of an interrupted run', async () => {
+    await show({ backlogClaims: { ...stuck, running: 0 }, reclaimBacklog: { released: 4 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Make them available again' }));
+    await waitFor(() => expect(said('success')).toEqual(['4 entries can be picked again']));
+  });
+
+  it('does not call them stuck while a run is really working on them', async () => {
+    await show({ backlogClaims: { ...stuck, running: 1 } });
+    await waitFor(() => expect(api.backlogClaims).toHaveBeenCalled());
+    expect(screen.queryByText(/stuck/)).toBeNull();
+  });
+});
+
+describe('the scope', () => {
+  const scope = { focus: { ux: 20, backend: 30 }, exclude: [], caps: { ux: 25 }, enforce: true, directives: '', research: '' };
+  beforeEach(() => answers({ scope: { ...API_SHAPES.scope, scope } }));
+
+  it('shows the values the server went back to after a reset', async () => {
+    const after = { ...scope, directives: '' };
+    answers({ scope: { ...API_SHAPES.scope, scope: { ...scope, directives: 'Old direction' } } });
+    api.resetScope = vi.fn().mockImplementation(async () => { api.scope = vi.fn().mockResolvedValue({ ...API_SHAPES.scope, scope: after }); return { scope: after }; });
+    render(<Scope toast={toast} />);
+    expect((await screen.findByRole('textbox', { name: /^Directions for the agents/ })).value).toBe('Old direction');
+    fireEvent.click(await screen.findByRole('button', { name: 'Balanced mix' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Go back' }));
+    await waitFor(() => expect(said('success')).toHaveLength(1));
+    expect(screen.getByRole('textbox', { name: /^Directions for the agents/ }).value).toBe('');
+    expect(screen.queryByText('You have changes to save')).toBeNull();
+  });
+
+  it('really takes a limit away', async () => {
+    api.setScope = vi.fn().mockResolvedValue({ scope: { ...scope, caps: { ux: 100 } } });
+    render(<Scope toast={toast} />);
+    fireEvent.change(await screen.findByLabelText('Limit in percent: UX'), { target: { value: '' } });
+    expect(screen.getByText('You have changes to save')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.setScope).toHaveBeenCalled());
+    expect(api.setScope.mock.calls[0][0].caps).toEqual({ ux: 100 });
+    expect(screen.getByLabelText('Limit in percent: UX').value).toBe('');
+  });
+
+  it('has Italian for every theme of the server', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, '../../../../src/core/scope.js'), 'utf8').split('export const THEMES = {')[1].split('\n};')[0];
+    const words = [...source.matchAll(/(?:label|hint): '([^']+)'/g)].map((m) => m[1]);
+    expect(words.length).toBeGreaterThan(10);
+    expect(words.filter((w) => !italian[w])).toEqual([]);
+  });
+});
+
+describe('the memory', () => {
+  it('says whether a lesson is working, and asks before forgetting one', async () => {
+    const lesson = { ...API_SHAPES.memory.list[0], title: 'Keep edits small', source: 'lesson:behaviour' };
+    answers({ memory: { ...API_SHAPES.memory, list: [lesson], impact: [{ code: 'behaviour', verdict: 'working', before: { rate: 0.4 }, after: { rate: 0.1 } }] } });
+    render(<Memory toast={toast} />);
+    expect(await screen.findByText('It is working: the mistake went from 40% to 10% of the runs.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget: Keep edits small' }));
+    expect(api.deleteMemory).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Forget' }));
+    await waitFor(() => expect(api.deleteMemory).toHaveBeenCalledWith(1));
+  });
+});

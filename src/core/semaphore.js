@@ -8,8 +8,8 @@
  * be in flight (one thinking while another runs tests is a genuine win), but we
  * never let the queue depth run away.
  *
- * Everything that is NOT the model — git, file I/O, test runs — can go wide, and
- * uses its own, larger limiter.
+ * Everything that is NOT the model — git, file I/O, test runs — can go wide: it is
+ * bounded by how many tasks run at once (`mapLimit`), not here.
  */
 export class Semaphore {
   constructor(limit = 1, name = 'sem') {
@@ -81,9 +81,6 @@ export class Semaphore {
  * task parallelism can never oversubscribe the GPU.
  */
 export const llmGate = new Semaphore(1, 'llm');
-
-/** Sandboxes, test runs, git: cheap enough to go wider. */
-export const ioGate = new Semaphore(4, 'io');
 
 /**
  * Map with bounded concurrency, preserving input order in the results.

@@ -7,6 +7,7 @@ import { runSuite } from '../sandbox/runSuite.js';
 import { projectRoots, projectsTouched } from '../core/projectRoots.js';
 import { parseCheckAll, testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { queryIndex } from '../context/knowledgeIndex.js';
+import { newDuplicateMembers } from './staticAnalysis.js';
 
 
 /**
@@ -23,6 +24,15 @@ import { queryIndex } from '../context/knowledgeIndex.js';
 export const implementerWriteGlobs = () => PRODUCT_WRITE_GLOBS;
 
 class ToolError extends Error {}
+
+/** A file as the commit this sandbox was cut from has it. Null when it is not there. */
+export function fileAtBase(root, rel) {
+  try {
+    return git(['show', `HEAD:${rel}`], root);
+  } catch {
+    return null;
+  }
+}
 
 function resolve(sandboxRoot, p, { write = false } = {}) {
   if (typeof p !== 'string' || !p.trim()) throw new ToolError('path is required');
@@ -106,8 +116,8 @@ export const IMPLEMENTER_TOOLS = [
       name: 'search_knowledge',
       description:
         'Semantic search over the WHOLE codebase and the fleet\'s learned lessons — use it to ground ' +
-        'your change: describe what you need in plain words (e.g. "where booking overlap is validated", ' +
-        '"how payment capture is retried") and get the most relevant files (with their key symbols) AND ' +
+        'your change: describe what you need in plain words (e.g. "where overlapping dates are refused", ' +
+        '"how a failed request is retried") and get the most relevant files (with their key symbols) AND ' +
         'any past lesson/pitfall about that area, ranked. Better than search_code when you don\'t know ' +
         'the exact symbol. Prefer this to orient before editing an unfamiliar area.',
       parameters: {
@@ -129,7 +139,7 @@ export const IMPLEMENTER_TOOLS = [
         'if it fails, fix the code and run again.',
       parameters: {
         type: 'object',
-        properties: { project: { type: 'string', description: 'Folder of the project to test, e.g. "services/payments". Defaults to the projects of the files you changed.' } },
+        properties: { project: { type: 'string', description: 'Folder of the project to test, e.g. "packages/core". Defaults to the projects of the files you changed.' } },
       },
     },
   },
@@ -169,64 +179,35 @@ export const IMPLEMENTER_TOOLS = [
 /**
  * Build the implementer tool handlers bound to one sandbox. Tracks which files
  * were touched so the engine can report and diff them.
- * @returns {{ handlers, touched: () => string[] }}
- */
-/**
- * Does this checkout use CRLF? Sampled from `.gitattributes` and a handful of real source files
- * rather than assumed from `process.platform`: a Windows machine can hold an LF repository and a
- * Linux CI can check out CRLF, so the platform is the wrong thing to ask.
  *
- * Cached per sandbox — a worktree's convention does not change while an iteration runs, and this
- * would otherwise read files on every `write_file` call.
+ * `held` maps a file to who is changing it at this moment, in another sandbox. Two versions of one file
+ * cannot both land, so the edit is refused here, where the agent can still choose another way.
+ * @returns {{ handlers, touched: () => string[], created: () => string[], duplicates: () => string[] }}
  */
-const _eolCache = new Map();
-function repoUsesCrlf(root) {
-  if (_eolCache.has(root)) return _eolCache.get(root);
-  let crlf = false;
-  try {
-    const attrs = path.join(root, '.gitattributes');
-    if (fs.existsSync(attrs) && /eol\s*=\s*crlf/i.test(fs.readFileSync(attrs, 'utf8'))) {
-      crlf = true;
-    } else {
-      // Sample real files: whichever ending dominates the code is the one a new file should use.
-      let seenCrlf = 0;
-      let seenLf = 0;
-      for (const dir of PRODUCT_DIRS.length ? PRODUCT_DIRS : ['.']) {
-        const base = path.join(root, dir);
-        if (!fs.existsSync(base)) continue;
-        for (const f of sampleSourceFiles(base, 5)) {
-          const s = fs.readFileSync(f, 'utf8');
-          seenCrlf += (s.match(/\r\n/g) || []).length;
-          seenLf += (s.match(/(?<!\r)\n/g) || []).length;
-        }
-      }
-      crlf = seenCrlf > seenLf;
-    }
-  } catch {
-    crlf = false; // unreadable — LF is the safer default; it is what git stores.
-  }
-  _eolCache.set(root, crlf);
-  return crlf;
-}
-
-/** A few source files from a directory tree, for sniffing conventions. Bounded, never recursive-deep. */
-function sampleSourceFiles(dir, want, depth = 0, out = []) {
-  if (out.length >= want || depth > 3) return out;
-  let entries = [];
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
-  for (const e of entries) {
-    if (out.length >= want) break;
-    if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) sampleSourceFiles(full, want, depth + 1, out);
-    else if (/\.(js|jsx|ts|tsx|py|go|rb|java|php|cs)$/.test(e.name)) out.push(full);
-  }
-  return out;
-}
-
-export function makeImplementerTools(sandboxRoot) {
+export function makeImplementerTools(sandboxRoot, { held = new Map() } = {}) {
   const touched = new Set();
   const created = new Set(); // files this task created from scratch (dead-code risk)
+  const original = new Map(); // each touched file as this task found it
+
+  const target = (p) => {
+    const at = resolve(sandboxRoot, p, { write: true });
+    if (held.has(at.rel)) {
+      throw new ToolError(
+        `${at.rel} is being changed right now by ${held.get(at.rel)}, and only one version can land. Leave it alone: `
+          + 'make your change in the files of your task, and say in finish() what is still needed there.',
+      );
+    }
+    if (!original.has(at.rel)) original.set(at.rel, fs.existsSync(at.abs) ? fs.readFileSync(at.abs, 'utf8') : null);
+    return at;
+  };
+
+  const duplicates = () => [...touched].flatMap((rel) => {
+    let now;
+    try { now = fs.readFileSync(path.join(sandboxRoot, rel), 'utf8'); } catch { return []; }
+    return newDuplicateMembers(rel, original.get(rel), now).map((d) =>
+      `DUPLICATE MEMBER in ${rel}: class ${d.cls} now defines ${d.name} twice ("${d.first}" and "${d.second}"). `
+        + 'The later one silently replaces the earlier one, and no test has to notice. Keep one, or rename yours.');
+  });
 
   const handlers = {
     search_code({ query, path: scope }) {
@@ -302,7 +283,7 @@ export function makeImplementerTools(sandboxRoot) {
 
     write_file({ path: p, content }) {
       if (typeof content !== 'string') return 'content must be a string';
-      const { abs, rel } = resolve(sandboxRoot, p, { write: true });
+      const { abs, rel } = target(p);
       const existed = fs.existsSync(abs);
       // The same CRLF trap as `edit_file`, in the other direction: a model emits `\n`, and rewriting
       // a CRLF file with it changes EVERY line. The diff then claims the whole file was rewritten —
@@ -329,7 +310,7 @@ export function makeImplementerTools(sandboxRoot) {
     },
 
     edit_file({ path: p, old_string, new_string }) {
-      const { abs, rel } = resolve(sandboxRoot, p, { write: true });
+      const { abs, rel } = target(p);
       if (!fs.existsSync(abs)) return `File does not exist: ${rel}`;
       if (typeof old_string !== 'string' || !old_string) return 'old_string is required';
       const src = fs.readFileSync(abs, 'utf8');
@@ -383,6 +364,8 @@ export function makeImplementerTools(sandboxRoot) {
       // Parse-check the touched files first: fast, and it says which line is wrong.
       const { issues } = await parseCheckAll(sandboxRoot, [...touched]);
       if (issues.length) return `✕ PARSE ERROR:\n${issues.slice(0, 4).join('\n')}\nFix it before running tests.`;
+      const twice = duplicates();
+      if (twice.length) return `✕ ${twice.slice(0, 4).join('\n')}\nFix it before running tests.`;
 
       let dirs = projectsTouched(sandboxRoot, [...touched]);
       if (project) {
@@ -416,7 +399,60 @@ export function makeImplementerTools(sandboxRoot) {
     },
   };
 
-  return { handlers, touched: () => [...touched], created: () => [...created] };
+  return { handlers, touched: () => [...touched], created: () => [...created], duplicates };
+}
+
+/**
+ * Does this checkout use CRLF? Sampled from `.gitattributes` and a handful of real source files
+ * rather than assumed from `process.platform`: a Windows machine can hold an LF repository and a
+ * Linux CI can check out CRLF, so the platform is the wrong thing to ask.
+ *
+ * Cached per sandbox — a worktree's convention does not change while an iteration runs, and this
+ * would otherwise read files on every `write_file` call.
+ */
+const _eolCache = new Map();
+function repoUsesCrlf(root) {
+  if (_eolCache.has(root)) return _eolCache.get(root);
+  let crlf = false;
+  try {
+    const attrs = path.join(root, '.gitattributes');
+    if (fs.existsSync(attrs) && /eol\s*=\s*crlf/i.test(fs.readFileSync(attrs, 'utf8'))) {
+      crlf = true;
+    } else {
+      // Sample real files: whichever ending dominates the code is the one a new file should use.
+      let seenCrlf = 0;
+      let seenLf = 0;
+      for (const dir of PRODUCT_DIRS.length ? PRODUCT_DIRS : ['.']) {
+        const base = path.join(root, dir);
+        if (!fs.existsSync(base)) continue;
+        for (const f of sampleSourceFiles(base, 5)) {
+          const s = fs.readFileSync(f, 'utf8');
+          seenCrlf += (s.match(/\r\n/g) || []).length;
+          seenLf += (s.match(/(?<!\r)\n/g) || []).length;
+        }
+      }
+      crlf = seenCrlf > seenLf;
+    }
+  } catch {
+    crlf = false; // unreadable — LF is the safer default; it is what git stores.
+  }
+  _eolCache.set(root, crlf);
+  return crlf;
+}
+
+/** A few source files from a directory tree, for sniffing conventions. Bounded, never recursive-deep. */
+function sampleSourceFiles(dir, want, depth = 0, out = []) {
+  if (out.length >= want || depth > 3) return out;
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of entries) {
+    if (out.length >= want) break;
+    if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) sampleSourceFiles(full, want, depth + 1, out);
+    else if (/\.(js|jsx|ts|tsx|py|go|rb|java|php|cs)$/.test(e.name)) out.push(full);
+  }
+  return out;
 }
 
 export { ToolError };

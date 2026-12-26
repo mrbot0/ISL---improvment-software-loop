@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { REPO_ROOT, iteration as iterCfg } from '../config.js';
+import { ACTIVE_PROJECT_ID, REPO_ROOT, iteration as iterCfg } from '../config.js';
+import { repoFiles } from '../core/projectRoots.js';
 import { getSetting, setSetting } from '../db.js';
 import { git, revParse } from '../sandbox/worktree.js';
 import { emit } from '../bus.js';
@@ -20,7 +21,21 @@ import { log } from '../logger.js';
  */
 
 const WORK_BRANCH = iterCfg.workBranch;
-const RUNTIME_WORKTREE = path.join(os.tmpdir(), 'isl-runtime-work');
+
+/**
+ * Where the work branch of the active project is checked out. One folder used to serve every project,
+ * so the second one booted the code of the first; that folder is still used by the project it belongs
+ * to, because a stack may be running from it.
+ */
+function runtimeWorktree() {
+  const shared = path.join(os.tmpdir(), 'isl-runtime-work');
+  try {
+    const owner = fs.readFileSync(path.join(shared, '.git'), 'utf8').replace(/^gitdir:\s*/, '').trim();
+    const mine = path.join(fs.realpathSync(REPO_ROOT), '.git') + path.sep;
+    if (path.resolve(owner).toLowerCase().startsWith(mine.toLowerCase())) return shared;
+  } catch { /* no shared checkout on this machine */ }
+  return `${shared}-${ACTIVE_PROJECT_ID ?? 'default'}`;
+}
 
 /* --------------------------- compose file selection ----------------------- */
 
@@ -53,7 +68,9 @@ export function discoverComposeFiles(root = REPO_ROOT) {
   return found.sort((a, b) => a.rel.split('/').length - b.rel.split('/').length || a.rel.localeCompare(b.rel));
 }
 
-/** The compose file the runtime should use — the operator's choice, or a sensible default. */
+export const NO_COMPOSE = 'This project has no compose file, so there is nothing to start here. Add one, or choose another file in Runtime.';
+
+/** The compose file the runtime should use — the operator's choice, a sensible default, or null. */
 export function getComposeFile() {
   const saved = getSetting('composeFile', null);
   if (saved) return saved;
@@ -63,7 +80,7 @@ export function getComposeFile() {
     found.find((f) => f.rel === 'compose.yml' || f.rel === 'compose.yaml') ||
     found.find((f) => !f.rel.includes('/')) ||
     found[0];
-  return preferred ? preferred.rel : 'docker-compose.yml';
+  return preferred?.rel ?? null;
 }
 
 export function setComposeFile(rel) {
@@ -112,36 +129,53 @@ export const dockerStatus = () => asDocker(engineSnapshot());
 /** The same answer, current. Await it before running anything. */
 export const dockerReady = async () => asDocker(await currentEngine());
 
+/** Untracked settings a stack needs to boot: `.env`, `.env.local`, `db.env`, in any folder. */
+const ENV_FILE = /(^|\/)(\.env(\.[^/]+)?|[^/]+\.env)$/;
+
+/** The env files the compose file itself names, which may be called anything (`.envs/local/db`). */
+function composeEnvFiles() {
+  const file = getComposeFile();
+  let text = '';
+  try { text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'); } catch { return []; }
+  const block = /^[ \t]*env_file:[ \t]*(.*(?:\r?\n[ \t]*-[ \t]*.+)*)/gm;
+  return [...text.matchAll(block)]
+    .flatMap((m) => m[1].split(/\r?\n|,/))
+    .map((s) => s.replace(/#.*$/, '').replace(/^[\s[-]*(path:)?|[\]\s]*$/g, '').replace(/["']/g, '').trim())
+    .map((s) => path.posix.normalize(path.posix.join(path.posix.dirname(file), s)))
+    .filter((rel) => {
+      if (rel.startsWith('..')) return false;
+      try { return fs.statSync(path.join(REPO_ROOT, rel)).isFile(); } catch { return false; }
+    });
+}
+
 /** Ensure the work-branch worktree exists at the current tip, and carry over untracked env files. */
 export function ensureWorkCheckout() {
   const tip = revParse(WORK_BRANCH);
   if (!tip) throw new Error(`work branch ${WORK_BRANCH} does not exist yet — run an iteration first`);
 
-  if (!fs.existsSync(path.join(RUNTIME_WORKTREE, '.git'))) {
-    fs.mkdirSync(path.dirname(RUNTIME_WORKTREE), { recursive: true });
-    git(['worktree', 'add', '--detach', '--quiet', RUNTIME_WORKTREE, tip]);
+  const worktree = runtimeWorktree();
+  if (!fs.existsSync(path.join(worktree, '.git'))) {
+    fs.mkdirSync(path.dirname(worktree), { recursive: true });
+    git(['worktree', 'add', '--detach', '--quiet', worktree, tip]);
   } else {
     // Fast-forward the worktree to the current work-branch tip.
     try {
-      git(['checkout', '--detach', '--quiet', tip], RUNTIME_WORKTREE);
+      git(['checkout', '--detach', '--quiet', tip], worktree);
     } catch {
       /* leave as-is if checkout fails */
     }
   }
-  // .env / node_modules are gitignored — copy the env files the compose needs.
-  for (const rel of ['backend/.env', 'frontend/.env']) {
-    const src = path.join(REPO_ROOT, rel);
-    const dst = path.join(RUNTIME_WORKTREE, rel);
-    if (fs.existsSync(src) && !fs.existsSync(dst)) {
+  for (const rel of [...repoFiles(REPO_ROOT).filter((f) => ENV_FILE.test(f)), ...composeEnvFiles()]) {
+    const dst = path.join(worktree, rel);
+    if (fs.existsSync(dst)) continue;
+    try {
       fs.mkdirSync(path.dirname(dst), { recursive: true });
-      try {
-        fs.copyFileSync(src, dst);
-      } catch {
-        /* best effort */
-      }
+      fs.copyFileSync(path.join(REPO_ROOT, rel), dst);
+    } catch {
+      /* best effort */
     }
   }
-  return RUNTIME_WORKTREE;
+  return worktree;
 }
 
 export function targetDir(target) {
@@ -152,8 +186,9 @@ export function targetDir(target) {
 async function compose(target, args, { timeoutMs = 600_000 } = {}) {
   const st = await dockerReady();
   if (!st.running) return { ok: false, output: st.error || 'docker unavailable', exitCode: -1 };
-  const cwd = targetDir(target);
-  const composeAbs = path.join(cwd, getComposeFile());
+  const file = getComposeFile();
+  if (!file) return { ok: false, output: NO_COMPOSE, exitCode: -1 };
+  const composeAbs = path.join(targetDir(target), file);
   const composeDir = path.dirname(composeAbs);
   return new Promise((resolve) => {
     let output = '';
@@ -247,9 +282,9 @@ export const logsTail = (target, lines = 200) => compose(target, ['logs', '--no-
  */
 export function followLogs(target, onLine) {
   const st = dockerStatus();
-  if (!st.running) return { stop: () => {} };
-  const cwd = targetDir(target);
-  const composeAbs = path.join(cwd, getComposeFile());
+  const file = getComposeFile();
+  if (!st.running || !file) return { stop: () => {} };
+  const composeAbs = path.join(targetDir(target), file);
   const child = spawn(st.bin, ['compose', '-f', composeAbs, 'logs', '--no-color', '-f', '--tail', '40'], { cwd: path.dirname(composeAbs), env: process.env });
   let buf = '';
   const handle = (b) => {
@@ -266,4 +301,4 @@ export function followLogs(target, onLine) {
   return { stop: () => child.kill('SIGKILL') };
 }
 
-export { WORK_BRANCH, RUNTIME_WORKTREE };
+export { WORK_BRANCH };

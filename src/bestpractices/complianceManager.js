@@ -5,6 +5,7 @@ import { log } from '../logger.js';
 import { llmJson } from '../iteration/llm.js';
 import { notify } from '../db_iteration.js';
 import { LANGUAGES, languageName } from '../languages.js';
+import { projectKey } from '../context/contextManager.js';
 import { getCodeStats, refreshCodeStats, sampleFilesByLanguage } from '../context/codeScan.js';
 import { practicesForLanguages } from './bestPracticesDb.js';
 import {
@@ -33,8 +34,13 @@ Be precise and conservative — cite the actual problem in the code. If the file
  * Works for EVERY language — including proprietary ones like ABAP, Apex and
  * COBOL — because the check is performed by the LLM against the rule set for
  * that language, not by a language-specific parser.
+ *
+ * Only an answer replaces what an earlier check found. A file the model did not answer about keeps its
+ * findings, a language that was not asked for keeps all of them, and a check with no answer at all is
+ * reported as a check that did not run, never as a pass.
  */
 export async function runComplianceCheck({ signal, languages = null } = {}) {
+  const project = projectKey();
   let stats = getCodeStats();
   if (!stats) stats = refreshCodeStats();
 
@@ -50,10 +56,10 @@ export async function runComplianceCheck({ signal, languages = null } = {}) {
   }
 
   const samples = sampleFilesByLanguage({ languages: targetLangs, perLanguage: FILES_PER_LANG });
-  clearOpenComplianceFindings();
-
+  const found = []; // the violations, kept here until every answer is in
+  const unanswered = new Set();
+  let failure = null;
   let filesChecked = 0;
-  let violations = 0;
   const perLang = {};
 
   for (const lang of targetLangs) {
@@ -69,7 +75,6 @@ export async function runComplianceCheck({ signal, languages = null } = {}) {
       } catch {
         continue;
       }
-      filesChecked++;
       try {
         const r = await llmJson({
           purpose: 'compliance',
@@ -78,9 +83,11 @@ export async function runComplianceCheck({ signal, languages = null } = {}) {
           temperature: 0.2,
           signal,
         });
-        const vs = Array.isArray(r.data?.violations) ? r.data.violations.slice(0, 8) : [];
-        for (const v of vs) {
-          addComplianceFinding({
+        if (projectKey() !== project) return { languages: [], filesChecked: 0, violations: 0, score: null, incomplete: 'the active project changed during the check' };
+        if (!Array.isArray(r.data?.violations)) throw new Error('the model did not answer with a list of violations');
+        filesChecked++;
+        for (const v of r.data.violations.filter((x) => x?.title || x?.message).slice(0, 8)) {
+          found.push({
             language: lang,
             relPath: f.relPath,
             line: Number.isFinite(v.line) ? v.line : null,
@@ -90,29 +97,53 @@ export async function runComplianceCheck({ signal, languages = null } = {}) {
             message: v.message,
             practice: v.title,
           });
-          violations++;
           perLang[lang] = (perLang[lang] || 0) + 1;
         }
       } catch (err) {
+        if (signal?.aborted) throw err;
+        unanswered.add(f.relPath);
+        failure ??= err.message;
         log.warn('compliance', `check failed for ${f.relPath}: ${err.message}`);
       }
     }
   }
 
+  if (projectKey() !== project) return { languages: [], filesChecked: 0, violations: 0, score: null, incomplete: 'the active project changed during the check' };
+  if (!filesChecked) {
+    const reason = failure || 'there was no file to read';
+    emit('compliance.checked', { languages: 0, violations: 0, score: null, incomplete: reason });
+    notify({
+      kind: 'system',
+      severity: 'warn',
+      title: 'Compliance check could not run',
+      body: `No file was checked: ${reason}. What the last check found is still listed.`,
+      link: '#compliance',
+    });
+    return { languages: [], filesChecked: 0, violations: 0, score: null, incomplete: reason };
+  }
+
+  const kept = listComplianceFindings({ onlyOpen: true, limit: 10_000 }).filter((v) => unanswered.has(v.relPath)).reverse();
+  if (languages) for (const lang of targetLangs) clearOpenComplianceFindings(lang);
+  else clearOpenComplianceFindings();
+  for (const v of [...kept.filter((k) => !languages || targetLangs.includes(k.language)), ...found]) addComplianceFinding(v);
+  const violations = found.length;
+
   // Score: start at 100, subtract severity-weighted violations, floor at 0.
   const penalty = listComplianceFindings({ onlyOpen: true, limit: 1000 }).reduce((a, v) => a + (SEVERITY_WEIGHT[v.severity] || 3), 0);
   const score = Math.max(0, 100 - penalty);
   recordComplianceRun({ languages: targetLangs, filesChecked, violations, score });
-  emit('compliance.checked', { languages: targetLangs.length, filesChecked, violations, score });
+  const incomplete = unanswered.size ? `${unanswered.size} file(s) got no answer (${failure})` : null;
+  emit('compliance.checked', { languages: targetLangs.length, filesChecked, violations, score, incomplete });
   notify({
     kind: 'system',
-    severity: violations ? 'warn' : 'info',
-    title: violations ? `Compliance: ${violations} best-practice violation(s) found` : 'Compliance check passed',
-    body: `Checked ${filesChecked} file(s) across ${targetLangs.map(languageName).join(', ')}. Score ${score}/100.`,
+    severity: violations || incomplete ? 'warn' : 'info',
+    title: violations ? `Compliance: ${violations} best-practice violation(s) found` : incomplete ? 'Compliance check incomplete' : 'Compliance check passed',
+    body: `Checked ${filesChecked} file(s) across ${targetLangs.map(languageName).join(', ')}. Score ${score}/100.`
+      + (incomplete ? ` ${incomplete}: what was known about them is kept.` : ''),
     link: '#compliance',
   });
   log.info('compliance', `checked ${filesChecked} file(s) across ${targetLangs.length} language(s) — ${violations} violation(s), score ${score}`);
-  return { languages: targetLangs, filesChecked, violations, score, perLang };
+  return { languages: targetLangs, filesChecked, violations, score, perLang, incomplete };
 }
 
 export function complianceReport() {

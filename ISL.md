@@ -65,7 +65,7 @@ components (~12,600 lines), 201 HTTP endpoints, 43 database tables, 13 improveme
 
 **Part VII — The dashboard**
 34. [Navigation & shell](#34-navigation--shell)
-35. [The views](#35-the-views)
+35. [The pages](#35-the-pages)
 36. [The components worth knowing](#36-the-components-worth-knowing)
 
 **Part VIII — Reference**
@@ -177,7 +177,7 @@ loop is a queue that gets bypassed.
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
-│  36 lazy-loaded views · 26 components · WebSocket-live · i18n · themed  │
+│  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it      │
 └──────────────────────────────┬──────────────────────────────────────────┘
                                │ REST (201 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
@@ -251,7 +251,7 @@ place, so the leak is structurally impossible rather than a bug to remember.
 | Cloud models | Any OpenAI-compatible endpoint | One adapter covers OpenAI, OpenRouter, Groq, Together, vLLM, Ollama's `/v1` |
 | Embeddings | `nomic-embed-text` (768-dim) | Local, good enough for code retrieval |
 | Frontend | React 18 + Vite 5 + Tailwind 3 | Route-level code splitting; hash routing; no router dependency |
-| Frontend tests | vitest + Testing Library + axe | 72 tests, including automated accessibility checks |
+| Frontend tests | vitest + Testing Library + axe | Every page is rendered and checked with axe; contrast, languages and server answers have tests of their own |
 | Dependencies | 7 runtime packages | `cors express ws diff dotenv mammoth pdf-parse`. Everything else is standard library. |
 
 **Deliberate non-dependencies.** No ORM (SQL is the query language). No syntax-highlighting library
@@ -404,10 +404,26 @@ operator's checkout is never written to.
 `npm audit fix --package-lock-only`, which installs nothing — verified by checking that the real
 `package-lock.json` md5 is identical before and after.
 
-> **Known gap, stated plainly:** the junction means a test with a side effect on `node_modules`
-> reaches the developer's machine. The fix is a containerised verification sandbox
-> (`ISL_IMPROVE.MD`, Enterprise wave P0), which is designed but not built — it needs a container
-> runtime this host does not currently have running.
+### 8.1 Where the code under test runs
+
+A test suite run by ISL is code an agent has just written. `src/sandbox/runSuite.js` is the only door through
+which it is executed, and it decides where:
+
+- **In a container, with the network off**, when a container engine is running and a suitable image is
+  **already on the machine**: Go, Rust and Node projects without installed dependencies work out of the box. For
+  anything else, build an image with the dependencies inside and name it on *System*.
+- **On the machine**, otherwise. The page and `GET /api/health` say so in words; nothing pretends to be isolated.
+- **Not at all**, with *Only isolated runs* on: a suite that cannot run in a container does not run, and the
+  change does not land. Choose it when you do not trust the code being improved.
+
+ISL never downloads an image. The code under test cannot choose to leave the container: the decision reads the
+operator's settings, not the files of the project.
+
+Wherever it runs, that code receives `src/core/projectEnv.js`' environment: none of ISL's own variables, nothing
+that looks like a credential. A variable the suite really needs is handed over by name with `ISL_PROJECT_ENV`.
+
+> **What this does not cover:** the syntax checks and the boot check still run on the machine, and a suite that
+> runs on the machine reaches the junctioned `node_modules` of the real checkout.
 
 ## 9. Iteration lifecycle & restarts
 
@@ -508,6 +524,15 @@ reuses a proven approach.
 **Per-role model selection.** `implement`, `review`, `security`, `plan` and `research` can each use a
 different model — a cheap one for triage, a strong one for the phases that decide quality.
 Precedence: operator setting → environment variable → built-in default.
+
+**Each manager chooses for its own agents.** Every improvement agent has one manager that answers for it
+(`OWNERS` in `core/modelAssignments.js`). During its periodic analysis the manager looks at the models installed
+**now** and at how each one has done on that agent's tasks, and may move it to another one. The choice is
+mechanical and explained in a sentence; no model is asked which model to use. In order: the operator's pin, the
+manager's assignment, the model configured for the phase; then a trivially mechanical task may still go one size
+down (`core/modelRouting.js`). A manager never picks a model that runs on somebody else's computer by itself,
+never moves an agent to a smaller one without results that justify it, and a choice that is no longer installed is
+skipped instead of failing. *Agents → Models* shows all of it and lets you pin a model.
 
 **Provider abstraction.** Default is local Ollama. Setting `ISL_LLM_PROVIDER=openai` routes to any
 OpenAI-compatible chat-completions API.
@@ -761,6 +786,11 @@ Five roles, scoped per project, deliberately **not** hierarchical:
 being granted access to the customer's code. Modelling roles as levels would have silently handed it
 to them.
 
+**One table decides for every route.** `src/platform/accessPolicy.js` sits in front of all of them and maps each
+address to the capability it needs. A route that changes something and is not in the table needs the highest one,
+and a test reads the source and fails when a route has no line. Before it, three groups of routes checked the role
+and about a hundred did not.
+
 **Segregation of duties is separate from capabilities.** `review.decide` says you may approve
 changes; it never says you may approve *this* one. Authorship is compared inside `decideReview` — not
 at the route, because that is the only place every path to a decision passes through — so no
@@ -961,62 +991,58 @@ researches what the operator asked for.
 
 ## 34. Navigation & shell
 
-Six groups: **Workspace · Improve · Fleet · Deploy · Insight · Administration**. Every view is a lazy
-chunk, so the initial bundle is a small shell.
+`dashboard/src/pages.js` lists every page once. The menu, the tabs, the addresses, the command palette and the
+administrator's menu editor all read it, and `tabViews.jsx` says how each tab is drawn. A page is one question; its
+tabs are the ways of looking at the answer.
 
-Persistent shell elements:
-- **⌘K command palette** — jump to any view, run any action, and search the knowledge index inline
-- **Top-bar status chips** — the model actually doing the work, and the current improvement focus
-  (with an amber warning when the scope is advisory rather than enforced); both click through to
-  their settings
-- **Activity spotlight** — a live strip showing the running iteration, its phase across the ten-stage
-  pipeline, and both clocks. Shown *only* while a run is in flight: a permanent "idle" bar would be
-  furniture
-- **Theme, density and locale** — persisted **per user, server-side**, with `localStorage` kept as the
-  cache so there is no theme flash on load
-- **Route error boundary** — a broken view does not take the shell down with it
+- **Menu** — seven groups and fifteen pages. It can be reduced to icons, and becomes a drawer on a phone
+- **Project switcher**, at the top of the menu: changing project re-points the whole platform
+- **Pipeline control**, always in the top bar: what the loop is doing, and the one action that makes sense now
+- **Command palette** (Ctrl K) — go to any tab, run an action, search the indexed code
+- **Alfred** — the assistant, in a panel beside the page
+- **Activity strip** — the run in progress, its phase and its clocks, only while there is one
+- **Account menu** — theme, density, language, password, sign out, and shutting ISL down
 
-## 35. The views
+Theme, density and language are kept **per user, on the server**, with `localStorage` as a cache.
 
-The nav carried 38 entries, several of which answered the same question from slightly different
-angles: following one run meant moving between Iterations, Runs and Flow. Five merges take it to 30.
+**Languages.** The English sentence is the key; Italian lives in `src/i18n/it/`, one file per area.
+`untranslated.test.js` parses every component and fails on a sentence that does not go through `t()` or has no
+Italian. What the server or an agent wrote is data and is shown as it is.
 
-| View | Tabs | Answers |
-|---|---|---|
-| ▤ Overview | | What is happening right now |
-| ✨ Insight | | **Is ISL helping?** — health, coverage, review backlog, cost efficiency |
-| ⊞ Projects · 📚 Context · ◧ Explorer | | The codebases, what ISL understands, the files |
-| 🎯 Scope | | The improvement focus |
-| ⟳ **Runs** | Problems · All runs · Live | One run seen three ways: what failed, every iteration with its diff, what is happening now. Filterable by outcome and by text over 250 runs |
-| ◈ Plans · ☰ Backlog · ◆ Proposals · ✔ Summary | | The committed plans, the work queue, the proposals, what landed |
-| ⬡ Agents · ⬢ Managers | | The fleet and its supervisors |
-| ☑ Review | | The approval inbox (see below) |
-| 🔒 **Security & Rules** | Gate findings · Best practices · Policy | Three faces of "what is allowed": the diff gate, the rule catalogue, the enterprise policy |
-| 🩺 Reliability · 🧠 Models | | Failures and repairs; the local models and their assignment |
-| 🗃 **Memory** | What it knows · How it routes | Learned lessons, and the agent × area competence graph |
-| 🔗 Services | | Integration health |
-| 🔧 **Workbench** | Boot check · Diagnose & repair | Does the app run — as a gate inside a run, and on demand with a repair attempt |
-| 🐳 **Runtime** | Containers · Prisma schema | Per-container control, and the schemas with their integrity verdict (§32.1) |
-| ⬆ Promote · ☁ Cloud | | Promotion and the cloud surface |
-| 📰 Digest | | What the fleet actually improved, in plain language |
-| 🩹 **Metrics** | Codebase health · Run analytics · Cost & tokens | Three pages of read-only measurement. KPI stays separate: it is configuration, not a report |
-| ◎ KPI · ≣ Logs · ◔ Notifications · ⚙ Settings | | Weights and thresholds, the log tail, the feed, the loop's settings |
-| ⛨ Admin | | Users, platform, dashboard configuration (admin only) |
+**Colours** are CSS variables, so a component never knows which theme is on. Every grey and every status colour
+used for words is measured against the surfaces it appears on, and has to reach 4.5:1 (`design-system.test.js`).
 
-**No route was broken by the merge.** `dashboard/src/merged.js` maps every absorbed id — `#/flow`,
-`#/telemetry`, `#/compliance` and the rest — to its page and tab, so bookmarks, notification links
-and the `onNavigate('…')` calls scattered across views all still arrive. The command palette keeps
-each absorbed page as its own destination and matches on the **route id** as well as the label, so
-searching "telemetry" finds the tab now called *Cost & tokens*. Badge counts are rolled up onto the
-hosting page, or a count keyed to an absorbed id would have had nowhere to render and read as zero.
+**Live updates.** The server pushes events; `liveKeys.js` maps each one to the data it makes stale. A test reads
+the server's source and fails on an event nobody emits, or a key nobody shows.
 
-`components/TabbedView.jsx` renders the **existing view components unchanged** — a merge that
-rewrites view internals is a merge that drops features. Only the visible tab is mounted, because
-these views poll. Each panel carries its own error boundary and its own Suspense boundary: with the
-boundary above the shell, a crash or a cold chunk removed the tab bar along with the panel, dropping
-keyboard focus to `<body>`.
-| 📊 Analytics · 📈 Telemetry · 🎚 KPI · 📜 Logs · ◔ Notifications | Measurement and history |
-| ⚙ Settings · ⛨ Admin | Configuration; users and platform |
+**The answers the tests invent.** The dashboard is tested on invented answers (`src/test/shapes.js`), and
+`test/dashboardContract.test.js` starts a real server and fails if one of them has a field the server does not send.
+
+## 35. The pages
+
+| Group | Page | Tabs | Answers |
+|---|---|---|---|
+| Home | **Overview** | Right now · Is it helping? · Digest | What is happening, and whether it is worth it |
+| | **Inbox** | Needs you · Review queue · Proposals · Notifications | What is waiting for a person, most urgent first |
+| Improve | **Runs** | Problems · All runs · Live run flow · Compare · Landed changes | What each iteration did, and why it failed |
+| | **Backlog** | Queue · Plans · Scope | What the fleet will work on, and who decides the mix |
+| Fleet | **Agents** | Agents · Managers · Models | Who does the work, who supervises it, with which model |
+| | **Memory** | What it knows · Routing decisions | What was learned, and how it changes the choices |
+| Project | **Projects** | | The codebases ISL can improve |
+| | **Codebase** | Context · Explorer · Services | What ISL understood of the project, and its files |
+| Quality | **Security & rules** | Security · Best practices · Policy | What is allowed, and what was refused |
+| | **Metrics** | Codebase health · Run analytics · Cost & tokens · Targets | The measurements, and what they are compared with |
+| Ship | **Run the app** | Containers · Boot check · Diagnose & repair | Whether the application runs, and why not |
+| | **Release** | Promote · Cloud | What reaches the main branch, and what happened after |
+| System | **System** | Status · Reliability · Logs | Whether ISL itself is well |
+| | **Settings** · **Admin** | | Configuration; people and platform |
+
+*Needs you* gathers in one list what used to be found by visiting eight pages: releases that went wrong, changes
+waiting for approval, runs that can be restarted, questions about the project, managers' requests, spending limits,
+work that is not in the main branch, a model server that does not answer. If one of its sources cannot be read, the list says it is incomplete.
+
+**An address never breaks.** Every tab keeps the id it had when it was a page: `#/flow`, `#/telemetry`,
+`#/compliance` and the others still arrive, from a bookmark, a notification or a link inside a view.
 
 ## 36. The components worth knowing
 
@@ -1117,6 +1143,9 @@ Environment (`.env`), all optional:
 | `WORK_BRANCH` | `agents/auto-improve` | Where changes land |
 | `APPLY_MODE` | `branch` | `direct` applies to the working tree |
 | `ISL_MEM_LIMIT_MB` | `1400` | Supervisor memory watchdog |
+| `ISL_PROJECT_ENV` | — | Names of variables the project's own tests may receive (§8.1) |
+| `ISL_ALLOWED_ORIGINS` | — | Other addresses the dashboard may be opened from |
+| `ISL_DATA_DIR` | `.data` | Where the databases live. Tests get a temporary one by themselves |
 
 Runtime settings — quality gates, protected paths, egress policy, budgets, policy document, scope,
 schedule, models — live in the database and are edited from the dashboard, not from env.
@@ -1213,7 +1242,7 @@ src/
                  surveyor · promote · llm
   platform/      platformDb · hashChain · rbac · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes
-                 routes/governanceRoutes · dbExplorer
+                 routes/governanceRoutes · dbExplorer · accessPolicy · inbox
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex
   agents/        registry · runner
@@ -1221,7 +1250,7 @@ src/
   memory/        memoryDb
   deploy/        deployManager · autoPromote · prPublisher · depScan · cveRemediate
                  cloudDetect · deployDb
-  sandbox/       worktree · verifier
+  sandbox/       worktree · container · runSuite (the only way to run a suite)
   workbench/     workbench · workbenchAgent
   reliability/   reliabilityManager
   bestpractices/ bestPracticesDb · complianceDb · complianceManager · seed · seedExtended
@@ -1229,9 +1258,10 @@ src/
   services/      inventory
 
 dashboard/src/
-  App.jsx store.js hooks.js api.js nav.js i18n.js
-  views/         36 lazy-loaded views
-  components/    26 components + 11 test files (72 tests)
+  pages.js       every page and tab, once · tabViews.jsx draws them
+  App.jsx store.js hooks.js api.js liveKeys.js i18n.js i18n/it/
+  views/         one file for each tab
+  components/    shared pieces · shell/ (menu, top bar) · one folder for each area
 
 supervisor.mjs           heap sizing + auto-restart
 ISL.md                   this document
@@ -1243,15 +1273,15 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 
 | Symptom | Cause and fix |
 |---|---|
-| Model calls refused | The egress policy is `local-only` and the provider is remote. ⚖ Governance → Data egress. |
-| "budget stop" in the logs | A hard cost budget was reached. ⚖ Governance → Cost. |
+| Model calls refused | The egress policy is `local-only` and the provider is remote. Security & rules → Policy → Data egress. |
+| "budget stop" in the logs | A hard cost budget was reached. Security & rules → Policy → Cost. |
 | Approve returns 409 | Segregation of duties: you authored that change. Another eligible reviewer must decide. |
 | Coverage says "not measured" | Install the coverage provider it names — the command is pinned to your runner's version. |
 | Contract diff refuses to run | The base commit yielded an empty surface; the comparison would be meaningless. Check the ref. |
 | The loop stops after hours | You launched `src/server.js` directly. Use `npm run serve`. |
 | Dashboard changes do not appear | Rebuild: `npm --prefix dashboard run build`. |
 | A feature works on one project, not another | A live binding was captured into a module-level `const`. See §4. |
-| An iteration is stuck | The watchdog aborts it after `ITERATION_MAX_MINUTES`; ⚠ Runs offers a restart from the right phase. |
+| An iteration is stuck | The watchdog aborts it after `ITERATION_MAX_MINUTES`; Runs → Problems offers a restart from the right phase. |
 
 ## 44. Glossary
 
