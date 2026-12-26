@@ -1,4 +1,5 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { currentEngine, engineSnapshot } from '../core/containerEngine.js';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -99,38 +100,17 @@ export function browseDir(relDir = '') {
   };
 }
 
-/** Locate the docker binary — PATH first, then the standard Docker Desktop path. */
-function resolveDocker() {
-  const candidates = [
-    'docker',
-    'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe',
-    '/usr/local/bin/docker',
-    '/usr/bin/docker',
-  ];
-  for (const c of candidates) {
-    try {
-      execFileSync(c, ['--version'], { stdio: 'ignore' });
-      return c;
-    } catch {
-      /* try next */
-    }
-  }
-  return null;
-}
+const asDocker = (e) => {
+  if (e.pending) return { installed: true, running: false, pending: true, error: 'checking whether Docker is running…' };
+  if (!e.installed || e.runtime !== 'docker') return { installed: false, running: false, error: 'docker not found — install Docker Desktop' };
+  if (!e.running) return { installed: true, running: false, bin: e.bin, error: `${e.reason} — start Docker Desktop first` };
+  return { installed: true, running: true, bin: e.bin };
+};
 
-let DOCKER = resolveDocker();
-
-/** Is docker installed and is the daemon actually running? */
-export function dockerStatus() {
-  if (!DOCKER) DOCKER = resolveDocker();
-  if (!DOCKER) return { installed: false, running: false, error: 'docker not found — install Docker Desktop' };
-  try {
-    execFileSync(DOCKER, ['info'], { stdio: 'ignore', timeout: 8000 });
-    return { installed: true, running: true, bin: DOCKER };
-  } catch {
-    return { installed: true, running: false, bin: DOCKER, error: 'Docker Desktop is installed but not running — start it first' };
-  }
-}
+/** Is docker installed and running, as last seen. Never blocks: safe to call on every poll. */
+export const dockerStatus = () => asDocker(engineSnapshot());
+/** The same answer, current. Await it before running anything. */
+export const dockerReady = async () => asDocker(await currentEngine());
 
 /** Ensure the work-branch worktree exists at the current tip, and carry over untracked env files. */
 export function ensureWorkCheckout() {
@@ -169,17 +149,19 @@ export function targetDir(target) {
 }
 
 /** Run a compose subcommand, capture output, never throw. */
-function compose(target, args, { timeoutMs = 600_000 } = {}) {
-  const st = dockerStatus();
-  if (!st.running) return Promise.resolve({ ok: false, output: st.error || 'docker unavailable', exitCode: -1 });
+async function compose(target, args, { timeoutMs = 600_000 } = {}) {
+  const st = await dockerReady();
+  if (!st.running) return { ok: false, output: st.error || 'docker unavailable', exitCode: -1 };
   const cwd = targetDir(target);
   const composeAbs = path.join(cwd, getComposeFile());
   const composeDir = path.dirname(composeAbs);
   return new Promise((resolve) => {
     let output = '';
-    const child = spawn(DOCKER, ['compose', '-f', composeAbs, ...args], { cwd: composeDir, env: process.env });
+    const child = spawn(st.bin, ['compose', '-f', composeAbs, ...args], { cwd: composeDir, env: process.env });
     const cap = (b) => {
-      if (output.length < 40_000) output += b.toString();
+      // Keep the END, not the beginning: a failing build prints its error last, and the old
+      // "stop appending at 40 KB" threw away exactly the lines the Ops agent has to read.
+      output = (output + b.toString()).slice(-40_000);
     };
     child.stdout.on('data', cap);
     child.stderr.on('data', cap);
@@ -197,8 +179,6 @@ function compose(target, args, { timeoutMs = 600_000 } = {}) {
 
 /** `docker compose ps` parsed into services with state. */
 export async function services(target) {
-  const st = dockerStatus();
-  if (!st.running) return [];
   const r = await compose(target, ['ps', '--format', 'json'], { timeoutMs: 15000 });
   if (!r.ok) return [];
   const out = [];
@@ -270,7 +250,7 @@ export function followLogs(target, onLine) {
   if (!st.running) return { stop: () => {} };
   const cwd = targetDir(target);
   const composeAbs = path.join(cwd, getComposeFile());
-  const child = spawn(DOCKER, ['compose', '-f', composeAbs, 'logs', '--no-color', '-f', '--tail', '40'], { cwd: path.dirname(composeAbs), env: process.env });
+  const child = spawn(st.bin, ['compose', '-f', composeAbs, 'logs', '--no-color', '-f', '--tail', '40'], { cwd: path.dirname(composeAbs), env: process.env });
   let buf = '';
   const handle = (b) => {
     buf += b.toString();

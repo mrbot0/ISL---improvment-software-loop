@@ -29,7 +29,17 @@ const int = (v, dflt) => (v === undefined || v === '' ? dflt : Number.parseInt(v
 /* ------------------------- static, project-agnostic ----------------------- */
 
 export const AGENTS_ROOT = path.resolve(here, '..');
-export const DATA_DIR = path.join(AGENTS_ROOT, '.data');
+/**
+ * Where ISL keeps its own state (platform DB, per-project DBs, coverage, PR drafts).
+ *
+ * `ISL_DATA_DIR` exists so a SECOND instance can run next to the real one — an end-to-end test, a
+ * demo, a dry run of an upgrade — without ever opening the operator's databases. Before it, the
+ * only data directory was `<repo>/.data`, so "start a throwaway server to check the UI" meant
+ * starting it on the live projects, with the loop free to resume on a real repository.
+ */
+export const DATA_DIR = process.env.ISL_DATA_DIR
+  ? path.resolve(process.env.ISL_DATA_DIR)
+  : path.join(AGENTS_ROOT, '.data');
 /** Platform DB holds projects, users and sessions — one, shared across projects. */
 export const PLATFORM_DB_PATH = path.join(DATA_DIR, 'platform.db');
 /** Per-project data directory (its own SQLite DB lives here). */

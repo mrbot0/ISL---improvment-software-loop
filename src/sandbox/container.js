@@ -1,7 +1,7 @@
+import { currentEngine, engineSnapshot } from '../core/containerEngine.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { REPO_FACTS } from '../config.js';
 import { log } from '../logger.js';
 
@@ -33,45 +33,25 @@ const lg = log.for('container');
 
 /* --------------------------- runtime detection ---------------------------- */
 
-// A CLI on PATH is not a runtime: `docker` is installed on plenty of machines whose daemon is not
-// running (this one included). Both facts have to be checked, and the daemon probe is what actually
-// decides — so the answer is cached briefly rather than paid on every step of every phase.
-let _probe = null;
-let _probedAt = 0;
-const PROBE_TTL_MS = 60_000;
-
-function probeRuntime() {
-  for (const bin of ['docker', 'podman']) {
-    try {
-      execFileSync(bin, ['info', '--format', '{{.ServerVersion}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 8000 });
-      return { available: true, runtime: bin, reason: null };
-    } catch (err) {
-      const msg = String(err?.stderr || err?.message || '');
-      // Distinguish "not installed" from "installed but not running" — the operator's fix differs.
-      if (/ENOENT|not recognized|not found/i.test(msg)) continue;
-      return { available: false, runtime: bin, reason: `${bin} is installed but its daemon is not reachable` };
-    }
-  }
-  return { available: false, runtime: null, reason: 'no container runtime (docker or podman) is installed' };
-}
-
-/** Is a container runtime usable right now, and if not, why not? */
-export function containerRuntime({ force = false } = {}) {
-  if (!force && _probe && Date.now() - _probedAt < PROBE_TTL_MS) return _probe;
-  _probe = probeRuntime();
-  _probedAt = Date.now();
-  return _probe;
-}
-
 /**
  * What the operator is actually getting, in words that do not overclaim.
- * Recorded on the run so "was this verified in isolation?" has an auditable answer.
+ *
+ * `runVerification()` below is ready but NOTHING CALLS IT: every syntax check and every test suite
+ * runs directly on this machine. This function used to answer `isolated: true` — "runs in a docker
+ * container with the worktree mounted and the network off" — whenever a daemon was up, which is a
+ * security guarantee the operator did not have. Whether an engine exists and whether verification
+ * uses it are two facts, so they are reported as two fields.
  */
-export function isolationStatus() {
-  const rt = containerRuntime();
-  return rt.available
-    ? { isolated: true, runtime: rt.runtime, detail: `verification runs in a ${rt.runtime} container with the worktree mounted and the network off` }
-    : { isolated: false, runtime: null, detail: `NOT isolated — ${rt.reason}; verification runs directly on this machine, so a test with a side effect can reach it` };
+export function isolationStatus(engine = engineSnapshot()) {
+  const why = engine.running
+    ? `${engine.runtime} is available, but verification does not run in it yet`
+    : engine.reason;
+  return {
+    isolated: false,
+    engineAvailable: !!engine.running,
+    runtime: engine.running ? engine.runtime : null,
+    detail: `NOT isolated — ${why}; verification runs directly on this machine, so a test with a side effect can reach it`,
+  };
 }
 
 /* ---------------------------- image resolution ---------------------------- */
@@ -229,8 +209,8 @@ export async function runVerification(spec, hostRun) {
   const { worktree, projectDir = '.', command, args = [], network = false, timeoutMs = 300_000, language } = spec;
   const cwd = projectDir === '.' ? worktree : path.join(worktree, projectDir);
 
-  const rt = containerRuntime();
-  if (!rt.available) {
+  const rt = await currentEngine();
+  if (!rt.running) {
     const r = await hostRun(command, args, { cwd, timeoutMs });
     return { ...r, isolated: false, isolationReason: rt.reason };
   }

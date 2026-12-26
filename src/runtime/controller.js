@@ -2,6 +2,7 @@ import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { getSetting, setSetting } from '../db.js';
 import {
+  dockerReady,
   dockerStatus,
   down,
   followLogs,
@@ -164,7 +165,7 @@ class RuntimeController {
     this.busy = true;
     this.healAttempts = 0;
     this.lastError = null;
-    const d = dockerStatus();
+    const d = await dockerReady();
     if (!d.running) {
       this.busy = false;
       this.lastError = d.error;
