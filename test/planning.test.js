@@ -57,6 +57,8 @@ test('the plan is written with the function, its lines and who uses it in sight'
   assert.match(said, new RegExp(`\\[feat:${big}\\]\\n[\\s\\S]*src/invoice\\.js \\(4 lines`));
   assert.equal(functionText('src/price.js', 'nightPrice').includes('vat'), false);
   assert.deepEqual(filesAbout('a better invoice'), ['src/invoice.js']);
+  put('.env', 'KEY=verysecretvalue\n');
+  assert.equal(codeAbout({ file: '.env' }), '', 'a file nobody may open is not opened for a plan either');
   assert.match(codeAbout({ text: 'The welcome in src/mail.js is empty' }), /^src\/mail\.js \(3 lines, no other file uses it\)/);
 });
 

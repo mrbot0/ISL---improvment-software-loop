@@ -7,6 +7,7 @@ import { askColleagueHandler, askColleagueTool } from './colleague.js';
 import { IMPLEMENTER_MAX_STEPS } from '../config.js';
 import { fit } from '../core/conversation.js';
 import { handOverHandler, handOverTool } from '../core/handover.js';
+import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript } from '../core/transcript.js';
 import { taskWorkingContext } from '../context/contextAgent.js';
@@ -605,7 +606,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   const { handlers, touched, created, duplicates, prove } = makeImplementerTools(sandboxRoot, {
     held,
     more: {
-      hand_over: handOverHandler({ from: task.agent, agents: LOOP_AGENTS, exists: (rel) => fs.existsSync(path.join(sandboxRoot, rel)), run: iterationId ? `run #${iterationId}` : null }),
+      hand_over: handOverHandler({ from: task.agent, agents: LOOP_AGENTS, exists: (rel) => !offLimits(sandboxRoot, rel) && fs.existsSync(path.join(sandboxRoot, rel)), run: iterationId ? `run #${iterationId}` : null }),
       ask_colleague: askColleagueHandler({
         task, tasks: colleagues, agents: LOOP_AGENTS, iterationId, signal, read: (rel) => handlers.read_file({ path: rel }),
         personaOf: (agent) => [PERSONAS[agent], boundaryFor(agent)].filter(Boolean).join('\n\n'),

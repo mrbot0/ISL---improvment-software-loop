@@ -1,8 +1,6 @@
-import crypto from 'node:crypto';
-import { ACTIVE_PROJECT_ID } from '../config.js';
 import { emit } from '../bus.js';
+import { guardEgress } from '../core/egress.js';
 import { log } from '../logger.js';
-import { appendEgress } from '../platform/platformDb.js';
 
 /**
  * WHERE A SEARCH IS ASKED, and in what order.
@@ -114,24 +112,20 @@ export function searchState() {
   return { engines: list, blind: list.length > 0 && list.every((s) => s.why), problem: list.filter((s) => s.why).map((s) => `${s.engine}: ${s.why}`).join(' · ') || null };
 }
 
-/** Every search leaves this computer, so each has its line in the record of what was sent out. */
-const note = (engine, q) => appendEgress({
-  projectId: ACTIVE_PROJECT_ID, purpose: 'web-search', provider: engine.name, model: null, host: engine.host, destination: 'remote', decision: 'allow',
-  reason: null, bytes: Buffer.byteLength(q), parts: 1, redactions: 0, tripwires: [], payloadSha: crypto.createHash('sha256').update(q).digest('hex'), payload: null,
-});
+/** A question passes the same door as everything else that leaves: secrets are taken out, and it is written down. */
+const pass = (engine, q) => guardEgress({ purpose: 'web-search', provider: engine.name, url: engine.host, parts: [q], web: true }).parts[0];
 
 /** Asks the engines in turn, until one can be read. An engine that answers "nothing" has answered. */
-export async function askEngines(query, { max = 5, timeoutMs = 8000, among = engines(), record = note } = {}) {
+export async function askEngines(query, { max = 5, timeoutMs = 8000, among = engines(), leave = pass } = {}) {
   const q = String(query).slice(0, 300);
   for (const engine of among) {
     const before = health.get(engine.name)?.why ?? null;
     try {
-      record(engine, q);
-      const found = await engine.search(q, { max, timeoutMs });
+      const found = await engine.search(leave(engine, q), { max, timeoutMs });
       health.set(engine.name, { at: Date.now(), why: null });
       return found.slice(0, max);
     } catch (err) {
-      const why = err.unreadable ? err.message : 'it could not be read';
+      const why = err.unreadable ? err.message : err.name === 'EgressDenied' ? err.reason : 'it could not be read';
       health.set(engine.name, { at: Date.now(), why });
       if (why !== before) {
         lg.warn(`${engine.name} cannot be used for the research: ${why}`);

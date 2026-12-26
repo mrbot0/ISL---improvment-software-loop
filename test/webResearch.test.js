@@ -7,6 +7,7 @@ import { tempDir } from './tempDir.js';
 import '../src/db_iteration.js';
 import { openProjectDb } from '../src/db.js';
 import { askEngines, engines, readDuck, searchState } from '../src/iteration/searchEngines.js';
+import { readPage } from '../src/iteration/websearch.js';
 import { above, libraryNews, newer } from '../src/iteration/libraryNews.js';
 import { directDependencies } from '../src/core/dependencyManifests.js';
 import { ideaPrompt } from '../src/iteration/researcher.js';
@@ -29,16 +30,33 @@ test('the next engine is asked when one cannot be read, and it is said when none
   const good = { name: 'B', host: 'b', search: async () => [{ title: 't', snippet: 's', url: null }] };
   const bad = { name: 'A', host: 'a', search: async () => { throw Object.assign(new Error('its page is new'), { unreadable: true }); } };
   const asked = [];
-  const record = (e, q) => asked.push([e.name, q]);
-  assert.equal((await askEngines('x', { among: [bad, good], record })).length, 1);
+  const leave = (e, q) => { asked.push([e.name, q]); return q; };
+  assert.equal((await askEngines('x', { among: [bad, good], leave })).length, 1);
   assert.deepEqual(asked, [['A', 'x'], ['B', 'x']]);
   assert.equal(searchState().blind, false);
   assert.match(searchState().problem, /A: its page is new/);
   good.search = async () => { throw new Error('boom'); };
-  assert.deepEqual(await askEngines('x', { among: [bad, good], record }), []);
+  assert.deepEqual(await askEngines('x', { among: [bad, good], leave }), []);
   assert.equal(searchState().blind, true);
   const empty = { name: 'B', host: 'b', search: async () => [] };
-  assert.deepEqual(await askEngines('x', { among: [empty, bad], record: (e) => assert.equal(e.name, 'B') }), []);
+  assert.deepEqual(await askEngines('x', { among: [empty, bad], leave: (e, q) => { assert.equal(e.name, 'B'); return q; } }), []);
+});
+
+test('a question to a search engine passes the same door as everything that leaves this machine', async () => {
+  const { setEgressPolicy } = await import('../src/core/egress.js');
+  const { listEgress } = await import('../src/platform/platformDb.js');
+  const heard = [];
+  const engine = { name: 'E', host: 'search.example', search: async (q) => { heard.push(q); return []; } };
+  await askEngines('booking apps AKIAIOSFODNN7EXAMPLE', { among: [engine] });
+  assert.match(heard[0], /^booking apps «redacted:/);
+  assert.equal(listEgress({ limit: 1 })[0].redactions, 1);
+  setEgressPolicy({ webSearch: false });
+  await askEngines('booking apps', { among: [engine] });
+  assert.equal(heard.length, 1);
+  assert.match(searchState().problem, /E: the operator turned web searches off/);
+  assert.equal(listEgress({ limit: 1 })[0].decision, 'deny');
+  assert.equal(await readPage('https://example.com/'), '');
+  setEgressPolicy({ webSearch: true });
 });
 
 test('the search engine of the operator comes first', async () => {

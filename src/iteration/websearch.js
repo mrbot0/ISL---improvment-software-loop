@@ -1,3 +1,4 @@
+import { egressPolicy } from '../core/egress.js';
 import { get } from '../core/outbound.js';
 import { askEngines, decode } from './searchEngines.js';
 
@@ -39,7 +40,7 @@ const NON_TESTO = /<(script|style|noscript|svg|head)\b[\s\S]*?<\/\1>/gi;
  * Non solleva mai: una fonte irraggiungibile e' un risultato in meno, non un'iterazione fallita.
  */
 export async function readPage(url, { maxChars = 4000, timeoutMs = 10000 } = {}) {
-  if (!url || !/^https?:\/\//i.test(url)) return '';
+  if (!url || !/^https?:\/\//i.test(url) || !egressPolicy().webSearch) return '';
   try {
     // The address comes from the web: it is not allowed to lead to a service of this network.
     const res = await get(url, { headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' }, timeoutMs });

@@ -116,8 +116,9 @@ export async function post(address, { headers = {}, body = '', timeoutMs = 8000 
  * GET, and the first `maxBytes` of the answer. A redirect is followed a few times, and each address it leads to is
  * checked like the first: a page of the web may send whoever reads it to a service of this network. `listed` is for a
  * caller whose address was typed by an administrator; what an agent or a page of the web gives never passes it.
+ * `follow` is asked about every address a redirect leads to, before anything is sent there: it throws to refuse.
  */
-export async function get(address, { headers = {}, timeoutMs = 10_000, maxBytes = 2_000_000, redirects = 4, listed = false } = {}) {
+export async function get(address, { headers = {}, timeoutMs = 10_000, maxBytes = 2_000_000, redirects = 4, listed = false, follow = null } = {}) {
   let url = parseAddress(address);
   for (let left = redirects; ; left--) {
     const res = await open('GET', url, { headers: { ...headers, 'accept-encoding': 'identity' }, timeoutMs, listed });
@@ -127,6 +128,7 @@ export async function get(address, { headers = {}, timeoutMs = 10_000, maxBytes 
       res.destroy();
       if (!left) throw new Error('too many redirects');
       url = parseAddress(new URL(next, url).href);
+      follow?.(url);
       continue;
     }
     const parts = [];

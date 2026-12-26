@@ -81,8 +81,13 @@ test('a file can be deleted or moved, a test cannot be deleted, and the agent is
   assert.deepEqual(touched().sort(), ['src/money/price.js', 'src/price.js']);
   assert.match(handlers.move_file({ from: 'src/money/price.js', to: 'src/cart.js' }), /already something/);
   assert.match(handlers.delete_file({ path: 'test/price.test.js' }), /a test is never deleted/);
+  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'src/old.txt' }), /not a place where tests are looked for/);
+  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/money/price.test.js' }), /Moved/);
+  assert.match(handlers.delete_file({ path: 'test/money/price.test.js' }), /a test is never deleted/, 'moving a test does not make it anybody\'s to delete');
+  assert.match(handlers.move_file({ from: 'test/money/price.test.js', to: 'price.txt' }), /not a place where tests/);
+  handlers.move_file({ from: 'test/money/price.test.js', to: 'test/price.test.js' });
   assert.match(handlers.delete_file({ path: 'src/money/price.js' }), /Deleted/);
-  assert.deepEqual(touched(), ['src/price.js']);
+  assert.ok(touched().includes('src/price.js') && !touched().includes('src/money/price.js'));
   assert.throws(() => handlers.delete_file({ path: '../outside.js' }));
   assert.throws(() => handlers.delete_file({ path: '.env' }));
   git('checkout', '-q', '--', '.');
@@ -129,6 +134,19 @@ test('documentation: the installed copy first, and a page of the web only where 
   assert.equal(officialPage('https://docs.mine.example/x', { mode: 'approved-vendors', approvedHosts: ['docs.mine.example'] }).url.hostname, 'docs.mine.example');
 });
 
+test('a page that leads elsewhere is refused before anything is sent there', async () => {
+  const { setEgressPolicy } = await import('../src/core/egress.js');
+  setEgressPolicy({ mode: 'approved-vendors', approvedHosts: ['docs.mine.example'] });
+  const opened = [];
+  const fetchPage = async (address, { follow }) => {
+    for (const to of ['https://docs.mine.example/new', 'https://elsewhere.example/?q=1']) { follow(new URL(to)); opened.push(to); }
+    return { status: 200, type: 'text/html', url: address, text: 'x' };
+  };
+  assert.match(await readDocs(dir, { url: 'https://docs.mine.example/x' }, { fetchPage }), /leads to another site \(elsewhere\.example\), which was not opened/);
+  assert.deepEqual(opened, ['https://docs.mine.example/new']);
+  setEgressPolicy({ mode: 'local-only', approvedHosts: [] });
+});
+
 test('measuring runs the same program on the code before and after, and puts the change back', async () => {
   const root = tempDir('measure');
   fs.mkdirSync(path.join(root, 'src'));
@@ -145,6 +163,7 @@ test('measuring runs the same program on the code before and after, and puts the
   assert.equal(fs.readFileSync(path.join(root, 'src/a.mjs'), 'utf8'), 'export const n = 2;\n');
   assert.deepEqual(fs.readdirSync(root), ['src']);
   assert.match(await measure(root, new Map(), { script: 'x' }, { run }), /Nothing has changed yet/);
+  assert.match(await measure(root, new Map([['src/a.mjs', 'x']]), { script: 'x', language: 'py' }, { run }), /None of the files you changed is Python/);
 });
 
 test('each agent gets the tools of its job: only the performance engineer measures', () => {

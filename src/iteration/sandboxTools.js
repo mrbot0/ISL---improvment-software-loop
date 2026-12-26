@@ -270,6 +270,7 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
   const touched = new Set();
   const created = new Set(); // files this task created from scratch (dead-code risk)
   const original = new Map(); // each touched file as this task found it
+  const movedTests = new Set(); // where a test that was there before is now: it is still not this task's to delete
 
   const target = (p) => {
     const at = resolve(sandboxRoot, p, { write: true });
@@ -326,7 +327,7 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
       const { abs, rel } = target(p);
       if (!fs.existsSync(abs)) return `File does not exist: ${rel}`;
       if (!fs.statSync(abs).isFile()) return `${rel} is a folder. Delete its files, one at a time.`;
-      if (original.get(rel) !== null && isTestPath(rel)) return `${rel} is a test, and a test is never deleted. If what it checks has changed on purpose, change the test.`;
+      if (movedTests.has(rel) || (original.get(rel) !== null && isTestPath(rel))) return `${rel} is a test, and a test is never deleted. If what it checks has changed on purpose, change the test.`;
       fs.rmSync(abs);
       forget(rel);
       return `Deleted ${rel}. If other code used something public in it, the change is refused unless your task says that removing it is the point.${stillNaming(rel)}`;
@@ -338,6 +339,12 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
       if (!fs.existsSync(a.abs) || !fs.statSync(a.abs).isFile()) return `File does not exist: ${a.rel}`;
       if (fs.existsSync(b.abs)) return `There is already something at ${b.rel}. Choose another name, or delete it first.`;
       const isNew = created.has(a.rel);
+      if (movedTests.has(a.rel) || (original.get(a.rel) !== null && isTestPath(a.rel))) {
+        // Under a name no suite looks for, a test is deleted without saying so.
+        if (!isTestPath(b.rel)) return `${a.rel} is a test, and ${b.rel} is not a place where tests are looked for. Give it a name that says it is a test.`;
+        movedTests.delete(a.rel);
+        movedTests.add(b.rel);
+      }
       fs.mkdirSync(path.dirname(b.abs), { recursive: true });
       fs.renameSync(a.abs, b.abs);
       forget(a.rel);

@@ -1156,7 +1156,11 @@ researches what the operator asked for.
 | DuckDuckGo, then its light page | always |
 
 A page that has changed its form is not an empty result: ISL says which engine it could not read and why, and a run in
-which none could be read says so instead of passing for a search that found nothing. Every search is in the egress ledger.
+which none could be read says so instead of passing for a search that found nothing.
+
+A question to a search engine is not a call to a model, so the egress mode (§23) does not decide it: **Let the research
+search the web**, on the same page, does. It is on by default. Every question goes through the same door as everything else
+that leaves: secrets are taken out of it, one that holds a line of a forbidden file is refused, and it is in the egress ledger.
 
 **News of the libraries.** The researcher also reads what is new in the libraries the project already asks for
 (`libraryNews.js`): the notes of the versions after the installed one, from the registry and the repository of each

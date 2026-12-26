@@ -115,9 +115,13 @@ export async function readDocs(root, { package: name = null, url = null, find = 
   if (page.why) return page.why;
   guardEgress({ purpose: 'documentation', provider: 'web', url: page.url.href, parts: [page.url.href] });
   let res;
-  try { res = await fetchPage(page.url.href, { headers: { accept: 'text/html,text/plain,text/markdown' } }); } catch (e) { return `The page did not answer: ${e.message}`; }
+  // A redirect is judged like the address that was asked for, before anything is sent to where it leads.
+  const follow = (to) => {
+    if (officialPage(to.href).why) throw Object.assign(new Error(`The page leads to another site (${to.hostname}), which was not opened.`), { elsewhere: true });
+    guardEgress({ purpose: 'documentation', provider: 'web', url: to.href, parts: [to.href] });
+  };
+  try { res = await fetchPage(page.url.href, { headers: { accept: 'text/html,text/plain,text/markdown' }, follow }); } catch (e) { return e.elsewhere ? e.message : `The page did not answer: ${e.message}`; }
   if (res.status !== 200) return `The page answered ${res.status}: it is not there, or it moved.`;
-  if (officialPage(res.url).why) return `The page leads to another site (${new URL(res.url).hostname}), which was not opened.`;
   if (!/^text\/(?:html|plain|markdown)|application\/xhtml/i.test(res.type)) return 'That address is not a page of text.';
   const whole = /html/i.test(res.type) ? pageText(res.text, { lines: true }) : res.text;
   const text = sectionOf(whole, find);

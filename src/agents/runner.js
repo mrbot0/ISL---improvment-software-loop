@@ -5,6 +5,7 @@ import { fit } from '../core/conversation.js';
 import { calibrationNote } from '../core/calibration.js';
 import { languageRule } from '../core/language.js';
 import { handOverHandler, handOverTool } from '../core/handover.js';
+import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript, unfinished } from '../core/transcript.js';
 import { LOOP_AGENTS } from '../iteration/implementer.js';
@@ -93,7 +94,7 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
     },
     measure: (drafts, what) => measureDrafts(drafts, what, base),
     more: {
-      hand_over: handOverHandler({ from: agent.id, agents: LOOP_AGENTS, exists: (rel) => fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
+      hand_over: handOverHandler({ from: agent.id, agents: LOOP_AGENTS, exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
     },
     onProposal: (path) => emit('agent.proposal_drafted', { runId, agentId: agent.id, path }),
     onVerify: (paths) => log.info(agent.id, `self-verifying ${paths.join(', ')}`, { agentId: agent.id, runId }),

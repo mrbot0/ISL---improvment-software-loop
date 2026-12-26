@@ -12,7 +12,7 @@ import { Check, Choices, Field, Kept, Note, Panel, SaveButton, State } from './p
 import { ChainState, dateTime } from './Record.jsx';
 
 const MODES = {
-  'local-only': ['Only models on this machine', 'Any call to another machine is refused.'],
+  'local-only': ['Only models on this machine', 'Any call to a model on another machine is refused.'],
   'approved-vendors': ['Only the servers you approve', 'Calls go out only to the servers listed here.'],
   any: ['Any server', 'Nothing is refused. Secrets are still removed and every call is still recorded.'],
 };
@@ -70,6 +70,7 @@ function Rules({ data, toast, canWrite }) {
           {canWrite && <SaveButton busy={busy} dirty={hosts.dirty} onClick={() => save({ approvedHosts: hosts.value.text.split('\n').map((s) => s.trim()).filter(Boolean) })} />}
         </div>
       )}
+      <Check label={tr('Let the research search the web')} hint={tr('Short questions about the kind of product go to a search engine, never your code. It does not depend on the choice above.')} checked={policy.webSearch !== false} disabled={busy || !canWrite} onChange={(webSearch) => save({ webSearch })} />
       <Check label={tr('Remove secrets before sending')} hint={tr('Keys, tokens and passwords are replaced in everything that leaves this machine.')} checked={policy.redact} disabled={busy || !canWrite} onChange={(redact) => save({ redact })} />
       <Check label={tr('Keep a copy of what is sent')} hint={tr('Useful for an audit, but it makes a second copy of your code inside ISL.')} checked={policy.capturePayloads} disabled={busy || !canWrite} onChange={(capturePayloads) => save({ capturePayloads })} />
     </Panel>

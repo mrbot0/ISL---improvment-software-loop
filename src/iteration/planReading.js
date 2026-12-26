@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT } from '../config.js';
 import { covered, wordsOf } from '../core/similar.js';
+import { offLimits } from '../core/offLimits.js';
 import { asData } from '../core/untrusted.js';
 import { db } from '../db.js';
 import { languageOf } from '../languages.js';
@@ -20,7 +21,8 @@ import { surfaceOfFile } from './regression.js';
 const ONE = 5000; // characters for one candidate
 const ALL = 36_000; // and for the whole plan: about a third of what the smallest usual model can read
 
-const sourceOf = (rel) => { try { const t = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'); return t.length > 1_500_000 ? null : t.replace(/\r?\n$/, ''); } catch { return null; } };
+/** What a plan may show is what an agent may open: the names come from the backlog, and anybody can write there. */
+const sourceOf = (rel) => { if (offLimits(REPO_ROOT, rel)) return null; try { const t = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'); return t.length > 1_500_000 ? null : t.replace(/\r?\n$/, ''); } catch { return null; } };
 const numbered = (lines, from) => lines.map((l, i) => `${String(from + i).padStart(4)}  ${l.replace(/\r$/, '').slice(0, 220)}`).join('\n');
 const fits = (text, most) => (text.length <= most ? text : `${text.slice(0, text.lastIndexOf('\n', most))}\n      […]`);
 
@@ -67,7 +69,7 @@ export function filesAbout(text, { limit = 3 } = {}) {
 export function filesNamedIn(text) {
   const out = [];
   for (const [m] of String(text || '').matchAll(/[\w@.-]+(?:\/[\w@.()[\]-]+)+\.\w+|\b[\w-]+\.[A-Za-z]{1,6}\b/g)) {
-    if (!out.includes(m) && !m.split('/').includes('..') && languageOf(m) && fs.existsSync(path.join(REPO_ROOT, m))) out.push(m);
+    if (!out.includes(m) && !m.split('/').includes('..') && languageOf(m) && !offLimits(REPO_ROOT, m) && fs.existsSync(path.join(REPO_ROOT, m))) out.push(m);
   }
   return out;
 }

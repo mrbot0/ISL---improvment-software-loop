@@ -42,7 +42,7 @@ import { notifyOnce } from '../db_iteration.js';
 const POLICY_KEY = 'egress.policy';
 
 export const EGRESS_MODES = {
-  'local-only': 'Only models on this machine. Any remote destination is refused.',
+  'local-only': 'Only models on this machine. A model on any other machine is refused.',
   'approved-vendors': 'Remote calls allowed only to explicitly approved hosts.',
   any: 'No destination restriction. Redaction and the ledger still apply.',
 };
@@ -58,6 +58,9 @@ const DEFAULT_POLICY = {
   // Storing payloads makes the ledger a second copy of the source code. Off unless asked for.
   capturePayloads: false,
   redact: true,
+  // The research asks search engines short questions about the kind of product, never code. It is not a call to a
+  // model, so the choice above does not decide it: this does, and the page shows both.
+  webSearch: true,
 };
 
 export function egressPolicy() {
@@ -72,6 +75,7 @@ export function setEgressPolicy(patch = {}, actor = 'system') {
   if (!EGRESS_MODES[next.mode]) throw new Error(`unknown egress mode: ${next.mode}`);
   next.approvedHosts = (next.approvedHosts || []).map((h) => String(h).trim().toLowerCase()).filter(Boolean);
   next.forbiddenGlobs = (next.forbiddenGlobs || []).map(String).filter(Boolean);
+  next.webSearch = next.webSearch !== false;
   setPlatformSetting(POLICY_KEY, next);
   // Loosening the data boundary is itself an auditable act.
   audit('egress.policy_changed', { actor, detail: next });
@@ -245,12 +249,12 @@ export class EgressDenied extends Error {
  * someone is interrupted about it. Best-effort: notifying must never be the reason a denial fails
  * to happen.
  */
-function announceDenial(reason, destination, host) {
+function announceDenial(reason, destination, host, web = false) {
   try {
     notifyOnce({
       kind: 'governance',
       severity: 'warn',
-      title: `Model call refused by the egress policy (${host})`,
+      title: web ? `Web search refused by the egress policy (${host})` : `Model call refused by the egress policy (${host})`,
       body: `${reason}. Destination classified as ${destination}. Change the policy or the provider in Governance → Data egress.`,
       link: 'governance',
     });
@@ -268,10 +272,11 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
  * @param {string} o.model
  * @param {string} o.url       the endpoint being called — classified to decide local vs remote
  * @param {string[]} o.parts   the text pieces being sent (message contents, embedding inputs)
+ * @param {boolean} o.web      a question to a search engine: `webSearch` decides if it may leave, not the mode
  * @returns {{parts: string[], destination: string, redactions: number, ledgerId: number|null}}
  * @throws {EgressDenied} when policy refuses the call — callers must let this propagate.
  */
-export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = null, url = '', parts = [] }) {
+export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = null, url = '', parts = [], web = false }) {
   const policy = egressPolicy();
   const { host, destination } = classifyHost((provider === 'ollama' && remoteHostOf(model)) || url);
   const texts = parts.map((p) => String(p ?? ''));
@@ -291,7 +296,12 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
   };
 
   // 1. Destination policy — evaluated before anything else, and failing closed.
-  if (destination === 'remote') {
+  if (web && destination === 'remote' && policy.webSearch === false) {
+    const reason = 'the operator turned web searches off';
+    record('deny', reason, texts, 0, []);
+    throw new EgressDenied(reason);
+  }
+  if (destination === 'remote' && !web) {
     if (policy.mode === 'local-only') {
       const reason = `policy is local-only and ${host} is not on this machine`;
       record('deny', reason, texts, 0, []);
@@ -324,7 +334,7 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
   if (hits.length) {
     const reason = `content from ${hits.join(', ')} would have been sent (forbidden file)`;
     record('deny', reason, redacted, redactions, hits);
-    announceDenial(reason, destination, host);
+    announceDenial(reason, destination, host, web);
     throw new EgressDenied(reason);
   }
 
