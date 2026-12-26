@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { BaseManager } from '../managers/baseManager.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
+import { VIOLATIONS } from '../core/answerShapes.js';
 import { llmJson } from '../iteration/llm.js';
 import { notify } from '../db_iteration.js';
 import { LANGUAGES, languageName } from '../languages.js';
@@ -81,6 +82,7 @@ export async function runComplianceCheck({ signal, languages = null } = {}) {
           system: CHECK_SYSTEM,
           user: `LANGUAGE: ${languageName(lang)}\n\nBEST-PRACTICE RULES:\n${ruleText}\n\nFILE: ${f.relPath}\n\`\`\`\n${content}\n\`\`\``,
           temperature: 0.2,
+          schema: VIOLATIONS,
           signal,
         });
         if (projectKey() !== project) return { languages: [], filesChecked: 0, violations: 0, score: null, incomplete: 'the active project changed during the check' };

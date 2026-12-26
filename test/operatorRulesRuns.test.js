@@ -81,7 +81,7 @@ function patchOf(edits, { move = [] } = {}) {
   } finally { git('worktree', 'remove', '--force', wt); }
 }
 const plan = (tasks) => ({ title: 'A change', theme: '', tasks, byAgent: { quality: tasks.length } });
-const task = (title, files) => ({ ref: title, kind: 'improvement', title, files, agent: 'quality', area: 'src', steps: [], dependsOn: [] });
+const task = (title, files, more = {}) => ({ ref: title, kind: 'improvement', title, files, agent: 'quality', area: 'src', steps: [], dependsOn: [], ...more });
 /** A run that goes straight to the graders with work already done. */
 const grade = (diff) => m.runIteration({ trigger: 'test', resume: { of: 1, from: 'review', diff, plan: plan([task('work', ['src/a.js'])]) } });
 const edited = (file, extra) => ({ [file]: git('show', `${git('branch', '--list', m.config.iteration.workBranch).trim() ? m.config.iteration.workBranch : 'main'}:${file}`) + extra });
@@ -143,12 +143,42 @@ test('the built-in list lands, waits for a person and is never released by itsel
 });
 
 test('a break in what other software uses reaches the review, with what broke', async () => {
-  // The regression gate reads JavaScript only, so in any other language this comparison is what notices.
-  const r = await grade(patchOf({ 'src/lib.go': 'package x\n\nfunc Open() {}\n' }));
+  const without = patchOf({ 'src/lib.go': 'package x\n\nfunc Open() {}\n' });
+  const refused = await grade(without);
+  assert.equal(refused.status, 'rolled_back');
+  assert.match(refused.error, /regression veto — 1 public item/);
+
+  // The plan said so. It lands, and a person has the last word: a model wrote that plan.
+  const r = await m.runIteration({ trigger: 'test', resume: { of: 1, from: 'review', diff: without, plan: plan([task('work', ['src/lib.go'], { breaks: ['Close'] })]) } });
   assert.equal(r.status, 'committed', r.error);
   const [item] = m.listReviewQueue();
   assert.equal(item.status, 'pending');
-  assert.ok(item.reasons.some((x) => /UNDECLARED breaking.*src\/lib\.go/.test(x)), item.reasons.join('; '));
+  assert.ok(item.reasons.some((x) => /declared breaking.*src\/lib\.go/.test(x)), item.reasons.join('; '));
+});
+
+test('a change nobody judged is kept, not landed', async () => {
+  for (const [silent, how] of [[() => { throw new Error('model busy'); }, /the review was not made — .*model busy/], [() => 'I like it', /answered without a score/]]) {
+    model.answer = silent;
+    const r = await grade(small());
+    assert.equal(r.status, 'interrupted', r.error);
+    assert.match(r.error, how);
+    assert.equal(r.failure.kind, 'interruption');
+    const kept = m.db.prepare('SELECT resumable, resume_from, pending_diff FROM iterations ORDER BY id DESC LIMIT 1').get();
+    assert.deepEqual([kept.resumable, kept.resume_from, !!kept.pending_diff], [1, 'review', true]);
+  }
+  // The review answered, and the security one did not: that alone is enough.
+  model.answer = (request) => { if (/security/i.test(request.messages[0].content.slice(0, 200))) throw new Error('gone'); return '{"score": 90, "reason": "fine"}'; };
+  const r = await grade(small());
+  assert.match(r.error, /the security review was not made/);
+  model.answer = () => `${score}\nfine`;
+});
+
+test('the reviewer is told what the change was for, and how to tell that it worked', async () => {
+  await m.runIteration({ trigger: 'test', resume: { of: 1, from: 'review', diff: small(), plan: plan([task('Faster desk', ['src/a.js'], { rationale: 'it is slow', acceptance: 'one query instead of ten' })]) } });
+  const asked = model.requests.map((q) => q.messages.map((x) => x.content).join('\n'));
+  const review = asked.find((x) => x.includes('It has worked when'));
+  assert.match(review, /Faster desk[\s\S]*it is slow[\s\S]*It has worked when: one query instead of ten/);
+  assert.ok(model.requests.some((q) => q.format?.properties?.score), 'the shape of the answer is asked for');
 });
 
 test('a class member defined twice by the change is refused', async () => {

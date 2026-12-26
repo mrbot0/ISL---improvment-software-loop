@@ -214,3 +214,13 @@ test('no stronger model, a pinned model, or a stop: exactly one attempt', async 
 test('an interruption is passed on, not turned into a failed attempt', async () => {
   await assert.rejects(runWithEscalation({ task: { title: 'x', agent: 'tests' }, attempt: async () => { throw new Error('interrupted'); } }), /interrupted/);
 });
+
+test('a change is judged by another model of the same size, unless the operator named the judge', async () => {
+  await install([{ id: 'base:8b', b: 8 }, { id: 'other:9b', b: 9 }, { id: 'tiny:1b', b: 1 }]);
+  assert.deepEqual(MA.reviewerFor('review', ['base:8b']), { model: 'other:9b', sameAsWriter: false });
+  assert.deepEqual(MA.reviewerFor('review', ['other:9b']), { model: 'base:8b', sameAsWriter: false }, 'the configured one did not write it');
+  assert.deepEqual(MA.reviewerFor('review', ['base:8b', 'other:9b']), { model: 'base:8b', sameAsWriter: true }, 'a much smaller judge is worse than the same one twice');
+  setModelOverrides({ default: 'base:8b', roles: { review: 'base:8b' } });
+  assert.deepEqual(MA.reviewerFor('review', ['base:8b']), { model: 'base:8b', sameAsWriter: true });
+  await install([{ id: 'base:8b', b: 8 }]);
+});

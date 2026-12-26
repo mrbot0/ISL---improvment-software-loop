@@ -4,6 +4,7 @@ import { BaseManager } from '../managers/baseManager.js';
 import { REPO_ROOT, REPO_FACTS, PRODUCT_DIRS } from '../config.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
+import { DOC_FINDINGS, PROFILE, QUESTIONS } from '../core/answerShapes.js';
 import { llmJson } from '../iteration/llm.js';
 import { notify } from '../db_iteration.js';
 import { markContextReady } from '../platform/projects.js';
@@ -146,7 +147,7 @@ export async function buildContext({ signal, force = false } = {}) {
   let profile = null;
   let questions = [];
   try {
-    const p = await llmJson({ purpose: 'context', system: PROFILE_SYSTEM, user: userMsg, temperature: 0.3, signal });
+    const p = await llmJson({ purpose: 'context', system: PROFILE_SYSTEM, user: userMsg, temperature: 0.3, schema: PROFILE, signal });
     profile = p.data;
   } catch (err) {
     log.warn('context', `profile generation failed: ${err.message}`);
@@ -157,6 +158,7 @@ export async function buildContext({ signal, force = false } = {}) {
       system: QUESTIONS_SYSTEM,
       user: `${userMsg}\n\nDERIVED PROFILE\n${JSON.stringify(profile ?? {}, null, 2)}`,
       temperature: 0.4,
+      schema: QUESTIONS,
       signal,
     });
     questions = Array.isArray(q.data?.questions) ? q.data.questions.slice(0, 10) : [];
@@ -360,6 +362,7 @@ export async function verifyDocumentation({ signal } = {}) {
       system: VERIFY_SYSTEM,
       user: `CODE LAYOUT\n${layout}\n\nDOCUMENT INDEX\n${docList}\n\nCORPUS\n${buildCorpus().slice(0, 20000)}`,
       temperature: 0.3,
+      schema: DOC_FINDINGS,
       signal,
     });
     if (Array.isArray(r.data?.findings)) llmFindings = r.data.findings.filter((f) => f?.message).slice(0, 12);

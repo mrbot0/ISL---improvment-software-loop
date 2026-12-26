@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { REPAIR } from '../core/answerShapes.js';
 import { llmJson } from '../iteration/llm.js';
 import { llmGate } from '../core/semaphore.js';
 import { PRODUCT_WRITE_GLOBS } from '../config.js';
@@ -102,7 +103,7 @@ async function proposeFix({ checks, failures, sandboxRoot, diffFiles, diff, sign
     'Diagnose what broke the boot and return the complete fixed content of the ONE file that needs to change.',
   ].join('\n');
 
-  const { data } = await llmGate.run(() => llmJson({ purpose: 'workbench', system, user, temperature: 0.2, signal }), signal);
+  const { data } = await llmGate.run(() => llmJson({ purpose: 'workbench', system, user, temperature: 0.2, schema: REPAIR, signal }), signal);
   return data;
 }
 

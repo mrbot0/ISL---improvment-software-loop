@@ -1,3 +1,4 @@
+import { planShape } from '../core/answerShapes.js';
 import { llmJson } from './llm.js';
 import { llmGate } from '../core/semaphore.js';
 import { getKpi, pickFunctionsToImprove, pickFeatures } from '../db_iteration.js';
@@ -76,6 +77,14 @@ function candidateLine(c) {
       : c.hasTests === false ? ' · has no test file yet' : '')
     + (last ? `\n    TRIED BEFORE: ${attemptLine(last)}. Plan a different approach, not the same one again.` : '');
 }
+
+const PLAN_SCHEMA = planShape(AGENTS);
+
+/** What a task says it removes on purpose. "none" is how a model fills a list it has nothing for. */
+const breaksOf = (task) => [...new Set([task.breaks].flat()
+  .filter((b) => typeof b === 'string')
+  .map((b) => b.trim().slice(0, 160))
+  .filter((b) => b && !/^(none|no|n\/a|nothing|empty|-+)\.?$/i.test(b)))].slice(0, 12);
 
 /** The names of the tasks this one must follow. The model writes a list, one string, or nothing. */
 const depsOf = (task) => [...new Set([task.dependsOn].flat()
@@ -255,6 +264,9 @@ For each task you MUST give:
              throws the parallelism away. Empty array when the task stands on its own.
 - "steps":   the actual edit, step by step, concrete enough that the implementer only has to type it.
 - "acceptance": how we would know it worked — the assertion, the query count, the status code.
+- "breaks":  the public things this task removes or renames ON PURPOSE: exported names, routes ("GET /path"),
+             columns. Almost always an empty array. The pipeline refuses a change that removes anything public
+             that is not listed here, and a person decides on every change that lists something.
 - "integration": if the change crosses a boundary (caller → library, program → service, interface →
              API), name the contract on both sides and what happens when the far side fails.
              Empty string if the change is local.
@@ -284,7 +296,7 @@ that make the seams solid — agreed contracts, explicit timeouts, defined failu
 the shared code that already exists instead of a second copy of it.
 
 Return ONLY JSON:
-{"title": string, "theme": string, "tasks": [{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","integration"}]}
+{"title": string, "theme": string, "tasks": [{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration"}]}
 `.trim();
 
   /*
@@ -317,7 +329,7 @@ Return ONLY JSON:
   let data = null;
   let usage = { promptTokens: 0, evalTokens: 0 };
   try {
-    const r = await llmGate.run(() => llmJson({ system, user, model: modelFor('plan'), purpose: 'plan', temperature: 0.35, signal }), signal);
+    const r = await llmGate.run(() => llmJson({ system, user, model: modelFor('plan'), purpose: 'plan', temperature: 0.35, schema: PLAN_SCHEMA, signal }), signal);
     data = r.data;
     usage = r.usage || usage;
   } catch (err) {
@@ -333,8 +345,8 @@ Return ONLY JSON:
   if ((!Array.isArray(data?.tasks) || !data.tasks.length) && candidates.length) {
     try {
       const retryUser =
-        `${context}You MUST return one task per candidate below. Do not return an empty list.\n\n${candidateList}\n\nReturn ONLY the JSON: {"title","theme","tasks":[{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","integration"}]}`;
-      const r2 = await llmGate.run(() => llmJson({ system, user: retryUser, model: modelFor('plan'), purpose: 'plan', temperature: 0.15, signal }), signal);
+        `${context}You MUST return one task per candidate below. Do not return an empty list.\n\n${candidateList}\n\nReturn ONLY the JSON: {"title","theme","tasks":[{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration"}]}`;
+      const r2 = await llmGate.run(() => llmJson({ system, user: retryUser, model: modelFor('plan'), purpose: 'plan', temperature: 0.15, schema: PLAN_SCHEMA, signal }), signal);
       if (Array.isArray(r2.data?.tasks) && r2.data.tasks.length) {
         data = r2.data;
         usage = { promptTokens: usage.promptTokens + (r2.usage?.promptTokens || 0), evalTokens: usage.evalTokens + (r2.usage?.evalTokens || 0) };
@@ -396,6 +408,7 @@ Return ONLY JSON:
         newFiles: vet.newFiles,
         steps: Array.isArray(t.steps) ? t.steps.slice(0, 10).map(String) : [],
         acceptance: String(t.acceptance || '').slice(0, 300),
+        breaks: breaksOf(t),
         integration: String(t.integration || '').slice(0, 400),
         // Carried through so the engine can fail it early with a clear message rather
         // than let the implementer flail and report "no summary".
@@ -463,6 +476,7 @@ Return ONLY JSON:
             ? [`Find ${name} in ${c.file} (use search_code).`, 'Make ONE small, safe, concrete improvement — tighten error handling, validate an input, remove real duplication, or fix a clear bug.', 'Keep behaviour intact; run tests.']
             : ['Make one small, safe, concrete improvement to this file.', 'Keep behaviour intact; run tests.'],
           acceptance: 'Tests pass and the app still boots.',
+          breaks: [],
           integration: '',
           viable: true,
           pathIssue: null,

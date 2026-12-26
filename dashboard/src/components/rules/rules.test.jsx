@@ -43,6 +43,7 @@ const answers = (role = 'owner') => ({
   users: [{ id: 'u1', email: 'ann@example.com', role: 'user' }, { id: 'u2', email: 'bob@example.com', role: 'user', status: 'active' }],
   coverageGate: { mode: 'enforce', minPct: 60, modes: ['off', 'advisory', 'enforce'], defaultMinPct: 60 },
   scopeGate: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
+  mutationCheck: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
   qualityGates: { minScore: 70, maxRisk: 'medium', requireTests: true, requireGreenBuild: true, blockOnHighCve: false },
   autonomy: { mode: 'normal', health: 70, peak: 75, drop: 5, threshold: 10, guardDrop: 10, reason: '' },
   policy: { policy: { version: 3, updatedAt: at, updatedBy: 'ann@example.com', enabled: true, rules: [rule] }, outcomes: { allow: '', review: '', deny: '' }, conditions: { paths: '', risk: '', sensitive: '', area: '', agentTrust: '', minFilesChanged: '', minAdditions: '', agents: '' } },
@@ -462,8 +463,24 @@ describe('Security', () => {
   it('does not show zeros for a project whose dependencies it cannot read', async () => {
     serve({ dependencies: { running: false, scan: { projects: [], totals: { total: 0 }, scannedAt: at } } });
     render(<Security toast={vi.fn()} />);
-    expect(await screen.findByText(/No npm project with a lock file was found/)).toBeInTheDocument();
+    expect(await screen.findByText(/No list of dependencies that ISL can read was found/)).toBeInTheDocument();
     expect(screen.queryByText('No known vulnerability.')).toBeNull();
+  });
+
+  it('asks before the names of the packages leave this computer', async () => {
+    const held = { dir: 'job', ecosystem: 'PyPI', packages: 12, status: 'held' };
+    serve({
+      dependencies: { running: false, lookup: false, scan: { projects: [{ dir: '.', ecosystem: 'npm', packages: 3, status: 'ok', vulnerabilities: { total: 0 }, top: [] }, held, { dir: 'old', ecosystem: 'PyPI', status: 'loose', loose: 2 }], totals: { total: 0 }, scannedAt: at } },
+      allowDependencyLookup: { lookup: true }, scanDependencies: { started: true },
+    });
+    render(<Security toast={vi.fn()} />);
+    expect(await screen.findByText('Not checked yet: job (PyPI).')).toBeInTheDocument();
+    expect(screen.getByText('No known vulnerability in what was checked.')).toBeInTheDocument();
+    expect(screen.getByText(/In old \(PyPI\) some versions are not written exactly/)).toBeInTheDocument();
+    expect(H.api.allowDependencyLookup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Allow it and search' }));
+    await waitFor(() => expect(H.api.allowDependencyLookup).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(H.api.scanDependencies).toHaveBeenCalled());
   });
 
   it('says why a search did not start', async () => {

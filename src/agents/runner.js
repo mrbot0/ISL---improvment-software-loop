@@ -1,5 +1,6 @@
-import { MAX_AGENT_STEPS, TOOL_HISTORY_BUDGET, modelFor } from '../config.js';
-import { modelForAgent } from '../core/modelAssignments.js';
+import { MAX_AGENT_STEPS, TOOL_HISTORY_BUDGET } from '../config.js';
+import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
+import { MAX_PARTS, splitDiff } from '../iteration/verdict.js';
 import { createPlan, createProposal, createRun, finishRun, getAgentLessons, getAgentPlaybooks, linkPlanProposal } from '../db.js';
 import { emit } from '../bus.js';
 import { chat, toolArgs } from '../ollama.js';
@@ -26,6 +27,8 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
   log.info(agent.id, `run #${runId} started (${trigger})${instruction ? `: ${instruction}` : ''}`, { agentId: agent.id, runId });
 
   const base = headCommit();
+  // The model this agent's manager chose for it, fixed for the whole run.
+  const choice = modelForAgent(agent.id);
   const tools = makeTools({
     scope: agent.scope,
     agentId: agent.id,
@@ -46,23 +49,31 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
     critique: async (diff) => {
       emit('agent.critique', { runId, agentId: agent.id });
       log.info(agent.id, 'requesting red-team critique of draft', { agentId: agent.id, runId });
-      const { text } = await llmText({
-        // A critique is a judgement: it uses the review model, not the one that wrote the draft.
-        model: modelFor('review'),
-        purpose: 'review',
-        system:
-          'You are a rigorous senior reviewer red-teaming a proposed code change to the project ' +
-          'under improvement. Judge it against the code in the diff and the conventions it shows — ' +
-          'assume no particular stack. Find real problems only — do not nitpick style. ' +
-          'Check, in order: (1) correctness bugs, (2) does it break any caller/route/export, ' +
-          '(3) does it match existing conventions, (4) is it over-reaching beyond its stated goal, ' +
-          '(5) security. Reply with a short numbered list of concrete concerns, most serious first. ' +
-          'If the change is genuinely sound, say "No blocking concerns." Be terse.',
-        user: `Review this diff:\n\n${diff.slice(0, 12000)}`,
-        temperature: 0.2,
-        signal,
-      });
-      return text.trim();
+      // A critique is a judgement: another model makes it, not the one that wrote the draft.
+      const { model } = reviewerFor('review', [choice.model]);
+      const parts = splitDiff(diff);
+      const read = parts.slice(0, MAX_PARTS);
+      const said = [];
+      for (const [i, part] of read.entries()) {
+        const { text } = await llmText({
+          model,
+          purpose: 'review',
+          system:
+            'You are a rigorous senior reviewer red-teaming a proposed code change to the project ' +
+            'under improvement. Judge it against the code in the diff and the conventions it shows — ' +
+            'assume no particular stack. Find real problems only — do not nitpick style. ' +
+            'Check, in order: (1) correctness bugs, (2) does it break any caller/route/export, ' +
+            '(3) does it match existing conventions, (4) is it over-reaching beyond its stated goal, ' +
+            '(5) security. Reply with a short numbered list of concrete concerns, most serious first. ' +
+            'If the change is genuinely sound, say "No blocking concerns." Be terse.',
+          user: `Review this diff${read.length > 1 ? ` (part ${i + 1} of ${read.length} of one change)` : ''}:\n\n${part}`,
+          temperature: 0.2,
+          signal,
+        });
+        said.push(text.trim());
+      }
+      if (parts.length > read.length) said.push(`The last ${parts.length - read.length} part(s) of this diff were not read: it is too long for one change.`);
+      return said.join('\n\n');
     },
     onProposal: (path) => emit('agent.proposal_drafted', { runId, agentId: agent.id, path }),
     onVerify: (paths) => log.info(agent.id, `self-verifying ${paths.join(', ')}`, { agentId: agent.id, runId }),
@@ -114,8 +125,6 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
   let tokensOut = 0;
   let llmCalls = 0;
 
-  // The model this agent's manager chose for it, fixed for the whole run.
-  const choice = modelForAgent(agent.id);
   try {
     while (steps < MAX_AGENT_STEPS) {
       if (signal?.aborted) throw new Error('cancelled');

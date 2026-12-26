@@ -54,7 +54,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
         <GateRecord gates={it.gates} detail={it.gateDetail} />
         <div className="border-b border-ink-800 px-4 py-2.5"><PhaseStrip phases={it.phases} live={it.status === 'running'} /></div>
         <ParallelTasks waves={it.waves} tasks={it.tasks} savedMs={it.parallelSavedMs} />
-        <RunTasks tasks={it.tasks} />
+        <RunTasks tasks={it.tasks} plan={it.plan} />
         {it.planTitle && <SimilarChanges key={it.planTitle} title={it.planTitle} runId={it.id} runs={runs} onOpen={onOpen} />}
         {landed && (it.commitSha || it.baseCommit) && <ContractImpact base={it.baseCommit} commit={it.commitSha} />}
         {/* A fixed height: inside a scrolling parent "fill what is left" is nothing, and the diff would vanish. */}

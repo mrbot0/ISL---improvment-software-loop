@@ -19,6 +19,7 @@ const QUIET = 'bg-ink-800 text-slate-400';
 export function GatePills({ gates }) {
   const cov = gates?.coverage;
   const beh = gates?.behaviour;
+  const mut = gates?.mutation;
   const blocks = cov?.mode === 'enforce';
   return (
     <>
@@ -33,6 +34,11 @@ export function GatePills({ gates }) {
       {beh && (
         <span className={`pill ${beh.veto ? BAD : beh.checked ? GOOD : QUIET}`} title={say(beh.summary)}>
           {beh.veto ? tr('behaves differently') : beh.checked ? tr('behaves as before') : tr('behaviour not compared')}
+        </span>
+      )}
+      {mut?.checked && (
+        <span className={`pill ${mut.noticed === mut.tried ? GOOD : WARN}`} title={tr('Small mistakes put in the new code on purpose, to see whether a test fails.')}>
+          {tr('mistakes the tests noticed: {n} of {m}', { n: mut.noticed, m: mut.tried })}
         </span>
       )}
     </>
@@ -64,13 +70,28 @@ const MODE = { enforce: { label: 'Below the limit, the change is undone' }, advi
 export function GateRecord({ gates, detail }) {
   const cov = detail?.coverage || gates?.coverage;
   const beh = detail?.behaviour || gates?.behaviour;
-  if (!cov && !beh) return null;
+  const mut = detail?.mutation || gates?.mutation;
+  if (!cov && !beh && !mut) return null;
   return (
     <section className="space-y-2.5 border-b border-ink-800 px-4 py-3">
       <h3 className="text-[12px] font-medium text-slate-300">{tr('What the checks found')}</h3>
       {cov && (
         <Panel title={tr('Are the new lines tested?')} note={MODE[cov.mode] && tr(MODE[cov.mode].label)}>
           {cov.applicable ? <Measured cov={cov} /> : <NotMeasured cov={cov} />}
+        </Panel>
+      )}
+      {mut && (
+        <Panel title={tr('Would the tests notice a mistake?')} note={mut.mode === 'enforce' ? tr('If they notice none, the change is undone') : tr('It only warns')}>
+          <dl className="space-y-1">
+            {!mut.checked ? <Row label={tr('Not tried')}>{say(mut.reason)}</Row> : (
+              <Row label={tr('Noticed')}><span className={mut.noticed === mut.tried ? 'text-emerald-300' : 'text-amber-300'}>{tr('{n} of {m} mistakes put in on purpose', { n: mut.noticed, m: mut.tried })}</span></Row>
+            )}
+            {mut.missed?.length > 0 && (
+              <Row label={tr('Not noticed')}>
+                <ul className="space-y-0.5">{mut.missed.map((m) => <li key={`${m.file}:${m.line}`} className="break-all font-mono text-[11px]">{m.file}:{m.line} <span className="text-slate-500">{m.from} → {m.to}</span></li>)}</ul>
+              </Row>
+            )}
+          </dl>
         </Panel>
       )}
       {beh && (

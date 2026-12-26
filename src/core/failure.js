@@ -49,6 +49,8 @@ const fill = (sentence, values) => sentence.replace(/\{(\w+)\}/g, (_, name) => v
 
 /** Signatures that mean "stopped", not "wrong". */
 const INTERRUPTION = [
+  // First: the reason the reviewer gave ("fetch failed") would match one of the others and hide which step it was.
+  { re: /^the (?:security )?review was not made/i, why: 'No model judged the change, so nobody knows whether it is good. It is kept, and nothing is committed until a review has read it.' },
   { re: /\binterrupted\b|\baborted\b|abort(?:error)?/i, why: 'The run was cancelled — either from the dashboard or because the server was stopped mid-iteration.' },
   // The stale-iteration reaper writes this verbatim. It sets its own verdict, so this signature is
   // belt-and-braces — but the default for an unrecognised message is "implementation error", and

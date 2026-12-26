@@ -52,6 +52,8 @@ function isTransient(err) {
 
 /** Models that answered "does not support thinking", so the question is asked once per process. */
 const cannotThink = new Set();
+/** Models whose server refused a JSON Schema for the answer. */
+const cannotFormat = new Set();
 
 const RETRY_DELAYS_MS = [500, 2000, 5000]; // three retries, ~7.5s total — a model reload fits inside
 
@@ -129,6 +131,7 @@ export async function chat({
   temperature = 0.3,
   numCtx = cfg.numCtx,
   purpose = 'chat',
+  schema = null,
   onToken,
   signal,
 }) {
@@ -167,7 +170,7 @@ export async function chat({
   // Otherwise this is the unchanged local Ollama path.
   if (remote) {
     try {
-      const out = await openaiChat({ messages: safeMessages, tools, model, temperature, onToken, signal });
+      const out = await openaiChat({ messages: safeMessages, tools, model, temperature, schema, onToken, signal });
       meter(out?.usage, false);
       return out;
     } catch (err) {
@@ -199,6 +202,7 @@ export async function chat({
   let usage = { promptTokens: 0, evalTokens: 0 };
 
   let reason = think && !cannotThink.has(model);
+  let format = schema && !cannotFormat.has(model) ? schema : null;
   const attemptTurn = async () => {
     const res = await post(
       '/api/chat',
@@ -209,6 +213,7 @@ export async function chat({
         think: reason,
         keep_alive: cfg.keepAlive,
         ...(tools?.length ? { tools } : {}),
+        ...(format ? { format } : {}),
         options: { temperature, num_ctx: numCtx },
       },
       signal,
@@ -236,6 +241,13 @@ export async function chat({
         if (reason && /does not support thinking/i.test(String(err?.message))) {
           cannotThink.add(model);
           reason = false;
+          attempt--;
+          continue;
+        }
+        // The same for a schema: an older server refuses it, and the prompt already asks for the shape.
+        if (format && /\b(?:format|schema|grammar)\b/i.test(String(err?.message))) {
+          cannotFormat.add(model);
+          format = null;
           attempt--;
           continue;
         }

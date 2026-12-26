@@ -25,7 +25,7 @@ const RULES = [
   [/^\/api\/projects(\/|$)/, SELF],
 
   [/^\/api\/governance\/roles(\/|$)/, 'roles.write'],
-  [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|change-budget)(\/|$)/, 'governance.write'],
+  [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|mutation-check|change-budget|dependencies\/lookup)(\/|$)/, 'governance.write'],
   [/^\/api\/managers\/[^/]+\/enabled$/, 'governance.write'],
 
   [/^\/api\/review-queue\/[^/]+\/decide$/, 'review.decide'],
@@ -34,7 +34,7 @@ const RULES = [
   [/^\/api\/(auto-promote|regression\/revert|tree|dora\/(auto-revert|bake-window|[^/]+\/resolve))(\/|$)/, 'deploy.promote'],
 
   // Steering: what the fleet works on, when, and with which model.
-  [/^\/api\/(scope|goal|kpi|flaky\/retries)(\/|$)/, 'scope.write'],
+  [/^\/api\/(scope|goal|kpi|flaky\/(retries|quarantine|release))(\/|$)/, 'scope.write'],
   [/^\/api\/schedule$/, 'scope.write'],
   [/^\/api\/models\/(config|reset|adopt|assignments|routing)(\/|$)/, 'scope.write'],
   [/^\/api\/(control\/config|iteration\/loop\/settings|orchestrator\/settings|agents\/[^/]+)$/, 'scope.write'],

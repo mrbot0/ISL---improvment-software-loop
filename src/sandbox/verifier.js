@@ -7,30 +7,8 @@ import { createSandbox, removeWorktree } from './worktree.js';
 import { runSuite } from './runSuite.js';
 import { projectsTouched } from '../core/projectRoots.js';
 import { lintCommandFor, parseCheckAll, testCommandFor, toolMissing, whyNotRun } from '../iteration/langRunners.js';
+import { surfaceOfFile } from '../iteration/regression.js';
 import { log } from '../logger.js';
-
-/** Public exports + routes declared in a source string — the regression surface. */
-function surfaceOf(content) {
-  const out = new Set();
-  let m;
-  const reCjs = /(?:module\.)?exports\.([A-Za-z0-9_]+)\s*=/g;
-  while ((m = reCjs.exec(content))) out.add(m[1]);
-  const block = content.match(/module\.exports\s*=\s*\{([\s\S]*?)\}/);
-  if (block) for (const part of block[1].split(',')) {
-    const nm = part.split(':')[0].trim();
-    if (/^[A-Za-z0-9_]+$/.test(nm)) out.add(nm);
-  }
-  const reEsm = /export\s+(?:async\s+)?(?:const|function|class|let)\s+([A-Za-z0-9_]+)/g;
-  while ((m = reEsm.exec(content))) out.add(m[1]);
-  for (const grp of content.match(/export\s*\{([^}]*)\}/g) || [])
-    for (const part of grp.replace(/export\s*\{|\}/g, '').split(',')) {
-      const nm = part.split(/\s+as\s+/)[0].trim();
-      if (/^[A-Za-z0-9_]+$/.test(nm)) out.add(nm);
-    }
-  const reRoute = /\b(?:router|app)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]/g;
-  while ((m = reRoute.exec(content))) out.add(`${m[1].toUpperCase()} ${m[2]}`);
-  return out;
-}
 
 /**
  * Regression guard for a proposal: does any changed file remove a public export
@@ -43,8 +21,8 @@ function surfaceRegression(files) {
   for (const f of files) {
     const abs = path.join(REPO_ROOT, f.path);
     if (!fs.existsSync(abs)) continue; // new file — nothing to regress
-    const before = surfaceOf(fs.readFileSync(abs, 'utf8'));
-    const after = surfaceOf(f.newContent);
+    const before = surfaceOfFile(f.path, fs.readFileSync(abs, 'utf8'));
+    const after = surfaceOfFile(f.path, f.newContent);
     for (const sym of before) if (!after.has(sym)) removed.push(`${f.path}#${sym}`);
   }
   return removed;

@@ -108,6 +108,8 @@ export function setModelOverrides(o = {}) {
   ollama.embedModel = _modelOverrides.embed !== '' ? _modelOverrides.embed : (process.env.OLLAMA_EMBED_MODEL ?? 'nomic-embed-text');
 }
 
+/** The model named for this role, by the operator or in the environment, or '' when nobody chose one. */
+export const chosenModelFor = (role) => _modelOverrides.roles?.[role] || ROLE_MODELS[role] || '';
 export const modelFor = (role) => _modelOverrides.roles?.[role] || ROLE_MODELS[role] || ollama.model;
 
 /**

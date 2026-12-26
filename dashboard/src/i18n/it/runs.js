@@ -91,6 +91,9 @@ export default {
   'Not checked': 'Non controllato', 'This check did not run': 'Questo controllo non è stato fatto', Result: 'Risultato', 'What changed': 'Cosa è cambiato', Notes: 'Note', 'Not measured': 'Non misurate', 'no reason was recorded': 'nessun motivo registrato', 'Looked in': 'Dove ha cercato',
   '{tool} in {folder}': '{tool} in {folder}', 'Exit code {code}: {why}': 'Codice di uscita {code}: {why}', 'To measure it': 'Per misurarle', Tested: 'Testate', '{pct} of {n} new lines': '{pct} di {n} righe nuove', 'the limit is {n}%': 'il limite è {n}%',
   Careful: 'Attenzione', 'Some tests were failing, so the real figure may be higher.': 'Alcuni test fallivano, quindi il valore vero può essere più alto.', 'No test loads': 'Nessun test carica', 'Lines no test runs: {lines}': 'Righe che nessun test esegue: {lines}',
+  'mistakes the tests noticed: {n} of {m}': 'errori notati dai test: {n} su {m}', 'Small mistakes put in the new code on purpose, to see whether a test fails.': 'Piccoli errori messi apposta nel codice nuovo, per vedere se un test fallisce.',
+  'Would the tests notice a mistake?': 'I test si accorgerebbero di un errore?', 'If they notice none, the change is undone': 'Se non si accorgono di nessuno, la modifica viene annullata', 'Not tried': 'Non provato', Noticed: 'Si sono accorti', 'Not noticed': 'Non si sono accorti',
+  '{n} of {m} mistakes put in on purpose': '{n} errori su {m} messi apposta', 'It has worked when: {condition}': 'È riuscita quando: {condition}', 'Removes on purpose: {names}': 'Toglie di proposito: {names}',
   '1 line without a test': '1 riga senza test', '{n} lines without a test': '{n} righe senza test',
 
   /* a diff */
@@ -181,6 +184,7 @@ export default {
   'Implementation error — the change broke a test suite that was passing': 'Modifica sbagliata: ha fatto fallire test che passavano',
   'Implementation error — the change produced code that does not compile': 'Modifica sbagliata: il codice non compila',
   'Implementation error — the change touches a protected path': 'Modifica rifiutata: tocca un file protetto',
+  'Implementation error — the tests do not notice a mistake': 'Modifica rifiutata: i suoi test non si accorgono di un errore',
   'Implementation error — the change has no test': 'Modifica rifiutata: non contiene nessun test',
   'Implementation error — a class member is defined twice': 'Modifica sbagliata: un elemento di una classe è definito due volte',
   'test required — quality gate requireTests = on, and this change adds or edits no test file.': 'Serve un test: il livello di qualità lo chiede (requireTests), e questa modifica non aggiunge o cambia nessun file di test.',
@@ -204,6 +208,7 @@ export default {
   'The diff exceeded the configured change budget. A large change is harder to review and riskier to land than several small ones.': 'La modifica è più grande del limite stabilito. Una modifica grande è più difficile da rivedere e più rischiosa di tante piccole.',
   'The change breaks the public surface something outside this repository depends on — a route, an exported symbol or a database column. A green test suite cannot see this.': 'La modifica rompe qualcosa che si usa da fuori di questo progetto: un indirizzo, un elemento esportato o una colonna del database. I test, anche se passano, non se ne accorgono.',
   'The change deleted or renamed something the rest of the codebase still depends on (an exported function or a route). Callers would break.': 'La modifica ha tolto o rinominato qualcosa che il resto del codice usa ancora (una funzione esportata o un indirizzo). Chi lo usa smetterebbe di funzionare.',
+  'No model judged the change, so nobody knows whether it is good. It is kept, and nothing is committed until a review has read it.': 'Nessun modello ha giudicato la modifica, quindi non si sa se è buona. È stata conservata, e non viene applicato niente finché una revisione non l’ha letta.',
   'The test suite failed against the change. The edit compiles but it broke behaviour the tests protect.': 'I test falliscono con questa modifica. Il codice compila, ma rompe un comportamento che i test proteggono.',
   'The generated code does not parse. The model produced malformed code — usually a truncated edit or an unbalanced brace.': 'Il codice scritto non è valido. Di solito è una modifica troncata o una parentesi non chiusa.',
   'The generated code does not parse. The model produced malformed JavaScript — usually a truncated edit or an unbalanced brace.': 'Il codice scritto non è valido. Di solito è una modifica troncata o una parentesi non chiusa.', // runs of older versions

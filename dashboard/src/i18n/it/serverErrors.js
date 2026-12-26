@@ -103,6 +103,10 @@ export default {
   'protected path veto — {0}. The operator does not let agents change these files.': 'fermata: cambia file protetti: {0}. Nelle regole hai scelto che gli agenti non li tocchino.', 'the change touches a protected path': 'la modifica tocca un file protetto',
   'duplicate-member veto — {0}; the second definition silently replaces the first{1}': 'fermata: {0}. La seconda definizione prende il posto della prima senza avvisare{1}', 'a class member is defined twice': 'una classe definisce due volte la stessa cosa', '{0} defines {1} twice': '{0} definisce due volte {1}',
   'test required — quality gate requireTests = on, and this change adds or edits no test file.': 'fermata: le tue regole vogliono un test per ogni modifica, e questa non ne aggiunge.', 'the change has no test': 'la modifica non ha test',
+  'the diff exceeded the change budget': 'la modifica è troppo grande', '{0} was not made — {1}. Split the work into smaller changes.': '{0} non c’è stata: {1}. Dividi il lavoro in modifiche più piccole.', '{0} was not made — {1}': '{0} non c’è stata: {1}',
+  'the review': 'la revisione', 'the security review': 'la revisione di sicurezza', 'the tests do not notice a mistake': 'i test non si accorgono di un errore',
+  'useless-test veto — {0}: {1}. A test has to fail when the code it is about is wrong.': 'fermata: {0} ({1}). Un test deve fallire quando il codice che prova è sbagliato.',
+  'the tests noticed {0} of {1} mistakes put in the code on purpose': 'i test si sono accorti di {0} errori su {1} messi apposta nel codice', 'Test not found': 'Test non trovato', 'mode must be off, advisory or enforce': 'il modo può essere solo off, advisory o enforce',
   'floor veto — {0}. One score under its own minimum refuses the change, however high the total is.': 'fermata: {0}. Basta un punteggio sotto il suo minimo per rifiutare la modifica, anche con un totale alto.',
 
   /* ------------------------------ starting the app -------------------------- */

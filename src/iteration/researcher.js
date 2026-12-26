@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { webSearch, readPage } from './websearch.js';
+import { QUERIES, ideasShape } from '../core/answerShapes.js';
 import { llmJson } from './llm.js';
 import { addFeature, countFeaturesByStatus, listFeatures } from '../db_iteration.js';
 import { createRun, finishRun, createProposal, setProposalStatus } from '../db.js';
@@ -126,6 +127,7 @@ async function refineSearch({ topics, snippets, kind, signal, max = 3 }) {
         `What came back:\n${snippets.slice(0, 24).join('\n')}`,
       ].join('\n\n'),
       temperature: 0.3,
+      schema: QUERIES,
       signal,
     });
     const queries = (Array.isArray(data) ? data : data?.queries || []).filter((q) => typeof q === 'string' && q.trim()).slice(0, max);
@@ -210,7 +212,7 @@ export function ideaPrompt({ count, profile = null, existing = [], snippets = []
       'looks specific, survives review, and fails when an agent tries to open it.\n' +
       'At least two build steps and a concrete acceptance check per idea, or the idea is discarded.',
   ].join('\n');
-  return { system, user };
+  return { system, user, schema: ideasShape({ screens }) };
 }
 
 async function gatherIdeas({ signal, count = 6, similarApps = true } = {}) {
@@ -240,12 +242,12 @@ async function gatherIdeas({ signal, count = 6, similarApps = true } = {}) {
   }
 
   const existing = listFeatures({ limit: 60 }).map((f) => f.title);
-  const { system, user } = ideaPrompt({ count, profile, existing, snippets });
+  const { system, user, schema } = ideaPrompt({ count, profile, existing, snippets });
 
   let raw = [];
   let usage = { promptTokens: 0, evalTokens: 0 };
   try {
-    const r = await llmJson({ system, user, model: modelFor('research'), purpose: 'research', temperature: 0.7, signal });
+    const r = await llmJson({ system, user, model: modelFor('research'), purpose: 'research', temperature: 0.7, schema, signal });
     usage = r.usage || usage;
     raw = Array.isArray(r.data) ? r.data : r.data?.ideas || [];
   } catch (err) {

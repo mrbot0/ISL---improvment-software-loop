@@ -16,6 +16,11 @@ const NAMES = {
   advisory: 'A name that is used but defined nowhere is written in the log. Nothing is stopped.',
   enforce: 'A change that uses a name defined nowhere is undone.',
 };
+const MISTAKES = {
+  off: 'The tests are not put to the test.',
+  advisory: 'Every run says how many mistakes the tests noticed. Nothing is stopped.',
+  enforce: 'A change is undone when its tests notice none of them.',
+};
 const modeOptions = (modes, hints) => modes.map((m) => ({ value: m, label: MODE[m] ? tr(MODE[m]) : m, hint: hints[m] && tr(hints[m]) }));
 
 export function CoverageGate({ toast, canWrite = true }) {
@@ -45,20 +50,21 @@ export function CoverageGate({ toast, canWrite = true }) {
   );
 }
 
-export function ScopeGate({ toast, canWrite = true }) {
-  const res = useResource('governance-scope-gate', () => api.scopeGate());
+/** One choice between the three modes, for a check that has nothing else to set. */
+function ModeOnly({ id, load, store, title, subtitle, hints, toast, canWrite }) {
+  const res = useResource(id, load);
   const form = useDraft(res.data && { mode: res.data.mode });
   const [busy, act] = useAction(toast);
   const save = async () => {
-    const answer = await act(() => api.setScopeGate(form.value.mode), tr('Saved'));
+    const answer = await act(() => store(form.value.mode), tr('Saved'));
     if (answer) { form.replace({ mode: answer.mode }); res.refetch(); }
   };
   return (
-    <Panel title={tr('Names that do not exist')} subtitle={tr('Finds code that calls something nobody defined. It reads JavaScript files only, and now and then it is wrong: let it report for a while before you let it stop changes.')}>
+    <Panel title={title} subtitle={subtitle}>
       <Resource {...res} isEmpty={(d) => !d?.modes}>
         {(d) => (
           <>
-            <Choices legend={tr('Names that do not exist')} value={form.value.mode} options={modeOptions(d.modes, NAMES)} onChange={(mode) => form.set({ mode })} disabled={!canWrite} />
+            <Choices legend={title} value={form.value.mode} options={modeOptions(d.modes, hints)} onChange={(mode) => form.set({ mode })} disabled={!canWrite} />
             {canWrite && <SaveButton busy={busy} dirty={form.dirty} onClick={save} />}
           </>
         )}
@@ -66,6 +72,22 @@ export function ScopeGate({ toast, canWrite = true }) {
     </Panel>
   );
 }
+
+export const ScopeGate = ({ toast, canWrite = true }) => (
+  <ModeOnly
+    id="governance-scope-gate" load={() => api.scopeGate()} store={(mode) => api.setScopeGate(mode)} hints={NAMES} toast={toast} canWrite={canWrite}
+    title={tr('Names that do not exist')}
+    subtitle={tr('Finds code that calls something nobody defined. It reads JavaScript files only, and now and then it is wrong: let it report for a while before you let it stop changes.')}
+  />
+);
+
+export const MutationCheck = ({ toast, canWrite = true }) => (
+  <ModeOnly
+    id="governance-mutation-check" load={() => api.mutationCheck()} store={(mode) => api.setMutationCheck(mode)} hints={MISTAKES} toast={toast} canWrite={canWrite}
+    title={tr('Tests that notice a mistake')}
+    subtitle={tr('ISL puts up to three small mistakes in the lines a change adds, in its own copy, and runs the tests again: a useful test fails. It is skipped when the tests take more than a minute.')}
+  />
+);
 
 const SWITCHES = [
   ['requireTests', 'Ask for a test', 'A change that adds or edits no test is undone.'],

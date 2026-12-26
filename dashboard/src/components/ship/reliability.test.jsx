@@ -65,6 +65,24 @@ describe('unstable tests', () => {
     fireEvent.change(await screen.findByLabelText('When a test fails'), { target: { value: '3' } });
     await waitFor(() => expect(api.setFlakyRetries).toHaveBeenCalledWith(3));
   });
+
+  it('names the tests that were set aside, and lets them count again', async () => {
+    const seen = { project: '.', suite: 'vitest', lastSeen: Date.now() };
+    api.flaky.mockResolvedValue(flaky({ quarantine: true, tests: [
+      { ...seen, id: 4, name: 'desk > opens', times: 2, quarantinedAt: Date.now(), excused: 3 },
+      { ...seen, id: 5, name: 'desk > shuts', times: 1, quarantinedAt: null, excused: 0 },
+    ] }));
+    api.releaseFlakyTest = vi.fn().mockResolvedValue({ ok: true });
+    api.setFlakyQuarantine = vi.fn().mockResolvedValue({ quarantine: false });
+    render(<FlakyTests />);
+    expect(await screen.findByText(/seen unstable 2 times · would have stopped 3 changes/)).toBeTruthy();
+    expect(screen.getByText('it still counts')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Make it count again' }));
+    await waitFor(() => expect(api.releaseFlakyTest).toHaveBeenCalledWith(4));
+    await waitFor(() => expect(screen.getByLabelText('Set aside a test seen unstable twice').disabled).toBe(false));
+    fireEvent.click(screen.getByLabelText('Set aside a test seen unstable twice'));
+    await waitFor(() => expect(api.setFlakyQuarantine).toHaveBeenCalledWith(false));
+  });
 });
 
 describe('finding what broke the tests', () => {

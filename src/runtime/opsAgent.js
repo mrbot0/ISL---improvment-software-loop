@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { REPAIR } from '../core/answerShapes.js';
 import { llmJson } from '../iteration/llm.js';
 import { PRODUCT_WRITE_GLOBS } from '../config.js';
 import { offLimits } from '../core/offLimits.js';
@@ -119,7 +120,7 @@ export async function diagnoseAndFix({ target, targetRoot, logs, signal }) {
 
   let data;
   try {
-    const r = await llmJson({ purpose: 'ops', system, user, temperature: 0.2, signal });
+    const r = await llmJson({ purpose: 'ops', system, user, temperature: 0.2, schema: REPAIR, signal });
     data = r.data;
   } catch (err) {
     lg.warn(`diagnosis LLM failed: ${err.message}`);

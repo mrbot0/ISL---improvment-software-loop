@@ -131,7 +131,8 @@ export const IMPLEMENTER_TOOLS = [
       parameters: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Text or symbol to search for.' },
+          query: { type: 'string', description: 'Text or symbol to search for, exactly as it is written in the code.' },
+          regex: { type: 'boolean', description: 'True to read the query as a regular expression (POSIX extended). Default: the text itself.' },
           path: { type: 'string', description: 'Optional directory to limit the search to.' },
         },
         required: ['query'],
@@ -205,6 +206,23 @@ export const IMPLEMENTER_TOOLS = [
 ];
 
 /**
+ * Search the text of a checkout. The query is text, not a pattern, unless `regex` is asked for: read as a
+ * pattern, `list[0]` looks for "list0" and finds nothing, and the agent concludes the code is not there.
+ * @returns {{lines:string[], error?:string}}  `error` when git could not search, which is not "no matches"
+ */
+export function grepCode(root, query, dirs = [], { regex = false } = {}) {
+  try {
+    const out = git(['grep', '-nI', '--untracked', regex ? '-E' : '-F', '-e', query, '--', ...dirs], root);
+    return { lines: out.split('\n').filter(Boolean) };
+  } catch (err) {
+    if (err.status === 1) return { lines: [] }; // git grep says "nothing found" this way
+    // More text than a child process may hand back: the first part of it is an answer all the same.
+    if (err.code === 'ENOBUFS') return { lines: String(err.stdout || '').split('\n').slice(0, -1) };
+    return { lines: [], error: String(err.stderr || err.message).trim().split('\n').pop().slice(0, 200) };
+  }
+}
+
+/**
  * Build the implementer tool handlers bound to one sandbox. Tracks which files
  * were touched so the engine can report and diff them.
  *
@@ -238,18 +256,14 @@ export function makeImplementerTools(sandboxRoot, { held = new Map() } = {}) {
   });
 
   const handlers = {
-    search_code({ query, path: scope }) {
+    search_code({ query, path: scope, regex }) {
       if (typeof query !== 'string' || !query.trim()) return 'query is required';
       const dirs = scope ? [scope.replace(/\\/g, '/').replace(/^\.?\//, '')] : PRODUCT_DIRS;
-      try {
-        const out = git(['grep', '-nI', '--untracked', '-e', query, '--', ...dirs], sandboxRoot);
-        const lines = out.split('\n').filter(Boolean);
-        if (!lines.length) return `No matches for "${query}".`;
-        const shown = lines.slice(0, 40).join('\n');
-        return `${lines.length} match(es) for "${query}"${lines.length > 40 ? ' (showing 40)' : ''}:\n${shown}`;
-      } catch {
-        return `No matches for "${query}".`; // git grep exits non-zero when nothing matches
-      }
+      const found = grepCode(sandboxRoot, query, dirs, { regex: regex === true });
+      if (found.error) return `The search could not be done: ${found.error}. This is not "no matches": change the query and try again.`;
+      if (!found.lines.length) return `No matches for "${query}".`;
+      const shown = found.lines.slice(0, 40).join('\n');
+      return `${found.lines.length} match(es) for "${query}"${found.lines.length > 40 ? ' (showing 40)' : ''}:\n${shown}`;
     },
 
     async search_knowledge({ query }) {

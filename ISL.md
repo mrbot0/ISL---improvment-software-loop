@@ -291,8 +291,8 @@ Ten phases, in order. Each is timed, scored, recorded in `phases`, and streamed 
 | 2 | **survey** | Every N runs, re-read the repo and refresh the backlog with grounded items |
 | 3 | **plan** | Choose this batch's work; route each task to a specialist via the Decision Network; attach the blast radius, proven approaches, and memory |
 | 4 | **implement** | Run agents **in parallel** in the sandbox, each with a bounded tool loop |
-| 5 | **review** | LLM code review — correctness, wiring, dead code |
-| 6 | **security** | LLM security review, on top of the deterministic gate |
+| 5 | **review** | LLM code review — correctness, wiring, whether it did what the task asked (§17.3) |
+| 6 | **security** | LLM security review, on top of the deterministic gate (§17.3) |
 | 7 | **regression** | Golden-surface comparison: did anything that used to work stop working? |
 | 8 | **test** | Run the project's own suite via the detected adapter |
 | 9 | **workbench** | **Boot the application.** The check every unit test in the world sails past |
@@ -316,12 +316,14 @@ the exact line that triggered it, and no score overrides them.
 | **Security** | A secret in the diff; a critical SAST finding |
 | **Safety** | A change that *weakens* security — TLS verification disabled, an auth check deleted, a table truncated |
 | **Broken tests** | A suite that PASSED at the base commit and fails after the change |
-| **Dead code** | New code nothing calls; a new file nothing imports |
-| **Duplicate member** | A class that defines the same method twice: the second one replaces the first without a word |
+| **Dead code** | New code nothing calls; a new file nothing imports. Read in every main language; what a framework finds by its place, or a folder that is read whole, is not dead |
+| **Regression** | Something public that disappeared, in any language ISL can read, unless the plan declared it (`breaks`) |
+| **Duplicate member** | A class that defines the same method twice (JavaScript, TypeScript, Python): the second one replaces the first without a word |
 | **Refactor** | A "structural change" that added code and deleted nothing (it duplicated instead of replacing) |
 | **Behaviour** | A refactor whose suite results differ from the base — including *fewer tests collected* |
 | **Change size** | A diff beyond the configured budget |
 | **Coverage** | Changed lines below the floor, when the coverage gate is in `enforce` mode |
+| **Useless tests** | Tests that notice none of the mistakes put in the code on purpose, when that check is in `enforce` mode (§19) |
 | **Boot** | A change after which the application no longer starts, or compiled code no longer compiles |
 | **Required test** | A change with no test file in it, when the operator asked for one |
 | **Intent** *(2026-08)* | A task that committed to adding or fixing `X`, producing a diff where `X` is deleted and never re-added (§17.1) |
@@ -364,6 +366,9 @@ so the floor was placed in that gap rather than chosen.
 The test grader re-runs a failing suite at the **base commit**. A suite that was already red is
 recorded as `inherited`, reported prominently, fed to the auto-bisect — and **excluded from the
 score**. Only suites the change actually broke count against it.
+
+A suite that fails and then passes on the same code is not the change's fault either (§22): a test seen unstable twice
+is set aside, always by name, and never when the change edits that test's own file.
 
 Before this, a pre-existing failure scored the change 0, which did two kinds of harm: a good change
 graded 83 instead of 98, and — far worse — `test = 0` became the normal state, so a change that
@@ -621,6 +626,26 @@ that table asking Postgres for a column that had never existed.
 
 The pre-commit guard is only half of it; §32.1 covers the agent that checks the deployed state.
 
+### 17.3 The mark of a model — and what happens when there is none
+
+Review and security are the two phases where a model gives a mark (`iteration/verdict.js`). Four rules keep the number
+honest:
+
+- **The whole diff is read.** A long change is cut between files, then between hunks, and each part is judged. The
+  change is as good as its *worst* part: an average would hide the broken file behind the good ones. A change that does
+  not fit in sixteen parts is refused as too large.
+- **No answer is no mark.** When the model is down, or answers without a score, nothing is assumed. The run is
+  *interrupted*, not failed: the work is kept, and resuming it starts again from the review.
+- **A mark next to the minimum is asked twice.** Within five points of the floor, a second model reads the same part and
+  the two marks are averaged.
+- **Who wrote it does not judge it.** If another installed model of a similar size is available, it reviews. A model you
+  named for the role always wins, and the record of the run says who wrote and who reviewed.
+
+The reviewer is told what each task was asked to do and its `acceptance` — how one would know that it worked.
+
+**Answers have a shape.** Every call whose answer is read as data carries a JSON Schema (`core/answerShapes.js`), so a
+small local model cannot reply with a sentence. A server that refuses schemas is remembered and asked in words.
+
 ## 18. Code intelligence
 
 | Module | Answers |
@@ -673,6 +698,13 @@ The measurement corrects the proxy in **both** directions. Measured on a real co
 "no tests" statically but is 27.1% covered transitively through route tests, while
 `store/auth.jsx` — critical and sensitive — is **0%: never executed**.
 
+**Does a test notice when the code is wrong?** Coverage says a line was run; a test that checks nothing runs it too.
+`mutationCheck.js` puts up to three small mistakes in the lines the change added — a `<` that becomes `>=`, an `and`
+that becomes an `or` — in the sandbox, one at a time, and runs the tests that look at that file. A useful test turns red.
+*Off*, *report only* (the default) or *enforce* on *Policy → Checks*; in `enforce` a change is refused when at least two
+mistakes were tried and none was noticed. It is skipped, with the reason, when one run of the tests takes more than a
+minute or no suite was green to begin with.
+
 ## 20. The public-contract gate
 
 Every other veto catches what the **tests** can see. A refactor that renames an exported symbol,
@@ -693,6 +725,9 @@ types — and diffs two commits.
 | Column/table/enum value dropped | Irreversible migration |
 | Optional → required | Writes that used to succeed are now rejected — no happy-path test sees it |
 | **New required column** | Every existing writer fails. Additive only if optional. |
+
+A task can say what it removes on purpose: the plan has a `breaks` list, and the regression gate lets exactly those names
+go. A model wrote that plan, so a declared break still waits for a person before it is released.
 
 Declared breaking changes are **surfaced, not blocked**. Breaking an API deliberately is legitimate;
 doing it silently is not — so the reason says "UNDECLARED" when it was not declared.
@@ -737,7 +772,10 @@ running; it just gets cautious exactly when the trend is wrong.
   commit in the window failed; it now requires a genuine good→bad boundary and otherwise reports
   `culprit: null` with the reason.)
 - **Flaky detection.** Non-deterministic failures are tracked and retried rather than blamed on the
-  change in front of them.
+  change in front of them. The single test is found in the runner's own output (fifteen runners). Seen unstable twice,
+  it is set aside: the rest of the suite still decides, its repair goes on the backlog, and it counts again when somebody
+  says so on *System → Reliability* or when a landed change edits its file. Six or more unstable tests at once are blamed
+  on the machine, not on the tests.
 - **Reliability manager.** Errors are grouped, explained in human terms, and — on approval — fixed.
 - **The supervisor.** `supervisor.mjs` raises the heap and restarts the server within seconds on any
   exit, including a clean memory-watchdog blink at `ISL_MEM_LIMIT_MB`. The loop auto-resumes because
@@ -773,6 +811,12 @@ value quoted without its key, which is how a secret usually reaches a prompt.
 **A hash-chained ledger** records one row per call: model, destination, bytes, redaction count, and
 the **SHA-256 of the payload** — the hash, not the text, because storing payloads would make the
 ledger a second copy of the customer's source to protect.
+
+**One question goes elsewhere, and only if you allow it.** `npm audit` covers npm projects with an npm lock file. For
+Python, Go, Rust, Ruby, PHP, .NET, Java, Dart, Elixir, and npm projects locked by Yarn or pnpm, known vulnerabilities are
+looked up on [osv.dev](https://osv.dev). The names and versions of the packages leave the computer, the code does not.
+It is off until somebody with the right to change the rules presses *Allow it and search* on *Security*, and every
+question is in the egress ledger. Until then those projects are listed as *not checked yet*, never as clean.
 
 ## 24. Tamper-evident audit & evidence packs
 

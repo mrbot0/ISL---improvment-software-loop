@@ -108,7 +108,8 @@ export function seedCoverageBacklog({ max = 5 } = {}) {
   const { gaps } = scanCoverage();
   let added = 0;
   for (const g of gaps.slice(0, max)) {
-    const base = g.file.split('/').pop();
+    // The whole path, because the title is what tells two entries apart: two index.js were one entry.
+    const base = g.file.length <= 90 ? g.file : `…/${g.file.split('/').slice(-3).join('/')}`.slice(-90);
     const context = `${g.dependents} module(s) depend on it${g.routes ? `, feeds ${g.routes} route module(s)` : ''}${g.sensitive ? ', sensitive area' : ''}`;
     // Three genuinely different situations, and the task text must not confuse them. In
     // particular a file can be EXECUTED by the suite without any test file importing it — an auth

@@ -97,14 +97,14 @@ function extractRoutes(rel, src) {
 }
 
 /** The same, for the languages whose frameworks declare routes another way. */
-const extractOtherRoutes = (rel, src) => (ROUTE_FORMS[languageOf(rel)] || [])
+export const extractOtherRoutes = (rel, src) => (ROUTE_FORMS[languageOf(rel)] || [])
   .flatMap(([re, read]) => [...src.matchAll(re)].map((m) => {
     const [method, p] = read(m);
     return { file: rel, method: method.toUpperCase(), path: p.startsWith('/') ? p : `/${p}` };
   }));
 
 /** The public symbols a module offers its importers. */
-function extractExports(rel, src) {
+export function extractExports(rel, src) {
   const names = new Set();
   const push = (n) => { if (n && /^[A-Za-z_$][\w$]*$/.test(n) && n !== 'default') names.add(n); };
   if (!SCRIPT.test(rel)) {
@@ -379,14 +379,17 @@ const resolveRef = (ref) => {
  * A breaking contract change ALWAYS routes to a human, whatever the agent has earned — unless the
  * task explicitly declared it was making one, in which case it is still surfaced but does not
  * override the normal classification. Deliberate breaking changes are legitimate; silent ones are not.
+ *
+ * `planned` is a break the plan of a run declared. A model wrote that plan, so it is said to be on purpose
+ * and a person still decides: otherwise declaring a break would be the way round this gate.
  */
-export function contractVerdict(diff, { declaredBreaking = false } = {}) {
+export function contractVerdict(diff, { declaredBreaking = false, planned = false } = {}) {
   if (!diff || !diff.counts) return { needsReview: false, reasons: [] };
   const reasons = [];
   if (diff.counts.breaking) {
     const top = diff.breaking.slice(0, 3).map((b) => `${b.kind}: ${b.subject}`);
     reasons.push(
-      declaredBreaking
+      declaredBreaking || planned
         ? `${diff.counts.breaking} declared breaking contract change(s) — ${top.join('; ')}`
         : `UNDECLARED breaking contract change(s) (${diff.counts.breaking}) — ${top.join('; ')}`,
     );

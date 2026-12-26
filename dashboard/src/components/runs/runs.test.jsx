@@ -19,7 +19,8 @@ import Notifications, { targetOf } from '../../views/Notifications.jsx';
 import Summary from '../../views/Summary.jsx';
 import ProposalDetail from '../ProposalDetail.jsx';
 import ProposalList from '../ProposalList.jsx';
-import { GateRecord } from '../GateRecord.jsx';
+import { GatePills, GateRecord } from '../GateRecord.jsx';
+import { RunTasks } from './RunTasks.jsx';
 import { splitFiles } from '../DiffViewer.jsx';
 
 const now = Date.now();
@@ -166,6 +167,24 @@ describe('what the checks found', () => {
     render(<GateRecord gates={{}} detail={{ coverage: { applicable: true, pct: 12, executable: 25, floor: 50, mode: 'enforce', verdict: { pass: false, reason: 'only 12% is tested' } } }} />);
     expect(screen.getByText('12% of 25 new lines').className).toContain('rose');
     expect(screen.getByText('only 12% is tested')).toBeTruthy();
+  });
+
+  it('says which mistakes the tests let through, and why they were not tried', () => {
+    const { unmount } = render(<><GatePills gates={{ mutation: { checked: true, tried: 3, noticed: 1 } }} /><GateRecord gates={{}} detail={{ mutation: { checked: true, tried: 3, noticed: 1, mode: 'enforce', missed: [{ file: 'fees.js', line: 7, from: '>', to: '<=' }] } }} /></>);
+    expect(screen.getByText('mistakes the tests noticed: 1 of 3')).toBeTruthy();
+    expect(screen.getByText(/fees\.js:7/)).toBeTruthy();
+    expect(screen.getByText('If they notice none, the change is undone')).toBeTruthy();
+    unmount();
+    act(() => setLocale('it'));
+    render(<GateRecord gates={{}} detail={{ mutation: { checked: false, reason: 'no suite looks at the changed files', mode: 'advisory' } }} />);
+    expect(screen.getByText('nessun gruppo di test guarda i file modificati')).toBeTruthy();
+  });
+
+  it('shows how one would know that a task worked, and what it removes on purpose', () => {
+    render(<RunTasks tasks={[{ id: 1, title: 'Faster desk', status: 'done' }, { id: 2, title: 'Other', status: 'done' }]} plan={{ tasks: [{ title: 'Faster desk', acceptance: 'one query instead of ten', breaks: ['openAll'] }] }} />);
+    expect(screen.getByText('It has worked when: one query instead of ten')).toBeTruthy();
+    expect(screen.getByText('Removes on purpose: openAll')).toBeTruthy();
+    expect(screen.getAllByText(/It has worked when/)).toHaveLength(1);
   });
 });
 

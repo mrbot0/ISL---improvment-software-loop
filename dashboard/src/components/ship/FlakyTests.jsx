@@ -33,6 +33,15 @@ export default function FlakyTests() {
     res.refetch();
   };
 
+  const setQuarantine = async (on) => {
+    if (await run('quarantine', () => api.setFlakyQuarantine(on))) toast(tr('Saved'), { type: 'success' });
+    res.refetch();
+  };
+  const release = async (t) => {
+    if (await run(`release-${t.id}`, () => api.releaseFlakyTest(t.id))) toast(tr('The test counts again'), { type: 'success' });
+    res.refetch();
+  };
+
   return (
     <section className="card">
       <CardHead title={tr('Unstable tests')}>
@@ -59,8 +68,13 @@ export default function FlakyTests() {
                       {[2, 3].map((n) => <option key={n} value={n}>{tr('try again {n} times', { n })}</option>)}
                     </select>
                   </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" className="accent-emerald-500" checked={d.quarantine !== false} disabled={!!busy} onChange={(e) => setQuarantine(e.target.checked)} />
+                    {tr('Set aside a test seen unstable twice')}
+                  </label>
                   <span>{tr('Found this week: {n}. In total: {m}.', { n: stats.week ?? 0, m: stats.total ?? 0 })}</span>
                 </div>
+                <SetAside tests={d.tests || []} busy={busy} onRelease={release} />
                 {worst.length > 0 && <p className="mt-2 text-[11px] text-slate-500">{tr('Most often: {names}', { names: worst.map((o) => `${suite(o)} (${o.count})`).join(', ') })}</p>}
                 {events.length > 0
                   ? (
@@ -82,6 +96,29 @@ export default function FlakyTests() {
         </Resource>
       </div>
     </section>
+  );
+}
+
+/** The single tests that passed and failed on the same code. The ones set aside no longer stop a change, and it is said here. */
+function SetAside({ tests, busy, onRelease }) {
+  if (!tests.length) return null;
+  return (
+    <ul className="mt-3 divide-y divide-ink-800 border-y border-ink-800">
+      {tests.map((t) => (
+        <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[12px]">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="break-words text-slate-200">{t.name}</p>
+            <p className="text-[11px] text-slate-500">
+              {[suite(t), t.times === 1 ? tr('seen unstable once') : tr('seen unstable {n} times', { n: t.times }), t.excused ? tr('would have stopped {n} changes', { n: t.excused }) : null, ago(t.lastSeen, '')].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+          {t.quarantinedAt
+            ? <><span className="pill bg-amber-500/15 text-amber-300">{tr('set aside: it does not stop a change')}</span>
+              <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => onRelease(t)}>{tr('Make it count again')}</button></>
+            : <span className="pill bg-ink-800 text-slate-400">{tr('it still counts')}</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 

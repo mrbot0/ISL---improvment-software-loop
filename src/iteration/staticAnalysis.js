@@ -243,6 +243,48 @@ export function calledNames(code, { minLength = 1 } = {}) {
  * consultava, quindi il gate continuava a segnalarlo.
  */
 
+/** Where the bracket opened at `i` closes, or the end of the text. `=>` does not close a `<`. */
+function closing(code, i) {
+  const open = code[i];
+  const close = { '(': ')', '{': '}', '[': ']', '<': '>' }[open];
+  let depth = 0;
+  for (let j = i; j < code.length; j++) {
+    if (code[j] === open) depth++;
+    else if (code[j] === close && !(close === '>' && code[j - 1] === '=')) { if (--depth === 0) return j; }
+  }
+  return code.length;
+}
+
+/**
+ * Does the member whose parameters open at `i` have a body? In TypeScript the same name is written several
+ * times without one, to say which arguments go with which result: those are not copies.
+ */
+function hasBody(code, i) {
+  let typeNext = false; //  a `{` here would open an object type, not the body
+  for (let j = closing(code, i) + 1; j < code.length; j++) {
+    const c = code[j];
+    if (c === '\n') {
+      if (!typeNext && !/^\s*[{:|&=]/.test(code.slice(j))) return false;
+    } else if (/\s/.test(c)) {
+      continue;
+    } else if (c === ';' || c === '}') {
+      return false;
+    } else if (c === '{') {
+      if (!typeNext) return true;
+      j = closing(code, j);
+      typeNext = false;
+    } else if (c === '(' || c === '[' || c === '<') {
+      j = closing(code, j);
+      typeNext = false;
+    } else {
+      typeNext = /[:|&]/.test(c) || (c === '>' && code[j - 1] === '=');
+    }
+  }
+  return false;
+}
+
+const MEMBER = /^\s*((?:(?:public|private|protected|override|static|async|abstract|declare|readonly)\s+)*)(get\s+|set\s+)?\*?\s*(#?[A-Za-z_$][\w$]*)\s*\??\s*(?=[(<])/;
+
 /**
  * Class members declared more than once in the same class body.
  *
@@ -253,29 +295,28 @@ export function duplicateClassMembers(code) {
   const dupes = [];
   for (const cls of code.matchAll(/\bclass\s+([A-Za-z_$][\w$]*)[^{]*\{/g)) {
     const start = cls.index + cls[0].length;
-    let depth = 1;
-    let i = start;
-    while (i < code.length && depth > 0) {
-      if (code[i] === '{') depth++;
-      else if (code[i] === '}') depth--;
-      i++;
-    }
-    const body = code.slice(start, i - 1);
+    const body = code.slice(start, closing(code, start - 1));
     // Only members at depth 1 of the class body.
     const seen = new Map();
     let d = 0;
+    let at = 0;
     for (const line of body.split('\n')) {
-      const m = d === 0 && /^\s*(static\s+)?(?:async\s+)?(get\s+|set\s+)?\*?\s*([A-Za-z_$][\w$]*)\s*\(/.exec(line);
+      const m = d === 0 && MEMBER.exec(line);
       if (m && !/^\s*(?:if|for|while|switch|catch|return)\b/.test(line)) {
-        const name = m[3];
-        const key = `${m[1] ? 'static ' : ''}${name}`;
-        const kind = (m[2] || 'method').trim();
-        const text = line.trim().slice(0, 60);
-        const earlier = seen.get(key) || [];
-        const clash = earlier.find((e) => e.kind === kind || e.kind === 'method' || kind === 'method');
-        if (clash) dupes.push({ cls: cls[1], name, first: clash.text, second: text });
-        else seen.set(key, [...earlier, { kind, text }]);
+        let open = at + m[0].length;
+        if (body[open] === '<') open = closing(body, open) + 1;
+        if (body[open] === '(' && hasBody(body, open)) {
+          const name = m[3];
+          const key = `${/\bstatic\b/.test(m[1]) ? 'static ' : ''}${name}`;
+          const kind = (m[2] || 'method').trim();
+          const text = line.trim().slice(0, 60);
+          const earlier = seen.get(key) || [];
+          const clash = earlier.find((e) => e.kind === kind || e.kind === 'method' || kind === 'method');
+          if (clash) dupes.push({ cls: cls[1], name, first: clash.text, second: text });
+          else seen.set(key, [...earlier, { kind, text }]);
+        }
       }
+      at += line.length + 1;
       d += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
       if (d < 0) d = 0;
     }
@@ -284,12 +325,38 @@ export function duplicateClassMembers(code) {
 }
 
 /**
- * The duplicate members a change introduces in one file. What was already there is not its fault.
- *
- * JavaScript only: in TypeScript a repeated declaration is an overload.
+ * The same in Python, where the second `def` silently replaces the first. A decorated one is left out:
+ * `@name.setter`, `@overload` and the like repeat a name on purpose.
  */
+export function duplicatePythonMethods(src) {
+  const code = String(src).replace(/("{3}|'{3})[\s\S]*?\1/g, (m) => m.replace(/[^\n]/g, '')).replace(/^\s*#.*$/gm, '');
+  const dupes = [];
+  const open = []; // the classes this line is inside of
+  let decorated = false;
+  for (const line of code.split('\n')) {
+    if (!line.trim()) continue;
+    const depth = /^[ \t]*/.exec(line)[0].length;
+    while (open.length && depth <= open.at(-1).depth) open.pop();
+    const cls = open.at(-1);
+    if (cls) cls.body ??= depth;
+    const m = /^[ \t]*(?:async\s+)?(def|class)\s+(\w+)/.exec(line);
+    if (m?.[1] === 'def' && cls && depth === cls.body && !decorated) {
+      const text = line.trim().slice(0, 60);
+      if (cls.seen.has(m[2])) dupes.push({ cls: cls.name, name: m[2], first: cls.seen.get(m[2]), second: text });
+      else cls.seen.set(m[2], text);
+    }
+    if (m?.[1] === 'class') open.push({ name: m[2], depth, body: null, seen: new Map() });
+    // A decorator may take several lines: it lasts until the def or class it is about.
+    decorated = m ? false : decorated || /^\s*@/.test(line);
+  }
+  return dupes;
+}
+
+/** The duplicate members a change introduces in one file. What was already there is not its fault. */
 export function newDuplicateMembers(file, before, after) {
-  if (!/\.(js|jsx|mjs|cjs)$/i.test(file) || !after) return [];
-  const known = new Set(before ? duplicateClassMembers(stripNonCode(before)).map((d) => `${d.cls}.${d.name}`) : []);
-  return duplicateClassMembers(stripNonCode(after)).filter((d) => !known.has(`${d.cls}.${d.name}`));
+  const find = /\.([cm]?[jt]s|[jt]sx)$/i.test(file) ? (src) => duplicateClassMembers(stripNonCode(src))
+    : /\.pyi?$/i.test(file) ? duplicatePythonMethods : null;
+  if (!find || !after) return [];
+  const known = new Set(before ? find(before).map((d) => `${d.cls}.${d.name}`) : []);
+  return find(after).filter((d) => !known.has(`${d.cls}.${d.name}`));
 }

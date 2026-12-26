@@ -15,9 +15,14 @@ export function providerActive() {
   return llm.provider !== 'ollama' && !!llm.baseUrl;
 }
 
-export async function openaiChat({ messages, tools, model, temperature = 0.3, onToken, signal }) {
+/** Providers and models that refused a JSON Schema for the answer. */
+const cannotFormat = new Set();
+
+export async function openaiChat({ messages, tools, model, temperature = 0.3, schema = null, onToken, signal }) {
   if (!llm.baseUrl) throw new Error('ISL_LLM_BASE_URL is not set for the configured LLM provider');
 
+  const formatKey = `${llm.baseUrl} ${model}`;
+  const format = schema && !cannotFormat.has(formatKey);
   const res = await fetch(`${llm.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -31,9 +36,17 @@ export async function openaiChat({ messages, tools, model, temperature = 0.3, on
       stream_options: { include_usage: true },
       temperature,
       ...(tools?.length ? { tools, tool_choice: 'auto' } : {}),
+      ...(format ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } } } : {}),
     }),
     signal,
   });
+  // Not every gateway knows schemas. The prompt asks for the same shape in words, so go on without.
+  if (format && (res.status === 400 || res.status === 422)) {
+    const why = (await res.text()).slice(0, 400);
+    if (!/response_format|json_schema|schema/i.test(why)) throw new Error(`LLM provider ${llm.provider} → ${res.status}: ${why}`);
+    cannotFormat.add(formatKey);
+    return openaiChat({ messages, tools, model, temperature, onToken, signal });
+  }
   if (!res.ok) throw new Error(`LLM provider ${llm.provider} → ${res.status}: ${(await res.text()).slice(0, 400)}`);
 
   let content = '';

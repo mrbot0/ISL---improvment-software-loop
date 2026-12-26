@@ -52,8 +52,11 @@ import { publishPullRequest } from '../deploy/prPublisher.js';
 import { recordHealthSnapshot } from './healthIndex.js';
 import { invalidateBlastGraph, blastRadiusForTask } from './blastRadius.js';
 import { startBisect } from './bisect.js';
+import { releaseRepaired } from './flaky.js';
+import { mutationCheck, mutationMode, mutationVeto, sayMutation } from './mutationCheck.js';
 import { invalidateKnowledgeIndex } from '../context/knowledgeIndex.js';
 import { enqueueReview } from '../core/reviewQueue.js';
+import { modelForAgent } from '../core/modelAssignments.js';
 import { canStartIteration } from '../core/costMeter.js';
 import { checkChangeBudget } from './changeBudget.js';
 import { checkIntentPreserved } from './intentGate.js';
@@ -249,16 +252,18 @@ export function setAsideProtected(plan) {
   return { ...plan, tasks, byAgent, rejected: [...(plan.rejected || []), ...refused] };
 }
 
+/** The minimum mark of every dimension. Zero: no minimum. */
+const floorsOf = (kpi = {}) => ({
+  review: kpi['floor.review'] ?? kpi.review_floor ?? 70,
+  security: kpi['floor.security'] ?? 0,
+  regression: kpi['floor.regression'] ?? 0,
+  test: kpi['floor.test'] ?? 0,
+  workbench: kpi['floor.workbench'] ?? 0,
+});
+
 export function floorBreaches(scores, kpi = {}) {
-  const floors = {
-    review: kpi['floor.review'] ?? kpi.review_floor ?? 70,
-    security: kpi['floor.security'] ?? 0,
-    regression: kpi['floor.regression'] ?? 0,
-    test: kpi['floor.test'] ?? 0,
-    workbench: kpi['floor.workbench'] ?? 0,
-  };
   const breaches = [];
-  for (const [dim, floor] of Object.entries(floors)) {
+  for (const [dim, floor] of Object.entries(floorsOf(kpi))) {
     if (!floor) continue; // soglia a zero = spenta
     const v = scores?.[dim];
     // Una dimensione NON MISURATA non è una dimensione bocciata: una fase saltata non deve
@@ -355,6 +360,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
   // Coverage of the lines THIS change added. Kept because the provenance line reads it after the
   // gate has run; the behaviour gate needs no equivalent, since it writes its record where it runs.
   let coverageResult = null;
+  let mutation = null;
   // Targets closed because the codebase already satisfied them. Kept at run scope so the failure
   // path can tell them apart from work that genuinely did not land.
   const satisfiedTargets = new Set();
@@ -548,20 +554,35 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     }
 
     /* ------------------------------- grade --------------------------------- */
-    const reviewRes = await phase('review', () => review({ diff: diffInfo.diff, sandboxRoot: sandbox, signal }));
+    // Who wrote it, so that somebody else reads it. A run picked up after the work no longer knows: then it is
+    // who would write it today.
+    const wrote = (implResult?.results || []).map((r) => r?.model).filter(Boolean);
+    const writers = [...new Set(wrote.length ? wrote : batchPlan.tasks.map((t) => modelForAgent(t.agent, t).model))];
+    /*
+     * A change nobody read does not go on. It used to: a reviewer that did not answer was a 70, the mark
+     * that passes. The run stops here with its work saved, and picks up at this same step.
+     */
+    const judged = (what, res) => {
+      if (!res.unread) return res;
+      if (res.tooLong) throw new Refused('the diff exceeded the change budget', `${what} was not made — ${res.unread}. Split the work into smaller changes.`);
+      throw new Error(`${what} was not made — ${res.unread}`);
+    };
+    const reviewRes = await phase('review', async () => judged('the review', await review({
+      diff: diffInfo.diff, sandboxRoot: sandbox, tasks: batchPlan.tasks, writers, floor: floorsOf(kpi).review, signal,
+    })));
     if (reviewRes) scores.review = reviewRes.score;
     // A new module that nothing imports is dead code — the exact "refactor that adds an
     // unused hook" hole. It's a hard veto: we do not commit cruft.
     const deadFindings = reviewRes?.dead || [];
     const unusedNewFiles = deadFindings.filter((d) => d.kind === 'unused-file');
 
-    const secRes = await phase('security', () => security({ diff: diffInfo.diff, signal }));
+    const secRes = await phase('security', async () => judged('the security review', await security({ diff: diffInfo.diff, writers, floor: floorsOf(kpi).security, signal })));
     if (secRes) scores.security = secRes.score;
     // A change that introduces a secret or strips a security control is a hard veto — an
     // autonomous agent must never weaken security, no matter its overall score.
     const securityVeto = secRes?.veto ? secRes.findings || [] : [];
 
-    const regRes = await phase('regression', () => regressionCheck({ root: sandbox }));
+    const regRes = await phase('regression', () => regressionCheck({ root: sandbox, declared: batchPlan.tasks.flatMap((t) => t.breaks || []) }));
     if (regRes) scores.regression = regRes.score;
 
     const testRes = await phase('test', () => test({ sandboxRoot: sandbox, changedPaths: diffInfo.files, iterationId, baseCommit: base }));
@@ -889,6 +910,21 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         }
       }
 
+      /*
+       * WOULD THE TESTS NOTICE A MISTAKE? (see mutationCheck.js) After everything else, because it runs the
+       * suite up to three more times; and before the threshold, because its record belongs to this run.
+       */
+      if (mutationMode() !== 'off' && testRes?.results?.length && !(total != null && total < bar.min)) {
+        mutation = await mutationCheck({ root: sandbox, diff: diffInfo.diff, changed: diffInfo.files, results: testRes.results, signal })
+          .catch((e) => { if (signal?.aborted) throw e; return { checked: false, reason: e.message, tried: 0, noticed: 0, missed: [] }; });
+        updateIteration(iterationId, { mutationJson: JSON.stringify({ ...mutation, mode: mutationMode() }) });
+        const where = mutation.missed.map((m) => `${m.file}:${m.line} (${m.from} → ${m.to})`).join(', ');
+        lg[mutation.missed.length ? 'warn' : 'info'](`usefulness of the tests: ${sayMutation(mutation)}${where ? `; not noticed: ${where}` : ''}`, { runId: iterationId });
+        if (mutationVeto(mutation) && mutationMode() === 'enforce') {
+          throw new Refused('the tests do not notice a mistake', `useless-test veto — ${sayMutation(mutation)}: ${where}. A test has to fail when the code it is about is wrong.`);
+        }
+      }
+
       if (total != null && total < bar.min) {
         rolledBack = true;
         status = 'rolled_back';
@@ -900,12 +936,13 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       // explainable and auditable after the fact.
       const byAgent = Object.entries(batchPlan.byAgent || {}).map(([a, n]) => `${a}×${n}`).join(' ');
       const provenance =
-        `Provenance: model ${ollamaCfg.model} · agents ${byAgent || '—'} · ` +
+        `Provenance: model ${writers.join(', ') || ollamaCfg.model}${reviewRes?.model ? ` · reviewed by ${reviewRes.model}` : ''} · agents ${byAgent || '—'} · ` +
         `gates passed [review ${scores.review ?? '—'} · security ${scores.security ?? '—'}${secRes?.findings?.length ? ` (${secRes.findings.length} scan finding(s))` : ''} · ` +
         `regression ${scores.regression ?? '—'} · tests ${testRes?.summary || scores.test} · dead-code ${deadFindings.length ? deadFindings.length : 'clean'}` +
         // Coverage of the change's OWN lines. `n/a` states plainly that it could not be measured;
         // omitting it would let a reader assume the gate ran and was satisfied.
-        ` · changed-line coverage ${coverageResult?.applicable ? `${coverageResult.pct}% of ${coverageResult.executable}${coverageGateMode() === 'advisory' ? ' (advisory)' : ''}` : 'n/a'}]`;
+        ` · changed-line coverage ${coverageResult?.applicable ? `${coverageResult.pct}% of ${coverageResult.executable}${coverageGateMode() === 'advisory' ? ' (advisory)' : ''}` : 'n/a'}` +
+        ` · planted mistakes noticed ${mutation?.checked ? `${mutation.noticed}/${mutation.tried}` : 'n/a'}]`;
       const msg =
         `[ai-iter#${iterationId}] ${batchPlan.title}\n\n` +
         `Score ${total}/100 (review ${scores.review ?? '—'} · sec ${scores.security ?? '—'} · ` +
@@ -984,9 +1021,14 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         enqueueReview({
           iterationId, agent: dominantAgent, area, title: batchPlan.title, commitSha, blast,
           filesChanged: diffInfo.files.length, additions: diffInfo.additions, deletions: diffInfo.deletions,
-          files: committedPaths(commitSha), contract,
+          files: committedPaths(commitSha), contract, plannedBreaking: !!regRes?.declared?.length,
         });
       } catch (e) { lg.warn?.(`review-queue enqueue failed: ${e.message}`, { runId: iterationId }); }
+
+      try {
+        const back = releaseRepaired(diffInfo.files);
+        if (back.length) lg.info(`judged again after this change to their file: ${back.join('; ').slice(0, 300)}`, { runId: iterationId });
+      } catch (e) { lg.warn(`unstable tests could not be released: ${e.message}`, { runId: iterationId }); }
 
       invalidateBlastGraph(); // the import graph changed — next blast-radius query rebuilds it
       invalidateKnowledgeIndex(); // files changed — next knowledge query rebuilds the index

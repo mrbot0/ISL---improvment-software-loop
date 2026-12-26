@@ -197,6 +197,7 @@ export const api = {
   seedStructural: (max = 5) => post('/api/structural/seed', { max }),
   dependencies: () => get('/api/dependencies'),
   scanDependencies: () => post('/api/dependencies/scan', {}),
+  allowDependencyLookup: (on) => post('/api/dependencies/lookup', { on }),
   remediation: () => get('/api/dependencies/remediate'),
   startRemediation: (projectDir) => post('/api/dependencies/remediate', projectDir ? { projectDir } : {}),
   blastRadius: (file) => get('/api/blast-radius?' + new URLSearchParams({ file })),
@@ -222,6 +223,8 @@ export const api = {
   flaky: () => get('/api/flaky'),
   setFlakyRetries: (retries) => post('/api/flaky/retries', { retries }),
   scanFlaky: (body = {}) => post('/api/flaky/scan', body),
+  setFlakyQuarantine: (on) => post('/api/flaky/quarantine', { on }),
+  releaseFlakyTest: (id) => post('/api/flaky/release', { id }),
   regressionCommits: () => get('/api/regression/commits'),
   bisectResult: () => get('/api/regression/bisect'),
   startBisect: (body = {}) => post('/api/regression/bisect', body),
@@ -250,6 +253,8 @@ export const api = {
   setCoverageGate: (body) => post('/api/coverage-gate', body), // { mode?, minPct? }
   scopeGate: () => get('/api/scope-gate'), // { mode, modes }
   setScopeGate: (mode) => post('/api/scope-gate', { mode }),
+  mutationCheck: () => get('/api/mutation-check'), // { mode, modes }
+  setMutationCheck: (mode) => post('/api/mutation-check', { mode }),
   autonomy: () => get('/api/autonomy'), // { mode, health, guardDrop, … }
   setAutonomy: (guardDrop) => post('/api/autonomy', { guardDrop }),
   modelRouting: () => get('/api/models/routing'), // { config }

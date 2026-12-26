@@ -66,7 +66,7 @@ export default function Security({ toast }) {
   );
 }
 
-const LEVELS = [['critical', 'Critical', 'text-rose-300'], ['high', 'High', 'text-amber-300'], ['moderate', 'Medium', 'text-sky-300'], ['low', 'Low', 'text-slate-300']];
+const LEVELS = [['critical', 'Critical', 'text-rose-300'], ['high', 'High', 'text-amber-300'], ['moderate', 'Medium', 'text-sky-300'], ['low', 'Low', 'text-slate-300'], ['unrated', 'No severity given', 'text-slate-300']];
 
 /** Known vulnerabilities in what the project depends on. Slow and on the network, so it runs when asked. */
 function Dependencies({ toast }) {
@@ -80,44 +80,64 @@ function Dependencies({ toast }) {
     res.setRunning(true);
     invalidateResource('security:deps');
   };
-  const read = (scan?.projects || []).filter((p) => p.status === 'ok');
-  const unread = (scan?.projects || []).filter((p) => p.status !== 'ok');
+  const allow = async () => {
+    if (await act(() => api.allowDependencyLookup(true))) start();
+  };
+  const forbid = async () => {
+    await act(() => api.allowDependencyLookup(false), tr('Saved'));
+    res.refetch();
+  };
+  const projects = scan?.projects || [];
+  const read = projects.filter((p) => p.status === 'ok');
+  const held = projects.filter((p) => p.status === 'held');
+  const loose = projects.filter((p) => p.status === 'loose' || (p.status === 'ok' && p.loose));
+  const unread = projects.filter((p) => p.status === 'unavailable');
+  const name = (p) => `${p.dir === '.' ? tr('project root') : p.dir}${p.ecosystem && p.ecosystem !== 'npm' ? ` (${p.ecosystem})` : ''}`;
   const found = scan?.totals?.total || 0;
 
   return (
     <Panel
       title={tr('Known vulnerabilities in the dependencies')}
-      subtitle={tr('Compares the packages of the project with the public list of known vulnerabilities. It needs the network, and for now it reads npm packages only.')}
+      subtitle={tr('Compares the packages of the project with the public lists of known vulnerabilities. It needs the network.')}
       action={can('loop.run') && <button type="button" className={scan ? 'btn-ghost' : 'btn-primary'} disabled={busy || running} onClick={start}>{running ? <><Spinner /> {tr('Searching…')}</> : scan ? tr('Search again') : tr('Search now')}</button>}
     >
       <Resource {...res} isEmpty={() => !scan} emptyIcon="box" emptyTitle={tr('Not searched yet')}>
         {() => (
           <>
-            {!scan.projects?.length && <Note>{tr('No npm project with a lock file was found, so nothing can be said about the dependencies.')}</Note>}
-            {read.length > 0 && !found && <Note tone="good" role="status">{tr('No known vulnerability.')}</Note>}
-            {unread.length > 0 && <Note tone="warn" role="status">{tr('Could not be checked: {names}.', { names: unread.map((p) => p.dir).join(', ') })}</Note>}
+            {!scan.projects?.length && <Note>{tr('No list of dependencies that ISL can read was found, so nothing can be said about them.')}</Note>}
+            {read.length > 0 && !found && <Note tone="good" role="status">{held.length || unread.length ? tr('No known vulnerability in what was checked.') : tr('No known vulnerability.')}</Note>}
+            {held.length > 0 && (
+              <Note tone="warn" role="status">
+                <p>{tr('Not checked yet: {names}.', { names: held.map(name).join(', ') })}</p>
+                <p className="mt-1">{tr('These packages are looked up on osv.dev, a public service. The names and versions of the packages would leave this computer; the code would not.')}</p>
+                {can('governance.write') && <button type="button" className="btn-ghost mt-2" disabled={busy || running} onClick={allow}>{tr('Allow it and search')}</button>}
+              </Note>
+            )}
+            {loose.length > 0 && <Note>{tr('In {names} some versions are not written exactly, so they could not be looked up. A lock file solves it.', { names: loose.map(name).join(', ') })}</Note>}
+            {unread.length > 0 && <Note tone="warn" role="status">{tr('Could not be checked: {names}.', { names: unread.map(name).join(', ') })}</Note>}
             {found > 0 && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {LEVELS.map(([k, label, tone]) => <Figure key={k} label={tr(label)} value={scan.totals[k] || 0} tone={scan.totals[k] ? tone : 'text-slate-500'} flat />)}
+                {LEVELS.filter(([k]) => k !== 'unrated' || scan.totals.unrated > 0).map(([k, label, tone]) => <Figure key={k} label={tr(label)} value={scan.totals[k] || 0} tone={scan.totals[k] ? tone : 'text-slate-500'} flat />)}
               </div>
             )}
             {read.length > 0 && (
               <ul className="divide-y divide-ink-800">
                 {read.map((p) => (
-                  <li key={p.dir} className="py-2">
+                  <li key={`${p.dir}:${p.ecosystem}`} className="py-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-2 text-[12px]">
-                      <span className="break-all font-mono text-slate-200">{p.dir === '.' ? tr('project root') : p.dir}</span>
-                      <span className="text-slate-500">{!p.vulnerabilities?.total ? tr('no problems') : p.vulnerabilities.total === 1 ? tr('1 problem') : tr('{n} problems', { n: p.vulnerabilities.total })}</span>
+                      <span className="break-all font-mono text-slate-200">{name(p)}</span>
+                      <span className="text-slate-500">{p.packages ? `${tr('{n} packages', { n: p.packages })} · ` : ''}{!p.vulnerabilities?.total ? tr('no problems') : p.vulnerabilities.total === 1 ? tr('1 problem') : tr('{n} problems', { n: p.vulnerabilities.total })}</span>
                     </div>
-                    {(p.top || []).slice(0, 3).map((v) => (
-                      <div key={v.name} className="mt-1 flex items-start gap-2 text-[11px] text-slate-500"><SeverityPill severity={v.severity} /><span className="min-w-0 break-words"><span className="text-slate-300">{v.name}</span>{v.title ? ` · ${v.title}` : ''}</span></div>
+                    {(p.top || []).slice(0, 3).map((v, i) => (
+                      <div key={`${v.name}:${i}`} className="mt-1 flex items-start gap-2 text-[11px] text-slate-500"><SeverityPill severity={v.severity} /><span className="min-w-0 break-words"><span className="text-slate-300">{v.name}</span>{v.version ? ` ${v.version}` : ''}{v.title ? ` · ${v.title}` : ''}{v.fixedIn ? ` · ${tr('closed in {version}', { version: v.fixedIn })}` : ''}</span></div>
                     ))}
                   </li>
                 ))}
               </ul>
             )}
             {scan.scannedAt && <p className="text-[11px] text-slate-500">{tr('Searched {when}', { when: ago(scan.scannedAt) })}</p>}
-            {found > 0 && <SafeUpgrades toast={toast} />}
+            {data?.lookup && can('governance.write') && <button type="button" className="text-[11px] text-slate-500 underline hover:text-slate-300" disabled={busy} onClick={forbid}>{tr('Stop asking osv.dev')}</button>}
+            {projects.some((p) => p.ecosystem === 'npm' || !p.ecosystem) && found > 0 && <SafeUpgrades toast={toast} />}
           </>
         )}
       </Resource>

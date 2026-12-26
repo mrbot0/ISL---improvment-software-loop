@@ -114,11 +114,17 @@ test('a getter with its setter, and a static beside an instance member, are not 
   assert.equal(duplicateClassMembers('class Desk {\n  get open() { return 1; }\n  get open() { return 2; }\n}').length, 1);
 });
 
-test('a change answers only for the duplicates it adds, and TypeScript overloads are not some', () => {
+test('a change answers only for the duplicates it adds, and what is repeated on purpose is not some', () => {
   const old = 'class Desk {\n  open() {}\n  open() {}\n}';
   assert.deepEqual(newDuplicateMembers('a.js', old, `${old}\n`), []);
   assert.equal(newDuplicateMembers('a.js', null, old).length, 1);
-  assert.deepEqual(newDuplicateMembers('a.ts', null, old), []);
+  assert.equal(newDuplicateMembers('a.ts', null, old).length, 1, 'two bodies with one name are a mistake in TypeScript too');
+  const overloads = 'class Desk {\n  open(a: string): void;\n  open(a: number): { n: number };\n  open(a: any): { n: number } | void {\n    return a;\n  }\n  shut(a): void\n  shut(b): void\n  shut(c: any) { }\n}';
+  assert.deepEqual(newDuplicateMembers('a.ts', null, overloads), []);
+  assert.deepEqual(newDuplicateMembers('a.ts', null, 'class Desk {\n  private open<T>(x: T): Promise<{ a: 1 }> { }\n  public async open(x) { }\n}').map((d) => d.name), ['open']);
+  const python = 'class Desk:\n    """def open(self): in the words"""\n    @property\n    def key(self): ...\n    @key.setter\n    def key(self, v): ...\n    def open(self):\n        def inner(): ...\n        def inner(): ...\n';
+  assert.deepEqual(newDuplicateMembers('a.py', null, python), []);
+  assert.deepEqual(newDuplicateMembers('a.py', python, `${python}    async def open(self): ...\n`).map((d) => `${d.cls}.${d.name}`), ['Desk.open']);
 });
 
 test('a parameter whose default is a call does not hide the function, nor a helper that is missing', () => {

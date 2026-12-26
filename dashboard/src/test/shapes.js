@@ -150,7 +150,7 @@ export const API_SHAPES = {
     tasks: [{ id: 1, kind: 'improvement', title: 'Tighten x', status: 'done', agent: 'implementer', filesChanged: ['src/a.js'], summary: 's' }],
     failure: null, resumable: false, restarts: 0, isolation: null,
   },
-  flaky: { events: [], stats: { total: 0, week: 0, topOffenders: [] }, retries: 1, scan: null, running: false },
+  flaky: { events: [], stats: { total: 0, week: 0, topOffenders: [] }, retries: 1, tests: [], quarantine: true, scan: null, running: false },
   memory: { list: [{ id: 1, scope: 'global', kind: 'lesson', title: 'A lesson', content: 'body', source: 'engine', uses: 0, pinned: false, createdAt: now, updatedAt: now }], stats: { total: 1, byScope: { global: 1 }, byKind: { lesson: 1 } }, impact: [] },
 
   roles: {
@@ -173,6 +173,7 @@ export const API_SHAPES = {
   compareConfigs: { ok: true, setVersion: 1, cases: 20, evaluations: 60, baseline: { held: 30, auto: 30 }, candidate: { held: 28, auto: 32 }, flips: { loosened: 2, tightened: 0, loosenedCases: [], tightenedCases: [] }, verdict: 'looser', safeToPromote: false },
   coverageGate: { mode: 'advisory', minPct: 60, modes: ['off', 'advisory', 'enforce'], defaultMinPct: 60 },
   scopeGate: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
+  mutationCheck: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
   qualityGates: { minScore: 70, maxRisk: 'medium', requireTests: true, requireGreenBuild: true, blockOnHighCve: false },
   autonomy: { mode: 'normal', health: 72, peak: 75, drop: 3, threshold: 10, reason: 'health is stable', guardDrop: 10 },
   protectedPaths: { paths: ['**/migrations/**'] },

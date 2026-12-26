@@ -656,6 +656,8 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         effectiveTask.newFiles?.length &&
           `These are NEW files — create them with write_file: ${effectiveTask.newFiles.join(', ')}. The others already exist; edit them with edit_file.`,
         task.steps?.length && `Suggested steps:\n${task.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+        task.acceptance && `It has worked when: ${task.acceptance}\nCheck exactly that before finish(). The review compares your change with it.`,
+        task.breaks?.length && `This task removes on purpose, and nothing else that is public: ${task.breaks.join(', ')}`,
         task.integration && `Integration notes: ${task.integration}`,
         blast && `\n${blast}`,
         priorArt && `\n${priorArt}`,

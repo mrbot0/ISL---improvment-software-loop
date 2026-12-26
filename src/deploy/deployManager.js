@@ -4,6 +4,7 @@ import { BaseManager } from '../managers/baseManager.js';
 import { REPO_ROOT } from '../config.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
+import { INFRA_FINDINGS, RELEASE_STRATEGY } from '../core/answerShapes.js';
 import { llmJson } from '../iteration/llm.js';
 import { notify, listIterations, getIteration } from '../db_iteration.js';
 import { projectContextBlurb } from '../context/contextManager.js';
@@ -73,7 +74,7 @@ export async function defineReleaseStrategy({ cloud = 'gcp', environment = 'prod
     `\nTERRAFORM (excerpt):\n${tf}`,
   ].join('\n');
 
-  const r = await llmJson({ purpose: 'deploy', system: STRATEGY_SYSTEM, user, temperature: 0.3, signal });
+  const r = await llmJson({ purpose: 'deploy', system: STRATEGY_SYSTEM, user, temperature: 0.3, schema: RELEASE_STRATEGY, signal });
   const data = r.data || {};
   const plan = {
     cloud,
@@ -128,6 +129,7 @@ export async function checkTerraformDrift({ signal, diff = null } = {}) {
       system: DRIFT_SYSTEM,
       user: `CODE CHANGE: ${change.title || ''}\n\`\`\`diff\n${change.diff}\n\`\`\`\n\nPROJECT TERRAFORM:\n${tf}`,
       temperature: 0.2,
+      schema: INFRA_FINDINGS,
       signal,
     });
     out = Array.isArray(r.data?.findings) ? r.data.findings.slice(0, 10) : [];

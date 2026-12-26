@@ -3,6 +3,7 @@ import { computeMetrics, updateAgent, getAgent } from '../db.js';
 import { listIterations } from '../db_iteration.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
+import { IMPROVEMENT_SIGNALS } from '../core/answerShapes.js';
 import { llmJson } from '../iteration/llm.js';
 import { briefingFor } from '../context/fleetBriefing.js';
 import { controller } from '../core/controller.js';
@@ -370,7 +371,7 @@ export async function distillImprovements({ signal } = {}) {
   const user = (briefing ? `${briefing}
 
 ` : '') + `ERROR CLUSTERS\n${JSON.stringify(report.clusters.slice(0, 12), null, 2)}\n\nERRORS BY AGENT\n${JSON.stringify(report.byAgent, null, 2)}\n\nOPEN ANOMALIES\n${JSON.stringify(report.anomalies.slice(0, 12), null, 2)}`;
-  const r = await llmJson({ purpose: 'reliability', system: ADVISOR_SYSTEM, user, temperature: 0.3, signal });
+  const r = await llmJson({ purpose: 'reliability', system: ADVISOR_SYSTEM, user, temperature: 0.3, schema: IMPROVEMENT_SIGNALS, signal });
   const out = Array.isArray(r.data?.signals) ? r.data.signals.slice(0, 8) : [];
   for (const s of out) {
     const applyTo = ['agent', 'control', 'manager', 'none'].includes(s.applyTo) ? s.applyTo : 'none';

@@ -6,7 +6,7 @@ import { PageHeader } from '../components/ui.jsx';
 import CostBudget from '../components/CostBudget.jsx';
 import { useRights } from '../components/rules/hooks.js';
 import { Note } from '../components/rules/parts.jsx';
-import { CoverageGate, QualityGates, ScopeGate } from '../components/rules/Checks.jsx';
+import { CoverageGate, MutationCheck, QualityGates, ScopeGate } from '../components/rules/Checks.jsx';
 import Autonomy from '../components/rules/Autonomy.jsx';
 import ApprovalPolicy from '../components/rules/ApprovalPolicy.jsx';
 import SelfEvaluation from '../components/rules/SelfEvaluation.jsx';
@@ -20,7 +20,7 @@ import { t as tr } from '../i18n.js';
 
 /** Where the rules are set: what a change must pass, who decides, what may leave, and what is kept of it all. */
 const SECTIONS = [
-  ['checks', 'Checks', (p) => <><CoverageGate {...p} /><ScopeGate {...p} /><QualityGates {...p} /></>],
+  ['checks', 'Checks', (p) => <><CoverageGate {...p} /><MutationCheck {...p} /><ScopeGate {...p} /><QualityGates {...p} /></>],
   ['approvals', 'Approvals', (p) => <><Autonomy {...p} /><ApprovalPolicy {...p} /><SelfEvaluation {...p} /></>],
   ['protected', 'Protected paths', (p) => <ProtectedPaths {...p} />],
   ['roles', 'Roles', (p) => <Roles {...p} />],

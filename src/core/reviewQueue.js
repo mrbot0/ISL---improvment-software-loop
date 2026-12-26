@@ -76,7 +76,7 @@ registerSchema(() => {
  * Decide whether a landed change needs a human, given its risk and the acting agent's trust.
  * @returns {{ decision:'auto'|'review', risk:'low'|'medium'|'high', reasons:string[] }}
  */
-export function classifyChange({ agent, blast = null, filesChanged = 0, additions = 0, deletions = 0, files = [], area = null, contract = null, declaredBreaking = false } = {}) {
+export function classifyChange({ agent, blast = null, filesChanged = 0, additions = 0, deletions = 0, files = [], area = null, contract = null, declaredBreaking = false, plannedBreaking = false } = {}) {
   const trust = agentTrust(agent || 'implementer');
   const blastRisk = blast?.risk || 'low';
   const sensitive = !!blast?.sensitive;
@@ -110,7 +110,7 @@ export function classifyChange({ agent, blast = null, filesChanged = 0, addition
   // PUBLIC-CONTRACT GATE: a change that removes a route, an export or a database column breaks
   // consumers OUTSIDE this repo, which no test here can observe. An undeclared breaking change
   // always wants a human, whatever the agent has earned; a declared one is surfaced, not blocked.
-  const contractVerdictResult = contract ? contractVerdict(contract, { declaredBreaking }) : null;
+  const contractVerdictResult = contract ? contractVerdict(contract, { declaredBreaking, planned: plannedBreaking }) : null;
   if (contractVerdictResult?.reasons?.length) reasons.push(...contractVerdictResult.reasons);
   if (contractVerdictResult?.needsReview) needsReview = true;
 
@@ -141,8 +141,8 @@ export function classifyChange({ agent, blast = null, filesChanged = 0, addition
 }
 
 /** Record a landed change in the queue (pending if it needs a human, else auto-approved). */
-export function enqueueReview({ iterationId, agent, area, title, commitSha, blast, filesChanged = 0, additions = 0, deletions = 0, files = [], contract = null, authoredBy = null } = {}) {
-  const cls = classifyChange({ agent, blast, filesChanged, additions, deletions, files, area, contract });
+export function enqueueReview({ iterationId, agent, area, title, commitSha, blast, filesChanged = 0, additions = 0, deletions = 0, files = [], contract = null, plannedBreaking = false, authoredBy = null } = {}) {
+  const cls = classifyChange({ agent, blast, filesChanged, additions, deletions, files, area, contract, plannedBreaking });
   const { decision, risk, reasons, trust } = cls;
   const status = decision === 'review' ? 'pending' : 'auto';
   const policyRecord = cls.policy?.matched?.length

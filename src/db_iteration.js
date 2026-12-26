@@ -181,6 +181,7 @@ ensureColumns('iterations', {
   // actually has when a change turns out to be wrong.
   behaviour_json: 'TEXT', //  refactor runs: did the suite behave the same before and after?
   coverage_json: 'TEXT', //  coverage of the lines THIS change added, plus the gate's verdict
+  mutation_json: 'TEXT', //  mistakes put in the code on purpose, and how many the tests noticed
   waves_json: 'TEXT', //  the parallel execution plan actually used
   workbench_score: 'INTEGER', //  does the app actually boot and serve?
   parallel_saved_ms: 'INTEGER NOT NULL DEFAULT 0',
@@ -558,9 +559,10 @@ const rowToIter = (r, { withDiff = false } = {}) => ({
       applicable: c.applicable, pct: c.pct, executable: c.executable,
       mode: c.mode, pass: c.verdict?.pass, reason: c.applicable ? undefined : c.reason,
     })),
+    mutation: summarise(r.mutation_json, (m) => ({ checked: m.checked, tried: m.tried, noticed: m.noticed, mode: m.mode, reason: m.reason })),
   },
   ...(withDiff
-    ? { gateDetail: { behaviour: P(r.behaviour_json), coverage: P(r.coverage_json) } }
+    ? { gateDetail: { behaviour: P(r.behaviour_json), coverage: P(r.coverage_json), mutation: P(r.mutation_json) } }
     : {}),
   filesChanged: r.files_changed,
   additions: r.additions,
@@ -617,7 +619,7 @@ export function updateIteration(id, patch) {
     failureExplanation: 'failure_explanation', failureRemedy: 'failure_remedy',
     resumeFrom: 'resume_from', resumable: 'resumable', pendingDiff: 'pending_diff',
     restarts: 'restarts', wavesJson: 'waves_json', parallelSavedMs: 'parallel_saved_ms',
-    isolation: 'isolation', behaviourJson: 'behaviour_json', coverageJson: 'coverage_json',
+    isolation: 'isolation', behaviourJson: 'behaviour_json', coverageJson: 'coverage_json', mutationJson: 'mutation_json',
   };
   const sets = [];
   const vals = [];

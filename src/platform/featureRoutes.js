@@ -27,11 +27,12 @@ import { listMemory, memoryStats, remember, pinMemory, deleteMemory } from '../m
 import { lessonImpact } from '../memory/lessonImpact.js';
 import { situationSnapshot, areaMap, projectAreas } from '../context/contextAgent.js';
 import { networkSnapshot } from '../core/decisionNetwork.js';
-import { getLastDependencyScan, startDependencyScan, isDependencyScanRunning } from '../deploy/depScan.js';
+import { allowLookup, getLastDependencyScan, lookupAllowed, startDependencyScan, isDependencyScanRunning } from '../deploy/depScan.js';
 import { startRemediation, getLastRemediation, isRemediationRunning } from '../deploy/cveRemediate.js';
 import { fleetCommits, startBisect, getLastBisect, isBisectRunning, revertCommit } from '../iteration/bisect.js';
 import { getChangeBudget, setChangeBudget } from '../iteration/changeBudget.js';
-import { listFlakyEvents, flakyStats, getFlakyRetries, setFlakyRetries, startFlakyScan, getLastFlakyScan, isFlakyScanRunning } from '../iteration/flaky.js';
+import { listFlakyEvents, listFlakyTests, flakyStats, getFlakyRetries, setFlakyRetries, quarantineOn, setQuarantine, releaseFlakyTest, startFlakyScan, getLastFlakyScan, isFlakyScanRunning } from '../iteration/flaky.js';
+import { MODES as MUTATION_MODES, mutationMode, setMutationMode } from '../iteration/mutationCheck.js';
 import { coverageGateMode, setCoverageGateMode, coverageGateFloor, setCoverageGateFloor, DEFAULT_MIN_PCT } from '../iteration/changedLineCoverage.js';
 import { scopeGateMode, setScopeGateMode } from '../iteration/scopeGate.js';
 import { analyseTree, applyCleanup } from '../workbench/treeCleaner.js';
@@ -173,11 +174,13 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // The Decision Network: the learned (agent × area) competence graph driving routing.
   app.get('/api/decisions', wrap((_req, res) => res.json(networkSnapshot())));
 
-  // Dependency & CVE scan: known vulnerabilities in the target app's dependencies (npm audit).
+  // Known vulnerabilities in the target app's dependencies (npm audit, and osv.dev for everything else).
   // Slow + needs network, so the result is cached and refreshed by a background trigger.
   app.get('/api/dependencies', wrap((_req, res) => {
-    res.json({ scan: getLastDependencyScan(), running: isDependencyScanRunning() });
+    res.json({ scan: getLastDependencyScan(), running: isDependencyScanRunning(), lookup: lookupAllowed() });
   }));
+  // Sending the names of the packages to osv.dev is a decision about what leaves the machine.
+  app.post('/api/dependencies/lookup', wrap((req, res) => res.json({ lookup: allowLookup(req.body?.on === true, req.user?.email || req.user?.id || 'system') })));
   app.post('/api/dependencies/scan', wrap((_req, res) => {
     const started = startDependencyScan();
     res.json({ started, running: true });
@@ -257,8 +260,10 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
 
   // Flaky-test detection & quarantine: a failing suite that passes on retry is a flake, not a
   // regression — it must not reject good changes. Surface the flakes + tune the retry guard.
-  app.get('/api/flaky', wrap((_req, res) => res.json({ events: listFlakyEvents(), stats: flakyStats(), retries: getFlakyRetries(), scan: getLastFlakyScan(), running: isFlakyScanRunning() })));
+  app.get('/api/flaky', wrap((_req, res) => res.json({ events: listFlakyEvents(), stats: flakyStats(), tests: listFlakyTests(), quarantine: quarantineOn(), retries: getFlakyRetries(), scan: getLastFlakyScan(), running: isFlakyScanRunning() })));
   app.post('/api/flaky/retries', wrap((req, res) => res.json({ retries: setFlakyRetries(req.body?.retries) })));
+  app.post('/api/flaky/quarantine', wrap((req, res) => res.json({ quarantine: setQuarantine(req.body?.on !== false) })));
+  app.post('/api/flaky/release', wrap((req, res) => (releaseFlakyTest(req.body?.id) ? res.json({ released: true }) : res.status(404).json({ error: 'Test not found' }))));
   /* ── Models: obtain one, then hand it to the agents ───────────────────────── */
   app.get('/api/models/pulls', wrap((_req, res) => res.json({
     ...pullStatus(),
@@ -422,6 +427,13 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     const mode = req.body?.mode == null ? coverageGateMode() : setCoverageGateMode(req.body.mode);
     const minPct = req.body?.minPct == null ? coverageGateFloor() : setCoverageGateFloor(req.body.minPct);
     res.json({ mode, minPct });
+  }));
+
+  // Whether the tests notice a mistake put in the code on purpose. See mutationCheck.js.
+  app.get('/api/mutation-check', wrap((_req, res) => res.json({ mode: mutationMode(), modes: MUTATION_MODES })));
+  app.post('/api/mutation-check', wrap((req, res) => {
+    if (!MUTATION_MODES.includes(req.body?.mode)) return res.status(400).json({ error: 'mode must be off, advisory or enforce' });
+    res.json({ mode: setMutationMode(req.body.mode) });
   }));
 
   /*

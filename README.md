@@ -61,8 +61,12 @@ At the end the change meets a set of **deterministic vetoes**. None of them asks
 removed something public) · `security` · `scope` (an identifier that is used and bound nowhere) ·
 `conflict` (unresolved merge markers) · `schema` (a field with no migration) · `intent` (the diff
 does not match the task title) · `behaviour` · `dead-code` · `coverage` · `duplicate-member` (a class that defines a
-method twice) · the application no longer starting · and the operator's own rules: paths no agent may touch, and a test
+method twice) · tests that notice no mistake (if you turn that on) · the application no longer starting · and the operator's own rules: paths no agent may touch, and a test
 with every change if you ask for it.
+
+Two phases do ask a model for a mark, review and security. They read the whole diff, part by part, and the worst part
+counts. If another installed model of similar size can do it, whoever wrote the change does not judge it. And **no answer
+is no mark**: when the model is down the work is kept and waits for a review; it never lands on an assumed score.
 
 Next to them, the **per-dimension floors**. A weighted average answers *"how good is this overall"*;
 committing is a different question: *"is there anything that disqualifies it on its own"*. An average

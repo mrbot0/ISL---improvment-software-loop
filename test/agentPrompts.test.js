@@ -113,6 +113,18 @@ test('a task the model repeats is planned once, and an impossible one takes nobo
   assert.deepEqual(tasks.map((t) => t.title), ['Check the dates', 'Unrelated']);
 });
 
+test('what a task removes on purpose is written in the plan, and "none" is not a name', async () => {
+  const [a, b] = [fn('a.py'), fn('b.py', 'giveBack', 90)];
+  model.answer = () => JSON.stringify({ title: 't', tasks: [
+    { ref: `fn:${a}`, title: 'Drop the old way', files: ['src/a.py'], steps: ['x'], breaks: ['lendAll', ' lendAll ', 'None'], acceptance: 'one way to lend' },
+    { ref: `fn:${b}`, title: 'Unrelated', files: ['src/b.py'], steps: [], breaks: 'n/a' },
+  ] });
+  const { tasks } = await m.plan();
+  assert.deepEqual(tasks.map((t) => t.breaks), [['lendAll'], []]);
+  assert.equal(tasks[0].acceptance, 'one way to lend');
+  assert.ok(model.requests[0].format?.properties?.tasks, 'the shape of the plan is asked for');
+});
+
 test('the planner reads why the last attempt on a target did not land', async () => {
   const a = fn('a.py');
   const run = Number(m.db.prepare("INSERT INTO iterations (status, error, started_at) VALUES ('rolled_back', 'veto', 0)").run().lastInsertRowid);

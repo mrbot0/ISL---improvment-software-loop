@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { db, getSetting, registerSchema, setSetting } from '../db.js';
-import { modelFor } from '../config.js';
+import { chosenModelFor, modelFor } from '../config.js';
+import { providerActive } from '../openaiProvider.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { detectModels, getDetected } from './models.js';
@@ -280,6 +281,31 @@ export function modelForAgent(agentId, task = null, { role = 'implement' } = {})
   } catch (e) {
     return { model: configured, source: 'phase', by: null, reason: `configured model (${e.message})` };
   }
+}
+
+/**
+ * Who judges a change, given the models that wrote it.
+ *
+ * The one the operator named for the job, always. Otherwise not the one that wrote it: a model reads its
+ * own work with the same blind spots it was written with. It must be of a similar size, because a much
+ * smaller judge is worse than the same one twice.
+ *
+ * @returns {{model:string, sameAsWriter:boolean}}
+ */
+export function reviewerFor(role, writers = []) {
+  const configured = modelFor(role);
+  const wrote = (id) => writers.some((w) => same(w, id));
+  if (chosenModelFor(role) || !wrote(configured) || providerActive()) return { model: configured, sameAsWriter: wrote(configured) };
+  try {
+    refreshIfStale();
+    const models = usableModels(undefined, { chosen: [configured] });
+    const least = (byId(models, configured)?.paramsB ?? 0) * RULES.sameSize;
+    const other = models
+      .filter((m) => !wrote(m.id) && m.paramsB && m.paramsB >= least && least > 0)
+      .sort((a, b) => Number(!!b.loaded) - Number(!!a.loaded) || b.paramsB - a.paramsB)[0];
+    if (other) return { model: other.id, sameAsWriter: false };
+  } catch (e) { lg.debug?.(`no other reviewer: ${e.message}`); }
+  return { model: configured, sameAsWriter: true };
 }
 
 /**
