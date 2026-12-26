@@ -1,3 +1,4 @@
+import { gitBin } from './core/resolveBin.js';
 import 'dotenv/config';
 import fsSync from 'node:fs';
 import os from 'node:os';
@@ -170,7 +171,7 @@ const CANDIDATE_DIRS = [
 function detectBaseBranch(root, override) {
   if (override) return override;
   try {
-    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+    const branch = execFileSync(gitBin(), ['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],

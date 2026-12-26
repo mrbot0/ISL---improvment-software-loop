@@ -161,6 +161,7 @@ export function recordModelAttempt({
  */
 const SETTLED_SQL = `
   SELECT a.model AS model,
+         t.agent AS agent,
          a.role AS role,
          ${GENRE_SQL} AS genre,
          a.params_b AS params_b,
@@ -246,6 +247,23 @@ export function outcomeFor(model, role, genre = null) {
     lg.warn(`could not read model outcomes: ${e.message}`);
     return ZERO(model ?? null, role ?? null, genre);
   }
+}
+
+/**
+ * How every model has done on ONE agent's tasks, keyed by normalised model id. This is what the
+ * agent's manager decides on. Empty when there is no data or no database: never an exception.
+ */
+export function agentModelStats(agent, { role = 'implement' } = {}) {
+  const out = new Map();
+  try {
+    const rows = db
+      .prepare(`WITH settled AS (${SETTLED_SQL}) SELECT model, ${COUNTS} FROM settled WHERE outcome <> 'open' AND agent = ? AND role = ? GROUP BY model`)
+      .all(agent, role);
+    for (const r of rows) out.set(String(r.model).trim().toLowerCase().replace(/:latest$/, ''), statOf(r, { role }));
+  } catch (e) {
+    lg.warn(`could not read outcomes for ${agent}: ${e.message}`);
+  }
+  return out;
 }
 
 /**

@@ -92,7 +92,7 @@ async function proposeFix({ checks, failures, sandboxRoot, diffFiles, diff, sign
     'Diagnose what broke the boot and return the complete fixed content of the ONE file that needs to change.',
   ].join('\n');
 
-  const { data } = await llmGate.run(() => llmJson({ system, user, temperature: 0.2, signal }), signal);
+  const { data } = await llmGate.run(() => llmJson({ purpose: 'workbench', system, user, temperature: 0.2, signal }), signal);
   return data;
 }
 

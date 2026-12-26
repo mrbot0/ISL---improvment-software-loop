@@ -269,7 +269,7 @@ Return ONLY JSON:
   let data = null;
   let usage = { promptTokens: 0, evalTokens: 0 };
   try {
-    const r = await llmGate.run(() => llmJson({ system, user, model: modelFor('plan'), temperature: 0.35, signal }), signal);
+    const r = await llmGate.run(() => llmJson({ system, user, model: modelFor('plan'), purpose: 'plan', temperature: 0.35, signal }), signal);
     data = r.data;
     usage = r.usage || usage;
   } catch (err) {
@@ -288,7 +288,7 @@ Return ONLY JSON:
             + (c.hasTests === true ? ' · ALREADY HAS A TEST FILE — do not propose writing one; improve the code itself'
               : c.hasTests === false ? ' · has no test file yet' : ''))
           .join('\n')}\n\nReturn ONLY the JSON: {"title","theme","tasks":[{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","integration"}]}`;
-      const r2 = await llmGate.run(() => llmJson({ system, user: retryUser, model: modelFor('plan'), temperature: 0.15, signal }), signal);
+      const r2 = await llmGate.run(() => llmJson({ system, user: retryUser, model: modelFor('plan'), purpose: 'plan', temperature: 0.15, signal }), signal);
       if (Array.isArray(r2.data?.tasks) && r2.data.tasks.length) {
         data = r2.data;
         usage = { promptTokens: usage.promptTokens + (r2.usage?.promptTokens || 0), evalTokens: usage.evalTokens + (r2.usage?.evalTokens || 0) };

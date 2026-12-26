@@ -1,3 +1,4 @@
+import { OWNERS, reviewAssignments } from '../core/modelAssignments.js';
 import { bus, emit as busEmit } from '../bus.js';
 import { getAllManagerBriefs, getManagerBrief, publishManagerBrief, sendManagerMessage, getSetting, setSetting } from '../db.js';
 import { remember as memRemember, recall as memRecall } from '../memory/memoryDb.js';
@@ -226,6 +227,20 @@ export class BaseManager {
     this.brief.peerContext = peers.length ? peers : null;
   }
 
+  /**
+   * Choose the model for each agent this manager answers for, among the ones installed right now.
+   * The rules live in `core/modelAssignments.js`; here the manager applies them to its own agents and
+   * puts the outcome — and any "install something stronger" advice — on its brief.
+   */
+  reviewModels() {
+    if (!this.isEnabled()) return;
+    try {
+      this.brief.models = reviewAssignments(this.name);
+    } catch (err) {
+      this.reportError('model review', err);
+    }
+  }
+
   _publish() {
     try {
       this._attachPeerContext();
@@ -259,10 +274,17 @@ export class BaseManager {
     this._publish();
     this._timer = setInterval(() => this._publish(), this.publishIntervalMs);
     if (this._timer.unref) this._timer.unref();
+    if (OWNERS[this.name]) {
+      // The evidence changes when a run ends, the choice when the models do.
+      for (const e of ['iteration.finished', 'models.detected']) this.on(e, () => this.reviewModels());
+      this._modelTimer = setInterval(() => this.reviewModels(), 60_000);
+      this._modelTimer.unref?.();
+    }
   }
 
   stop() {
     if (this._timer) clearInterval(this._timer);
+    if (this._modelTimer) clearInterval(this._modelTimer);
     this._timer = null;
     for (const { event, wrapped } of this._subs) bus.off(event, wrapped);
     this._subs = [];

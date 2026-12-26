@@ -144,13 +144,14 @@ export async function buildContext({ signal, force = false } = {}) {
   let profile = null;
   let questions = [];
   try {
-    const p = await llmJson({ system: PROFILE_SYSTEM, user: userMsg, temperature: 0.3, signal });
+    const p = await llmJson({ purpose: 'context', system: PROFILE_SYSTEM, user: userMsg, temperature: 0.3, signal });
     profile = p.data;
   } catch (err) {
     log.warn('context', `profile generation failed: ${err.message}`);
   }
   try {
     const q = await llmJson({
+      purpose: 'context',
       system: QUESTIONS_SYSTEM,
       user: `${userMsg}\n\nDERIVED PROFILE\n${JSON.stringify(profile ?? {}, null, 2)}`,
       temperature: 0.4,
@@ -312,6 +313,7 @@ export async function verifyDocumentation({ signal } = {}) {
   let llmFindings = [];
   try {
     const r = await llmJson({
+      purpose: 'context',
       system: VERIFY_SYSTEM,
       user: `CODE LAYOUT\n${layout}\n\nDOCUMENT INDEX\n${docList}\n\nCORPUS\n${buildCorpus().slice(0, 20000)}`,
       temperature: 0.3,

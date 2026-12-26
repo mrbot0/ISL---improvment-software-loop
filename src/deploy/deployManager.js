@@ -73,7 +73,7 @@ export async function defineReleaseStrategy({ cloud = 'gcp', environment = 'prod
     `\nTERRAFORM (excerpt):\n${tf}`,
   ].join('\n');
 
-  const r = await llmJson({ system: STRATEGY_SYSTEM, user, temperature: 0.3, signal });
+  const r = await llmJson({ purpose: 'deploy', system: STRATEGY_SYSTEM, user, temperature: 0.3, signal });
   const data = r.data || {};
   const plan = {
     cloud,
@@ -124,6 +124,7 @@ export async function checkTerraformDrift({ signal, diff = null } = {}) {
   let out = [];
   try {
     const r = await llmJson({
+      purpose: 'deploy',
       system: DRIFT_SYSTEM,
       user: `CODE CHANGE: ${change.title || ''}\n\`\`\`diff\n${change.diff}\n\`\`\`\n\nPROJECT TERRAFORM:\n${tf}`,
       temperature: 0.2,

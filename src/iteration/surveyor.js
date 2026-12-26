@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CODE_DIRS, REPO_ROOT, REPO_FACTS } from '../config.js';
+import { CODE_DIRS, REPO_ROOT, REPO_FACTS, modelFor } from '../config.js';
 import { llmJson } from './llm.js';
 import { evidenceFromHistory } from './proposalEvidence.js';
 import { rulesFor } from '../memory/standingRules.js';
@@ -209,7 +209,7 @@ kind is "test"|"fix"|"refactor"|"feature".`.trim();
   let items = [];
   let usage = { promptTokens: 0, evalTokens: 0 };
   try {
-    const r = await llmGate.run(() => llmJson({ system, user, temperature: 0.4, signal }), signal);
+    const r = await llmGate.run(() => llmJson({ system, user, model: modelFor('research'), purpose: 'survey', temperature: 0.4, signal }), signal);
     usage = r.usage || usage;
     items = Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data) ? r.data : [];
   } catch (err) {

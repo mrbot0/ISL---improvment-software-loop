@@ -297,7 +297,7 @@ export async function distillImprovements({ signal } = {}) {
   const user = (briefing ? `${briefing}
 
 ` : '') + `ERROR CLUSTERS\n${JSON.stringify(report.clusters.slice(0, 12), null, 2)}\n\nERRORS BY AGENT\n${JSON.stringify(report.byAgent, null, 2)}\n\nOPEN ANOMALIES\n${JSON.stringify(report.anomalies.slice(0, 12), null, 2)}`;
-  const r = await llmJson({ system: ADVISOR_SYSTEM, user, temperature: 0.3, signal });
+  const r = await llmJson({ purpose: 'reliability', system: ADVISOR_SYSTEM, user, temperature: 0.3, signal });
   const out = Array.isArray(r.data?.signals) ? r.data.signals.slice(0, 8) : [];
   for (const s of out) {
     const applyTo = ['agent', 'control', 'manager', 'none'].includes(s.applyTo) ? s.applyTo : 'none';

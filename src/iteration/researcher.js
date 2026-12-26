@@ -7,7 +7,7 @@ import { createRun, finishRun, createProposal, setProposalStatus } from '../db.j
 import { getProfile } from '../context/contextDb.js';
 import { projectContextBlurb } from '../context/contextManager.js';
 // Live bindings — read at call time so switching projects redirects them.
-import { REPO_FACTS, REPO_ROOT } from '../config.js';
+import { REPO_FACTS, REPO_ROOT, modelFor } from '../config.js';
 import { researchFocus, scopeBrief } from '../core/scope.js';
 import { evidenceFromHistory } from './proposalEvidence.js';
 import { rulesFor } from '../memory/standingRules.js';
@@ -105,6 +105,8 @@ async function refineSearch({ topics, snippets, kind, signal, max = 3 }) {
   if (!snippets.length) return { queries: [], snippets: [] };
   try {
     const { data } = await llmJson({
+      model: modelFor('research'),
+      purpose: 'research',
       system:
         'You are refining a web search. Given the first round of results, name the most specific '
         + 'follow-up queries that would yield CONCRETE, implementable detail — named products, named '
@@ -241,7 +243,7 @@ async function gatherIdeas({ signal, count = 6, similarApps = true, frontend = t
   let raw = [];
   let usage = { promptTokens: 0, evalTokens: 0 };
   try {
-    const r = await llmJson({ system, user, temperature: 0.7, signal });
+    const r = await llmJson({ system, user, model: modelFor('research'), purpose: 'research', temperature: 0.7, signal });
     usage = r.usage || usage;
     raw = Array.isArray(r.data) ? r.data : r.data?.ideas || [];
   } catch (err) {

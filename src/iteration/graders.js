@@ -76,7 +76,7 @@ export async function review({ diff, sandboxRoot, signal, logger = log.for('revi
     const deadNote = dead.length
       ? `\n\nSTATIC ANALYSIS ALREADY FOUND DEAD CODE in this diff (treat as fact):\n${dead.map((d) => `- ${d.message}`).join('\n')}`
       : '';
-    const r = await llmText({ system, user: trimDiff(diff) + deadNote, model: modelFor('review'), temperature: 0.2, signal });
+    const r = await llmText({ system, user: trimDiff(diff) + deadNote, model: modelFor('review'), purpose: 'review', temperature: 0.2, signal });
     text = r.text;
     usage = r.usage || usage;
   } catch (err) {
@@ -143,7 +143,7 @@ export async function security({ diff, signal, logger = log.for('security-grade'
   let usage = { promptTokens: 0, evalTokens: 0 };
   try {
     const deadNote = scan.findings.length ? `\n\nSTATIC SECURITY SCAN FOUND (treat as fact):\n${scan.findings.map((f) => `- [${f.severity}] ${f.message}`).join('\n')}` : '';
-    const r = await llmText({ system, user: trimDiff(diff) + deadNote, model: modelFor('security'), temperature: 0.2, signal });
+    const r = await llmText({ system, user: trimDiff(diff) + deadNote, model: modelFor('security'), purpose: 'security', temperature: 0.2, signal });
     text = r.text;
     usage = r.usage || usage;
   } catch (err) {

@@ -76,7 +76,7 @@ export async function diagnoseAndFix({ target, targetRoot, logs, signal }) {
 
   let data;
   try {
-    const r = await llmJson({ system, user, temperature: 0.2, signal });
+    const r = await llmJson({ purpose: 'ops', system, user, temperature: 0.2, signal });
     data = r.data;
   } catch (err) {
     lg.warn(`diagnosis LLM failed: ${err.message}`);

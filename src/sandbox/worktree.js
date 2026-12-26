@@ -1,10 +1,11 @@
+import { gitBin } from '../core/resolveBin.js';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } from '../config.js';
 
 export function git(args, cwd = REPO_ROOT) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return execFileSync(gitBin(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
 export const headCommit = () => {
@@ -267,6 +268,9 @@ export function commitStaged(dir, message) {
   return git(['rev-parse', 'HEAD'], dir);
 }
 
+const HEAD_CHARS = 4_000;
+const TAIL_CHARS = 20_000;
+
 /**
  * Run a command, capture combined output, never throw on non-zero exit.
  *
@@ -282,25 +286,35 @@ export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
       env: { ...process.env, CI: 'true', FORCE_COLOR: '0' },
     });
 
-    let output = '';
+    // Keep the start AND the end. This used to stop at the first 20 KB, and a test runner prints the
+    // failures and the totals last: on any verbose suite the part that explains the failure — which
+    // the repairing agent reads, and which the behaviour gate counts from — was the part thrown away.
+    let head = '';
+    let tail = '';
+    let trimmed = false;
     const cap = (buf) => {
-      if (output.length < 20_000) output += buf.toString();
+      let text = buf.toString();
+      const room = HEAD_CHARS - head.length;
+      if (room > 0) { head += text.slice(0, room); text = text.slice(room); }
+      tail += text;
+      if (tail.length > TAIL_CHARS) { tail = tail.slice(-TAIL_CHARS); trimmed = true; }
     };
+    const captured = () => head + (trimmed ? '\n[… output trimmed …]\n' : '') + tail;
     child.stdout.on('data', cap);
     child.stderr.on('data', cap);
 
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      output += `\n[killed after ${timeoutMs}ms]`;
+      tail += `\n[killed after ${timeoutMs}ms]`;
     }, timeoutMs);
 
     child.on('error', (err) => {
       clearTimeout(timer);
-      resolve({ exitCode: -1, output: `${output}\n${err.message}`, ms: Date.now() - started });
+      resolve({ exitCode: -1, spawnError: true, output: `${captured()}\n${err.message}`, ms: Date.now() - started });
     });
     child.on('close', (exitCode) => {
       clearTimeout(timer);
-      resolve({ exitCode: exitCode ?? -1, output: output.trim(), ms: Date.now() - started });
+      resolve({ exitCode: exitCode ?? -1, output: captured().trim(), ms: Date.now() - started });
     });
   });
 }

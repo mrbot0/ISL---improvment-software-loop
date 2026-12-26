@@ -72,6 +72,7 @@ export async function runComplianceCheck({ signal, languages = null } = {}) {
       filesChecked++;
       try {
         const r = await llmJson({
+          purpose: 'compliance',
           system: CHECK_SYSTEM,
           user: `LANGUAGE: ${languageName(lang)}\n\nBEST-PRACTICE RULES:\n${ruleText}\n\nFILE: ${f.relPath}\n\`\`\`\n${content}\n\`\`\``,
           temperature: 0.2,

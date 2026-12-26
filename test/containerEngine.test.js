@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEngineProbe } from '../src/core/containerEngine.js';
+import { createEngineProbe as realProbe } from '../src/core/containerEngine.js';
 import { isolationStatus } from '../src/sandbox/container.js';
+
+// The names are resolved to absolute paths first; these tests are about what happens after that.
+const createEngineProbe = (o) => realProbe({ resolve: (bin) => bin, ...o });
 
 const enoent = () => Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' });
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };

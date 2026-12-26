@@ -81,9 +81,19 @@ export async function openaiChat({ messages, tools, model, temperature = 0.3, on
 
 // OpenAI expects `tool` messages to carry `tool_call_id`; our internal format uses
 // `tool_name`. Bridge the difference and drop fields the API rejects.
-function normaliseMessages(messages) {
+//
+// The id has to be the one the model gave the call. ISL's tool messages carry only the tool's NAME, and
+// sending that as the id makes strict servers refuse the whole conversation from the second turn on —
+// so the ids are taken, in order, from the assistant turn each result answers.
+export function normaliseMessages(messages) {
+  let pending = [];
   return messages.map((m) => {
-    if (m.role === 'tool') return { role: 'tool', content: m.content, tool_call_id: m.tool_call_id || m.tool_name || 'call' };
+    if (m.role === 'assistant') pending = [...(m.tool_calls || [])];
+    if (m.role === 'tool') {
+      const i = Math.max(0, pending.findIndex((c) => c.function?.name === m.tool_name));
+      const [call] = pending.splice(i, 1);
+      return { role: 'tool', content: m.content, tool_call_id: m.tool_call_id || call?.id || m.tool_name || 'call' };
+    }
     const out = { role: m.role, content: m.content ?? '' };
     if (m.tool_calls?.length) out.tool_calls = m.tool_calls;
     return out;

@@ -54,6 +54,9 @@ const DURABLE = new Set([
   'iteration.wave_defects',
   'impl.task_started',
   'impl.task_finished',
+  'impl.escalated',
+  /* a manager (or the operator) changed the model an agent works with */
+  'models.assigned',
   'impl.tool',
   'survey.started',
   'survey.finished',

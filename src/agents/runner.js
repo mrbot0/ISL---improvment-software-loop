@@ -1,4 +1,5 @@
-import { MAX_AGENT_STEPS, TOOL_HISTORY_BUDGET } from '../config.js';
+import { MAX_AGENT_STEPS, TOOL_HISTORY_BUDGET, modelFor } from '../config.js';
+import { modelForAgent } from '../core/modelAssignments.js';
 import { createPlan, createProposal, createRun, finishRun, getAgentLessons, getAgentPlaybooks, linkPlanProposal } from '../db.js';
 import { emit } from '../bus.js';
 import { chat, toolArgs } from '../ollama.js';
@@ -46,6 +47,9 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
       emit('agent.critique', { runId, agentId: agent.id });
       log.info(agent.id, 'requesting red-team critique of draft', { agentId: agent.id, runId });
       const { text } = await llmText({
+        // A critique is a judgement: it uses the review model, not the one that wrote the draft.
+        model: modelFor('review'),
+        purpose: 'review',
         system:
           'You are a rigorous senior reviewer red-teaming a proposed code change to the project ' +
           'under improvement. Judge it against the code in the diff and the conventions it shows — ' +
@@ -110,6 +114,8 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
   let tokensOut = 0;
   let llmCalls = 0;
 
+  // The model this agent's manager chose for it, fixed for the whole run.
+  const choice = modelForAgent(agent.id);
   try {
     while (steps < MAX_AGENT_STEPS) {
       if (signal?.aborted) throw new Error('cancelled');
@@ -117,6 +123,8 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
 
       const { content, thinking, toolCalls, usage } = await chat({
         messages,
+        model: choice.model,
+        purpose: 'agent',
         tools: TOOL_SCHEMAS,
         think: true,
         signal,

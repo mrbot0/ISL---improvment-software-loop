@@ -1,8 +1,9 @@
+import { modelForAgent } from '../core/modelAssignments.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chat, toolArgs } from '../ollama.js';
 import { IMPLEMENTER_TOOLS, makeImplementerTools } from './sandboxTools.js';
-import { IMPLEMENTER_MAX_STEPS, TOOL_HISTORY_BUDGET, modelFor } from '../config.js';
+import { IMPLEMENTER_MAX_STEPS, TOOL_HISTORY_BUDGET } from '../config.js';
 import { taskWorkingContext } from '../context/contextAgent.js';
 import { briefingFor } from '../context/fleetBriefing.js';
 import { unusedCreatedFiles } from './deadCode.js';
@@ -447,7 +448,8 @@ function preloadFiles(sandboxRoot, files, symbols) {
  * iterazione: non cosa dovevano fare, ma cosa hanno cambiato davvero nei file che questo sandbox
  * contiene adesso.
  */
-export async function runTask(sandboxRoot, task, { iterationId, signal, repair = null, iterationBrief = null, siblings = [], priorWork = null } = {}) {
+export async function runTask(sandboxRoot, task, { iterationId, signal, repair = null, iterationBrief = null, siblings = [], priorWork = null, model = null } = {}) {
+  const useModel = model || modelForAgent(task.agent, task).model;
   const { handlers, touched, created } = makeImplementerTools(sandboxRoot);
   const persona = PERSONAS[task.agent] || null;
   const brief = repairBrief(repair);
@@ -582,7 +584,8 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
       () =>
         chat({
           messages,
-          model: modelFor('implement'),
+          model: useModel,
+          purpose: 'implement',
           tools: IMPLEMENTER_TOOLS,
           think: true,
           signal,
@@ -719,7 +722,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
    * lesson. A carefully worded reason computed here and dropped one line later is the same as no
    * reason at all.
    */
-  return { ok, alreadySatisfied, summary: reason, error: ok ? null : reason, filesChanged: files, steps, tokensIn, tokensOut };
+  return { ok, alreadySatisfied, summary: reason, error: ok ? null : reason, filesChanged: files, steps, tokensIn, tokensOut, model: useModel };
 }
 
 /**

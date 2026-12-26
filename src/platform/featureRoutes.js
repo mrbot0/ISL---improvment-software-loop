@@ -1,3 +1,5 @@
+import { assignmentsSnapshot, pinModel, setAutoAssign } from '../core/modelAssignments.js';
+import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
 import { log } from '../logger.js';
 import { mountCodeIntelRoutes } from './routes/codeIntelRoutes.js';
 import { mountGovernanceRoutes } from './routes/governanceRoutes.js';
@@ -500,6 +502,12 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     res.json({ config: setModelConfig(req.body || {}), effective: effectiveModels() });
   }));
   app.post('/api/models/reset', wrap((_req, res) => res.json({ config: resetModelConfig(), effective: effectiveModels() })));
+  // WHO CHOSE WHICH MODEL FOR WHICH AGENT, and the operator's override.
+  app.get('/api/models/assignments', wrap((_req, res) => res.json(assignmentsSnapshot())));
+  app.post('/api/models/assignments/auto', wrap((req, res) => res.json(setAutoAssign(!!req.body?.enabled))));
+  app.post('/api/models/assignments/:agent', wrap((req, res) => res.json(pinModel(req.params.agent, String(req.body?.model || '').trim() || null))));
+  app.get('/api/models/routing', wrap((_req, res) => res.json({ config: getRoutingConfig() })));
+  app.post('/api/models/routing', wrap((req, res) => res.json({ config: req.body?.reset ? resetRoutingConfig() : setRoutingConfig(req.body || {}) })));
   app.post('/api/models/test', wrap(async (req, res) => {
     const id = String(req.body?.model || '').trim();
     if (!id) return res.status(400).json({ error: 'model required' });

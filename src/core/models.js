@@ -1,3 +1,4 @@
+import { emit } from '../bus.js';
 import { getSetting, setSetting } from '../db.js';
 import { ollama, llm, setModelOverrides, ROLE_KEYS } from '../config.js';
 import { log } from '../logger.js';
@@ -33,6 +34,33 @@ function parseParams(s) {
   return /[Mm]/.test(m[2]) ? Math.round((n / 1000) * 100) / 100 : n;
 }
 
+/**
+ * What a model can DO — call tools, reason, see images — and how much it can read. Ollama only says it
+ * per model, so the answer is kept until the model is pulled again. Unknown stays null: a server too
+ * old to report capabilities must not make every model look unable to work.
+ */
+const _caps = new Map();
+async function capabilitiesOf(m) {
+  const key = `${m.name}@${m.modified_at || ''}`;
+  if (_caps.has(key)) return _caps.get(key);
+  const unknown = { tools: null, thinking: null, vision: null, contextLength: null };
+  try {
+    const res = await fetch(`${ollama.host}/api/show`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: m.name }), signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return unknown;
+    const j = await res.json();
+    const ctx = Object.entries(j.model_info || {}).find(([k]) => k.endsWith('.context_length'));
+    const has = (c) => (Array.isArray(j.capabilities) ? j.capabilities.includes(c) : null);
+    const caps = { tools: has('tools'), thinking: has('thinking'), vision: has('vision'), contextLength: Number(ctx?.[1]) || null };
+    _caps.set(key, caps);
+    return caps;
+  } catch {
+    return unknown;
+  }
+}
+
 /** Ask Ollama what is installed. */
 async function detectOllama() {
   const out = { ok: false, host: ollama.host, models: [], error: null };
@@ -41,9 +69,10 @@ async function detectOllama() {
     if (!res.ok) { out.error = `HTTP ${res.status}`; return out; }
     const j = await res.json();
     out.ok = true;
-    out.models = (j.models || []).map((m) => {
+    out.models = await Promise.all((j.models || []).map(async (m) => {
       const d = m.details || {};
       return {
+        ...(await capabilitiesOf(m)),
         id: m.name,
         provider: 'ollama',
         sizeGB: m.size ? Math.round((m.size / 1e9) * 10) / 10 : null,
@@ -59,7 +88,7 @@ async function detectOllama() {
         embedding: EMBED_HINT.test(m.name),
         chat: !EMBED_HINT.test(m.name),
       };
-    });
+    }));
   } catch (e) {
     out.error = e.message;
   }
@@ -129,6 +158,7 @@ export async function detectModels() {
     chatModels: models.filter((m) => m.chat).map((m) => m.id),
     embedModels: models.filter((m) => m.embedding).map((m) => m.id),
   };
+  emit('models.detected', { chat: _cache.chatModels.length, embed: _cache.embedModels.length });
   lg.info(`detected ${models.length} model(s) — ${_cache.chatModels.length} chat, ${_cache.embedModels.length} embedding`);
   return _cache;
 }

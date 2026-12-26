@@ -41,20 +41,20 @@ function extractJson(text) {
  * used by planner / researcher / graders where we want the whole structured answer.
  * Returns { data, usage } so the engine can bill tokens.
  */
-export async function llmJson({ system, user, model = ollama.model, temperature = 0.4, think = false, signal }) {
+export async function llmJson({ system, user, model = ollama.model, temperature = 0.4, think = false, purpose = 'other', signal }) {
   const messages = [];
   if (system) messages.push({ role: 'system', content: system });
   messages.push({ role: 'user', content: user });
-  const { content, usage } = await chat({ messages, model, think, temperature, signal });
+  const { content, usage } = await chat({ messages, model, think, temperature, purpose, signal });
   return { data: extractJson(content), raw: content, usage };
 }
 
 /** Free-text one-shot (e.g. a grader that returns a number we regex out). */
-export async function llmText({ system, user, model = ollama.model, temperature = 0.3, think = false, signal }) {
+export async function llmText({ system, user, model = ollama.model, temperature = 0.3, think = false, purpose = 'other', signal }) {
   const messages = [];
   if (system) messages.push({ role: 'system', content: system });
   messages.push({ role: 'user', content: user });
-  const { content, usage } = await chat({ messages, model, think, temperature, signal });
+  const { content, usage } = await chat({ messages, model, think, temperature, purpose, signal });
   return { text: content, usage };
 }
 

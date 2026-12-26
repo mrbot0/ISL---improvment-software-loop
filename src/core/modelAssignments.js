@@ -1,0 +1,321 @@
+import os from 'node:os';
+import { db, getSetting, registerSchema, setSetting } from '../db.js';
+import { modelFor } from '../config.js';
+import { emit } from '../bus.js';
+import { log } from '../logger.js';
+import { detectModels, getDetected } from './models.js';
+import { agentModelStats, recordModelAttempt } from './modelOutcomes.js';
+import { routeDecision } from './modelRouting.js';
+
+/**
+ * WHICH MODEL EACH AGENT WORKS WITH, AND WHICH MANAGER DECIDED IT.
+ *
+ * Every improvement agent has a manager responsible for it (`OWNERS`). That manager looks at the
+ * models available RIGHT NOW and at how each one has actually done on that agent's tasks, and picks.
+ * The decision is mechanical and explained in one sentence: no model is asked which model to use.
+ *
+ * Who wins, in order:
+ *   1. the operator's pin;
+ *   2. the manager's assignment;
+ *   3. the model configured for the phase;
+ *   … and, unless the operator pinned it, a trivially mechanical task may still go one size down
+ *   (`modelRouting.js`), measured against whatever the first three produced.
+ * A choice that is no longer installed is skipped, never an error: `modelForAgent()` cannot throw.
+ *
+ * WHAT A MANAGER MAY NOT DO. The judgement phases (review, security, plan) are not agents and are not
+ * assignable here. And a manager never moves an agent to a SMALLER model on a hunch: a failed task
+ * rolls back the whole iteration, so going down is earned with results.
+ */
+
+const lg = log.for('model-assignments');
+
+/** Manager → the agents it answers for. Every agent has exactly one owner (checked by a test). */
+export const OWNERS = Object.freeze({
+  Quality: ['tests', 'quality'],
+  Risk: ['security'],
+  Throughput: ['performance'],
+  Implementation: ['refactor', 'frontend', 'ux'],
+  Services: ['services'],
+  Workbench: ['workbench'],
+  Reliability: ['resilience'],
+  Compliance: ['compliance'],
+  Context: ['docs'],
+  Deployment: ['infra'],
+});
+const OWNER_OF = Object.freeze(Object.fromEntries(Object.entries(OWNERS).flatMap(([m, agents]) => agents.map((a) => [a, m]))));
+export const managerOf = (agentId) => OWNER_OF[agentId] ?? null;
+export const ASSIGNABLE_AGENTS = Object.freeze(Object.keys(OWNER_OF));
+
+/** Agents whose output is code: for them a code-specialised model of the same size is a better fit. */
+const PROSE_AGENTS = new Set(['docs']);
+
+export const RULES = Object.freeze({
+  minParamsB: 4, //        below this, local models stop emitting reliable tool calls
+  failMinTrials: 4, //     attributable tasks before a model may be called failing
+  failRate: 0.5, //        …and how often it must have failed
+  provenMinTrials: 8, //   attributable tasks before another model may be called better
+  provenBy: 0.15, //       …and by how much
+  sameSize: 0.85, //       a "same size" specialist has at least this share of the parameters
+  maxMemoryShare: 0.7, //  a model bigger than this share of the machine's memory will not run well
+  staleMs: 5 * 60_000, //  how old "available right now" may be before it is asked again
+});
+
+const CODER = /cod(e|er|estral|ing)|devstral|starcoder/i;
+const norm = (id) => String(id || '').trim().toLowerCase().replace(/:latest$/, '');
+const same = (a, b) => norm(a) === norm(b);
+const byId = (list, id) => list.find((m) => same(m.id, id)) ?? null;
+const size = (m) => (m?.paramsB ? `${m.paramsB}B` : 'size unknown');
+
+registerSchema(() => {
+  db.exec(`
+  -- Every change of model for an agent: who made it and why. The current state is a setting; this is
+  -- the history, so "why did the security agent switch model last week" has an answer.
+  CREATE TABLE IF NOT EXISTS model_assignment_log (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts       INTEGER NOT NULL,
+    agent    TEXT NOT NULL,
+    decided_by TEXT NOT NULL,      -- a manager's name, or 'operator'
+    model    TEXT,
+    previous TEXT,
+    kind     TEXT NOT NULL,        -- baseline | specialist | escalated | proven | fallback | pinned | unpinned
+    reason   TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_model_assignment_agent ON model_assignment_log(agent, id);
+  `);
+});
+
+/* ------------------------------ availability ------------------------------ */
+
+/** Models an agent could use: installed, able to chat, able to call tools, big enough, and that fit. */
+export function usableModels(detected = getDetected(), { memoryBytes = os.totalmem() } = {}) {
+  const limitGB = (memoryBytes / 1e9) * RULES.maxMemoryShare;
+  return (detected?.models ?? []).filter((m) =>
+    m && m.chat !== false && !m.embedding &&
+    m.tools !== false && //  unknown is allowed; a declared "no" is not
+    (m.paramsB == null || m.paramsB >= RULES.minParamsB) &&
+    (m.sizeGB == null || m.sizeGB <= limitGB));
+}
+
+let refreshing = null;
+/** Keep "available right now" true without making anybody wait for the network. */
+function refreshIfStale() {
+  const at = getDetected()?.detectedAt ?? 0;
+  if (Date.now() - at < RULES.staleMs || refreshing) return;
+  refreshing = detectModels().catch(() => {}).finally(() => { refreshing = null; });
+}
+
+/* -------------------------------- decision -------------------------------- */
+
+const failing = (s) => !!s && s.decided >= RULES.failMinTrials && s.failed / s.decided >= RULES.failRate;
+const record = (s) => `${s.landed} of ${s.decided} landed`;
+
+/** The next model up: the smallest one that is clearly bigger than `from` and not itself failing. */
+function nextUp(models, from, stats) {
+  if (!from?.paramsB) return null;
+  return models
+    .filter((m) => m.paramsB && m.paramsB > from.paramsB * 1.1 && !failing(stats.get(norm(m.id))))
+    .sort((a, b) => a.paramsB - b.paramsB)[0] ?? null;
+}
+
+/**
+ * The manager's decision for one agent. Pure: everything it uses is an argument.
+ * @returns {{model:string|null, kind:string, reason:string, advice?:string}}
+ */
+export function decide({ agentId, models, baselineId, currentId = null, stats = new Map() }) {
+  const out = (m, kind, reason, extra = {}) => ({ model: m?.id ?? null, kind, reason, ...extra });
+  if (!models.length) return out(null, 'baseline', 'no usable model is known right now, so the configured one stays');
+
+  const base = byId(models, baselineId);
+  if (!base) {
+    // The configured model is gone (or cannot call tools). Take the strongest one there is; between
+    // equals, the one already in memory, which saves a load that can take minutes.
+    const best = [...models].sort((a, b) => (b.paramsB ?? 0) - (a.paramsB ?? 0) || Number(!!b.loaded) - Number(!!a.loaded))[0];
+    return out(best, 'fallback', `${baselineId || 'the configured model'} is not usable right now; ${best.id} is the strongest available (${size(best)})`);
+  }
+
+  const current = byId(models, currentId) ?? base;
+  const now = stats.get(norm(current.id));
+
+  if (failing(now)) {
+    const up = nextUp(models, current, stats);
+    if (up) return out(up, 'escalated', `${current.id} fails too often on this agent's tasks (${record(now)}); moving up to ${up.id} (${size(up)})`);
+    const other = models.find((m) => !same(m.id, current.id) && !failing(stats.get(norm(m.id))) && (m.paramsB ?? 0) >= (current.paramsB ?? 0) * RULES.sameSize);
+    if (other) return out(other, 'escalated', `${current.id} fails too often on this agent's tasks (${record(now)}); trying ${other.id}, of a similar size`);
+    return out(current, 'baseline', `${current.id} fails too often (${record(now)}) but nothing stronger is installed`, {
+      advice: `The ${agentId} agent needs a stronger model than ${current.id} (${size(current)}): install one from the Models page.`,
+    });
+  }
+
+  // Somebody else has done measurably better on THIS agent's work.
+  const rate = (s) => s?.successRate ?? 0;
+  const better = models
+    .filter((m) => !same(m.id, current.id))
+    .map((m) => ({ m, s: stats.get(norm(m.id)) }))
+    .filter(({ s }) => s && s.decided >= RULES.provenMinTrials && now && now.decided >= RULES.failMinTrials && rate(s) >= rate(now) + RULES.provenBy)
+    .sort((a, b) => rate(b.s) - rate(a.s))[0];
+  if (better) return out(better.m, 'proven', `${better.m.id} does better on this agent's tasks (${record(better.s)}, against ${record(now)} for ${current.id})`);
+
+  // Already moved off the configured model, and nothing says to go back.
+  if (!same(current.id, base.id)) return out(current, 'kept', `${current.id} stays: ${now?.decided ? record(now) : 'no result yet to judge it by'}`);
+
+  if (!PROSE_AGENTS.has(agentId) && !CODER.test(base.id) && !(now?.decided >= RULES.failMinTrials)) {
+    const coder = models
+      .filter((m) => CODER.test(m.id) && !failing(stats.get(norm(m.id))) && m.paramsB && base.paramsB && m.paramsB >= base.paramsB * RULES.sameSize)
+      .sort((a, b) => b.paramsB - a.paramsB)[0];
+    if (coder) return out(coder, 'specialist', `this agent writes code and ${coder.id} (${size(coder)}) is code-specialised and at least as large as ${base.id}`);
+  }
+  return out(base, 'baseline', now?.decided ? `${base.id} is doing fine (${record(now)})` : `${base.id} is the configured model and there is no result yet that says otherwise`);
+}
+
+/* ---------------------------------- state --------------------------------- */
+
+const KEY = 'modelAssignments';
+const read = () => {
+  const s = getSetting(KEY, null) || {};
+  return { auto: s.auto !== false, agents: s.agents || {}, pins: s.pins || {} };
+};
+const write = (s) => setSetting(KEY, s);
+
+function logChange({ agent, by, model, previous, kind, reason }) {
+  db.prepare('INSERT INTO model_assignment_log (ts, agent, decided_by, model, previous, kind, reason) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(Date.now(), agent, by, model ?? null, previous ?? null, kind, reason);
+  emit('models.assigned', { agent, manager: by, model, previous, kind, reason });
+  lg.info(`${agent}: ${previous || '(configured)'} → ${model || '(configured)'} — ${by}: ${reason}`);
+}
+
+/**
+ * A manager reviews the models of its own agents. Called from the manager's periodic analysis.
+ * @returns {{agent:string, model:string|null, kind:string, reason:string, advice?:string}[]}
+ */
+export function reviewAssignments(manager) {
+  const mine = OWNERS[manager];
+  if (!mine) return [];
+  refreshIfStale();
+  const state = read();
+  if (!state.auto || !getDetected()) return [];
+  const models = usableModels();
+  const baselineId = modelFor('implement');
+  const decisions = [];
+  let dirty = false;
+  for (const agent of mine) {
+    const previous = state.agents[agent]?.model ?? null;
+    const d = decide({ agentId: agent, models, baselineId, currentId: previous, stats: agentModelStats(agent) });
+    decisions.push({ agent, ...d });
+    if (d.kind === 'kept' || !d.model) continue;
+    // The configured model is stored as "no assignment": if the operator changes it tomorrow, agents
+    // sitting on the default must follow, not stay stuck on yesterday's.
+    const next = same(d.model, baselineId) ? null : d.model;
+    if ((next ?? '') === (previous ?? '')) continue;
+    if (next) state.agents[agent] = { model: next, by: manager, kind: d.kind, reason: d.reason, at: Date.now() };
+    else delete state.agents[agent];
+    dirty = true;
+    logChange({ agent, by: manager, model: next, previous, kind: d.kind, reason: d.reason });
+  }
+  if (dirty) write(state);
+  return decisions;
+}
+
+/** The operator's word: `model` pins the agent to it, null gives the choice back to the manager. */
+export function pinModel(agent, model) {
+  if (!OWNER_OF[agent]) throw new Error(`unknown agent "${agent}"`);
+  const state = read();
+  const previous = state.pins[agent] ?? state.agents[agent]?.model ?? null;
+  if (model) {
+    const known = getDetected()?.models;
+    if (known?.length && !byId(known, model)) throw new Error(`${model} is not installed`);
+    if (known?.length && !byId(usableModels(), model)) throw new Error(`${model} cannot be used by an agent: it must chat, call tools and fit in memory`);
+    state.pins[agent] = String(model);
+    write(state);
+    logChange({ agent, by: 'operator', model, previous, kind: 'pinned', reason: 'pinned by the operator' });
+  } else if (state.pins[agent]) {
+    delete state.pins[agent];
+    write(state);
+    logChange({ agent, by: 'operator', model: state.agents[agent]?.model ?? null, previous, kind: 'unpinned', reason: `${OWNER_OF[agent]} decides again` });
+  }
+  return assignmentsSnapshot();
+}
+
+export function setAutoAssign(on) {
+  write({ ...read(), auto: !!on });
+  return assignmentsSnapshot();
+}
+
+/* -------------------------------- resolution ------------------------------ */
+
+/**
+ * The model `agentId` should use for `task`, with the reason. Never throws, never waits.
+ * @returns {{model:string, source:'pinned'|'manager'|'phase'|'routing'|'fallback', by:string|null, reason:string}}
+ */
+export function modelForAgent(agentId, task = null, { role = 'implement' } = {}) {
+  let configured = '';
+  try {
+    configured = modelFor(role);
+    refreshIfStale();
+    const state = read();
+    const models = usableModels();
+    const usable = (id) => !models.length || !!byId(models, id); // nothing known → do not second-guess
+    if (state.pins[agentId] && usable(state.pins[agentId])) {
+      return { model: state.pins[agentId], source: 'pinned', by: 'operator', reason: 'pinned by the operator' };
+    }
+    const a = state.auto ? state.agents[agentId] : null;
+    const chosen = a && usable(a.model)
+      ? { model: a.model, source: 'manager', by: a.by, reason: a.reason }
+      : { model: configured, source: 'phase', by: null, reason: `configured for the ${role} phase` };
+    if (!usable(chosen.model)) {
+      const d = decide({ agentId, models, baselineId: configured });
+      return { model: d.model ?? configured, source: 'fallback', by: managerOf(agentId), reason: d.reason };
+    }
+    const r = routeDecision(role, task, { baseline: chosen.model });
+    return r.routed ? { model: r.model, source: 'routing', by: null, reason: r.reason } : chosen;
+  } catch (e) {
+    return { model: configured, source: 'phase', by: null, reason: `configured model (${e.message})` };
+  }
+}
+
+/**
+ * Who should try again after `failedModel` produced nothing? The agent's normal model if the task had
+ * been sent a size down, otherwise the next size up. Null when there is nobody stronger: repeating the
+ * same request to the same model costs as much as the first time and rarely ends differently.
+ */
+export function escalationFor(agentId, failedModel, { source = null } = {}) {
+  try {
+    if (source === 'pinned') return null; // the operator chose; retrying elsewhere would overrule them
+    const models = usableModels();
+    const failed = byId(models, failedModel);
+    if (!failed) return null;
+    const normal = byId(models, modelForAgent(agentId).model);
+    if (normal && !same(normal.id, failed.id) && (normal.paramsB ?? 0) > (failed.paramsB ?? 0)) return normal.id;
+    return nextUp(models, failed, agentModelStats(agentId))?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Record that `model` took on a task: this is the evidence the managers decide on. */
+export function recordAttempt({ taskId, iterationId, model }) {
+  return recordModelAttempt({ taskId, iterationId, role: 'implement', model, paramsB: byId(getDetected()?.models ?? [], model)?.paramsB ?? null });
+}
+
+/** Everything the dashboard needs: per agent the model in force, who chose it, why, and its record. */
+export function assignmentsSnapshot({ historyLimit = 40 } = {}) {
+  const state = read();
+  const detected = getDetected();
+  const usable = new Set(usableModels().map((m) => m.id));
+  return {
+    auto: state.auto,
+    configured: modelFor('implement'),
+    detectedAt: detected?.detectedAt ?? null,
+    models: (detected?.models ?? []).filter((m) => m.chat !== false).map((m) => ({ ...m, usable: usable.has(m.id) })),
+    agents: ASSIGNABLE_AGENTS.map((agent) => {
+      const r = modelForAgent(agent);
+      return {
+        agent, manager: OWNER_OF[agent], ...r,
+        pinned: state.pins[agent] ?? null,
+        pinUnavailable: !!state.pins[agent] && r.source !== 'pinned',
+        assigned: state.agents[agent] ?? null,
+        record: [...agentModelStats(agent).values()].filter((s) => s.trials > 0),
+      };
+    }),
+    history: db.prepare('SELECT * FROM model_assignment_log ORDER BY id DESC LIMIT ?').all(historyLimit),
+  };
+}

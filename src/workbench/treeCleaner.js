@@ -26,6 +26,7 @@
  * per il non tracciato). Un pulsante "pulisci" che non si può annullare è un pulsante che prima o
  * poi cancella la cosa sbagliata.
  */
+import { gitBin } from '../core/resolveBin.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -41,7 +42,7 @@ import { log } from '../logger.js';
  * `ackend/package-lock.json`, che non esiste, quindi ogni azione su di esso sarebbe fallita o,
  * peggio, avrebbe centrato un percorso diverso da quello mostrato all'operatore.
  */
-const git = (args, cwd) => execFileSync('git', ['-C', cwd, ...args], {
+const git = (args, cwd) => execFileSync(gitBin(), ['-C', cwd, ...args], {
   encoding: 'utf8',
   maxBuffer: 32 * 1024 * 1024,
 });

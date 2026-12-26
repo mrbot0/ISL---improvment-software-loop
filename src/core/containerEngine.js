@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { resolveBin } from './resolveBin.js';
 
 /**
  * IS A CONTAINER ENGINE USABLE — asked once, asynchronously, for everybody.
@@ -37,8 +38,10 @@ const runInfo = async (bin) => {
 
 const isMissing = (err) => err?.code === 'ENOENT' || /ENOENT|not recognized|command not found/i.test(String(err?.stderr || err?.message || ''));
 
-async function probe(run) {
-  for (const { runtime, bin } of CANDIDATES) {
+async function probe(run, resolve) {
+  for (const { runtime, bin: name } of CANDIDATES) {
+    const bin = resolve(name); // always an absolute path: see resolveBin.js
+    if (!bin) continue;
     try {
       const version = String((await run(bin)) || '').trim();
       if (version) return { installed: true, running: true, runtime, bin, version, reason: null };
@@ -55,13 +58,13 @@ async function probe(run) {
 }
 
 /** Build a probe. The arguments exist for tests; the application uses the shared one below. */
-export function createEngineProbe({ run = runInfo, ttlMs = 60_000, now = Date.now } = {}) {
+export function createEngineProbe({ run = runInfo, resolve = resolveBin, ttlMs = 60_000, now = Date.now } = {}) {
   let last = null;
   let at = 0;
   let inflight = null;
 
   const refresh = () => {
-    inflight ??= probe(run)
+    inflight ??= probe(run, resolve)
       .then((value) => { last = value; at = now(); return value; })
       .finally(() => { inflight = null; });
     return inflight;

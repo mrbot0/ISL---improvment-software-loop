@@ -238,7 +238,13 @@ export async function runVerification(spec, hostRun) {
     language,
   });
 
-  const r = await hostRun(rt.runtime, runArgs, { cwd: worktree, timeoutMs });
+  const r = await hostRun(rt.bin, runArgs, { cwd: worktree, timeoutMs });
+  // The engine itself failed to start: that says nothing about the code, so it must not be read as a
+  // missing test tool or a failed suite. Verify on the host, and report that it was not isolated.
+  if (r.spawnError) {
+    const host = await hostRun(command, args, { cwd, timeoutMs });
+    return { ...host, isolated: false, isolationReason: `${rt.runtime} could not be started` };
+  }
   // An image that is not present locally fails before the step ever runs. Falling back is right —
   // refusing to verify at all would be worse — but it must be reported as a non-isolated run.
   if (r.exitCode !== 0 && /Unable to find image|manifest unknown|pull access denied/i.test(r.output || '')) {

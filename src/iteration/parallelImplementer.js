@@ -1,3 +1,4 @@
+import { escalationFor, modelForAgent, recordAttempt } from '../core/modelAssignments.js';
 import { createSandbox, removeWorktree, changedFiles, copyFiles, stageProductAndDiff } from '../sandbox/worktree.js';
 import { planWaves, describeWaves, parallelism } from '../core/scheduler.js';
 import { mapLimit } from '../core/semaphore.js';
@@ -122,6 +123,45 @@ export function attributeFindings(found, { wave, owners, ledger }) {
 }
 
 /**
+ * ONE TASK, WITH THE MODEL ITS MANAGER CHOSE — AND ONE SECOND CHANCE WITH A STRONGER ONE.
+ *
+ * A task that ends without an edit used to be simply lost: `runTask` has always accepted a `repair`
+ * brief for a second attempt, and nothing ever passed one. A second attempt on the SAME model would
+ * mostly repeat the first, so it happens only when a stronger model is installed — and at most once,
+ * because a task that two models could not do is a task to re-plan, not to insist on.
+ *
+ * Every attempt is recorded. That ledger is what the managers read to choose the next time.
+ */
+export async function runWithEscalation({ task, iterationId, taskId = null, signal, logger = null, attempt, choose = modelForAgent, escalate = escalationFor, record = recordAttempt }) {
+  const choice = choose(task.agent, task);
+  const once = async (model, repair) => {
+    if (taskId != null) record({ taskId, iterationId, model });
+    try {
+      return await attempt({ model, ...(repair ? { repair } : {}) });
+    } catch (err) {
+      if (signal?.aborted || err.message === 'interrupted' || err.name === 'AbortError' || err.name === 'EgressDenied') throw err;
+      return { ok: false, summary: err.message, error: err.message, filesChanged: [], steps: 0, tokensIn: 0, tokensOut: 0, model };
+    }
+  };
+
+  const first = await once(choice.model);
+  if (first.ok || signal?.aborted) return first;
+  const stronger = escalate(task.agent, choice.model, { source: choice.source });
+  if (!stronger) return first;
+
+  logger?.info?.(`"${task.title}": ${choice.model} produced nothing — one more attempt with ${stronger}`, { runId: iterationId });
+  emit('impl.escalated', { iterationId, title: task.title, agent: task.agent, from: choice.model, to: stronger, reason: first.error });
+  const second = await once(stronger, { title: task.title, explanation: 'the previous attempt ended without a usable edit', detail: first.error });
+  return {
+    ...second,
+    escalatedFrom: choice.model,
+    steps: (first.steps || 0) + (second.steps || 0),
+    tokensIn: (first.tokensIn || 0) + (second.tokensIn || 0),
+    tokensOut: (first.tokensOut || 0) + (second.tokensOut || 0),
+  };
+}
+
+/**
  * Parallel batch implementer.
  *
  * The old executor ran tasks one after another against a single sandbox. That is
@@ -226,7 +266,10 @@ export async function implementParallel({
       for (const rel of new Set([...(task.files || []), ...(task.newFiles || [])])) before.set(rel, readSource(root, rel));
 
       try {
-        const r = await runTask(root, task, { iterationId, signal, iterationBrief, siblings, priorWork });
+        const r = await runWithEscalation({
+          task, iterationId, taskId: taskIds?.[index], signal, logger,
+          attempt: (extra) => runTask(root, task, { iterationId, signal, iterationBrief, siblings, priorWork, ...extra }),
+        });
         r.ms = Date.now() - t0;
 
         /*

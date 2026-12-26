@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSetting, setSetting } from '../db.js';
-import { downgradeVerdict } from './modelOutcomes.js';
+import { downgradeVerdict, genreOf } from './modelOutcomes.js';
 import { modelFor, REPO_ROOT } from '../config.js';
 import { getDetected } from './models.js';
 import { log } from '../logger.js';
@@ -221,7 +221,7 @@ const normId = (s) => String(s || '').trim().toLowerCase().replace(/:latest$/, '
 export function sizeLadder(detected = getDetected()) {
   const models = Array.isArray(detected?.models) ? detected.models : [];
   return models
-    .filter((m) => m && m.chat !== false && !m.embedding && Number.isFinite(Number(m.paramsB)) && Number(m.paramsB) > 0)
+    .filter((m) => m && m.chat !== false && !m.embedding && m.tools !== false && Number.isFinite(Number(m.paramsB)) && Number(m.paramsB) > 0)
     .map((m) => ({ id: String(m.id), paramsB: Number(m.paramsB), sizeGB: m.sizeGB ?? null, family: m.family ?? null }))
     .sort((a, b) => a.paramsB - b.paramsB || a.id.localeCompare(b.id));
 }
@@ -368,7 +368,8 @@ function safeBaseline(role) {
  * @param {{detected?:object, config?:object, root?:string}} [opts] override per test e simulazioni
  */
 export function routeDecision(role, task = null, opts = {}) {
-  const baseline = safeBaseline(role);
+  // `opts.baseline`: the model this agent would use at full size, when its manager chose one.
+  const baseline = opts.baseline || safeBaseline(role);
   const out = {
     role: String(role || ''),
     model: baseline,
@@ -448,7 +449,9 @@ export function routeDecision(role, task = null, opts = {}) {
         candidate: cand.id,
         baseline: base.id,
         role,
-        genre: difficulty.signals?.agent ?? null,
+        // The ledger is keyed by kind/area. Passing the agent id here matched no row, ever, so the
+        // measured outcomes could not veto a downgrade.
+        genre: genreOf(task),
       });
     } catch {
       verdetto = null;

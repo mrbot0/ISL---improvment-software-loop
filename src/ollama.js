@@ -50,6 +50,9 @@ function isTransient(err) {
   return /fetch failed|terminated|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|network|premature close|other side closed/i.test(msg);
 }
 
+/** Models that answered "does not support thinking", so the question is asked once per process. */
+const cannotThink = new Set();
+
 const RETRY_DELAYS_MS = [500, 2000, 5000]; // three retries, ~7.5s total — a model reload fits inside
 
 async function post(pathname, body, signal) {
@@ -194,6 +197,7 @@ export async function chat({
   let toolCalls = [];
   let usage = { promptTokens: 0, evalTokens: 0 };
 
+  let reason = think && !cannotThink.has(model);
   const attemptTurn = async () => {
     const res = await post(
       '/api/chat',
@@ -201,7 +205,7 @@ export async function chat({
         model,
         messages: safeMessages,
         stream: true,
-        think,
+        think: reason,
         keep_alive: cfg.keepAlive,
         ...(tools?.length ? { tools } : {}),
         options: { temperature, num_ctx: numCtx },
@@ -226,6 +230,14 @@ export async function chat({
         lastErr = null;
         break;
       } catch (err) {
+        // Not every model has a reasoning mode, and asking one that lacks it is a hard 400. The agents
+        // always ask, so any model other than the default would have failed its very first call.
+        if (reason && /does not support thinking/i.test(String(err?.message))) {
+          cannotThink.add(model);
+          reason = false;
+          attempt--;
+          continue;
+        }
         lastErr = err;
         if (attempt === RETRY_DELAYS_MS.length || !isTransient(err)) throw err;
         const wait = RETRY_DELAYS_MS[attempt];
