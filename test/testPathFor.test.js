@@ -90,7 +90,7 @@ test('the mark of a test is what its suite looks for', () => {
 test('a test goes only where its suite finds it', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moves-'));
   const git = (...a) => execFileSync('git', a, { cwd: root, stdio: 'ignore' });
-  for (const f of ['test/price.test.js', 'src/a.test.js', 'tests/test_x.py', 'pkg/one.js', 'pkg/util_test.go', 'tests/unit/test_y.py', 'src/test/java/LoanTest.java', 'src/main/java/Loan.java']) {
+  for (const f of ['test/price.test.js', 'src/a.test.js', 'tests/test_x.py', 'pkg/one.js', 'pkg/util_test.go', 'tests/unit/test_y.py', 'src/test/java/LoanTest.java', 'src/main/java/Loan.java', 'test/price.js', 'test/helpers/setup.js', 'test/fixtures/old.test.js', 'app/pages/x.test.js']) {
     fs.mkdirSync(path.join(root, path.dirname(f)), { recursive: true });
     fs.writeFileSync(path.join(root, f), '');
   }
@@ -99,12 +99,17 @@ test('a test goes only where its suite finds it', () => {
   fs.writeFileSync(path.join(root, 'pkg/new.test.js'), ''); // written now: it says nothing about where the suite looks
   const may = (from, to) => mayMoveTest(root, from, to);
   for (const to of ['test/cost.test.js', 'src/price.test.js']) assert.ok(may('test/price.test.js', to), to);
-  for (const to of ['test/price.spec.js', 'test/price.test.old.js', 'test/price.js', 'pkg/price.test.js', 'test/money/price.test.js', 'test/_price.test.js', 'test/node_modules/price.test.js', 'test/.old/price.test.js', 'price.test.ts']) {
+  for (const to of ['test/price.spec.js', 'test/price.test.old.js', 'test/price.js', 'pkg/price.test.js', 'test/money/price.test.js', 'test/_price.test.js', 'test/fixtures/price.test.js', 'test/node_modules/price.test.js', 'test/.old/price.test.js', 'price.test.ts']) {
     assert.ok(!may('test/price.test.js', to), to);
   }
   for (const to of ['tests/x.spec.py', 'tests/conftest.py', 'tests/x_test.py']) assert.ok(!may('tests/test_x.py', to), to);
   assert.ok(may('tests/test_x.py', 'tests/unit/test_x.py'));
-  assert.ok(!may('pkg/util_test.go', 'pkg/util_windows_test.go'));
+  for (const to of ['windows', 'sparc64', 'zos', 'whatever']) assert.ok(!may('pkg/util_test.go', `pkg/util_${to}_test.go`), to);
+  assert.ok(may('pkg/util_test.go', 'pkg/cost_test.go'));
+  assert.ok(may('test/price.test.js', 'app/pages/price.test.js'));
+  // Only the folder says that these are tests, so no other folder is known to be as good.
+  assert.ok(may('test/price.js', 'test/cost.js'));
+  assert.ok(!may('test/price.js', 'test/helpers/price.js'));
   assert.ok(!may('src/test/java/LoanTest.java', 'src/main/java/LoanTest.java'));
   fs.rmSync(root, { recursive: true, force: true });
 });
