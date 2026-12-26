@@ -168,4 +168,5 @@ export default {
   'your role in this project does not allow what this correction changes': 'il tuo ruolo in questo progetto non permette quello che questa correzione cambia',
   'the size of what a model reads goes from 2048 to 1048576 tokens': 'quanto legge un modello va da 2048 a 1048576 token',
   'the limit of an agent is at least 10000 tokens': 'il limite di un agente è almeno 10000 token',
+  'Proposal {0} has already landed: it can be undone, not refused': 'La proposta {0} è già stata applicata: si può annullare, non rifiutare',
 };

@@ -22,6 +22,8 @@ export const gitAsync = (args, cwd = REPO_ROOT) => new Promise((resolve, reject)
   });
 });
 
+const madeFrom = new Map(); // checkout → the repository it belongs to
+
 /** Checkouts are made and removed one at a time: they share the list git keeps of them. */
 let checkouts = Promise.resolve();
 const inTurn = (job) => {
@@ -105,9 +107,9 @@ export async function repoState(root = REPO_ROOT) {
  * suite. Link them from the main checkout instead of reinstalling (~1s vs ~60s).
  * Windows junctions work without elevation; everything else gets a symlink.
  */
-function linkNodeModules(worktreePath) {
-  for (const project of projectRoots(REPO_ROOT)) {
-    const src = path.join(REPO_ROOT, project, 'node_modules');
+function linkNodeModules(worktreePath, root) {
+  for (const project of projectRoots(root)) {
+    const src = path.join(root, project, 'node_modules');
     const dst = path.join(worktreePath, project, 'node_modules');
     if (!fs.existsSync(src) || fs.existsSync(dst)) continue;
     // A project that exists only in the checkout, not in this commit, gets no folder of its own here.
@@ -149,10 +151,12 @@ export async function createSandbox(files, commit = 'HEAD') {
   if (String(commit).startsWith('-')) throw new Error(`"${commit}" is not a commit`); // git would read an option
   fs.mkdirSync(WORKTREE_DIR, { recursive: true });
   const dir = path.join(WORKTREE_DIR, `wt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const root = REPO_ROOT; // while it waits for its turn, another project may be opened
+  madeFrom.set(dir, root);
 
-  await inTurn(() => gitAsync(['worktree', 'add', '--detach', '--quiet', dir, commit]));
+  await inTurn(() => gitAsync(['worktree', 'add', '--detach', '--quiet', dir, commit], root));
   try {
-    linkNodeModules(dir);
+    linkNodeModules(dir, root);
     for (const f of files) {
       const target = path.join(dir, f.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -166,16 +170,18 @@ export async function createSandbox(files, commit = 'HEAD') {
 }
 
 export async function removeWorktree(dir) {
+  const root = madeFrom.get(dir) ?? REPO_ROOT;
+  madeFrom.delete(dir);
   // If a link cannot be removed the folder stays: a leftover worktree costs disk, the other mistake
   // costs somebody their dependencies.
   try { await unlinkNodeModules(dir); } catch { return; }
   await inTurn(async () => {
     try {
-      await gitAsync(['worktree', 'remove', '--force', dir]);
+      await gitAsync(['worktree', 'remove', '--force', dir], root);
     } catch {
       try {
         await fs.promises.rm(dir, { recursive: true, force: true });
-        await gitAsync(['worktree', 'prune']);
+        await gitAsync(['worktree', 'prune'], root);
       } catch {
         /* best effort — a stale worktree is not worth crashing the server over */
       }
@@ -240,8 +246,15 @@ export function ensureWorkBranch(branch, baseBranch = BASE_BRANCH) {
   }
 }
 
-/** Point a branch ref at a commit. Safe because the branch is not checked out here. */
-export const moveBranch = (branch, sha) => git(['branch', '-f', branch, sha]);
+/**
+ * Point a branch ref at a commit. Safe because the branch is not checked out here. `from` is the commit the new one
+ * was built on: if the branch has moved since, moving it again would silently throw away what somebody else landed.
+ */
+export function moveBranch(branch, sha, from) {
+  const tip = revParse(`refs/heads/${branch}`);
+  if (tip !== from) throw new Error(`${branch} moved while this was being made (it was at ${String(from).slice(0, 8)}, it is at ${tip.slice(0, 8) || 'nothing'}), so the change does not apply as it was checked`);
+  git(['branch', '-f', branch, sha]);
+}
 
 /**
  * Stage the product files an implementer is allowed to touch, and return the

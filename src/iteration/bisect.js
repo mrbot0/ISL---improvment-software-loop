@@ -176,6 +176,7 @@ export async function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
   if (!sha) return { ok: false, reason: 'no sha given' };
   const dir = await createSandbox([], branch); // worktree at the branch tip
   try {
+    const tip = git(['rev-parse', 'HEAD'], dir);
     try {
       git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'revert', '--no-edit', sha], dir);
     } catch (e) {
@@ -183,7 +184,7 @@ export async function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
       return { ok: false, reason: `revert did not apply cleanly: ${String(e.message).split('\n')[0]}` };
     }
     const newSha = git(['rev-parse', 'HEAD'], dir);
-    moveBranch(branch, newSha); // advance the branch ref to the revert commit
+    try { moveBranch(branch, newSha, tip); } catch (e) { return { ok: false, reason: e.message }; } // somebody landed something in the meantime
     lg.info(`reverted ${sha.slice(0, 8)} on ${branch} → ${newSha.slice(0, 8)}`);
     return { ok: true, sha: newSha };
   } finally {

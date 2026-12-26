@@ -197,11 +197,11 @@ const documentsOf = fileMemo((src, rel) => {
   }).filter((d) => d.len);
 });
 
-/** The text of a document again: a code one is read from its file, so that the index does not hold the project in memory. */
-function readText(d) {
+/** The text of a document again: a code one is read from its file, so that the index does not hold the project in memory. `root`: the project the index is of, which may not be the open one any more. */
+function readText(d, root) {
   if (d.kind !== 'code') return d.text;
   try {
-    const lines = fs.readFileSync(path.join(REPO_ROOT, d.title), 'utf8').split('\n');
+    const lines = fs.readFileSync(path.join(root, d.title), 'utf8').split('\n');
     return textOf(d.title, d.piece, d.symbols, lines);
   } catch { return d.title; }
 }
@@ -375,7 +375,7 @@ export async function queryIndex(query, { k = 8, kinds = null } = {}) {
     ...(d.kind === 'code' ? { symbol: d.symbol, line: d.line, endLine: d.endLine } : {}),
     symbols: d.symbols?.slice(0, 8), scope: d.scope, memKind: d.memKind,
     sha: d.sha, changeScore: d.score, files: d.files, status: d.status, why: d.why,
-    snippet: snippetFor(d, qTokens),
+    snippet: snippetFor(d, qTokens, idx.root),
   }));
   return { query, results, corpus: idx.N, mode };
 }
@@ -393,8 +393,8 @@ export async function similarChanges(query, { k = 5, attempts = false } = {}) {
   return { query, mode, changes };
 }
 
-function snippetFor(doc, qTokens) {
-  const text = readText(doc);
+function snippetFor(doc, qTokens, root) {
+  const text = readText(doc, root);
   const lines = text.split('\n').slice(doc.kind === 'code' ? 1 : 0); // the first one of a piece is its own address
   for (const line of lines) {
     const lower = line.toLowerCase();
@@ -433,7 +433,7 @@ async function fillVectors(job, idx, stale) {
   if (stopped()) return stopped();
   for (let i = 0; i < stale.length; i += EMBED_AT_ONCE) {
     const batch = stale.slice(i, i + EMBED_AT_ONCE);
-    const texts = batch.map((d) => readText(d).slice(0, EMBED_MAX_CHARS)); // the file may have changed since the index was made
+    const texts = batch.map((d) => readText(d, idx.root).slice(0, EMBED_MAX_CHARS)); // the file may have changed since the index was made
     const vectors = await embedAll(texts);
     const over = stopped();
     if (over) return over;

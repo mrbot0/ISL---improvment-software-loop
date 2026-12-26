@@ -51,6 +51,19 @@ test('a function far down a file is found by what is written above it, with its 
   assert.equal((await m.queryIndex('città bella')).results[0].symbol, 'saluta', 'a word with an accent is one word');
 });
 
+test('a question answered after another project was opened never shows the files of that one', async () => {
+  const elsewhere = tempDir('pieces-other');
+  fs.mkdirSync(path.join(elsewhere, 'src'));
+  fs.writeFileSync(path.join(elsewhere, 'src/other.js'), 'export const parcel = "private";\n');
+  const here = { ...m.config.resolveProjectConfig({ id: 'pieces', codePath: dir }), productDirs: ['src'] };
+  await m.queryIndex('parcel');
+  const asked = m.queryIndex('parcel');
+  m.config.setActiveProjectConfig({ ...m.config.resolveProjectConfig({ id: 'pieces-other', codePath: elsewhere }), productDirs: ['src'] });
+  const { results } = await asked;
+  m.config.setActiveProjectConfig(here);
+  assert.match(results.find((r) => r.title === 'src/other.js').snippet, /parcel = 1/);
+});
+
 test('one big file does not fill the answer', async () => {
   const { results } = await m.queryIndex('parcel');
   assert.equal(results.filter((r) => r.title === 'src/orders.js').length, 2);

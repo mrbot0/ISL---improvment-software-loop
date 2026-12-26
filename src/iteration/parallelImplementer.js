@@ -138,17 +138,21 @@ export function attributeFindings(found, { wave, owners, ledger }) {
  * reported by nobody: alone in a wave they would land inside the work of the others, and a second attempt
  * would build on a file that is then left behind.
  */
-async function wholeOrNothing(root, attempt) {
+export async function wholeOrNothing(root, attempt) {
   const read = (f) => { try { return fs.readFileSync(path.join(root, f)); } catch { return null; } };
   const was = new Map((await changedFiles(root)).map((f) => [f, read(f)]));
   try {
     return await attempt();
   } catch (err) {
-    for (const f of new Set([...was.keys(), ...changedFiles(root)])) {
-      const abs = path.join(root, f);
-      if (was.get(f)) fs.writeFileSync(abs, was.get(f));
-      else if (was.has(f) || fileAtBase(root, f) == null) fs.rmSync(abs, { force: true });
-      else git(['checkout', '-q', 'HEAD', '--', f], root);
+    // Whatever goes wrong here, who called has to hear why the attempt ended: a limit reached is not a git error.
+    const now = await changedFiles(root).catch((e) => { log.error('implement', `could not see what a stopped attempt left: ${e.message}`); return []; });
+    for (const f of new Set([...was.keys(), ...now])) {
+      try {
+        const abs = path.join(root, f);
+        if (was.get(f)) fs.writeFileSync(abs, was.get(f));
+        else if (was.has(f) || fileAtBase(root, f) == null) fs.rmSync(abs, { force: true });
+        else git(['checkout', '-q', 'HEAD', '--', f], root);
+      } catch (e) { log.error('implement', `${f} could not be put back after a stopped attempt: ${e.message}`); }
     }
     throw err;
   }
@@ -171,7 +175,7 @@ export async function runWithEscalation({ task, iterationId, taskId = null, sign
     try {
       return await attempt({ model, ...(repair ? { repair } : {}) });
     } catch (err) {
-      if (signal?.aborted || err.message === 'interrupted' || err.name === 'AbortError' || err.name === 'EgressDenied') throw err;
+      if (signal?.aborted || err.message === 'interrupted' || ['AbortError', 'EgressDenied', 'BudgetReached'].includes(err.name)) throw err;
       return { ok: false, summary: err.message, error: err.message, filesChanged: [], steps: 0, tokensIn: 0, tokensOut: 0, model };
     }
   };

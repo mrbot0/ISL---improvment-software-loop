@@ -957,7 +957,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       assertNotAlreadyCommitted(iterationId, startedAt);
 
       commitSha = await commitStaged(sandbox, msg);
-      moveBranch(cfg.workBranch, commitSha);
+      moveBranch(cfg.workBranch, commitSha, base);
       status = 'committed';
       provenanceStr = provenance;
 
