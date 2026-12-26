@@ -217,6 +217,9 @@ test('the vulnerability gate does not take for clean what it could not check', a
   assert.match(await scan('requirements.txt', 'flask==2.0.0\ndjango>=3\n'), /could not be checked/, 'which django?');
   assert.match(await scan('requirements.txt', 'flask==2.0.0\n', { ask: async () => { throw new Error('offline'); } }), /could not be checked/);
   assert.match(await scan('requirements.txt', 'flask==2.0.0\n', { ask: async (sets) => sets.map(() => [{ name: 'flask', severity: 'unrated' }]) }), /how serious some vulnerabilities are \(1\)/);
+  assert.match(await scan('requirements.txt', 'flask==2.0.0\ngit+https://example.com/x.git\n'), /could not be checked/, 'a package from an address');
+  assert.match(await scan('Pipfile.lock', '{ broken'), /could not be checked \(\.: PyPI\)/, 'a list nobody can read');
+  assert.match(await scan('package.json', '{"dependencies":{"react":"^18"}}'), /could not be checked \(\.: npm\)/, 'no lock file');
   allowLookup(false);
   setQualityGates({ blockOnHighCve: false });
   assert.equal(vulnerabilityHold(), null);

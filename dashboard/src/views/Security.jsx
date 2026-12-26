@@ -91,7 +91,7 @@ function Dependencies({ toast }) {
   const read = projects.filter((p) => p.status === 'ok');
   const held = projects.filter((p) => p.status === 'held');
   const loose = projects.filter((p) => p.status === 'loose' || (p.status === 'ok' && p.loose));
-  const unread = projects.filter((p) => p.status === 'unavailable');
+  const unread = projects.filter((p) => p.status === 'unavailable' || p.status === 'unreadable');
   const name = (p) => `${p.dir === '.' ? tr('project root') : p.dir}${p.ecosystem && p.ecosystem !== 'npm' ? ` (${p.ecosystem})` : ''}`;
   const found = scan?.totals?.total || 0;
 

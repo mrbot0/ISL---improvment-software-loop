@@ -103,8 +103,10 @@ export async function scanDependencies({ root = REPO_ROOT, auditNpm = npmAudit, 
     byNpm.push({ ...about(s), status: 'ok', vulnerabilities: res.vulnerabilities, top: res.top });
   }
 
-  const others = sets.filter((s) => !isNpm(s));
-  const byOsv = [];
+  // A list nobody can read, and one with no exact version in it: there is nothing to ask about them.
+  const mute = (s) => s.unreadable || !s.packages.length;
+  const byOsv = sets.filter((s) => !isNpm(s) && mute(s)).map((s) => ({ ...about(s), status: s.unreadable ? 'unreadable' : 'loose' }));
+  const others = sets.filter((s) => !isNpm(s) && !mute(s));
   let problem = null;
   if (others.length && !lookupAllowed()) {
     byOsv.push(...others.map((s) => ({ ...about(s), status: 'held' })));
@@ -115,8 +117,7 @@ export async function scanDependencies({ root = REPO_ROOT, auditNpm = npmAudit, 
         const vulnerabilities = none();
         for (const v of found[i]) { vulnerabilities[v.severity]++; vulnerabilities.total++; }
         count(vulnerabilities);
-        // Only loose versions: there was nothing precise enough to ask about.
-        byOsv.push(s.packages.length ? { ...about(s), status: 'ok', vulnerabilities, top: found[i].slice(0, 12) } : { ...about(s), status: 'loose' });
+        byOsv.push({ ...about(s), status: 'ok', vulnerabilities, top: found[i].slice(0, 12) });
       });
     } catch (err) {
       problem = err.message;

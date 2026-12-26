@@ -1,3 +1,6 @@
+import { isTestPath } from '../core/projectRoots.js';
+import { isCodeLanguage, languageOf } from '../languages.js';
+
 /**
  * WHICH TESTS FAILED, read from what the runner printed.
  *
@@ -44,5 +47,8 @@ export function failingTests(runner, output) {
   return { names, complete: names.length > 0 && enough && !r.other?.test(text) };
 }
 
-/** The file a test name begins with, when the runner writes it. */
-export const fileOfTest = (name) => /^([\w@.\-/\\]+\.\w+)(?=(?:::|:\d|\s>|\s|$))/.exec(String(name))?.[1].replace(/\\/g, '/').replace(/^\.\//, '') ?? null;
+/** The file a test name begins with, when the runner writes it. `com.shop.DeskTest` is a class, not a file. */
+export function fileOfTest(name) {
+  const file = /^([\w@.\-/\\]+\.\w+)(?=(?:::|:\d|\s>|\s|$))/.exec(String(name))?.[1].replace(/\\/g, '/').replace(/^\.\//, '');
+  return file && isCodeLanguage(languageOf(file)) && isTestPath(file) ? file : null;
+}

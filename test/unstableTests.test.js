@@ -27,7 +27,7 @@ test('each runner is read in its own words, and a list with something missing is
   assert.deepEqual(read('something-else', 'FAILED x'), { names: [], complete: false });
   assert.equal(fileOfTest(OPEN), 'src/desk.test.js');
   assert.equal(fileOfTest('tests/test_desk.py::test_open'), 'tests/test_desk.py');
-  assert.equal(fileOfTest('desk › opens'), null);
+  for (const none of ['desk › opens', 'com.shop.DeskTest.opens', 'DeskTest > opens()', 'Shop.Tests.DeskTest.Opens', 'README.md > x']) assert.equal(fileOfTest(none), null, none);
 });
 
 test('a test seen unstable twice no longer stops a change, and repairing it goes on the list', () => {
@@ -72,4 +72,10 @@ test('a test whose file the runner does not say is judged whenever a test of tha
   assert.equal(excusedFailures({ ...web, output: out, changedPaths: ['web/src/desk.test.js'] }), null, 'it may be this one');
   assert.deepEqual(releaseRepaired(['api/test/x.test.js']), []);
   assert.deepEqual(releaseRepaired(['web/src/desk.test.js']), ['desk › opens']);
+  // A class name is not the path of a file.
+  const jvm = { project: '.', suite: 'maven' };
+  const said = '[ERROR]   com.shop.DeskTest.opens:12 boom\n[ERROR] Tests run: 4, Failures: 1, Errors: 0, Skipped: 0\n';
+  for (let i = 0; i < 2; i++) noteFlakyTests({ ...jvm, names: ['com.shop.DeskTest.opens'] });
+  assert.deepEqual(excusedFailures({ ...jvm, output: said, changedPaths: ['src/main/java/com/shop/Desk.java'] }), ['com.shop.DeskTest.opens']);
+  assert.equal(excusedFailures({ ...jvm, output: said, changedPaths: ['src/test/java/com/shop/DeskTest.java'] }), null);
 });

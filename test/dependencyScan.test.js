@@ -39,7 +39,7 @@ test('every package manager is read in its own format', () => {
   assert.equal(got.web.packages[0].license, 'MIT');
   assert.deepEqual(names(got.old), ['@a/b@1.2.0', 'left@1.0.0']);
   assert.deepEqual(names(got.api), ['django@4.2.0']);
-  assert.deepEqual([names(got.job), got.job.loose], [['flask@2.0.1', 'uvicorn@0.20.0'], 1], '"at least 2" is not a version anybody can look up');
+  assert.deepEqual([names(got.job), got.job.loose], [['flask@2.0.1', 'uvicorn@0.20.0'], 2], '"at least 2" is not a version anybody can look up, and other.txt is not read');
   assert.deepEqual(names(got.go), ['github.com/a/b@v1.2.3', 'github.com/c/d@v0.1.0']);
   assert.deepEqual(names(got.rs), ['serde@1.0.1'], 'its own package is not a dependency');
   assert.deepEqual(names(got.rb), ['rails@7.0.0', 'rack@2.2.0']);
@@ -51,6 +51,38 @@ test('every package manager is read in its own format', () => {
 test('a lock file is believed over the manifest next to it', () => {
   const files = write({ 'requirements.txt': 'flask==1.0\n', 'poetry.lock': '[[package]]\nname = "flask"\nversion = "2.0"\n' });
   assert.deepEqual(readDependencies(root, { files }).map(names), [['flask@2.0']]);
+});
+
+test('what could not be read is kept and said, never dropped', () => {
+  const FILES = {
+    'web/package-lock.json': '{"packages": oops',
+    'ui/package.json': '{"dependencies":{"react":"^18.0.0","left":"1.0.0"},"devDependencies":{"mine":"workspace:*"}}',
+    'mono/package-lock.json': '{"packages":{"node_modules/left":{"version":"1.0.0"}}}',
+    'mono/packages/a/package.json': '{"dependencies":{"left":"^1"}}',
+    'job/requirements.txt': 'flask==2.0.1\ngit+https://example.com/x.git\nlib @ https://example.com/lib.whl\n-e git+https://example.com/y.git#egg=y\n-e .\n-r requirements-dev.txt\n-c constraints.txt\n--index-url https://example.com\n',
+    'py/pyproject.toml': '[project]\nname = "x"\ndependencies = [\n  "uvicorn[standard]>=0.2",\n  "django==4.2",\n]\n\n[tool.other]\nname = "no"\n',
+    'po/pyproject.toml': '[tool.poetry.dependencies]\npython = "^3.11"\nflask = "^2"\n',
+    'rs/Cargo.toml': '[package]\nname = "x"\n\n[dependencies]\nserde = "1.0.1"\nmine = { path = "../mine" }\n',
+    'rb/Gemfile': "source 'https://rubygems.org'\ngem 'rails', '7.0.0'\ngem 'rack', '~> 2'\n",
+    'php/composer.json': '{"require":{"php":">=8","a/b":"^1"}}',
+    'app/pubspec.yaml': 'name: x\ndependencies:\n  flutter:\n    sdk: flutter\n  http: ^1.0.0\n  path: 1.8.0\n\nflutter:\n  uses-material-design: true\n',
+    'ex/mix.exs': 'defp deps do\n  [{:phoenix, "~> 1.7"}, {:jason, "1.4.0"}, {:mine, path: "../mine"}]\nend\n',
+  };
+  const files = write(FILES);
+  const got = Object.fromEntries(readDependencies(root, { files }).map((d) => [d.dir, [names(d), d.loose, d.unreadable]]));
+  assert.deepEqual(got, {
+    web: [[], 0, true],
+    ui: [['left@1.0.0'], 1, false],
+    mono: [['left@1.0.0'], 0, false],
+    job: [['flask@2.0.1'], 3, false],
+    py: [['django@4.2'], 1, false],
+    po: [[], 1, false],
+    rs: [[], 1, false],
+    rb: [['rails@7.0.0'], 1, false],
+    php: [[], 1, false],
+    app: [['path@1.8.0'], 1, false],
+    ex: [['jason@1.4.0'], 1, false],
+  });
 });
 
 test('the severity is the one of the CVSS specification', () => {
@@ -91,12 +123,12 @@ test('nobody asks the outside before a person agrees, and what was not checked i
   const status = (r) => Object.fromEntries(r.projects.map((p) => [p.dir, p.status]));
 
   const before = await scanDependencies({ root, auditNpm, ask });
-  assert.deepEqual([status(before), asked, before.lookup, before.totals.total], [{ web: 'ok', job: 'held', old: 'held' }, 0, false, 1]);
+  assert.deepEqual([status(before), asked, before.lookup, before.totals.total], [{ web: 'ok', job: 'held', old: 'loose' }, 0, false, 1]);
   allowLookup(true, 'test');
   const after = await scanDependencies({ root, auditNpm, ask });
   assert.deepEqual([status(after), after.totals.total, after.totals.moderate], [{ web: 'ok', job: 'ok', old: 'loose' }, 2, 1]);
   const down = await scanDependencies({ root, auditNpm: async () => null, ask: async () => { throw new Error('osv.dev answered 503'); } });
-  assert.deepEqual(status(down), { web: 'unavailable', job: 'unavailable', old: 'unavailable' });
+  assert.deepEqual(status(down), { web: 'unavailable', job: 'unavailable', old: 'loose' });
   assert.match(down.problem, /503/);
   assert.equal(allowLookup(false, 'test'), false);
 });
