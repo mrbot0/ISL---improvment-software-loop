@@ -278,7 +278,10 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
  */
 export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = null, url = '', parts = [], web = false }) {
   const policy = egressPolicy();
-  const { host, destination } = classifyHost((provider === 'ollama' && remoteHostOf(model)) || url);
+  const at = classifyHost((provider === 'ollama' && remoteHostOf(model)) || url);
+  const { host } = at;
+  // A search engine passes the question on: one that runs on this machine sends it out all the same.
+  const destination = web ? 'remote' : at.destination;
   const texts = parts.map((p) => String(p ?? ''));
 
   const record = (decision, reason, finalTexts, redactions, tripwires) => {
@@ -296,7 +299,7 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
   };
 
   // 1. Destination policy — evaluated before anything else, and failing closed.
-  if (web && destination === 'remote' && policy.webSearch === false) {
+  if (web && policy.webSearch === false) {
     const reason = 'the operator turned web searches off';
     record('deny', reason, texts, 0, []);
     throw new EgressDenied(reason);

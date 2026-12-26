@@ -49,8 +49,9 @@ export async function measure(root, before, { script = null, language = 'js', te
   } else {
     const kind = SCRIPTS[String(language).toLowerCase().replace(/^javascript$/, 'js').replace(/^python$/, 'py')];
     if (!kind) return 'A script can be in "js" or "py". For another language give the path of a test file in "test".';
-    // A Python script runs outside the container that a JavaScript one gets: it is for who changed Python, not a way out.
-    if (kind.ext === 'py' && ![...before.keys()].some((f) => f.endsWith('.py'))) return 'None of the files you changed is Python. Write the script in "js", or give the path of a test file in "test".';
+    // A Python script runs outside the container that a JavaScript one gets. It is for who changed Python that was already
+    // there, whose tests run in the same place: a file the agent has just written opens nothing.
+    if (kind.ext === 'py' && ![...before].some(([f, was]) => was !== null && f.endsWith('.py'))) return 'You have not changed any Python file of the project. Write the script in "js", or give the path of a test file in "test".';
     if (typeof script !== 'string' || !script.trim()) return 'Give a small program in "script", or the path of a test file in "test".';
     const dir = String(project).replace(/\\/g, '/').replace(/\/+$/, '') || '.';
     if (dir !== '.' && !projectRoots(root).includes(dir)) return `There is no project in "${dir}".`;

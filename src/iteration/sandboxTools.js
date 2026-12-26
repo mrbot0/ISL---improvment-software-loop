@@ -341,7 +341,10 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
       const isNew = created.has(a.rel);
       if (movedTests.has(a.rel) || (original.get(a.rel) !== null && isTestPath(a.rel))) {
         // Under a name no suite looks for, a test is deleted without saying so.
-        if (!isTestPath(b.rel)) return `${a.rel} is a test, and ${b.rel} is not a place where tests are looked for. Give it a name that says it is a test.`;
+        const runs = (rel, how) => { try { return !!testFileCommand(sandboxRoot, rel, how); } catch { return false; } };
+        if (!isTestPath(b.rel) || path.extname(a.rel) !== path.extname(b.rel) || (runs(a.rel) && !runs(b.rel, { planned: true }))) {
+          return `${a.rel} is a test, and ${b.rel} is not a place where tests are looked for. Give it a name that says it is a test.`;
+        }
         movedTests.delete(a.rel);
         movedTests.add(b.rel);
       }

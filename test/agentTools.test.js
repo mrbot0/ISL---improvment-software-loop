@@ -82,6 +82,7 @@ test('a file can be deleted or moved, a test cannot be deleted, and the agent is
   assert.match(handlers.move_file({ from: 'src/money/price.js', to: 'src/cart.js' }), /already something/);
   assert.match(handlers.delete_file({ path: 'test/price.test.js' }), /a test is never deleted/);
   assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'src/old.txt' }), /not a place where tests are looked for/);
+  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/price.txt' }), /not a place where tests are looked for/);
   assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/money/price.test.js' }), /Moved/);
   assert.match(handlers.delete_file({ path: 'test/money/price.test.js' }), /a test is never deleted/, 'moving a test does not make it anybody\'s to delete');
   assert.match(handlers.move_file({ from: 'test/money/price.test.js', to: 'price.txt' }), /not a place where tests/);
@@ -163,7 +164,8 @@ test('measuring runs the same program on the code before and after, and puts the
   assert.equal(fs.readFileSync(path.join(root, 'src/a.mjs'), 'utf8'), 'export const n = 2;\n');
   assert.deepEqual(fs.readdirSync(root), ['src']);
   assert.match(await measure(root, new Map(), { script: 'x' }, { run }), /Nothing has changed yet/);
-  assert.match(await measure(root, new Map([['src/a.mjs', 'x']]), { script: 'x', language: 'py' }, { run }), /None of the files you changed is Python/);
+  assert.match(await measure(root, new Map([['src/a.mjs', 'x']]), { script: 'x', language: 'py' }, { run }), /not changed any Python file/);
+  assert.match(await measure(root, new Map([['src/a.mjs', 'x'], ['way_out.py', null]]), { script: 'x', language: 'py' }, { run }), /not changed any Python file/);
 });
 
 test('each agent gets the tools of its job: only the performance engineer measures', () => {

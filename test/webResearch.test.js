@@ -46,7 +46,7 @@ test('a question to a search engine passes the same door as everything that leav
   const { setEgressPolicy } = await import('../src/core/egress.js');
   const { listEgress } = await import('../src/platform/platformDb.js');
   const heard = [];
-  const engine = { name: 'E', host: 'search.example', search: async (q) => { heard.push(q); return []; } };
+  const engine = { name: 'E', host: 'localhost', search: async (q) => { heard.push(q); return []; } };
   await askEngines('booking apps AKIAIOSFODNN7EXAMPLE', { among: [engine] });
   assert.match(heard[0], /^booking apps «redacted:/);
   assert.equal(listEgress({ limit: 1 })[0].redactions, 1);
