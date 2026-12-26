@@ -56,8 +56,11 @@ function npmLock(src) {
 function goMod(src) {
   const text = src.replace(/\/\/.*$/gm, '');
   const lines = (word) => [...all(text, new RegExp(`^${word}\\s*\\(([\\s\\S]*?)^\\)`, 'gm')).flatMap((m) => m[1].split('\n')), ...all(text, new RegExp(`^${word}\\s+([^(\\n]+)$`, 'gm')).map((m) => m[1])];
-  const instead = new Map(lines('replace').map((l) => /^\s*(\S+)(?:\s+v\S+)?\s+=>\s+(\S+)(?:\s+(v\S+))?/.exec(l)).filter(Boolean).map((m) => [m[1], m[3] ? { name: m[2], version: m[3] } : LOCAL]));
-  return lines('require').map((l) => /^\s*(\S+)\s+(v\S+)/.exec(l)).filter(Boolean).map((m) => instead.get(m[1]) || { name: m[1], version: m[2] });
+  // `replace a v1 => b v2` is only about that version of a; without one, about all of them.
+  const instead = new Map(lines('replace').map((l) => /^\s*(\S+)(?:\s+(v\S+))?\s+=>\s+(\S+)(?:\s+(v\S+))?/.exec(l)).filter(Boolean)
+    .map((m) => [m[2] ? `${m[1]}@${m[2]}` : m[1], m[4] ? { name: m[3], version: m[4] } : LOCAL]));
+  return lines('require').map((l) => /^\s*(\S+)\s+(v\S+)/.exec(l)).filter(Boolean)
+    .map((m) => instead.get(`${m[1]}@${m[2]}`) || instead.get(m[1]) || { name: m[1], version: m[2] });
 }
 
 /** What comes from an address (GIT) has a version of its own that no public list knows. */

@@ -25,10 +25,10 @@ test('each runner is read in its own words, and a list with something missing is
   assert.deepEqual(read('go', '--- FAIL: TestOpen (0.01s)\nFAIL\n'), { names: ['TestOpen'], complete: true });
   assert.deepEqual(read('node-test', '✖ opens (3.2ms)\nℹ fail 1\n✖ failing tests:\n✖ opens (3.2ms)\n'), { names: ['opens'], complete: true });
   assert.deepEqual(read('something-else', 'FAILED x'), { names: [], complete: false });
-  assert.equal(fileOfTest(OPEN), 'src/desk.test.js');
-  assert.equal(fileOfTest('tests/test_desk.py::test_open'), 'tests/test_desk.py');
-  for (const none of ['desk › opens', 'com.shop.DeskTest.opens', 'DeskTest > opens()', 'Shop.Tests.DeskTest.Opens', 'README.md > x']) assert.equal(fileOfTest(none), null, none);
-  assert.equal(fileOfTest('com.shop.DeskTest.go', 'maven'), null, 'a method called go is not a file written in Go');
+  assert.equal(fileOfTest(OPEN, 'vitest'), 'src/desk.test.js');
+  assert.equal(fileOfTest('tests/test_desk.py::test_open', 'pytest'), 'tests/test_desk.py');
+  for (const none of ['desk › opens', 'com.shop.DeskTest.opens', 'DeskTest > opens()', 'Shop.Tests.DeskTest.Opens', 'README.md > x']) assert.equal(fileOfTest(none, 'vitest'), null, none);
+  for (const [name, runner] of [['com.shop.DeskTest.go', 'maven'], ['desk.js > opens', 'node-test'], ['Desk.dart opens', 'flutter']]) assert.equal(fileOfTest(name, runner), null, 'this runner does not say the file');
   assert.equal(fileOfTest('web/specs/desk.js > opens', 'vitest'), 'web/specs/desk.js', 'a file is a file wherever it is kept');
 });
 

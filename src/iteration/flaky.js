@@ -142,7 +142,7 @@ export const releaseFlakyTest = (id) => db.prepare('UPDATE flaky_tests SET quara
 
 /** A landed change edited these files: the tests in them are judged again as if new. */
 export function releaseRepaired(paths = []) {
-  const back = db.prepare('SELECT id, project, name FROM flaky_tests WHERE quarantined_at IS NOT NULL').all().filter((r) => touches(r.name, r.suite, r.project, paths));
+  const back = db.prepare('SELECT id, project, suite, name FROM flaky_tests WHERE quarantined_at IS NOT NULL').all().filter((r) => touches(r.name, r.suite, r.project, paths));
   back.forEach((r) => releaseFlakyTest(r.id));
   return back.map((r) => r.name);
 }

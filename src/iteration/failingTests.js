@@ -46,12 +46,12 @@ export function failingTests(runner, output) {
   return { names, complete: names.length > 0 && enough && !r.other?.test(text) };
 }
 
-/** Runners whose tests begin with a class or with a sentence: `com.shop.DeskTest.go` is not a file written in Go. */
-const NO_PATHS = new Set(['maven', 'gradle', 'dotnet', 'swift', 'go', 'cargo', 'mix', 'phpunit']);
+/** Runners that write the file before the test. For the others a name is a class or a sentence, whatever it looks like. */
+const WRITES_THE_FILE = new Set(['vitest', 'pytest', 'rspec']);
 
 /** The file a test name begins with, when this runner writes it. */
 export function fileOfTest(name, runner) {
-  if (NO_PATHS.has(runner)) return null;
+  if (!WRITES_THE_FILE.has(runner)) return null;
   const file = /^([\w@.\-/\\]+\.\w+)(?=(?:::|:\d|\s>|\s|$))/.exec(String(name))?.[1].replace(/\\/g, '/').replace(/^\.\//, '');
   return file && isCodeLanguage(languageOf(file)) ? file : null;
 }
