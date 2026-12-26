@@ -1,28 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, BASE_BRANCH, WORK_BRANCH } from '../config.js';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { ACTIVE_PROJECT_ID, BASE_BRANCH, DATA_DIR, REPO_ROOT, WORK_BRANCH } from '../config.js';
+import { noteAnswer, notePushed, requestsTo } from '../connect/trackers.js';
+import { pullRequests } from '../connect/trackerKinds.js';
+import { gitBin } from '../core/resolveBin.js';
 import { log } from '../logger.js';
+import { appendEgress } from '../platform/platformDb.js';
+import { revParse } from '../sandbox/worktree.js';
 
 /**
  * PULL-REQUEST PUBLISHER (ISL_IMPROVE §4 — plug into real dev workflows).
  *
- * ISL commits improvements to a work branch. To be useful to a real team, those changes
- * should arrive as a reviewable PR with the evidence attached, not a silent commit. This
- * module builds that PR body (what changed, the plan, the gates it passed, provenance) and:
- *   - opens a real PR on GitHub when GITHUB_TOKEN + GITHUB_REPO are configured, or
- *   - writes a draft to `.data/pr-drafts/` so the body is ready to use even offline.
+ * ISL commits improvements to a work branch. To be useful to a real team, those changes should arrive as a
+ * reviewable PR with the evidence attached, not a silent commit. This module builds that text (what changed, the plan,
+ * the gates it passed, provenance), always writes it to `.data/pr-drafts/`, and when a GitHub project is connected for
+ * it (`connect/trackers.js`, or GITHUB_TOKEN + GITHUB_REPO) it sends it there.
  *
- * The formatting + draft always work here; the live GitHub call activates when configured,
- * so this is honest scaffolding, not a stub that pretends.
+ * All the changes of the agents are on one branch, so there is ONE request: the first change opens it, every other one
+ * is a comment on it. What the reviewers answer comes back as work, in `connect/trackers.js`.
  */
-
-const GITHUB = {
-  token: process.env.GITHUB_TOKEN || '',
-  repo: process.env.GITHUB_REPO || '', // "owner/name"
-  api: (process.env.GITHUB_API || 'https://api.github.com').replace(/\/$/, ''),
-};
-
-export const githubConfigured = () => !!(GITHUB.token && GITHUB.repo);
 
 /** Build the Markdown PR body from an iteration's outcome. */
 export function buildPrBody({ iterationId, commitSha, title, total, scores = {}, provenance = '', filesChanged = 0, plan }) {
@@ -58,40 +56,60 @@ function writeDraft(iterationId, commitSha, body) {
   return file;
 }
 
-/** Open a real PR when GitHub is configured; best-effort. */
-async function openGithubPr(title, body) {
-  const res = await fetch(`${GITHUB.api}/repos/${GITHUB.repo}/pulls`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${GITHUB.token}`,
-      accept: 'application/vnd.github+json',
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({ title, body, head: WORK_BRANCH, base: BASE_BRANCH }),
-  });
-  if (!res.ok) throw new Error(`GitHub PR → ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const pr = await res.json();
-  return pr.html_url;
+/**
+ * Send the branch of the agents, when who connected the project asked for it.
+ *
+ * It overwrites only what ISL itself sent the last time: a commit somebody else added there stops it. The hooks of the
+ * project do not run: they are files an agent may have just changed, and this process carries the token.
+ */
+async function sendBranch(to) {
+  const sha = revParse(WORK_BRANCH);
+  if (!to.push || !sha || sha === to.pushed) return;
+  const url = `${to.site}/${to.place}.git`;
+  const settings = {
+    [`http.${to.site}/.extraHeader`]: `Authorization: Basic ${Buffer.from(`x-access-token:${to.token}`).toString('base64')}`, // never among the arguments: every program of this machine can read those
+    'http.followRedirects': 'false',
+    'credential.helper': '',
+    'core.hooksPath': '/dev/null',
+  };
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_CONFIG_COUNT: String(Object.keys(settings).length) };
+  Object.entries(settings).forEach(([k, v], i) => { env[`GIT_CONFIG_KEY_${i}`] = k; env[`GIT_CONFIG_VALUE_${i}`] = v; });
+  const ref = `refs/heads/${WORK_BRANCH}`;
+  const record = (reason) => appendEgress({ purpose: 'push', provider: to.kind, host: new URL(to.site).host, destination: 'remote', decision: 'allow', reason, bytes: 0, parts: 1, projectId: ACTIVE_PROJECT_ID, payloadSha: sha });
+  try {
+    await promisify(execFile)(gitBin(), ['push', '--porcelain', ...(to.pushed ? [`--force-with-lease=${ref}:${to.pushed}`] : []), url, `${sha}:${ref}`], { cwd: REPO_ROOT, env, timeout: 180_000, windowsHide: true });
+  } catch (err) {
+    record('it did not arrive');
+    throw new Error(/\[rejected\]|stale info|non-fast-forward/.test(`${err.stdout}${err.stderr}`) ? 'the branch there has commits that ISL did not send: they were left as they are' : 'the branch could not be sent: check what the token may do');
+  }
+  record(null);
+  notePushed(to.id, sha);
 }
 
 /**
  * Publish the change for a committed iteration: build the body, always write a draft, and
- * open a real PR if configured. Never throws into the pipeline.
+ * open the PR, or add to the one that is open, when a project is connected. Never throws into the pipeline.
  */
 export async function publishPullRequest(data) {
+  let to = null;
   try {
     const title = `[ISL] ${data.title}`.slice(0, 120);
     const body = buildPrBody(data);
     const draft = writeDraft(data.iterationId, data.commitSha, body);
-    if (githubConfigured()) {
-      const url = await openGithubPr(title, body);
-      log.info('pr', `opened PR for iteration #${data.iterationId}: ${url}`);
-      return { opened: true, url, draft };
+    to = requestsTo();
+    if (!to) {
+      log.info('pr', `PR draft written for iteration #${data.iterationId}: ${draft} (connect a GitHub project to open a real PR)`);
+      return { opened: false, draft };
     }
-    log.info('pr', `PR draft written for iteration #${data.iterationId}: ${draft} (set GITHUB_TOKEN + GITHUB_REPO to open a real PR)`);
-    return { opened: false, draft };
+    await sendBranch(to);
+    const known = await pullRequests.find(to, { head: WORK_BRANCH, base: BASE_BRANCH });
+    if (known) await pullRequests.say(to, known.number, body);
+    const request = known || await pullRequests.open(to, { title, body, head: WORK_BRANCH, base: BASE_BRANCH });
+    log.info('pr', `${known ? 'added to' : 'opened'} the PR for iteration #${data.iterationId}: ${request.url}`);
+    return { opened: !known, url: request.url, number: request.number, draft };
   } catch (err) {
     log.warn('pr', `PR publish failed: ${err.message}`);
+    if (to?.id) try { noteAnswer(to.id, String(err.message).slice(0, 200)); } catch { /* the project was closed meanwhile */ }
     return { opened: false, error: err.message };
   }
 }

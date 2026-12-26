@@ -675,4 +675,6 @@ export default {
   'migrations changed later': 'migrazioni cambiate dopo',
   'tables compared': 'tabelle confrontate',
   'tables that differ': 'tabelle diverse',
+  'reported from outside': 'segnalato da fuori',
+  'asked by a reviewer': 'chiesto da chi rivede',
 };

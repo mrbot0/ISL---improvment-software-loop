@@ -31,6 +31,7 @@ export const EVENT_KEYS = {
   'review.decided': ['review:*', 'insight:review', 'inbox', 'auto-promote'],
   'impl.answered': ['conversations:*'],
   'backlog.handed_over': ['backlog'],
+  'backlog.taken_in': ['backlog', 'governance-trackers'],
   'agent.started': ['conversations:*'],
   'agent.finished': ['conversations:*', 'conversation:*', 'prompts:*', 'agent-reads:*'],
   'survey.finished': ['backlog', 'scope'],

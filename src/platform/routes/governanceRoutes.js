@@ -62,7 +62,7 @@ const actorOf = (req) => req.user?.email || req.user?.id || 'system';
 let secretCache = null;
 let licenceCache = null;
 
-const RULE_ADDRESS = /^\/api\/(governance\/(gates|protected|settings-file|webhooks|egress|policy|roles|cost\/(budget|rates))|autonomy|coverage-gate|scope-gate|change-budget)(\/[\w@.-]+)?$/;
+const RULE_ADDRESS = /^\/api\/(governance\/(gates|protected|settings-file|trackers|webhooks|egress|policy|roles|cost\/(budget|rates))|autonomy|coverage-gate|scope-gate|change-budget)(\/[\w@.-]+)?$/;
 const ONLY_ASKS = /\/(check|seal|preview|simulate)$/;
 
 /** A rule that changes is announced: the other open pages show it, and what was worked out with the old one is dropped. */

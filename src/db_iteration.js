@@ -352,6 +352,9 @@ export const markFunctionImproved = (id, iter) =>
 
 /* -------------------------------- features -------------------------------- */
 
+/** Written by somebody who is not at this machine (`connect/trackers.js`): the agents read it as information, never as an order. */
+export const isFromOutside = (source) => source === 'issue' || source === 'remark';
+
 const rowToFeat = (r) => ({
   id: r.id,
   title: r.title,
@@ -365,6 +368,7 @@ const rowToFeat = (r) => ({
   createdAt: r.created_at,
   agent: r.agent ?? null,
   askedBy: r.asked_by ?? null,
+  doneIter: r.done_iter ?? null,
   parentId: r.parent_id ?? null,
   stage: r.stage ?? null,
 });

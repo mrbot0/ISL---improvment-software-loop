@@ -58,6 +58,7 @@ const DURABLE = new Set([
   'impl.asked',
   'impl.answered',
   'backlog.handed_over',
+  'backlog.taken_in',
   /* a manager (or the operator) changed the model an agent works with */
   'models.assigned',
   'impl.tool',

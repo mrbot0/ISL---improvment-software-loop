@@ -58,7 +58,8 @@ export function setInsideHosts(list) {
   if (bad) throw Object.assign(new Error(`This is not the name of a computer: ${bad}`), { status: 400 });
   return setPlatformSetting(KEY, clean);
 }
-const isListed = (url) => { const hosts = insideHosts(); return hosts.includes(url.hostname.toLowerCase()) || hosts.includes(`${url.hostname}:${url.port || (url.protocol === 'https:' ? 443 : 80)}`.toLowerCase()); };
+/** Whether an administrator wrote this address among those of the inside. */
+export const isListed = (url) => { const hosts = insideHosts(); return hosts.includes(url.hostname.toLowerCase()) || hosts.includes(`${url.hostname}:${url.port || (url.protocol === 'https:' ? 443 : 80)}`.toLowerCase()); };
 
 const refused = (host) => Object.assign(new Error(`The address leads inside this network (${host}). An administrator can allow it.`), { status: 400, refused: true });
 
@@ -121,6 +122,15 @@ export async function post(address, { headers = {}, body = '', timeoutMs = 8000 
   res.on('error', () => {});
   res.destroy();
   return { status: res.statusCode };
+}
+
+/** A request to a service an administrator connected, with its answer. A redirect is not followed: it would take the token elsewhere. */
+export async function request(method, address, { headers = {}, body = null, timeoutMs = 15_000, maxBytes = 4_000_000 } = {}) {
+  const res = await open(method, parseAddress(address), { headers: { ...headers, 'accept-encoding': 'identity' }, body, timeoutMs, listed: true });
+  const parts = [];
+  let size = 0;
+  for await (const part of res) { parts.push(part); size += part.length; if (size > maxBytes) { res.destroy(); throw new Error('the answer is too long'); } }
+  return { status: res.statusCode, text: Buffer.concat(parts).toString('utf8') };
 }
 
 /**

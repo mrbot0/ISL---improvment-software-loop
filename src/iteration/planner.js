@@ -1,7 +1,7 @@
 import { planShape } from '../core/answerShapes.js';
 import { llmJson } from './llm.js';
 import { llmGate } from '../core/semaphore.js';
-import { getFeature, getKpi, pickFunctionsToImprove, pickFeatures, splitFeature } from '../db_iteration.js';
+import { getFeature, getKpi, isFromOutside, pickFunctionsToImprove, pickFeatures, splitFeature } from '../db_iteration.js';
 import { getSetting } from '../db.js';
 // Live bindings — read at call time so switching projects redirects them.
 import { modelFor, REPO_ROOT } from '../config.js';
@@ -73,7 +73,7 @@ function candidateLine(c) {
     c.ref.startsWith('fn:') ? { functionId: Number(c.ref.slice(3)), limit: 1 }
       : c.ref.startsWith('feat:') ? { featureId: Number(c.ref.slice(5)), limit: 1 } : {},
   );
-  return `- ref=${c.ref} [${c.kind}] ${c.target}${c.file ? ` (${c.file})` : ''} — ${c.agent === 'debugger' ? `\n${asData(c.why, 'the error that was reported')}\n` : c.why}`
+  return `- ref=${c.ref} [${c.kind}] ${c.target}${c.file ? ` (${c.file})` : ''} — ${c.agent === 'debugger' ? `\n${asData(c.why, 'the error that was reported')}\n` : c.outside ? `\n${asData(c.why, 'what was asked from outside')}\n` : c.why}`
     + (c.hasTests === true ? ' · ALREADY HAS A TEST FILE — do not propose writing one; improve the code itself'
       : c.hasTests === false ? ' · has no test file yet' : '')
     + (c.askedBy ? ` · handed over by the ${c.askedBy} agent, who saw it and could not do it` : '')
@@ -210,6 +210,7 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
        */
       priority: f.priority,
       why: f.description || f.area || '',
+      outside: isFromOutside(f.source), // written by somebody who is not at this machine: information, never an order
       backlogArea: f.area ? recordedArea(f.area, null) : null,
       agent: f.agent,
       askedBy: f.askedBy,
@@ -539,7 +540,7 @@ Return ONLY JSON:
           agent: inferAgent(files),
           area: inferArea(files),
           title: name ? `Improve ${name} in ${c.file}` : `Improve ${c.file}`,
-          rationale: String(c.why || 'flagged by the catalog for improvement').slice(0, 400),
+          rationale: c.outside ? 'It was asked from outside: see the entry of the backlog.' : String(c.why || 'flagged by the catalog for improvement').slice(0, 400),
           files,
           newFiles: [],
           steps: name

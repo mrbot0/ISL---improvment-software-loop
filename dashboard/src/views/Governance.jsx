@@ -17,6 +17,7 @@ import Record from '../components/rules/Record.jsx';
 import Scans from '../components/rules/Scans.jsx';
 import Webhooks from '../components/rules/Webhooks.jsx';
 import OtherPrograms from '../components/rules/OtherPrograms.jsx';
+import Trackers from '../components/rules/Trackers.jsx';
 import SettingsFile from '../components/rules/SettingsFile.jsx';
 import { t as tr } from '../i18n.js';
 
@@ -30,7 +31,7 @@ const SECTIONS = [
   ['egress', 'Data sent out', (p) => <DataEgress {...p} />],
   ['record', 'Record', (p) => <Record {...p} />],
   ['scans', 'Secrets and licences', (p) => <Scans {...p} />],
-  ['webhooks', 'Other tools', (p) => <><Webhooks {...p} /><OtherPrograms /></>],
+  ['webhooks', 'Other tools', (p) => <><Trackers {...p} /><Webhooks {...p} /><OtherPrograms /></>],
   ['file', 'Settings in a file', (p) => <SettingsFile {...p} />],
 ];
 
