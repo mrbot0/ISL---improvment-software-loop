@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 import Icon from './Icon.jsx';
 import { PHASES, phaseLabel, phaseWhat } from './runs/phases.js';
 import { elapsed } from './runs/words.js';
@@ -83,7 +84,7 @@ export default function ActivitySpotlight({ activeRun, iteration, onOpen }) {
       </span>
 
       <span className="shrink-0 font-medium text-slate-200" title={run.phase ? phaseWhat(run.phase) : undefined}>{run.phase ? phaseLabel(run.phase) : tr('Starting')}</span>
-      {run.summary && <span className="min-w-0 flex-1 truncate text-slate-500">{run.summary}</span>}
+      {run.summary && <span className="min-w-0 flex-1 truncate text-slate-500">{say(run.summary)}</span>}
       <div className="flex-1" />
       <span className="shrink-0 tabular-nums text-slate-500" title={tr('time in this step')}>
         {run.phaseAt ? elapsed(Date.now() - run.phaseAt) : ''}

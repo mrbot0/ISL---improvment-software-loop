@@ -7,15 +7,16 @@ import { Resource } from '../Resource.jsx';
 import Icon from '../Icon.jsx';
 import { Churn, Spinner } from '../ui.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
-import { Field, Note, Panel, State } from './parts.jsx';
+import { Field, Kept, Note, Panel, State } from './parts.jsx';
 
 export const dateTime = (ts) => new Date(ts).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' });
 
 /** Every entry holds the hash of the one before it, so a change or a gap shows. */
 export const ChainState = ({ chain }) => {
   if (!chain) return null;
-  return <State ok={chain.ok}>{chain.ok ? tr('untouched') : tr('altered at entry {n}: {why}', { n: chain.brokenAt ?? '?', why: chain.reason || '—' })}</State>;
+  return <State ok={chain.ok}>{chain.ok ? tr('untouched') : tr('altered at entry {n}: {why}', { n: chain.brokenAt ?? '?', why: say(chain.reason) || '—' })}</State>;
 };
 
 export default function Record({ toast, canWrite = true }) {
@@ -32,20 +33,21 @@ function Trail({ toast, canWrite }) {
   const res = useResource('governance-audit', () => api.auditTrail(60), { interval: SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
   const [confirm, confirmUI] = useConfirm();
+  const [kept, setKept] = useState(null); // the last seal: how many entries, and the file they went to
   const chain = res.data?.chain;
   const total = (chain?.rows || 0) + (chain?.unchainedLegacy || 0);
 
   const seal = async () => {
     const sure = await confirm({
       title: tr('Close the record up to here?'),
-      message: tr('All the entries written so far ({n}) are deleted. Only one seal is kept: how many they were and the code that proves they were untouched. What people did before today can no longer be read. This cannot be undone.', { n: total }),
-      confirmLabel: tr('Delete and seal'),
+      message: tr('All the entries written so far ({n}) leave this page and go to a file in the data folder of ISL. Here only one seal is kept: how many they were and the code that proves they were untouched. This cannot be undone.', { n: total }),
+      confirmLabel: tr('Move and seal'),
       typed: tr('seal'),
     });
     if (!sure) return;
     const answer = await act(() => api.sealAudit(null));
     if (!answer) return;
-    if (answer.sealed) toast?.(tr('Record sealed: {n} entries deleted', { n: answer.archived }), { type: 'success' });
+    if (answer.sealed) setKept(answer);
     else toast?.(answer.reason, { type: 'error', title: tr('The record was not sealed') });
     res.refetch();
   };
@@ -58,6 +60,7 @@ function Trail({ toast, canWrite }) {
       action={canWrite && chain?.rows > 0 && <button type="button" className="btn-ghost" disabled={busy} onClick={seal}>{busy ? <Spinner /> : <Icon name="lock" />} {tr('Seal the record')}</button>}
     >
       {confirmUI}
+      {kept && <Kept seal={kept} />}
       {chain?.unchainedLegacy > 0 && <p className="text-[11px] text-slate-500">{tr('{n} older entries were written before this protection existed: nothing can be said about them.', { n: chain.unchainedLegacy })}</p>}
       <Resource {...res} isEmpty={(d) => !d?.entries?.length} emptyIcon="report" emptyTitle={tr('Nothing recorded yet')}>
         {(d) => (

@@ -51,7 +51,7 @@ const answers = (role = 'owner') => ({
   evalSet: { set: { version: 1, frozenAt: at, counts: { total: 20 } } },
   changeBudget: { softFiles: 8, softAdditions: 400, hardFiles: 40, hardAdditions: 2500 },
   compareConfigs: flips(2, 1), setChangeBudget: {},
-  protectedPaths: { paths: ['**/migrations/**'] },
+  protectedPaths: { paths: ['**/migrations/**'], saved: true }, setProtectedPaths: { paths: [], saved: true },
   checkProtected: { violations: [{ file: 'db/migrations/1.sql', rule: '**/migrations/**' }] },
   costGovernance: usage(),
   setCostRates: {}, setCostBudget: {},
@@ -60,7 +60,7 @@ const answers = (role = 'owner') => ({
   auditTrail: { entries: [{ id: 1, ts: at, actor: 'ann@example.com', action: 'review.approved', target: '#7' }], chain },
   evidenceList: { changes: [{ id: 7, plan_title: 'Faster search', commit_sha: 'abcdef123', additions: 4, deletions: 1 }] },
   evidencePack: pack,
-  sealAudit: { sealed: true, archived: 3 },
+  sealAudit: { sealed: true, archived: 3, file: '/data/archive/audit-1-3.jsonl' },
   verifyEvidence: { ok: true, digest: 'abc123' },
   repoSecrets: { total: 1, scanned: 30, scannedAt: at, findings: [{ file: 'a.js', line: 3, kind: 'token', severity: 'high', excerpt: 'ab…' }] },
   licences: { projects: [{ dir: '.', packages: 12 }], byLicence: [{ license: 'MIT', count: 11, category: 'permissive' }], flagged: [{ name: 'x', version: '1.0.0', license: 'GPL-3.0', why: 'copyleft' }], flaggedCount: 1, scannedAt: at },
@@ -130,6 +130,22 @@ describe('approval rules', () => {
     await waitFor(() => expect(H.api.setPolicy).toHaveBeenCalledWith({ enabled: true, rules: [{ ...rule, when: { minFilesChanged: 2 } }] }));
   });
 
+  it('can ask for more than one person, and are tried on the files of the past changes', async () => {
+    const paths = { id: 'pay', when: { paths: ['pay/**'] }, then: 'review', reason: '' };
+    serve({
+      policy: { ...answers().policy, policy: { version: 3, enabled: true, rules: [paths] } },
+      simulatePolicy: { ok: true, evaluated: 40, wouldChange: 0, neverMatched: ['pay'], withoutFiles: 0, rows: [] },
+    });
+    render(<ApprovalPolicy toast={vi.fn()} />);
+    expect(await screen.findByText(/These rules matched nothing.*pay/)).toBeInTheDocument();
+    serve({ simulatePolicy: { ok: true, evaluated: 40, wouldChange: 0, neverMatched: ['pay'], withoutFiles: 9, rows: [] } });
+    type(screen.getByLabelText(/^How many people must approve/), '2');
+    expect(await screen.findByText(/For 9 of them ISL did not keep the names/)).toBeInTheDocument();
+    expect(screen.queryByText(/These rules matched nothing/)).toBeNull();
+    click('Save');
+    await waitFor(() => expect(H.api.setPolicy).toHaveBeenCalledWith({ enabled: true, rules: [{ ...paths, approvals: 2 }] }));
+  });
+
   it('cannot be saved half filled, and say what is missing', async () => {
     render(<ApprovalPolicy toast={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add a rule' }));
@@ -189,6 +205,23 @@ it('tries one path against the saved list', async () => {
   expect(H.api.checkProtected).toHaveBeenCalledWith(['db/migrations/1.sql']);
 });
 
+it('says what the built-in list does, and what a saved one does', async () => {
+  serve({ protectedPaths: { paths: ['**/migrations/**'], saved: false } });
+  const { unmount } = render(<ProtectedPaths toast={vi.fn()} />);
+  expect(await screen.findByText(/This is the list ISL comes with: .*waits for a person/)).toBeInTheDocument();
+  click('Save as my list');
+  await waitFor(() => expect(H.api.setProtectedPaths).toHaveBeenCalledWith(['**/migrations/**']));
+  unmount();
+
+  serve();
+  invalidateResource('*');
+  render(<ProtectedPaths toast={vi.fn()} />);
+  expect(await screen.findByText(/This is your list: .*is refused/)).toBeInTheDocument();
+  click('Go back to the built-in list');
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Go back' }));
+  await waitFor(() => expect(H.api.setProtectedPaths).toHaveBeenCalledWith(null));
+});
+
 describe('roles', () => {
   it('are given by who may give them', async () => {
     H.api.grantRole = vi.fn(async () => ({}));
@@ -222,16 +255,17 @@ describe('the record', () => {
     return within(await screen.findByRole('dialog'));
   };
 
-  it('is sealed only after a word is typed, because the entries are deleted', async () => {
+  it('is sealed only after a word is typed, and says where the entries went', async () => {
     const toast = vi.fn();
     render(<Record toast={toast} />);
     const dialog = await askToSeal();
-    expect(dialog.getByText(/written so far \(5\) are deleted/)).toBeInTheDocument();
-    const go = dialog.getByRole('button', { name: 'Delete and seal' });
+    expect(dialog.getByText(/written so far \(5\) leave this page and go to a file/)).toBeInTheDocument();
+    const go = dialog.getByRole('button', { name: 'Move and seal' });
     expect(go).toBeDisabled();
     type(dialog.getByRole('textbox'), 'seal');
     fireEvent.click(go);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Record sealed: 3 entries deleted', { type: 'success' }));
+    expect(await screen.findByText('/data/archive/audit-1-3.jsonl')).toBeInTheDocument();
+    expect(screen.getByText(/3 rows were moved to this file/)).toBeInTheDocument();
   });
 
   it('does not claim to be sealed when the server refused', async () => {
@@ -240,7 +274,7 @@ describe('the record', () => {
     render(<Record toast={toast} />);
     const dialog = await askToSeal();
     type(dialog.getByRole('textbox'), 'seal');
-    fireEvent.click(dialog.getByRole('button', { name: 'Delete and seal' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Move and seal' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('the chain is broken', expect.objectContaining({ type: 'error' })));
     expect(toast).toHaveBeenCalledTimes(1);
   });
@@ -317,13 +351,13 @@ describe('costs', () => {
 });
 
 describe('other tools', () => {
-  it('are called for the events chosen, and never promised one ISL does not send', async () => {
+  it('are called for the events chosen', async () => {
     render(<Webhooks toast={vi.fn()} />);
-    expect(await screen.findByLabelText(/The health of the code fell/)).toBeDisabled();
+    expect(await screen.findByLabelText(/The health of the code fell/)).toBeChecked();
     type(screen.getByLabelText('Address'), 'https://example.com/new');
     fireEvent.click(screen.getByLabelText('A change was undone'));
     click('Add');
-    await waitFor(() => expect(H.api.addWebhook).toHaveBeenCalledWith({ url: 'https://example.com/new', secret: '', events: ['iteration.committed', 'review.pending', 'promotion'] }));
+    await waitFor(() => expect(H.api.addWebhook).toHaveBeenCalledWith({ url: 'https://example.com/new', secret: '', events: ['iteration.committed', 'review.pending', 'cve.critical', 'health.dropped', 'promotion'] }));
   });
 
   it('say why an address could not be removed', async () => {
@@ -338,6 +372,16 @@ describe('other tools', () => {
 
 describe('Best practices', () => {
   const stats = { byLanguage: [{ key: 'python', lang: 'Python', pct: 60 }, { key: 'go', lang: 'Go', pct: 40 }] };
+
+  it('a check that stops early ends the wait and says why', async () => {
+    serve({ compliance: { lastRun: null, byLanguage: [], findings: [], openViolations: 0 }, complianceCheck: { started: true } });
+    const { rerender } = render(<Compliance codeStats={stats} events={[]} toast={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check now' }));
+    await screen.findByRole('button', { name: /Checking/ });
+    rerender(<Compliance codeStats={stats} events={[{ type: 'compliance.checked', ts: 1, score: null, incomplete: 'there was no file to read' }]} toast={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Check now' })).toBeEnabled();
+    expect(screen.getByText(/The check did not finish: there was no file to read/)).toBeInTheDocument();
+  });
 
   it('does not call a language fine when nobody checked it', async () => {
     render(<Compliance codeStats={stats} toast={vi.fn()} />);
@@ -388,11 +432,12 @@ describe('Best practices', () => {
     await waitFor(() => expect(H.api.addPractice).toHaveBeenCalledWith({ language: 'python', category: 'maintainability', severity: 'medium', title: 'New one', rule: 'Do it.', rationale: undefined }));
   });
 
-  it('does not pretend to add a rule the server would drop', async () => {
+  it('says when a rule with that title is already there, and keeps the text', async () => {
+    serve({ addPractice: Object.assign(new Error('taken'), { status: 409 }) });
     render(<TeamRules codeStats={stats} toast={vi.fn()} />);
     await fill('Ours');
     expect(await screen.findByRole('alert')).toHaveTextContent('There is already a rule with this title');
-    expect(H.api.addPractice).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Title')).toHaveValue('Ours');
   });
 
   it('removes only the rules of the team', async () => {

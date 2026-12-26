@@ -7,6 +7,7 @@ import { Resource } from '../components/Resource.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /** Seconds as the two largest units: "3d 4h" says more than 273600. */
 export function duration(sec) {
@@ -64,7 +65,7 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
                   <Fact label={tr('Improving branch')} value={base?.baseBranch} />
                   <Fact label={tr('Checked out')} value={base?.checkedOut} />
                   <Fact label={tr('Commit')} value={h.repo?.head} />
-                  {base?.warning && <p className="text-[12px] text-rose-300">{base.warning}</p>}
+                  {base?.warning && <p className="text-[12px] text-rose-300">{say(base.warning)}</p>}
                 </Block>
 
                 <Block title={tr('Tools found')} icon="wrench" ok={tools ? tools.detected.length > 0 : undefined} state={tools ? tools.detected.length === 1 ? tr('1 folder') : tr('{n} folders', { n: tools.detected.length }) : '…'}>
@@ -119,7 +120,7 @@ function Isolation({ status, toast }) {
       state={status.isolated ? tr('always in a container') : status.partial ? tr('partly in a container') : tr('on this machine')}
     >
       {confirmUI}
-      <p className="text-[12px] leading-relaxed text-slate-400">{status.detail}</p>
+      <p className="text-[12px] leading-relaxed text-slate-400">{say(status.detail)}</p>
       <Fact label={tr('Container engine')} value={status.engineAvailable ? status.runtime : tr('not running')} />
       <form className="flex flex-wrap items-end gap-2 pt-1" onSubmit={(e) => { e.preventDefault(); save({ image: image.trim() }, tr('Saved')); }}>
         <label className="min-w-0 flex-1 basis-64">

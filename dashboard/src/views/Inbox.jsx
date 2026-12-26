@@ -6,6 +6,7 @@ import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const KINDS = {
   model: { icon: 'model', label: 'Models' },
@@ -84,7 +85,7 @@ function Entry({ item, toast, onNavigate, onAnswered }) {
   const level = LEVELS[item.level];
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
-  const title = item.key ? tr(item.key, item.vars) : item.title;
+  const title = item.key ? tr(item.key, item.vars) : say(item.title);
 
   const send = async (e) => {
     e.preventDefault();
@@ -110,7 +111,7 @@ function Entry({ item, toast, onNavigate, onAnswered }) {
           {item.at && <span>{ago(item.at)}</span>}
         </div>
         <h3 className="mt-1 break-words text-[13px] font-medium text-slate-200">{title}</h3>
-        {item.detail && <p className="mt-0.5 break-words text-[12px] leading-relaxed text-slate-400">{item.detail}</p>}
+        {item.detail && <p className="mt-0.5 break-words text-[12px] leading-relaxed text-slate-400">{say(item.detail)}</p>}
         {item.kind === 'question' && (
           <form onSubmit={send} className="mt-2 flex gap-2">
             <input className="input flex-1" aria-label={`${tr('Your answer')}: ${title}`} placeholder={tr('Your answer')} value={answer} onChange={(e) => setAnswer(e.target.value)} />

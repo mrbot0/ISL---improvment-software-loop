@@ -8,6 +8,8 @@ import { DIFFERENCE } from './differences.js';
 import { RUN_STATUS, TRIGGER } from './states.js';
 import { stage, timeline } from './flowEvents.js';
 import { pastAttempts } from './SimilarChanges.jsx';
+import { FILLED, failureText } from './failureWords.js';
+import { SENTENCES } from '../../../../src/core/failure.js';
 
 const SRC = join(process.cwd(), 'src');
 afterEach(() => setLocale('en'));
@@ -76,6 +78,31 @@ describe('why a change waits', () => {
   it('speaks Italian', () => {
     setLocale('it');
     expect(explainReason('large diff (14 files, +620)').text).toBe('È una modifica grande: 14 file e 620 righe nuove.');
+  });
+});
+
+describe('why a run failed', () => {
+  // The other sentences are written by the server itself, when it finds a run it did not finish.
+  const db = readFileSync(join(process.cwd(), '..', 'src/db_iteration.js'), 'utf8');
+  const atRestart = [...db.matchAll(/failure_(?:title|explanation|remedy) = '([^'?]+)'/g)].map((m) => m[1]);
+
+  it('has the Italian of every sentence the server can write', () => {
+    expect(SENTENCES.length).toBeGreaterThan(60);
+    expect(atRestart).toHaveLength(3);
+    expect([...SENTENCES, ...atRestart].filter((s) => !(s in IT))).toEqual([]);
+  });
+
+  it('knows each sentence with something filled in, and fills the Italian with it', () => {
+    expect([...FILLED].sort()).toEqual(SENTENCES.filter((s) => /\{\w+\}/.test(s)).sort());
+    setLocale('it');
+    const said = failureText(FILLED[0].replace('{phase}', 'implement').replace('{message}', 'a {phase}\n"odd" one.'));
+    expect(said).toMatch(/nel passo Scrittura .*“a \{phase\}\n"odd" one\.”/s);
+    expect(failureText(FILLED[1].replace('{phase}', 'review'))).toMatch(/dal passo “Revisione”/);
+  });
+
+  it('shows what it does not know as it is, and nothing where there is nothing', () => {
+    expect(failureText('A sentence of an older version')).toBe('A sentence of an older version');
+    expect([failureText(null), failureText(undefined)]).toEqual([null, undefined]);
   });
 });
 

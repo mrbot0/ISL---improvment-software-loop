@@ -56,7 +56,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
         <ParallelTasks waves={it.waves} tasks={it.tasks} savedMs={it.parallelSavedMs} />
         <RunTasks tasks={it.tasks} />
         {it.planTitle && <SimilarChanges key={it.planTitle} title={it.planTitle} runId={it.id} runs={runs} onOpen={onOpen} />}
-        {landed && it.baseCommit && <ContractImpact base={it.baseCommit} />}
+        {landed && (it.commitSha || it.baseCommit) && <ContractImpact base={it.baseCommit} commit={it.commitSha} />}
         {/* A fixed height: inside a scrolling parent "fill what is left" is nothing, and the diff would vanish. */}
         <div className="h-[70vh] min-h-[320px] overflow-hidden bg-ink-950/60">
           {it.diff ? <DiffViewer diff={it.diff} /> : (

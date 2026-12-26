@@ -77,7 +77,7 @@ export const VIEW_PROPS = {
 
   agents: [{
     id: 'implementer', name: 'Implementer', status: 'idle', role: 'implementer', enabled: 1, runs: 3,
-    emoji: 'wrench', description: 'writes the change', model: 'qwen3.6',
+    description: 'writes the change', model: 'qwen3.6',
     scope: { include: ['src/**'], exclude: [] },
   }],
   // `byAgent` is read without a guard by Telemetry, so an absent array crashes the page rather than

@@ -20,6 +20,8 @@ import Fleet from '../../views/Fleet.jsx';
 import Managers from '../../views/Managers.jsx';
 import Memory from '../../views/Memory.jsx';
 import Scope from '../../views/Scope.jsx';
+import { KIND } from '../../views/Managers.jsx';
+import { ToastProvider } from '../Toast.jsx';
 import ModelLibrary from './ModelLibrary.jsx';
 import RoutingCard from './RoutingCard.jsx';
 import ScopeEditor from './ScopeEditor.jsx';
@@ -55,7 +57,7 @@ describe('the agents', () => {
     await within(panel).findByText('Looked after by Quality');
     expect(within(panel).getByRole('combobox', { name: 'Model: Implementer' })).toBeTruthy();
     expect(within(panel).getByText('6 of 8 landed')).toBeTruthy();
-    expect(within(panel).getByText('backend')).toBeTruthy();
+    expect(within(panel).getByText('mylib')).toBeTruthy();
     expect(await axe(panel, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
     fireEvent.keyDown(document.activeElement, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -123,11 +125,13 @@ describe('the models', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Test and use it' }));
   };
 
-  it('assigns the work the server tested the model for and did not hand over', async () => {
-    api.adoptModel = vi.fn().mockResolvedValue({ adopted: true, config: { roles: { plan: 'qwen3.6', implement: '', review: '' } } });
+  it('asks the server once, which tests the model and gives it the work', async () => {
+    api.adoptModel = vi.fn().mockResolvedValue({ adopted: true, config: { roles: { plan: 'qwen3.6', implement: 'qwen3.6', review: 'qwen3.6' } } });
     await use();
     await waitFor(() => expect(said('success')).toHaveLength(1));
-    expect(api.setModelConfig).toHaveBeenCalledWith({ roles: { implement: 'qwen3.6', review: 'qwen3.6' } });
+    expect(api.adoptModel).toHaveBeenCalledTimes(1);
+    expect(api.adoptModel.mock.calls[0][1].roles.length).toBeGreaterThan(0);
+    expect(api.setModelConfig).not.toHaveBeenCalled();
   });
 
   it('changes nothing and says why when the model does not answer', async () => {
@@ -149,6 +153,64 @@ describe('the managers', () => {
     expect(screen.getByText('Review them first')).toBeTruthy();
     expect(screen.getByText('Install a larger model')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open the page: Risk' }).getAttribute('href')).toBe('#/proposals');
+  });
+
+  it('shows its own answer to: what do you need, what did you decide, whom are you waiting for', async () => {
+    const full = {
+      ...brief, enabled: true, recommendations: ['Not shown twice'], models: [],
+      needs: [{ who: 'you', what: 'Approve the two of them' }, { who: 'Insights', what: 'Something for a colleague' }],
+      decided: [{ what: 'The loop keeps running.', at: null }, { what: 'Older', at: 5 }],
+      asks: [{ to: 'Insights', question: 'Who is failing?', status: 'waiting', at: Date.now() }, { to: 'Context', question: 'Is it ready?', status: 'unanswered', answer: 'it is off', at: 1 }, { to: 'Quality', question: 'Already told', status: 'answered', answer: 'yes', at: 1 }],
+    };
+    const { container } = render(<Managers managers={{ briefs: [full], messages: [] }} />);
+    expect(await screen.findByText('Approve the two of them')).toBeTruthy();
+    expect(screen.queryByText(/Something for a colleague|Not shown twice|Already told|Older/)).toBeNull();
+    expect(screen.getByText('The loop keeps running.').textContent).toMatch(/still in force/);
+    expect(screen.getByText(/Who is failing/).textContent).toMatch(/Waiting for the answer/);
+    expect(screen.getByText(/Is it ready/).textContent).toMatch(/Not answered: it is off/);
+    expect(await axe(container, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
+  });
+
+  it('turns a manager off, and then asks nothing in its name', async () => {
+    api.setManagerEnabled = vi.fn().mockResolvedValue({ name: 'Risk', enabled: false });
+    render(<Managers managers={{ briefs: [brief], messages: [] }} />);
+    const button = await screen.findByRole('switch', { name: 'Risk is on' });
+    expect(button).toBeChecked();
+    fireEvent.click(button);
+    await waitFor(() => expect(button).not.toBeChecked());
+    expect(api.setManagerEnabled).toHaveBeenCalledWith('Risk', false);
+    expect(screen.queryByText('Review them first')).toBeNull();
+    expect(screen.queryByText('1 needs attention')).toBeNull();
+  });
+
+  it('says why a manager could not be turned off, and leaves the switch where it was', async () => {
+    api.setManagerEnabled = vi.fn().mockRejectedValue(new Error('administrators only'));
+    render(<ToastProvider><Managers managers={{ briefs: [brief], messages: [] }} /></ToastProvider>);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Risk is on' }));
+    expect(await screen.findByText('administrators only')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Risk is on' })).toBeChecked();
+  });
+
+  it('shows the switch, but not to be used, to whoever is not an administrator', async () => {
+    render(<Managers isAdmin={false} managers={{ briefs: [{ ...brief, enabled: false }], messages: [] }} />);
+    const button = await screen.findByRole('switch', { name: 'Risk is on' });
+    expect(button).toBeDisabled();
+    expect(button).not.toBeChecked();
+  });
+
+  it('does not take a question for something said, and has a word for every kind of message', () => {
+    const messages = [{ from: 'Risk', kind: 'report', title: 'Said', ts: 1 }, ...['request', 'withdrawn', 'unanswered', 'error'].map((kind, i) => ({ from: 'Risk', kind, title: 'Asked', ts: 5 + i }))];
+    expect(lastDecision(brief, messages, [])).toMatchObject({ title: 'Said', decided: false });
+    const source = ['baseManager.js', 'index.js'].map((f) => fs.readFileSync(path.resolve(__dirname, '../../../../src/managers', f), 'utf8')).join('\n');
+    const kinds = [...source.matchAll(/(?:send\([^,()]+, |shareFinding\()'(\w+)'/g)].map((m) => m[1]);
+    expect(new Set(kinds).size).toBeGreaterThan(7);
+    expect(kinds.filter((k) => !KIND[k] || !italian[KIND[k]])).toEqual([]);
+  });
+
+  it('puts what the manager itself calls its last decision before the messages, but says a change of model piece by piece', () => {
+    const history = [{ decided_by: 'Risk', ts: 2000, agent: 'docs', model: 'm' }];
+    expect(lastDecision({ ...brief, decided: [{ what: 'The gate blocked a change', at: 3000 }] }, [], history)).toMatchObject({ title: 'The gate blocked a change', at: 3000 });
+    expect(lastDecision({ ...brief, decided: [{ what: 'docs now works with m: better', at: 2001 }] }, [], history)).toMatchObject({ byModel: true, model: 'm' });
   });
 
   it('takes the latest of what it said and what it changed', () => {
@@ -237,13 +299,13 @@ describe('the scope', () => {
   });
 
   it('really takes a limit away', async () => {
-    api.setScope = vi.fn().mockResolvedValue({ scope: { ...scope, caps: { ux: 100 } } });
+    api.setScope = vi.fn().mockResolvedValue({ scope: { ...scope, caps: {} } });
     render(<Scope toast={toast} />);
     fireEvent.change(await screen.findByLabelText('Limit in percent: UX'), { target: { value: '' } });
     expect(screen.getByText('You have changes to save')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.setScope).toHaveBeenCalled());
-    expect(api.setScope.mock.calls[0][0].caps).toEqual({ ux: 100 });
+    expect(api.setScope.mock.calls[0][0].caps).toEqual({ ux: null });
     expect(screen.getByLabelText('Limit in percent: UX').value).toBe('');
   });
 

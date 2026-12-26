@@ -29,6 +29,10 @@ import { useEffect, useRef } from 'react';
 export function useFocusTrap(active, onClose) {
   const ref = useRef(null);
   const restoreTo = useRef(null);
+  // Read when it is called. As a dependency, a callback made anew at each render re-ran the effect, and the
+  // focus jumped from Cancel back to Confirm whenever the page behind refreshed.
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useEffect(() => {
     if (!active) return undefined;
@@ -62,9 +66,9 @@ export function useFocusTrap(active, onClose) {
     const raf = requestAnimationFrame(() => initial?.focus?.());
 
     const onKeyDown = (e) => {
-      if (e.key === 'Escape' && onClose) {
+      if (e.key === 'Escape' && close.current) {
         e.stopPropagation();
-        onClose();
+        close.current();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -100,7 +104,7 @@ export function useFocusTrap(active, onClose) {
       // nothing to return to, and focusing a detached node silently sends focus to <body>.
       if (back && typeof back.focus === 'function' && document.contains(back)) back.focus();
     };
-  }, [active, onClose]);
+  }, [active]);
 
   return ref;
 }

@@ -24,7 +24,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
     {changing && (
       <PasswordDialog
         title={tr('Change password')}
-        message={tr('Your other devices stay signed in: this only changes the password for the next time.')}
+        message={tr('Your other devices are signed out, and ask for the new password. This one stays signed in.')}
         username={user.email}
         askCurrent
         confirmLabel={tr('Change password')}

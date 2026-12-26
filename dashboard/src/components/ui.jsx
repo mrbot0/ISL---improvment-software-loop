@@ -1,4 +1,5 @@
 import Icon from './Icon.jsx';
+import { t as tr } from '../i18n.js';
 
 export const AGENT_META = {
   security: { icon: 'shield', tint: 'text-rose-300' },
@@ -17,18 +18,6 @@ export const AGENT_META = {
   ux: { icon: 'spark', tint: 'text-amber-300' },
 };
 
-const STATUS_STYLES = {
-  verifying: 'bg-sky-500/15 text-sky-300',
-  verified: 'bg-emerald-500/15 text-emerald-300',
-  failed: 'bg-rose-500/15 text-rose-300',
-  approved: 'bg-emerald-500/25 text-emerald-200',
-  applied: 'bg-emerald-600/25 text-emerald-200',
-  apply_failed: 'bg-rose-600/25 text-rose-200',
-  rejected: 'bg-slate-500/15 text-slate-400',
-  stale: 'bg-amber-500/15 text-amber-300',
-  idea: 'bg-indigo-500/15 text-indigo-300',
-};
-
 const SEVERITY_STYLES = {
   critical: 'bg-rose-600/25 text-rose-200',
   high: 'bg-orange-500/20 text-orange-300',
@@ -36,14 +25,8 @@ const SEVERITY_STYLES = {
   low: 'bg-slate-500/15 text-slate-400',
 };
 
-export const StatusPill = ({ status }) => (
-  <span className={`pill ${STATUS_STYLES[status] ?? 'bg-slate-500/15 text-slate-400'}`}>
-    {status.replace('_', ' ')}
-  </span>
-);
-
 export const SeverityPill = ({ severity }) => (
-  <span className={`pill ${SEVERITY_STYLES[severity] ?? SEVERITY_STYLES.low}`}>{severity}</span>
+  <span className={`pill ${SEVERITY_STYLES[severity] ?? SEVERITY_STYLES.low}`}>{tr(severity)}</span>
 );
 
 export const Churn = ({ additions, deletions }) => (
@@ -67,16 +50,16 @@ export function ago(ts, fallback = 'never') {
    * endpoint that has nothing to report yet — so the guard belongs here, once, not at each caller.
    */
   const n = Number(ts);
-  if (!Number.isFinite(n) || n <= 0) return fallback;
+  if (!Number.isFinite(n) || n <= 0) return tr(fallback);
 
   const s = Math.floor((Date.now() - n) / 1000);
   // A timestamp in the future is a clock skew between the server and the browser, not a negative
   // age. Clamping to 0 said "0s ago", which is at least true.
-  if (s < 0) return 'just now';
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  if (s < 0) return tr('just now');
+  if (s < 60) return tr('{n}s ago', { n: s });
+  if (s < 3600) return tr('{n}m ago', { n: Math.floor(s / 60) });
+  if (s < 86400) return tr('{n}h ago', { n: Math.floor(s / 3600) });
+  return tr('{n}d ago', { n: Math.floor(s / 86400) });
 }
 
 const COUNT_TONES = {

@@ -8,13 +8,20 @@ const api = vi.hoisted(() => ({}));
 vi.mock('../../api.js', () => ({ api }));
 
 import Projects from '../../views/Projects.jsx';
-import { inside } from './FolderField.jsx';
+import { above, inside } from './FolderField.jsx';
 
 const now = Date.now();
 const project = (id, extra = {}) => ({ id, name: id, codePath: `C:\\code\\${id}`, baseBranch: 'main', description: '', color: 'brand', archived: false, contextReady: true, createdBy: 'a', createdAt: now, updatedAt: now, ...extra });
 const admin = { id: 1, role: 'admin' };
 const toast = vi.fn();
 const onSwitch = vi.fn();
+/** The disk the server would show: a folder and what is in it. */
+const DISK = { '': ['C:\\', 'D:\\'], 'C:\\': ['code'], 'C:\\code': ['blog', 'new shop', 'shop'], 'C:\\code\\new shop': [], 'C:\\code\\shop': ['apps'], 'C:\\code\\shop\\apps': [] };
+const PARENT = { '': null, 'C:\\': '', 'C:\\code': 'C:\\', 'C:\\code\\new shop': 'C:\\code', 'C:\\code\\shop': 'C:\\code', 'C:\\code\\shop\\apps': 'C:\\code\\shop' };
+const browseFolders = (dir) => {
+  const cwd = dir === 'C:\\code\\' ? 'C:\\code' : dir;
+  return cwd in DISK ? Promise.resolve({ cwd, parent: PARENT[cwd], dirs: DISK[cwd], isRepo: cwd.endsWith('shop') }) : Promise.reject(new Error('This folder does not exist.'));
+};
 const show = (props = {}) => render(<Projects user={admin} activeId="shop" onSwitch={onSwitch} toast={toast} {...props} />);
 const edit = async (name) => fireEvent.click(await screen.findByRole('button', { name: `Edit: ${name}` }));
 
@@ -29,7 +36,7 @@ beforeEach(() => {
     createProject: vi.fn().mockResolvedValue({}),
     changeSource: vi.fn().mockResolvedValue({ updated: true, reanalyzing: true, activeReset: true }),
     validatePath: vi.fn().mockResolvedValue({ exists: true, isDirectory: true, productDirs: ['.'], language: 'go', services: [], baseBranch: 'trunk' }),
-    runtimeBrowse: vi.fn((dir) => Promise.resolve(dir === '' ? { cwd: '', parent: null, dirs: ['apps'], files: [] } : { cwd: dir, parent: '', dirs: [], files: [] })),
+    browseFolders: vi.fn(browseFolders),
   });
 });
 afterEach(() => { cleanup(); invalidateResource('*'); });
@@ -73,6 +80,7 @@ describe('the folder of a project', () => {
     await edit('shop');
     fireEvent.click(screen.getByRole('button', { name: 'Choose from the folders' }));
     fireEvent.click(await screen.findByRole('button', { name: 'apps' }));
+    await screen.findByText('There are no folders in here.');
     fireEvent.click(screen.getByRole('button', { name: 'Use this folder' }));
     expect(screen.getByLabelText('Code folder').value).toBe('C:\\code\\shop\\apps');
     expect(await screen.findByText('Main language: go')).toBeTruthy();
@@ -83,6 +91,38 @@ describe('the folder of a project', () => {
     expect(api.changeSource).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Change the folder' }));
     await waitFor(() => expect(api.changeSource).toHaveBeenCalledWith('shop', 'C:\\code\\shop\\apps'));
+  });
+
+  it('of a new project is found next to the open one, without typing', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from the folders' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'new shop' }));
+    expect(await screen.findByText('git repository')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Use this folder' }));
+    expect(screen.getByLabelText('Code folder').value).toBe('C:\\code\\new shop');
+    expect(await screen.findByText('Main language: go')).toBeTruthy();
+  });
+
+  it('can be on another disk', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from the folders' }));
+    for (const wait of ['new shop', 'code']) { await screen.findByRole('button', { name: wait }); fireEvent.click(screen.getByRole('button', { name: 'Up' })); }
+    expect(await screen.findByRole('button', { name: 'D:\\' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Up' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Use this folder' }).disabled).toBe(true); // a list of disks is not a folder
+  });
+
+  it('that is not there says so, and leaves a way out', async () => {
+    setLocale('it');
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuovo progetto' }));
+    fireEvent.change(screen.getByLabelText('Cartella del codice'), { target: { value: 'C:\\gone' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Scegli tra le cartelle' }));
+    expect(await screen.findByText('Questa cartella non esiste.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Su' }));
+    expect(await screen.findByRole('button', { name: 'C:\\' })).toBeTruthy();
   });
 
   it('is not refused because of what was typed before', async () => {
@@ -104,6 +144,9 @@ describe('the folder of a project', () => {
     expect(inside('C:\\code\\shop', 'apps/web')).toBe('C:\\code\\shop\\apps\\web');
     expect(inside('/srv/shop/', 'apps')).toBe('/srv/shop/apps');
     expect(inside('/srv/shop', '')).toBe('/srv/shop');
+    expect(inside('C:\\', 'code')).toBe('C:\\code');
+    expect(inside('/', 'srv')).toBe('/srv');
+    expect(['C:\\code\\shop', 'C:\\shop', 'C:\\', '/srv/shop/', '/srv', '/', undefined].map(above)).toEqual(['C:\\code\\', 'C:\\', '', '/srv/', '/', '', '']);
   });
 });
 

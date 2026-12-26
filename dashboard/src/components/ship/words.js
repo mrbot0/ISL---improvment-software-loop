@@ -16,7 +16,7 @@ export const RELEASE = {
 /** What ISL recorded about a commit before it is released. */
 export const RISK = {
   'low-score': 'low score', 'broke-tests': 'tests were failing', 'app-broken': 'the app did not start', 'security-finding': 'security problem',
-  'untested-change': 'hardly tested', conflict: 'clashes with your edits', 'unknown-origin': 'not made by ISL',
+  'untested-change': 'hardly tested', conflict: 'clashes with your edits', 'review-rejected': 'rejected by a person', 'review-pending': 'waits for a decision', 'unknown-origin': 'not made by ISL',
 };
 
 /** What the boot check looks at. A project may have only some of them. */
@@ -24,11 +24,12 @@ export const CHECKS = {
   backend: { label: 'The server starts and answers', weight: 55 },
   services: { label: 'Every service loads', weight: 25 },
   frontend: { label: 'The interface builds', weight: 20 },
+  build: { label: 'The code compiles', weight: 25 },
 };
 export const CHECK_STATE = {
   ok: { label: 'works', pill: 'bg-emerald-500/15 text-emerald-300' },
   fail: { label: 'does not work', pill: 'bg-rose-500/15 text-rose-300' },
-  skipped: { label: 'not in this project', pill: 'bg-ink-700 text-slate-400' },
+  skipped: { label: 'nothing to check', pill: 'bg-ink-700 text-slate-400' },
   unknown: { label: 'not checked yet', pill: 'bg-ink-700 text-slate-400' },
 };
 

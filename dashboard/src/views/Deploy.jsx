@@ -5,7 +5,7 @@ import { Spinner } from '../components/ui.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import Icon from '../components/Icon.jsx';
 import PipelineStages from '../components/ship/PipelineStages.jsx';
-import { BlockedNote, PromoteResult, RiskNote, VerifyResult } from '../components/ship/PromotionNotes.jsx';
+import { BlockedNote, PromoteResult, RiskNote, RulesNote, VerifyResult } from '../components/ship/PromotionNotes.jsx';
 import PromotionPlan from '../components/ship/PromotionPlan.jsx';
 import CommitPicker from '../components/ship/CommitPicker.jsx';
 import UnlandedWork from '../components/ship/UnlandedWork.jsx';
@@ -29,7 +29,10 @@ export default function Deploy({ deploy, actions }) {
   const [picked, setPicked] = useState(null);
   // A commit chosen and then promoted by someone else is no longer in the list: fall back to all of them.
   const selected = commits.some((c) => c.sha === picked) ? picked : null;
-  const included = commits.length - Math.max(0, commits.findIndex((c) => c.sha === selected));
+  const at = Math.max(0, commits.findIndex((c) => c.sha === selected));
+  const included = commits.length - at;
+  // The server names what the rules hold back up to the newest commit. What is left out of this release is not held.
+  const holds = (d.overrideNeeded || []).filter((h) => !commits.slice(0, at).some((c) => h.startsWith(c.sha)));
 
   const [busy, setBusy] = useState(null); // promote, plan or verify
   const [result, setResult] = useState(null);
@@ -48,12 +51,14 @@ export default function Deploy({ deploy, actions }) {
     try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(null); }
   };
 
+  const pick = (sha) => { setPicked(sha); setVerified(null); };
+
   // Not `actions.promote`: the store passes on the commit and drops the options, so "set my edits aside" was
   // sent as a plain promotion and refused.
   const promote = (opts = {}) => during('promote', async () => {
     setResult(null);
     setResult(await api.promote(selected, opts));
-    setPicked(null);
+    pick(null);
     refresh();
   });
   const applyPlan = (shas, opts) => during('promote', async () => {
@@ -84,7 +89,7 @@ export default function Deploy({ deploy, actions }) {
           </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => promote()} disabled={!!busy || !d.canPromote} className="btn-primary">
+          <button type="button" onClick={() => promote()} disabled={!!busy || !d.canPromote || holds.length > 0} className="btn-primary">
             {busy === 'promote' ? <><Spinner /> {tr('Promoting…')}</> : <><Icon name="up" /> {tr('Promote to {base}', { base })}</>}
           </button>
           <button type="button" onClick={verify} disabled={!!busy || !commits.length} className="btn-ghost" title={tr('Runs the tests and starts the app at the commit you chose')}>
@@ -98,9 +103,10 @@ export default function Deploy({ deploy, actions }) {
         {error && <p role="alert" className="mt-3 text-[12px] text-rose-400">{error}</p>}
         {result && <PromoteResult result={result} />}
         {d.blockedReason && d.ahead > 0 && <BlockedNote deploy={d} base={base} busy={busy} confirm={confirm} onPromote={() => promote({ stash: true })} />}
+        {holds.length > 0 && d.ahead > 0 && <RulesNote holds={holds} stash={!!d.blockingFiles?.length} base={base} busy={busy} confirm={confirm} onRelease={promote} />}
         {verified && <VerifyResult result={verified} />}
         {plan && <PromotionPlan plan={plan} deploy={d} base={base} busy={busy} confirm={confirm} onApply={applyPlan} />}
-        {d.risk && d.ahead > 0 && <RiskNote risk={d.risk} ahead={d.ahead} onSelect={setPicked} />}
+        {d.risk && d.ahead > 0 && <RiskNote risk={d.risk} ahead={d.ahead} onSelect={pick} />}
       </section>
 
       {commits.length > 0 && (
@@ -110,7 +116,7 @@ export default function Deploy({ deploy, actions }) {
           conflicts={d.conflictingCommits || {}}
           risks={Object.fromEntries((d.risk?.commits || []).map((c) => [c.sha, c]))}
           base={base}
-          onSelect={setPicked}
+          onSelect={pick}
         />
       )}
 

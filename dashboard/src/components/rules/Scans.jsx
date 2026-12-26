@@ -4,6 +4,7 @@ import DataTable from '../DataTable.jsx';
 import { Resource } from '../Resource.jsx';
 import { SeverityPill, Spinner, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
 import { Note, Panel } from './parts.jsx';
 
@@ -87,7 +88,7 @@ function Licences({ toast, canWrite }) {
                 columns={[
                   { key: 'license', label: tr('Licence'), width: 140 },
                   { key: 'name', label: tr('Package'), value: (f) => `${f.name}@${f.version}`, render: (f) => <span className="font-mono text-slate-300">{f.name}@{f.version}</span> },
-                  { key: 'why', label: tr('Why'), render: (f) => <span className="text-slate-400">{f.why}</span> },
+                  { key: 'why', label: tr('Why'), render: (f) => <span className="text-slate-400">{say(f.why)}</span> },
                 ]}
               />
             )}

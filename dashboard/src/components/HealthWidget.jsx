@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 import Icon from './Icon.jsx';
 import Menu, { MenuItem, MenuLine } from './Menu.jsx';
 
@@ -38,12 +39,12 @@ export default function HealthWidget({ wsStatus, repo, onNavigate }) {
             <Row label={tr('Model server')} ok={ollamaOk} value={ollamaOk ? tr('reachable') : health?.ollama?.error || tr('unreachable')} />
             <Row label={tr('Model')} value={health?.ollama?.model || '—'} mono />
             <Row label={tr('Live connection')} ok={online} value={online ? tr('connected') : tr('disconnected')} />
-            <Row label={tr('Isolation')} value={health?.isolation?.partial ? tr('in a container') : tr('on this machine')} title={health?.isolation?.detail} />
+            <Row label={tr('Isolation')} value={health?.isolation?.partial ? tr('in a container') : tr('on this machine')} title={say(health?.isolation?.detail)} />
             <Row label={tr('Improving branch')} ok={baseline ? baselineOk : undefined} value={baseline?.baseBranch || '—'} mono />
             <Row label={tr('Checked out')} value={baseline?.checkedOut || '—'} mono />
             <Row label={tr('Commit')} value={repo?.head || '—'} mono />
           </dl>
-          {baseline?.warning && <p className="mx-2 mb-1.5 rounded-lg border border-rose-900/60 bg-rose-950/40 p-2 text-[11px] leading-relaxed text-rose-300">{baseline.warning}</p>}
+          {baseline?.warning && <p className="mx-2 mb-1.5 rounded-lg border border-rose-900/60 bg-rose-950/40 p-2 text-[11px] leading-relaxed text-rose-300">{say(baseline.warning)}</p>}
           {repo?.dirty && <TreeCleaner />}
           <MenuLine />
           <MenuItem icon="server" label={tr('Open System')} onClick={() => { close(); onNavigate?.('system'); }} />

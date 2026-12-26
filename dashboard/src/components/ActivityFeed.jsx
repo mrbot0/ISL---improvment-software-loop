@@ -3,6 +3,7 @@ import { ago } from './ui.jsx';
 import Icon from './Icon.jsx';
 import { Panel } from './metrics/parts.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const ok = 'text-emerald-300', bad = 'text-rose-300', wait = 'text-amber-300', plain = 'text-slate-500', news = 'text-sky-300';
 
@@ -43,7 +44,9 @@ const TELL = {
   'proposal.rejected': (e) => ['x', plain, tr('Proposal refused: {title}', { title: e.title ?? `#${e.proposalId}` }), e.note],
   'proposal.applied': (e) => ['up', ok, tr('Proposal applied: {title}', { title: e.title ?? `#${e.proposalId}` }), e.ref],
   'proposal.apply_failed': (e) => ['x', bad, tr('Proposal #{id} could not be applied', { id: e.proposalId }), e.error],
-  'review.decided': (e) => (e.status === 'approved' ? ['check', ok, tr('A change was approved')] : ['x', plain, tr('A change was refused')]),
+  'review.decided': (e) => (e.status === 'approved' ? ['check', ok, tr('A change was approved')]
+    : e.status === 'pending' ? ['check', plain, tr('A change was approved, and waits for more people')]
+      : ['x', plain, tr('A change was refused')]),
   'deploy.promoted': (e) => ['rocket', ok, e.count === 1 ? tr('1 commit released on {branch}', { branch: e.branch }) : tr('{n} commits released on {branch}', { n: e.count, branch: e.branch })],
   'agent.started': (e) => ['play', plain, tr('{name} started', { name: e.agentName ?? e.agentId }), e.instruction],
   'agent.finished': (e) => (e.status === 'error' ? ['x', bad, tr('{name} stopped with an error', { name: e.agentName ?? e.agentId }), e.summary] : ['check', plain, tr('{name} finished', { name: e.agentName ?? e.agentId }), e.summary]),
@@ -52,7 +55,7 @@ const TELL = {
   'research.finished': (e) => (e.proposals > 0 ? ['bulb', news, e.proposals === 1 ? tr('1 new idea from the research') : tr('{n} new ideas from the research', { n: e.proposals })] : null),
   'models.assigned': (e) => ['model', plain, tr('{agent} now works with {model}', { agent: e.agent, model: e.model }), e.reason],
   'context.built': () => ['book', plain, tr('The context of the project was rebuilt')],
-  'config.changed': (e) => ['sliders', plain, tr('A setting was changed'), typeof e.note === 'string' ? e.note : null],
+  'config.changed': (e) => ['sliders', plain, e.what === 'rules' ? tr('A rule of the project was changed') : tr('A setting was changed'), typeof e.note === 'string' ? e.note : null],
 };
 
 /** What happened lately, newest first. */
@@ -75,7 +78,7 @@ export default function ActivityFeed({ events = [], short = 8 }) {
               <span className={`mt-0.5 shrink-0 ${colour}`}><Icon name={icon} /></span>
               <div className="min-w-0 flex-1">
                 <span className="break-words text-slate-300">{sentence}</span>
-                {detail && <div className="truncate text-[11px] text-slate-500" title={String(detail)}>{String(detail)}</div>}
+                {detail && <div className="truncate text-[11px] text-slate-500" title={say(String(detail))}>{say(String(detail))}</div>}
               </div>
               <time className="shrink-0 text-[11px] text-slate-500" dateTime={ts ? new Date(ts).toISOString() : undefined}>{ago(ts)}</time>
             </li>

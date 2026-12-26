@@ -5,8 +5,10 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import FileTree from '../components/FileTree.jsx';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
-import FileEditor, { isUnsaved } from '../components/project/FileEditor.jsx';
-import { CardHead, Empty, PageHeader } from '../components/ui.jsx';
+import FileEditor from '../components/project/FileEditor.jsx';
+import FileSearch from '../components/project/FileSearch.jsx';
+import { useFileDrafts } from '../components/project/drafts.js';
+import { CardHead, Empty, PageHeader, Skeleton } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 
 /** Git's letters, in words. Two letters mean the change is partly staged: the first that says something wins. */
@@ -18,27 +20,27 @@ const changeOf = (code) => CHANGES[[...(code || 'M')].find((c) => CHANGES[c])] |
  * first, and each changed file opens on its difference.
  */
 export default function Explorer(props) {
-  const { data } = useResource('projects', api.projects);
+  const { data, loading } = useResource('projects', api.projects);
+  // What is typed before the project is known would be lost with the page drawn for "no project".
+  if (!data && loading) return <Skeleton rows={6} />;
   // The same path in another project is another file: nothing typed or selected may cross over.
-  return <Files key={data?.active?.id ?? 'none'} {...props} />;
+  const project = data?.active?.id ?? 'none';
+  return <Files key={project} project={project} {...props} />;
 }
 
-function Files({ proposals, onOpenProposal, toast }) {
+function Files({ project, proposals, onOpenProposal, toast }) {
   const status = useResource('files:status', api.filesStatus, { interval: SAFETY_NET_MS });
   const [gitRef, setGitRef] = useState('main');
   const [open, setOpen] = useState(null); // { path, view: 'file' | 'change' }
-  const [drafts, setDrafts] = useState({});
+  const { drafts, unsaved, setDraft } = useFileDrafts(project, (n) => toast?.(
+    n === 1 ? tr('ISL keeps your text while this browser tab stays open. To save it, go back to the Explorer.') : tr('ISL keeps your texts while this browser tab stays open. To save them, go back to the Explorer.'),
+    { type: 'warn', title: n === 1 ? tr('1 file is not saved') : tr('{n} files are not saved', { n }) },
+  ));
 
   const modified = status.data?.modified || [];
-  const unsaved = Object.keys(drafts).filter((p) => isUnsaved(drafts[p]));
   const openFile = (path, view = 'file') => setOpen({ path, view });
   const openChange = (path) => { setGitRef('main'); openFile(path, 'change'); };
-  const setDraft = (path) => (change) => setDrafts((all) => {
-    const next = change(all[path]);
-    if (next) return { ...all, [path]: next };
-    const { [path]: _, ...rest } = all;
-    return rest;
-  });
+  const mark = gitRef === 'main' ? unsaved : [];
 
   return (
     <div className="flex min-h-full flex-col gap-3 lg:h-full">
@@ -58,7 +60,9 @@ function Files({ proposals, onOpenProposal, toast }) {
           <p className="border-b border-ink-800 px-3 py-1.5 text-[11px] text-slate-500">
             {gitRef === 'main' ? tr('You can open and change them.') : tr('The branch {name}, only to read.', { name: status.data?.workBranch || tr('of the agents') })}
           </p>
-          <div className="min-h-0 flex-1 overflow-auto"><FileTree gitRef={gitRef} selected={open?.path} unsaved={gitRef === 'main' ? unsaved : []} onSelect={(path) => openFile(path)} /></div>
+          <FileSearch gitRef={gitRef} selected={open?.path} unsaved={mark} onSelect={(path) => openFile(path)}>
+            <FileTree gitRef={gitRef} selected={open?.path} unsaved={mark} onSelect={(path) => openFile(path)} />
+          </FileSearch>
         </div>
 
         {open ? (

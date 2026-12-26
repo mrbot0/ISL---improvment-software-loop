@@ -1,6 +1,7 @@
 import { AGENT_META } from '../ui.jsx';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { nFiles } from './words.js';
 
 const MARK = {
@@ -31,7 +32,7 @@ export function RunTasks({ tasks }) {
                 {t.filesChanged?.length > 0 && <span className="shrink-0 text-[11px] text-slate-500">{nFiles(t.filesChanged.length)}</span>}
               </div>
               {t.status === 'failed' && (t.error || t.summary) && (
-                <div className="ml-6 mt-0.5 rounded border border-rose-900/40 bg-rose-950/20 px-2 py-1 text-[11px] leading-relaxed text-rose-300">{t.error || t.summary}</div>
+                <div className="ml-6 mt-0.5 rounded border border-rose-900/40 bg-rose-950/20 px-2 py-1 text-[11px] leading-relaxed text-rose-300">{say(t.error || t.summary)}</div>
               )}
             </li>
           );

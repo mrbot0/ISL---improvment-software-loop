@@ -6,6 +6,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { CardHead, Empty, PageHeader } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const SEVERITY = {
   critical: { pill: 'bg-rose-500/15 text-rose-300', label: 'urgent' },
@@ -32,7 +33,7 @@ const toneOf = (health) => (health >= 70 ? 'text-emerald-300' : health >= 40 ? '
 
 /**
  * The services of the repository and how well they hold together. A folder with no code in it is shown as
- * a hole, not as a service without problems. "No code found" is all the scan can say: it knows few languages.
+ * a hole, not as a service without problems, and one the checks cannot read has no score.
  */
 export default function Services({ managers }) {
   const res = useResource('services', api.services, { interval: SAFETY_NET_MS });
@@ -56,15 +57,15 @@ export default function Services({ managers }) {
             <>
               <section className="card p-4">
                 <dl className="flex flex-wrap gap-x-8 gap-y-3">
-                  <Figure label={tr('How well they hold together')} value={health} of={100} tone={toneOf(health)} />
+                  <Figure label={tr('How well they hold together')} value={health ?? '—'} of={health == null ? undefined : 100} tone={health == null ? undefined : toneOf(health)} />
                   <Figure label={tr('Services')} value={totals.services} />
                   <Figure label={tr('No code found')} value={totals.scaffolds} tone={totals.scaffolds ? 'text-rose-300' : undefined} />
                   <Figure label={tr('Weak points')} value={totals.findings} tone={totals.findings ? 'text-amber-300' : undefined} />
                 </dl>
-                {brief?.headline && <p className={`mt-3 text-[12px] leading-relaxed ${brief.status === 'alert' ? 'text-rose-300' : 'text-slate-400'}`}>{brief.headline}</p>}
+                {brief?.headline && <p className={`mt-3 text-[12px] leading-relaxed ${brief.status === 'alert' ? 'text-rose-300' : 'text-slate-400'}`}>{say(brief.headline)}</p>}
                 {brief?.recommendations?.length > 0 && (
                   <ul className="mt-1 space-y-1 text-[12px] text-slate-400">
-                    {brief.recommendations.map((r, i) => <li key={i} className="flex gap-1.5"><span className="text-slate-500"><Icon name="bulb" /></span>{r}</li>)}
+                    {brief.recommendations.map((r, i) => <li key={i} className="flex gap-1.5"><span className="text-slate-500"><Icon name="bulb" /></span>{say(r)}</li>)}
                   </ul>
                 )}
               </section>
@@ -75,7 +76,6 @@ export default function Services({ managers }) {
                   <ul className="space-y-1.5 p-2">
                     {services.map((s) => <li key={s.name}><Service s={s} active={s.name === chosen} onClick={() => setChosen(s.name === chosen ? null : s.name)} /></li>)}
                   </ul>
-                  {totals.scaffolds > 0 && <p className="border-t border-ink-800 px-4 py-2 text-[11px] text-slate-500">{tr('ISL recognises JavaScript, TypeScript and Python here. A service written in another language looks empty to it.')}</p>}
                 </section>
                 <section className="card">
                   <CardHead title={selected ? tr('Weak points of {name}', { name: selected.name }) : tr('Weak points')} level={3}>
@@ -94,8 +94,7 @@ export default function Services({ managers }) {
 
 function Service({ s, active, onClick }) {
   const state = STATE[s.state] || STATE.empty;
-  // The scan reads JavaScript and TypeScript only: a service in another language has no score, not a perfect one.
-  const unread = s.state === 'implemented' && !s.files;
+  const unread = s.health == null;
   const facts = [
     s.state === 'implemented' && s.language,
     unread && tr('its code was not checked'),
@@ -118,7 +117,8 @@ function Service({ s, active, onClick }) {
 function WeakPoints({ services }) {
   const rows = services.flatMap((s) => s.findings.map((f) => ({ ...f, service: s.name })))
     .sort((a, b) => (RANK[a.severity] ?? 3) - (RANK[b.severity] ?? 3));
-  if (!rows.length) return <Empty icon="check" title={tr('No weak points found')} hint={tr('ISL looked for calls that can wait for ever, payments that can repeat and hidden errors. It reads JavaScript and TypeScript only, and runs nothing.')} />;
+  if (!rows.length && services.every((s) => s.health == null)) return <Empty icon="search" title={tr('Nothing was checked here')} hint={tr('These checks read JavaScript and TypeScript only. A service in another language is listed, not judged.')} />;
+  if (!rows.length) return <Empty icon="check" title={tr('No weak points found')} hint={tr('ISL looked for calls that can wait for ever, actions that can happen twice and hidden errors. It reads JavaScript and TypeScript only, and runs nothing.')} />;
   return (
     <ul className="divide-y divide-ink-800">
       {rows.map((f, i) => {
@@ -129,7 +129,7 @@ function WeakPoints({ services }) {
               <span className={`pill ${severity.pill}`}>{tr(severity.label)}</span>
               <h4 className="text-[13px] font-medium text-slate-200">{KIND[f.kind] ? tr(KIND[f.kind]) : f.kind}</h4>
             </div>
-            <p className="mt-1 text-[12px] leading-relaxed text-slate-400">{f.detail}</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-slate-400">{say(f.detail)}</p>
             <p className="mt-0.5 break-all font-mono text-[11px] text-slate-500">{f.file}{f.line ? `:${f.line}` : ''}</p>
           </li>
         );

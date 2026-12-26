@@ -33,6 +33,14 @@ export const Note = ({ tone = 'info', children, ...rest }) => (
   </div>
 );
 
+/** Where the rows of a sealed record went. It stays on the page: a path in a message that disappears is lost. */
+export const Kept = ({ seal }) => (
+  <Note tone="good" role="status">
+    <p>{tr('Sealed. {n} rows were moved to this file, on the machine where ISL runs:', { n: seal.archived })}</p>
+    <p className="break-all font-mono">{seal.file}</p>
+  </Note>
+);
+
 export const State = ({ ok, children }) => (
   <span className={`flex items-center gap-1 text-[12px] ${ok ? 'text-emerald-300' : 'text-amber-300'}`}>
     <Icon name={ok ? 'check' : 'alert'} />{children}
@@ -46,7 +54,7 @@ export function Choices({ legend, value, options, onChange, disabled }) {
     <fieldset disabled={disabled} className="space-y-2">
       <legend className="sr-only">{legend}</legend>
       {options.map((o) => (
-        <label key={o.value} className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 ${o.value === value ? 'border-brand/50 bg-ink-800/40' : 'border-ink-800'} ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+        <label key={o.value} className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 ${o.value === value ? 'border-brand/50 bg-ink-800/40' : 'border-ink-800'} ${disabled ? '' : 'cursor-pointer'}`}>
           <input type="radio" name={name} className="mt-0.5 accent-brand" checked={o.value === value} onChange={() => onChange(o.value)} />
           <span className="min-w-0">
             <span className="block text-[12px] text-slate-200">{o.label}</span>
@@ -59,7 +67,7 @@ export function Choices({ legend, value, options, onChange, disabled }) {
 }
 
 export const Check = ({ label, hint, checked, onChange, disabled }) => (
-  <label className={`flex items-start gap-2.5 text-[12px] ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+  <label className={`flex items-start gap-2.5 text-[12px] ${disabled ? '' : 'cursor-pointer'}`}>
     <input type="checkbox" className="mt-0.5 accent-brand" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     <span className="min-w-0">
       <span className="block text-slate-300">{label}</span>
@@ -81,6 +89,3 @@ export const SaveButton = ({ busy, dirty, disabled, onClick, label }) => (
     {busy && <Spinner />}{label || (dirty ? tr('Save') : tr('Saved'))}
   </button>
 );
-
-/** Shown where ISL keeps a setting that no part of the engine reads yet. Remove it with the gap it describes. */
-export const NotApplied = ({ children }) => <Note tone="warn" role="note">{children}</Note>;

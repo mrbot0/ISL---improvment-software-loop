@@ -45,7 +45,7 @@ export default function AdminUsers({ me, onChanged }) {
       {resetting && (
         <PasswordDialog
           title={tr('New password for {email}', { email: resetting.email })}
-          message={tr('Tell this person the new password: ISL does not send it.')}
+          message={tr('Tell this person the new password: ISL does not send it. They are signed out everywhere.')}
           username={resetting.email}
           confirmLabel={tr('Set password')}
           onClose={() => setResetting(null)}
@@ -83,7 +83,7 @@ export default function AdminUsers({ me, onChanged }) {
                   const last = u.role === 'admin' && admins.length <= 1 && u.status !== 'disabled';
                   const off = busy === u.id;
                   return (
-                    <tr key={u.id} className={off ? 'opacity-60' : ''}>
+                    <tr key={u.id} aria-busy={off}>
                       <td>
                         <div className="font-medium text-slate-200">{u.email}{self && <span className="ml-1 text-[11px] text-slate-500">({tr('you')})</span>}</div>
                         {u.name && <div className="text-[11px] text-slate-500">{u.name}</div>}
@@ -106,7 +106,7 @@ export default function AdminUsers({ me, onChanged }) {
                             ? <button type="button" disabled={off} onClick={() => change(u, () => api.updateUser(u.id, { status: 'active' }))} className="btn-ghost">{tr('Give access again')}</button>
                             : (
                               <>
-                                {/* Not for a suspended account: setting a password would let it in again. */}
+                                {/* Not for a suspended account: a new password alone does not give access back. */}
                                 <button type="button" disabled={off} onClick={() => setResetting(u)} className="btn-ghost">{tr('New password')}</button>
                                 <button type="button" disabled={off || self || last} onClick={() => change(u, () => api.updateUser(u.id, { status: 'disabled' }))} className="btn-ghost">{tr('Suspend')}</button>
                               </>

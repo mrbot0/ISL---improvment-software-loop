@@ -1,7 +1,9 @@
 import { accentRgb } from '../charts.jsx';
 import Icon from '../Icon.jsx';
+import Switch from './Switch.jsx';
 import { ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 const STATUS = {
   idle: { label: 'all quiet', cls: 'text-slate-500' },
@@ -40,17 +42,27 @@ export const FIGURES = {
   improved: 'code improved', timeSavedMin: 'minutes saved by working in parallel', documents: 'documents', staleDocs: 'documents out of date', unreadableDocs: 'documents it cannot read', pendingQuestions: 'questions waiting',
   openFindings: 'open findings', contextReady: 'context ready', errors24h: 'errors in 24 hours', openAnomalies: 'open anomalies', clusters: 'kinds of error', failedIterations: 'failed runs', openSignals: 'suggested improvements',
   score: 'score', openViolations: 'rules broken', languagesInProject: 'languages in the project', languagesChecked: 'languages checked', lastRunAt: 'last check', terraformFiles: 'infrastructure files',
-  openTerraformFindings: 'infrastructure findings', hasGcpStrategy: 'GCP release plan', hasAwsStrategy: 'AWS release plan', dockerfile: 'has a Dockerfile',
+  openTerraformFindings: 'infrastructure findings', hasGcpStrategy: 'GCP release plan', hasAwsStrategy: 'AWS release plan', dockerfile: 'has a Dockerfile', lessonsNotLanding: 'lessons that change nothing',
+  strongestPairing: 'agent and area that work best', weakestPairing: 'agent and area that work worst',
 };
 /** Said better elsewhere on the card. */
-const NOT_FIGURES = new Set(['criticalTask', 'criticality', 'owner', 'phase', 'batch']);
+export const NOT_FIGURES = new Set(['criticalTask', 'criticality', 'owner', 'phase', 'batch', 'lastBootChecked']);
 
 const latest = (list) => list.reduce((best, x) => (!best || x.ts > best.ts ? x : best), null);
 
-/** The last decision of a manager, about a model or anything else; failing that, the last thing it said. */
+/** What a manager writes to ask, or to report that something of its own broke: not something it says. */
+const NOT_SAID = new Set(['error', 'request', 'withdrawn', 'unanswered']);
+
+/**
+ * The last decision of a manager; failing that, the last thing it said. Its own list comes first, with `at`
+ * null for a decision still in force. A change of model is taken from the history instead, which says it
+ * piece by piece and can be translated.
+ */
 export function lastDecision(brief, messages = [], history = []) {
-  const mine = messages.filter((m) => m.from === brief.name && m.kind !== 'error' && m.title);
+  const mine = messages.filter((m) => m.from === brief.name && !NOT_SAID.has(m.kind) && m.title);
   const model = latest(history.filter((h) => h.decided_by === brief.name));
+  const own = brief.decided?.[0];
+  if (own && !(model && own.what.startsWith(`${model.agent} now works with`))) return { at: own.at, decided: true, agents: [], title: own.what };
   const decided = latest(mine.filter((m) => m.kind === 'decision'));
   if (model && !(decided?.ts > model.ts)) return { at: model.ts, decided: true, agents: [model.agent], byModel: true, model: model.model, reason: model.reason };
   const said = decided || latest(mine);
@@ -59,14 +71,18 @@ export function lastDecision(brief, messages = [], history = []) {
   return { at: said.ts, decided: !!decided, agents: Array.isArray(agents) ? agents.map((a) => a?.agent ?? a) : agent ? [agent] : [], title: said.title };
 }
 
-/** What it asks of a person: its own advice, and the models it would need. */
-export const requestsOf = (brief) => [...new Set([...(brief.recommendations || []), ...(brief.models || []).map((d) => d.advice).filter(Boolean)])];
+/** What it asks of a person. A brief saved by an older version has no `needs`, only its advice. */
+export const requestsOf = (brief) => [...new Set(brief.needs
+  ? brief.needs.filter((n) => n.who === 'you').map((n) => n.what)
+  : [...(brief.recommendations || []), ...(brief.models || []).map((d) => d.advice).filter(Boolean)])];
 
-export default function ManagerCard({ brief, agents, models = [], decision, nameOf }) {
-  const status = STATUS[brief.status] || STATUS.idle;
+/** `onSwitch` is left out for whoever may not turn a manager on or off. */
+export default function ManagerCard({ brief, agents, models = [], decision, nameOf, on = true, busy, onSwitch }) {
+  const status = on ? STATUS[brief.status] || STATUS.idle : { label: 'Off', cls: 'text-slate-500' };
   const about = ABOUT[brief.name];
-  const alert = brief.status === 'alert';
-  const requests = requestsOf(brief);
+  const alert = on && brief.status === 'alert';
+  const requests = on ? requestsOf(brief) : [];
+  const questions = on ? (brief.asks || []).filter((q) => q.status !== 'answered') : [];
   const page = (brief.models || []).some((d) => d.advice) && !brief.recommendations?.length ? 'models' : about?.page;
 
   return (
@@ -80,9 +96,13 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
           </div>
           <p className="text-[12px] text-slate-500">{about ? tr(about.text) : brief.role}</p>
         </div>
+        <span title={onSwitch ? undefined : tr('Only an administrator can turn a manager on or off')}>
+          <Switch checked={on} disabled={busy || !onSwitch} onChange={onSwitch} label={tr('{name} is on', { name: brief.name })} />
+        </span>
       </div>
 
-      {brief.headline && <p className="text-[12px] leading-relaxed text-slate-300">{brief.headline}</p>}
+      {on ? brief.headline && <p className="text-[12px] leading-relaxed text-slate-300">{say(brief.headline)}</p>
+        : <p className="text-[12px] leading-relaxed text-slate-500">{tr('It does not watch, answer or decide anything until it is turned on again.')}</p>}
 
       <Row label={!decision || decision.decided ? tr('Decided last') : tr('Said last')}>
         {decision ? (
@@ -91,9 +111,9 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
               ? decision.model
                 ? tr('{agent} now works with {model}', { agent: nameOf(decision.agents[0]), model: decision.model })
                 : tr('{agent} is back on the model set in Settings', { agent: nameOf(decision.agents[0]) })
-              : decision.title}
-            <span className="text-slate-500"> · {ago(decision.at)}</span>
-            {decision.reason && <span className="block text-slate-500">{decision.reason}</span>}
+              : say(decision.title)}
+            <span className="text-slate-500"> · {decision.at ? ago(decision.at) : tr('still in force')}</span>
+            {decision.reason && <span className="block text-slate-500">{say(decision.reason)}</span>}
             {!decision.byModel && decision.agents.length > 0 && <span className="block text-slate-500">{tr('About: {agents}', { agents: decision.agents.map(nameOf).join(', ') })}</span>}
           </>
         ) : <span className="text-slate-500">{tr('Nothing recently')}</span>}
@@ -112,12 +132,27 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
 
       <Row label={tr('Needs from you')}>
         {requests.length ? (
-          <ul className={`space-y-1 ${alert ? 'text-amber-300' : ''}`}>{requests.map((r) => <li key={r}>{r}</li>)}</ul>
-        ) : <span className={alert ? 'text-amber-300' : 'text-slate-500'}>{alert ? tr('Read what it reports above, then decide') : tr('Nothing, it can go on by itself')}</span>}
+          <ul className={`space-y-1 ${alert ? 'text-amber-300' : ''}`}>{requests.map((r) => <li key={r}>{say(r)}</li>)}</ul>
+        ) : <span className={alert ? 'text-amber-300' : 'text-slate-500'}>{alert ? tr('Read what it reports above, then decide') : on ? tr('Nothing, it can go on by itself') : tr('Nothing while it is off')}</span>}
         {(alert || requests.length > 0) && page && (
           <a href={`#/${page}`} className="btn-ghost mt-2 inline-flex" aria-label={`${tr('Open the page')}: ${brief.name}`}>{tr('Open the page')} <Icon name="chevron-right" /></a>
         )}
       </Row>
+
+      {questions.length > 0 && (
+        <Row label={tr('Asked the others')}>
+          <ul className="space-y-1">
+            {questions.map((q) => (
+              <li key={`${q.to}:${q.question}`}>
+                {q.to}: {say(q.question)}
+                <span className={`block ${q.status === 'unanswered' ? 'text-amber-300' : 'text-slate-500'}`}>
+                  {q.status === 'unanswered' ? (q.answer ? tr('Not answered: {why}', { why: say(q.answer) }) : tr('Not answered')) : tr('Waiting for the answer, asked {time}', { time: ago(q.at) })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Row>
+      )}
 
       <Figures stats={brief.stats} />
     </article>

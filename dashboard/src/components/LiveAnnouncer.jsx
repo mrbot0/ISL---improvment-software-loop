@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /**
  * WHAT A SCREEN READER IS TOLD WHILE A RUN IS HAPPENING.
@@ -55,8 +57,8 @@ export default function LiveAnnouncer({ activeRun, events }) {
   useEffect(() => {
     if (runId == null) return;
     const text = phase
-      ? `Run ${runId}: ${PHASE_SAID[phase] || phase}`
-      : `Run ${runId} started`;
+      ? tr('Run {id}: {phase}', { id: runId, phase: tr(PHASE_SAID[phase] || phase) })
+      : tr('Run {id} started', { id: runId });
     if (text === said.current) return;
     said.current = text;
     setMessage(text);
@@ -72,12 +74,12 @@ export default function LiveAnnouncer({ activeRun, events }) {
 
     let text = null;
     if (last.type === 'iteration.finished') {
-      const outcome = OUTCOME_SAID[last.status] || last.status;
-      text = `Run ${last.iterationId} ${outcome}${last.total != null ? `, score ${last.total}` : ''}`;
+      const outcome = tr(OUTCOME_SAID[last.status] || last.status);
+      text = tr('Run {id} {outcome}', { id: last.iterationId, outcome }) + (last.total != null ? `, ${tr('score {n}', { n: last.total })}` : '');
     } else if (last.type === 'iteration.phase' && last.status === 'error') {
       // A gate refusing a change is the event an operator is waiting for and the one that otherwise
       // passes in silence.
-      text = `Run ${last.iterationId} blocked at ${PHASE_SAID[last.phase] || last.phase}${last.summary ? `: ${last.summary}` : ''}`;
+      text = tr('Run {id} blocked at {phase}', { id: last.iterationId, phase: tr(PHASE_SAID[last.phase] || last.phase) }) + (last.summary ? `: ${say(last.summary)}` : '');
     }
 
     if (!text || text === said.current) return;

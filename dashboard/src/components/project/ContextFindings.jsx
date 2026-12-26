@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { CardHead } from '../ui.jsx';
 
@@ -48,8 +49,8 @@ export default function ContextFindings({ findings, documents, onOpenDocument, o
                   <span className={`pill ${f.severity === 'high' ? 'bg-amber-500/15 text-amber-300' : 'bg-slate-500/15 text-slate-300'}`}>{f.severity === 'high' ? tr('soon') : tr('when you can')}</span>
                   {kind && <span className="text-[11px] text-slate-500">{tr(kind.label)}</span>}
                 </div>
-                <h4 className="mt-1 break-words text-[13px] font-medium text-slate-200">{f.message}</h4>
-                {f.detail && <p className="mt-0.5 break-words text-[11px] text-slate-500">{f.detail}</p>}
+                <h4 className="mt-1 break-words text-[13px] font-medium text-slate-200">{say(f.message)}</h4>
+                {f.detail && <p className="mt-0.5 break-words text-[11px] text-slate-500">{say(f.detail)}</p>}
                 {kind && <p className="mt-1 text-[12px] leading-relaxed text-slate-400"><Icon name="bulb" /> {tr(kind.todo)}</p>}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">

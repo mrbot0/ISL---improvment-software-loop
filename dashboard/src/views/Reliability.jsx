@@ -9,6 +9,7 @@ import RegressionHunt from '../components/ship/RegressionHunt.jsx';
 import { useAction } from '../components/ship/useAction.js';
 import { APPLY_TO, SEVERITY, word } from '../components/ship/words.js';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /** How the fleet is failing, and what can be done about it. */
 export default function Reliability({ managers, toast }) {
@@ -67,7 +68,7 @@ function Suggestions({ signals, busy, onAnalyse, onAct }) {
               return (
                 <li key={s.id} className="flex flex-wrap items-start gap-3 px-3 py-2.5">
                   <div className="min-w-0 flex-1 basis-64">
-                    <p className="text-[12px] text-slate-300">{s.recommendation}</p>
+                    <p className="text-[12px] text-slate-300">{say(s.recommendation)}</p>
                     <p className="mt-0.5 break-words text-[11px] text-slate-500">
                       {[s.agentId && tr('Agent: {name}', { name: s.agentId }), s.confidence != null && tr('sure at {n}%', { n: s.confidence }), changes ? `${word(APPLY_TO, s.applyTo)} (${changes})` : tr('to be looked at by a person')].filter(Boolean).join(' · ')}
                     </p>
@@ -117,7 +118,7 @@ function Errors({ data: d }) {
                     <span className={`pill ${a.severity === 'critical' ? 'bg-rose-600/25 text-rose-200' : 'bg-amber-500/15 text-amber-300'}`}>{word(SEVERITY, a.severity)}</span>
                     <span className="ml-auto text-slate-500">{ago(a.ts)}</span>
                   </div>
-                  <p className="mt-1 text-slate-300">{a.message}</p>
+                  <p className="mt-1 text-slate-300">{say(a.message)}</p>
                 </li>
               ))}
             </ul>

@@ -5,6 +5,7 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
 import { Empty, Spinner, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { useAction, useDraft } from './hooks.js';
 import { Field, Note, Panel } from './parts.jsx';
 
@@ -87,7 +88,7 @@ function Compare({ toast, canWrite }) {
 }
 
 function Verdict({ r }) {
-  if (!r.ok) return <Note tone="bad" role="status">{r.reason}</Note>;
+  if (!r.ok) return <Note tone="bad" role="status">{say(r.reason)}</Note>;
   const { loosened, tightened } = r.flips;
   return (
     <>

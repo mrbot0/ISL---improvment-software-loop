@@ -58,6 +58,14 @@ describe('App', () => {
     expect(screen.getByText('This page is hidden by your administrator.')).toBeTruthy();
   });
 
+  it('does not blame the administrator for an address that never existed, and shows the way out', async () => {
+    await start('#/no-such-page');
+    expect(screen.getByText('There is no page at this address.')).toBeTruthy();
+    expect(screen.queryByText(/hidden by your administrator/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Overview' }));
+    await waitFor(() => expect(location.hash).toBe('#/overview'));
+  });
+
   it('announces what happens now, and not what is only being loaded', async () => {
     await start();
     expect(screen.queryByText('Run finished')).toBeNull();

@@ -8,8 +8,7 @@ import DiffViewer from '../DiffViewer.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { Spinner } from '../ui.jsx';
-
-export const isUnsaved = (draft) => !!draft && draft.text !== draft.base;
+import { isUnsaved } from './drafts.js';
 
 /**
  * One file: its text, and what changed in it since the last commit.

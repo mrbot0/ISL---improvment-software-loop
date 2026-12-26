@@ -4,7 +4,10 @@ import { useResource } from '../hooks.js';
 import { SAFETY_NET_LIVE_MS } from '../liveKeys.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
-import { ITER_STATUS, PageHeader } from '../components/ui.jsx';
+import { failureText } from '../components/runs/failureWords.js';
+import { RunStatus } from '../components/runs/pills.jsx';
+import { runStatus } from '../components/runs/states.js';
+import { PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 
 const SCORES = [
@@ -66,7 +69,7 @@ const Picker = ({ label, runs, value, onChange }) => (
   <label className="min-w-0 flex-1 basis-56">
     <span className="stat-label">{label}</span>
     <select className="input mt-1 w-full" value={value ?? ''} onChange={(e) => onChange(Number(e.target.value))}>
-      {runs.map((r) => <option key={r.id} value={r.id}>#{r.id} · {r.status.replace('_', ' ')} · {r.planTitle || tr('no plan')}</option>)}
+      {runs.map((r) => <option key={r.id} value={r.id}>#{r.id} · {runStatus(r.status)} · {r.planTitle || tr('no plan')}</option>)}
     </select>
   </label>
 );
@@ -100,8 +103,8 @@ function Pair({ a, b, onNavigate }) {
                 <th key={i} scope="col" className="px-4 py-3 font-normal">
                   <button type="button" className="text-left font-medium text-slate-200 hover:underline" onClick={() => onNavigate('iterations')}>#{r.id} {r.planTitle}</button>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <span className={`pill ${ITER_STATUS[r.status] || ''}`}>{r.status.replace('_', ' ')}</span>
-                    {r.failure?.title && <span className="text-[11px] text-slate-500">{r.failure.title}</span>}
+                    <RunStatus status={r.status} />
+                    {r.failure?.title && <span className="text-[11px] text-slate-500">{failureText(r.failure.title)}</span>}
                   </div>
                 </th>
               ))}

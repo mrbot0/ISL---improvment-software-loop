@@ -92,11 +92,10 @@ function AddRule({ languages, initial, toast, onClose, onAdded }) {
   const submit = async (e) => {
     e.preventDefault();
     const title = form.title.trim();
-    // The server drops a second rule with the same title without saying so, and answers as if it were saved.
-    const existing = await act(() => api.bestPractices({ language: form.language }));
-    if (!existing) return;
-    if (existing.list.some((p) => p.title === title)) { setTaken(true); return; }
-    if (await act(() => api.addPractice({ ...form, title, rule: form.rule.trim(), rationale: form.rationale.trim() || undefined }), tr('Rule added'))) onAdded();
+    const answer = await act(() => api.addPractice({ ...form, title, rule: form.rule.trim(), rationale: form.rationale.trim() || undefined })
+      .catch((err) => { if (err.status !== 409) throw err; return { taken: true }; }));
+    if (answer?.taken) setTaken(true);
+    else if (answer) { toast?.(tr('Rule added'), { type: 'success' }); onAdded(); }
   };
 
   return (

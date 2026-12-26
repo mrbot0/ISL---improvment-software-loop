@@ -50,9 +50,9 @@ function tokenize(text) {
 
 const TOKEN_CLASS = {
   keyword: 'text-violet-300',
-  string: 'text-emerald-300/90',
+  string: 'text-emerald-300',
   comment: 'text-slate-500 italic',
-  number: 'text-amber-300/90',
+  number: 'text-amber-300',
   plain: '',
 };
 
@@ -63,7 +63,7 @@ function DiffLine({ line: { text, kind }, highlight }) {
   const body = marked ? text.slice(1) : text;
   return (
     <div className={`${ROW_CLASS[kind]} -mx-1 px-1`}>
-      <span className="select-none opacity-60">{kind === 'ctx' ? ' ' : text[0]}</span>
+      <span className="select-none">{kind === 'ctx' ? ' ' : text[0]}</span>
       {highlight ? tokenize(body).map((tk, i) => <span key={i} className={TOKEN_CLASS[tk.t]}>{tk.v}</span>) : body}
       {!body && ' '}
     </div>

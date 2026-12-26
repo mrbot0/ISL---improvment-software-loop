@@ -23,11 +23,30 @@ describe('Services', () => {
   });
 
   it('says what the scan could not read instead of calling it perfect or empty', async () => {
-    api.services = vi.fn().mockResolvedValue(answer([service('ranking', { language: 'python', files: 0 }), service('mailer', { state: 'empty', files: 0, health: 0 })], { scaffolds: 1 }));
+    api.services = vi.fn().mockResolvedValue(answer([service('ranking', { language: 'Go', files: 3, health: undefined }), service('mailer', { state: 'empty', files: 0, health: 0 })], { scaffolds: 1 }));
     render(<Services />);
     expect((await screen.findByRole('button', { name: /^ranking/ })).textContent).toMatch(/not checked/);
-    expect(screen.getByRole('button', { name: /^ranking/ }).textContent).not.toContain('100');
-    expect(screen.getByText(/another language looks empty/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^ranking/ }).textContent).toMatch(/Go.*3 files/);
+    expect(screen.getByRole('button', { name: /^ranking/ }).textContent).not.toMatch(/100|undefined/);
+  });
+
+  it('gives no marks when nothing could be checked', async () => {
+    api.services = vi.fn().mockResolvedValue({ ...answer([service('ranking', { language: 'Go', health: undefined })], { findings: 0 }), health: null });
+    const { container } = render(<Services />);
+    expect(await screen.findByText('Nothing was checked here')).toBeTruthy();
+    expect(screen.queryByText('No weak points found')).toBeNull();
+    expect(container.textContent).not.toMatch(/\/100|null/);
+    setLocale('it');
+    cleanup();
+    render(<Services />);
+    expect(await screen.findByText('Qui non è stato controllato niente')).toBeTruthy();
+  });
+
+  it('speaks of no particular business', async () => {
+    api.services = vi.fn().mockResolvedValue(answer([service('one')], { findings: 0 }));
+    const { container } = render(<Services />);
+    await screen.findByText('No weak points found');
+    expect(container.textContent).not.toMatch(/payment|charge|customer/i);
   });
 
   it('shows the weak points of one service when it is chosen, in Italian too', async () => {

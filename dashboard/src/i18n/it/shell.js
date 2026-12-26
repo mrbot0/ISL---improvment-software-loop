@@ -70,13 +70,15 @@ export default {
   'Connection lost. Reconnecting…': 'Connessione persa. Riconnessione in corso…', Retry: 'Riprova', 'try again': 'riprova', 'Could not load this': 'Impossibile caricare',
   connected: 'connesso', disconnected: 'disconnesso', 'Administrator access required.': 'Serve un account amministratore.', Cancel: 'Annulla', Confirm: 'Conferma', Close: 'Chiudi',
   'Alfred, your assistant': 'Alfred, il tuo assistente', 'View only': 'Sola lettura', 'Your role in this project is {role}: you can look, not change.': 'Il tuo ruolo in questo progetto è {role}: puoi guardare, non modificare.',
+  'There is no page at this address.': 'A questo indirizzo non c’è nessuna pagina.',
+  'Go to {page}': 'Vai a {page}',
   'This page is hidden by your administrator.': 'Questa pagina è stata nascosta dall’amministratore.',
 
   /* pipeline */
   Pipeline: 'Pipeline', Start: 'Avvia', Stop: 'Ferma', Stopped: 'Ferma', 'Waiting for the next run': 'In attesa della prossima', 'Running #{id}': 'In corso #{id}', Running: 'In corso',
   'Run once now': 'Esegui una volta adesso', 'Restart the loop': 'Riavvia il ciclo', 'Cancel this run': 'Annulla questa esecuzione',
   'Runs you can restart ({n})': 'Esecuzioni da far ripartire ({n})', 'Export a report': 'Esporta un report',
-  '{today} of {max} runs today': '{today} esecuzioni su {max} oggi', '{n} tasks at a time': '{n} attività alla volta', '{n} improvements and {m} features per run': '{n} migliorie e {m} funzioni per esecuzione',
+  '{today} of {max} runs today': 'Esecuzioni di oggi: {today} su {max}', '{n} tasks at a time': '{n} attività alla volta', '{n} improvements and {m} features per run': '{n} migliorie e {m} funzioni per esecuzione',
   'Only one run, without starting the loop': 'Una sola esecuzione, senza avviare il ciclo', 'If it looks stuck: cancels the current run and starts again': 'Se sembra bloccato: annulla l’esecuzione in corso e riparte',
   'The work done so far is kept': 'Il lavoro fatto fin qui resta', 'JSON, everything on this project': 'JSON, tutto su questo progetto',
 
@@ -131,6 +133,7 @@ export default {
   committed: 'applicata',
   'rolled back': 'annullata',
   error: 'in errore',
+  '{n}s ago': '{n} s fa', '{n}m ago': '{n} min fa', '{n}h ago': '{n} h fa', '{n}d ago': '{n} g fa', 'just now': 'adesso', 'Are you sure?': 'Vuoi procedere?',
   interrupted: 'interrotta',
   empty: 'senza modifiche',
   promoted: 'promossa',

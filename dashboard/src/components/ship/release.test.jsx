@@ -64,6 +64,28 @@ describe('work that never reached the release branch', () => {
     expect(api.recoveryPatch).toHaveBeenCalledWith(PARKED.branch);
   });
 
+  it('does not offer a patch that is not whole, and says how to have it', async () => {
+    const command = 'git diff --binary --output=recovery.patch "trunk...agents/auto-improve"';
+    for (const [why, words] of [['size', /too long to show in full/], ['encoding', /not written in UTF-8/]]) {
+      invalidateResource('*');
+      api.recoveryPatch.mockResolvedValue({ ok: true, branch: PARKED.branch, files: ['lib/a.py'], truncated: true, why, command, diff: 'diff --git a/lib/a.py b/lib/a.py\n', summary: '' });
+      const view = page();
+      fireEvent.click(await screen.findByRole('button', { name: `See the patch of ${PARKED.branch}` }));
+      expect(await screen.findByText(words)).toBeTruthy();
+      expect(screen.getByText(command)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Download the patch/ })).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('shows why nothing can be moved while a run is in progress', async () => {
+    api.parkBranch.mockResolvedValue({ ok: false, busy: true, error: 'a run is in progress' });
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: /Start again from trunk…/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('a run is in progress');
+    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+  });
+
   it('does not break before the first run, when there is no work branch', async () => {
     api.unlanded.mockResolvedValue({ ok: false, reason: 'no work branch', parked: [] });
     page({ ahead: 0, commits: [], canPromote: false });
@@ -102,6 +124,21 @@ describe('watching a release', () => {
     fireEvent.click(inDialog().getByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(api.setDoraAutoRevert).toHaveBeenCalledWith(true));
   });
+});
+
+it('holds back only what the rules hold back, and forgets a check when the choice changes', async () => {
+  api.verifyCommit = vi.fn().mockResolvedValue({ sha: 'abc1234', ok: true, summary: 'verified at abc1234: boots clean' });
+  page({ overrideNeeded: ['abc12345 is denied by the rule no-src'] });
+  const release = () => screen.getByRole('button', { name: 'Promote to trunk' });
+  expect(release().disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Check it first' }));
+  await screen.findByText(/verified at abc1234/);
+
+  fireEvent.click(screen.getByRole('button', { name: /First/ }));
+  expect(screen.queryByText(/verified at abc1234/)).toBeNull();
+  expect(screen.queryByText(/The rules of this project hold back/)).toBeNull();
+  fireEvent.click(release());
+  await waitFor(() => expect(api.promote).toHaveBeenCalledWith('def5678', {}));
 });
 
 it('has no blockers for a keyboard or a screen reader', async () => {

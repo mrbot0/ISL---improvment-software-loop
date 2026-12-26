@@ -3,6 +3,7 @@ import { GatePills } from '../GateRecord.jsx';
 import { AGENT_META, Spinner, ago } from '../ui.jsx';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { PHASES, phaseLabel, phaseWhat } from './phases.js';
 import { RunStatus, Score } from './pills.jsx';
 import { startedBy } from './states.js';
@@ -38,7 +39,7 @@ export function NowRunning({ run, title }) {
         <span className="ml-auto font-mono text-[11px] tabular-nums text-slate-400" title={tr('time in this step')}>{since(run.phaseAt)}</span>
       </div>
       {run.phase && <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{phaseWhat(run.phase)}</p>}
-      {run.summary && <p className="mt-1 break-words text-[11px] leading-snug text-slate-400">{run.summary}</p>}
+      {run.summary && <p className="mt-1 break-words text-[11px] leading-snug text-slate-400">{say(run.summary)}</p>}
 
       <div className="mt-3 flex justify-between border-t border-ink-800 pt-2 text-[11px] text-slate-500">
         <span>{tr('Total time')}</span>
@@ -123,7 +124,7 @@ export function StepTimes({ timings, runId, live }) {
               <span className="hidden h-1.5 w-28 shrink-0 overflow-hidden rounded-sm bg-ink-800 sm:block" aria-hidden="true">
                 {t.ms != null && <span className="block h-full rounded-sm" style={{ width: `${Math.max(2, (t.ms / longest) * 100)}%`, background: accentRgb(t.status === 'error' ? 'rose' : 'sky', 0.6) }} />}
               </span>
-              <span className="min-w-0 flex-1 truncate text-slate-500" title={t.summary || phaseWhat(t.phase)}>{t.summary}</span>
+              <span className="min-w-0 flex-1 truncate text-slate-500" title={say(t.summary) || phaseWhat(t.phase)}>{say(t.summary)}</span>
               {t.score != null && <span className="shrink-0 font-mono text-slate-500">{t.score}</span>}
               <span className="w-14 shrink-0 text-right font-mono tabular-nums text-slate-400">{t.ms != null ? elapsed(t.ms) : t.live ? since(t.startedAt) : '—'}</span>
             </li>

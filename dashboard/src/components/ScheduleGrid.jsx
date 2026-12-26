@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { getLocale, t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 import Icon from './Icon.jsx';
 import { when } from './metrics/parts.jsx';
 import { Resource } from './Resource.jsx';
@@ -58,7 +59,7 @@ function Schedule({ s, toast }) {
   const runNow = () => act(async () => {
     const { ran = [] } = await api.runScheduleNow();
     const failed = ran.filter((r) => String(r.detail).startsWith('failed'));
-    if (failed.length) toast?.(tr('{n} of {m} did not start: {why}', { n: failed.length, m: ran.length, why: failed[0].detail }), { type: 'error' });
+    if (failed.length) toast?.(tr('{n} of {m} did not start: {why}', { n: failed.length, m: ran.length, why: say(failed[0].detail) }), { type: 'error' });
     else toast?.(ran.length === 1 ? tr('1 job started') : tr('{n} jobs started', { n: ran.length }), { type: ran.length ? 'success' : 'info' });
   });
 

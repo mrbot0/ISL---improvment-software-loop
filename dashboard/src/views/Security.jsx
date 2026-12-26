@@ -7,6 +7,7 @@ import Icon from '../components/Icon.jsx';
 import { useAction, useRights, useRunning } from '../components/rules/hooks.js';
 import { Note, Panel } from '../components/rules/parts.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const REFUSED = [
   ['key', 'Secrets written in the code: keys, tokens, passwords'],
@@ -43,7 +44,7 @@ export default function Security({ toast }) {
                     <li key={`${f.kind}:${f.file}:${i}`} className="flex items-start gap-3 py-2">
                       <SeverityPill severity={f.severity} />
                       <div className="min-w-0 flex-1">
-                        <div className="break-words text-[12px] text-slate-200">{f.message}</div>
+                        <div className="break-words text-[12px] text-slate-200">{say(f.message)}</div>
                         <div className="break-all text-[11px] text-slate-500">{f.kind}</div>
                       </div>
                     </li>

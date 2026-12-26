@@ -5,6 +5,7 @@ import { Empty, PageHeader, ago } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Chips from '../components/runs/Chips.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const SEVERITY = {
   critical: { label: 'Critical', dot: 'bg-rose-500', text: 'text-rose-200' },
@@ -34,13 +35,18 @@ const SUBJECT = { iteration: 'iterations' };
  * subject with its number ("iteration:206"); without a link the kind decides.
  */
 export function targetOf(n) {
-  const link = String(n.link || '').trim().replace(/^#\/?/, '').split(':')[0];
+  const [link, number] = String(n.link || '').trim().replace(/^#\/?/, '').split(':');
   const id = SUBJECT[link] || link;
-  if (MERGED_ROUTES[id]) return id;
+  if (MERGED_ROUTES[id]) return id === 'iterations' && /^\d+$/.test(number || '') ? `${id}/${number}` : id;
   return KIND[n.kind]?.view || null;
 }
 
-const nameOf = (tab) => (tab === 'iterations' ? 'Runs' : pageOf(tab).tabs.find((t) => t.id === tab).label);
+const nameOf = (tab) => pageOf(tab).tabs.find((t) => t.id === tab).label;
+const goTo = (target) => {
+  const [tab, id] = target.split('/');
+  if (tab !== 'iterations') return tr('Go to: {page}', { page: tr(nameOf(tab)) });
+  return id ? tr('Open run #{id}', { id }) : tr('Go to: {page}', { page: tr('Runs') });
+};
 
 /** What happened while nobody was looking. A toast is gone in seconds; this stays. */
 export default function Notifications({ notifications, actions, onNavigate }) {
@@ -105,13 +111,13 @@ export default function Notifications({ notifications, actions, onNavigate }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-slate-500"><Icon name={KIND[n.kind]?.icon || 'dot'} /></span>
-                      <span className={`min-w-0 flex-1 basis-48 break-words text-[13px] font-medium ${s.text}`}>{n.title}</span>
+                      <span className={`min-w-0 flex-1 basis-48 break-words text-[13px] font-medium ${s.text}`}>{say(n.title)}</span>
                       {isNew(n) && <span className="pill bg-sky-500/15 text-sky-300">{tr('unread')}</span>}
                       <span className="shrink-0 text-[11px] text-slate-500">{ago(n.ts)}</span>
                     </div>
-                    {n.body && <p className="mt-0.5 break-words text-[12px] text-slate-400">{n.body}</p>}
+                    {n.body && <p className="mt-0.5 break-words text-[12px] text-slate-400">{say(n.body)}</p>}
                     {target && onNavigate && (
-                      <button type="button" onClick={() => onNavigate(target)} className="mt-1 text-[12px] text-sky-300 hover:underline">{tr('Go to: {page}', { page: tr(nameOf(target)) })}</button>
+                      <button type="button" onClick={() => onNavigate(target)} className="mt-1 text-[12px] text-sky-300 hover:underline">{goTo(target)}</button>
                     )}
                   </div>
                 </li>

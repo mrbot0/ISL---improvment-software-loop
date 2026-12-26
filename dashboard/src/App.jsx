@@ -34,6 +34,8 @@ export default function App() {
   return <Dashboard user={auth.user} onLogout={auth.logout} onUnauthorized={() => auth.setUser(null)} />;
 }
 
+const NO_PROJECTS = { list: [], active: null, access: null };
+
 function Dashboard({ user, onLogout, onUnauthorized }) {
   const toast = useToast();
   /*
@@ -62,7 +64,6 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [projects, setProjects] = useState({ list: [], active: null, access: null });
   const [confirm, confirmUI] = useConfirm();
   const isAdmin = user.role === 'admin';
 
@@ -126,11 +127,13 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
     }
   };
 
-  const loadProjects = useCallback(() => api.projects().then(setProjects).catch(() => { /* the switcher shows what it has */ }), []);
-  useEffect(() => { loadProjects(); }, [loadProjects]);
+  const loaded = useResource('projects', api.projects, { interval: SAFETY_NET_MS });
+  const lastProjects = useRef(NO_PROJECTS);
+  if (loaded.data) lastProjects.current = loaded.data; // the switcher keeps its list while it is asked again
+  const projects = lastProjects.current;
   const switchProject = async (id) => {
     await api.switchProject(id);
-    await loadProjects();
+    invalidateResource('*');
     await actions.refetch();
   };
 
@@ -207,6 +210,8 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   if (!ready) return <Splash>{error || tr('connecting to the control plane…')}</Splash>;
 
   const context = {
+    // `iterations/206`: the part after the tab names one thing inside it.
+    item: /^\d+$/.test(view.split('/')[1] || '') ? Number(view.split('/')[1]) : null,
     ...store, user, isAdmin, theme, toggleTheme, toast, go, switchProject, reloadConfig,
     activeProject: projects.active, openProposal: setOpenId, openProposalId: openId,
   };
@@ -265,7 +270,10 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
               panel has its own boundary inside TabbedView, so a crash is still contained. */}
           <ErrorBoundary key={pageId}>
             {hidden || !page ? (
-              <p className="p-8 text-center text-[13px] text-slate-500">{!isAdmin && tabId === 'admin' ? tr('Administrator access required.') : tr('This page is hidden by your administrator.')}</p>
+              <div className="p-8 text-center text-[13px] text-slate-500">
+                <p>{!pageOf(tabId) ? tr('There is no page at this address.') : !isAdmin && tabId === 'admin' ? tr('Administrator access required.') : tr('This page is hidden by your administrator.')}</p>
+                {pages[0] && <button type="button" className="btn-ghost mt-3" onClick={() => go(pages[0].id)}>{tr('Go to {page}', { page: tr(pages[0].label) })}</button>}
+              </div>
             ) : page.tabs.length > 1 ? (
               <TabbedView
                 label={title}

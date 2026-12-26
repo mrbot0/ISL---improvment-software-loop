@@ -49,6 +49,7 @@ export default {
           500: v('ink-500'),
         },
         slate: {
+          100: v('content-strong'),
           200: v('slate-200'),
           300: v('slate-300'),
           400: v('slate-400'),

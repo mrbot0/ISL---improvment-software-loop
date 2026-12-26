@@ -13,6 +13,9 @@ export function inside(root, rel) {
   return `${root.replace(/[\\/]+$/, '')}${sep}${rel.split('/').join(sep)}`;
 }
 
+/** The folder that holds `dir`, or nothing for the top of a disk. */
+export const above = (dir) => /^(.*[\\/])[^\\/]+[\\/]*$/.exec(dir || '')?.[1] ?? '';
+
 /**
  * What ISL finds in a folder. The answer is only given for the path it was asked about: an old "does not
  * exist" must not keep blocking a path that has been corrected since.
@@ -43,7 +46,7 @@ export function useFolderCheck(path) {
   return { check, checking, result, refused: !!result && !result.error && !result.isDirectory };
 }
 
-/** The folder of a project: typed, or chosen by opening folders. */
+/** The folder of a project: chosen by opening folders, or typed. `root` is where the open project is. */
 export default function FolderField({ value, onChange, folder, root, label }) {
   const [browsing, setBrowsing] = useState(false);
   const pick = (path) => {
@@ -67,16 +70,15 @@ export default function FolderField({ value, onChange, folder, root, label }) {
         />
       </label>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-        {root && (
-          <button type="button" className="btn-ghost" aria-expanded={browsing} onClick={() => setBrowsing((b) => !b)}>
-            <Icon name="folder" /> {tr('Choose from the folders')}
-          </button>
-        )}
+        <button type="button" className="btn-ghost" aria-expanded={browsing} onClick={() => setBrowsing((b) => !b)}>
+          <Icon name="folder" /> {tr('Choose from the folders')}
+        </button>
         <button type="button" className="btn-ghost" disabled={!value.trim() || folder.checking} onClick={() => folder.check()}>
           {folder.checking ? <Spinner /> : <Icon name="search" />} {tr('Check this folder')}
         </button>
       </div>
-      {browsing && <FolderBrowser root={root} onPick={pick} />}
+      {/* A new project is often next to the open one. */}
+      {browsing && <FolderBrowser start={value.trim() || above(root)} onPick={pick} />}
       <FolderAnswer result={folder.result} />
     </div>
   );
@@ -103,47 +105,44 @@ function FolderAnswer({ result: r }) {
   );
 }
 
-/** The server lists folders inside the open project only, so this says so instead of looking broken. */
-function FolderBrowser({ root, onPick }) {
-  const [dir, setDir] = useState('');
+/** The folders of the machine ISL runs on, one at a time. */
+function FolderBrowser({ start, onPick }) {
+  const [dir, setDir] = useState(start);
+  const res = useResource(`folders:${dir}`, () => api.browseFolders(dir));
+  const at = res.data;
+  // From a folder that cannot be read the way out is the top, or there would be none.
+  const up = res.error ? (dir ? '' : null) : at?.parent ?? null;
   const here = useRef(null);
   const moved = useRef(false);
   // The button that was pressed is gone with its folder: the focus goes to where it led.
   useEffect(() => { if (moved.current) here.current?.focus(); moved.current = true; }, [dir]);
-  const full = inside(root, dir);
 
   return (
     <div className="mt-2 rounded-lg border border-ink-700 bg-ink-950/40 p-2">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-ghost" disabled={!dir} onClick={() => setDir(dir.split('/').slice(0, -1).join('/'))}>
+        <button type="button" className="btn-ghost" disabled={up === null} onClick={() => setDir(up)}>
           <Icon name="up" /> {tr('Up')}
         </button>
-        <span ref={here} tabIndex={-1} className="min-w-0 flex-1 basis-40 break-all font-mono text-[11px] text-slate-300">{full}</span>
-        <button type="button" className="btn-ghost" onClick={() => onPick(full)}>{tr('Use this folder')}</button>
+        <span ref={here} tabIndex={-1} className="min-w-0 flex-1 basis-40 break-all font-mono text-[11px] text-slate-300">{at?.cwd || dir || tr('This computer')}</span>
+        {at?.isRepo && <span className="pill bg-emerald-500/15 text-emerald-300">{tr('git repository')}</span>}
+        <button type="button" className="btn-ghost" disabled={!at?.cwd || !!res.error} onClick={() => onPick(at.cwd)}>{tr('Use this folder')}</button>
       </div>
-      <FolderList key={dir} dir={dir} onOpen={setDir} />
-      <p className="mt-1.5 px-1 text-[11px] text-slate-500">{tr('Only the folders of the open project can be browsed. For any other folder, type its full path.')}</p>
-    </div>
-  );
-}
-
-function FolderList({ dir, onOpen }) {
-  const res = useResource(`folders:${dir}`, () => api.runtimeBrowse(dir));
-  return (
-    <div className="mt-2 max-h-52 overflow-auto">
-      <Resource {...res} rows={2} isEmpty={(d) => !d?.dirs} emptyTitle={tr('No folders to show')}>
-        {(d) => (d.dirs.length ? (
-          <ul>
-            {d.dirs.map((name) => (
-              <li key={name}>
-                <button type="button" onClick={() => onOpen(d.cwd ? `${d.cwd}/${name}` : name)} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[12px] text-slate-300 hover:bg-ink-800">
-                  <span className="text-slate-500"><Icon name="folder" /></span><span className="truncate">{name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="px-2 py-2 text-[12px] text-slate-500">{tr('There are no folders in here.')}</p>)}
-      </Resource>
+      <div className="mt-2 max-h-52 overflow-auto">
+        <Resource {...res} error={res.error && tr(res.error.message)} rows={2} isEmpty={(d) => !d?.dirs} emptyTitle={tr('No folders to show')}>
+          {(d) => (d.dirs.length ? (
+            <ul>
+              {d.dirs.map((name) => (
+                <li key={name}>
+                  <button type="button" onClick={() => setDir(d.cwd ? inside(d.cwd, name) : name)} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[12px] text-slate-300 hover:bg-ink-800">
+                    <span className="text-slate-500"><Icon name="folder" /></span><span className="truncate">{name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="px-2 py-2 text-[12px] text-slate-500">{tr('There are no folders in here.')}</p>)}
+        </Resource>
+      </div>
+      <p className="mt-1.5 px-1 text-[11px] text-slate-500">{tr('These are the folders of the computer ISL runs on. Hidden and system folders are left out: for one of those, type its path.')}</p>
     </div>
   );
 }

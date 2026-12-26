@@ -9,6 +9,7 @@ import { RISK, TRUST, Tag } from './runs/pills.jsx';
 import { reasonsOf } from './runs/reviewReasons.js';
 import { nFiles } from './runs/words.js';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const same = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 /** Who caused a change cannot approve it. The server refuses it anyway; saying so before the click is kinder. */
@@ -18,7 +19,10 @@ const RANK = { high: 0, medium: 1, low: 2 };
 /** The riskiest first; among equals, the one that has waited longest. */
 export const byRisk = (a, b) => (RANK[a.risk] ?? 3) - (RANK[b.risk] ?? 3) || a.id - b.id;
 
+const iApproved = (item, user) => !!item.approvals?.given.some((g) => same(g.by, user?.email || user?.id));
+
 const refusal = (e) => {
+  if (e.status === 409 && /already approved/.test(e.message)) return tr('You already approved it. The approvals still missing must come from other people.');
   if (e.status === 409) return tr('You started this change, so somebody else has to decide it.');
   if (e.status === 403) return tr('Your role cannot decide reviews in this project. Ask whoever manages it.');
   if (e.status === 404) return tr('Somebody already decided this change.');
@@ -31,6 +35,8 @@ export default function ReviewInbox({ items = [], user, toast }) {
   const [decided, setDecided] = useState(() => new Set());
   const [refused, setRefused] = useState({}); // item id → why the server said no
   const [busy, setBusy] = useState(null); // { id, verdict }
+  // Kept here by id, not in the panel: the panel goes away when another change is opened or the list refreshes.
+  const [notes, setNotes] = useState({});
 
   const waiting = items.filter((i) => i.status === 'pending' && !decided.has(i.id)).sort(byRisk);
   // The choice is kept by id. By position, a change that arrives while you read would take the place of
@@ -42,7 +48,13 @@ export default function ReviewInbox({ items = [], user, toast }) {
     setBusy({ id: item.id, verdict });
     setRefused(({ [item.id]: _, ...rest }) => rest);
     try {
-      await api.decideReview(item.id, verdict);
+      const note = verdict === 'reject' && notes[item.id]?.trim();
+      const answer = await (note ? api.decideReview(item.id, verdict, note) : api.decideReview(item.id, verdict));
+      if (answer?.status === 'pending') {
+        toast?.(answer.approvals.missing === 1 ? tr('Your approval is recorded. One more person has to approve it.') : tr('Your approval is recorded. {n} more people have to approve it.', { n: answer.approvals.missing }), { type: 'success' });
+        return;
+      }
+      setNotes(({ [item.id]: _, ...rest }) => rest);
       const at = waiting.findIndex((i) => i.id === item.id);
       setSelected((waiting[at + 1] || waiting[at - 1])?.id ?? null);
       setDecided((d) => new Set(d).add(item.id));
@@ -82,7 +94,7 @@ export default function ReviewInbox({ items = [], user, toast }) {
       </ul>
 
       {current ? (
-        <Change key={current.id} item={current} mine={isMine(current, user)} refusal={refused[current.id]} busy={busy} onDecide={decide} />
+        <Change key={current.id} item={current} mine={isMine(current, user)} approved={iApproved(current, user)} refusal={refused[current.id]} busy={busy} onDecide={decide} note={notes[current.id] || ''} onNote={(text) => setNotes((all) => ({ ...all, [current.id]: text }))} />
       ) : (
         <div className="grid place-items-center gap-2 p-6 text-center" role="status">
           <p className="text-[13px] text-slate-300">{tr('Somebody else decided the change you were reading.')}</p>
@@ -93,7 +105,7 @@ export default function ReviewInbox({ items = [], user, toast }) {
   );
 }
 
-function Change({ item, mine, refusal: refused, busy, onDecide }) {
+function Change({ item, mine, approved, refusal: refused, busy, onDecide, note, onNote }) {
   const deciding = busy?.id === item.id ? busy.verdict : null;
   const blocked = !!busy || mine;
   const rules = item.policy?.matched || [];
@@ -113,19 +125,32 @@ function Change({ item, mine, refusal: refused, busy, onDecide }) {
           <h4 className="text-[11px] text-slate-500">{tr('Why it is waiting')}</h4>
           <ul className="mt-0.5 space-y-1">
             {reasonsOf(item).map((r, i) => (
-              <li key={i} className="text-[12px] text-slate-300">{r.text}{r.detail && <span className="block break-words text-[11px] text-slate-500">{r.detail}</span>}</li>
+              <li key={i} className="text-[12px] text-slate-300">{r.text}{r.detail && <span className="block break-words text-[11px] text-slate-500">{say(r.detail)}</span>}</li>
             ))}
           </ul>
-          {item.policy?.blocked && <p className="mt-1 text-[12px] text-rose-300">{tr('A rule keeps this change from ever being released on its own.')}</p>}
-          {item.policy?.approvals > 1 && <p className="mt-1 text-[12px] text-amber-300">{tr('Your rules ask for {n} approvals.', { n: item.policy.approvals })}</p>}
+          {(item.policy?.blocked || item.manualRelease) && <p className="mt-1 text-[12px] text-rose-300">{tr('A rule keeps this change from ever being released on its own.')}</p>}
+          {item.approvals?.required > 1 && (
+            <p className="mt-1 text-[12px] text-amber-300">
+              {tr('Your rules ask for {n} approvals.', { n: item.approvals.required })} {item.approvals.missing === 1 ? tr('One is missing.') : tr('{n} are missing.', { n: item.approvals.missing })}
+              {item.approvals.given.length > 0 && <> {tr('Approved so far by: {names}.', { names: item.approvals.given.map((g) => g.by).join(', ') })}</>}
+            </p>
+          )}
           {rules.length > 0 && item.policy?.version != null && <p className="mt-1 text-[11px] text-slate-500">{tr('Version {n} of your rules', { n: item.policy.version })}</p>}
         </div>
 
         {mine && !refused && <p className="rounded-lg border border-amber-900/50 bg-amber-950/30 px-2.5 py-1.5 text-[12px] text-amber-300">{tr('You started this change, so somebody else has to decide it.')}</p>}
         {refused && <p role="alert" className="rounded-lg border border-rose-900/50 bg-rose-950/30 px-2.5 py-1.5 text-[12px] text-rose-300">{refused}</p>}
 
+        {approved && !refused && <p className="text-[12px] text-slate-400">{tr('You already approved it. The approvals still missing must come from other people.')}</p>}
+
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-medium text-slate-400">{tr('If you reject it, why? (optional)')}</span>
+          <textarea className="input" rows={2} maxLength={1000} value={note} disabled={mine} onChange={(e) => onNote(e.target.value)} />
+          <span className="mt-1 block text-[11px] text-slate-500">{tr('The agent reads it before its next work, so say what to do instead.')}</span>
+        </label>
+
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={blocked} onClick={() => onDecide(item, 'approve')} className="btn-primary">{deciding === 'approve' ? <Spinner /> : <Icon name="check" />} {tr('Approve')}</button>
+          <button type="button" disabled={blocked || approved} onClick={() => onDecide(item, 'approve')} className="btn-primary">{deciding === 'approve' ? <Spinner /> : <Icon name="check" />} {tr('Approve')}</button>
           <button type="button" disabled={blocked} onClick={() => onDecide(item, 'reject')} className="btn-danger">{deciding === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
         </div>
         <p className="text-[11px] leading-relaxed text-slate-500">

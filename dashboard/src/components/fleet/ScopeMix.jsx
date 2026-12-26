@@ -48,10 +48,10 @@ export default function ScopeMix({ form, themes, actual, onChange }) {
           const name = tr(themes[k].label);
           const on = !form.exclude.includes(k);
           return (
-            <li key={k} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-[12px] ${on ? '' : 'opacity-60'}`}>
+            <li key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-[12px]">
               <Switch checked={on} onChange={(v) => include(k, v)} label={tr('Work on this: {theme}', { theme: name })} />
               <div className="min-w-0 flex-1 basis-48">
-                <h4 className="flex items-center gap-2 text-[12px] font-medium text-slate-200"><span className={`h-2 w-2 shrink-0 rounded-full ${bar(k)}`} />{name}</h4>
+                <h4 className="flex items-center gap-2 text-[12px] font-medium text-slate-200"><span className={`h-2 w-2 shrink-0 rounded-full ${on ? bar(k) : 'bg-ink-600'}`} />{name}</h4>
                 {themes[k].hint && <p className="text-[11px] text-slate-500">{tr(themes[k].hint)}</p>}
               </div>
               <input type="range" min="0" max="50" value={form.focus[k] ?? 0} disabled={!on} onChange={(e) => onChange({ focus: { ...form.focus, [k]: Number(e.target.value) } })} className="w-24 accent-brand sm:w-28" aria-label={tr('Weight: {theme}', { theme: name })} />

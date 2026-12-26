@@ -43,6 +43,7 @@ export default function ReviewHistory({ stats = {} }) {
                     <p className="text-[12px] font-medium text-slate-200">{i.title}</p>
                     <p className="text-[11px] text-slate-500">{[i.agent, nFiles(i.filesChanged ?? 0), `+${i.additions ?? 0}/−${i.deletions ?? 0}`].filter(Boolean).join(' · ')} {i.commitSha && <code className="font-mono">{i.commitSha.slice(0, 8)}</code>}</p>
                     <p className="text-[11px] text-slate-400">{reasonsOf(i).map((r) => r.text).join(' ')}</p>
+                    {i.note && <p className="break-words text-[11px] text-slate-300">{tr('Rejected because: {why}', { why: i.note })}</p>}
                   </li>
                 ))}
               </ul>

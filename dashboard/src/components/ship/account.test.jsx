@@ -6,6 +6,7 @@ const { api } = vi.hoisted(() => ({ api: {} }));
 vi.mock('../../api.js', () => ({ api }));
 
 import UserMenu from '../shell/UserMenu.jsx';
+import AdminData from './AdminData.jsx';
 import AdminMenu from './AdminMenu.jsx';
 import AdminUsers from './AdminUsers.jsx';
 import { navCatalog } from '../../nav.js';
@@ -68,6 +69,11 @@ describe('changing your own password', () => {
     expect(d.getByLabelText('Current password').getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('says what happens to the other devices', () => {
+    open();
+    expect(screen.getByRole('dialog').textContent).toContain('Your other devices are signed out');
+  });
+
   it('closes when it is done', async () => {
     fill(open(), 'old-one-1', 'long-enough');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -87,6 +93,38 @@ describe('the menu everybody sees', () => {
     const sent = api.saveDashboardConfig.mock.calls[0][0];
     expect(sent.hidden.sort()).toEqual(page.tabs.map((t) => t.id).sort());
     expect(sent.labels).toEqual({});
+  });
+});
+
+describe('the databases', () => {
+  const ask = async (sql) => {
+    fireEvent.change(await screen.findByLabelText('Ask in SQL (read only)'), { target: { value: sql } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run the query' }));
+  };
+  beforeEach(() => Object.assign(api, {
+    databases: vi.fn().mockResolvedValue({ databases: [{ id: 'platform', label: 'Platform', path: '/p.db', exists: true, sizeBytes: 4096 }] }),
+    dbTables: vi.fn().mockResolvedValue({ tables: [{ name: 'users', rows: 2 }] }),
+    dbRows: vi.fn().mockResolvedValue({ table: 'users', columns: [{ name: 'id', type: 'TEXT', pk: true }, { name: 'pass_hash', type: 'TEXT', pk: false, hidden: true }], rows: [{ id: 'u1', pass_hash: '(hidden)' }, { id: 'u2', pass_hash: null }], total: 2, limit: 50, offset: 0 }),
+  }));
+
+  it('say that a password is set, and that it cannot be shown', async () => {
+    render(<AdminData />);
+    fireEvent.click(await screen.findByRole('button', { name: /users/ }));
+    expect((await screen.findByRole('row', { name: /u1/ })).textContent).toBe('u1hidden');
+    expect(screen.getByRole('row', { name: /u2/ }).textContent).toBe('u2∅');
+  });
+
+  it('name what a query could not have, and call the answer cut only when it was', async () => {
+    const rows = Array.from({ length: 500 }, (_, i) => ({ n: i }));
+    api.dbQuery = vi.fn().mockResolvedValue({ rows, columns: ['n'], count: 500, capped: false, hidden: ['users.pass_hash'] });
+    render(<AdminData />);
+    await ask('SELECT 1');
+    expect(await screen.findByText('500 rows')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('users.pass_hash');
+    api.dbQuery.mockResolvedValue({ rows, columns: ['n'], count: 500, capped: true, hidden: [] });
+    await ask('SELECT 2');
+    expect(await screen.findByText('First 500 rows')).toBeTruthy();
+    expect(screen.queryByText(/never shown/)).toBeNull();
   });
 });
 

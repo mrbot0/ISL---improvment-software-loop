@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import Icon from '../Icon.jsx';
 import { Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { RISK, word } from './words.js';
 
 const TONES = {
@@ -18,7 +19,7 @@ export const Note = ({ tone, role, children }) => (
 );
 
 export const FileList = ({ files }) => (
-  <ul className="mt-1.5 max-h-40 space-y-0.5 overflow-auto break-all font-mono text-[11px] opacity-80">
+  <ul className="mt-1.5 max-h-40 space-y-0.5 overflow-auto break-all font-mono text-[11px]">
     {files.map((f) => <li key={f}>{f}</li>)}
   </ul>
 );
@@ -37,11 +38,11 @@ export function BlockedNote({ deploy: d, base, busy, confirm, onPromote }) {
   };
   return (
     <Note tone="warn">
-      <p>{tr('This cannot be promoted yet: {reason}', { reason: d.blockedReason })}</p>
+      <p>{tr('This cannot be promoted yet: {reason}', { reason: say(d.blockedReason) })}</p>
       {files.length > 0 && (
         <>
           <FileList files={files} />
-          <p className="mt-1.5 text-[11px] text-amber-400/80">
+          <p className="mt-1.5 text-[11px] text-amber-300">
             {others > 0
               ? (others === 1 ? tr('The other file you edited is not in the way.') : tr('The other {n} files you edited are not in the way.', { n: others }))
               : tr('The commits you selected would overwrite these files.')}
@@ -57,6 +58,28 @@ export function BlockedNote({ deploy: d, base, busy, confirm, onPromote }) {
   );
 }
 
+/** The rules of the project that hold this release back, and the way to go ahead all the same. */
+export function RulesNote({ holds, stash, base, busy, confirm, onRelease }) {
+  const release = async () => {
+    if (await confirm({
+      title: tr('Release against your own rules?'),
+      message: [
+        tr('What the rules hold back goes to {base} with everything else. Your name is written in the audit record.', { base }),
+        stash && tr('The files you are editing are put away and come back on top afterwards.'),
+      ].filter(Boolean).join(' '),
+      confirmLabel: tr('Release anyway'),
+    })) onRelease({ override: true, stash });
+  };
+  return (
+    <Note tone="warn">
+      <p>{tr('The rules of this project hold back what is waiting:')}</p>
+      <ul className="mt-1.5 list-disc space-y-0.5 break-words pl-4">{holds.map((h) => <li key={h}>{say(h)}</li>)}</ul>
+      <p className="mt-1.5 text-[11px] text-amber-300">{tr('You can release an older commit that no rule touches, or go ahead with an explicit confirmation.')}</p>
+      <button type="button" className="btn-ghost mt-2" disabled={!!busy} onClick={release}><Icon name="shield" /> {tr('Release anyway')}</button>
+    </Note>
+  );
+}
+
 /**
  * How far it is safe to go.
  *
@@ -67,6 +90,10 @@ export function RiskNote({ risk, ahead, onSelect }) {
   const [fixing, setFixing] = useState(false);
   const [fix, setFix] = useState(null);
   const stop = risk.blockedAt;
+  // A warning does not stop a promotion, but it is a known risk: it is counted and named.
+  const warned = {};
+  for (const c of risk.commits || []) for (const r of c.risks || []) if (!r.blocks) warned[r.code] = { label: r.label, n: (warned[r.code]?.n || 0) + 1 };
+  const warnings = Object.entries(warned);
 
   const repair = async () => {
     setFixing(true);
@@ -82,37 +109,42 @@ export function RiskNote({ risk, ahead, onSelect }) {
 
   return (
     <>
-      <Note tone={stop ? 'info' : 'good'}>
+      <Note tone={stop ? 'info' : warnings.length ? 'warn' : 'good'}>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{tr('{n} of {m} commits have no known risk', { n: risk.safeCount, m: ahead })}</span>
+          <span className="font-medium">{tr(warnings.length ? 'The checks do not stop {n} of {m} commits' : '{n} of {m} commits have no known risk', { n: risk.safeCount, m: ahead })}</span>
           {risk.safeUpTo && risk.safeCount < ahead && (
             <button type="button" className="btn-ghost" onClick={() => onSelect(risk.safeUpTo)}>{tr('Select only the safe ones')}</button>
           )}
         </div>
-        <p className="mt-1 text-[11px] opacity-80">
+        {warnings.length > 0 && (
+          <p className="mt-1 text-[11px]">
+            {tr('Read these before you promote:')} {warnings.map(([code, w]) => `${RISK[code] ? word(RISK, code) : w.label} (${w.n})`).join(', ')}
+          </p>
+        )}
+        {(stop || !warnings.length) && <p className="mt-1 text-[11px]">
           {stop ? tr('A promotion takes every commit up to the one you choose, so nothing after {sha} can go without it.', { sha: stop.sha }) : tr('Every commit passed the checks recorded for it.')}
-        </p>
+        </p>}
         {stop && (
           <div className="mt-1.5 border-t border-white/10 pt-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <code className="font-mono text-[11px]">{stop.sha}</code>
-              <span className="min-w-0 flex-1 truncate opacity-80" title={stop.subject}>{stop.subject}</span>
+              <span className="min-w-0 flex-1 truncate" title={stop.subject}>{stop.subject}</span>
               {stop.fixable && (
                 <button type="button" className="btn-ghost" disabled={fixing} onClick={repair} title={tr('Starts this commit in a throwaway copy and looks for a repair. Your branches do not change.')}>
                   {fixing ? <><Spinner /> {tr('Repairing…')}</> : <><Icon name="wrench" /> {tr('Try to repair it')}</>}
                 </button>
               )}
             </div>
-            <ul className="mt-1 space-y-0.5 text-[11px] opacity-80">
-              {stop.risks.filter((r) => r.blocks).map((r) => <li key={r.code}><strong>{RISK[r.code] ? word(RISK, r.code) : r.label}</strong>: {r.detail || r.why}</li>)}
+            <ul className="mt-1 space-y-0.5 text-[11px]">
+              {stop.risks.filter((r) => r.blocks).map((r) => <li key={r.code}><strong>{RISK[r.code] ? word(RISK, r.code) : r.label}</strong>: {say(r.detail || r.why)}</li>)}
             </ul>
-            {!stop.fixable && <p className="mt-1 text-[11px] opacity-70">{tr('ISL cannot repair this one for you.')}</p>}
+            {!stop.fixable && <p className="mt-1 text-[11px]">{tr('ISL cannot repair this one for you.')}</p>}
           </div>
         )}
       </Note>
       {fix && (
         <Note tone={fix.repaired ? 'good' : 'warn'} role="status">
-          {fix.notFixable ? fix.reason : fix.error || fix.summary}
+          {say(fix.notFixable ? fix.reason : fix.error || fix.summary)}
           {fix.files?.length > 0 && <FileList files={fix.files} />}
         </Note>
       )}
@@ -123,12 +155,12 @@ export function RiskNote({ risk, ahead, onSelect }) {
 /** What the tests and the boot check said about the commit that would land. */
 export function VerifyResult({ result: r }) {
   return (
-    <Note tone={r.ok ? 'good' : 'bad'} role="status">
-      <p className="font-medium">{r.error || r.summary}</p>
+    <Note tone={r.nothingChecked ? 'warn' : r.ok ? 'good' : 'bad'} role="status">
+      <p className="font-medium">{say(r.error || r.summary)}</p>
       {/* "There are no tests" and "every test passed" are different claims. */}
-      {r.suitesRun === 0 && !r.error && <p className="mt-0.5 text-[11px] opacity-80">{tr('This project has no tests ISL can run, so only the start of the app was checked.')}</p>}
+      {r.suitesRun === 0 && !r.error && !r.nothingChecked && <p className="mt-0.5 text-[11px]">{tr('This project has no tests ISL can run, so only the start of the app was checked.')}</p>}
       {(r.suites || []).filter((s) => s.ok === false).map((s) => (
-        <pre key={`${s.dir}-${s.id}`} className="mt-1 max-h-40 overflow-auto rounded border border-ink-800 bg-ink-950/60 p-1.5 text-[10px] opacity-80">{s.output}</pre>
+        <pre key={`${s.dir}-${s.id}`} className="mt-1 max-h-40 overflow-auto rounded border border-ink-800 bg-ink-950/60 p-1.5 text-[10px]">{s.output}</pre>
       ))}
     </Note>
   );
@@ -146,7 +178,7 @@ export function PromoteResult({ result: r }) {
   return (
     <Note tone="good" role="status">
       <p>{r.promoted === 1 ? tr('1 commit promoted. {base} is now at {sha}.', { base: r.branch, sha: r.to }) : tr('{n} commits promoted. {base} is now at {sha}.', { n: r.promoted, base: r.branch, sha: r.to })}</p>
-      {s?.restored && <p className="mt-0.5 text-[11px] opacity-80">{n === 1 ? tr('Your edited file was set aside and is back.') : tr('Your {n} edited files were set aside and are back.', { n })}</p>}
+      {s?.restored && <p className="mt-0.5 text-[11px]">{n === 1 ? tr('Your edited file was set aside and is back.') : tr('Your {n} edited files were set aside and are back.', { n })}</p>}
       {s && !s.restored && (
         <div className="mt-1.5 text-amber-300">
           <p>{tr('Your edits clash with what was promoted. Both versions are already marked in these files: choose what to keep, then delete the copy that was set aside.')}</p>

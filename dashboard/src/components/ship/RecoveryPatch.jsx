@@ -4,10 +4,10 @@ import DiffViewer from '../DiffViewer.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 const save = (branch, diff) => {
-  // The server trims what git prints, and a patch without its last newline is refused as corrupt.
-  const url = URL.createObjectURL(new Blob([diff.endsWith('\n') ? diff : `${diff}\n`], { type: 'text/x-diff' }));
+  const url = URL.createObjectURL(new Blob([diff], { type: 'text/x-diff' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = `${branch.replace(/[^\w.-]+/g, '-')}.patch`;
@@ -15,7 +15,7 @@ const save = (branch, diff) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-/** Everything a branch has that the release branch does not, as one patch to read or to keep. */
+/** What a branch added and the release branch has not got, as one patch to read or to keep. */
 export default function RecoveryPatch({ branch, base, onClose }) {
   const res = useResource(`recovery-patch:${branch}`, () => api.recoveryPatch(branch));
   const p = res.data;
@@ -28,15 +28,17 @@ export default function RecoveryPatch({ branch, base, onClose }) {
       </div>
       <div className="p-3">
         <Resource {...res} isEmpty={(d) => d?.ok !== false && !d?.diff} emptyIcon="check" emptyTitle={tr('Nothing to recover')} emptyHint={tr('Everything on this branch is already on {base}.', { base })} rows={4}>
-          {(d) => (d.ok === false ? <p className="text-[12px] text-amber-300">{d.reason}</p> : (
+          {(d) => (d.ok === false ? <p className="text-[12px] text-amber-300">{say(d.reason)}</p> : (
             <>
               <p className="mb-2 text-[11px] text-slate-500">
-                {tr('This is the whole difference between the two branches. If {base} changed after this branch was made, the patch would also undo those changes: read it before you use it.', { base })}
+                {tr('Only what this branch added and {base} does not have yet. What changed on {base} meanwhile is not touched. To apply it: {command}', { base, command: 'git apply --3way' })}
               </p>
               {d.truncated && (
                 <div className="mb-2 rounded bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-300">
-                  <p>{tr('The patch is too long to show in full, and a cut one cannot be used. To get all of it, run this in the project folder:')}</p>
-                  <code className="mt-1 block break-all font-mono">git diff --binary {base} {branch} &gt; recovery.patch</code>
+                  <p>{d.why === 'encoding'
+                    ? tr('Some of these files are not written in UTF-8, and their text would be damaged here. To get the patch as it is, run this in the project folder:')
+                    : tr('The patch is too long to show in full, and a cut one cannot be used. To get all of it, run this in the project folder:')}</p>
+                  <code className="mt-1 block break-all font-mono">{d.command}</code>
                 </div>
               )}
               <div className="h-96 overflow-hidden rounded border border-ink-800"><DiffViewer diff={d.diff} /></div>

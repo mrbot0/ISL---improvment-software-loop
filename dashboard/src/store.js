@@ -124,6 +124,7 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
         evt.type.startsWith('verify.') ||
         evt.type.startsWith('manager.') ||
         evt.type.startsWith('iteration.') ||
+        evt.type.startsWith('deploy.') ||
         evt.type === 'agent.finished' ||
         evt.type === 'config.changed'
       ) {
@@ -176,7 +177,7 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
     settings: (body) => act(() => api.settings(body)),
     setKpi: (body) => act(() => api.setKpi(body)),
     readNotifications: () => act(api.readNotifications),
-    promote: (upTo) => act(() => api.promote(upTo)),
+    promote: (upTo, opts) => act(() => api.promote(upTo, opts)),
   };
 
   return {

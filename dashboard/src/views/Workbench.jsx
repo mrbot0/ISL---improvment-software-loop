@@ -3,11 +3,13 @@ import { Sparkline } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
 import { CHECKS, CHECK_STATE, word } from '../components/ship/words.js';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const TONES = {
   alert: 'border-rose-900/50 bg-rose-950/30 text-rose-200',
   acting: 'border-amber-900/50 bg-amber-950/30 text-amber-200',
 };
+
 
 /**
  * Whether the app still starts: the question no test answers.
@@ -24,6 +26,7 @@ export default function Workbench({ iteration, managers, events }) {
   // The last answer of each check; the events arrive oldest first.
   const checks = {};
   for (const e of events || []) if (e.type === 'workbench.check') checks[e.name] = e;
+  const total = Object.entries(CHECKS).reduce((n, [key, c]) => n + (checks[key]?.skipped ? 0 : c.weight), 0);
   const starts = stats.lastBootOk;
 
   return (
@@ -33,7 +36,7 @@ export default function Workbench({ iteration, managers, events }) {
           <div className="min-w-0 flex-1 basis-52">
             <h2 className="text-[12px] text-slate-500">{tr('Does the app start?')}</h2>
             <p className={`mt-1 text-lg font-semibold ${starts === true ? 'text-emerald-300' : starts === false ? 'text-rose-300' : 'text-slate-400'}`}>
-              {starts === true ? tr('Yes, at the last run') : starts === false ? tr('No, at the last run') : tr('Not checked yet')}
+              {starts === true ? tr('Yes, at the last run') : starts === false ? tr('No, at the last run') : stats.lastBootChecked === false ? tr('Nothing was checked') : tr('Not checked yet')}
             </p>
           </div>
           <Figure label={tr('Last score')} value={stats.lastBootScore ?? '—'} />
@@ -47,9 +50,9 @@ export default function Workbench({ iteration, managers, events }) {
             </div>
           )}
         </div>
-        {brief?.headline && <p className={`mt-3 rounded-lg border px-3 py-2 text-[12px] ${TONES[brief.status] || 'border-ink-700 bg-ink-800/40 text-slate-300'}`}>{brief.headline}</p>}
+        {brief?.headline && <p className={`mt-3 rounded-lg border px-3 py-2 text-[12px] ${TONES[brief.status] || 'border-ink-700 bg-ink-800/40 text-slate-300'}`}>{say(brief.headline)}</p>}
         {(brief?.recommendations || []).map((r) => (
-          <p key={r} className="mt-1.5 flex gap-2 px-1 text-[11px] text-slate-400"><span className="text-brand-light"><Icon name="chevron-right" /></span> {r}</p>
+          <p key={r} className="mt-1.5 flex gap-2 px-1 text-[11px] text-slate-400"><span className="text-brand-light"><Icon name="chevron-right" /></span> {say(r)}</p>
         ))}
       </section>
 
@@ -63,11 +66,11 @@ export default function Workbench({ iteration, managers, events }) {
               return (
                 <li key={key} className="rounded-lg border border-ink-700/60 bg-ink-800/30 px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 flex-1 text-[12px] text-slate-300">{word(CHECKS, key)}</span>
-                    <span className="text-[11px] text-slate-500">{tr('counts for {n}%', { n: meta.weight })}</span>
+                    <span className="min-w-[11rem] flex-1 text-[12px] text-slate-300">{word(CHECKS, key)}</span>
+                    {!c?.skipped && <span className="text-[11px] text-slate-500">{tr('counts for {n}%', { n: Math.round((100 * meta.weight) / total) })}</span>}
                     <span className={`pill ${CHECK_STATE[state].pill}`}>{word(CHECK_STATE, state)}</span>
                   </div>
-                  {c?.detail && <p className="mt-1 text-[11px] text-slate-500">{c.detail}</p>}
+                  {c?.detail && <p className="mt-1 text-[11px] text-slate-500">{say(c.detail)}</p>}
                   {c?.output && !c.ok && <pre className="mt-1.5 max-h-32 overflow-auto rounded bg-ink-950/70 p-2 font-mono text-[10px] leading-relaxed text-rose-300">{c.output.slice(-800)}</pre>}
                 </li>
               );
@@ -83,7 +86,7 @@ export default function Workbench({ iteration, managers, events }) {
                 {fixes.map((f, i) => (
                   <li key={`${f.path}-${f.ts ?? i}`} className="rounded-lg border border-amber-900/40 bg-amber-950/20 px-3 py-2">
                     <code className="break-all font-mono text-[11px] text-slate-300">{f.path}</code>
-                    {f.summary && <p className="mt-1 text-[11px] text-slate-400">{f.summary}</p>}
+                    {f.summary && <p className="mt-1 text-[11px] text-slate-400">{say(f.summary)}</p>}
                   </li>
                 ))}
               </ul>

@@ -19,8 +19,9 @@ export default function Sidebar({ groups, page, badges, onGo, open, onClose, col
   return (
     <>
       {open && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={onClose} aria-hidden="true" />}
+      {/* No transform on a wide screen, not even a null one: it would keep the menus of the bar under the page. */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-ink-800 bg-ink-950 transition-transform lg:static lg:z-auto lg:visible lg:translate-x-0 ${narrow ? 'lg:w-16' : 'lg:w-60'} w-60 ${open ? 'translate-x-0' : 'invisible -translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-ink-800 bg-ink-950 transition-transform lg:static lg:z-auto lg:visible lg:transform-none ${narrow ? 'lg:w-16' : 'lg:w-60'} w-60 ${open ? 'translate-x-0' : 'invisible -translate-x-full'}`}
       >
         <div className={`flex items-center py-3.5 ${narrow ? 'justify-center' : 'justify-between pl-4 pr-2'}`}>
           {narrow ? <LogoMark size={28} /> : <Logo />}

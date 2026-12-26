@@ -2,6 +2,7 @@ import { accentRgb } from '../charts.jsx';
 import { ago } from '../ui.jsx';
 import Icon from '../Icon.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 /** An unusable timestamp shows nothing rather than "Invalid Date". */
 const clock = (ts) => (Number(ts) > 0 ? new Date(Number(ts)).toLocaleTimeString(getLocale(), { hour12: false }) : '');
@@ -20,7 +21,7 @@ export default function Timeline({ steps }) {
             {count > 1 && <span className="pill bg-ink-800 text-slate-400" title={tr('{n} of these in a row', { n: count })}>×{count}</span>}
             <time className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-slate-500" title={ago(e.ts)}>{clock(e.ts)}</time>
           </div>
-          {s.sub && <div className="truncate text-[11px] text-slate-500" title={s.sub}>{s.sub}</div>}
+          {s.sub && <div className="truncate text-[11px] text-slate-500" title={say(s.sub)}>{say(s.sub)}</div>}
         </li>
       ))}
     </ol>

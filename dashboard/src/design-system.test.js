@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 const css = fs.readFileSync(path.join(SRC, 'index.css'), 'utf8');
 const sourceFiles = ['views', 'components']
-  .flatMap((dir) => fs.readdirSync(path.join(SRC, dir)).map((f) => path.join(SRC, dir, f)))
+  .flatMap((dir) => fs.readdirSync(path.join(SRC, dir), { recursive: true }).map((f) => path.join(SRC, dir, f)))
   .filter((f) => f.endsWith('.jsx') && !f.includes('.test.'));
 
 describe('typography', () => {
@@ -137,6 +137,14 @@ describe('motion', () => {
  * simply invisible. The minimum for reading comfortably (WCAG AA) is 4.5:1, so it is measured here.
  */
 describe('contrast', () => {
+  // The colours below are measured at full strength: a word that fades them is a word nobody measured.
+  it('no word is written in a faded colour', () => {
+    const faded = sourceFiles.flatMap((f) => fs.readFileSync(f, 'utf8').split('\n')
+      .filter((line) => /\btext-[a-z]+(-\d+)?\/\d+/.test(line) || (/(?<!:)\bopacity-\d+/.test(line) && !/animate-ping|<circle|<path/.test(line)))
+      .map((line) => `${path.basename(f)}: ${line.trim().slice(0, 90)}`));
+    expect(faded).toEqual([]);
+  });
+
   const at = css.indexOf(":root[data-theme='light']");
   const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+): (\d+) (\d+) (\d+)/g)].map((m) => [m[1], m.slice(2, 5).map(Number)]));
   const THEMES = { dark: vars(css.slice(0, at)), light: vars(css.slice(at)) };

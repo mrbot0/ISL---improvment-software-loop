@@ -18,8 +18,10 @@ const EVENTS = {
   'health.dropped': 'The health of the code fell',
   promotion: 'Something was released',
 };
-/** Offered by the server and never sent by it yet: somebody waiting for them would take silence for good news. */
-const NEVER_SENT = ['cve.critical', 'health.dropped'];
+const HINTS = {
+  'cve.critical': 'After each search in the dependencies that finds one.',
+  'health.dropped': 'Past the drop you allow in Approvals. Once for each fall.',
+};
 const nameOf = (e) => (EVENTS[e] ? tr(EVENTS[e]) : e);
 
 export default function Webhooks({ toast, canWrite = true }) {
@@ -62,13 +64,12 @@ export default function Webhooks({ toast, canWrite = true }) {
 }
 
 function Add({ events, busy, onAdd }) {
-  const sent = events.filter((e) => !NEVER_SENT.includes(e));
   const [url, setUrl] = useState('');
   const [secret, setSecret] = useState('');
-  const [chosen, setChosen] = useState(sent);
+  const [chosen, setChosen] = useState(events);
   const submit = async (e) => {
     e.preventDefault();
-    if (await onAdd({ url: url.trim(), secret, events: chosen })) { setUrl(''); setSecret(''); setChosen(sent); }
+    if (await onAdd({ url: url.trim(), secret, events: chosen })) { setUrl(''); setSecret(''); setChosen(events); }
   };
   return (
     <form className="space-y-3 border-t border-ink-800 pt-3" onSubmit={submit}>
@@ -80,7 +81,7 @@ function Add({ events, busy, onAdd }) {
         <legend className="mb-1 text-[11px] font-medium text-slate-400">{tr('Call it when')}</legend>
         <div className="grid gap-1.5 sm:grid-cols-2">
           {events.map((e) => (
-            <Check key={e} label={nameOf(e)} hint={NEVER_SENT.includes(e) ? tr('ISL does not send this one yet.') : undefined} disabled={NEVER_SENT.includes(e)} checked={chosen.includes(e)} onChange={(on) => setChosen(on ? [...chosen, e] : chosen.filter((x) => x !== e))} />
+            <Check key={e} label={nameOf(e)} hint={HINTS[e] && tr(HINTS[e])} checked={chosen.includes(e)} onChange={(on) => setChosen(on ? [...chosen, e] : chosen.filter((x) => x !== e))} />
           ))}
         </div>
       </fieldset>

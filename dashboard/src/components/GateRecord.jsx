@@ -1,4 +1,5 @@
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /*
  * What the two checks without a mark found: are the new lines run by any test, and does the code still
@@ -30,7 +31,7 @@ export function GatePills({ gates }) {
         </span>
       ) : <span className={`pill ${QUIET}`} title={cov.reason}>{tr('new lines not measured')}</span>)}
       {beh && (
-        <span className={`pill ${beh.veto ? BAD : beh.checked ? GOOD : QUIET}`} title={beh.summary}>
+        <span className={`pill ${beh.veto ? BAD : beh.checked ? GOOD : QUIET}`} title={say(beh.summary)}>
           {beh.veto ? tr('behaves differently') : beh.checked ? tr('behaves as before') : tr('behaviour not compared')}
         </span>
       )}
@@ -75,9 +76,9 @@ export function GateRecord({ gates, detail }) {
       {beh && (
         <Panel title={tr('Does it still behave as before?')}>
           <dl className="space-y-1">
-            {!beh.checked ? <Row label={tr('Not checked')}>{beh.summary || beh.reason || tr('This check did not run')}</Row> : (
+            {!beh.checked ? <Row label={tr('Not checked')}>{say(beh.summary || beh.reason) || tr('This check did not run')}</Row> : (
               <>
-                <Row label={tr('Result')}><span className={beh.veto ? 'text-rose-300' : 'text-emerald-300'}>{beh.summary}</span></Row>
+                <Row label={tr('Result')}><span className={beh.veto ? 'text-rose-300' : 'text-emerald-300'}>{say(beh.summary)}</span></Row>
                 {beh.violations?.length > 0 && <Row label={tr('What changed')}><Items list={beh.violations} className="text-rose-300" /></Row>}
                 {/* A test that now passes is a change too. It never blocks, but hiding it would lose the good news. */}
                 {beh.notes?.length > 0 && <Row label={tr('Notes')}><Items list={beh.notes} className="text-slate-400" /></Row>}
@@ -94,7 +95,7 @@ export function GateRecord({ gates, detail }) {
 function NotMeasured({ cov }) {
   return (
     <dl className="space-y-1">
-      <Row label={tr('Not measured')}>{cov.reason || tr('no reason was recorded')}</Row>
+      <Row label={tr('Not measured')}>{say(cov.reason) || tr('no reason was recorded')}</Row>
       {cov.triedDirs?.length > 0 && (
         <Row label={tr('Looked in')}><ul className="space-y-0.5">{cov.triedDirs.map((d) => <li key={d.dir}><code className="font-mono text-slate-400">{d.dir}</code>: {d.outcome}</li>)}</ul></Row>
       )}
@@ -121,7 +122,7 @@ function Measured({ cov }) {
           <span className={tint}>{cov.executable == null ? pct(cov.pct) : tr('{pct} of {n} new lines', { pct: pct(cov.pct), n: cov.executable })}</span>
           {cov.floor != null && <span className="text-slate-500"> ({tr('the limit is {n}%', { n: cov.floor })})</span>}
         </Row>
-        {failed && cov.verdict?.reason && <Row label={tr('Outcome')}>{cov.verdict.reason}</Row>}
+        {failed && cov.verdict?.reason && <Row label={tr('Outcome')}>{say(cov.verdict.reason)}</Row>}
         {cov.suiteGreen === false && <Row label={tr('Careful')}>{tr('Some tests were failing, so the real figure may be higher.')}</Row>}
         {cov.unmeasuredFiles?.length > 0 && <Row label={tr('No test loads')}>{cov.unmeasuredFiles.join(', ')}</Row>}
       </dl>

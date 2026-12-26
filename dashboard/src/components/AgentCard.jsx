@@ -2,6 +2,7 @@ import { AGENT_META, Spinner, ago } from './ui.jsx';
 import Icon from './Icon.jsx';
 import Switch from './fleet/Switch.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /**
  * One agent at a glance: what it is for, whether it is working, the model it has and how its changes went.
@@ -11,14 +12,14 @@ export default function AgentCard({ agent, isRunning, isQueued, liveThought, mod
   const meta = AGENT_META[agent.id] ?? { icon: 'agents', tint: 'text-slate-300' };
 
   return (
-    <article className={`card relative flex flex-col p-4 ${isRunning ? 'border-emerald-700/60' : ''} ${agent.enabled ? '' : 'opacity-75'}`}>
+    <article className={`card relative flex flex-col p-4 ${isRunning ? 'border-emerald-700/60' : ''}`}>
       <div className="flex items-start gap-3">
         <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-ink-800 ${meta.tint} ${isRunning ? 'animate-pulseRing' : ''}`}><Icon name={meta.icon} /></span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[13px] font-medium text-slate-200">
             <button type="button" aria-haspopup="dialog" onClick={onOpen} className="text-left after:absolute after:inset-0 after:rounded-xl hover:text-white">{agent.name}</button>
           </h3>
-          <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-slate-500">{agent.description}</p>
+          <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-slate-500">{say(agent.description)}</p>
         </div>
         <span className="relative z-10 flex"><Switch checked={agent.enabled} onChange={onToggle} label={agent.enabled ? tr('Turn off {name}', { name: agent.name }) : tr('Turn on {name}', { name: agent.name })} /></span>
       </div>

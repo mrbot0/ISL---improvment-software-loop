@@ -5,6 +5,7 @@ import { Resource } from '../components/Resource.jsx';
 import { Empty, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /**
  * THE SCHEMA, AND WHETHER THE DATABASE STILL AGREES WITH IT.
@@ -95,7 +96,7 @@ function Schemas({ files, models }) {
                 ? tr('{n} models in {m} files. The same check runs after every commit.', { n: models, m: files.length })
                 : integrity.checked
                   ? tr('{n} models compared with the running database.', { n: integrity.models })
-                  : integrity.reason}
+                  : say(integrity.reason)}
             </p>
             {integrity?.database && <p className="font-mono text-[11px] text-slate-500">{integrity.container} · {integrity.database}</p>}
           </div>

@@ -22,6 +22,9 @@ export async function startJob(kind, context, events) {
   return { job, busy: !!answer?.busy };
 }
 
+/** Why the last check of this kind stopped before the end, if it did. */
+export const cutShort = (events, type) => (events || []).findLast((e) => e.type === type)?.incomplete || null;
+
 export function useJobEnd(job, context, events, onEnd) {
   const over = !!job && (
     (job.kind === 'build' && job.before !== null && written(context) !== job.before)

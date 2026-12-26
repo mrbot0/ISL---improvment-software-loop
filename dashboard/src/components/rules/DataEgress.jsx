@@ -8,7 +8,7 @@ import Icon from '../Icon.jsx';
 import { Spinner } from '../ui.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
 import { useAction, useDraft } from './hooks.js';
-import { Check, Choices, Field, Note, Panel, SaveButton, State } from './parts.jsx';
+import { Check, Choices, Field, Kept, Note, Panel, SaveButton, State } from './parts.jsx';
 import { ChainState, dateTime } from './Record.jsx';
 
 const MODES = {
@@ -103,19 +103,20 @@ function Ledger({ data, toast, canWrite }) {
   const res = useResource('governance-egress-ledger', () => api.egressLedger(100), { interval: SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
   const [confirm, confirmUI] = useConfirm();
+  const [kept, setKept] = useState(null); // the last seal: how many calls, and the file they went to
   const { summary: s, chain } = data;
   const seals = res.data?.checkpoints?.length || 0;
 
   const seal = async () => {
     const sure = await confirm({
       title: tr('Close the list of calls up to here?'),
-      message: tr('All the calls written so far ({n}) are deleted from the list. Only one seal is kept: how many they were and the code that proves they were untouched. This cannot be undone.', { n: s.calls }),
-      confirmLabel: tr('Delete and seal'),
+      message: tr('All the calls written so far ({n}) leave this list and go to a file in the data folder of ISL. Here only one seal is kept: how many they were and the code that proves they were untouched. This cannot be undone.', { n: s.calls }),
+      confirmLabel: tr('Move and seal'),
     });
     if (!sure) return;
     const answer = await act(() => api.sealEgress(null));
     if (!answer) return;
-    if (answer.sealed) toast?.(tr('List sealed: {n} calls deleted', { n: answer.archived }), { type: 'success' });
+    if (answer.sealed) setKept(answer);
     else toast?.(answer.reason, { type: 'error', title: tr('The list was not sealed') });
     refresh();
   };
@@ -128,6 +129,7 @@ function Ledger({ data, toast, canWrite }) {
       action={canWrite && s.calls > 0 && <button type="button" className="btn-ghost" disabled={busy} onClick={seal}>{busy ? <Spinner /> : <Icon name="lock" />} {tr('Seal the list')}</button>}
     >
       {confirmUI}
+      {kept && <Kept seal={kept} />}
       <Resource {...res} isEmpty={(d) => !d?.entries?.length} emptyIcon="shield" emptyTitle={tr('No calls yet')} emptyHint={tr('Every call an agent makes to a model is written here, with its size and its fingerprint.')}>
         {(d) => (
           <div className="max-h-96 overflow-auto">
@@ -152,7 +154,7 @@ function Ledger({ data, toast, canWrite }) {
           </div>
         )}
       </Resource>
-      {seals > 0 && <p className="text-[11px] text-slate-500">{tr('Older calls were sealed and deleted.')}</p>}
+      {seals > 0 && <p className="text-[11px] text-slate-500">{tr('Older calls were sealed and are no longer in this list.')}</p>}
     </Panel>
   );
 }

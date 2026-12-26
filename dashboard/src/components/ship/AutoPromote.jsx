@@ -7,6 +7,7 @@ import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 /**
  * Commits that may be promoted without a person pressing the button: approved by someone, or low risk and
@@ -39,7 +40,7 @@ export default function AutoPromote({ base, onPromoted }) {
       tone: 'primary',
     }))) return;
     const r = await run('now', api.runAutoPromote);
-    if (r) toast(r.promoted ? (r.count === 1 ? tr('1 commit promoted') : tr('{n} commits promoted', { n: r.count })) : tr('Nothing was promoted: {reason}', { reason: r.reason }), { type: r.promoted ? 'success' : 'warn' });
+    if (r) toast(r.promoted ? (r.count === 1 ? tr('1 commit promoted') : tr('{n} commits promoted', { n: r.count })) : tr('Nothing was promoted: {reason}', { reason: say(r.reason) }), { type: r.promoted ? 'success' : 'warn' });
     res.refetch();
     if (r?.promoted) onPromoted?.();
   };
@@ -64,7 +65,7 @@ export default function AutoPromote({ base, onPromoted }) {
               </p>
               {d.blockedBy && (
                 <p className="mt-1 text-[11px] text-amber-400">
-                  {d.blockedBy.sha ? tr('Stops at {sha}: {reason}', { sha: d.blockedBy.sha, reason: d.blockedBy.reason }) : tr('Stopped: {reason}', { reason: d.blockedBy.reason })}
+                  {d.blockedBy.sha ? tr('Stops at {sha}: {reason}', { sha: d.blockedBy.sha, reason: say(d.blockedBy.reason) }) : tr('Stopped: {reason}', { reason: say(d.blockedBy.reason) })}
                 </p>
               )}
               <ul className="mt-3 max-h-52 divide-y divide-ink-800 overflow-y-auto">
@@ -72,7 +73,7 @@ export default function AutoPromote({ base, onPromoted }) {
                   <li key={c.sha} className="flex items-start gap-2 py-1.5 text-[11px]">
                     <span className={c.ok ? 'text-emerald-400' : 'text-slate-600'}><Icon name={c.ok ? 'check' : 'x'} label={c.ok ? tr('qualifies') : tr('does not qualify')} /></span>
                     <code className="font-mono text-slate-500">{c.shortSha}</code>
-                    <span className="min-w-0 flex-1"><span className="block truncate text-slate-300">{c.title.replace(/^\[ai-iter#\d+\]\s*/, '')}</span><span className="block text-slate-500">{c.reason}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-slate-300">{c.title.replace(/^\[ai-iter#\d+\]\s*/, '')}</span><span className="block text-slate-500">{say(c.reason)}</span></span>
                   </li>
                 ))}
               </ul>

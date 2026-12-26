@@ -20,6 +20,9 @@ export default {
   'The project is back in the list': 'Il progetto è di nuovo nell’elenco',
   'An archived project is only out of sight: its code and everything ISL recorded about it are still there.': 'Un progetto archiviato è solo nascosto: il suo codice e tutto quello che ISL ha registrato ci sono ancora.',
 
+  'This project is open: open another one before you archive it': 'Questo progetto è aperto: aprine un altro prima di archiviarlo',
+  'This project is archived: bring it back before you open it': 'Questo progetto è archiviato: riportalo nell’elenco prima di aprirlo',
+
   /* add and edit a project */
   Name: 'Nome',
   'Base branch (optional)': 'Ramo di partenza (facoltativo)',
@@ -52,7 +55,13 @@ export default {
   'Services: {names}': 'Servizi: {names}',
   Up: 'Su',
   'Use this folder': 'Usa questa cartella',
-  'Only the folders of the open project can be browsed. For any other folder, type its full path.': 'Si possono sfogliare solo le cartelle del progetto aperto. Per qualsiasi altra cartella, scrivi il percorso completo.',
+  'These are the folders of the computer ISL runs on. Hidden and system folders are left out: for one of those, type its path.': 'Queste sono le cartelle del computer su cui gira ISL. Quelle nascoste e di sistema non compaiono: per una di quelle, scrivi il percorso.',
+  'This computer': 'Questo computer',
+  'git repository': 'repository git',
+  'Give the full path of the folder.': 'Scrivi il percorso completo della cartella.',
+  'ISL is not allowed to read this folder.': 'ISL non ha il permesso di leggere questa cartella.',
+  'This folder does not answer.': 'Questa cartella non risponde.',
+  'ISL could not read this folder.': 'ISL non è riuscito a leggere questa cartella.',
   'No folders to show': 'Nessuna cartella da mostrare',
   'There are no folders in here.': 'Qui dentro non ci sono cartelle.',
 
@@ -79,6 +88,7 @@ export default {
   'Change the answer': 'Cambia la risposta',
   'ISL no longer asks this. What you were writing is still here, in case you want to copy it.': 'ISL non fa più questa domanda. Quello che stavi scrivendo è ancora qui, se vuoi copiarlo.',
   'Throw it away': 'Buttalo via',
+  'This question is no longer there: ISL has updated its list.': 'Questa domanda non c’è più: ISL ha aggiornato il suo elenco.',
 
   /* what ISL has understood */
   'What ISL has understood': 'Cosa ISL ha capito',
@@ -171,6 +181,14 @@ export default {
   'What changed': 'Cosa è cambiato',
   'The file': 'Il file',
   'What to show': 'Cosa mostrare',
+  'Find a file by name': 'Cerca un file per nome',
+  'No file has that name.': 'Nessun file ha quel nome.',
+  'Only the first {n} are shown: write more of the name.': 'Si vedono solo i primi {n}: scrivi un altro pezzo del nome.',
+  'The project is very large, and part of it was not searched.': 'Il progetto è molto grande, e una parte non è stata controllata.',
+  '1 file is not saved': '1 file non è salvato',
+  '{n} files are not saved': '{n} file non sono salvati',
+  'ISL keeps your text while this browser tab stays open. To save it, go back to the Explorer.': 'ISL conserva il tuo testo finché questa scheda del browser resta aperta. Per salvarlo, torna alla pagina File.',
+  'ISL keeps your texts while this browser tab stays open. To save them, go back to the Explorer.': 'ISL conserva i tuoi testi finché questa scheda del browser resta aperta. Per salvarli, torna alla pagina File.',
   'Not saved yet': 'Non ancora salvati',
   'not saved': 'non salvato',
   'Changed and not committed': 'Modificati, senza commit',
@@ -222,7 +240,9 @@ export default {
   'Hides an error': 'Nasconde un errore',
   'Says it worked when it did not': 'Dice che è andata bene quando non è vero',
   'No code found': 'Nessun codice trovato',
-  'ISL recognises JavaScript, TypeScript and Python here. A service written in another language looks empty to it.': 'Qui ISL riconosce JavaScript, TypeScript e Python. Un servizio scritto in un altro linguaggio gli sembra vuoto.',
+  'Nothing was checked here': 'Qui non è stato controllato niente',
+  'These checks read JavaScript and TypeScript only. A service in another language is listed, not judged.': 'Questi controlli leggono solo JavaScript e TypeScript. Un servizio in un altro linguaggio compare in elenco, ma senza un voto.',
   'No weak points found': 'Nessun punto debole trovato',
-  'ISL looked for calls that can wait for ever, payments that can repeat and hidden errors. It reads JavaScript and TypeScript only, and runs nothing.': 'ISL ha cercato chiamate che possono aspettare per sempre, pagamenti che si possono ripetere ed errori nascosti. Legge solo JavaScript e TypeScript, e non avvia niente.',
+  'ISL looked for calls that can wait for ever, actions that can happen twice and hidden errors. It reads JavaScript and TypeScript only, and runs nothing.': 'ISL ha cercato chiamate che possono aspettare per sempre, azioni che possono avvenire due volte ed errori nascosti. Legge solo JavaScript e TypeScript, e non avvia niente.',
+  'The check did not finish: {why}. What was found before is still listed.': 'Il controllo non è arrivato alla fine: {why}. Quello che era stato trovato prima è ancora in elenco.',
 };

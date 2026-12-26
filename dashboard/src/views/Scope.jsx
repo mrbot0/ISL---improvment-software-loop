@@ -24,7 +24,7 @@ const formOf = (scope, themes) => {
   const only = (values, keep = () => true) => Object.fromEntries(Object.keys(themes).filter((k) => values?.[k] != null && keep(values[k])).map((k) => [k, Number(values[k])]));
   return {
     focus: only(scope.focus),
-    // 100% limits nothing: it is how a limit is taken away (see `save`), so it is shown as no limit.
+    // 100% limits nothing, and was once how a limit was taken away: it is shown as no limit.
     caps: only(scope.caps, (v) => Number(v) < 100),
     directives: scope.directives || '',
     exclude: Object.keys(themes).filter((k) => scope.exclude?.includes(k)),
@@ -62,9 +62,9 @@ function Editor({ data, toast }) {
     }
   };
   const save = () => {
-    // The server merges the limits with the ones it has, so a removed one must be sent as "all of it".
+    // The server keeps the limits it is not told about: one that was removed is sent as null.
     const gone = Object.keys(data.scope.caps || {}).filter((k) => themes[k] && form.caps[k] == null);
-    return send(() => api.setScope({ ...form, caps: { ...form.caps, ...Object.fromEntries(gone.map((k) => [k, 100])) } }), tr('Saved: the next runs follow it'));
+    return send(() => api.setScope({ ...form, caps: { ...form.caps, ...Object.fromEntries(gone.map((k) => [k, null])) } }), tr('Saved: the next runs follow it'));
   };
   const reset = async () => {
     if (await confirm({ title: tr('Go back to the balanced mix?'), message: tr('Weights, limits, directions and research topics go back to how they were at the start.'), confirmLabel: tr('Go back') })) await send(() => api.resetScope(), tr('Back to the balanced mix'));

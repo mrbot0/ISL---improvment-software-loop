@@ -4,6 +4,7 @@ import { ago } from '../ui.jsx';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 import { failureOf } from './FailureCard.jsx';
+import { failureText } from './failureWords.js';
 import { RunStatus } from './pills.jsx';
 import { nFiles } from './words.js';
 
@@ -12,7 +13,8 @@ export default function ProblemRun({ run, busy, onRestart, onClear }) {
   const [open, setOpen] = useState(false);
   const { done = 0, failed = 0, pending = 0 } = run.taskCounts || {};
   const f = run.failure;
-  const why = f?.explanation || run.error;
+  const title = failureText(f?.title);
+  const why = failureText(f?.explanation) || run.error;
   const facts = [
     ago(run.finishedAt || run.startedAt),
     run.totalTasks > 0 && tr('{done} tasks landed, {failed} did not', { done, failed }),
@@ -29,8 +31,8 @@ export default function ProblemRun({ run, busy, onRestart, onClear }) {
             <RunStatus status={run.status} />
             <span className="font-mono text-[11px] text-slate-500">#{run.id}</span>
           </div>
-          <h3 className="mt-1 text-[13px] font-medium text-slate-200">{run.planTitle || f?.title || tr('Run without a plan')}</h3>
-          {f?.title && run.planTitle && <p className={`text-[12px] ${failureOf(f).tint}`}>{f.title}</p>}
+          <h3 className="mt-1 text-[13px] font-medium text-slate-200">{run.planTitle || title || tr('Run without a plan')}</h3>
+          {title && run.planTitle && <p className={`text-[12px] ${failureOf(f).tint}`}>{title}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
             <span>{facts.join(' · ')}</span>
             <GatePills gates={run.gates} />
@@ -54,7 +56,7 @@ export default function ProblemRun({ run, busy, onRestart, onClear }) {
       {open && (
         <dl className="mt-2 space-y-2 rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-[12px]">
           {why && <div><dt className="text-[11px] text-slate-500">{tr('Why')}</dt><dd className="break-words text-slate-300">{why}</dd></div>}
-          {f?.remedy && <div><dt className="text-[11px] text-slate-500">{tr('What a restart does')}</dt><dd className="break-words text-slate-300">{f.remedy}</dd></div>}
+          {f?.remedy && <div><dt className="text-[11px] text-slate-500">{tr('What a restart does')}</dt><dd className="break-words text-slate-300">{failureText(f.remedy)}</dd></div>}
         </dl>
       )}
     </li>

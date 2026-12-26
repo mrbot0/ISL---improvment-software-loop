@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { forgetDrafts } from './components/project/drafts.js';
 import { api } from './api.js';
 
 /**
@@ -37,6 +38,7 @@ export function useAuth() {
     } catch {
       /* ignore */
     }
+    forgetDrafts(); // the next person at this tab must not find them
     setUser(null);
   }, []);
 
@@ -194,8 +196,10 @@ const _subs = new Map(); // key -> Set<refetch fn>  (for live invalidation)
 export function useResource(key, fetcher, { interval = 0, enabled = true } = {}) {
   const [, force] = useState(0);
   const cached = _cache.get(key);
-  const stateRef = useRef({ data: cached?.data ?? null, loading: !cached, error: null });
+  const stateRef = useRef(null);
   const latest = useRef(null); // the request this hook is waiting for; an older answer is ignored
+  // Another key is another question: the previous answer must not be shown under it, not even for a moment.
+  if (stateRef.current?.key !== key) stateRef.current = { key, data: cached?.data ?? null, loading: !cached, error: null };
 
   const run = useCallback(() => {
     if (!enabled) return;
@@ -208,7 +212,7 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
       _inflight.set(key, p);
     }
     latest.current = p;
-    const settle = (next) => { if (latest.current === p) { stateRef.current = next; force((n) => n + 1); } };
+    const settle = (next) => { if (latest.current === p) { stateRef.current = { key, ...next }; force((n) => n + 1); } };
     p.then((data) => settle({ data, loading: false, error: null }), (error) => settle({ ...stateRef.current, loading: false, error }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
@@ -217,7 +221,7 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
     if (!enabled) return;
     // Instant paint from cache, then refresh.
     const c = _cache.get(key);
-    stateRef.current = { data: c?.data ?? null, loading: !c, error: null };
+    stateRef.current = { key, data: c?.data ?? null, loading: !c, error: null };
     run();
     // Subscribe so a WS-driven invalidateResource(key) refetches this mounted view live.
     if (!_subs.has(key)) _subs.set(key, new Set());
@@ -231,7 +235,8 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, interval, enabled]);
 
-  return { ...stateRef.current, refetch: run };
+  const { data, loading, error } = stateRef.current;
+  return { data, loading, error, refetch: run };
 }
 
 /**

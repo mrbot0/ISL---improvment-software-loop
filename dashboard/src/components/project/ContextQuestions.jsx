@@ -87,7 +87,7 @@ function Question({ q, draft, write, drop, onSaved, toast }) {
       write(q.key, { question: q.question, text: sending, sent: true });
       toast?.(tr('Answer saved: the fleet reads it from the next run'), { type: 'success' });
     } catch (err) {
-      toast?.(err.message, { type: 'error' });
+      toast?.(tr(err.message), { type: 'error' });
     } finally {
       setBusy(false);
       onSaved();

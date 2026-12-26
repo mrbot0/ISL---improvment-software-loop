@@ -2,6 +2,7 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { Panel, TONE_PILL, num } from './parts.jsx';
@@ -29,7 +30,7 @@ export default function NeedsYou({ onNavigate }) {
                 <li key={item.id}>
                   <button type="button" onClick={() => onNavigate?.(item.to || 'inbox')} className="flex w-full items-start gap-2.5 py-2 text-left text-[12px] text-slate-300 hover:text-white">
                     <span className={`pill mt-0.5 shrink-0 ${TONE_PILL[accent]}`}>{tr(label)}</span>
-                    <span className="line-clamp-2 min-w-0 flex-1 break-words">{item.key ? tr(item.key, item.vars) : item.title}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words">{item.key ? tr(item.key, item.vars) : say(item.title)}</span>
                     <span className="mt-0.5 shrink-0 text-slate-500"><Icon name="chevron-right" /></span>
                   </button>
                 </li>

@@ -1,3 +1,5 @@
+import { failureText } from './failureWords.js';
+
 /** Questions people ask of the history. "Restartable" is not an ending: runs with different ends can be. */
 export const FILTERS = [
   { id: 'all', label: 'All' },
@@ -13,6 +15,6 @@ export function filterRuns(runs, { status = 'all', query = '' } = {}) {
   return runs.filter((r) => {
     if (status === 'resumable' ? !r.resumable : status !== 'all' && r.status !== status) return false;
     if (!q) return true;
-    return `#${r.id} ${r.planTitle || ''} ${r.failure?.title || ''}`.toLowerCase().includes(q);
+    return `#${r.id} ${r.planTitle || ''} ${failureText(r.failure?.title) || ''}`.toLowerCase().includes(q);
   });
 }

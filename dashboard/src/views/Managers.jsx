@@ -1,25 +1,45 @@
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useToast } from '../components/Toast.jsx';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import ManagerCard, { lastDecision } from '../components/fleet/ManagerCard.jsx';
 import { useAgents } from '../components/fleet/useAgents.js';
 import { Empty, PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
-const KIND = { request: 'question', answer: 'answer', decision: 'decision', alert: 'warning', report: 'report', error: 'error', risk: 'risk', insight: 'insight', blocker: 'blocker' };
+export const KIND = { request: 'question', answer: 'answer', withdrawn: 'question withdrawn', unanswered: 'no answer', decision: 'decision', alert: 'warning', report: 'report', error: 'error', risk: 'risk', insight: 'insight', blocker: 'blocker' };
 const TONE = { warn: 'text-amber-300', error: 'text-rose-300', critical: 'text-rose-300' };
 
 /** Those who supervise the agents: what each one decided, for whom, and what it wants from a person. */
-export default function Managers({ managers }) {
+export default function Managers({ managers, isAdmin = true }) {
   const briefs = managers?.briefs || [];
   const messages = managers?.messages || [];
   // Who answers for which agent, and the choices of model with their date. Without it the cards still
   // have what the briefs carry.
   const { data } = useResource('model-assignments', api.modelAssignments, { interval: SAFETY_NET_MS });
   const { nameOf } = useAgents();
+  const toast = useToast();
+  const [busy, setBusy] = useState(null);
+  const [chosen, setChosen] = useState({}); // what was just switched, until the managers say it themselves
+  useEffect(() => { setChosen({}); }, [managers]);
+  const isOn = (b) => chosen[b.name] ?? b.enabled !== false;
+  const turn = async (name, enabled) => {
+    setBusy(name);
+    try {
+      const now = await api.setManagerEnabled(name, enabled);
+      setChosen((c) => ({ ...c, [name]: now.enabled }));
+    } catch (e) {
+      toast(e.message, { type: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
   const agentsOf = (b) => data?.agents.filter((a) => a.manager === b.name).map((a) => a.agent) ?? (b.models || []).map((d) => d.agent);
-  const waiting = briefs.filter((b) => b.status === 'alert').length;
-  const ordered = [...briefs].sort((a, b) => (b.status === 'alert') - (a.status === 'alert'));
+  const alert = (b) => b.status === 'alert' && isOn(b);
+  const waiting = briefs.filter(alert).length;
+  const ordered = [...briefs].sort((a, b) => alert(b) - alert(a));
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -30,7 +50,7 @@ export default function Managers({ managers }) {
       {!briefs.length && <div className="card"><Empty icon="managers" title={tr('The managers are starting')} hint={tr('They report here within a few seconds.')} /></div>}
       <div className="grid gap-3 lg:grid-cols-2">
         {ordered.map((b) => (
-          <ManagerCard key={b.name} brief={b} agents={agentsOf(b)} models={data?.agents ?? b.models} decision={lastDecision(b, messages, data?.history)} nameOf={nameOf} />
+          <ManagerCard key={b.name} brief={b} agents={agentsOf(b)} models={data?.agents ?? b.models} decision={lastDecision(b, messages, data?.history)} nameOf={nameOf} on={isOn(b)} busy={busy === b.name} onSwitch={isAdmin ? (enabled) => turn(b.name, enabled) : undefined} />
         ))}
       </div>
 
@@ -47,7 +67,7 @@ export default function Managers({ managers }) {
                   <span className={TONE[m.severity] || ''}>{tr(KIND[m.kind] || m.kind)}</span>
                   <span>{ago(m.ts)}</span>
                 </span>
-                {m.title && <span className="block break-words text-slate-400">{m.title}</span>}
+                {m.title && <span className="block break-words text-slate-400">{say(m.title)}</span>}
               </li>
             ))}
           </ul>

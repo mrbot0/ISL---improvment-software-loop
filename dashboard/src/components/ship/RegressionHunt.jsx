@@ -9,6 +9,7 @@ import { useToast } from '../Toast.jsx';
 import { CardHead, Spinner, ago } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 const plain = (title) => String(title || '').replace(/^\[ai-iter#\d+\]\s*/, '');
 const TONES = { info: 'border-sky-500/30 bg-sky-500/5 text-sky-300', bad: 'border-rose-500/30 bg-rose-500/5 text-rose-300', warn: 'border-amber-500/30 bg-amber-500/5 text-amber-300', good: 'border-emerald-500/30 bg-emerald-500/5 text-emerald-300' };
@@ -81,6 +82,6 @@ function Outcome({ result: r, busy, onUndo }) {
       </div>
     ));
   }
-  if (r.reason) return box('warn', tr('Nothing found: {reason}', { reason: r.reason }));
+  if (r.reason) return box('warn', tr('Nothing found: {reason}', { reason: say(r.reason) }));
   return box('good', r.checked?.length === 1 ? tr('The tests pass on the commit that was checked.') : tr('The tests pass on all the {n} commits that were checked.', { n: r.checked?.length || 0 }));
 }

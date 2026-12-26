@@ -1,8 +1,12 @@
+import { say } from './serverText.js';
+
 const json = async (res) => {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(body.error || `HTTP ${res.status}`);
+    const err = new Error(say(body.error || body.reason) || `HTTP ${res.status}`);
+    err.raw = body.error; // as the server wrote it, for the code that has to recognise it
     err.status = res.status;
+    if (Array.isArray(body.errors)) err.errors = body.errors;
     throw err;
   }
   return body;
@@ -27,6 +31,7 @@ export const api = {
   inbox: () => get('/api/inbox'),
   setIsolation: (body) => put('/api/isolation', body),
   managers: () => get('/api/managers'),
+  setManagerEnabled: (name, enabled) => post(`/api/managers/${encodeURIComponent(name)}/enabled`, { enabled }),
   logs: (q = {}) => get('/api/logs?' + new URLSearchParams(q)),
 
   updateAgent: (id, body) => patch(`/api/agents/${id}`, body),
@@ -85,6 +90,7 @@ export const api = {
   filesTree: (p = '', ref = 'main') => get('/api/files/tree?' + new URLSearchParams({ path: p, ref })),
   fileRead: (p, ref = 'main') => get('/api/files/read?' + new URLSearchParams({ path: p, ref })),
   fileWrite: (p, content) => post('/api/files/write', { path: p, content }),
+  filesSearch: (q, ref = 'main') => get('/api/files/search?' + new URLSearchParams({ q, ref })),
   filesStatus: () => get('/api/files/status'),
   fileDiff: (p) => get('/api/files/diff?' + new URLSearchParams({ path: p })),
   runtime: () => get('/api/runtime'),
@@ -121,6 +127,7 @@ export const api = {
   archiveProject: (id) => post(`/api/projects/${id}/archive`),
   changeSource: (id, codePath) => post(`/api/projects/${id}/source`, { codePath }),
   validatePath: (path) => post('/api/projects/validate-path', { path }),
+  browseFolders: (dir = '') => get('/api/projects/browse?' + new URLSearchParams({ dir })),
 
   /* ------------------------------ admin -------------------------------- */
   adminOverview: () => get('/api/admin/overview'),
@@ -222,7 +229,7 @@ export const api = {
   digest: (hours = 24) => get('/api/digest?' + new URLSearchParams({ hours })),
   changelog: () => get('/api/changelog'),
   reviewQueue: (status = '') => get('/api/review-queue' + (status ? '?' + new URLSearchParams({ status }) : '')),
-  decideReview: (id, verdict) => post(`/api/review-queue/${id}/decide`, { verdict }),
+  decideReview: (id, verdict, note) => post(`/api/review-queue/${id}/decide`, note ? { verdict, note } : { verdict }),
   autoPromote: () => get('/api/auto-promote'),
   setAutoPromote: (enabled) => post('/api/auto-promote/enabled', { enabled }),
   runAutoPromote: () => post('/api/auto-promote/run', { force: true }),
@@ -262,7 +269,8 @@ export const api = {
 
   // ── what consumers outside the repository depend on ─────────────────────────
   contract: () => get('/api/contract'), // { counts, … }
-  contractDiff: (base = 'HEAD') => get('/api/contract/diff?' + new URLSearchParams({ base })),
+  /** Without `head`, `base` is compared with the files on disk. */
+  contractDiff: (base = 'HEAD', head) => get('/api/contract/diff?' + new URLSearchParams(head ? { base, head } : { base })),
   similarChanges: (q) => get('/api/similar-changes?' + new URLSearchParams({ q })), // { query, changes }
 
   // ── work that never reached the main branch ─────────────────────────────────

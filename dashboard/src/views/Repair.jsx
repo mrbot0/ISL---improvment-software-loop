@@ -8,6 +8,7 @@ import DiffViewer from '../components/DiffViewer.jsx';
 import Icon from '../components/Icon.jsx';
 import { CHECKS, CHECK_STATE, word } from '../components/ship/words.js';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /**
  * Is the app working now, and can it be made to work?
@@ -84,7 +85,7 @@ export default function Repair({ toast }) {
           {result.fixes?.length > 0 && (
             <ul className="mt-2 space-y-1 text-[11px]">
               {result.fixes.map((f, i) => (
-                <li key={`${f.file}-${i}`}><code className="break-all font-mono text-slate-300">{f.file || '—'}</code>{f.why && <span className="block text-slate-500">{f.why}</span>}</li>
+                <li key={`${f.file}-${i}`}><code className="break-all font-mono text-slate-300">{f.file || '—'}</code>{f.why && <span className="block text-slate-500">{say(f.why)}</span>}</li>
               ))}
             </ul>
           )}

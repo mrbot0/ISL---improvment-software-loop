@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { invalidateResource, useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { Spinner } from '../ui.jsx';
@@ -14,8 +15,8 @@ const stamp = (last) => last?.measuredAt || last?.attemptedAt || null;
 /**
  * How much of the code the tests really run.
  *
- * Measuring runs the whole suite and takes minutes, and the server announces neither its progress nor its
- * end. So the state is asked for every few seconds only while a measurement is going, and never otherwise.
+ * Measuring runs the whole suite and takes minutes. The server announces the end; the state is also asked for
+ * every few seconds while a measurement is going, for when the live connection is down, and never otherwise.
  */
 export default function Coverage({ toast }) {
   const gaps = useResource('coverage', () => api.coverage(), { interval: 0 });
@@ -34,9 +35,9 @@ export default function Coverage({ toast }) {
     }
     setWatching(false);
     const last = state.last;
-    if (stamp(last) === run.current.before) toast?.(tr('The measurement ended without a result. The log says why.'), { type: 'error' });
+    if (stamp(last) === run.current.before) toast?.(state.error?.message ? tr('It was not possible to measure: {why}', { why: say(state.error.message) }) : tr('The measurement ended without a result. The log says why.'), { type: 'error' });
     else if (last?.available) toast?.(tr('Measured: the tests run {n}% of the lines', { n: num(last.totals?.pct) }), { type: 'success' });
-    else toast?.(tr('It was not possible to measure: {why}', { why: last?.reason || '' }), { type: 'warn' });
+    else toast?.(tr('It was not possible to measure: {why}', { why: say(last?.reason || '') }), { type: 'warn' });
     invalidateResource('coverage');
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -81,8 +82,8 @@ export default function Coverage({ toast }) {
           </p>
         ) : last?.available === false ? (
           <div className="mb-3 space-y-1 text-[12px] text-amber-300">
-            <p>{tr('The last attempt could not measure anything: {why}', { why: last.reason })}</p>
-            {last.blockers?.slice(1).map((b) => <p key={`${b.dir}-${b.runner}`} className="text-slate-400">{b.reason}. {b.install && <code className="font-mono">{b.install}</code>}</p>)}
+            <p>{tr('The last attempt could not measure anything: {why}', { why: say(last.reason) })}</p>
+            {last.blockers?.slice(1).map((b) => <p key={`${b.dir}-${b.runner}`} className="text-slate-400">{say(b.reason)}. {b.install && <code className="font-mono">{b.install}</code>}</p>)}
           </div>
         ) : null}
       </div>

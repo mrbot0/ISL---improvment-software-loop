@@ -12,7 +12,7 @@ import { CONDITION_TYPES, asList, emptyValue, gapOf, newRule, toDocument, toDraf
 const OUTCOMES = {
   allow: ['Change nothing', 'ISL decides as it does today.'],
   review: ['Wait for a person', 'A person must decide, whatever the agent has earned.'],
-  deny: ['Wait for a person and never release by itself', 'A person must decide. ISL writes down that the change must not be released by itself, but the automatic release does not look at it yet.'],
+  deny: ['Wait for a person and never release by itself', 'A person must decide, and the change is never released on its own: releasing it by hand asks for an explicit confirmation.'],
 };
 const GAPS = {
   name: 'Give this rule a name.',
@@ -119,7 +119,8 @@ function Trial({ trial, rules }) {
   }
   if (!a.ok) return <Note tone="bad" role="alert"><p>{tr('The server does not accept these rules:')}</p><ul className="list-disc pl-4">{(a.errors || []).map((e) => <li key={e}>{e}</li>)}</ul></Note>;
 
-  const onFiles = rules.filter((r) => r.when?.paths).map((r) => r.id);
+  // A change from before ISL kept the names of the files cannot match a rule about files, whatever the rule says.
+  const onFiles = a.withoutFiles > 0 ? rules.filter((r) => r.when?.paths).map((r) => r.id) : [];
   const silent = (a.neverMatched || []).filter((id) => !onFiles.includes(id));
   const held = (a.rows || []).filter((r) => r.changed);
   return (
@@ -131,6 +132,7 @@ function Trial({ trial, rules }) {
               : tr('{n} changes that went through by themselves would have waited for a person.', { n: a.wouldChange })}
       </p>
       {a.evaluated > 0 && <p>{a.evaluated === 1 ? tr('Tried on 1 real change.') : tr('Tried on the last {n} real changes.', { n: a.evaluated })}</p>}
+      {onFiles.length > 0 && <p>{tr('For {n} of them ISL did not keep the names of the changed files, so a rule about files could not be tried on those.', { n: a.withoutFiles })}</p>}
       {a.evaluated > 0 && silent.length > 0 && <p>{tr('These rules matched nothing, check their conditions: {names}.', { names: silent.join(', ') })}</p>}
       {held.length > 0 && (
         <details>
@@ -184,6 +186,13 @@ function Rule({ rule, gap, outcomes, conditions, disabled, onChange, onRemove })
         )}
       </div>
 
+      {rule.then !== 'allow' && (
+        <Field label={tr('How many people must approve')} hint={tr('They must be different people. One rejection is enough to refuse the change.')}>
+          <select className="input w-28" value={rule.approvals || 1} disabled={disabled} onChange={(e) => set({ approvals: Number(e.target.value) > 1 ? Number(e.target.value) : undefined })}>
+            {[...new Set([1, 2, 3, 4, 5, rule.approvals || 1])].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </Field>
+      )}
       <Field label={tr('Reason, shown to who reviews (optional)')}>
         <input className="input" value={rule.reason || ''} disabled={disabled} onChange={(e) => set({ reason: e.target.value })} />
       </Field>
@@ -223,12 +232,7 @@ function Condition({ id, label, fallback, value, disabled, onChange }) {
   if (typeOf(id) === 'number') {
     return <Field label={label}><input type="number" min="1" className="input w-32" value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} /></Field>;
   }
-  return (
-    <>
-      <Words label={label} hint={known ? tr(known.hint) : fallback} value={asList(value)} disabled={disabled} onChange={onChange} />
-      {id === 'paths' && <p className="mt-1 text-[11px] leading-relaxed text-amber-300">{tr('ISL does not hand the list of changed files to the rules yet, so for now this condition never matches and its rule holds nothing.')}</p>}
-    </>
-  );
+  return <Words label={label} hint={known ? tr(known.hint) : fallback} value={asList(value)} disabled={disabled} onChange={onChange} />;
 }
 
 /** Keeps the text as it is typed: rebuilding it from the list would eat the comma just written. */

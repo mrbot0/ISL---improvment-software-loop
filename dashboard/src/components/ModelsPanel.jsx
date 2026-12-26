@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 import { useConfirm } from './ConfirmDialog.jsx';
 import Icon from './Icon.jsx';
 import { DraftForm, Field, useDraft } from './metrics/draft.jsx';
@@ -70,7 +71,7 @@ function ModelChoice({ d, draft, toast, onDirty }) {
   const test = (m) => act(m.id, async () => {
     const r = await api.testModel(m.id, !!m.embedding);
     setTested((t) => ({ ...t, [m.id]: r }));
-    if (!r.ok) toast?.(tr('{model} did not answer: {why}', { model: m.id, why: r.detail }), { type: 'error' });
+    if (!r.ok) toast?.(tr('{model} did not answer: {why}', { model: m.id, why: say(r.detail) }), { type: 'error' });
   });
   const save = async (changed) => {
     const steps = Object.entries(changed).filter(([k]) => k.startsWith('step:')).map(([k, v]) => [k.slice(5), v]);

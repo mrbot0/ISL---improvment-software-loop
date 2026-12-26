@@ -53,7 +53,7 @@ export default {
   'Proposal refused: {title}': 'Proposta rifiutata: {title}',
   'Proposal applied: {title}': 'Proposta applicata: {title}',
   'Proposal #{id} could not be applied': 'Non è stato possibile applicare la proposta #{id}',
-  'A change was approved': 'Una modifica è stata approvata',
+  'A change was approved': 'Una modifica è stata approvata', 'A change was approved, and waits for more people': 'Una modifica è stata approvata, e aspetta altre persone',
   'A change was refused': 'Una modifica è stata rifiutata',
   '1 commit released on {branch}': '1 commit rilasciato su {branch}',
   '{n} commits released on {branch}': '{n} commit rilasciati su {branch}',
@@ -324,7 +324,7 @@ export default {
   'Proposals before a warning': 'Proposte prima di un avviso',
   'With more than these waiting for you, ISL tells you. The runs go on anyway.': 'Se ne aspettano più di così, ISL ti avvisa. Le esecuzioni vanno avanti lo stesso.',
   'Where an approved proposal goes': 'Dove va una proposta approvata',
-  'Pick a place only to change it: the current choice is not shown here.': 'Scegli solo se vuoi cambiare: la scelta attuale qui non si vede.',
+  'It applies to the proposals approved from now on.': 'Vale per le proposte approvate da ora in poi.',
   'Leave it as it is': 'Lascia com’è',
   'On a branch of its own (recommended)': 'Su un ramo tutto suo (consigliato)',
   'In your working folder, without a commit': 'Nella tua cartella di lavoro, senza commit',
@@ -437,4 +437,5 @@ export default {
   'ISL, Improvement Software Loop': 'ISL, Improvement Software Loop',
   'Improvement Software Loop': 'Improvement Software Loop',
   'name@example.com': 'nome@esempio.it',
+  'A rule of the project was changed': 'È cambiata una regola del progetto',
 };

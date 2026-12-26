@@ -4,6 +4,7 @@ import { invalidateResource, useResource } from '../../hooks.js';
 import { Resource } from '../Resource.jsx';
 import Switch from './Switch.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 /** The conditions, with the limits the server enforces. `scale` is the unit people read. */
 const LIMITS = [
@@ -67,7 +68,7 @@ function Routing({ config, agents, models, toast }) {
         <Switch checked={config.enabled} disabled={busy || !config.readable} label={tr('Small tasks on smaller models')} onChange={(enabled) => send({ enabled }, enabled ? tr('Simple tasks can now use a smaller model') : tr('Every task now uses the usual model'))} />
       </div>
 
-      {!config.readable && <p role="alert" className="mt-3 text-[12px] text-amber-300">{tr('These settings could not be read, so every task uses the usual model.')} {config.reason}</p>}
+      {!config.readable && <p role="alert" className="mt-3 text-[12px] text-amber-300">{tr('These settings could not be read, so every task uses the usual model.')} {say(config.reason)}</p>}
       {config.from === 'env' && <p className="mt-3 text-[12px] text-slate-400">{tr('On or off is decided by ISL_MODEL_ROUTING, a variable of the server. The switch here takes over from it.')}</p>}
       {config.enabled && models.length > 0 && usable.length < 2 && <p className="mt-3 text-[12px] text-slate-400">{tr('Only one suitable model is installed, so for now there is no smaller one to use.')}</p>}
 

@@ -8,6 +8,7 @@ import { Resource } from '../components/Resource.jsx';
 import { CreateProject, EditProject } from '../components/project/ProjectForms.jsx';
 import { PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /**
  * The folders ISL can work on, one at a time. Adding, changing and archiving is for administrators.
@@ -29,7 +30,7 @@ export default function Projects({ user, activeId, onSwitch, toast }) {
       await fn();
       toast?.(done, { type: 'success' });
     } catch (e) {
-      toast?.(e.message, { type: 'error' });
+      toast?.(tr(e.message), { type: 'error' });
     } finally {
       invalidateResource('projects');
       setBusy(false);
@@ -71,7 +72,7 @@ export default function Projects({ user, activeId, onSwitch, toast }) {
                             <span className={`pill ${p.contextReady ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{p.contextReady ? tr('Context ready') : tr('Context to complete')}</span>
                           </div>
                           <div className="mt-0.5 break-all font-mono text-[11px] text-slate-500">{p.codePath}</div>
-                          {p.description && <p className="mt-0.5 text-[12px] text-slate-400">{p.description}</p>}
+                          {p.description && <p className="mt-0.5 text-[12px] text-slate-400">{say(p.description)}</p>}
                           <p className="mt-0.5 text-[11px] text-slate-500">
                             {tr('Added {when}', { when: ago(p.createdAt) })}{p.baseBranch && <> · {tr('Base branch: {name}', { name: p.baseBranch })}</>}
                           </p>

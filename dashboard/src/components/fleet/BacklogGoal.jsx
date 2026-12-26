@@ -5,9 +5,6 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 
-/** The areas the server can link an objective to. Offered only when the project really has them. */
-const LINKABLE = ['backend', 'frontend', 'services', 'infra'];
-
 /** One objective above the whole backlog: the entries that serve it are picked first. */
 export default function BacklogGoal({ areas, toast }) {
   const { data: goal, error } = useResource('goal', () => api.goal(), { interval: SAFETY_NET_MS });
@@ -45,7 +42,8 @@ export default function BacklogGoal({ areas, toast }) {
     );
   }
 
-  const choices = LINKABLE.filter((a) => areas.includes(a) || a === draft.area);
+  // The area chosen before stays on offer, even when the project no longer has it.
+  const choices = [...new Set([...(goal?.areas ?? areas), draft.area].filter(Boolean))];
   return (
     <form className="card space-y-3 px-4 py-3" onSubmit={(e) => { e.preventDefault(); save(draft.text); }}>
       <label className="block text-[12px] text-slate-400">

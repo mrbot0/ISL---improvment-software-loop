@@ -6,10 +6,9 @@ import { t as tr } from '../../i18n.js';
 import { AgentWorking, NowRunning } from '../runs/NowRunning.jsx';
 import { RunStatus, Score } from '../runs/pills.jsx';
 import { Spinner, ago } from '../ui.jsx';
+import { runsToday } from '../../runsToday.js';
 import { Panel, kept, num } from './parts.jsx';
 
-/** With no limit set, the server sends a very high number: showing it would look like a real limit. */
-const NO_LIMIT = 10_000;
 const SHORT = 5;
 
 /**
@@ -71,7 +70,7 @@ export default function Now({ control, activeRun, events, onNavigate }) {
             <p className="mt-1 text-[12px] leading-relaxed text-slate-400">{state.text}</p>
             {today > 0 && (
               <p className="mt-3 text-[12px] text-slate-500">
-                {control.maxPerDay < NO_LIMIT ? tr('{today} of {max} runs today', { today: num(today), max: num(control.maxPerDay) }) : today === 1 ? tr('1 run started today.') : tr('{n} runs started today.', { n: num(today) })}
+                {runsToday(control)}
               </p>
             )}
           </section>

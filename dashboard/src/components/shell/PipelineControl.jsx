@@ -1,6 +1,7 @@
 import Icon from '../Icon.jsx';
 import Menu, { MenuItem, MenuLine } from '../Menu.jsx';
 import { Spinner } from '../ui.jsx';
+import { runsToday } from '../../runsToday.js';
 import { t as tr } from '../../i18n.js';
 
 /**
@@ -41,7 +42,7 @@ export default function PipelineControl({ control, busy, canRun = true, guard, a
             <>
               <div className="space-y-0.5 px-2 pb-1 pt-1.5 text-[11px] text-slate-400">
                 <div className="text-[12px] font-medium text-slate-200">{state}</div>
-                {control && <div>{tr('{today} of {max} runs today', { today: control.todayCount ?? 0, max: control.maxPerDay ?? '—' })}</div>}
+                {control && <div>{runsToday(control)}</div>}
                 {control && <div>{tr('{n} tasks at a time', { n: control.parallel?.maxTasks ?? 1 })} · {tr('{n} improvements and {m} features per run', { n: control.batch?.improvements ?? '—', m: control.batch?.features ?? '—' })}</div>}
               </div>
               <MenuLine />

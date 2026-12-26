@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { runsToday } from '../runsToday.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Empty, Spinner } from '../components/ui.jsx';
@@ -8,6 +9,7 @@ import RunDetail from '../components/runs/RunDetail.jsx';
 import RunHistory from '../components/runs/RunHistory.jsx';
 import Stale from '../components/runs/Stale.jsx';
 import { failureOf } from '../components/runs/FailureCard.jsx';
+import { failureText } from '../components/runs/failureWords.js';
 import { filterRuns } from '../components/runs/history.js';
 import { nFiles } from '../components/runs/words.js';
 import { t as tr } from '../i18n.js';
@@ -17,12 +19,14 @@ export { filterRuns };
 const NO_FILTER = { status: 'all', query: '' };
 
 /** Every run: the list on one side, the one you open on the other. */
-export default function Iterations({ iteration, control, actions, thoughts, toast }) {
+export default function Iterations({ openId = null, onNavigate, iteration, control, actions, thoughts, toast }) {
   // `/api/state` carries the last 15 runs so the shell can draw at once. Counting and filtering need the
   // history, which only this page fetches.
   const deep = useResource('iterations', () => api.iterations(250), { interval: SAFETY_NET_MS });
   const runs = deep.data?.length ? deep.data : iteration?.recent || [];
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(openId);
+  // `#/iterations/206` is the address of one run: a notification opens it, and it can be sent to somebody.
+  useEffect(() => { if (openId != null) setSelected(openId); }, [openId]);
   const [restarting, setRestarting] = useState(false);
   const [filter, setFilter] = useState(NO_FILTER);
 
@@ -35,6 +39,7 @@ export default function Iterations({ iteration, control, actions, thoughts, toas
   const open = (id) => {
     if (runs.some((r) => r.id === id) && !shown.some((r) => r.id === id)) setFilter(NO_FILTER);
     setSelected(id);
+    onNavigate?.(`iterations/${id}`);
   };
 
   const restart = async (id) => {
@@ -57,12 +62,12 @@ export default function Iterations({ iteration, control, actions, thoughts, toas
         <Stale {...deep} />
         <Pipeline control={control} actions={actions} thought={thoughts?.__iteration} toast={toast} />
         <Restartable runs={control?.restartable || []} busy={restarting || control?.running} onOpen={open} onRestart={restart} />
-        <RunHistory runs={runs} shown={shown} filter={filter} onFilter={setFilter} selected={current} onSelect={setSelected} />
+        <RunHistory runs={runs} shown={shown} filter={filter} onFilter={setFilter} selected={current} onSelect={open} />
       </div>
 
       <div className={`card min-h-0 overflow-hidden ${kept ? '' : 'hidden lg:block'}`}>
         {current != null ? (
-          <RunDetail key={current} id={current} runs={runs} onRestart={restart} restarting={restarting} onOpen={open} onBack={() => setSelected(null)} />
+          <RunDetail key={current} id={current} runs={runs} onRestart={restart} restarting={restarting} onOpen={open} onBack={() => { setSelected(null); onNavigate?.('iterations'); }} />
         ) : (
           <Empty icon="refresh" title={tr('Choose a run')} hint={tr('You will see its plan, its scores, its changes and, if it went wrong, why.')} />
         )}
@@ -83,9 +88,9 @@ function Pipeline({ control, actions, thought, toast }) {
   return (
     <section className="card space-y-2 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <h2 className="text-[13px] font-medium text-slate-200">{tr('Pipeline')}</h2>
-          <p className="text-[11px] text-slate-500">{tr('{today} of {max} runs today', { today: control.todayCount ?? 0, max: control.maxPerDay ?? '—' })}</p>
+          <p className="text-[11px] text-slate-500">{runsToday(control)}</p>
         </div>
         {control.running ? (
           <button type="button" onClick={() => press(actions.cancelCurrent)} className="btn-ghost">{tr('Cancel this run')}</button>
@@ -119,7 +124,7 @@ function Restartable({ runs, busy, onOpen, onRestart }) {
           return (
             <li key={r.id} className="flex items-center gap-2 text-[12px]">
               <button type="button" onClick={() => onOpen(r.id)} className="font-mono text-[11px] text-slate-400 hover:text-white" aria-label={tr('Open run #{id}', { id: r.id })}>#{r.id}</button>
-              <span className={`min-w-0 flex-1 truncate ${f.tint}`} title={r.failure?.title}><Icon name={f.icon} /> {tr(f.label)}</span>
+              <span className={`min-w-0 flex-1 truncate ${f.tint}`} title={failureText(r.failure?.title)}><Icon name={f.icon} /> {tr(f.label)}</span>
               {r.filesChanged > 0 && <span className="text-[11px] text-slate-500">{nFiles(r.filesChanged)}</span>}
               <button type="button" onClick={() => onRestart(r.id)} disabled={busy} className="btn-ghost" aria-label={tr('Restart run #{id}', { id: r.id })}><Icon name="restart" /></button>
             </li>

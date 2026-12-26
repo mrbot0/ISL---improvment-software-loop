@@ -10,9 +10,10 @@ import ContextProfile from '../components/project/ContextProfile.jsx';
 import ContextQuestions, { useDrafts } from '../components/project/ContextQuestions.jsx';
 import FleetNow from '../components/project/FleetNow.jsx';
 import KnowledgeSearch from '../components/project/KnowledgeSearch.jsx';
-import { startJob, useJobEnd } from '../components/project/contextJob.js';
+import { cutShort, startJob, useJobEnd } from '../components/project/contextJob.js';
 import { Empty, PageHeader, Spinner } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /** The last answer while a new one is on its way: a refresh must not blank what somebody is reading. */
 function useLast(value) {
@@ -44,6 +45,8 @@ export default function Context({ toast, events }) {
   const found = useLast(findingsRes.data);
   const findings = Array.isArray(found) ? found.filter((f) => !f.resolved) : [];
   useJobEnd(job, context, events, () => setJob(null));
+
+  const cut = job ? null : cutShort(events, 'docs.verified');
 
   const answers = useDrafts(context?.questions);
   const [reading, setReading] = useState(null);
@@ -79,6 +82,7 @@ export default function Context({ toast, events }) {
 
         <div role="status" className="empty:hidden">
           {job && <p className="rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-[12px] text-slate-300"><Spinner className="mr-1 inline" /> {tr(JOB_TEXT[job.kind])}</p>}
+          {cut && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-300">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</p>}
         </div>
 
         <Resource {...res} data={context} rows={6}>

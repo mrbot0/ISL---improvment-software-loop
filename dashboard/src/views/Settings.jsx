@@ -95,7 +95,7 @@ function Pace({ control, onSave, onDirty }) {
 }
 
 function Proposals({ fleet, onSave, onDirty }) {
-  const draft = useDraft({ maxPending: fleet?.maxPending, applyMode: '' });
+  const draft = useDraft({ maxPending: fleet?.maxPending, applyMode: fleet?.applyMode ?? '' });
   const save = ({ maxPending, applyMode }) => onSave({
     ...(maxPending === undefined ? {} : { maxPending: Number(maxPending) }),
     ...(applyMode ? { applyMode } : {}),
@@ -104,10 +104,10 @@ function Proposals({ fleet, onSave, onDirty }) {
     <DraftForm draft={draft} onDirty={onDirty} onSave={save}>
       <div className="grid gap-4 sm:grid-cols-2">
         <NumberField draft={draft} name="maxPending" min={1} label={tr('Proposals before a warning')} hint={tr('With more than these waiting for you, ISL tells you. The runs go on anyway.')} />
-        <Field label={tr('Where an approved proposal goes')} hint={tr('Pick a place only to change it: the current choice is not shown here.')}>
+        <Field label={tr('Where an approved proposal goes')} hint={tr('It applies to the proposals approved from now on.')}>
           {(ids) => (
             <select {...ids} className="input" value={draft.value('applyMode')} onChange={(e) => draft.set('applyMode', e.target.value)}>
-              <option value="">{tr('Leave it as it is')}</option>
+              {!fleet?.applyMode && <option value="">{tr('Leave it as it is')}</option>}
               <option value="branch">{tr('On a branch of its own (recommended)')}</option>
               <option value="direct">{tr('In your working folder, without a commit')}</option>
             </select>

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
+import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
 import { t as tr } from '../../i18n.js';
 import { useAction } from './hooks.js';
-import { Field, NotApplied, Note, Panel, SaveButton } from './parts.jsx';
+import { Field, Note, Panel, SaveButton } from './parts.jsx';
 
 const toList = (text) => text.split('\n').map((s) => s.trim()).filter(Boolean);
 
@@ -16,18 +17,29 @@ export default function ProtectedPaths({ toast, canWrite = true }) {
   const text = draft ?? saved;
   const dirty = toList(text).join('\n') !== saved;
   const count = res.data?.paths?.length || 0;
-  const save = async () => { if (await act(() => api.setProtectedPaths(toList(text)), tr('Saved'))) { setDraft(null); res.refetch(); } };
+  const [confirm, confirmUI] = useConfirm();
+  const builtIn = res.data?.saved === false;
+  const store = async (paths) => { if (await act(() => api.setProtectedPaths(paths), tr('Saved'))) { setDraft(null); res.refetch(); } };
+  const reset = async () => {
+    if (await confirm({ title: tr('Go back to the built-in list?'), message: tr('Your list is lost, and the agents can write in these files again.'), confirmLabel: tr('Go back') })) store(null);
+  };
   return (
-    <Panel title={tr('Protected paths')} subtitle={tr('Files and folders the agents must never change.')}>
-      <NotApplied>{tr('ISL keeps this list but does not stop the agents with it yet. Only files that hold secrets, like .env and private keys, are always closed to them.')}</NotApplied>
+    <Panel title={tr('Protected paths')} subtitle={tr('Files and folders that need more care than the others.')}>
+      {confirmUI}
       <Resource {...res} isEmpty={(d) => !d?.paths}>
         {() => (
           <>
+            <Note role="note">
+              {builtIn
+                ? tr('This is the list ISL comes with: a change that touches it waits for a person and is never released on its own, until you save a list of your own, which the agents cannot touch at all.')
+                : tr('This is your list: the agents cannot write in these files, and a change that touches one of them is refused.')}
+            </Note>
             <Field label={tr('One pattern per line')} hint={tr('Two asterisks stand for any folder: **/migrations/** is everything inside a folder called migrations.')}>
               <textarea className="input font-mono" rows={8} value={text} disabled={!canWrite} spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
             </Field>
             <div className="flex flex-wrap items-center gap-3">
-              {canWrite && <SaveButton busy={busy} dirty={dirty} onClick={save} />}
+              {canWrite && <SaveButton busy={busy} dirty={dirty || builtIn} label={builtIn ? tr('Save as my list') : undefined} onClick={() => store(toList(text))} />}
+              {canWrite && !builtIn && <button type="button" className="btn-ghost" disabled={busy} onClick={reset}>{tr('Go back to the built-in list')}</button>}
               <span className="text-[11px] text-slate-500">{count === 1 ? tr('1 pattern saved') : tr('{n} patterns saved', { n: count })}</span>
             </div>
             <TryPath toast={toast} dirty={dirty} />

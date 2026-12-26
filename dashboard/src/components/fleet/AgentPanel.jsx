@@ -11,6 +11,7 @@ import Overlay from './Overlay.jsx';
 import ScopeEditor from './ScopeEditor.jsx';
 import Switch from './Switch.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 const RUN_STATUS = { running: 'in progress', done: 'finished', error: 'failed' };
 
@@ -34,7 +35,7 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
 
       <div className="min-h-0 flex-1 divide-y divide-ink-800 overflow-y-auto">
         <section className="space-y-3 px-5 py-4">
-          <p className="text-[12px] leading-relaxed text-slate-300">{agent.description}</p>
+          <p className="text-[12px] leading-relaxed text-slate-300">{say(agent.description)}</p>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="btn-primary" onClick={() => onRun()} disabled={isRunning || isQueued || !agent.enabled}><Icon name="play" /> {tr('Run now')}</button>
             <span className="flex items-center gap-2 text-[12px] text-slate-400">
@@ -154,7 +155,7 @@ const RunLine = ({ run }) => (
       <span className={run.status === 'error' ? 'text-rose-300' : 'text-slate-300'}>{tr(RUN_STATUS[run.status] || run.status)}</span>
       <span>{ago(run.startedAt)}</span>
     </span>
-    {(run.error || run.summary) && <span className="line-clamp-3 break-words text-slate-400">{run.error || run.summary}</span>}
+    {(run.error || run.summary) && <span className="line-clamp-3 break-words text-slate-400">{say(run.error || run.summary)}</span>}
   </li>
 );
 

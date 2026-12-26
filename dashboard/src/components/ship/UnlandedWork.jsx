@@ -19,7 +19,7 @@ const day = (s) => { const d = new Date(s); return Number.isNaN(d.getTime()) ? S
  * Work that never reached the release branch, and the way to start again without losing it.
  *
  * Commits ahead are counted by identity, so a branch can look fifty commits ahead and have nothing new in
- * it. What matters is which files really differ. Starting again keeps the old branch under a dated name.
+ * it. What matters is which files hold something the release branch has not got. Starting again keeps the old branch under a dated name.
  */
 export default function UnlandedWork({ base, onChanged }) {
   const res = useResource('unlanded', () => api.unlanded(), { interval: SAFETY_NET_MS });
@@ -48,7 +48,7 @@ export default function UnlandedWork({ base, onChanged }) {
     if (!r) return;
     setPreview(null);
     if (r.ok) toast(tr('The old branch is now {branch}', { branch: r.parked }), { type: 'success', title: tr('Started again') });
-    else toast(r.error, { type: 'error' });
+    else toast(tr(r.error), { type: 'error' });
     res.refetch();
     onChanged?.();
   };
@@ -89,8 +89,8 @@ function Current({ state: d, base, busy, onRead, onAsk }) {
     <>
       <p className="text-[12px] text-slate-300">
         {files.length === 0
-          ? tr('The files are the same as on {base}: everything the work branch did is already there.', { base })
-          : files.length === 1 ? tr('1 file differs from {base}.', { base }) : tr('{n} files differ from {base}.', { n: files.length, base })}
+          ? tr('Everything the work branch did is already on {base}.', { base })
+          : files.length === 1 ? tr('1 file has work that is not on {base} yet.', { base }) : tr('{n} files have work that is not on {base} yet.', { n: files.length, base })}
       </p>
       {files.length > 0 && <FileList files={all ? files : files.slice(0, FEW)} />}
       <div className="mt-2 flex flex-wrap gap-2">
@@ -108,7 +108,7 @@ function Current({ state: d, base, busy, onRead, onAsk }) {
 
 /** Exactly what the server says it would do, before it does anything. */
 function Preview({ preview: p, base, busy, onPark, onClose }) {
-  if (p.ok === false) return <Note tone="warn" role="alert">{p.error}</Note>;
+  if (p.ok === false) return <Note tone="warn" role="alert">{tr(p.error)}</Note>;
   const files = p.unlanded || [];
   if (!p.commits) return <Note tone="info" role="status">{tr('{branch} already starts from {base}. There is nothing to set aside.', { branch: p.wouldPark, base })}</Note>;
   return (

@@ -1,4 +1,5 @@
 import { useCallback, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useFocusTrap } from '../useFocusTrap.js';
 import { t as tr } from '../i18n.js';
 
@@ -26,7 +27,7 @@ export function useConfirm() {
   return [confirm, ui];
 }
 
-function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = tr('Confirm'), cancelLabel = tr('Cancel'), tone = 'danger', typed = null, onCancel, onConfirm }) {
+function ConfirmDialog({ title = tr('Are you sure?'), message, confirmLabel = tr('Confirm'), cancelLabel = tr('Cancel'), tone = 'danger', typed = null, onCancel, onConfirm }) {
   /*
    * The trap replaces a hand-rolled focus + Escape pair that did two of the five things a modal
    * owes a keyboard user. It moved focus in and closed on Escape — and Tab walked straight out
@@ -38,14 +39,16 @@ function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = tr('Co
   const id = useId();
   const allowed = !typed || word.trim().toUpperCase() === typed.toUpperCase();
 
-  return (
+  // Drawn at the end of the page: inside a panel, its margins moved the dialog and the page behind it.
+  return createPortal((
     <div
       className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       aria-describedby={message ? id : undefined}
-      onClick={onCancel}
+      // A portal still bubbles to whoever drew it: a click here is not a click on the row behind.
+      onClick={(e) => { e.stopPropagation(); onCancel(); }}
       ref={trapRef}
       // Focusable so the trap has somewhere to park focus if the dialog ever renders no controls.
       tabIndex={-1}
@@ -70,5 +73,5 @@ function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = tr('Co
         </div>
       </form>
     </div>
-  );
+  ), document.body);
 }

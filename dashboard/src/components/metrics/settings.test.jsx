@@ -83,6 +83,16 @@ describe('Settings', () => {
     await waitFor(() => expect(setModelConfig).toHaveBeenCalledWith({ roles: { implement: 'big:27b' } }));
   });
 
+  it('shows where approved proposals go today, and sends only another choice', async () => {
+    render(page({ fleet: { pending: 0, maxPending: 25, applyMode: 'direct' } }, actions));
+    const place = screen.getByLabelText('Where an approved proposal goes');
+    expect(place).toHaveValue('direct');
+    expect(within(place).queryByText('Leave it as it is')).toBeNull();
+    fireEvent.change(place, { target: { value: 'branch' } });
+    fireEvent.click(within(group('Proposals of single agents')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(actions.settings).toHaveBeenCalledWith({ applyMode: 'branch' }));
+  });
+
   it('never sends a place for the proposals that nobody chose', async () => {
     render(page({}, actions));
     type('Proposals before a warning', '30');

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { getLocale, t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { useFocusTrap } from '../../useFocusTrap.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
@@ -81,7 +82,7 @@ export function DocumentPanel({ id, highlights, findings, onClose }) {
                     <ul className="mt-1 space-y-2">
                       {problems.map((f) => (
                         <li key={f.id} className="text-[12px] leading-relaxed text-slate-300">
-                          {f.message}{f.detail && <span className="block text-[11px] text-slate-500">{f.detail}</span>}
+                          {say(f.message)}{f.detail && <span className="block text-[11px] text-slate-500">{say(f.detail)}</span>}
                           {FINDING_KINDS[f.kind] && <span className="block text-slate-400">{tr(FINDING_KINDS[f.kind].todo)}</span>}
                         </li>
                       ))}

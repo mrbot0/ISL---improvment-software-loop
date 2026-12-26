@@ -4,6 +4,7 @@ import { useResource } from '../../hooks.js';
 import { Resource } from '../Resource.jsx';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { DIFFERENCE } from './differences.js';
 
 const GROUPS = [
@@ -21,25 +22,29 @@ const SURFACE = [
 
 /**
  * What a run changes for software outside this project, which its tests cannot see. The server reads the
- * whole project twice to answer, so nothing is asked until somebody wants to know.
+ * whole project twice to answer, so nothing is asked until somebody wants to know. Given the `commit` of
+ * the run, the comparison is with the commit before it: only what this run did. Without one, all that is
+ * left is `base`, where the run started, against the files of today.
  */
-export default function ContractImpact({ base }) {
+export default function ContractImpact({ base, commit }) {
   const [asked, setAsked] = useState(false);
   return (
     <section className="border-b border-ink-800 px-4 py-3">
       <h3 className="text-[12px] font-medium text-slate-300">{tr('What changes for whoever uses this code')}</h3>
       <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-        {tr('Compares the code as it was before this run with the files on disk now. Later changes are included; a change not yet released to the branch you have open is not.')}
+        {commit
+          ? tr('Compares the code just before this run with the code just after it. Nothing that came later is included.')
+          : tr('Compares the code as it was before this run with the files on disk now. Later changes are included; a change not yet released to the branch you have open is not.')}
       </p>
-      {asked ? <Comparison base={base} /> : (
+      {asked ? <Comparison base={commit ? `${commit}^` : base} head={commit} /> : (
         <button type="button" onClick={() => setAsked(true)} className="btn-ghost mt-2"><Icon name="compare" /> {tr('Compare now (it can take a while)')}</button>
       )}
     </section>
   );
 }
 
-function Comparison({ base }) {
-  const res = useResource(`contract:diff:${base}`, () => api.contractDiff(base));
+function Comparison({ base, head }) {
+  const res = useResource(`contract:diff:${base}:${head || 'disk'}`, () => api.contractDiff(base, head));
   const surface = useResource('contract', () => api.contract());
   const size = SURFACE.filter((s) => surface.data?.counts?.[s.key] > 0);
 
@@ -55,7 +60,7 @@ function Comparison({ base }) {
                   {diff[g.key].map((d, i) => (
                     <li key={`${d.kind}:${d.subject}:${i}`} className="text-[12px] text-slate-400">
                       {DIFFERENCE[d.kind] ? tr(DIFFERENCE[d.kind]) : d.kind}: <code className="break-all font-mono text-slate-300">{d.subject}</code>
-                      {d.detail && <div className="break-words text-[11px] text-slate-500">{d.detail}</div>}
+                      {d.detail && <div className="break-words text-[11px] text-slate-500">{say(d.detail)}</div>}
                     </li>
                   ))}
                 </ul>

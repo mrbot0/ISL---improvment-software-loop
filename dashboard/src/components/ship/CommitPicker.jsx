@@ -15,7 +15,7 @@ export default function CommitPicker({ commits, selected, conflicts, risks, base
     <section className="card">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-4 py-2.5">
         <h2 className="text-[13px] font-semibold text-white">{tr('Choose how far to promote')}</h2>
-        <span className="min-w-0 flex-1 text-[11px] text-slate-500">{tr('You take the commit you choose and all the older ones.')}</span>
+        <span className="min-w-[14rem] flex-1 text-[11px] text-slate-500">{tr('You take the commit you choose and all the older ones.')}</span>
         <button type="button" onClick={() => onSelect(null)} disabled={!selected} className="btn-ghost">{tr('Select all')}</button>
       </div>
       <ul className="divide-y divide-ink-800/60">
@@ -30,14 +30,14 @@ export default function CommitPicker({ commits, selected, conflicts, risks, base
                 type="button"
                 aria-pressed={chosen}
                 onClick={() => onSelect(sha)}
-                className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-left text-[12px] transition-colors hover:bg-ink-800/40 sm:flex-nowrap ${included ? '' : 'opacity-60'} ${files && included ? 'bg-amber-950/25' : ''}`}
+                className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-left text-[12px] transition-colors hover:bg-ink-800/40 sm:flex-nowrap ${files && included ? 'bg-amber-950/25' : ''}`}
                 title={files ? tr('It changes files you are editing: {files}. Choose an older commit to avoid it.', { files: files.join(', ') }) : undefined}
               >
                 <span className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border ${chosen ? 'border-brand bg-brand' : included ? 'border-emerald-600' : 'border-ink-600'}`}>
-                  {chosen && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                  {chosen && <span className="h-1.5 w-1.5 rounded-full bg-onbrand" />}
                 </span>
                 <code className="font-mono text-[11px] text-slate-500">{sha}</code>
-                <span className="min-w-0 flex-1 truncate text-slate-300">{msg}</span>
+                <span className={`min-w-[55%] flex-1 truncate sm:min-w-0 ${included ? 'text-slate-300' : 'text-slate-500'}`}>{msg}</span>
                 {(risks[sha]?.risks || []).filter((r) => !SHOWN_ELSEWHERE.has(r.code)).map((r) => (
                   <span key={r.code} className={`pill ${r.blocks ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}`} title={[r.why, r.detail].filter(Boolean).join('. ')}>{RISK[r.code] ? word(RISK, r.code) : r.label}</span>
                 ))}

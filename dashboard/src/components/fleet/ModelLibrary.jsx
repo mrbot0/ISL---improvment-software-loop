@@ -57,9 +57,6 @@ export default function ModelLibrary({ events, toast }) {
     const r = get ? await api.pullModel(model, { adopt: true, roles, chat }) : await api.adoptModel(model, { roles, chat });
     const answer = get ? r.adoption : r;
     if (!answer?.adopted) refuse(answer?.error || r.error || tr('The download did not finish'));
-    // The answer carries the settings now in force: what they do not show was tested but not assigned.
-    const missing = roles.filter((id) => !sameModel(answer.config?.roles?.[id], model));
-    if (missing.length) await api.setModelConfig({ roles: Object.fromEntries(missing.map((id) => [id, model])) });
     toast?.(tr('{model} works and is now used for: {what}', { model, what: chosen.map((id) => (WORK[id] ? tr(WORK[id].label) : id)).join(', ') }), { type: 'success' });
   });
 

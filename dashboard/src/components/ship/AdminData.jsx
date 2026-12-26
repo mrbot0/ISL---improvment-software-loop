@@ -8,8 +8,6 @@ import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
 
 const PAGE = 50;
-/** Where the server stops a query that sets no limit of its own. */
-const CAP = 500;
 const show = (v) => (v == null ? '∅' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 /** A read-only look inside the databases ISL keeps. */
@@ -80,7 +78,12 @@ function Tables({ db }) {
           </div>
         </form>
         {answer
-          ? <Grid title={answer.capped && answer.count >= CAP ? tr('First {n} rows', { n: answer.count }) : answer.count === 1 ? tr('1 row') : tr('{n} rows', { n: answer.count })} columns={answer.columns} rows={answer.rows} />
+          ? (
+            <>
+              {answer.hidden?.length > 0 && <p role="status" className="text-[11px] text-amber-300">{tr('Passwords, keys and session tokens are never shown. Left empty here: {names}.', { names: answer.hidden.join(', ') })}</p>}
+              <Grid title={answer.capped ? tr('First {n} rows', { n: answer.count }) : answer.count === 1 ? tr('1 row') : tr('{n} rows', { n: answer.count })} columns={answer.columns} rows={answer.rows} />
+            </>
+          )
           : table
             ? <Rows key={table} db={db} table={table} />
             : <Empty icon="database" title={tr('Choose a table')} hint={tr('Its rows show up here. You can also write a query.')} />}
@@ -96,7 +99,7 @@ function Rows({ db, table }) {
     <Resource {...res} isEmpty={(d) => !d?.columns}>
       {(d) => (
         <>
-          <Grid title={`${table} · ${d.total === 1 ? tr('1 row') : tr('{n} rows', { n: d.total })}`} columns={d.columns.map((c) => c.name)} rows={d.rows} />
+          <Grid title={`${table} · ${d.total === 1 ? tr('1 row') : tr('{n} rows', { n: d.total })}`} columns={d.columns.map((c) => c.name)} hidden={d.columns.filter((c) => c.hidden).map((c) => c.name)} rows={d.rows} />
           {d.total > PAGE && (
             <div className="flex items-center justify-end gap-2 text-[11px] text-slate-500">
               <span>{tr('{from} to {to} of {n}', { from: offset + 1, to: Math.min(offset + PAGE, d.total), n: d.total })}</span>
@@ -110,7 +113,9 @@ function Rows({ db, table }) {
   );
 }
 
-function Grid({ title, columns, rows }) {
+/** `hidden`: columns whose value the server never sends. It says only whether there is one. */
+function Grid({ title, columns, hidden = [], rows }) {
+  const text = (r, c) => (r[c] != null && hidden.includes(c) ? tr('hidden') : show(r[c]));
   return (
     <div className="card overflow-hidden">
       <CardHead title={title} />
@@ -120,7 +125,7 @@ function Grid({ title, columns, rows }) {
             <thead><tr>{columns.map((c) => <th key={c} scope="col" className="whitespace-nowrap">{c}</th>)}</tr></thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={i}>{columns.map((c) => <td key={c} className="max-w-[320px] truncate font-mono text-[11px]" title={show(r[c])}>{show(r[c])}</td>)}</tr>
+                <tr key={i}>{columns.map((c) => <td key={c} className="max-w-[320px] truncate font-mono text-[11px]" title={text(r, c)}>{text(r, c)}</td>)}</tr>
               ))}
             </tbody>
           </table>

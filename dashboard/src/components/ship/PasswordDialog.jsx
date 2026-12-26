@@ -31,7 +31,7 @@ export default function PasswordDialog({ title, message, username, askCurrent = 
     try {
       await onSubmit(values.current, values.next);
     } catch (err) {
-      setErrors(askCurrent && err.message === 'Current password is incorrect' ? { current: tr('This is not your current password.') } : { form: err.message });
+      setErrors(askCurrent && (err.raw ?? err.message) === 'Current password is incorrect' ? { current: tr('This is not your current password.') } : { form: err.message });
       setBusy(false);
     }
   };

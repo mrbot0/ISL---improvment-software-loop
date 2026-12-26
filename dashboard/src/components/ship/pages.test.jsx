@@ -57,6 +57,13 @@ const PAGES = {
     />
   ),
 };
+it('does not say that the app starts when there was nothing to start', () => {
+  setLocale('en');
+  render(<Workbench iteration={{ recent: [] }} events={[]} managers={{ briefs: [{ name: 'Workbench', stats: { lastBootOk: null, lastBootChecked: false } }] }} />);
+  expect(screen.getByText('Nothing was checked')).toBeTruthy();
+  expect(screen.queryByText('Yes, at the last run')).toBeNull();
+});
+
 const BROKEN = /\bundefined\b|\bNaN\b|\[object Object\]/;
 const settle = () => act(() => new Promise((r) => { setTimeout(r, 0); }));
 const sound = async (container) => {

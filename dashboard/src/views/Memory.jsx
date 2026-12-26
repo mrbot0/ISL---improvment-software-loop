@@ -9,6 +9,7 @@ import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { Empty, PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const KIND = {
   lesson: { label: 'lesson', cls: 'bg-sky-500/15 text-sky-300' },
@@ -106,8 +107,8 @@ function Row({ memory: m, effect, who, onPin, onDelete }) {
           {m.uses > 1 && <span>{tr('confirmed {n} times', { n: m.uses })}</span>}
           <span>{ago(m.updatedAt)}</span>
         </div>
-        <h3 className="mt-1 break-words text-[13px] font-medium text-slate-200">{m.title}</h3>
-        {m.content && <p className="mt-0.5 break-words text-[12px] leading-relaxed text-slate-400">{m.content}</p>}
+        <h3 className="mt-1 break-words text-[13px] font-medium text-slate-200">{say(m.title)}</h3>
+        {m.content && <p className="mt-0.5 break-words text-[12px] leading-relaxed text-slate-400">{say(m.content)}</p>}
         {effect && <Effect effect={effect} />}
       </div>
       <div className="flex gap-1.5">

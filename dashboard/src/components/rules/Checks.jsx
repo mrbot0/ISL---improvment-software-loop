@@ -3,7 +3,7 @@ import { useResource } from '../../hooks.js';
 import { Resource } from '../Resource.jsx';
 import { t as tr } from '../../i18n.js';
 import { useAction, useDraft } from './hooks.js';
-import { Check, Choices, Field, NotApplied, Panel, SaveButton } from './parts.jsx';
+import { Check, Choices, Field, Panel, SaveButton } from './parts.jsx';
 
 const MODE = { off: 'Off', advisory: 'Report only', enforce: 'Stop the change' };
 const COVERAGE = {
@@ -68,9 +68,8 @@ export function ScopeGate({ toast, canWrite = true }) {
 }
 
 const SWITCHES = [
-  ['requireTests', 'Ask for a test', 'The change must add or edit a test.'],
-  ['requireGreenBuild', 'Ask for a build that works', 'The project must still compile.'],
-  ['blockOnHighCve', 'Stop on a critical vulnerability', 'Nothing is released while one is open in the dependencies.'],
+  ['requireTests', 'Ask for a test', 'A change that adds or edits no test is undone.'],
+  ['blockOnHighCve', 'Stop on a critical vulnerability', 'Nothing is released while one is open in the dependencies, or before they are searched for the first time since ISL started.'],
 ];
 
 export function QualityGates({ toast, canWrite = true }) {
@@ -82,26 +81,25 @@ export function QualityGates({ toast, canWrite = true }) {
     if (answer) { form.replace(answer); res.refetch(); }
   };
   return (
-    <Panel title={tr('Quality bar')} subtitle={tr('What your organisation asks of every change. These values are printed in the evidence of each change.')}>
-      <NotApplied>{tr('ISL keeps these values but does not check changes against them yet. The score that undoes a change today is the minimum score in Metrics, Targets.')}</NotApplied>
+    <Panel title={tr('Quality bar')} subtitle={tr('What your organisation asks of every change. When a change is refused, the reason names the rule and its value.')}>
       <Resource {...res} isEmpty={(d) => d?.minScore == null}>
         {() => (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={tr('Minimum score')} hint={tr('From 0 to 100.')}>
+              <Field label={tr('Minimum score')} hint={tr('From 0 to 100. A change below it is undone. The minimum in Metrics, Targets counts too: the higher of the two applies.')}>
                 <input type="number" min="0" max="100" className="input" value={form.value.minScore} disabled={!canWrite} onChange={(e) => form.set({ minScore: e.target.value === '' ? '' : Number(e.target.value) })} />
               </Field>
-              <Field label={tr('Highest risk applied without a person')} hint={tr('Anything riskier goes to a person.')}>
-                <select className="input" value={form.value.maxRisk} disabled={!canWrite} onChange={(e) => form.set({ maxRisk: e.target.value })}>
+              <Field label={tr('Highest risk applied without a person')} hint={tr('Anything riskier goes to a person. A high risk always does.')}>
+                <select className="input" value={form.value.maxRisk === 'low' ? 'low' : 'medium'} disabled={!canWrite} onChange={(e) => form.set({ maxRisk: e.target.value })}>
                   <option value="low">{tr('Low risk only')}</option>
                   <option value="medium">{tr('Up to medium risk')}</option>
-                  <option value="high">{tr('Any risk (not recommended)')}</option>
                 </select>
               </Field>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {SWITCHES.map(([k, label, hint]) => <Check key={k} label={tr(label)} hint={tr(hint)} checked={form.value[k]} disabled={!canWrite} onChange={(on) => form.set({ [k]: on })} />)}
             </div>
+            <p className="text-[11px] text-slate-500">{tr('A change after which the application no longer starts is always undone: this cannot be switched off.')}</p>
             {canWrite && <SaveButton busy={busy} dirty={form.dirty} disabled={form.value.minScore === ''} onClick={save} />}
           </>
         )}

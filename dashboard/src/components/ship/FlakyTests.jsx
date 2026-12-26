@@ -8,6 +8,7 @@ import { useToast } from '../Toast.jsx';
 import { CardHead, Spinner, ago } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 const suite = (e) => [e.project === '.' ? null : e.project, e.suite].filter(Boolean).join(' / ');
 
@@ -89,7 +90,7 @@ function Scan({ scan: s }) {
   if (!s) return null;
   const [tone, text] = s.running ? ['text-sky-300', tr('The tests are running several times in a separate copy. It takes as long as your suite, more than once.')]
     : s.error ? ['text-rose-300', tr('The search stopped: {reason}', { reason: s.error })]
-      : !s.ran ? ['text-amber-300', s.reason ? tr('Nothing could be tested: {reason}', { reason: s.reason }) : tr('Nothing could be tested.')]
+      : !s.ran ? ['text-amber-300', s.reason ? tr('Nothing could be tested: {reason}', { reason: say(s.reason) }) : tr('Nothing could be tested.')]
         : s.flaky ? ['text-amber-300', tr('Unstable: on the same code the tests passed {n} times and failed {m}.', { n: s.passes, m: s.fails })]
           : s.fails ? ['text-rose-300', tr('Not unstable, but broken: the tests failed every time, {n} out of {n}.', { n: s.ran })]
             : ['text-emerald-300', tr('Stable: the tests passed every time, {n} out of {n}.', { n: s.ran })];

@@ -60,7 +60,7 @@ const v = {
 const full = (node) => <div className="h-full">{node}</div>;
 
 export const TAB_VIEWS = {
-  overview: (c) => <v.Overview metrics={c.metrics} orchestrator={c.control} events={c.events} agents={c.agents} proposals={c.proposals} thoughts={c.thoughts} onOpenProposal={c.openProposal} iteration={c.iteration} managers={c.managers} codeStats={c.codeStats} onNavigate={c.go} />,
+  overview: (c) => <v.Overview orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} events={c.events} codeStats={c.codeStats} onNavigate={c.go} />,
   insight: (c) => <v.Insight onNavigate={c.go} />,
   digest: () => <v.Digest />,
 
@@ -72,7 +72,7 @@ export const TAB_VIEWS = {
   notifications: (c) => <v.Notifications notifications={c.notifications} actions={c.actions} onNavigate={c.go} />,
 
   runs: (c) => <v.Runs control={c.control} toast={c.toast} />,
-  iterations: (c) => full(<v.Iterations iteration={c.iteration} control={c.control} actions={c.actions} thoughts={c.thoughts} toast={c.toast} />),
+  iterations: (c) => full(<v.Iterations openId={c.item} onNavigate={c.go} iteration={c.iteration} control={c.control} actions={c.actions} thoughts={c.thoughts} toast={c.toast} />),
   flow: (c) => full(<v.Flow events={c.events} orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} />),
   compare: (c) => <v.Compare onNavigate={c.go} />,
   summary: (c) => <v.Summary toast={c.toast} />,
@@ -82,18 +82,18 @@ export const TAB_VIEWS = {
   scope: (c) => <v.Scope toast={c.toast} />,
 
   fleet: (c) => <v.Fleet agents={c.agents} orchestrator={c.control} metrics={c.metrics} thoughts={c.thoughts} runs={c.runs} actions={c.actions} toast={c.toast} onNavigate={c.go} />,
-  managers: (c) => <v.Managers managers={c.managers} />,
+  managers: (c) => <v.Managers managers={c.managers} isAdmin={c.isAdmin} />,
   models: (c) => <v.Models toast={c.toast} events={c.events} agents={c.agents} />,
   memory: (c) => <v.Memory toast={c.toast} />,
   decisions: (c) => <v.Decisions toast={c.toast} />,
 
   projects: (c) => <v.Projects user={c.user} activeId={c.activeProject?.id} onSwitch={c.switchProject} toast={c.toast} />,
-  context: (c) => <v.Context toast={c.toast} />,
+  context: (c) => <v.Context toast={c.toast} events={c.events} />,
   explorer: (c) => full(<v.Explorer proposals={c.proposals} onOpenProposal={c.openProposal} toast={c.toast} />),
   services: (c) => full(<v.Services managers={c.managers} />),
 
   security: (c) => <v.Security toast={c.toast} />,
-  compliance: (c) => <v.Compliance codeStats={c.codeStats} toast={c.toast} />,
+  compliance: (c) => <v.Compliance codeStats={c.codeStats} events={c.events} toast={c.toast} />,
   governance: (c) => <v.Governance toast={c.toast} />,
 
   health: (c) => <v.Health toast={c.toast} />,

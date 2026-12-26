@@ -8,6 +8,7 @@ import Icon from '../components/Icon.jsx';
 import { useAction } from '../components/ship/useAction.js';
 import { FINDING_KIND, SEVERITY, word } from '../components/ship/words.js';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const CLOUDS = { gcp: 'GCP', aws: 'AWS' };
 const LEVEL = { high: 'bg-rose-500/15 text-rose-300', medium: 'bg-amber-500/15 text-amber-300', low: 'bg-slate-500/15 text-slate-400' };
@@ -94,7 +95,7 @@ function Infrastructure({ terraform: t, findings, busy, onCheck, onResolve }) {
                 <li key={f.id} className="flex flex-wrap items-start gap-3 px-3 py-2.5">
                   <span className={`pill ${LEVEL[f.severity] || LEVEL.low}`}>{word(SEVERITY, f.severity)}</span>
                   <div className="min-w-0 flex-1 basis-56">
-                    <p className="text-[12px] text-slate-300">{f.message}</p>
+                    <p className="text-[12px] text-slate-300">{say(f.message)}</p>
                     {f.suggestion && <p className="mt-0.5 text-[11px] text-emerald-300">{f.suggestion}</p>}
                     <p className="mt-0.5 break-all text-[11px] text-slate-500">{[f.relPath, f.kind && word(FINDING_KIND, f.kind), f.ts && ago(f.ts)].filter(Boolean).join(' · ')}</p>
                   </div>

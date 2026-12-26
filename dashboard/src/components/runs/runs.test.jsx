@@ -86,7 +86,7 @@ describe('one run', () => {
     await waitFor(() => expect(api.iteration).toHaveBeenCalledWith(4));
   });
 
-  it('compares the contract only when asked, from the commit the run started at', async () => {
+  it('compares the contract only when asked, and only for what this run did', async () => {
     view();
     const ask = await screen.findByRole('button', { name: /Compare now/ });
     expect(api.contractDiff).not.toHaveBeenCalled();
@@ -94,8 +94,43 @@ describe('one run', () => {
     fireEvent.click(ask);
     expect(await screen.findByText('GET /x')).toBeTruthy();
     expect(screen.getByText(/Address removed/)).toBeTruthy();
-    expect(api.contractDiff).toHaveBeenCalledWith('base123');
+    expect(api.contractDiff).toHaveBeenCalledWith('abc1234567^', 'abc1234567');
+    expect(screen.getByText(/Nothing that came later is included/)).toBeTruthy();
     expect(await screen.findByText('12')).toBeTruthy();
+  });
+
+  it('compares with the files of today when the run has no commit, and says so', async () => {
+    api.iteration = vi.fn(async (id) => ({ ...detail(id), commitSha: null }));
+    view();
+    fireEvent.click(await screen.findByRole('button', { name: /Compare now/ }));
+    expect(await screen.findByText('GET /x')).toBeTruthy();
+    expect(api.contractDiff).toHaveBeenCalledWith('base123', null);
+    expect(screen.getByText(/Later changes are included/)).toBeTruthy();
+  });
+
+  it('shows a similar attempt that is no longer in the list, with how it ended', async () => {
+    api.similarChanges = vi.fn(async () => ({ query: '', changes: [{ id: '2', title: 'Make search quicker', status: 'rejected', why: 'Implementation error — the test suite fails', score: 30, files: 1 }] }));
+    setLocale('it');
+    try {
+      view();
+      const past = (await screen.findByText('Make search quicker')).closest('button');
+      expect(past.textContent).toContain('Modifica sbagliata: i test falliscono');
+    } finally {
+      setLocale('en');
+    }
+  });
+
+  it('says why a run failed in the language of the page', async () => {
+    api.iteration = vi.fn(async (id) => ({ ...detail(id), status: 'error', failure: { kind: 'interruption', title: 'Interrupted — the server stopped mid-run', explanation: 'A step exceeded its time budget and was killed. The work was cut short, not rejected.', remedy: 'Restart: the edits are replayed into a fresh sandbox and the run continues from the "test" phase.' } }));
+    setLocale('it');
+    try {
+      view();
+      expect(await screen.findByText('Interrotta: il server si è fermato a metà esecuzione')).toBeTruthy();
+      expect(screen.getByText(/ha superato il tempo a disposizione/)).toBeTruthy();
+      expect(screen.getByText(/continua dal passo “Test”/)).toBeTruthy();
+    } finally {
+      setLocale('en');
+    }
   });
 
   it('does not hide a comparison that failed', async () => {
@@ -151,7 +186,7 @@ describe('a diff', () => {
 
 describe('notifications', () => {
   it.each([
-    ['iteration:206', 'iteration', 'iterations'], ['review', 'governance', 'review'], ['#context', 'system', 'context'], ['#compliance', 'system', 'compliance'],
+    ['iteration:206', 'iteration', 'iterations/206'], ['iteration', 'iteration', 'iterations'], ['review', 'governance', 'review'], ['#context', 'system', 'context'], ['#compliance', 'system', 'compliance'],
     ['runtime', 'system', 'runtime'], [null, 'rollback', 'reliability'], [undefined, 'unheard-of', null],
   ])('link %s of kind %s leads to %s', (link, kind, tab) => expect(targetOf({ link, kind })).toBe(tab));
 

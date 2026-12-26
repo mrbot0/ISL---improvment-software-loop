@@ -2,6 +2,7 @@ import { accentRgb } from '../charts.jsx';
 import { Spinner } from '../ui.jsx';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { PHASES, phaseLabel, phaseWhat } from './phases.js';
 
 const TONE = { ok: 'emerald', error: 'rose', running: 'sky', interrupted: 'amber' };
@@ -20,7 +21,7 @@ export default function PhaseStrip({ phases, live }) {
             <div
               className="flex flex-col items-center rounded-md px-2 py-1"
               style={{ background: status ? accentRgb(tone, 0.09) : 'transparent', minWidth: 60 }}
-              title={status === 'interrupted' ? tr('Cut short during this step') : p?.summary || phaseWhat(name)}
+              title={status === 'interrupted' ? tr('Cut short during this step') : say(p?.summary) || phaseWhat(name)}
             >
               <span className={`flex items-center gap-1 whitespace-nowrap text-[11px] font-medium ${status ? '' : 'text-slate-500'}`} style={status ? { color: accentRgb(tone) } : undefined}>
                 {status === 'running' && <Spinner className="h-2.5 w-2.5" />}

@@ -8,12 +8,14 @@ import Icon from '../components/Icon.jsx';
 import { useAction, useRights } from '../components/rules/hooks.js';
 import { Note, Panel } from '../components/rules/parts.jsx';
 import TeamRules from '../components/rules/TeamRules.jsx';
+import { cutShort } from '../components/project/contextJob.js';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 const TABS = [['report', 'Where the code breaks them'], ['rules', 'The rules'], ['interface', 'Interface']];
 
 /** The rules good code follows, for every language ISL recognises, and the places where this project does not. */
-export default function Compliance({ codeStats, toast }) {
+export default function Compliance({ codeStats, events, toast }) {
   const [tab, setTab] = useState('report');
   return (
     <div className="mx-auto max-w-5xl space-y-4">
@@ -23,17 +25,17 @@ export default function Compliance({ codeStats, toast }) {
           <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${tab === id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{tr(label)}</button>
         ))}
       </div>
-      {tab === 'report' && <Report codeStats={codeStats} toast={toast} />}
+      {tab === 'report' && <Report codeStats={codeStats} events={events} toast={toast} />}
       {tab === 'rules' && <TeamRules codeStats={codeStats} toast={toast} />}
       {tab === 'interface' && <Interface toast={toast} />}
     </div>
   );
 }
 
-/** A check that found no code never writes a result, so the wait for one has to end by itself. */
+/** The end of a check is announced. This is for when the announcement is lost. */
 const GIVE_UP_MS = 5 * 60_000;
 
-function Report({ codeStats, toast }) {
+function Report({ codeStats, events, toast }) {
   const [waiting, setWaiting] = useState(null); // the last run when the check was started
   const res = useResource('compliance', () => api.compliance(), { interval: waiting ? 5000 : SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
@@ -41,7 +43,10 @@ function Report({ codeStats, toast }) {
   const { data } = res;
   const last = data?.lastRun;
 
-  useEffect(() => { if (waiting && (last?.id ?? null) !== waiting.id) setWaiting(null); }, [waiting, last?.id]);
+  const checks = (events || []).filter((e) => e.type === 'compliance.checked').length;
+  const cut = waiting ? null : cutShort(events, 'compliance.checked');
+
+  useEffect(() => { if (waiting && ((last?.id ?? null) !== waiting.id || checks > waiting.checks)) setWaiting(null); }, [waiting, last?.id, checks]);
   useEffect(() => {
     if (!waiting) return undefined;
     const timer = setTimeout(() => setWaiting(null), GIVE_UP_MS);
@@ -51,7 +56,7 @@ function Report({ codeStats, toast }) {
   const run = async () => {
     const answer = await act(() => api.complianceCheck());
     if (!answer) return;
-    setWaiting({ id: last?.id ?? null });
+    setWaiting({ id: last?.id ?? null, checks });
     toast?.(answer.busy ? tr('A check is already running') : tr('Check started. It takes a minute or two.'), { type: 'info' });
   };
   const resolve = async (f) => { if (await act(() => api.resolveCompliance(f.id))) res.refetch(); };
@@ -68,6 +73,7 @@ function Report({ codeStats, toast }) {
             subtitle={tr('A model reads a few files for each language and compares them with the rules. It is a sample, not the whole project.')}
             action={can('loop.run') && <button type="button" className="btn-primary" disabled={busy || !!waiting} onClick={run}>{waiting ? <><Spinner /> {tr('Checking…')}</> : <><Icon name="play" /> {tr('Check now')}</>}</button>}
           >
+            {cut && <Note tone="warn">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</Note>}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Figure label={tr('Score')} value={score ?? '—'} tone={score == null ? '' : score >= 80 ? 'text-emerald-400' : score >= 60 ? 'text-amber-400' : 'text-rose-400'} />
               <Figure label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} tone={d.openViolations ? 'text-amber-400' : ''} />
