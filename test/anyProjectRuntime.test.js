@@ -84,10 +84,10 @@ test('a checkout made before there was one per project stays with its project', 
 test('a contract with nothing in it is not reported as "no breaking changes"', async () => {
   const { contractDiffAgainst } = await import('../src/iteration/contractDiff.js');
   repo('papers', { 'notes.txt': 'x\n' });
-  assert.equal(contractDiffAgainst('HEAD').ok, false);
+  assert.equal((await contractDiffAgainst('HEAD')).ok, false);
   const root = repo('golib', { 'go.mod': 'module x\n', 'lib.go': 'package x\nfunc Open() {}\nfunc Close() {}\n' });
   write(root, { 'lib.go': 'package x\nfunc Open() {}\n' });
-  assert.deepEqual(contractDiffAgainst('HEAD').diff.breaking.map((b) => b.detail), ['no longer exports: Close']);
+  assert.deepEqual((await contractDiffAgainst('HEAD')).diff.breaking.map((b) => b.detail), ['no longer exports: Close']);
 });
 
 /* ------------------------------------------------------------ ops agent */

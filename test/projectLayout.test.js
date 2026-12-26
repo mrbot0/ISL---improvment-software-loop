@@ -41,18 +41,18 @@ test('a repository with src/ and docs/ is judged on its code, not on its documen
   assert.deepEqual(resolveProjectConfig({ codePath: known, baseBranch: 'main' }).productDirs, ['backend/src', 'docs']);
 });
 
-test('the sandbox links the dependencies of every project, never stages the links and never deletes what they point to', () => {
+test('the sandbox links the dependencies of every project, never stages the links and never deletes what they point to', async () => {
   const r = write(path.join(root, 'linked'), { '.gitignore': 'node_modules/\n', 'package.json': '{}', 'services/pay/package.json': '{}', 'a.js': '1\n' });
   commitAll(r);
   write(r, { 'node_modules/dep/index.js': 'x', 'services/pay/node_modules/dep/index.js': 'x' });
   setActiveProjectConfig(resolveProjectConfig({ id: `t${process.pid}`, codePath: r }));
-  const dir = createSandbox([{ path: 'a.js', newContent: '2\n' }]);
+  const dir = await createSandbox([{ path: 'a.js', newContent: '2\n' }]);
   assert.ok(fs.existsSync(path.join(dir, 'services/pay/node_modules/dep/index.js')));
-  assert.deepEqual(changedFiles(dir), ['a.js']);
-  assert.deepEqual(stageProductAndDiff(dir).files, ['a.js']);
+  assert.deepEqual(await changedFiles(dir), ['a.js']);
+  assert.deepEqual((await stageProductAndDiff(dir)).files, ['a.js']);
   // The operator switches project while the sandbox is open: cleaning up must not depend on it.
   setActiveProjectConfig(resolveProjectConfig({ id: 'other', codePath: path.join(root, 'plain'), baseBranch: 'main' }));
-  removeWorktree(dir);
+  await removeWorktree(dir);
   assert.ok(!fs.existsSync(dir));
   assert.ok(fs.existsSync(path.join(r, 'node_modules/dep/index.js')));
   assert.ok(fs.existsSync(path.join(r, 'services/pay/node_modules/dep/index.js')));
@@ -74,16 +74,16 @@ test('code under test does not receive the secrets or the settings of ISL', () =
   assert.deepEqual(projectEnv({}, { STRIPE_KEY: '3', AUTH_SECRET: 's', ISL_PROJECT_ENV: 'STRIPE_KEY, AUTH_SECRET' }), { STRIPE_KEY: '3', CI: 'true' });
 });
 
-test('git status gives whole names: the first one, one with spaces, one with an accent', () => {
+test('git status gives whole names: the first one, one with spaces, one with an accent', async () => {
   const r = write(path.join(root, 'names'), { 'a.js': '1\n', 'b c.js': '1\n', 'è.js': '1\n', 'gone.js': '1\n' });
   commitAll(r);
   setActiveProjectConfig(resolveProjectConfig({ id: `n${process.pid}`, codePath: r }));
   write(r, { 'a.js': '2\n', 'b c.js': '2\n', 'è.js': '2\n' });
   fs.rmSync(path.join(r, 'gone.js'));
   assert.deepEqual(statusEntries().map((e) => e.path).sort(), ['a.js', 'b c.js', 'gone.js', 'è.js']);
-  const dir = createSandbox([]);
-  assert.equal(overlayWorkingTree(dir).applied, 4);
+  const dir = await createSandbox([]);
+  assert.equal((await overlayWorkingTree(dir)).applied, 4);
   assert.equal(fs.readFileSync(path.join(dir, 'a.js'), 'utf8').trim(), '2');
   assert.ok(!fs.existsSync(path.join(dir, 'gone.js')));
-  removeWorktree(dir);
+  await removeWorktree(dir);
 });

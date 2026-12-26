@@ -72,7 +72,7 @@ export default function KnowledgeSearch({ toast }) {
                 <li key={r.id} className="flex items-start gap-3 py-2 text-[12px]">
                   <span className={`pill ${(KINDS[r.kind] || KINDS.code).pill}`}>{KINDS[r.kind] ? tr(KINDS[r.kind].label) : r.kind}</span>
                   <div className="min-w-0 flex-1">
-                    <div className="break-words font-mono text-[11px] text-slate-300">{r.title}</div>
+                    <div className="break-words font-mono text-[11px] text-slate-300">{r.title}{r.line > 0 && `:${r.line}`}{r.symbol && ` · ${r.symbol}`}</div>
                     <div className="break-words text-[11px] text-slate-500">{r.snippet}</div>
                   </div>
                 </li>

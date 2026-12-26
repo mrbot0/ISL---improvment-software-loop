@@ -91,6 +91,21 @@ const there = (name) => `there:${norm(name)}`;
 export const readsRemotely = (name) => known.get(there(name))?.max ?? null;
 export const noteRemote = (name, tokens) => { if (tokens > 0) known.set(there(name), { max: Number(tokens) }); };
 
+/**
+ * What an answer shows about a service that does not say its size. A guess never takes the place of what the service
+ * declares, is one of the sizes a server is started with, and goes when an answer shows that more was read.
+ */
+const USUAL_SIZES = [2048, 4096, 8192, 16_384];
+const sizeNear = (read) => USUAL_SIZES.find((n) => read <= n && read > n * 0.95) ?? null;
+export function readLess(name, read, sent) {
+  const was = known.get(there(name));
+  if (was?.guessed && read > was.max) known.delete(there(name));
+  const size = sizeNear(read);
+  const less = sent > 1500 && (read < sent * 0.4 || (read < sent * 0.85 && size != null));
+  if (less && size && !was) known.set(there(name), { max: size, guessed: true });
+  return less;
+}
+
 /** Characters of a text it can read whole, next to `fixedChars` of the rest: what it reads when it has grown as far as it may. */
 export function roomForWhole(id, fixedChars = 0, answer = 16_384) {
   const key = norm(id);

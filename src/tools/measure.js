@@ -106,10 +106,10 @@ function report(taken, printed, isTest) {
 
 /** The same for an agent that only drafts its changes: they are put in a copy that is then thrown away. */
 export async function measureDrafts(drafts, what, commit) {
-  const dir = createSandbox(drafts.map((d) => ({ path: d.path, newContent: d.newContent })), commit);
+  const dir = await createSandbox(drafts.map((d) => ({ path: d.path, newContent: d.newContent })), commit);
   try {
     return await measure(dir, new Map(drafts.map((d) => [d.path, d.isNew ? null : d.oldContent])), what);
   } finally {
-    removeWorktree(dir);
+    await removeWorktree(dir);
   }
 }

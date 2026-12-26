@@ -75,25 +75,25 @@ test('several replacements across files are all made, or none', () => {
   git('checkout', '-q', '--', '.');
 });
 
-test('a file can be deleted or moved, a test cannot be deleted, and the agent is told who still names it', () => {
+test('a file can be deleted or moved, a test cannot be deleted, and the agent is told who still names it', async () => {
   const { handlers, touched } = makeImplementerTools(dir);
-  assert.match(handlers.move_file({ from: 'src/price.js', to: 'src/money/price.js' }), /Moved[\s\S]*src\/cart\.js:1/);
+  assert.match(await handlers.move_file({ from: 'src/price.js', to: 'src/money/price.js' }), /Moved[\s\S]*src\/cart\.js:1/);
   assert.deepEqual(touched().sort(), ['src/money/price.js', 'src/price.js']);
-  assert.match(handlers.move_file({ from: 'src/money/price.js', to: 'src/cart.js' }), /already something/);
-  assert.match(handlers.delete_file({ path: 'test/price.test.js' }), /a test is never deleted/);
-  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'src/old.txt' }), /not a place where tests are looked for/);
-  for (const to of ['test/price.txt', 'test/price.js']) assert.match(handlers.move_file({ from: 'test/price.test.js', to }), /not a place where tests are looked for/, to);
+  assert.match(await handlers.move_file({ from: 'src/money/price.js', to: 'src/cart.js' }), /already something/);
+  assert.match(await handlers.delete_file({ path: 'test/price.test.js' }), /a test is never deleted/);
+  assert.match(await handlers.move_file({ from: 'test/price.test.js', to: 'src/old.txt' }), /not a place where tests are looked for/);
+  for (const to of ['test/price.txt', 'test/price.js']) assert.match(await handlers.move_file({ from: 'test/price.test.js', to }), /not a place where tests are looked for/, to);
   // Each suite looks for its own kind of name.
-  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/price.spec.js' }), /not a place where tests are looked for/);
-  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/money/price.test.js' }), /not a place where tests are looked for/);
-  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/cost.test.js' }), /Moved/);
-  assert.match(handlers.delete_file({ path: 'test/cost.test.js' }), /a test is never deleted/, 'moving a test does not make it anybody\'s to delete');
-  assert.match(handlers.move_file({ from: 'test/cost.test.js', to: 'price.txt' }), /not a place where tests/);
-  handlers.move_file({ from: 'test/cost.test.js', to: 'test/price.test.js' });
-  assert.match(handlers.delete_file({ path: 'src/money/price.js' }), /Deleted/);
+  assert.match(await handlers.move_file({ from: 'test/price.test.js', to: 'test/price.spec.js' }), /not a place where tests are looked for/);
+  assert.match(await handlers.move_file({ from: 'test/price.test.js', to: 'test/money/price.test.js' }), /not a place where tests are looked for/);
+  assert.match(await handlers.move_file({ from: 'test/price.test.js', to: 'test/cost.test.js' }), /Moved/);
+  assert.match(await handlers.delete_file({ path: 'test/cost.test.js' }), /a test is never deleted/, 'moving a test does not make it anybody\'s to delete');
+  assert.match(await handlers.move_file({ from: 'test/cost.test.js', to: 'price.txt' }), /not a place where tests/);
+  await handlers.move_file({ from: 'test/cost.test.js', to: 'test/price.test.js' });
+  assert.match(await handlers.delete_file({ path: 'src/money/price.js' }), /Deleted/);
   assert.ok(touched().includes('src/price.js') && !touched().includes('src/money/price.js'));
-  assert.throws(() => handlers.delete_file({ path: '../outside.js' }));
-  assert.throws(() => handlers.delete_file({ path: '.env' }));
+  await assert.rejects(handlers.delete_file({ path: '../outside.js' }));
+  await assert.rejects(handlers.delete_file({ path: '.env' }));
   git('checkout', '-q', '--', '.');
 });
 

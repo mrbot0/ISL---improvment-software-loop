@@ -65,10 +65,10 @@ test('a build of one project does not stop the next project from having its own'
   model.embedding = () => new Promise((r) => { release = () => r([1, 0]); });
   assert.equal(m.startEmbeddingBuild(), true);
   assert.equal(m.startEmbeddingBuild(), false, 'one build for each project');
-  assert.equal(m.knowledgeStats().building, true);
+  assert.equal((await m.knowledgeStats()).building, true);
 
   open('harbour');
-  assert.equal(m.knowledgeStats().building, false, 'this project has no build running');
+  assert.equal((await m.knowledgeStats()).building, false, 'this project has no build running');
   while (!release) await new Promise((r) => { setTimeout(r, 5); });
   model.embedding = () => [0, 1];
   const r = await m.buildEmbeddings();
@@ -76,5 +76,5 @@ test('a build of one project does not stop the next project from having its own'
   await new Promise((res) => { setTimeout(res, 50); });
   assert.equal(r.embedded, 2);
   assert.deepEqual(ids(), ['code:src/harbour_one.js', 'code:src/harbour_two.js']);
-  assert.equal(m.knowledgeStats().building, false);
+  assert.equal((await m.knowledgeStats()).building, false);
 });

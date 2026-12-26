@@ -424,11 +424,11 @@ const HANDLERS = {
     });
   },
 
-  approve_proposal: ({ proposal_id, note }) => {
+  approve_proposal: async ({ proposal_id, note }) => {
     const p = getProposal(proposal_id);
     if (!p) return `No such proposal: ${proposal_id}`;
     try {
-      const r = approveProposal(proposal_id, { note: note || 'approved via chat' });
+      const r = await approveProposal(proposal_id, { note: note || 'approved via chat' });
       return `Approved and landed #${proposal_id} → ${r.apply.ref} (mode: ${r.apply.mode}).`;
     } catch (err) {
       return `Could not approve #${proposal_id}: ${err.message}`;
@@ -478,6 +478,7 @@ const HANDLERS = {
       results: results.map((r) => ({
         kind: r.kind,
         title: r.title,
+        ...(r.line ? { symbol: r.symbol ?? undefined, lines: `${r.line}-${r.endLine}` } : {}),
         symbols: r.symbols?.slice(0, 6),
         snippet: r.kind === 'memory' ? r.snippet : undefined,
         score: r.score,

@@ -4,12 +4,13 @@ import { PRODUCT_DIRS, PRODUCT_WRITE_GLOBS, MAX_READ_BYTES } from '../config.js'
 import { isSecret, offLimits } from '../core/offLimits.js';
 import { matchesAny } from '../glob.js';
 import { forbiddenPaths } from '../core/governance.js';
-import { changedFiles, git } from '../sandbox/worktree.js';
+import { changedFiles, git, gitAsync } from '../sandbox/worktree.js';
 import { runSuite } from '../sandbox/runSuite.js';
 import { isTestPath, projectRoots, projectsTouched } from '../core/projectRoots.js';
 import { mayMoveTest } from './testMoves.js';
 import { asData } from '../core/untrusted.js';
 import { parseCheckAll, testCommandFor, testFileCommand, toolMissing, whyNotRun } from './langRunners.js';
+import { nearFailure, noteFullRun } from './nearTests.js';
 import { queryIndex } from '../context/knowledgeIndex.js';
 import { newDuplicateMembers } from './staticAnalysis.js';
 import { lineHistory, listFiles, outlineOf, referencesTo, replaceTexts, visibleFiles, withEndingsOf } from '../tools/codeTools.js';
@@ -45,12 +46,12 @@ export function fileAtBase(root, rel) {
 /** Run the tests of the project and take back every file they wrote: it is nobody's change, and it would land as one. */
 async function leavingNothing(root, runTests) {
   let before = null;
-  try { before = new Set(changedFiles(root)); } catch { /* git cannot say, so nothing is taken back */ }
+  try { before = new Set(await changedFiles(root)); } catch { /* git cannot say, so nothing is taken back */ }
   try {
     return await runTests();
   } finally {
     let now = [];
-    try { now = before ? changedFiles(root) : []; } catch { /* the same */ }
+    try { now = before ? await changedFiles(root) : []; } catch { /* the same */ }
     for (const f of now) {
       if (before.has(f)) continue;
       try {
@@ -244,16 +245,16 @@ export const toolsFor = (agent, extra = []) => [...IMPLEMENTER_TOOLS.slice(0, -1
 /**
  * Search the text of a checkout. The query is text, not a pattern, unless `regex` is asked for: read as a
  * pattern, `list[0]` looks for "list0" and finds nothing, and the agent concludes the code is not there.
- * @returns {{lines:string[], error?:string}}  `error` when git could not search, which is not "no matches"
+ * @returns {Promise<{lines:string[], error?:string}>}  `error` when git could not search, which is not "no matches"
  */
-export function grepCode(root, query, dirs = [], { regex = false, word = false } = {}) {
+export async function grepCode(root, query, dirs = [], { regex = false, word = false } = {}) {
   try {
-    const out = git(['grep', '-nI', '--untracked', regex ? '-E' : '-F', ...(word ? ['-w'] : []), '-e', query, '--', ...dirs], root);
+    const out = await gitAsync(['grep', '-nI', '--untracked', regex ? '-E' : '-F', ...(word ? ['-w'] : []), '-e', query, '--', ...dirs], root);
     return { lines: out.split('\n').filter((l) => l && !isSecret(l.slice(0, l.indexOf(':')))) };
   } catch (err) {
     if (err.status === 1) return { lines: [] }; // git grep says "nothing found" this way
     // More text than a child process may hand back: the first part of it is an answer all the same.
-    if (err.code === 'ENOBUFS') return { lines: String(err.stdout || '').split('\n').slice(0, -1).filter((l) => !isSecret(l.slice(0, l.indexOf(':')))) };
+    if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return { lines: String(err.stdout || '').split('\n').slice(0, -1).filter((l) => !isSecret(l.slice(0, l.indexOf(':')))) };
     return { lines: [], error: String(err.stderr || err.message).trim().split('\n').pop().slice(0, 200) };
   }
 }
@@ -294,11 +295,11 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
   });
 
   /** Who still names a file that is not there any more, so the agent does not have to go and look. */
-  const stillNaming = (rel) => {
+  const stillNaming = async (rel) => {
     const stem = path.posix.basename(rel).replace(/\.[^.]+$/, '');
     const name = /^(index|mod|__init__|main)$/.test(stem) ? path.posix.basename(path.posix.dirname(rel)) : stem;
     if (name.length < 3) return '';
-    const { lines } = grepCode(sandboxRoot, name, PRODUCT_DIRS, { word: true });
+    const { lines } = await grepCode(sandboxRoot, name, PRODUCT_DIRS, { word: true });
     const others = lines.filter((l) => !l.startsWith(`${rel}:`)).slice(0, 10).map((l) => l.slice(0, 200));
     return others.length ? `\nLines that still say "${name}" — change those that mean the old file:\n${asData(others.join('\n'), `who names ${rel}`)}` : '';
   };
@@ -324,17 +325,17 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
 
     measure: (args) => leavingNothing(sandboxRoot, () => measure(sandboxRoot, new Map([...original].filter(([rel]) => touched.has(rel))), args)),
 
-    delete_file({ path: p }) {
+    async delete_file({ path: p }) {
       const { abs, rel } = target(p);
       if (!fs.existsSync(abs)) return `File does not exist: ${rel}`;
       if (!fs.statSync(abs).isFile()) return `${rel} is a folder. Delete its files, one at a time.`;
       if (movedTests.has(rel) || (original.get(rel) !== null && isTestPath(rel))) return `${rel} is a test, and a test is never deleted. If what it checks has changed on purpose, change the test.`;
       fs.rmSync(abs);
       forget(rel);
-      return `Deleted ${rel}. If other code used something public in it, the change is refused unless your task says that removing it is the point.${stillNaming(rel)}`;
+      return `Deleted ${rel}. If other code used something public in it, the change is refused unless your task says that removing it is the point.${await stillNaming(rel)}`;
     },
 
-    move_file({ from, to }) {
+    async move_file({ from, to }) {
       const a = target(from);
       const b = target(to);
       if (!fs.existsSync(a.abs) || !fs.statSync(a.abs).isFile()) return `File does not exist: ${a.rel}`;
@@ -352,13 +353,13 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
       forget(a.rel);
       touched.add(b.rel);
       if (isNew) created.add(b.rel);
-      return `Moved ${a.rel} to ${b.rel}. The paths it imports are as they were: check them.${stillNaming(a.rel)}`;
+      return `Moved ${a.rel} to ${b.rel}. The paths it imports are as they were: check them.${await stillNaming(a.rel)}`;
     },
 
-    search_code({ query, path: scope, regex }) {
+    async search_code({ query, path: scope, regex }) {
       if (typeof query !== 'string' || !query.trim()) return 'query is required';
       const dirs = scope ? [scope.replace(/\\/g, '/').replace(/^\.?\//, '')] : PRODUCT_DIRS;
-      const found = grepCode(sandboxRoot, query, dirs, { regex: regex === true });
+      const found = await grepCode(sandboxRoot, query, dirs, { regex: regex === true });
       if (found.error) return `The search could not be done: ${found.error}. This is not "no matches": change the query and try again.`;
       if (!found.lines.length) return `No matches for "${query}".`;
       const shown = found.lines.slice(0, 40).join('\n');
@@ -376,11 +377,11 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
             ? ` — ${r.snippet}`
             : r.kind === 'change'
               ? ` (${r.sha}, score ${r.changeScore ?? '—'})`
-              : (r.symbols?.length ? ` {${r.symbols.slice(0, 6).join(', ')}}` : '');
+              : r.symbol ? ` ${r.symbol}, lines ${r.line}-${r.endLine}` : (r.symbols?.length ? ` {${r.symbols.slice(0, 6).join(', ')}}` : '');
           return `- [${tag}] ${r.title}${extra}`;
         });
         return `Top matches for "${query}" (${mode}):\n${lines.join('\n')}\n` +
-          `Read the most relevant file with read_file before editing.`;
+          `Read the most relevant one with read_file (offset: its first line) before editing.`;
       } catch (e) {
         return `Knowledge search unavailable (${e.message}). Fall back to search_code.`;
       }
@@ -504,11 +505,17 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
         const suite = testCommandFor(sandboxRoot, dir);
         if (!suite || seen.has(suite.cwd)) continue;
         seen.add(suite.cwd);
+        const near = await leavingNothing(sandboxRoot, () => nearFailure(sandboxRoot, { dir, suite, changed: [...touched] }));
+        if (near) {
+          return `✕ ${near.file} FAILS (${suite.id}, exit ${near.exitCode}). It speaks of what you changed, so it ran first and the other tests have not run yet. `
+            + `Fix the code and run_tests again.\n\n--- output (tail) ---\n${(near.output || '').slice(-2500)}`;
+        }
         const res = await leavingNothing(sandboxRoot, () => runSuite(sandboxRoot, suite));
         if (toolMissing(res)) { notRun.push(whyNotRun(res, suite.id)); continue; }
         if (res.exitCode !== 0) {
           return `✕ tests FAIL in ${dir} (${suite.id}, exit ${res.exitCode}). Fix the code and run_tests again.\n\n--- output (tail) ---\n${(res.output || '').slice(-2500)}`;
         }
+        noteFullRun(dir, suite, res.ms);
         ran.push(`${dir} (${suite.id}, ${res.ms}ms)`);
       }
       if (!ran.length) return `The files parse, but ${notRun[0] || 'no runnable test suite covers them'}.`;

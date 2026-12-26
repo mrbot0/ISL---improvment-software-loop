@@ -23,7 +23,7 @@ fs.mkdirSync(path.dirname(PLATFORM_DB_PATH), { recursive: true });
 // A backup somebody asked to bring back takes the place of the databases now, before anything opens them.
 export const restoredAtStart = applyPendingRestore();
 
-export const pdb = openDatabase(PLATFORM_DB_PATH);
+export const pdb = openDatabase(PLATFORM_DB_PATH, { lasting: true });
 migrate(pdb, PLATFORM_STEPS, 'The database of the platform');
 
 pdb.exec(`

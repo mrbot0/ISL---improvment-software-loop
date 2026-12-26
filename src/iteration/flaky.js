@@ -194,7 +194,7 @@ export const isFlakyScanRunning = () => _scanning;
  * it's flaky.
  */
 export async function detectFlaky({ projectDir = '.', runs = 4, commit = 'HEAD' } = {}) {
-  const dir = createSandbox([], commit);
+  const dir = await createSandbox([], commit);
   try {
     const suite = testCommandFor(dir, projectDir);
     if (!suite) return { ran: 0, flaky: false, reason: 'no test suite detected' };
@@ -208,7 +208,7 @@ export async function detectFlaky({ projectDir = '.', runs = 4, commit = 'HEAD' 
     const flaky = passes > 0 && passes < codes.length;
     return { ran: codes.length, passes, fails: codes.length - passes, flaky, codes };
   } finally {
-    removeWorktree(dir);
+    await removeWorktree(dir);
   }
 }
 

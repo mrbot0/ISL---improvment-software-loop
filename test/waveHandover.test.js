@@ -46,15 +46,15 @@ before(async () => {
 });
 
 after(async () => {
-  if (accumulator) m.removeWorktree(accumulator);
+  if (accumulator) await m.removeWorktree(accumulator);
   m.closeProjectDb();
   await model.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* held */ }
 });
 
-beforeEach(() => {
-  if (accumulator) m.removeWorktree(accumulator);
-  accumulator = m.createSandbox([], base);
+beforeEach(async () => {
+  if (accumulator) await m.removeWorktree(accumulator);
+  accumulator = await m.createSandbox([], base);
   model.requests.length = 0;
 });
 

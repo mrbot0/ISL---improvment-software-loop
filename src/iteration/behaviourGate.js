@@ -106,7 +106,7 @@ export async function checkBehaviourPreserved({ sandboxRoot, baseCommit, project
 
   let baseTree;
   try {
-    baseTree = createSandbox([], baseCommit);
+    baseTree = await createSandbox([], baseCommit);
   } catch (err) {
     // Failing OPEN is right: this gate exists to catch a regression, and refusing every refactor
     // because a worktree could not be made would block work it has no evidence against. It says so.
@@ -159,7 +159,7 @@ export async function checkBehaviourPreserved({ sandboxRoot, baseCommit, project
       }
     }
   } finally {
-    try { removeWorktree(baseTree); } catch { /* best-effort */ }
+    try { await removeWorktree(baseTree); } catch { /* best-effort */ }
   }
 
   const compared = projects.filter((p) => p.compared).length;

@@ -7,6 +7,7 @@ import { scanSafety } from './safetyGate.js';
 import { parseCheckAll, testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { confirmFlaky, excusedFailures, getFlakyRetries, noteFlakyTests, recordFlakyEvent } from './flaky.js';
 import { failsAtBase } from './bisect.js';
+import { nearFailure, noteFullRun } from './nearTests.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
 import { briefingFor } from '../context/fleetBriefing.js';
 import { changedPaths as diffPaths } from './changedLines.js';
@@ -62,7 +63,7 @@ export async function review({ diff, sandboxRoot, tasks = [], writers = [], floo
   // Structural DEAD-CODE gate (deterministic, before the LLM): a new file nobody
   // imports, or a new export nobody uses, is not an improvement — it is cruft. The
   // LLM reviewer used to miss this and hand out 99s for it. We catch it for real.
-  const dead = findDeadCode({ diff, sandboxRoot });
+  const dead = await findDeadCode({ diff, sandboxRoot });
 
   /*
    * WHAT MUST NOT BREAK, GIVEN TO THE ONE GRADER THAT COULD ACT ON IT.
@@ -188,6 +189,21 @@ export async function test({ sandboxRoot, changedPaths = [], iterationId = null,
     const key = `${suite.id}:${suite.cwd}`;
     if (seenSuites.has(key)) continue;
     seenSuites.add(key);
+
+    const near = await nearFailure(sandboxRoot, {
+      dir, suite, changed: changedPaths,
+      // Unstable, set aside or already broken before: that is for the whole run below to say.
+      really: async ({ file, suite: one, output }) => !excusedFailures({ project: dir, suite: suite.id, output, changedPaths })
+        && !(getFlakyRetries() > 0 && (await confirmFlaky(sandboxRoot, one, getFlakyRetries(), output).catch(() => ({ flaky: false }))).flaky)
+        && !(baseCommit && await failsAtBase({ projectDir: dir, baseCommit, file }).catch(() => false)),
+    });
+    if (near) {
+      lastIsolation = near.isolated ? { isolated: true, reason: null } : near.isolationReason ? { isolated: false, reason: near.isolationReason } : lastIsolation;
+      results.push({ project: dir, id: suite.id, ok: false, flaky: false, preExisting: false, near: near.file, exitCode: near.exitCode, ms: near.ms, output: tail(near.output || '') });
+      logger.warn?.(`${near.file} (${suite.id}) FAILED (${near.ms}ms): it speaks of what was changed, so the other tests were not run`);
+      continue;
+    }
+
     const res = await runSuite(sandboxRoot, suite);
     const { exitCode, output, ms, isolated, isolationReason } = res;
     if (isolated === false && isolationReason) lastIsolation = { isolated: false, reason: isolationReason };
@@ -197,6 +213,7 @@ export async function test({ sandboxRoot, changedPaths = [], iterationId = null,
       continue;
     }
     let ok = exitCode === 0;
+    if (ok) noteFullRun(dir, suite, ms);
     let flaky = false;
     let preExisting = false;
     // FLAKY GUARD: a failing suite is re-run a bounded number of times. If it then passes, the
@@ -269,7 +286,7 @@ export async function test({ sandboxRoot, changedPaths = [], iterationId = null,
 
   const excused = results.flatMap((r) => r.excused || []);
   const summary = broke.length
-    ? `${broke.length} test suite(s) BROKEN by this change (${suites})`
+    ? `${broke.length} test suite(s) BROKEN by this change (${suites})${broke[0].near ? `: ${broke[0].near} fails, and the other tests were not run` : ''}`
     : inherited.length
       ? `${inherited.length} suite(s) already failing before this change (${suites}) — an earlier commit is the culprit; this change broke nothing`
       : excused.length

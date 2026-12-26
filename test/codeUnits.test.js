@@ -58,8 +58,12 @@ test('a project in Python, Go or TypeScript has something to improve, and what i
   assert.equal(r.functions, 4);
   assert.equal(db.prepare("SELECT fan_in FROM functions WHERE name = 'total'").get().fan_in, 1);
 
+  const again = await catalog({ logger: {} });
+  assert.deepEqual([again.read, again.changed], [0, 0], 'nothing changed: nothing is read and nothing is written');
+
   fs.rmSync(path.join(dir, 'src/store.go'));
   put('src/cart.py', 'def grand_total(rows):\n    pass\n');
-  await catalog({ logger: {} });
+  const later = await catalog({ logger: {} });
+  assert.deepEqual([later.read, later.changed], [1, 1]);
   assert.deepEqual(names(), ['builders/make.ts#makeOne', 'src/cart.py#grand_total', 'src/view.tsx#View']);
 });

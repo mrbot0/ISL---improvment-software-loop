@@ -268,7 +268,7 @@ export async function verifyAtCommit(sha, { signal } = {}) {
   let sandbox = null;
   const since = Date.now();
   try {
-    sandbox = createSandbox([], sha);
+    sandbox = await createSandbox([], sha);
   } catch (err) {
     return { ok: false, error: `could not create a worktree at ${String(sha).slice(0, 8)}: ${err.message}` };
   }
@@ -310,6 +310,6 @@ export async function verifyAtCommit(sha, { signal } = {}) {
             : started ? `the app boots at ${at}, but no test suite was found to run` : `nothing could be checked at ${at}: there are no tests ISL can run and nothing it knows how to start`,
     };
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
 }

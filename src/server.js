@@ -90,7 +90,7 @@ import { approveProposal, applyProposal, rejectProposal } from './apply.js';
 import { verifyProposal } from './sandbox/verifier.js';
 import { handleChatTurn } from './chat.js';
 import { health } from './ollama.js';
-import { currentBranch, headCommit, isDirty } from './sandbox/worktree.js';
+import { currentBranch, headCommit, isDirty, repoState } from './sandbox/worktree.js';
 import { seedAdmin, reapSessions } from './platform/users.js';
 import { bootActiveProject, getActiveProject } from './platform/activeProject.js';
 import { mountPlatformRoutes } from './platform/routes.js';
@@ -127,18 +127,20 @@ mountFeatureRoutes(app, { reanalyzeManagers });
  * `repo` is read on every /api/state and /api/health, and each field is a synchronous
  * `git` spawn. On the socket-driven refetch path that is three process spawns several
  * times a second — pure event-loop tax for data that changes only when you commit.
- * Cache it briefly; the dashboard never needs it fresher than this.
+ * So the page gets the last answer at once and git is asked again on the side, except after ISL itself has moved
+ * something: then the next question waits for the new answer.
  */
-let repoCache = { at: 0, value: null };
+let repoCache = { root: null, at: 0, value: null, asking: null };
 const repoInfo = () => {
-  const now = Date.now();
-  if (now - repoCache.at < 3000 && repoCache.value) return repoCache.value;
-  repoCache = {
-    at: now,
-    value: { branch: currentBranch(), head: headCommit().slice(0, 8), dirty: isDirty() },
-  };
+  if (repoCache.root !== REPO_ROOT || !repoCache.value) {
+    repoCache = { root: REPO_ROOT, at: Date.now(), value: { branch: currentBranch(), head: headCommit().slice(0, 8), dirty: isDirty() }, asking: null };
+  } else if (Date.now() - repoCache.at > 3000 && !repoCache.asking) {
+    const mine = repoCache;
+    mine.asking = repoState(REPO_ROOT).then((value) => { mine.value = value; mine.at = Date.now(); }).finally(() => { mine.asking = null; });
+  }
   return repoCache.value;
 };
+bus.on('event', (e) => { if (/^(deploy|review|project)\.|^iteration\.(finished|promoted)$/.test(e.type)) repoCache.value = null; });
 
 const ok = (res, data) => res.json(data);
 const wrap = (fn) => (req, res) => {
@@ -648,17 +650,17 @@ app.get('/api/proposals/:id', wrap((req, res) => {
   ok(res, p);
 }));
 
-app.post('/api/proposals/:id/approve', wrap((req, res) => {
+app.post('/api/proposals/:id/approve', wrap(async (req, res) => {
   const { note, autoApply = true } = req.body ?? {};
-  ok(res, approveProposal(Number(req.params.id), { note, autoApply }));
+  ok(res, await approveProposal(Number(req.params.id), { note, autoApply }));
 }));
 
 app.post('/api/proposals/:id/reject', wrap((req, res) => {
   ok(res, rejectProposal(Number(req.params.id), req.body?.reason ?? ''));
 }));
 
-app.post('/api/proposals/:id/apply', wrap((req, res) => {
-  ok(res, applyProposal(Number(req.params.id), { mode: req.body?.mode }));
+app.post('/api/proposals/:id/apply', wrap(async (req, res) => {
+  ok(res, await applyProposal(Number(req.params.id), { mode: req.body?.mode }));
 }));
 
 app.post('/api/proposals/:id/reverify', wrap(async (req, res) => {
@@ -833,9 +835,9 @@ if (restoredAtStart) {
 // POST-DEPLOY GUARDRAIL. Each promotion opens a bake window; this is what actually looks at it.
 // One minute is short relative to the default 30-minute window, so a breach is caught while the
 // change is still fresh in the operator's mind — and each pass is three cheap local reads.
-setInterval(() => {
+setInterval(async () => {
   try {
-    const r = checkBakeWindows();
+    const r = await checkBakeWindows();
     if (r.breached) log.warn('dora', `${r.breached} deployment(s) breached their bake window`);
   } catch (err) {
     log.warn('dora', `bake-window check failed: ${err.message}`);

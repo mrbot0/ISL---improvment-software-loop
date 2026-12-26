@@ -125,7 +125,7 @@ export async function planPromotion({ commits = [], isBroken, strictDeps = false
   let sandbox = null;
   let rehearsalBranch = null;
   try {
-    sandbox = createSandbox([], base());
+    sandbox = await createSandbox([], base());
   } catch (err) {
     return { ok: false, error: `could not create a worktree to rehearse in: ${err.message}` };
   }
@@ -288,7 +288,7 @@ export async function planPromotion({ commits = [], isBroken, strictDeps = false
      * repeatedly. The branch is pure scratch: `applyPlan` rebuilds from the approved list rather
      * than trusting a ref that has been sitting around since a previous request.
      */
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
     if (rehearsalBranch) {
       try { git(['branch', '-D', rehearsalBranch]); } catch { /* already gone with the worktree */ }
     }
@@ -310,7 +310,7 @@ export async function applyPlan(shas = [], { verify = null } = {}) {
 
   let sandbox = null;
   try {
-    sandbox = createSandbox([], base());
+    sandbox = await createSandbox([], base());
   } catch (err) {
     return { ok: false, error: `could not create a worktree: ${err.message}` };
   }
@@ -362,7 +362,7 @@ export async function applyPlan(shas = [], { verify = null } = {}) {
   } catch (err) {
     return { ok: false, error: err.message };
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
     // Only when the worktree is gone: git does not delete a branch that is checked out somewhere.
     if (!kept) dropPromotionBranch(branch);
   }

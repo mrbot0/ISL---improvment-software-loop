@@ -35,13 +35,13 @@ before(() => {
   initCoreSchema();
   setActiveProjectConfig({ ...resolveProjectConfig({ id: 'diff', codePath: repo, baseBranch: 'main' }), productDirs: ['src'], worktreeDir: path.join(dir, 'worktrees') });
 });
-after(() => { closeProjectDb(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* held */ } });
+after(async () => { closeProjectDb(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* held */ } });
 
-const inSandbox = (use) => { const box = createSandbox([], 'main'); try { return use(box); } finally { removeWorktree(box); } };
+const inSandbox = async (use) => { const box = await createSandbox([], 'main'); try { return await use(box); } finally { await removeWorktree(box); } };
 
-test('a patch survives being stored: blank last lines, accents, and more than a megabyte', () => {
+test('a patch survives being stored: blank last lines, accents, and more than a megabyte', async () => {
   const big = `${'y'.repeat(99)}\n`.repeat(15_000);
-  const made = inSandbox((box) => {
+  const made = await inSandbox((box) => {
     fs.writeFileSync(path.join(box, 'src/a.txt'), 'one!\ntwo\n\n\n\n');
     fs.writeFileSync(path.join(box, 'src/città.txt'), 'bella\n');
     fs.writeFileSync(path.join(box, 'src/big.txt'), big);
@@ -49,15 +49,15 @@ test('a patch survives being stored: blank last lines, accents, and more than a 
   });
   assert.deepEqual(made.files.sort(), ['src/a.txt', 'src/big.txt', 'src/città.txt']);
   assert.equal(made.additions, 15_002);
-  inSandbox((box) => {
+  await inSandbox((box) => {
     assert.deepEqual(applyDiff(box, made.diff), { applied: true });
     assert.equal(fs.readFileSync(path.join(box, 'src/a.txt'), 'utf8'), 'one!\ntwo\n\n\n\n');
     assert.equal(fs.readFileSync(path.join(box, 'src/big.txt'), 'utf8') === big, true);
   });
 });
 
-test('an option of git is not a commit', () => {
-  assert.throws(() => createSandbox([], '--lock'), /is not a commit/);
+test('an option of git is not a commit', async () => {
+  await assert.rejects(createSandbox([], '--lock'), /is not a commit/);
 });
 
 test('a project with nothing to start and no tests is not called checked', async () => {
@@ -69,12 +69,12 @@ test('a project with nothing to start and no tests is not called checked', async
 test('tests that could not run are no mark, not a full one', async (t) => {
   if (resolveBin('cargo')) return t.skip('cargo is installed here, so the tests would run');
   commit('a crate', { 'src/Cargo.toml': '[package]\nname = "x"\n', 'src/src/lib.rs': '' });
-  const box = createSandbox([], 'main');
+  const box = await createSandbox([], 'main');
   try {
     const r = await graders.test({ sandboxRoot: box, changedPaths: ['src/src/lib.rs'] });
     assert.equal(r.score, null);
     assert.match(r.summary, /^Tests not run: cargo is not installed/);
-  } finally { removeWorktree(box); }
+  } finally { await removeWorktree(box); }
 });
 
 test('a plan that does not go through leaves no branch behind', async () => {

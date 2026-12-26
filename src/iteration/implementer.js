@@ -874,7 +874,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
           // exact "new helper nobody uses" failure. Make the model wire it in or delete it
           // (this also gets vetoed at review, so finishing here just wastes the iteration).
           if (!deadNudged) {
-            const orphans = unusedCreatedFiles(sandboxRoot, created());
+            const orphans = await unusedCreatedFiles(sandboxRoot, created());
             if (orphans.length) {
               deadNudged = true;
               emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'deadcode_rejected' });

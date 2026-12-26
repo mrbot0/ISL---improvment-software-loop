@@ -198,10 +198,11 @@ async function judgeOnce({ role, system, diff, notes = '', writers = [], floor =
     // What the other one could not finish, the first one can: it has read this part already. The lower mark counts.
     if (!said.whole && said.model !== reader.model) {
       const own = await opinion(worst.i, reader.model);
-      if (own.v && (!said.v || own.v.score < said.v.score)) said = own;
+      if (own.v && (own.whole || !said.v) && !(said.v?.score <= own.v.score)) said = own;
     }
     const { v, model } = said;
-    if (v) {
+    // An opinion that stopped half-way did not see the rest: it may take marks off, never give any.
+    if (v && (said.whole || v.score < worst.score)) {
       second = { model, score: v.score, first: worst.score };
       worst.score = Math.round((worst.score + v.score) / 2);
       if (v.score < second.first) worst.reason = v.reason;

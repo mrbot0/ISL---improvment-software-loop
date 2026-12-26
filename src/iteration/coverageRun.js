@@ -348,12 +348,12 @@ async function measure({ dirs, timeoutMs = 900_000, includeWorkingTree = true } 
   const merged = new Map(); // repo-relative file → { lines, covered }
 
   try {
-    sandbox = createSandbox([], 'HEAD');
+    sandbox = await createSandbox([], 'HEAD');
   } catch (err) {
     return unavailable(`could not create the sandbox worktree: ${err.message}`);
   }
 
-  const overlay = includeWorkingTree ? overlayWorkingTree(sandbox) : { dirty: false, applied: 0 };
+  const overlay = includeWorkingTree ? await overlayWorkingTree(sandbox) : { dirty: false, applied: 0 };
   const targets = candidateDirs(sandbox, dirs);
   const blockers = coverageBlockers(sandbox, targets);
 
@@ -439,7 +439,7 @@ async function measure({ dirs, timeoutMs = 900_000, includeWorkingTree = true } 
     };
     return keep(result);
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
 }
 

@@ -291,4 +291,5 @@ export default {
   'the second reader of the plan found it wrong: {0}': 'chi ha riletto il piano lo ha trovato sbagliato: {0}',
   '{0} reads {1} tokens at once, and this is longer': '{0} legge {1} token in una volta, e questo è più lungo',
   '{0} read only a part of it: {1} tokens of about {2}': '{0} ne ha letto solo una parte: {1} token su circa {2}',
+  '{0} test suite(s) BROKEN by this change ({1}): {2} fails, and the other tests were not run': 'Gruppi di test ROTTI da questa modifica: {0} ({1}): {2} non passa, e gli altri test non sono stati eseguiti',
 };

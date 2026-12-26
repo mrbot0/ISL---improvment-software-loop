@@ -53,7 +53,7 @@ const blame = (d) => (d.by ? `task ${d.by.index} "${d.by.title}" [${d.by.agent}]
  * @param {{wave:number, owners:Map, ledger:Map, iterationId:any, logger:any}} ctx
  * @returns {{checked:boolean, fresh:Array}}  `fresh` = i difetti comparsi in QUESTA onda
  */
-function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
+async function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
   /*
    * TUTTO DENTRO IL try, non solo la prima riga.
    *
@@ -70,7 +70,7 @@ function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
    * peggio della sua assenza.
    */
   try {
-    const diff = stageProductAndDiff(accumulator).diff;
+    const { diff } = await stageProductAndDiff(accumulator);
     if (!diff) return { checked: true, fresh: [] };
 
     const found = [];
@@ -96,7 +96,7 @@ function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
     }
 
     // No mode here: a member defined twice loses its first definition whatever the operator prefers.
-    for (const file of changedFiles(accumulator).filter((f) => /\.(js|jsx|mjs|cjs)$/i.test(f))) {
+    for (const file of (await changedFiles(accumulator)).filter((f) => /\.(js|jsx|mjs|cjs)$/i.test(f))) {
       for (const d of newDuplicateMembers(file, fileAtBase(accumulator, file), readSource(accumulator, file))) {
         found.push({ kind: 'duplicate-member', file, name: `${d.cls}.${d.name}` });
       }
@@ -140,7 +140,7 @@ export function attributeFindings(found, { wave, owners, ledger }) {
  */
 async function wholeOrNothing(root, attempt) {
   const read = (f) => { try { return fs.readFileSync(path.join(root, f)); } catch { return null; } };
-  const was = new Map(changedFiles(root).map((f) => [f, read(f)]));
+  const was = new Map((await changedFiles(root)).map((f) => [f, read(f)]));
   try {
     return await attempt();
   } catch (err) {
@@ -230,6 +230,7 @@ export async function implementParallel({
   maxParallel = 2,
   onTaskStart,
   onTaskFinish,
+  onWaveFinish, // awaited: the work of a wave is in the accumulator and nobody is writing there
   signal,
   logger = log.for('implementer'),
 }) {
@@ -272,7 +273,7 @@ export async function implementParallel({
     emit('iteration.wave_started', { iterationId, wave: w + 1, total: waves.length, tasks: wave.length });
 
     // Whatever previous waves produced must be visible to this one.
-    const carry = changedFiles(accumulator);
+    const carry = await changedFiles(accumulator);
     // With the files goes what those waves learned. `handoffBlurb` keeps it short.
     const learned = {
       landed: [...landed],
@@ -287,7 +288,7 @@ export async function implementParallel({
 
       // A wave of one doesn't need its own sandbox — work straight in the accumulator.
       const solo = wave.length === 1;
-      const root = solo ? accumulator : createSandbox([], base);
+      const root = solo ? accumulator : await createSandbox([], base);
       if (!solo && carry.length) copyFiles(accumulator, root, carry);
 
       const t0 = Date.now();
@@ -342,7 +343,7 @@ export async function implementParallel({
 
         return r;
       } finally {
-        if (!solo) removeWorktree(root);
+        if (!solo) await removeWorktree(root);
       }
     });
 
@@ -380,13 +381,15 @@ export async function implementParallel({
       });
     });
 
+    await onWaveFinish?.();
+
     /* --------------------- controllo di fine onda --------------------- */
     for (const { task, index } of wave) {
       for (const f of results[index]?.filesChanged || []) {
         owners.set(f, { wave: w + 1, index: index + 1, agent: task.agent, title: task.title });
       }
     }
-    const audit = auditWave(accumulator, { wave: w + 1, owners, ledger: defects, iterationId, logger });
+    const audit = await auditWave(accumulator, { wave: w + 1, owners, ledger: defects, iterationId, logger });
     if (audit.checked) lastAudited = w + 1;
     if (audit.fresh.length) {
       emit('iteration.wave_defects', {

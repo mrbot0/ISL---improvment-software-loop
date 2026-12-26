@@ -302,13 +302,13 @@ async function bootServer(sandboxRoot, { signal } = {}) {
 async function passesAt(commit, check, opts) {
   let dir;
   try {
-    dir = createSandbox([], commit);
+    dir = await createSandbox([], commit);
     return (await check(dir, opts)).ok;
   } catch {
     if (opts.signal?.aborted) throw new Error('interrupted');
     return true; // could not compare: the failure stands
   } finally {
-    if (dir) removeWorktree(dir);
+    if (dir) await removeWorktree(dir);
   }
 }
 

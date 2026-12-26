@@ -89,7 +89,7 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
     const found = (knowledge?.results || []).slice(0, 8).map((r) => (
       r.kind === 'memory' ? { kind: 'lesson', label: r.title, hint: r.snippet, run: () => onNavigate('memory') }
         : r.kind === 'change' ? { kind: 'change', label: r.title, hint: r.sha, run: () => onNavigate('summary') }
-          : { kind: 'code', label: r.title, hint: r.symbols?.slice(0, 4).join(' · '), run: () => onNavigate('explorer') }));
+          : { kind: 'code', label: r.title, hint: r.symbol ? `${r.symbol} · ${r.line}` : r.symbols?.slice(0, 4).join(' · '), run: () => onNavigate('explorer') }));
     return [...local, ...found].slice(0, MAX_SHOWN);
   }, [q, nav, tabs, actions, data, onNavigate, knowledge]);
 

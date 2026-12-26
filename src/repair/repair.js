@@ -55,7 +55,7 @@ export async function diagnose({ signal } = {}) {
   let sandbox = null;
   emit('repair.started', { phase: 'diagnose' });
   try {
-    sandbox = createSandbox([], 'HEAD');
+    sandbox = await createSandbox([], 'HEAD');
   } catch (err) {
     const out = { ok: false, error: `could not create a sandbox to test in: ${err.message}`, checkedAt: Date.now(), findings: [], failing: [] };
     setSetting(LAST_KEY, JSON.stringify(out));
@@ -63,7 +63,7 @@ export async function diagnose({ signal } = {}) {
   }
 
   try {
-    const overlay = overlayWorkingTree(sandbox);
+    const overlay = await overlayWorkingTree(sandbox);
     const result = await verifyLocalExecution({ sandboxRoot: sandbox, iterationId: null, signal });
     const findings = Object.entries(result.checks || {}).map(([name, c]) => toFinding(name, c));
     const failing = findings.filter((f) => !f.ok && !f.skipped);
@@ -85,7 +85,7 @@ export async function diagnose({ signal } = {}) {
     lg.info(out.summary);
     return out;
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
 }
 
@@ -99,7 +99,7 @@ export async function repair({ signal, commit = 'HEAD', overlay: useOverlay = tr
   let sandbox = null;
   emit('repair.started', { phase: 'repair', commit });
   try {
-    sandbox = createSandbox([], commit);
+    sandbox = await createSandbox([], commit);
   } catch (err) {
     return { ok: false, error: `could not create a sandbox to repair in: ${err.message}` };
   }
@@ -108,7 +108,7 @@ export async function repair({ signal, commit = 'HEAD', overlay: useOverlay = tr
     // Repairing a SPECIFIC commit — as the promote flow does for a blocker — must not overlay the
     // working tree: the question there is whether that commit is sound, and mixing in uncommitted
     // edits would answer a different one.
-    const overlay = useOverlay && commit === 'HEAD' ? overlayWorkingTree(sandbox) : { dirty: false, applied: 0 };
+    const overlay = useOverlay && commit === 'HEAD' ? await overlayWorkingTree(sandbox) : { dirty: false, applied: 0 };
     const initial = await verifyLocalExecution({ sandboxRoot: sandbox, iterationId: null, signal });
 
     if (initial.ok) {
@@ -155,7 +155,7 @@ export async function repair({ signal, commit = 'HEAD', overlay: useOverlay = tr
     lg.warn(`repair failed: ${err.message}`);
     return { ok: false, error: err.message };
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
 }
 

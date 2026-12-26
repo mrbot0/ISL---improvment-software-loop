@@ -22,6 +22,11 @@ export async function startFakeModel({ answer = () => '{}', embedding = () => [1
           model.embedded.push(request.prompt);
           return res.end(JSON.stringify({ embedding: await model.embedding(request.prompt) }));
         }
+        if (req.url === '/api/embed') { // one after the other, as they would be asked one at a time
+          const embeddings = [];
+          for (const text of request.input) { model.embedded.push(text); embeddings.push(await model.embedding(text)); }
+          return res.end(JSON.stringify({ embeddings }));
+        }
         model.requests.push(request);
         const reply = await model.answer(request);
         const message = typeof reply === 'string'

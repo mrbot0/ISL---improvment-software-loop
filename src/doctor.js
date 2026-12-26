@@ -44,7 +44,7 @@ if (h.ok) {
 // 5. The sandbox — the single most failure-prone piece, so exercise it for real.
 let sandbox;
 try {
-  sandbox = createSandbox([], 'HEAD');
+  sandbox = await createSandbox([], 'HEAD');
   record('git worktree sandbox', true, sandbox);
   for (const p of roots) {
     const suite = testCommandFor(sandbox, p);
@@ -57,7 +57,7 @@ try {
 } catch (err) {
   record('git worktree sandbox', false, err.message);
 } finally {
-  if (sandbox) removeWorktree(sandbox);
+  if (sandbox) await removeWorktree(sandbox);
 }
 
 const failed = checks.filter((c) => !c.ok);

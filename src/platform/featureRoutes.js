@@ -213,11 +213,11 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     const started = startBisect({ verify, limit: Math.min(30, Math.max(4, Number(limit) || 25)) });
     res.json({ started, running: true });
   }));
-  app.post('/api/regression/revert', wrap((req, res) => {
+  app.post('/api/regression/revert', wrap(async (req, res) => {
     const sha = String(req.body?.sha || '').trim();
     if (!sha) return res.status(400).json({ error: 'sha required' });
     if (!COMMIT_ID.test(sha)) return res.status(400).json({ error: `unknown commit ${sha}` });
-    const r = revertCommit({ sha });
+    const r = await revertCommit({ sha });
     if (!r.ok) return res.status(409).json({ ...r, error: r.error || r.reason });
     res.json(r);
   }));
@@ -235,13 +235,13 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // agents and Alfred (the symbol-graph + lexical half of RAG; no embedding model required).
   app.get('/api/knowledge', wrap(async (req, res) => {
     const q = String(req.query?.q || '').trim();
-    if (!q) return res.json({ query: '', results: [], stats: knowledgeStats() });
+    if (!q) return res.json({ query: '', results: [], stats: await knowledgeStats() });
     const r = await queryIndex(q, { k: 10 });
-    res.json({ ...r, stats: knowledgeStats() });
+    res.json({ ...r, stats: await knowledgeStats() });
   }));
-  app.post('/api/knowledge/embed', wrap((_req, res) => {
+  app.post('/api/knowledge/embed', wrap(async (_req, res) => {
     const started = startEmbeddingBuild();
-    res.json({ started, stats: knowledgeStats() });
+    res.json({ started, stats: await knowledgeStats() });
   }));
   app.get('/api/similar-changes', wrap(async (req, res) => {
     const q = String(req.query?.q || '').trim();
@@ -502,7 +502,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     ...doraMetrics({ days: Math.min(365, Math.max(1, Number(req.query?.days) || 30)) }),
     recent: listDeployments(25),
   })));
-  app.post('/api/dora/check', wrap((_req, res) => res.json(checkBakeWindows())));
+  app.post('/api/dora/check', wrap(async (_req, res) => res.json(await checkBakeWindows())));
   app.post('/api/dora/bake-window', wrap((req, res) => { setBakeWindowMinutes(req.body?.minutes); res.json({ minutes: getBakeWindowMinutes() }); }));
   app.post('/api/dora/auto-revert', wrap((req, res) => { setAutoRevertEnabled(req.body?.enabled); res.json({ enabled: isAutoRevertEnabled() }); }));
   app.post('/api/dora/:id/resolve', wrap((req, res) => res.json(resolveBreach(Number(req.params.id), { revertedSha: req.body?.sha || null }))));

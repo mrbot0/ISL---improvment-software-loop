@@ -3,7 +3,8 @@ import path from 'node:path';
 import { CODE_DIRS, REPO_ROOT } from '../config.js';
 import { GENERATED_DIRS, isTestPath } from '../core/projectRoots.js';
 import { languageOf } from '../languages.js';
-import { countFunctionsByStatus, forgetGoneFunctions, upsertFunction } from '../db_iteration.js';
+import { fileMemo } from '../core/fileMemo.js';
+import { countFunctionsByStatus, forgetGoneFunctions, upsertFunctions } from '../db_iteration.js';
 import { log } from '../logger.js';
 import { hasUnits, unitsOf } from './codeUnits.js';
 
@@ -53,6 +54,16 @@ const COMMON_IDENT = new Set([
   'type', 'id', 'idx', 'obj', 'arr', 'str', 'num', 'temp', 'tmp', 'test', 'noop', 'now', 'load',
 ]);
 
+const breathe = () => new Promise((r) => { setImmediate(r); });
+
+/** What the catalogue needs of one file. The names it uses are one text: ten thousand sets would fill the memory. */
+const factsOf = fileMemo((src, rel) => ({
+  units: unitsOf(src, languageOf(rel)),
+  loc: src.split('\n').length,
+  todos: (src.match(/TODO|FIXME|XXX|HACK/g) || []).length,
+  words: [...new Set(src.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) || [])].join(' '),
+}));
+
 /**
  * @returns {Promise<{files:number, functions:number, summary:string, counts:object}>}
  */
@@ -62,28 +73,16 @@ export async function catalog({ logger = log.for('cataloger') } = {}) {
   const files = [...new Set(CODE_DIRS.flatMap((d) => walk(d.split(path.sep).join('/'))))];
   logger.info?.(`scanning ${files.length} source file(s)`);
 
-  // Pass 1: read every file once, extract units, and tokenise it into the set of
-  // identifiers it uses. Reading hundreds of files is synchronous I/O, so we yield
-  // to the event loop every so often — otherwise the whole server (HTTP + the live
-  // WebSocket) freezes for the duration of the scan, and the dashboard shows
-  // "connection lost" mid-iteration.
+  // Pass 1: the units of every file and the names it uses. Only a file that changed since the last time is read;
+  // reading is synchronous, so every so often the server gets a turn, or every page would say "connection lost".
   const perFile = [];
-  let read = 0;
+  const already = factsOf.reads();
+  let rested = already;
   for (const rel of files) {
-    let src;
-    try {
-      src = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
-    } catch {
-      continue;
-    }
-    const units = unitsOf(src, languageOf(rel));
-    const todos = (src.match(/TODO|FIXME|XXX|HACK/g) || []).length;
-    // Every distinct identifier in the file — computed once, so fan-in becomes a set
-    // lookup instead of a regex per candidate name per file.
-    const idents = new Set(src.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) || []);
-    perFile.push({ rel, units, loc: src.split('\n').length, todos, idents });
-    if (++read % 40 === 0) await new Promise((r) => setImmediate(r));
+    try { perFile.push({ rel, ...factsOf.of(path.join(REPO_ROOT, rel), rel) }); } catch { continue; }
+    if (factsOf.reads() - rested >= 40) { rested = factsOf.reads(); await breathe(); }
   }
+  const read = factsOf.reads() - already;
 
   /**
    * Fan-in: how many OTHER files reference this unit.
@@ -97,8 +96,7 @@ export async function catalog({ logger = log.for('cataloger') } = {}) {
    * Cost: testing every exported name against every file with a regex is
    * O(files × names) regex executions — hundreds of thousands of them — and it ran
    * synchronously at the top of every iteration, blocking the event loop for seconds.
-   * Instead we build an inverted index from the identifier sets we already have:
-   * one pass, O(total identifiers), no regex.
+   * Instead every word a file uses is looked up once among the exported names: one pass, no regex.
    */
   const exportDefiners = new Map(); // exported name → Set(files that define+export it)
   for (const f of perFile) {
@@ -112,21 +110,19 @@ export async function catalog({ logger = log.for('cataloger') } = {}) {
 
   const fanIn = new Map(); // exported name → count of OTHER files that reference it
   for (const f of perFile) {
-    for (const name of exportDefiners.keys()) {
-      if (exportDefiners.get(name).has(f.rel)) continue; // its own defining file isn't fan-in
-      if (f.idents.has(name)) fanIn.set(name, (fanIn.get(name) || 0) + 1);
+    for (const word of f.words.split(' ')) {
+      const definers = exportDefiners.get(word);
+      if (definers && !definers.has(f.rel)) fanIn.set(word, (fanIn.get(word) || 0) + 1); // its own file isn't fan-in
     }
   }
 
-  let count = 0;
+  const rows = [];
   for (const f of perFile) {
-    const fileTodo = f.todos;
     for (const u of f.units) {
-      // A non-exported unit keeps an honest zero.
-      const units = u.exported ? (fanIn.get(u.name) ?? 0) : 0;
-      // Weight favours complex, widely-referenced, TODO-laden, larger units.
-      const weight = u.complexity * 6 + units * 10 + fileTodo * 8 + Math.min(40, Math.round(f.loc / 10));
-      upsertFunction({
+      // A non-exported unit keeps an honest zero. Weight favours complex, widely-referenced, TODO-laden, larger units.
+      const callers = u.exported ? (fanIn.get(u.name) ?? 0) : 0;
+      const weight = u.complexity * 6 + callers * 10 + f.todos * 8 + Math.min(40, Math.round(f.loc / 10));
+      rows.push({
         path: f.rel,
         name: u.name,
         kind: u.kind,
@@ -134,20 +130,27 @@ export async function catalog({ logger = log.for('cataloger') } = {}) {
         startLine: u.startLine,
         loc: f.loc,
         complexity: u.complexity,
-        fanIn: units,
-        todos: fileTodo,
+        fanIn: callers,
+        todos: f.todos,
         weight,
       });
-      count++;
     }
   }
+  // Written a few hundred at a time, and only the ones that are not already in the catalogue as they are.
+  let changed = 0;
+  const once = [...new Map(rows.map((r) => [`${r.path}\0${r.name}`, r])).values()]; // two of the same name in a file are one line
+  for (let i = 0; i < once.length; i += 400) {
+    changed += upsertFunctions(once.slice(i, i + 400));
+    await breathe();
+  }
+  const count = rows.length;
 
   // What was deleted or renamed since the last look is not work any more: the planner went on choosing it,
   // and the task failed on a file that is not there. Only after a look that saw something.
-  if (count) forgetGoneFunctions(perFile.flatMap((f) => f.units.map((u) => [f.rel, u.name])));
+  if (count) forgetGoneFunctions(rows.map((r) => [r.path, r.name]));
 
   const counts = countFunctionsByStatus();
-  const summary = `Catalogued ${count} unit(s) across ${files.length} files · ${counts.pending} pending, ${counts.improved} improved`;
+  const summary = `Catalogued ${count} unit(s) across ${files.length} files (${read} read, ${changed} unit(s) changed) · ${counts.pending} pending, ${counts.improved} improved`;
   logger.info?.(summary);
-  return { files: files.length, functions: count, counts, summary };
+  return { files: files.length, functions: count, read, changed, counts, summary };
 }

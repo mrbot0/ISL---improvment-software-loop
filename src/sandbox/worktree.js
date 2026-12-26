@@ -1,5 +1,5 @@
 import { gitBin, isPlaceholder, resolveBin } from '../core/resolveBin.js';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectRoots } from '../core/projectRoots.js';
@@ -9,6 +9,26 @@ import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } fr
 export function git(args, cwd = REPO_ROOT) {
   return once([cwd, ...args], () => execFileSync(gitBin(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim());
 }
+
+/**
+ * The same without stopping the server while git works. For what can take seconds on a big project: a checkout, the
+ * state of the tree, a search. The output is as git wrote it; a failure carries git's exit code in `status`.
+ */
+export const gitAsync = (args, cwd = REPO_ROOT) => new Promise((resolve, reject) => {
+  execFile(gitBin(), args, { cwd, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+    if (!err) return resolve(stdout);
+    if (typeof err.code === 'number') err.status = err.code;
+    return reject(Object.assign(err, { stdout, stderr }));
+  });
+});
+
+/** Checkouts are made and removed one at a time: they share the list git keeps of them. */
+let checkouts = Promise.resolve();
+const inTurn = (job) => {
+  const mine = checkouts.then(job);
+  checkouts = mine.catch(() => {});
+  return mine;
+};
 
 /*
  * Starting git takes about a tenth of a second on Windows, and the whole server waits for it. The state of a
@@ -73,6 +93,13 @@ export const isDirty = () => {
   }
 };
 
+/** Branch, commit and "are there changes" of a checkout, for the pages that ask for them all the time. */
+export async function repoState(root = REPO_ROOT) {
+  const ask = (...args) => gitAsync(args, root).then((out) => out.trim(), () => '');
+  const [branch, head, changes] = await Promise.all([ask('rev-parse', '--abbrev-ref', 'HEAD'), ask('rev-parse', 'HEAD'), ask('status', '--porcelain', '--untracked-files=no')]);
+  return { branch, head: head.slice(0, 8), dirty: changes.length > 0 };
+}
+
 /**
  * node_modules are not tracked by git, so a fresh worktree cannot run the test
  * suite. Link them from the main checkout instead of reinstalling (~1s vs ~60s).
@@ -98,31 +125,32 @@ function linkNodeModules(worktreePath) {
  * dependencies, and `git worktree remove` walks into them: one that is missed is a node_modules deleted
  * from the project. A list of names, or the active project's folders, can be out of date; this cannot.
  */
-function unlinkNodeModules(dir, depth = 0) {
+async function unlinkNodeModules(dir, depth = 0) {
   let entries;
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
   for (const e of entries) {
     const p = path.join(dir, e.name);
-    if (fs.lstatSync(p).isSymbolicLink()) {
-      if (e.name === 'node_modules') fs.unlinkSync(p);
+    if ((await fs.promises.lstat(p)).isSymbolicLink()) {
+      if (e.name === 'node_modules') await fs.promises.unlink(p);
     } else if (e.isDirectory() && e.name !== 'node_modules' && e.name !== '.git' && depth < 6) {
-      unlinkNodeModules(p, depth + 1);
+      await unlinkNodeModules(p, depth + 1);
     }
   }
 }
 
 /**
  * Create a detached worktree at `commit`, apply `files`, and return its path.
- * The caller must always removeWorktree() in a finally block.
+ * The caller must always `await removeWorktree()` in a finally block.
  *
  * @param {Array<{path:string,newContent:string}>} files
+ * @returns {Promise<string>}
  */
-export function createSandbox(files, commit = 'HEAD') {
+export async function createSandbox(files, commit = 'HEAD') {
   if (String(commit).startsWith('-')) throw new Error(`"${commit}" is not a commit`); // git would read an option
   fs.mkdirSync(WORKTREE_DIR, { recursive: true });
   const dir = path.join(WORKTREE_DIR, `wt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
-  git(['worktree', 'add', '--detach', '--quiet', dir, commit]);
+  await inTurn(() => gitAsync(['worktree', 'add', '--detach', '--quiet', dir, commit]));
   try {
     linkNodeModules(dir);
     for (const f of files) {
@@ -131,26 +159,28 @@ export function createSandbox(files, commit = 'HEAD') {
       fs.writeFileSync(target, f.newContent, 'utf8');
     }
   } catch (err) {
-    removeWorktree(dir);
+    await removeWorktree(dir);
     throw err;
   }
   return dir;
 }
 
-export function removeWorktree(dir) {
+export async function removeWorktree(dir) {
   // If a link cannot be removed the folder stays: a leftover worktree costs disk, the other mistake
   // costs somebody their dependencies.
-  try { unlinkNodeModules(dir); } catch { return; }
-  try {
-    git(['worktree', 'remove', '--force', dir]);
-  } catch {
+  try { await unlinkNodeModules(dir); } catch { return; }
+  await inTurn(async () => {
     try {
-      fs.rmSync(dir, { recursive: true, force: true });
-      git(['worktree', 'prune']);
+      await gitAsync(['worktree', 'remove', '--force', dir]);
     } catch {
-      /* best effort — a stale worktree is not worth crashing the server over */
+      try {
+        await fs.promises.rm(dir, { recursive: true, force: true });
+        await gitAsync(['worktree', 'prune']);
+      } catch {
+        /* best effort — a stale worktree is not worth crashing the server over */
+      }
     }
-  }
+  });
 }
 
 /* ---------------------- iteration engine git helpers ---------------------- */
@@ -217,19 +247,19 @@ export const moveBranch = (branch, sha) => git(['branch', '-f', branch, sha]);
  * Stage the product files an implementer is allowed to touch, and return the
  * resulting diff + line stats. Nothing is committed yet — this feeds the graders.
  */
-export function stageProductAndDiff(dir) {
+export async function stageProductAndDiff(dir) {
   // The product dirs this branch actually has (detected at boot), filtered again
   // against the sandbox — a missing pathspec aborts `git add` outright.
   const specs = PRODUCT_DIRS.filter((p) => fs.existsSync(path.join(dir, p)));
   // The dependency links are not part of anybody's change. A `node_modules/` line in .gitignore matches
   // folders only, and a link is not one.
-  git(['add', '-A', '--', ...specs, ':(exclude,glob)**/node_modules', ':(exclude,glob)**/node_modules/**'], dir);
+  await gitAsync(['add', '-A', '--', ...specs, ':(exclude,glob)**/node_modules', ':(exclude,glob)**/node_modules/**'], dir);
   // Not through `git()`. It trims, and a patch that ends with an empty line of context does not apply once
   // it has lost it; it stops at 1 MB, and a big change died there. `-z` gives the names as they are: an
   // accented one came back quoted, and every check that looked for that file did not find it.
-  const read = (...args) => execFileSync(gitBin(), ['diff', '--cached', ...args], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 512 * 1024 * 1024 });
-  const diff = read();
-  const files = read('--name-only', '-z').split('\0').filter(Boolean);
+  const read = (...args) => gitAsync(['diff', '--cached', ...args], dir);
+  const [diff, names] = await Promise.all([read(), read('--name-only', '-z')]);
+  const files = names.split('\0').filter(Boolean);
   let additions = 0;
   let deletions = 0;
   for (const line of diff.split('\n')) {
@@ -250,18 +280,21 @@ export function stageProductAndDiff(dir) {
  *
  * `-z` also gives the names as they are, with no quoting for spaces or accents.
  */
+const statusArgs = (untracked) => ['status', '--porcelain', '-z', '--no-renames', `--untracked-files=${untracked ? 'all' : 'no'}`];
+const entriesOf = (out) => out.split('\0').filter(Boolean).map((e) => ({ code: e.slice(0, 2), path: e.slice(3) }));
+
 export function statusEntries({ cwd = REPO_ROOT, untracked = false } = {}) {
-  const args = ['status', '--porcelain', '-z', '--no-renames', `--untracked-files=${untracked ? 'all' : 'no'}`];
+  const args = statusArgs(untracked);
   const out = once([cwd, ...args], () => execFileSync(gitBin(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }));
-  return out.split('\0').filter(Boolean).map((e) => ({ code: e.slice(0, 2), path: e.slice(3) }));
+  return entriesOf(out);
 }
 
 /**
  * Every file a worktree has modified relative to its checkout, added or not.
  * This is how a parallel wave knows what to carry between sandboxes.
  */
-export const changedFiles = (dir) =>
-  statusEntries({ cwd: dir, untracked: true }).map((e) => e.path).filter((p) => !/(^|\/)node_modules(\/|$)/.test(p));
+export const changedFiles = async (dir) =>
+  entriesOf(await gitAsync(statusArgs(true), dir)).map((e) => e.path).filter((p) => !/(^|\/)node_modules(\/|$)/.test(p));
 
 /**
  * Mirror the checkout's uncommitted changes into a sandbox.
@@ -269,9 +302,9 @@ export const changedFiles = (dir) =>
  * The sandbox is created at a commit, which is reproducible but not what the operator is looking at.
  * Untracked files stay out: finding them means walking every node_modules in the repository.
  */
-export function overlayWorkingTree(sandbox) {
+export async function overlayWorkingTree(sandbox) {
   let entries;
-  try { entries = statusEntries(); } catch { return { dirty: false, applied: 0 }; }
+  try { entries = entriesOf(await gitAsync(statusArgs(false))); } catch { return { dirty: false, applied: 0 }; }
   const applied = copyFiles(REPO_ROOT, sandbox, entries.map((e) => e.path)).length;
   return { dirty: applied > 0, applied };
 }
@@ -340,8 +373,8 @@ export function applyDiff(dir, diff) {
 }
 
 /** Commit the already-staged changes in a worktree. Returns the new SHA. */
-export function commitStaged(dir, message) {
-  git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'commit', '--quiet', '-m', message], dir);
+export async function commitStaged(dir, message) {
+  await gitAsync(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'commit', '--quiet', '-m', message], dir);
   return git(['rev-parse', 'HEAD'], dir);
 }
 

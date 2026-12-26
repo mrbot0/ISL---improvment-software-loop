@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isTestPath } from '../core/projectRoots.js';
 import { isCodeLanguage, languageOf } from '../languages.js';
-import { git } from '../sandbox/worktree.js';
+import { git, gitAsync } from '../sandbox/worktree.js';
 import { extractExports } from './contractDiff.js';
 import { addedLinesByFile } from './changedLines.js';
 
@@ -89,11 +89,27 @@ const stem = (file) => path.posix.basename(file).replace(/\.[^.]+$/, '');
 function lookup(root) {
   const seen = new Map();
   const once = (key, ask) => { if (!seen.has(key)) seen.set(key, ask()); return seen.get(key); };
+  const WHO_NAMES = (name) => ['grep', '-lIwF', '--untracked', '-e', name, '--', '.', ':(exclude,icase)*.md', ':(exclude,icase)*.txt', ':(exclude,icase)*.lock', ':(exclude,icase)*.snap'];
+
+  /** Ask about many names while the server goes on working. What is found here is not looked up again below. */
+  const learn = async (names) => {
+    const left = [...new Set(names)].filter((n) => !seen.has(`m:${n}`));
+    const next = async () => {
+      for (let name = left.pop(); name != null; name = left.pop()) {
+        const key = `m:${name}`;
+        await gitAsync(WHO_NAMES(name), root).then(
+          (out) => seen.set(key, out.split('\n').map((s) => s.trim()).filter(Boolean)),
+          (err) => seen.set(key, err.status === 1 ? [] : null),
+        );
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, next));
+  };
 
   /** The files that mention `name` as a whole word, or null when git could not say. Documentation does not use code. */
   const mentions = (name) => once(`m:${name}`, () => {
     try {
-      const out = git(['grep', '-lIwF', '--untracked', '-e', name, '--', '.', ':(exclude,icase)*.md', ':(exclude,icase)*.txt', ':(exclude,icase)*.lock', ':(exclude,icase)*.snap'], root);
+      const out = git(WHO_NAMES(name), root);
       return out.split('\n').map((s) => s.trim()).filter(Boolean);
     } catch (err) {
       return err.status === 1 ? [] : null; // 1 is "nothing found"; anything else is "I do not know"
@@ -120,7 +136,7 @@ function lookup(root) {
     };
   };
 
-  return { once, mentions, loaders, packageOf };
+  return { once, learn, mentions, loaders, packageOf };
 }
 
 /** Is this file found by its place or its kind, so that nobody has to name it? */
@@ -159,13 +175,18 @@ function neighboursUnnamed(root, file, created, ask) {
   return near.unnamed >= 2 && near.unnamed * 2 >= near.all;
 }
 
+/** What other code would call this file by: its own name, and for some languages the names of what is in it. */
+function namesOf(root, file) {
+  const bySymbol = NAMED_BY_SYMBOL.has(languageOf(file));
+  const names = bySymbol ? extractExports(file, read(root, file)) : [];
+  return bySymbol && !names.length ? null : [...new Set([stem(file), ...names])].slice(0, 30);
+}
+
 /** Does anything else mention this file, by its name or by what is in it? `null`: no way to tell. */
 function used(root, file, ask) {
-  const lang = languageOf(file);
-  const bySymbol = NAMED_BY_SYMBOL.has(lang);
-  const names = bySymbol ? extractExports(file, read(root, file)) : [];
-  if (bySymbol && !names.length) return null; // nothing public in it: used, if at all, by names we do not read
-  const found = [...new Set([stem(file), ...names])].slice(0, 30).map((n) => ask.mentions(n));
+  const names = namesOf(root, file);
+  if (!names) return null; // nothing public in it: used, if at all, by names we do not read
+  const found = names.map((n) => ask.mentions(n));
   if (found.some((f) => f?.some((other) => other !== file))) return true;
   return found.includes(null) ? null : false;
 }
@@ -231,13 +252,18 @@ function namesAdded(root, file, lines) {
 }
 
 /**
- * @returns {Array<{file, symbol, kind:'unused-file'|'unused-export', message}>}
+ * @returns {Promise<Array<{file, symbol, kind:'unused-file'|'unused-export', message}>>}
  */
-export function findDeadCode({ diff, sandboxRoot }) {
+export async function findDeadCode({ diff, sandboxRoot }) {
   if (!diff || !diff.trim()) return [];
   const created = createdIn(diff);
   const ask = lookup(sandboxRoot);
   const findings = [];
+  const added = addedLinesByFile(diff);
+  await ask.learn([
+    ...[...created].filter(judgedFile).flatMap((f) => namesOf(sandboxRoot, f) ?? []),
+    ...[...added].filter(([f]) => !created.has(f) && judgedFile(f)).flatMap(([f, lines]) => namesAdded(sandboxRoot, f, lines)),
+  ]);
 
   // 1) A brand-new module that nothing imports.
   for (const f of created) {
@@ -247,7 +273,7 @@ export function findDeadCode({ diff, sandboxRoot }) {
   }
 
   // 2) A new export added to an existing file that nothing uses.
-  for (const [file, lines] of addedLinesByFile(diff)) {
+  for (const [file, lines] of added) {
     if (created.has(file) || !judgedFile(file)) continue;
     const names = namesAdded(sandboxRoot, file, lines);
     if (!names.length || (!/(^|\/)index\.[cm]?[jt]sx?$/.test(file) && loadedByName(sandboxRoot, file, ask))) continue;
@@ -269,8 +295,9 @@ export function findDeadCode({ diff, sandboxRoot }) {
  * implementer to catch dead code at the source — before it ever reaches review — so
  * it can wire the new module in (or delete it) instead of shipping cruft.
  */
-export function unusedCreatedFiles(sandboxRoot, files = []) {
+export async function unusedCreatedFiles(sandboxRoot, files = []) {
   const created = new Set(files);
   const ask = lookup(sandboxRoot);
+  await ask.learn(files.filter(judgedFile).flatMap((f) => namesOf(sandboxRoot, f) ?? []));
   return files.filter((f) => isOrphan(sandboxRoot, f, created, ask));
 }

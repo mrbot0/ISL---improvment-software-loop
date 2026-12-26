@@ -1,7 +1,7 @@
 import { ollama as cfg, llm } from './config.js';
 import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
-import { contextFor, noteRemote, readsRemotely, roomIn, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
+import { contextFor, readLess, readsRemotely, roomIn, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
 import { placeOf } from './core/modelPlace.js';
 import { watchRepetition } from './core/repetition.js';
 import { recordUsage, withinBudget } from './core/costMeter.js';
@@ -124,10 +124,6 @@ export async function health() {
     return { ok: false, error: err.message, host: cfg.host };
   }
 }
-
-/** Far fewer tokens than the text is worth, or somewhat fewer and just as many as a small server usually reads. */
-const USUAL_SIZES = [2048, 4096, 8192, 16_384];
-const readLess = (read, sent) => sent > 1500 && (read < sent * 0.4 || (read < sent * 0.85 && USUAL_SIZES.some((n) => read <= n && read > n * 0.95)));
 
 /**
  * Streaming chat with tool support.
@@ -310,10 +306,7 @@ export async function chat({
   usage = lost;
   meter(usage, false);
   // Some services shorten what is too long without a word. The number of tokens they read gives it away.
-  if (whole && remote && read && readLess(read, sent)) {
-    noteRemote(name, read); // the next time its parts are of this size
-    throw new DoesNotFit(`${name} read only a part of it: ${read} tokens of about ${sent}`);
-  }
+  if (remote && read && readLess(name, read, sent) && whole) throw new DoesNotFit(`${name} read only a part of it: ${read} tokens of about ${sent}`);
   return { content, thinking, toolCalls, usage, cut };
 
   async function consumeStream(res, check) {

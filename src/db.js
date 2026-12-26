@@ -48,6 +48,24 @@ export function openProjectDb(dbPath) {
   return _handle;
 }
 
+let writing = false;
+/** Many writes as one: all of them or none, and the disk is asked once. `work` must not wait for anything. */
+export function inOneWrite(work) {
+  if (writing) return work();
+  _handle.exec('BEGIN IMMEDIATE');
+  writing = true;
+  try {
+    const result = work();
+    _handle.exec('COMMIT');
+    return result;
+  } catch (err) {
+    _handle.exec('ROLLBACK');
+    throw err;
+  } finally {
+    writing = false;
+  }
+}
+
 export function closeProjectDb() {
   if (_handle) {
     try {

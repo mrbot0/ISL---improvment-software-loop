@@ -3,7 +3,7 @@
  * feature backlog, iterations, their phases and tasks, tunable KPI weights, and
  * notifications. Shares the same SQLite handle as db.js.
  */
-import { db, registerSchema } from './db.js';
+import { db, inOneWrite, registerSchema } from './db.js';
 
 const now = () => Date.now();
 const J = (v) => JSON.stringify(v ?? null);
@@ -268,15 +268,21 @@ const rowToFn = (r) => ({
   failures: r.failures,
 });
 
-export function upsertFunction(f) {
-  db.prepare(
+/** Puts a batch of units in the catalogue, all in one write. One that is there as it is stays untouched. @returns how many changed */
+export function upsertFunctions(list) {
+  const put = db.prepare(
     `INSERT INTO functions (path, name, kind, signature, start_line, loc, complexity, fan_in, todos, weight, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(path, name) DO UPDATE SET
        signature = excluded.signature, start_line = excluded.start_line, loc = excluded.loc,
        complexity = excluded.complexity, fan_in = excluded.fan_in, todos = excluded.todos,
-       weight = excluded.weight, updated_at = excluded.updated_at`,
-  ).run(f.path, f.name, f.kind || 'function', f.signature || '', f.startLine || 0, f.loc || 0, f.complexity || 0, f.fanIn || 0, f.todos || 0, f.weight || 0, now());
+       weight = excluded.weight, updated_at = excluded.updated_at
+     WHERE signature IS NOT excluded.signature OR start_line IS NOT excluded.start_line OR loc IS NOT excluded.loc
+        OR complexity IS NOT excluded.complexity OR fan_in IS NOT excluded.fan_in OR todos IS NOT excluded.todos OR weight IS NOT excluded.weight`,
+  );
+  return inOneWrite(() => list.reduce((n, f) => n + Number(
+    put.run(f.path, f.name, f.kind || 'function', f.signature || '', f.startLine || 0, f.loc || 0, f.complexity || 0, f.fanIn || 0, f.todos || 0, f.weight || 0, now()).changes,
+  ), 0));
 }
 
 /** Forget the pieces of code that are waiting for a turn and are not in the project any more. `there` is [path, name] pairs. */
@@ -284,7 +290,7 @@ export function forgetGoneFunctions(there) {
   const known = new Set(there.map(([file, name]) => `${file}\0${name}`));
   const gone = db.prepare("SELECT id, path, name FROM functions WHERE status IN ('pending', 'deferred')").all().filter((r) => !known.has(`${r.path}\0${r.name}`));
   const drop = db.prepare('DELETE FROM functions WHERE id = ?');
-  for (const r of gone) drop.run(r.id);
+  if (gone.length) inOneWrite(() => gone.forEach((r) => drop.run(r.id)));
   return gone.length;
 }
 

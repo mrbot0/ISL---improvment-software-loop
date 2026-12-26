@@ -1,7 +1,7 @@
 import { WORK_BRANCH, AGENT_IDENTITY } from '../config.js';
 import { git, createSandbox, removeWorktree, moveBranch } from '../sandbox/worktree.js';
 import { runSuite } from '../sandbox/runSuite.js';
-import { testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
+import { testCommandFor, testFileCommand, toolMissing, whyNotRun } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -44,7 +44,7 @@ export function fleetCommits({ branch = WORK_BRANCH, limit = 25 } = {}) {
  * could not measure accuses a commit at random.
  */
 async function verifyAt(sha, { projectDir = '.', timeoutMs = 240_000 } = {}) {
-  const dir = createSandbox([], sha);
+  const dir = await createSandbox([], sha);
   try {
     const suite = testCommandFor(dir, projectDir);
     if (!suite) return { ok: null, why: 'no test suite' };
@@ -52,7 +52,7 @@ async function verifyAt(sha, { projectDir = '.', timeoutMs = 240_000 } = {}) {
     if (toolMissing(res)) return { ok: null, why: whyNotRun(res, suite.id) };
     return { ok: res.exitCode === 0, exitCode: res.exitCode, output: (res.output || '').slice(-1500) };
   } finally {
-    removeWorktree(dir);
+    await removeWorktree(dir);
   }
 }
 
@@ -123,25 +123,26 @@ export async function bisectRegression({ branch = WORK_BRANCH, verify = {}, limi
  *
  * If yes, the failure is PRE-EXISTING — an earlier commit broke it, not the change under review.
  * That distinction matters twice: the current agent shouldn't be blamed for it, and the real
- * culprit is worth bisecting for. Runs in an isolated worktree, so nothing live is touched.
+ * culprit is worth bisecting for. Runs in an isolated worktree, so nothing live is touched. With `file`, only that
+ * test is asked.
  */
-export async function failsAtBase({ projectDir = '.', baseCommit } = {}) {
+export async function failsAtBase({ projectDir = '.', baseCommit, file = null } = {}) {
   if (!baseCommit) return false;
   let dir;
   try {
-    dir = createSandbox([], baseCommit);
+    dir = await createSandbox([], baseCommit);
   } catch {
     return false; // can't check → don't claim pre-existing
   }
   try {
-    const detected = testCommandFor(dir, projectDir);
-    if (!detected) return false;
+    const detected = file ? testFileCommand(dir, file) : testCommandFor(dir, projectDir);
+    if (!detected) return false; // for a file: it is new, so nobody broke it before
     const res = await runSuite(dir, detected);
     return !toolMissing(res) && res.exitCode !== 0;
   } catch {
     return false;
   } finally {
-    removeWorktree(dir);
+    await removeWorktree(dir);
   }
 }
 
@@ -169,11 +170,11 @@ export function startBisect(opts = {}) {
  * Revert a single commit on the work branch, cleanly, without checking the branch out in the
  * main repo. Uses a detached worktree at the branch tip; on a revert conflict it aborts and
  * reports (the change is too entangled to auto-undo — a human must).
- * @returns {{ok:boolean, sha?:string, reason?:string}}
+ * @returns {Promise<{ok:boolean, sha?:string, reason?:string}>}
  */
-export function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
+export async function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
   if (!sha) return { ok: false, reason: 'no sha given' };
-  const dir = createSandbox([], branch); // worktree at the branch tip
+  const dir = await createSandbox([], branch); // worktree at the branch tip
   try {
     try {
       git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'revert', '--no-edit', sha], dir);
@@ -186,6 +187,6 @@ export function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
     lg.info(`reverted ${sha.slice(0, 8)} on ${branch} → ${newSha.slice(0, 8)}`);
     return { ok: true, sha: newSha };
   } finally {
-    removeWorktree(dir);
+    await removeWorktree(dir);
   }
 }

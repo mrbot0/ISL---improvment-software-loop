@@ -3,6 +3,7 @@ import path from 'node:path';
 import { PRODUCT_DIRS, REPO_ROOT } from '../config.js';
 import { inferArea } from '../core/decisionNetwork.js';
 import { GENERATED_DIRS, isTestPath } from '../core/projectRoots.js';
+import { fileMemo } from '../core/fileMemo.js';
 import { addFeature } from '../db_iteration.js';
 import { LANGUAGES, isCodeLanguage, languageOf } from '../languages.js';
 
@@ -25,6 +26,7 @@ const COMPLEX = 120;
 const MAX_BYTES = 2_000_000;
 // Branchiness proxy for cyclomatic complexity (cheap, language-agnostic).
 const BRANCH_RE = /\b(if|for|while|switch|catch|case)\b|&&|\|\||\?\.|=>/g;
+const sizeOf = fileMemo((text) => ({ lines: text.split('\n').filter((l) => l.trim()).length, complexity: (text.match(BRANCH_RE) || []).length }));
 
 /**
  * `base` is the root the emitted paths are relative TO. It used to be hardcoded to `REPO_ROOT`,
@@ -49,9 +51,7 @@ function walk(dir, depth, out, base) {
       try {
         const stat = fs.statSync(abs);
         if (stat.size > MAX_BYTES) continue;
-        const text = fs.readFileSync(abs, 'utf8');
-        const lines = text.split('\n').filter((l) => l.trim()).length;
-        const complexity = (text.match(BRANCH_RE) || []).length;
+        const { lines, complexity } = sizeOf.of(abs, abs, stat);
         const file = path.relative(base, abs).split(path.sep).join('/');
         out.push({ file, lines, complexity, isTest: isTestPath(file), around: isAround(languageOf(e.name)) });
       } catch {

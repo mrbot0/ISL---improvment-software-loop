@@ -22,13 +22,13 @@ export const applyMode = () => getSetting('applyMode', autonomy.applyMode);
  * the user's working tree and current branch are never disturbed. `direct` writes
  * straight into the working tree and leaves the change uncommitted.
  */
-export function applyProposal(proposalId, { mode = applyMode() } = {}) {
+export async function applyProposal(proposalId, { mode = applyMode() } = {}) {
   const p = getProposal(proposalId, { withFiles: true });
   if (!p) throw new Error(`No such proposal: ${proposalId}`);
   if (p.status !== 'approved') throw new Error(`Proposal ${proposalId} is '${p.status}', expected 'approved'`);
 
   try {
-    const ref = mode === 'direct' ? applyDirect(p) : applyOnBranch(p);
+    const ref = mode === 'direct' ? applyDirect(p) : await applyOnBranch(p);
     setProposalStatus(proposalId, 'applied', { appliedRef: ref });
     emit('proposal.applied', { proposalId, agentId: p.agentId, title: p.title, ref, mode });
     log.info('apply', `landed #${proposalId} "${p.title}" → ${ref} (${mode})`, { agentId: p.agentId });
@@ -50,7 +50,7 @@ function applyDirect(p) {
   return 'working-tree';
 }
 
-function applyOnBranch(p) {
+async function applyOnBranch(p) {
   const branch = `agents/${p.agentId}-${p.id}-${slug(p.title)}`;
   const base = p.baseCommit || headCommit();
   const dir = path.join(WORKTREE_DIR, `apply-${p.id}-${Date.now()}`);
@@ -76,7 +76,7 @@ function applyOnBranch(p) {
     ].join('\n');
     git(['commit', '--quiet', '-m', body], dir);
   } catch (err) {
-    removeWorktree(dir);
+    await removeWorktree(dir);
     try {
       git(['branch', '-D', branch]); // don't leave a half-made branch behind
     } catch {
@@ -84,7 +84,7 @@ function applyOnBranch(p) {
     }
     throw err;
   }
-  removeWorktree(dir);
+  await removeWorktree(dir);
   return branch;
 }
 
@@ -94,7 +94,7 @@ export function rejectProposal(proposalId, note = '') {
   return p;
 }
 
-export function approveProposal(proposalId, { note = '', autoApply = true } = {}) {
+export async function approveProposal(proposalId, { note = '', autoApply = true } = {}) {
   const cur = getProposal(proposalId);
   if (!cur) throw new Error(`No such proposal: ${proposalId}`);
   if (!['verified', 'failed'].includes(cur.status)) {
@@ -102,5 +102,5 @@ export function approveProposal(proposalId, { note = '', autoApply = true } = {}
   }
   setProposalStatus(proposalId, 'approved', { reviewNote: note });
   emit('proposal.approved', { proposalId, agentId: cur.agentId, title: cur.title, note, wasVerified: cur.status === 'verified' });
-  return autoApply ? { ...getProposal(proposalId), apply: applyProposal(proposalId) } : getProposal(proposalId);
+  return autoApply ? { ...getProposal(proposalId), apply: await applyProposal(proposalId) } : getProposal(proposalId);
 }

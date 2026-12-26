@@ -32,23 +32,23 @@ function inProject(file) {
 }
 
 /** What one commit changed in the contract, compared with another: neither side is the files on disk. */
-function contractDiffBetween(base, head) {
+async function contractDiffBetween(base, head) {
   const dirs = [];
-  const read = (commit) => {
-    dirs.push(createSandbox([], commit));
+  const read = async (commit) => {
+    dirs.push(await createSandbox([], commit));
     return snapshotContract(dirs.at(-1));
   };
   const empty = (s) => ![s.routes, s.exports, s.db.models, s.graphql].some((part) => Object.keys(part).length);
   try {
-    const before = read(base);
-    const after = read(head);
+    const before = await read(base);
+    const after = await read(head);
     // Nothing read on the base side is not "nothing breaks": everything would look new.
     if (empty(before)) return { ok: false, reason: `nothing that other software can use was found at commit ${base.slice(0, 8)}, so there is nothing to compare` };
     return { ok: true, base, head, diff: diffContracts(before, after) };
   } catch (err) {
     return { ok: false, reason: `could not read the two commits: ${err.message}` };
   } finally {
-    dirs.forEach(removeWorktree);
+    for (const dir of dirs) await removeWorktree(dir);
   }
 }
 
@@ -139,14 +139,14 @@ export function mountCodeIntelRoutes(app, { wrap }) {
     });
   }));
 
-  app.get('/api/contract/diff', wrap((req, res) => {
+  app.get('/api/contract/diff', wrap(async (req, res) => {
     const refuse = (reason) => res.status(400).json({ ok: false, error: reason, reason });
     const named = { base: String(req.query?.base || 'HEAD').trim(), head: String(req.query?.head || '').trim() };
     const base = commitId(named.base);
     const head = named.head && commitId(named.head);
     if (!base) return refuse(`"${named.base}" is not a commit of this project`);
     if (named.head && !head) return refuse(`"${named.head}" is not a commit of this project`);
-    const r = head ? contractDiffBetween(base, head) : contractDiffAgainst(base);
+    const r = head ? await contractDiffBetween(base, head) : await contractDiffAgainst(base);
     if (!r.ok) return refuse(r.reason);
     res.json({ ...r, verdict: contractVerdict(r.diff, { declaredBreaking: req.query?.declared === '1' }) });
   }));

@@ -98,7 +98,7 @@ export async function verifyFiles(files, { baseCommit = 'HEAD', onProgress } = {
   let sandbox;
   const results = [];
   try {
-    sandbox = createSandbox(files, baseCommit);
+    sandbox = await createSandbox(files, baseCommit);
     for await (const check of checksFor(sandbox, paths)) {
       results.push(check);
       onProgress?.({ check: check.name, ok: check.ok, skipped: check.skipped, ms: check.ms });
@@ -107,7 +107,7 @@ export async function verifyFiles(files, { baseCommit = 'HEAD', onProgress } = {
   } catch (err) {
     results.push({ name: 'sandbox', ok: false, exitCode: -1, ms: 0, output: err.message });
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
   // Nothing ran is not the same as everything passed, and whoever approves has to be able to tell.
   if (!results.some((r) => !r.skipped)) return { ok: true, skipped: true, checks: results, note: 'No automated checks cover these paths.' };

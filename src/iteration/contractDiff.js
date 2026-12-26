@@ -336,12 +336,12 @@ export function diffContracts(base, head) {
  * The base side is read from a sandbox worktree — the same mechanism the pipeline and the coverage
  * run use — so nothing touches the operator's checkout.
  *
- * @returns {{ok:boolean, reason?:string, base?:string, diff?:object}}
+ * @returns {Promise<{ok:boolean, reason?:string, base?:string, diff?:object}>}
  */
-export function contractDiffAgainst(baseCommit = 'HEAD') {
+export async function contractDiffAgainst(baseCommit = 'HEAD') {
   let sandbox = null;
   try {
-    sandbox = createSandbox([], baseCommit);
+    sandbox = await createSandbox([], baseCommit);
   } catch (err) {
     return { ok: false, reason: `could not read the base commit: ${err.message}` };
   }
@@ -365,7 +365,7 @@ export function contractDiffAgainst(baseCommit = 'HEAD') {
 
     return { ok: true, base: resolveRef(baseCommit), diff: diffContracts(before, after) };
   } finally {
-    removeWorktree(sandbox);
+    await removeWorktree(sandbox);
   }
 }
 

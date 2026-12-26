@@ -122,9 +122,9 @@ const replayable = (diff) => (diff.length <= MAX_REPLAY_CHARS ? diff : '');
 
 // Exported so a test can drive the real function. Verifying a checkpoint by re-implementing its
 // three lines in the test would prove only that the copy works — and the copy is what drifts.
-export function checkpointDiff(iterationId, sandbox, lg) {
+export async function checkpointDiff(iterationId, sandbox, lg) {
   try {
-    const d = stageProductAndDiff(sandbox);
+    const d = await stageProductAndDiff(sandbox);
     if (!d.files.length) return;
     updateIteration(iterationId, {
       filesChanged: d.files.length,
@@ -225,8 +225,8 @@ function refuseForbidden(sandbox) {
 }
 
 /** Work replayed from before a path was protected: take that part back, or no later run could undo it. */
-function dropForbidden(sandbox) {
-  stageProductAndDiff(sandbox);
+async function dropForbidden(sandbox) {
+  await stageProductAndDiff(sandbox);
   const hits = forbiddenPaths(stagedPaths(sandbox));
   for (const { file } of hits) {
     git(['reset', '-q', 'HEAD', '--', file], sandbox);
@@ -455,7 +455,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     emit('iteration.plan', { iterationId, title: batchPlan.title, tasks: batchPlan.tasks.length, byAgent: batchPlan.byAgent });
 
     /* ------------------------------- sandbox ------------------------------- */
-    sandbox = createSandbox([], base);
+    sandbox = await createSandbox([], base);
     // What other software can use of this project, before anything changes it.
     let surface = null;
     try { surface = snapshotContract(sandbox); } catch (e) { lg.debug?.(`public surface not read: ${e.message}`, { runId: iterationId }); }
@@ -467,7 +467,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       if (applied.applied) {
         lg.info(`#${iterationId} replayed ${resume.diff.length} bytes of the failed run's changes${applied.partial ? ' (partially — the base had drifted)' : ''}`, { runId: iterationId });
         emit('iteration.replayed', { iterationId, of: resume.of, partial: !!applied.partial });
-        const dropped = shouldRun('implement') ? dropForbidden(sandbox) : [];
+        const dropped = shouldRun('implement') ? await dropForbidden(sandbox) : [];
         if (dropped.length) lg.warn(`#${iterationId} left out of the replay what the operator protects now: ${nameFiles(dropped)}`, { runId: iterationId });
       } else {
         lg.warn(`#${iterationId} could not replay the previous changes (${applied.reason}) — implementing from scratch`, { runId: iterationId });
@@ -494,8 +494,8 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
           onTaskStart: ({ index }) => markTaskRunning(taskIds[index]),
           onTaskFinish: ({ index, result }) => {
             finishTask(taskIds[index], result.ok ? 'done' : 'failed', result.summary, result.filesChanged, result.error, result.proof, (result.tokensIn || 0) + (result.tokensOut || 0));
-            checkpointDiff(iterationId, sandbox, lg);
           },
+          onWaveFinish: () => checkpointDiff(iterationId, sandbox, lg),
           signal,
         }),
       );
@@ -505,7 +505,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       });
     }
 
-    diffInfo = stageProductAndDiff(sandbox);
+    diffInfo = await stageProductAndDiff(sandbox);
     updateIteration(iterationId, {
       filesChanged: diffInfo.files.length,
       additions: diffInfo.additions,
@@ -628,7 +628,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         wb = healed.result;
         if (healed.healed) {
           // The repair changed files — re-stage so the commit and the graders see them.
-          diffInfo = stageProductAndDiff(sandbox);
+          diffInfo = await stageProductAndDiff(sandbox);
           updateIteration(iterationId, {
             filesChanged: diffInfo.files.length,
             additions: diffInfo.additions,
@@ -956,7 +956,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       // is already on the branch — see idempotency.js for why the check is time-scoped.
       assertNotAlreadyCommitted(iterationId, startedAt);
 
-      commitSha = commitStaged(sandbox, msg);
+      commitSha = await commitStaged(sandbox, msg);
       moveBranch(cfg.workBranch, commitSha);
       status = 'committed';
       provenanceStr = provenance;
@@ -1263,7 +1263,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
 
     return { iterationId, status, error: err.message, failure: verdict, resumable: verdict.resumable };
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
 }
 
