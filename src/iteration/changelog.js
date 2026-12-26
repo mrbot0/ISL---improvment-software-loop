@@ -11,13 +11,13 @@ import { landedCommits } from '../summary.js';
  */
 
 const THEMES = [
-  { key: 'Security', re: /\b(secur|auth|secret|vuln|cve|xss|csrf|saniti|escap|idempoten)/i },
-  { key: 'Reliability', re: /\b(reliab|resilien|retry|timeout|circuit|error[- ]?handl|hardening|robust|fix)/i },
-  { key: 'Tests & coverage', re: /\b(test|coverage|spec|characteri[sz])/i },
-  { key: 'Refactoring', re: /\b(refactor|split|extract|complexit|god[- ]?file|dedup|simplif|consolidat)/i },
+  { key: 'Security', re: /\b(secur|sicurezz|auth|autentic|autorizz|secret|segret|vuln|cve|xss|csrf|saniti|escap|idempoten)/i },
+  { key: 'Reliability', re: /\b(reliab|affidab|resilien|retry|timeout|circuit|error[- ]?handl|gestione (?:degli )?error|hardening|robust|fix|corregg|correzion)/i },
+  { key: 'Tests & coverage', re: /\b(test|coverage|copertura|spec|characteri[sz])/i },
+  { key: 'Refactoring', re: /\b(refactor|split|extract|complexit|god[- ]?file|dedup|simplif|consolidat|rifattorizz|suddivid|estra[ie]|semplific)/i },
   { key: 'Frontend & UX', re: /\b(frontend|\bui\b|\bux\b|a11y|accessib|i18n|component|jsx|responsive|dashboard)/i },
-  { key: 'Performance', re: /\b(perf|performance|cache|optimi|n\+1|latency|throughput)/i },
-  { key: 'Features', re: /\b(add|feature|implement|new|support|introduce)/i },
+  { key: 'Performance', re: /\b(perf|performance|prestazion|cache|optimi|ottimizz|n\+1|latency|latenza|throughput)/i },
+  { key: 'Features', re: /\b(add|feature|funzion|implement|new|nuov|support|introdu|aggiung)/i },
 ];
 
 function themeOf(title) {

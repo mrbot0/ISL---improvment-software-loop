@@ -332,7 +332,7 @@ const HANDLERS = {
       if (exclude_globs) patch.scope.exclude = exclude_globs;
     }
     if (!Object.keys(patch).length) return 'Nothing to change — no fields supplied.';
-    const a = updateAgent(agent_id, patch);
+    const a = updateAgent(agent_id, patch, { by: 'chat' });
     return `Updated. ${J({ id: a.id, enabled: a.enabled, objective: a.objective, scope: a.scope, maxProposals: a.maxProposals })}`;
   },
 

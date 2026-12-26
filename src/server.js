@@ -11,6 +11,9 @@ import express from 'express';
 import { WebSocketServer } from 'ws';
 
 import { ACTIVE_PROJECT_ID, AGENTS_ROOT, REPO_ROOT, autonomy, iteration as iterationCfg, server as serverCfg } from './config.js';
+import { calibration } from './core/calibration.js';
+import { chosenLanguage, readersLanguage, setWritingLanguage, WRITING_LANGUAGES } from './core/language.js';
+import { listConversations, readConversation, reapConversations } from './core/transcript.js';
 import { bus, emit } from './bus.js';
 import {
   clearMessages,
@@ -27,7 +30,9 @@ import {
   listMessages,
   listProposals,
   listRuns,
+  listPrompts,
   reapStaleRuns,
+  restorePrompt,
   trimLogs,
   trimEvents,
   updateAgent,
@@ -368,6 +373,25 @@ app.post('/api/backlog/reclaim', wrap((req, res) => {
 app.post('/api/backlog/survey', wrap(async (_req, res) => ok(res, await survey({}))));
 
 app.get('/api/events', wrap((req, res) => ok(res, listEvents(listLimit(req.query.limit, 200)).map((e) => eventFor(req.user, e)))));
+// What an agent was told, asked, read and decided, word for word. It quotes the code: only who may read that sees it.
+app.get('/api/conversations', wrap((req, res) => {
+  const [runId, iterationId] = [req.query.run, req.query.iteration].map((v) => (v === undefined ? null : Number(v)));
+  if (runId === null && iterationId === null) return res.status(400).json({ error: 'Say which run' });
+  ok(res, { conversations: listConversations({ runId, iterationId }) });
+}));
+app.get('/api/conversations/:id', wrap((req, res) => {
+  const c = readConversation(Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'That conversation is not kept any more' });
+  ok(res, c);
+}));
+/* The language the agents write in, for what a person reads. */
+const languages = () => ({ chosen: chosenLanguage(), readers: readersLanguage(), languages: WRITING_LANGUAGES });
+app.get('/api/writing-language', wrap((_req, res) => ok(res, languages())));
+app.post('/api/writing-language', wrap((req, res) => {
+  setWritingLanguage(req.body?.language ?? null);
+  emit('config.changed', { what: 'writing-language' });
+  ok(res, languages());
+}));
 app.get('/api/runs', wrap((req, res) => ok(res, listRuns(listLimit(req.query.limit, 50)))));
 app.get('/api/plans', wrap((req, res) => ok(res, { list: listPlans(listLimit(req.query.limit, 50)), byCriticality: countPlansByCriticality() })));
 
@@ -580,6 +604,13 @@ app.get('/api/logs', wrap((req, res) =>
 /* --------------------------------- agents --------------------------------- */
 
 app.get('/api/agents', wrap((_req, res) => ok(res, listAgents())));
+app.get('/api/calibration', wrap((_req, res) => ok(res, calibration())));
+app.get('/api/agents/:id/prompts', wrap((req, res) => ok(res, { versions: listPrompts(req.params.id) })));
+app.post('/api/agents/:id/prompts/:version/restore', wrap((req, res) => {
+  const agent = restorePrompt(req.params.id, Number(req.params.version));
+  emit('config.changed', { what: 'agents', agentId: agent.id });
+  ok(res, agent);
+}));
 
 app.patch('/api/agents/:id', wrap((req, res) => {
   if (!getAgent(req.params.id)) throw Object.assign(new Error('Unknown agent'), { status: 404 });
@@ -784,6 +815,7 @@ seedBestPractices();
 const activated = bootActiveProject();
 const { seeded, repaired } = activated.seed;
 const reaped = reapStaleRuns();
+reapConversations();
 const reapedIters = reapStaleIterations();
 const managers = startManagers();
 managersRef = managers;

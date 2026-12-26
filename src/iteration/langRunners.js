@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { owningProject, projectRoots } from '../core/projectRoots.js';
 import { run } from '../sandbox/worktree.js';
 
 /**
@@ -84,11 +85,13 @@ const CHECKERS = [
 /* ──────────────────────────────── test suites ───────────────────────────────── */
 
 /** Most-specific first: a repo with both gradle and maven should use gradle. */
+const stem = (f) => path.posix.basename(f).replace(/\.[^.]+$/, '');
+/** `one` says how to run a single test file. A suite without it can only run whole. */
 const TEST_SUITES = [
   // JavaScript / TypeScript — prefer the locally installed runner (no network, exact version).
-  { id: 'vitest', detect: (r) => fs.existsSync(path.join(r, 'node_modules/vitest/vitest.mjs')), cmd: (r) => [NODE, [path.join(r, 'node_modules/vitest/vitest.mjs'), 'run']] },
-  { id: 'jest', detect: (r) => fs.existsSync(path.join(r, 'node_modules/jest/bin/jest.js')), cmd: (r) => [NODE, [path.join(r, 'node_modules/jest/bin/jest.js'), '--ci', '--silent']] },
-  { id: 'mocha', detect: (r) => fs.existsSync(path.join(r, 'node_modules/mocha/bin/mocha.js')), cmd: (r) => [NODE, [path.join(r, 'node_modules/mocha/bin/mocha.js')]] },
+  { id: 'vitest', detect: (r) => fs.existsSync(path.join(r, 'node_modules/vitest/vitest.mjs')), cmd: (r) => [NODE, [path.join(r, 'node_modules/vitest/vitest.mjs'), 'run']], one: (f, args) => [...args, f] },
+  { id: 'jest', detect: (r) => fs.existsSync(path.join(r, 'node_modules/jest/bin/jest.js')), cmd: (r) => [NODE, [path.join(r, 'node_modules/jest/bin/jest.js'), '--ci', '--silent']], one: (f, args) => [...args, '--runTestsByPath', f] },
+  { id: 'mocha', detect: (r) => fs.existsSync(path.join(r, 'node_modules/mocha/bin/mocha.js')), cmd: (r) => [NODE, [path.join(r, 'node_modules/mocha/bin/mocha.js')]], one: (f, args) => [...args, f] },
   // Node's built-in runner. Increasingly common precisely because it needs no dependency — which is
   // also why it was invisible here: every detector above looks inside node_modules, so a project
   // using `node --test` reported "no test suite detected" and the grader scored it 100 for running
@@ -107,26 +110,27 @@ const TEST_SUITES = [
       }
     },
     cmd: () => [NODE, ['--test']],
+    one: (f, args) => [...args, f],
   },
   // Python
-  { id: 'pytest', detect: (r) => has(r, 'pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini', 'conftest.py'), cmd: () => ['pytest', ['-q']] },
+  { id: 'pytest', detect: (r) => has(r, 'pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini', 'conftest.py'), cmd: () => ['pytest', ['-q']], one: (f, args) => [...args, f] },
   // JVM
-  { id: 'gradle', detect: (r) => has(r, 'gradlew', 'gradlew.bat', 'build.gradle', 'build.gradle.kts'), cmd: (r) => [gradleBin(r), ['test', '--console=plain', '-q']] },
-  { id: 'maven', detect: (r) => has(r, 'pom.xml'), cmd: (r) => [mvnBin(r), ['-q', '-B', 'test']] },
+  { id: 'gradle', detect: (r) => has(r, 'gradlew', 'gradlew.bat', 'build.gradle', 'build.gradle.kts'), cmd: (r) => [gradleBin(r), ['test', '--console=plain', '-q']], one: (f) => ['test', '--console=plain', '-q', '--tests', stem(f)] },
+  { id: 'maven', detect: (r) => has(r, 'pom.xml'), cmd: (r) => [mvnBin(r), ['-q', '-B', 'test']], one: (f) => ['-q', '-B', `-Dtest=${stem(f)}`, 'test'] },
   // .NET
-  { id: 'dotnet', detect: (r) => has(r, 'global.json') || hasGlob(r, '.', /\.(sln|csproj|fsproj|vbproj)$/), cmd: () => ['dotnet', ['test', '--nologo', '-v', 'q']] },
+  { id: 'dotnet', detect: (r) => has(r, 'global.json') || hasGlob(r, '.', /\.(sln|csproj|fsproj|vbproj)$/), cmd: () => ['dotnet', ['test', '--nologo', '-v', 'q']], one: (f, args) => [...args, '--filter', `FullyQualifiedName~${stem(f)}`] },
   // Go / Rust
-  { id: 'go', detect: (r) => has(r, 'go.mod'), cmd: () => ['go', ['test', './...']] },
-  { id: 'cargo', detect: (r) => has(r, 'Cargo.toml'), cmd: () => ['cargo', ['test', '--quiet']] },
+  { id: 'go', detect: (r) => has(r, 'go.mod'), cmd: () => ['go', ['test', './...']], one: (f) => ['test', `./${path.posix.dirname(f)}`] },
+  { id: 'cargo', detect: (r) => has(r, 'Cargo.toml'), cmd: () => ['cargo', ['test', '--quiet']], one: (f, args) => [...args, ...(/^tests\/[^/]+\.rs$/.test(f) ? ['--test', stem(f)] : [stem(f)])] },
   // Ruby / PHP
-  { id: 'rspec', detect: (r) => has(r, '.rspec') || fs.existsSync(path.join(r, 'spec')), cmd: () => ['rspec', ['--no-color']] },
-  { id: 'rake', detect: (r) => has(r, 'Rakefile'), cmd: () => ['rake', ['test']] },
-  { id: 'phpunit', detect: (r) => has(r, 'phpunit.xml', 'phpunit.xml.dist') || fs.existsSync(path.join(r, 'vendor/bin/phpunit')), cmd: (r) => (fs.existsSync(path.join(r, 'vendor/bin/phpunit')) ? [path.join(r, 'vendor/bin/phpunit'), []] : ['phpunit', []]) },
+  { id: 'rspec', detect: (r) => has(r, '.rspec') || fs.existsSync(path.join(r, 'spec')), cmd: () => ['rspec', ['--no-color']], one: (f, args) => [...args, f] },
+  { id: 'rake', detect: (r) => has(r, 'Rakefile'), cmd: () => ['rake', ['test']], one: (f, args) => [...args, `TEST=${f}`] },
+  { id: 'phpunit', detect: (r) => has(r, 'phpunit.xml', 'phpunit.xml.dist') || fs.existsSync(path.join(r, 'vendor/bin/phpunit')), cmd: (r) => (fs.existsSync(path.join(r, 'vendor/bin/phpunit')) ? [path.join(r, 'vendor/bin/phpunit'), []] : ['phpunit', []]), one: (f, args) => [...args, f] },
   // Mobile / functional / others
-  { id: 'flutter', detect: (r) => has(r, 'pubspec.yaml') && fs.existsSync(path.join(r, 'test')), cmd: () => ['flutter', ['test']] },
-  { id: 'dart', detect: (r) => has(r, 'pubspec.yaml'), cmd: () => ['dart', ['test']] },
-  { id: 'swift', detect: (r) => has(r, 'Package.swift'), cmd: () => ['swift', ['test']] },
-  { id: 'mix', detect: (r) => has(r, 'mix.exs'), cmd: () => ['mix', ['test']] },
+  { id: 'flutter', detect: (r) => has(r, 'pubspec.yaml') && fs.existsSync(path.join(r, 'test')), cmd: () => ['flutter', ['test']], one: (f, args) => [...args, f] },
+  { id: 'dart', detect: (r) => has(r, 'pubspec.yaml'), cmd: () => ['dart', ['test']], one: (f, args) => [...args, f] },
+  { id: 'swift', detect: (r) => has(r, 'Package.swift'), cmd: () => ['swift', ['test']], one: (f, args) => [...args, '--filter', stem(f)] },
+  { id: 'mix', detect: (r) => has(r, 'mix.exs'), cmd: () => ['mix', ['test']], one: (f, args) => [...args, f] },
   { id: 'sbt', detect: (r) => has(r, 'build.sbt'), cmd: () => ['sbt', ['-batch', 'test']] },
   { id: 'stack', detect: (r) => has(r, 'stack.yaml'), cmd: () => ['stack', ['test']] },
   { id: 'cabal', detect: (r) => hasGlob(r, '.', /\.cabal$/), cmd: () => ['cabal', ['test']] },
@@ -302,6 +306,27 @@ function pick(list, sandboxRoot, projectDir) {
 
 /** The test command for a project directory, or null if no known suite is present. */
 export const testCommandFor = (sandboxRoot, projectDir = '.') => pick(TEST_SUITES, sandboxRoot, projectDir);
+
+/** What each suite can run, by the ending of the file. The suites that are not here read JavaScript. */
+const SUITE_READS = {
+  pytest: /\.py$/, gradle: /\.(java|kt|scala|groovy)$/, maven: /\.(java|kt|scala|groovy)$/, sbt: /\.(scala|java)$/, dotnet: /\.(cs|fs|vb)$/, go: /\.go$/, cargo: /\.rs$/,
+  rspec: /\.rb$/, rake: /\.rb$/, phpunit: /\.php$/, flutter: /\.dart$/, dart: /\.dart$/, swift: /\.swift$/, mix: /\.exs?$/,
+};
+const runs = (suite, file) => (SUITE_READS[suite.id] || /\.([cm]?[jt]sx?|vue|svelte)$/).test(file);
+
+/** The command that runs one test file and nothing else. Null when the suite of its project cannot do that. */
+export function testFileCommand(sandboxRoot, file, { planned = false } = {}) { // `planned`: the file is still to be written
+  const rel = path.posix.normalize(String(file).replace(/\\/g, '/').replace(/^\.?\//, ''));
+  if (rel.startsWith('..') || rel.startsWith('-') || (!planned && !fs.existsSync(path.join(sandboxRoot, rel)))) return null;
+  const owner = owningProject(rel, projectRoots(sandboxRoot)) ?? '.';
+  for (const dir of new Set([owner, '.'])) {
+    // A folder can hold two languages, each with its suite: the one that reads this file is wanted.
+    const suite = pick(TEST_SUITES.filter((s) => runs(s, rel)), sandboxRoot, dir);
+    const one = suite && TEST_SUITES.find((s) => s.id === suite.id).one;
+    if (one) return { ...suite, args: one(dir === '.' ? rel : rel.slice(dir.length + 1), suite.args) };
+  }
+  return null;
+}
 /** The compile/typecheck command, for languages where syntax alone proves nothing. */
 export const buildCommandFor = (sandboxRoot, projectDir = '.') => pick(BUILD_CMDS, sandboxRoot, projectDir);
 /** The lint command (advisory). */

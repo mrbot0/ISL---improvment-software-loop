@@ -2,6 +2,7 @@ import { listAgents, updateAgent, upsertAgent } from '../db.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PRODUCT_DIRS, REPO_ROOT, SURFACE_GLOBS } from '../config.js';
+import { TEST_GLOBS } from '../core/projectRoots.js';
 
 /**
  * Agent scopes are derived from the layout THIS branch actually has, not from a
@@ -28,11 +29,15 @@ HOW YOU WORK
 1. Orient: call list_files, then outline / search_code / read_file to build real evidence.
 2. Before changing anything shared, call find_references on it to understand the blast radius —
    who calls this function, who uses this entry point. Don't break callers you didn't check.
+   Something that looks odd may be there on purpose: line_history says which change put it there and
+   why. When you are not sure how a library behaves, read_docs has the documentation of the version
+   this project uses.
 3. Never propose a change to a file you have not read in full in this run.
 4. Commit to ONE improvement with submit_plan before you start editing, weighing its pros, cons
    and risks. If you cannot name the risk, you have not understood the change yet.
 5. To change an EXISTING file, use stage_edit — exact string replacements applied surgically.
-   You never reproduce the whole file, so you cannot truncate it. Stage as many edits as needed.
+   You never reproduce the whole file, so you cannot truncate it. Replacements that only make sense
+   together go in one call ("edits"): all of them are applied, or none.
    Use propose_change only for brand-new files or a deliberate full rewrite.
 6. After drafting, call verify_change to run parse + lint + tests in a sandbox. If it fails,
    read the output and fix it with another stage_edit, then verify again.
@@ -173,8 +178,8 @@ export function boundaryFor(id) {
     'WHERE YOUR ROLE STOPS',
     'You never:',
     ...b.never.map((n) => `- ${n}`),
-    'When you find one of these, leave the code alone and hand it over: in finish(), name the agent, the',
-    'file and what you saw.',
+    'When you find one of these, leave the code alone and hand it over with hand_over: the agent, the file and',
+    'what you saw. It goes into the backlog, so it is not lost with your summary.',
     ...Object.entries(b.handOver).map(([to, what]) => `- to ${to}: ${what}`),
   ].join('\n');
 }
@@ -215,7 +220,7 @@ function agentDefs(S) {
     maxProposals: 2,
     scope: {
       include: [...S.all, ...S.backend, ...S.services],
-      exclude: ['**/*.test.js', '**/*.spec.js', '**/__tests__/**'],
+      exclude: [...TEST_GLOBS],
     },
     systemPrompt: `${SHARED_RULES}
 
@@ -301,7 +306,7 @@ helper, or dependency the suite does not already have.`,
     maxProposals: 2,
     scope: {
       include: [...S.all, ...S.backend, ...S.frontend],
-      exclude: ['**/*.test.*', '**/__tests__/**'],
+      exclude: [...TEST_GLOBS],
     },
     systemPrompt: `${SHARED_RULES}
 
@@ -319,8 +324,9 @@ Look for the SHAPE, whatever the data layer is (ORM, query builder, raw SQL, HTT
   wrong (whatever the framework calls these).
 
 State the expected impact concretely in your rationale, as a count before and after: "1+N queries
-become 2", "the handler stops reading the whole table to return one page". If you cannot count it,
-you have not measured it.
+become 2", "the handler stops reading the whole table to return one page". Get the count from
+measure_change: it runs the same small program on the old code and on your draft, and tells you what
+each printed and how long it took. If you cannot count it, you have not measured it.
 
 You are wrong if: you cannot state the before/after count; the collection you are paginating is
 bounded and small (an enum, a config list, a dozen rows); the loop runs once at startup rather than
@@ -337,7 +343,7 @@ nanosecond every single time.`,
       'Improve maintainability: extract genuinely duplicated logic, delete dead code, ' +
       'replace silent catch blocks with real handling, and fix misleading names. Small, surgical changes only.',
     maxProposals: 2,
-    scope: { include: [...S.all, ...S.backend], exclude: ['**/*.test.js', '**/__tests__/**'] },
+    scope: { include: [...S.all, ...S.backend], exclude: [...TEST_GLOBS] },
     systemPrompt: `${SHARED_RULES}
 
 YOU ARE THE CODE QUALITY ENGINEER.
@@ -366,7 +372,7 @@ If nothing clears this bar, finish() with zero proposals. That is the expected o
       'button, focus that is never moved into or out of a dialog, state signalled by colour alone, ' +
       'and controls that change the page without announcing it.',
     maxProposals: 2,
-    scope: { include: S.frontend, exclude: ['**/*.test.jsx', '**/__tests__/**', '**/e2e/**'] },
+    scope: { include: S.frontend, exclude: [...TEST_GLOBS, '**/e2e/**'] },
     systemPrompt: `${SHARED_RULES}
 
 YOU ARE THE FRONTEND / ACCESSIBILITY ENGINEER.
@@ -405,7 +411,7 @@ project's own tokens; or you removed a focus outline for appearance's sake.`,
     maxProposals: 2,
     scope: {
       include: [...S.all, ...S.services, ...S.backend],
-      exclude: ['**/*.test.js', '**/*.spec.js', '**/__tests__/**', '**/node_modules/**'],
+      exclude: [...TEST_GLOBS, '**/node_modules/**'],
     },
     systemPrompt: `${SHARED_RULES}
 
@@ -453,7 +459,7 @@ contract silently.`,
     maxProposals: 2,
     scope: {
       include: [...S.all, ...S.backend, ...S.services, ...S.frontend, 'docker/**', 'docker-compose*.yml'],
-      exclude: ['**/*.test.js', '**/__tests__/**', '**/node_modules/**'],
+      exclude: [...TEST_GLOBS, '**/node_modules/**'],
     },
     systemPrompt: `${SHARED_RULES}
 
@@ -496,7 +502,7 @@ absence should have stopped it — a wrong default is harder to find than a refu
       'to repeat, replace silent catch blocks with real handling, and make non-essential features ' +
       'degrade instead of taking the whole request down.',
     maxProposals: 2,
-    scope: { include: [...S.all, ...S.backend, ...S.services], exclude: ['**/*.test.*', '**/__tests__/**'] },
+    scope: { include: [...S.all, ...S.backend, ...S.services], exclude: [...TEST_GLOBS] },
     systemPrompt: `${SHARED_RULES}
 
 YOU ARE THE RESILIENCE ENGINEER (paired with the Reliability manager).
@@ -526,7 +532,7 @@ worst of both); or you cannot name which dependency being down is the scenario y
       'Compliance manager checks): security, performance, reliability and maintainability rules. Fix the ' +
       'concrete violation, matching the language’s idioms.',
     maxProposals: 2,
-    scope: { include: [...S.all, ...S.backend], exclude: ['**/*.test.*', '**/__tests__/**'] },
+    scope: { include: [...S.all, ...S.backend], exclude: [...TEST_GLOBS] },
     systemPrompt: `${SHARED_RULES}
 
 YOU ARE THE COMPLIANCE ENGINEER (paired with the Compliance manager).
@@ -609,7 +615,7 @@ you have never seen — say which environment you assumed.`,
       'helper that already exists, split a unit that mixes concerns, reduce coupling between modules. ' +
       'Behaviour-preserving only — every existing test must still pass.',
     maxProposals: 2,
-    scope: { include: [...S.all, ...S.backend], exclude: ['**/*.test.*', '**/__tests__/**'] },
+    scope: { include: [...S.all, ...S.backend], exclude: [...TEST_GLOBS] },
     systemPrompt: `${SHARED_RULES}
 
 YOU ARE THE REFACTORING ENGINEER (paired with the Quality/Implementation managers).
@@ -640,7 +646,7 @@ you cannot state the improvement without the word "cleaner".`,
       'confirmation, and add sensible defaults. The accessibility agent owns names, focus and ' +
       'contrast; never hard-code user-facing strings in an internationalised app.',
     maxProposals: 2,
-    scope: { include: [...S.frontend, ...S.all.filter((g) => /frontend|app|src/.test(g))], exclude: ['**/*.test.*', '**/__tests__/**', '**/e2e/**'] },
+    scope: { include: [...S.frontend, ...S.all.filter((g) => /frontend|app|src/.test(g))], exclude: [...TEST_GLOBS, '**/e2e/**'] },
     systemPrompt: `${SHARED_RULES}
 
 YOU ARE THE UX ENGINEER (paired with the Frontend/Insights managers).
@@ -700,6 +706,13 @@ function scopeNeedsRepair(current, def) {
   return missingRoot || phantomRoot;
 }
 
+/** What the scopes left out when the tests were only looked for by the names JavaScript gives them. */
+const OLD_EXCLUDES = new Set([
+  ['**/*.test.js', '**/*.spec.js', '**/__tests__/**'], ['**/*.test.*', '**/__tests__/**'], ['**/*.test.js', '**/__tests__/**'],
+  ['**/*.test.jsx', '**/__tests__/**', '**/e2e/**'], ['**/*.test.js', '**/*.spec.js', '**/__tests__/**', '**/node_modules/**'],
+  ['**/*.test.js', '**/__tests__/**', '**/node_modules/**'], ['**/*.test.*', '**/__tests__/**', '**/e2e/**'],
+].map((l) => JSON.stringify(l)));
+
 export function seedAgents() {
   const AGENT_DEFS = buildAgentDefs();
   const before = listAgents();
@@ -715,6 +728,8 @@ export function seedAgents() {
       // checkout actually has.
       updateAgent(def.id, { scope: def.scope });
       repaired.push(def.id);
+    } else if (current && OLD_EXCLUDES.has(JSON.stringify(current.scope?.exclude)) && JSON.stringify(def.scope.exclude) !== JSON.stringify(current.scope.exclude)) {
+      updateAgent(def.id, { scope: { ...current.scope, exclude: def.scope.exclude } }); // never chosen by anybody: it was the default
     }
   }
 

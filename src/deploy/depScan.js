@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { REPO_ROOT } from '../config.js';
+import { projectCache } from '../core/projectCache.js';
 import { getSetting, setSetting } from '../db.js';
 import { announceCriticalVulnerabilities } from '../core/governance.js';
 import { readDependencies } from '../core/dependencyManifests.js';
@@ -79,15 +80,16 @@ function npmAudit(cwd, timeoutMs = 60_000) {
 
 // A dependency scan runs npm audit across several projects (slow, needs network), so the last
 // result is cached and served instantly; the dashboard triggers a fresh scan in the background.
-let _lastScan = null;
+const lastScan = projectCache('dependency-scan'); // of the active project: another one has other libraries
 export function getLastDependencyScan() {
-  return _lastScan;
+  return lastScan.peek() ?? null;
 }
 
 const none = () => ({ critical: 0, high: 0, moderate: 0, low: 0, info: 0, unrated: 0, total: 0 });
 
 /** Scan everything the repository depends on. Returns the counts for each project and the worst advisories. */
 export async function scanDependencies({ root = REPO_ROOT, auditNpm = npmAudit, ask = askOsv } = {}) {
+  const asked = REPO_ROOT;
   const sets = readDependencies(root);
   const isNpm = (s) => s.ecosystem === 'npm' && /(?:package-lock|npm-shrinkwrap)\.json$/.test(s.file);
   const totals = none();
@@ -126,9 +128,10 @@ export async function scanDependencies({ root = REPO_ROOT, auditNpm = npmAudit, 
     }
   }
 
-  _lastScan = { projects: [...byNpm, ...byOsv], totals, lookup: lookupAllowed(), ...(problem ? { problem } : {}), scannedAt: Date.now() };
-  try { announceCriticalVulnerabilities(_lastScan); } catch { /* the scan matters more than its announcement */ }
-  return _lastScan;
+  const scan = { projects: [...byNpm, ...byOsv], totals, lookup: lookupAllowed(), ...(problem ? { problem } : {}), scannedAt: Date.now() };
+  if (REPO_ROOT === asked) lastScan.set(scan); // the operator can open another project while this one is being scanned
+  try { announceCriticalVulnerabilities(scan); } catch { /* the scan matters more than its announcement */ }
+  return scan;
 }
 
 // Background scan guard so overlapping triggers don't stack npm-audit runs.

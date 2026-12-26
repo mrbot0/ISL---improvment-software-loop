@@ -18,11 +18,11 @@ import { listFeatures, setFeatureStatus } from '../db_iteration.js';
 const STOP = new Set(['add', 'the', 'for', 'and', 'to', 'in', 'of', 'a', 'unit', 'tests', 'test', 'untested', 'logic', 'business', 'characterization', 'coverage', 'reduce', 'from']);
 
 const INTENTS = [
-  { key: 'test', re: /\b(test|coverage|spec|characteri[sz])/i },
-  { key: 'refactor', re: /\b(refactor|split|extract|complexit|god[- ]?file|dedup|simplif|consolidat)/i },
-  { key: 'a11y', re: /\b(accessib|a11y|i18n)/i },
-  { key: 'security', re: /\b(secur|harden|vuln|\bcve\b|sanit)/i },
-  { key: 'perf', re: /\b(perf|performance|optimi|cache|latency)/i },
+  { key: 'test', re: /\b(test|coverage|copertura|spec|characteri[sz])/i },
+  { key: 'refactor', re: /\b(refactor|split|extract|complexit|god[- ]?file|dedup|simplif|consolidat|rifattorizz|suddivid|estra[ie]|semplific)/i },
+  { key: 'a11y', re: /\b(access?ib|a11y|i18n)/i },
+  { key: 'security', re: /\b(secur|sicurezz|harden|vuln|\bcve\b|sanit)/i },
+  { key: 'perf', re: /\b(perf|performance|prestazion|optimi|ottimizz|cache|latency|latenza)/i },
 ];
 function intentOf(feature) {
   const t = `${feature.title} ${feature.description || ''}`;

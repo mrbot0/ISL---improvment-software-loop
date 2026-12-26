@@ -4,7 +4,8 @@ import http from 'node:http';
  * A model server on this machine that answers what the test tells it to, and keeps every request.
  *
  * `answer(request)` returns the text of the reply, or `{ content, toolCalls }`. Throwing makes the
- * server refuse the call with a 400, which ISL does not retry. `embedding(text)` returns a vector.
+ * server refuse the call with a 400, which ISL does not retry; an error with `gone` cuts the line instead, as when
+ * the model server dies. `embedding(text)` returns a vector.
  *
  * Start it BEFORE importing anything from src/: the address is read when the configuration loads.
  */
@@ -28,6 +29,7 @@ export async function startFakeModel({ answer = () => '{}', embedding = () => [1
           : { content: reply.content ?? '', tool_calls: (reply.toolCalls ?? []).map((c) => ({ function: { name: c.name, arguments: c.args ?? {} } })) };
         return res.end(`${JSON.stringify({ message, done: true, prompt_eval_count: 1, eval_count: 1 })}\n`);
       } catch (err) {
+        if (err.gone) return req.socket.destroy();
         res.statusCode = 400;
         return res.end(err.message);
       }

@@ -1,10 +1,10 @@
 import { get } from '../core/outbound.js';
+import { askEngines, decode } from './searchEngines.js';
 
 /**
- * Ricerca web senza dipendenze e senza chiavi, raschiando l'endpoint HTML di DuckDuckGo.
+ * Searching the web and reading a page of it. Which engine answers is in searchEngines.js.
  *
- * Best-effort per scelta: se la rete cade o il markup cambia restituisce [] e il ricercatore
- * prosegue con il solo catalogo del codice. Non solleva mai.
+ * Neither function throws: when the network is down the research goes on with the catalogue of the code.
  *
  * DUE COSE CHE MANCAVANO, ed erano il motivo per cui le proposte da ricerca restavano generiche.
  *
@@ -22,69 +22,8 @@ import { get } from '../core/outbound.js';
  */
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36';
 
-const decode = (s) =>
-  s
-    .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;|&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .trim();
-
-/**
- * DuckDuckGo avvolge i link in un proprio reindirizzamento: `//duckduckgo.com/l/?uddg=<url>`.
- * Passarlo cosi' com'e' a `readPage` scaricherebbe la pagina di rimbalzo invece dell'articolo.
- */
-function unwrap(href) {
-  if (!href) return null;
-  try {
-    const u = href.startsWith('//') ? `https:${href}` : href;
-    const parsed = new URL(u);
-    const target = parsed.searchParams.get('uddg');
-    if (target) return decodeURIComponent(target);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function webSearch(query, { max = 5, timeoutMs = 8000 } = {}) {
-  try {
-    const res = await fetch('https://html.duckduckgo.com/html/', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA },
-      body: new URLSearchParams({ q: query }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) return [];
-    const html = await res.text();
-
-    const results = [];
-    // L'href viene ora catturato insieme al titolo. L'ordine degli attributi non e' garantito,
-    // quindi si cerca href ovunque dentro il tag invece di pretenderlo in una posizione fissa.
-    const re = /<a([^>]+class="result__a"[^>]*)>(.*?)<\/a>[\s\S]*?class="result__snippet"[^>]*>(.*?)<\/a>/g;
-    let m;
-    while ((m = re.exec(html)) && results.length < max) {
-      const href = /href="([^"]+)"/.exec(m[1])?.[1] || null;
-      const title = decode(m[2]);
-      const snippet = decode(m[3]);
-      if (title) results.push({ title, snippet, url: unwrap(href) });
-    }
-    // Ripiego: solo frammenti, se il pattern combinato non aggancia.
-    if (!results.length) {
-      const sr = /class="result__snippet"[^>]*>(.*?)<\/a>/g;
-      while ((m = sr.exec(html)) && results.length < max) {
-        const snippet = decode(m[1]);
-        if (snippet) results.push({ title: '', snippet, url: null });
-      }
-    }
-    return results;
-  } catch {
-    return [];
-  }
-}
+/** @returns {Promise<Array<{title:string, snippet:string, url:string|null}>>} */
+export const webSearch = (query, options) => askEngines(query, options);
 
 /** Markup che non e' testo leggibile: va tolto PRIMA di spogliare i tag, o il suo contenuto resta. */
 const NON_TESTO = /<(script|style|noscript|svg|head)\b[\s\S]*?<\/\1>/gi;
@@ -115,7 +54,14 @@ export async function readPage(url, { maxChars = 4000, timeoutMs = 10000 } = {})
 }
 
 /** What a page says, without its code. */
-export function pageText(html) {
+export function pageText(html, { lines = false } = {}) {
   const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? html;
+  if (lines) {
+    // A manual is read by its headings and its paragraphs, so they are kept; the menus around the text are not.
+    const main = /<(main|article)\b[^>]*>([\s\S]*)<\/\1>/i.exec(body)?.[2] ?? body;
+    const marked = main.replace(NON_TESTO, ' ').replace(/<(nav|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<h([1-6])\b[^>]*>/gi, (_, n) => `\n\n${'#'.repeat(Number(n))} `).replace(/<(?:br|\/?(?:p|div|li|tr|pre|ul|ol|table|section|dt|dd|h[1-6]))\b[^>]*>/gi, '\n');
+    return decode(marked.replace(/<[^>]+>/g, '')).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
   return decode(body.replace(NON_TESTO, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 }

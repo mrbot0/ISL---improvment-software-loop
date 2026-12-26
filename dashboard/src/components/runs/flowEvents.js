@@ -1,4 +1,5 @@
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { PHASES, phaseLabel } from './phases.js';
 import { runStatus, startedBy } from './states.js';
 import { nFiles, nProposals } from './words.js';
@@ -79,16 +80,21 @@ export function stage(e) {
       };
     case 'impl.tool': return { icon: 'edit', tint: 'sky', text: e.tool, sub: e.path || e.taskTitle, fold: `tool:${e.taskTitle}` };
 
+    case 'impl.asked': return { icon: 'chat', tint: 'sky', text: tr('{from} asks {to}', { from: e.from, to: e.to }), sub: e.question };
+    case 'impl.answered': return { icon: 'chat', tint: 'emerald', text: tr('{to} answers {from}', { from: e.from, to: e.to }), sub: e.answer };
+    case 'backlog.handed_over': return { icon: 'list', tint: 'sky', text: tr('{from} leaves work for {to}', { from: e.from, to: e.to }), sub: e.title };
+    case 'search.unreadable': return { icon: 'alert', tint: 'amber', text: tr('{engine} could not be read', { engine: e.engine }), sub: say(e.why) };
+
     case 'survey.started': return { icon: 'target', tint: 'sky', text: tr('Reading the code to find what to improve') };
     case 'survey.finished': return { icon: 'target', tint: 'emerald', text: tr('Survey finished: {n} added to the backlog', { n: e.added ?? 0 }), sub: e.rejected ? tr('{n} discarded', { n: e.rejected }) : '' };
-    case 'research.finished': return { icon: 'search', tint: 'sky', text: facts(tr('Research finished'), nProposals(e.proposals ?? 0)), sub: (e.topics || []).join(', ') };
+    case 'research.finished': return { icon: 'search', tint: 'sky', text: facts(tr('Research finished'), nProposals(e.proposals ?? 0)), sub: e.blind ? tr('No search engine could be read, so nothing from the web is in here') : facts((e.topics || []).join(', '), e.news > 0 && (e.news === 1 ? tr('news from 1 library') : tr('news from {n} libraries', { n: e.news }))) };
     case 'workbench.check': return { icon: e.ok ? 'check' : 'x', tint: e.ok ? 'emerald' : 'rose', text: tr('Boot check: {name}', { name: e.name }), sub: e.reason || e.detail || (e.ok ? tr('it answers') : tr('it does not answer')) };
     case 'workbench.healing': return { icon: 'health', tint: 'amber', text: tr('Repairing the test environment'), sub: e.reason };
     case 'workbench.healed': return { icon: 'health', tint: 'emerald', text: tr('Test environment repaired'), sub: e.detail };
 
     // The agents that only propose.
     case 'orchestrator.tick': return e.skipped ? null : { icon: 'compass', tint: 'sky', text: tr('Next to work: {agent}', { agent }), sub: e.ranking?.join(' ') };
-    case 'agent.started': return { icon: 'play', tint: 'emerald', text: tr('{agent} started', { agent }), sub: e.instruction || startedBy(e.trigger) };
+    case 'agent.started': return { icon: 'play', tint: 'emerald', text: tr('{agent} started', { agent }), sub: e.resumed ? tr('It takes up its work again after step {n}', { n: e.resumed }) : e.instruction || startedBy(e.trigger) };
     case 'agent.plan': return { icon: 'plan', tint: 'violet', text: tr('{agent} made a plan', { agent }), sub: e.title };
     case 'agent.proposal_drafted': return { icon: 'edit', tint: 'sky', text: tr('{agent} is writing a proposal', { agent }), sub: e.path };
     case 'agent.critique': return { icon: 'scale', tint: 'amber', text: tr('{agent} is looking for mistakes in its own draft', { agent }) };

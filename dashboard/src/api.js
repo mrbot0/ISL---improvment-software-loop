@@ -38,6 +38,15 @@ export const api = {
   logs: (q = {}) => get('/api/logs?' + new URLSearchParams(q)),
 
   updateAgent: (id, body) => patch(`/api/agents/${id}`, body),
+  // What it is told to be, version by version, and how sure it says it is next to how it went.
+  agentPrompts: (id) => get(`/api/agents/${id}/prompts`),
+  restoreAgentPrompt: (id, version) => post(`/api/agents/${id}/prompts/${version}/restore`, {}),
+  calibration: () => get('/api/calibration'),
+  // What was said during a run, word for word.
+  conversations: (of) => get('/api/conversations?' + new URLSearchParams(of)),
+  conversation: (id) => get(`/api/conversations/${id}`),
+  writingLanguage: () => get('/api/writing-language'),
+  setWritingLanguage: (language) => post('/api/writing-language', { language }),
   runAgent: (id, instruction) => post(`/api/agents/${id}/run`, { instruction }),
 
   // The single control plane — one loop, one switch.

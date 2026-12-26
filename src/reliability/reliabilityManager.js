@@ -405,7 +405,7 @@ export async function applySignal(id) {
   let applied = null;
   if (s.applyTo === 'agent' && s.agentId && s.patch) {
     if (!getAgent(s.agentId)) throw new Error(`Unknown agent: ${s.agentId}`);
-    updateAgent(s.agentId, s.patch);
+    updateAgent(s.agentId, s.patch, { by: 'reliability', note: String(s.recommendation || '').slice(0, 300) });
     applied = `agent ${s.agentId} ← ${JSON.stringify(s.patch)}`;
   } else if (s.applyTo === 'control' && s.patch) {
     if (s.patch.parallelism != null) controller.setParallelism(s.patch.parallelism);

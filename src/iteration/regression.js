@@ -3,6 +3,7 @@ import path from 'node:path';
 import { isCodeLanguage, languageOf } from '../languages.js';
 import { git } from '../sandbox/worktree.js';
 import { extractExports, extractOtherRoutes } from './contractDiff.js';
+import { stillImported } from './importGraph.js';
 import { fileAtBase } from './sandboxTools.js';
 import { log } from '../logger.js';
 
@@ -130,6 +131,15 @@ export function check({ root, declared = [], logger = log.for('regression') } = 
   const everywhere = new Set(files.flatMap((f) => [...f.after]));
   const inFolder = (file, lang, name) => files.some((f) => f.lang === lang && path.posix.dirname(f.file) === path.posix.dirname(file) && f.after.has(name));
 
+  // A file that moved took its names with it. They are lost only for who still looks for them in the old place.
+  const isThere = (rel) => fs.existsSync(path.join(root, rel));
+  const arrived = files.filter((f) => isThere(f.file) && fileAtBase(root, f.file) == null);
+  const moved = new Map();
+  const movedAway = (file) => {
+    if (!moved.has(file)) moved.set(file, !isThere(file) && !stillImported(root, file));
+    return moved.get(file);
+  };
+
   const gone = [];
   let added = 0;
   for (const { file, lang, before, after, passesOn } of files) {
@@ -138,6 +148,7 @@ export function check({ root, declared = [], logger = log.for('regression') } = 
       // A route has no file for whoever calls it; an export moved behind `export *` is still there.
       if ((name.includes(' ') || passesOn || ANYWHERE.has(lang)) && everywhere.has(name)) continue;
       if (BY_FOLDER.has(lang) && inFolder(file, lang, name)) continue;
+      if ((JS.test(file) || lang === 'python') && arrived.some((f) => f.lang === lang && f.after.has(name)) && movedAway(file)) continue;
       gone.push({ item: `${file}#${name}`, name });
     }
     for (const name of after) if (!before.has(name)) added++;

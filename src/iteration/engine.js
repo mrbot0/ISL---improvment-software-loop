@@ -492,7 +492,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
           maxParallel,
           onTaskStart: ({ index }) => markTaskRunning(taskIds[index]),
           onTaskFinish: ({ index, result }) => {
-            finishTask(taskIds[index], result.ok ? 'done' : 'failed', result.summary, result.filesChanged, result.error);
+            finishTask(taskIds[index], result.ok ? 'done' : 'failed', result.summary, result.filesChanged, result.error, result.proof);
             checkpointDiff(iterationId, sandbox, lg);
           },
           signal,

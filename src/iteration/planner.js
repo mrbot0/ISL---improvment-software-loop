@@ -1,12 +1,16 @@
 import { planShape } from '../core/answerShapes.js';
 import { llmJson } from './llm.js';
 import { llmGate } from '../core/semaphore.js';
-import { getKpi, pickFunctionsToImprove, pickFeatures } from '../db_iteration.js';
+import { getFeature, getKpi, pickFunctionsToImprove, pickFeatures, splitFeature } from '../db_iteration.js';
 import { getSetting } from '../db.js';
 // Live bindings — read at call time so switching projects redirects them.
 import { modelFor, REPO_ROOT } from '../config.js';
 import { repoFactsBrief, vetTaskPaths } from './pathGuard.js';
-import { findTestFile } from './implementer.js';
+import { LOOP_AGENTS as AGENTS, findTestFile, testPathFor } from './implementer.js';
+import { testFileCommand } from './langRunners.js';
+import { readForPlan } from './planReading.js';
+import { secondOpinion } from './planReview.js';
+import { isTestPath } from '../core/projectRoots.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
 import { rulesFor } from '../memory/standingRules.js';
 import { attemptLine, briefingFor, pastAttempts } from '../context/fleetBriefing.js';
@@ -34,11 +38,6 @@ import { log } from '../logger.js';
  * decide what can run in parallel, so a task that under-declares its files can
  * collide with a sibling. We ask for it explicitly and we validate it.
  */
-
-const AGENTS = [
-  'security', 'performance', 'tests', 'quality', 'frontend', 'services', 'workbench',
-  'resilience', 'compliance', 'docs', 'infra', 'refactor', 'ux',
-];
 
 /**
  * Which specialist owns a path. This now goes through the DECISION NETWORK, which blends
@@ -75,6 +74,9 @@ function candidateLine(c) {
   return `- ref=${c.ref} [${c.kind}] ${c.target}${c.file ? ` (${c.file})` : ''} — ${c.why}`
     + (c.hasTests === true ? ' · ALREADY HAS A TEST FILE — do not propose writing one; improve the code itself'
       : c.hasTests === false ? ' · has no test file yet' : '')
+    + (c.askedBy ? ` · handed over by the ${c.askedBy} agent, who saw it and could not do it` : '')
+    + (c.agent ? ` · meant for: ${c.agent}` : '')
+    + (c.stageOf ? ` · STAGE ${c.stage} of "${c.stageOf}": the stages before it are already in the code. Plan this stage only` : '')
     + (last ? `\n    TRIED BEFORE: ${attemptLine(last)}. Plan a different approach, not the same one again.` : '');
 }
 
@@ -121,6 +123,36 @@ export function settleDependencies(tasks, absent) {
 
 /** Whether a piece of work is in the area an objective names: by its file, or by the entry it comes from. */
 export const inGoalArea = (c, area) => !!area && (c.area === area || c.backlogArea === area || !!c.file?.startsWith(`${area}/`));
+
+/** The stages of a feature, when the plan cut it: at least two, each of which says what it is. */
+const stagesOf = (task) => {
+  const list = (Array.isArray(task.stages) ? task.stages : [])
+    .map((s) => ({ title: String(s?.title || '').replace(/\s+/g, ' ').trim().slice(0, 160), description: String(s?.description || '').trim().slice(0, 1500) }))
+    .filter((s) => s.title.length > 7 && s.description.length > 15)
+    .filter((s, i, all) => all.findIndex((o) => o.title.toLowerCase() === s.title.toLowerCase()) === i)
+    .slice(0, 5);
+  return list.length > 1 ? list : [];
+};
+
+/** The backlog item becomes its stages, and the task works on the first. */
+function inStages(task) {
+  if (!task.stages) return;
+  const [first] = splitFeature(task.featureId, task.stages);
+  if (first) { task.partOf = task.featureId; task.featureId = first; } else delete task.stages;
+}
+
+/** The test of a defect is part of the task: a file nobody declared would be written by two agents at once. */
+function withItsTest(task) {
+  if (!task.defect) return;
+  const source = task.files.find((f) => !isTestPath(f) && !task.newFiles.includes(f));
+  if (!source) { delete task.defect; return; }
+  if (task.files.some(isTestPath)) return;
+  const there = findTestFile(REPO_ROOT, source);
+  const file = there || testPathFor(source, REPO_ROOT);
+  if (!testFileCommand(REPO_ROOT, file, { planned: true })) { delete task.defect; return; } // no suite here can run it, so it would prove nothing
+  task.files = [...task.files, file];
+  if (!there) task.newFiles = [...task.newFiles, file];
+}
 
 export async function plan({ logger = log.for('planner'), signal, iterationId = null } = {}) {
   const kpi = getKpi();
@@ -179,6 +211,10 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
       priority: f.priority,
       why: f.description || f.area || '',
       backlogArea: f.area ? recordedArea(f.area, null) : null,
+      agent: f.agent,
+      askedBy: f.askedBy,
+      stage: f.stage,
+      stageOf: f.parentId ? getFeature(f.parentId)?.title ?? null : null,
     })),
   ];
   // The DECISION NETWORK re-ranks the backlog by expected value = impact × the fleet's
@@ -270,6 +306,19 @@ For each task you MUST give:
 - "integration": if the change crosses a boundary (caller → library, program → service, interface →
              API), name the contract on both sides and what happens when the far side fails.
              Empty string if the change is local.
+- "defect":  true when something works wrongly TODAY and this task repairs it: a wrong result, a crash, an
+             open door. The implementer then writes the test that shows it before touching the code, and ISL
+             checks that the test fails on the code as it was. false for a new thing, a refactor, a document.
+- "stages":  an empty array, almost always. Only for a FEATURE that one task cannot hold (it would touch more
+             than 6 files, or it has parts that are useful one without the other): list all its stages in
+             order, 2 to 5, each with a "title" and a "description" that can be understood alone. Each stage
+             leaves the project working. Then this task is the FIRST stage and nothing more: its title,
+             files, steps and acceptance are about that. The others are planned in the next runs, after
+             reading what this one left. Never cut a stage of a candidate that is itself a stage.
+
+Under the candidates you find THE CODE they are about. Read it before you write a step. Name in the steps what is
+really there: the function, the branch, the line. If the code already does what the candidate asks, return its
+task with ONE step: check that this file and line already do it, and finish by saying so.
 
 A candidate may say TRIED BEFORE, with the reason it did not land. That reason is the most useful
 thing you have: write a task that avoids it, and say in the "rationale" what is different this time.
@@ -296,7 +345,7 @@ that make the seams solid — agreed contracts, explicit timeouts, defined failu
 the shared code that already exists instead of a second copy of it.
 
 Return ONLY JSON:
-{"title": string, "theme": string, "tasks": [{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration"}]}
+{"title": string, "theme": string, "tasks": [{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration","defect":false,"stages":[]}]}
 `.trim();
 
   /*
@@ -310,14 +359,15 @@ Return ONLY JSON:
    * business users from the app).
    */
   const briefing = briefingFor('planner');
-  const memBlurb = memoryBlurb({ limit: 8 });
+  const memBlurb = memoryBlurb({ limit: 8, about: candidates.map((c) => `${c.target} ${c.why}`).join(' ') });
   // The operator's scope is injected VERBATIM and first — it outranks the model's own instincts
   // (which, left alone, produce another batch of unit tests).
   const scopeLine = `${scopeBrief(scope)}\n\n`;
   const goalLine = goal?.text ? `OPERATOR OBJECTIVE — prioritise work that advances this goal: "${goal.text}"${goal.area ? ` (focus area: ${goal.area})` : ''}.\n\n` : '';
   const rules = operatorRulesBrief();
   const context = scopeLine + goalLine + (rules ? `${rules}\n\n` : '') + (briefing ? `${briefing}\n\n` : '');
-  const candidateList = candidates.map(candidateLine).join('\n');
+  const code = readForPlan(candidates);
+  const candidateList = candidates.map(candidateLine).join('\n') + (code ? `\n\nTHE CODE THEY ARE ABOUT:\n${code}` : '');
   const user =
     context +
     (memBlurb ? `${memBlurb}\n\n` : '') +
@@ -345,7 +395,7 @@ Return ONLY JSON:
   if ((!Array.isArray(data?.tasks) || !data.tasks.length) && candidates.length) {
     try {
       const retryUser =
-        `${context}You MUST return one task per candidate below. Do not return an empty list.\n\n${candidateList}\n\nReturn ONLY the JSON: {"title","theme","tasks":[{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration"}]}`;
+        `${context}You MUST return one task per candidate below. Do not return an empty list.\n\n${candidateList}\n\nReturn ONLY the JSON: {"title","theme","tasks":[{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration","defect":false,"stages":[]}]}`;
       const r2 = await llmGate.run(() => llmJson({ system, user: retryUser, model: modelFor('plan'), purpose: 'plan', temperature: 0.15, schema: PLAN_SCHEMA, signal }), signal);
       if (Array.isArray(r2.data?.tasks) && r2.data.tasks.length) {
         data = r2.data;
@@ -379,7 +429,9 @@ Return ONLY JSON:
       const files = vet.files.length ? vet.files : rawFiles;
       // Route through the decision network: the LLM's pick is a HINT, but the network can
       // steer to the specialist with the better track record in this area.
-      const agent = inferAgent(files, AGENTS.includes(t.agent) ? t.agent : null);
+      // Whoever put the item in the backlog may have said who it is for: that is not a hint.
+      const agent = AGENTS.includes(cand?.agent) ? cand.agent : inferAgent(files, AGENTS.includes(t.agent) ? t.agent : null);
+      const stages = kind === 'feature' && cand && !cand.stageOf ? stagesOf(t) : [];
 
       return {
         kind,
@@ -410,6 +462,9 @@ Return ONLY JSON:
         acceptance: String(t.acceptance || '').slice(0, 300),
         breaks: breaksOf(t),
         integration: String(t.integration || '').slice(0, 400),
+        symbol: cand?.file && cand.target.includes('#') ? cand.target.split('#').pop() : null,
+        ...(t.defect === true && ['improvement', 'feature'].includes(kind) && !['tests', 'docs'].includes(agent) ? { defect: true } : {}),
+        ...(stages.length ? { stages } : {}),
         // Carried through so the engine can fail it early with a clear message rather
         // than let the implementer flail and report "no summary".
         viable: vet.viable,
@@ -444,7 +499,18 @@ Return ONLY JSON:
     seen.add(same);
     tasks.push(t);
   }
+
+  // Somebody else reads the plan before it costs a run.
+  const opinion = await secondOpinion(tasks, { briefing, signal, logger });
+  tasks.splice(0, tasks.length, ...opinion.tasks);
+  for (const t of opinion.dropped) {
+    rejected.push(t);
+    if (t.ref) absent.set(t.ref, { title: t.title, why: t.pathIssue });
+  }
+  usage = { promptTokens: usage.promptTokens + opinion.tokensIn, evalTokens: usage.evalTokens + opinion.tokensOut };
+
   settleDependencies(tasks, absent);
+  for (const t of tasks) { withItsTest(t); inStages(t); }
 
   // CRITICAL RELIABILITY GUARANTEE: a local model intermittently returns an empty or
   // unparseable task list, which used to yield a totally wasted "empty" iteration even
@@ -496,7 +562,7 @@ Return ONLY JSON:
 
   const summary =
     `Planned "${title}" — ${improvements.length} improvement(s), ${featureTasks.length} feature(s)` +
-    (rejected.length ? `, ${rejected.length} dropped (unreal paths)` : '') +
+    (rejected.length ? `, ${rejected.length} dropped (they cannot be done)` : '') +
     ` · ${Object.entries(byAgent).map(([a, n]) => `${a}×${n}`).join(' ')}`;
   logger.info?.(summary);
 

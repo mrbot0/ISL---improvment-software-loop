@@ -438,4 +438,11 @@ export default {
   'Improvement Software Loop': 'Improvement Software Loop',
   'name@example.com': 'nome@esempio.it',
   'A rule of the project was changed': 'È cambiata una regola del progetto',
+  'What the agents write': 'Quello che scrivono gli agenti',
+  'The language of what they leave for you to read. It is the same for everybody in the project.': 'La lingua di quello che ti lasciano da leggere. È la stessa per tutti nel progetto.',
+  'The agents write in': 'Gli agenti scrivono in',
+  'Titles, summaries and reasons. Code, comments and documents keep the language they already have.': 'Titoli, riassunti e motivi. Codice, commenti e documenti tengono la lingua che hanno già.',
+  'The language of the people who use ISL ({language})': 'La lingua di chi usa ISL ({language})',
+  '{from} left work for {to}': '{from} ha lasciato un lavoro a {to}',
+  '{engine} could not be read': '{engine} non si è potuto leggere',
 };

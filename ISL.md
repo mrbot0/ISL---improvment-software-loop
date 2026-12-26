@@ -289,7 +289,7 @@ Ten phases, in order. Each is timed, scored, recorded in `phases`, and streamed 
 |---|---|---|
 | 1 | **catalog** | Index the code: functions, files, hotspots, complexity, in every main language |
 | 2 | **survey** | Every N runs, re-read the repo and refresh the backlog with grounded items |
-| 3 | **plan** | Choose this batch's work; route each task to a specialist via the Decision Network; attach the blast radius, proven approaches, and memory |
+| 3 | **plan** | Choose this batch's work with the code in sight; route each task to a specialist via the Decision Network; attach the blast radius, proven approaches, and memory; have the plan read a second time (see below) |
 | 4 | **implement** | Run agents **in parallel** in the sandbox, each with a bounded tool loop |
 | 5 | **review** | LLM code review — correctness, wiring, whether it did what the task asked (§17.3) |
 | 6 | **security** | LLM security review, on top of the deterministic gate (§17.3) |
@@ -301,6 +301,19 @@ Ten phases, in order. Each is timed, scored, recorded in `phases`, and streamed 
 **Phase 9 earns its keep.** A change can pass review, security, regression and the full test suite
 and still leave an app that does not start. `workbench.js` boots it in the sandbox and refuses the
 change if it does not come up.
+
+### How a plan is made
+
+- **The code first.** For each candidate the planner is given the function itself, with its line numbers, and the files
+  that use it; for a request in words, the files it is about (`planReading.js`). It used to choose from names and
+  numbers alone.
+- **A second reader.** Before anything is written, a second call, on another model when one is installed, reads each
+  task next to the code and says *go*, *fix* (better steps, a forgotten file) or *drop*, always with a reason
+  (`planReview.js`). It can never empty a plan: when it doubts everything, one task stays, with the doubt written in it.
+- **Stages.** A request too big for one run is cut into stages, each useful by itself. A run does the first, and the
+  next one starts only when the one before it has landed. The backlog shows which stage waits for which.
+- **A defect starts from its test.** A task marked as a repair carries a test file, and has to show that the test fails
+  on the code as it was and passes on the code as it is (`proof.js`). The result is written on the task.
 
 ### The hard vetoes
 
@@ -471,6 +484,33 @@ They share one **bounded tool loop** (`IMPLEMENTER_MAX_STEPS`, default 20) with 
 searching, writing, and — importantly — `search_knowledge`, which queries the hybrid index so a
 change is grounded in the whole architecture rather than a blind grep.
 
+**What they can do besides reading and writing.** Go to the definition of a name and find who uses it
+(`codeTools.js`), read the documentation of a library *in the version the project has installed* (`libraryDocs.js`),
+measure a piece of code before and after a change (`measure.js`), run one test file alone, and rename or delete a file.
+
+**They talk to each other.** During a task an agent may put one question to a colleague (`ask_colleague`), who answers
+with the code in front of them; and what it sees and must not repair goes into the backlog with the name of who should
+(`hand_over`). When tasks run in waves, the later ones are told what the earlier ones changed in the names they use.
+
+**A long run does not lose its beginning.** Older tool answers are shortened to what matters in them when the
+conversation nears the window of the model (`conversation.js`), the number of steps follows the size of the task, and a
+run cut short by a restart goes on from its last complete step, if the code is still the same.
+
+**What was said is kept.** The last 150 conversations are stored, word for word, and can be read from the agent and from
+the task (`transcript.js`). **What they are told has versions.** Every rewrite of an agent's instructions is a version,
+with what became of the work done under it, and an older one can be put back. **How sure they are is checked.** Each
+proposal carries a confidence; ISL compares it with how many of them were accepted, shows the difference, and tells the
+agent when it is off by more than a little (`calibration.js`).
+
+The `security` agent starts from what the scans have found: the places that look like a secret (never the value), the
+libraries with a known vulnerability, and the licences that put conditions on the project (`scanNotes.js`).
+
+### The language they write in
+
+Titles, summaries and reasons are written by a model and stored as they are, so they cannot be translated later. ISL
+asks for them in the language of the administrator who signed in last, or in the one chosen in *Settings → What the
+agents write*. Code, comments and documents keep the language they already have.
+
 Path access is gated by `pathGuard.js` and `DENY_GLOBS`/`SECRET_GLOBS`: an agent cannot read a
 `.env` or write outside the product surface.
 
@@ -513,6 +553,9 @@ Memory is written automatically from:
   the risk and the reasons
 - **landed changes** — indexed as proven approaches for similar future work
 - **context and manager analysis** — durable facts about the project
+
+What an agent receives is chosen for the task: a memory that speaks of the same files and names comes before one that is
+only recent, and two that say the same thing become one (`similar.js`).
 
 ## 14. Context — the project's ground truth
 
@@ -1104,6 +1147,22 @@ The research agent searches the web for how comparable applications solve a prob
 findings into **complete proposals** — frontend and backend — rather than links. Scope-aware: it
 researches what the operator asked for.
 
+**Where it searches.** The first engine that answers is used, in this order (`searchEngines.js`):
+
+| Engine | When |
+|---|---|
+| SearXNG | `ISL_SEARXNG_URL` is set: your own search engine, with its JSON answers turned on |
+| Brave | `ISL_BRAVE_SEARCH_KEY` is set |
+| DuckDuckGo, then its light page | always |
+
+A page that has changed its form is not an empty result: ISL says which engine it could not read and why, and a run in
+which none could be read says so instead of passing for a search that found nothing. Every search is in the egress ledger.
+
+**News of the libraries.** The researcher also reads what is new in the libraries the project already asks for
+(`libraryNews.js`): the notes of the versions after the installed one, from the registry and the repository of each
+library. The names of the libraries leave the machine only with the same consent as the vulnerability lookup (§32).
+Without it, only the change logs of the installed packages are read.
+
 ---
 
 # Part VII — The dashboard
@@ -1273,6 +1332,8 @@ Environment (`.env`), all optional:
 | `ISL_MEM_LIMIT_MB` | `1400` | Supervisor memory watchdog |
 | `ISL_PROJECT_ENV` | — | Names of variables the project's own tests may receive (§8.1) |
 | `ISL_ALLOWED_ORIGINS` | — | Other addresses the dashboard may be opened from |
+| `ISL_SEARXNG_URL` | — | Address of your own SearXNG, asked first when the researcher searches the web (§33) |
+| `ISL_BRAVE_SEARCH_KEY` | — | Key of the Brave search service, asked next |
 | `ISL_DATA_DIR` | `.data` | Where the databases live. Tests get a temporary one by themselves |
 
 Runtime settings — quality gates, protected paths, egress policy, budgets, policy document, scope,
@@ -1280,7 +1341,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-294 endpoints. By area:
+301 endpoints. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -1292,10 +1353,10 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `control` · `backlog` | 10 each | loop start/stop/cancel, run once, restart · list, add, update, duplicates |
 | `auth` · `projects` | 9 each | sign-in, password, second factor · create, switch, browse |
 | `proposals` · `files` | 6 each | list, approve, reject, reverify · tree, read, search |
-| `runs` · `dependencies` · `flaky` · `dora` | 5 each | |
+| `runs` · `agents` · `dependencies` · `flaky` · `dora` | 5 each | |
 | `iteration` · `orchestrator` · `regression` · `memory` · `coverage` | 4 each | |
 | 11 other areas | 3 each | |
-| 42 other areas | 1 or 2 each | |
+| 45 other areas | 1 or 2 each | |
 
 Notable individual endpoints:
 
@@ -1312,12 +1373,15 @@ GET  /api/governance/evidence/:id     an evidence pack (?format=html for the aud
 POST /api/governance/policy/simulate  what a draft policy would have changed
 POST /api/governance/eval/compare     is this configuration safe to promote?
 GET  /api/governance/egress/ledger    what left, and to whom
+GET  /api/agents/:id/prompts          the versions of an agent's instructions, with their results
+GET  /api/conversations?run=          what an agent said and did in a run (?iteration= for the tasks of the loop)
+POST /api/writing-language            the language the agents write in; null follows the readers
 GET  /api/preferences                 per-user settings (scoped by session, never by a body param)
 ```
 
 ## 40. Data model
 
-**52 tables.** Platform (`platform.db`):
+**56 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles`
@@ -1331,7 +1395,8 @@ Per project (`agents.db`):
 `knowledge_embeddings` · `manager_briefs` · `manager_messages` · `best_practices` ·
 `compliance_runs` · `compliance_findings` · `deploy_plans` · `terraform_findings` · `webhooks` ·
 `review_queue` · `work_queue` · `leadership` · `flaky_tests` · `model_attempts` ·
-`model_assignment_log` · `deployments` · `deployment_commits`
+`model_assignment_log` · `deployments` · `deployment_commits` · `agent_prompts` ·
+`conversations` · `conversation_messages`
 
 Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each.
 
@@ -1376,14 +1441,15 @@ src/
   openaiProvider.js      OpenAI-compatible adapter
   sqlite.js migrations.js  opening a database, and bringing an older one here
   bus.js logger.js glob.js files.js languages.js  primitives
-  orchestrator.js apply.js chat.js summary.js doctor.js tools/index.js
+  orchestrator.js apply.js chat.js summary.js doctor.js
+  tools/         index · codeTools · libraryDocs · measure
 
   core/          controller · scheduler · autonomy · scope · policy · costMeter
                  egress · evalHarness · evidencePack · reviewQueue · trust
                  decisionNetwork · crossProject · improvementWindows · governance
                  models · failure · semaphore · offLimits (what no agent or page may open)
                  outbound (every call to an address somebody typed) · untrusted (texts from outside)
-                 lockfiles
+                 lockfiles · conversation · transcript · handover · calibration · language · similar
   iteration/     engine · planner · parallelImplementer · implementer · graders
                  securityGate · safetyGate · deadCode · contractDiff · changeBudget
                  blastRadius · impactRank · structuralScan · coverageScan · coverageRun
@@ -1391,14 +1457,15 @@ src/
                  flaky · changelog · digest · regression · researcher · websearch
                  langRunners (53 adapters) · sandboxTools · pathGuard
                  cataloger · codeUnits (functions and classes, in every main language)
-                 surveyor · promote · llm
+                 surveyor · promote · llm · importGraph (who uses what, in every main language)
+                 planReading · planReview · proof · colleague · searchEngines · libraryNews
   platform/      platformDb · hashChain · rbac · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes
                  routes/governanceRoutes · dbExplorer · accessPolicy · inbox
                  signIn · passwords · loginGuard · secondFactor · totp · secretBox · securityHeaders
                  backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/dataRoutes
   context/       contextManager · contextAgent · contextDb · codeScan · extract
-                 ingest · knowledgeIndex
+                 ingest · knowledgeIndex · scanNotes
   agents/        registry · runner
   managers/      index (13 managers) · baseManager
   memory/        memoryDb

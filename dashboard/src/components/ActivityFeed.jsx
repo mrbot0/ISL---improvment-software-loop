@@ -53,6 +53,8 @@ const TELL = {
   'agent.error': (e) => (e.agentId ? ['x', bad, tr('{name} stopped with an error', { name: e.agentId }), e.error] : ['x', bad, tr('An agent stopped with an error'), e.error]),
   'survey.finished': (e) => (e.added > 0 ? ['search', news, e.added === 1 ? tr('1 task added to the backlog') : tr('{n} tasks added to the backlog', { n: e.added })] : null),
   'research.finished': (e) => (e.proposals > 0 ? ['bulb', news, e.proposals === 1 ? tr('1 new idea from the research') : tr('{n} new ideas from the research', { n: e.proposals })] : null),
+  'backlog.handed_over': (e) => ['list', news, tr('{from} left work for {to}', { from: e.from, to: e.to }), e.title],
+  'search.unreadable': (e) => ['alert', wait, tr('{engine} could not be read', { engine: e.engine }), e.why],
   'models.assigned': (e) => ['model', plain, tr('{agent} now works with {model}', { agent: e.agent, model: e.model }), e.reason],
   'context.built': () => ['book', plain, tr('The context of the project was rebuilt')],
   'config.changed': (e) => ['sliders', plain, e.what === 'rules' ? tr('A rule of the project was changed') : tr('A setting was changed'), typeof e.note === 'string' ? e.note : null],

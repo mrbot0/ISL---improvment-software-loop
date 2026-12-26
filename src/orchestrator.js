@@ -320,7 +320,10 @@ export class Orchestrator {
 
     let result;
     try {
-      result = await this.runAgent(agent, { trigger, instruction, signal: abort.signal });
+      result = await this.runAgent(agent, { trigger, instruction, signal: abort.signal, jobId: job.id, lastAttempt: job.attempts >= job.maxAttempts });
+      if (this.current?.cancelled) throw new Error('cancelled');
+      // The model went away in the middle: the job is tried again, and the agent goes on from its last step.
+      if (result?.interrupted) throw new Error(result.error || 'interrupted');
     } catch (err) {
       const cancelled = this.current?.cancelled === true;
       if (cancelled) {

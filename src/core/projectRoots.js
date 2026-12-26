@@ -99,11 +99,16 @@ export function repoFiles(root) {
   return out.slice(0, MAX_FILES);
 }
 
-const TEST_DIR = /(^|\/)(__tests__|tests?|specs?|testdata|androidTest|\w*Tests)\//;
+const TEST_DIR = /(^|\/)(__tests__|tests?|specs?|testdata|androidTest|[\w.]*Tests)\//;
 const TEST_NAME = /\.(test|spec)\.[^/]+$|(^|\/)(test_[^/]+|conftest)\.py$|_(test|spec)\.\w+$|[a-z0-9]Tests?\.(java|kt|scala|groovy|cs|fs|vb|swift|php)$/;
 
 /** Whether a file is test code, by the conventions of the languages ISL knows. */
 export const isTestPath = (file) => TEST_DIR.test(file) || TEST_NAME.test(file);
+/** The same, for who works by globs: the scope of an agent. */
+export const TEST_GLOBS = Object.freeze([
+  '**/*.{test,spec}.*', '**/{__tests__,test,tests,spec,specs,testdata,androidTest}/**', '**/test_*.py', '**/conftest.py', '**/*_{test,spec}.*',
+  '**/*{Test,Tests}.{java,kt,scala,groovy,cs,fs,vb,swift,php}', '**/*Tests/**',
+]);
 
 const tally = (names) => {
   const n = new Map();

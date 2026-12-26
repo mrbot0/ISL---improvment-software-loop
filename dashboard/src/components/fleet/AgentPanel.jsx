@@ -7,8 +7,11 @@ import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { AGENT_META, ago } from '../ui.jsx';
 import ModelPicker, { decidedBy, pin, whyModel } from './ModelPicker.jsx';
+import Conversation from '../runs/Conversation.jsx';
+import Instructions from './Instructions.jsx';
 import Overlay from './Overlay.jsx';
 import ScopeEditor from './ScopeEditor.jsx';
+import Sureness from './Sureness.jsx';
 import Switch from './Switch.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -20,10 +23,11 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
   const assignments = useResource('model-assignments', api.modelAssignments, { interval: SAFETY_NET_MS });
   const decisions = useResource('decisions', () => api.decisions(), { interval: SAFETY_NET_MS });
   const row = assignments.data?.agents.find((a) => a.agent === agent.id);
+  const [reading, setReading] = useState(null); // the run whose conversation is open
   const meta = AGENT_META[agent.id] ?? { icon: 'agents', tint: 'text-slate-300' };
 
   return (
-    <Overlay side label={agent.name} onClose={onClose}>
+    <Overlay side wide={!!reading} label={agent.name} onClose={onClose}>
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
         <span className={`mt-0.5 ${meta.tint}`}><Icon name={meta.icon} size="1.25rem" /></span>
         <div className="min-w-0 flex-1">
@@ -33,6 +37,12 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
 
+      {reading ? (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          <button type="button" className="btn-ghost" onClick={() => setReading(null)}><Icon name="chevron-right" className="rotate-180" /> {tr('Back to the agent')}</button>
+          <Conversation run={reading} />
+        </div>
+      ) : (
       <div className="min-h-0 flex-1 divide-y divide-ink-800 overflow-y-auto">
         <section className="space-y-3 px-5 py-4">
           <p className="text-[12px] leading-relaxed text-slate-300">{say(agent.description)}</p>
@@ -57,18 +67,24 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
           <Resource {...decisions} rows={2}>
             {(d) => <Results agent={agent.id} network={d} stats={stats} />}
           </Resource>
+          <Sureness agentId={agent.id} />
         </Part>
 
         <Part title={tr('Last runs')}>
           {isRunning && thought && <p className="border-l-2 border-emerald-700/60 pl-2 text-[12px] italic leading-relaxed text-slate-400">{thought}</p>}
           {!runs.length && <Quiet>{tr('No recent run of its own. Its work inside the improvement cycle is counted above.')}</Quiet>}
-          <ul className="space-y-2.5">{runs.slice(0, 6).map((r) => <RunLine key={r.id} run={r} />)}</ul>
+          <ul className="space-y-2.5">{runs.slice(0, 6).map((r) => <RunLine key={r.id} run={r} onRead={() => setReading(r.id)} />)}</ul>
         </Part>
 
         <Part title={tr('Objective and files')}>
           <ScopeEditor agent={agent} onSave={(patch) => onUpdate(patch, tr('Saved'))} />
         </Part>
+
+        <Part title={tr('Instructions')}>
+          <Instructions agent={agent} onUpdate={onUpdate} toast={toast} />
+        </Part>
       </div>
+      )}
     </Overlay>
   );
 }
@@ -149,11 +165,12 @@ function Bar({ label, landed, total, mono }) {
   );
 }
 
-const RunLine = ({ run }) => (
+const RunLine = ({ run, onRead }) => (
   <li className="text-[12px] leading-relaxed">
     <span className="flex flex-wrap items-baseline gap-x-2 text-slate-500">
       <span className={run.status === 'error' ? 'text-rose-300' : 'text-slate-300'}>{tr(RUN_STATUS[run.status] || run.status)}</span>
       <span>{ago(run.startedAt)}</span>
+      <button type="button" className="text-sky-300 underline-offset-2 hover:underline" onClick={onRead} aria-label={tr('Read how run {id} went', { id: run.id })}>{tr('Read how it went')}</button>
     </span>
     {(run.error || run.summary) && <span className="line-clamp-3 break-words text-slate-400">{say(run.error || run.summary)}</span>}
   </li>

@@ -2,13 +2,23 @@ import { modelForAgent } from '../core/modelAssignments.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chat, toolArgs } from '../ollama.js';
-import { IMPLEMENTER_TOOLS, makeImplementerTools } from './sandboxTools.js';
-import { IMPLEMENTER_MAX_STEPS, TOOL_HISTORY_BUDGET } from '../config.js';
+import { makeImplementerTools, toolsFor } from './sandboxTools.js';
+import { askColleagueHandler, askColleagueTool } from './colleague.js';
+import { IMPLEMENTER_MAX_STEPS } from '../config.js';
+import { fit } from '../core/conversation.js';
+import { handOverHandler, handOverTool } from '../core/handover.js';
+import { stepsFor } from '../core/modelRouting.js';
+import { openTranscript } from '../core/transcript.js';
 import { taskWorkingContext } from '../context/contextAgent.js';
 import { attemptLine, briefingFor, pastAttempts } from '../context/fleetBriefing.js';
 import { boundaryFor } from '../agents/registry.js';
 import { unusedCreatedFiles } from './deadCode.js';
 import { stripNonCode } from './staticAnalysis.js';
+import { hasUnits, unitsOf } from './codeUnits.js';
+import { surfaceOfFile } from './regression.js';
+import { languageOf } from '../languages.js';
+import { languageRule } from '../core/language.js';
+import { scanNotes } from '../context/scanNotes.js';
 import { blastRadiusBlurb } from './blastRadius.js';
 import { similarChanges } from '../context/knowledgeIndex.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
@@ -32,9 +42,13 @@ never wrote. Finishing with zero edits is a FAILURE and wastes the whole iterati
 
 HOW TO WORK
 1. The target file's current content is given to you below. Read any other file you need with read_file.
+   Before you change something others may call, ask find_references who does.
 2. Make the edit with edit_file (exact string replace) — surgical, minimal, matching the
-   surrounding style, imports and error handling exactly. Use write_file only for a new file.
-3. Call run_tests. If it fails, read the output, fix, and run_tests again until green.
+   surrounding style, imports and error handling exactly. Replacements that only make sense together
+   go in one call ("edits"): all of them are made, or none. Use write_file only for a new file, and
+   delete_file or move_file for one that has to go or to change place.
+3. Call run_tests. While you work on one test file, run only that one ("file"); before finish run them
+   all. If it fails, read the output, fix, and run_tests again until green.
 4. finish() with a one-line summary of what you changed.
 
 WIRE IN EVERYTHING YOU CREATE — this is the #1 rule.
@@ -56,6 +70,8 @@ WRITE CODE THAT BELONGS HERE
   between a change that fits and a change that merely compiles.
 - Respect the boundaries. One part talks to another through the client or interface that already exists,
   not by re-implementing the call, and does not reach around it to the data behind.
+- What looks odd may be there on purpose: line_history says which change put it there and why. When you
+  are not sure how a library behaves, read_docs has the documentation of the version installed here.
 - Handle the unhappy path exactly the way the neighbouring code does: same error type, same status or
   exit code, same log shape. An inconsistent error path is a bug that only shows up in production.
 - Anything crossing a process boundary (HTTP, queue, database) needs a timeout and a failure path.
@@ -69,6 +85,8 @@ HARD RULES
 - The app must still START. A change that passes tests but breaks an import or an entry point fails the
   whole iteration at the workbench stage.
 - Other agents write other files of this same project while you work. Stay in the files of your task.
+  A defect you see elsewhere goes to the agent whose work it is, with hand_over. If your change depends on
+  something another agent decides, ask it with ask_colleague instead of guessing.
 - ONLY abandon the task (finish with no edit) if it is genuinely IMPOSSIBLE — e.g. the target
   no longer exists, or doing it would require removing a public API. In that case explain the
   concrete blocker in one sentence AND name a smaller change you could have made instead.
@@ -90,7 +108,8 @@ vulnerability, do not merely comment on it.`,
   performance: `YOU ARE WEARING THE PERFORMANCE ENGINEER'S HAT.
 Prioritise: one query instead of one per row, a limit on every list that can grow, only the fields that
 are used, independent waits done together when their order does not matter. State the concrete win
-("1+N queries become 2"). Never trade readability for a nanosecond.`,
+("1+N queries become 2"), taken from measure, which runs the same program on the code as it was and as it
+is now. Never trade readability for a nanosecond.`,
 
   tests: `YOU ARE WEARING THE TEST ENGINEER'S HAT.
 Write tests that would actually catch a production break: overlapping or empty ranges, expired
@@ -155,6 +174,9 @@ add sensible defaults. Reuse the components and the style already in the code; i
 approach. Never hard-code a user-facing string in an internationalised app.`,
 };
 
+/** The agents that write code in a run, each with its own voice. */
+export const LOOP_AGENTS = Object.freeze(Object.keys(PERSONAS));
+
 /** The repair brief a restarted task gets: its own previous work, plus what went wrong with it. */
 function repairBrief(repair) {
   if (!repair) return null;
@@ -188,7 +210,8 @@ function repairBrief(repair) {
  * ---------------------------------------------------------------------------------------------- */
 
 /** Le estensioni per cui la superficie pubblica ha senso; per le altre si riporta solo il file. */
-const CODE_FILE = /\.(?:js|jsx|mjs|cjs|ts|tsx)$/i;
+const SCRIPT_FILE = /\.(?:[cm]?[jt]sx?)$/i;
+const hasSurface = (rel) => SCRIPT_FILE.test(rel) || hasUnits(languageOf(rel));
 
 /** Il contenuto di un file nel sandbox, o `null` se non c'è — cancellato, o non ancora creato. */
 export function readSource(root, rel) {
@@ -219,13 +242,25 @@ const signature = (params) => {
 const nameList = (names) =>
   names.slice(0, 3).map((n) => `\`${n}\``).join(', ') + (names.length > 3 ? ` (+${names.length - 3})` : '');
 
+/** The same in every other language: the names others can use, and what each function wants. */
+function otherSurface(src, rel) {
+  const units = unitsOf(src, languageOf(rel));
+  const open = surfaceOfFile(rel, src);
+  const names = open.size ? [...open].filter((n) => !n.includes(' ')) : units.filter((u) => u.exported).map((u) => u.name);
+  return new Map(names.map((name) => {
+    const fn = units.find((u) => u.name === name && u.kind !== 'class');
+    return [name, fn ? signature(fn.signature.slice(name.length + 1).replace(/\)[^)]*$/, '')) : ''];
+  }));
+}
+
 /**
  * La superficie pubblica di un modulo: nome esportato → firma (`(a, b)` per una funzione, `''` per
  * un valore). Costruita sul codice già spogliato di commenti e stringhe, così la parola `export`
  * dentro un commento o un template literal non conta come export.
  */
-export function exportSurface(src) {
+export function exportSurface(src, rel = 'module.js') {
   if (src == null) return null;
+  if (!SCRIPT_FILE.test(rel)) return otherSurface(src, rel);
   const code = stripNonCode(src);
   const surface = new Map();
   const put = (name, sig) => {
@@ -279,10 +314,10 @@ export function exportSurface(src) {
  * costruzione: finisce in un prompt, dove le righe sono poche e contate — "removed export
  * `formatDate`, added `formatDateTime`" è quanto serve, un diff no.
  */
-export function surfaceNotes(beforeSrc, afterSrc) {
-  const after = exportSurface(afterSrc);
+export function surfaceNotes(beforeSrc, afterSrc, rel = 'module.js') {
+  const after = exportSurface(afterSrc, rel);
   if (!after) return ['file removed'];
-  const before = exportSurface(beforeSrc);
+  const before = exportSurface(beforeSrc, rel);
   if (!before) {
     const names = [...after.keys()];
     return [names.length ? `new file, exports ${nameList(names)}` : 'new file'];
@@ -311,7 +346,7 @@ export function changeNote({ task, files = [], before, after, maxFiles = 4, said
   const parts = [];
   for (const rel of files.slice(0, maxFiles)) {
     const pre = before?.(rel);
-    if (!CODE_FILE.test(rel) || pre === undefined) {
+    if (!hasSurface(rel) || pre === undefined) {
       parts.push(rel);
       continue;
     }
@@ -327,12 +362,11 @@ export function changeNote({ task, files = [], before, after, maxFiles = 4, said
      * Finché l'analisi non copre quelle forme, lo dichiara: "its exports could not be read" manda
      * l'agente ad aprire il file, mentre il nome nudo lo convince di non doverlo fare.
      */
-    const notes = surfaceNotes(pre, after?.(rel) ?? null);
+    const notes = surfaceNotes(pre, after?.(rel) ?? null, rel);
     if (notes.length) {
       parts.push(`${rel}: ${notes.join('; ')}`);
     } else {
-      const analizzabile = /\.(?:js|jsx|mjs|cjs)$/i.test(rel)
-        && !/^\s*export\s*\{/m.test(pre || '');
+      const analizzabile = !SCRIPT_FILE.test(rel) || (/\.(?:js|jsx|mjs|cjs)$/i.test(rel) && !/^\s*export\s*\{/m.test(pre || ''));
       parts.push(analizzabile ? rel : `${rel} (changed — its exports could not be read, open the file)`);
     }
   }
@@ -563,12 +597,22 @@ function preloadFiles(sandboxRoot, files, symbols) {
  *
  * `handoff` is what the other tasks of this run leave to this one: see `handoffBlurb`.
  */
-export async function runTask(sandboxRoot, task, { iterationId, signal, repair = null, iterationBrief = null, siblings = [], handoff = {}, model = null } = {}) {
+export async function runTask(sandboxRoot, task, { iterationId, signal, repair = null, iterationBrief = null, siblings = [], colleagues = [], handoff = {}, model = null, taskId = null } = {}) {
   const useModel = model || modelForAgent(task.agent, task).model;
   const held = new Map();
   for (const b of handoff.beside || []) for (const f of b.files || []) held.set(f, `the ${b.agent || 'other'} agent ("${oneLine(b.title, 80)}")`);
   for (const f of task.files || []) held.delete(f);
-  const { handlers, touched, created, duplicates } = makeImplementerTools(sandboxRoot, { held });
+  const { handlers, touched, created, duplicates, prove } = makeImplementerTools(sandboxRoot, {
+    held,
+    more: {
+      hand_over: handOverHandler({ from: task.agent, agents: LOOP_AGENTS, exists: (rel) => fs.existsSync(path.join(sandboxRoot, rel)), run: iterationId ? `run #${iterationId}` : null }),
+      ask_colleague: askColleagueHandler({
+        task, tasks: colleagues, agents: LOOP_AGENTS, iterationId, signal, read: (rel) => handlers.read_file({ path: rel }),
+        personaOf: (agent) => [PERSONAS[agent], boundaryFor(agent)].filter(Boolean).join('\n\n'),
+      }),
+    },
+  });
+  const schemas = toolsFor(task.agent, [handOverTool(task.agent, LOOP_AGENTS), askColleagueTool(task.agent, LOOP_AGENTS)]);
   const persona = PERSONAS[task.agent] || null;
   const brief = repairBrief(repair);
 
@@ -641,9 +685,11 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   const testDirective = testFor
     ? `\nThis is a TEST task. Do NOT modify the source. ${testFor.exists ? `ADD tests to the existing file ${testFor.tp} with edit_file` : `CREATE ${testFor.tp} with write_file`}, copying the conventions of the nearest existing test file. Every test must pass against the CURRENT behaviour of ${testFor.source}. Then run_tests and finish.`
     : null;
+  // A defect is repaired twice: in the code, and in a test that would have shown it.
+  const showsDefect = !!task.defect && !testFor && !repair;
 
   const messages = [
-    { role: 'system', content: [SYSTEM, DATA_RULE, persona, persona && boundaryFor(task.agent), workingContext, fromOthers, rules, standing, decisionBrief({ agentId: task.agent, area: task.area }), memoryBlurb({ agentId: task.agent, area: task.area })].filter(Boolean).join('\n\n') },
+    { role: 'system', content: [SYSTEM, DATA_RULE, persona, persona && boundaryFor(task.agent), languageRule(), task.agent === 'security' && scanNotes(task.files), workingContext, fromOthers, rules, standing, decisionBrief({ agentId: task.agent, area: task.area }), memoryBlurb({ agentId: task.agent, area: task.area, about: `${task.title} ${task.rationale || ''} ${(task.files || []).join(' ')}` })].filter(Boolean).join('\n\n') },
     {
       role: 'user',
       content: [
@@ -664,8 +710,12 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         blast && `\n${blast}`,
         priorArt && `\n${priorArt}`,
         testDirective,
+        showsDefect && '\nThis task repairs something that goes wrong today. FIRST write the test that shows it, and run that file alone: it must FAIL, for the reason of '
+          + 'the task and not for a mistake in the test. THEN repair the code, and see the same test pass. ISL runs it on the code as it was and as it is now.',
         preloaded && `\n${preloaded}`,
-        repair
+        showsDefect
+          ? '\nWrite the test that fails now, then repair the code, then run_tests, then finish.'
+          : repair
           ? '\nFix the defect described above with edit_file, then run_tests, then finish.'
           : testFor
             ? '\nWrite the test file now, then run_tests, then finish. Ship a concrete change.'
@@ -676,6 +726,15 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
     },
   ];
 
+  const transcript = openTranscript({ iterationId, taskId, agentId: task.agent, model: useModel, title: task.title }, messages);
+  let turn = []; // the step being done, as it was said: `messages` gets shorter as it grows
+  const say = (m, raw = m) => { messages.push(m); turn.push(raw); };
+  const answered = (name, args, obs, shown = obs) => say({ role: 'tool', tool_name: name, content: shown }, { role: 'tool', tool: name, args, content: String(obs) });
+
+  const wide = stepsFor(IMPLEMENTER_MAX_STEPS, effectiveTask, { root: sandboxRoot });
+  const limit = showsDefect ? Math.max(wide, IMPLEMENTER_MAX_STEPS) : wide;
+  let proof = null;
+  let proofNudged = false;
   let steps = 0;
   let summary = null;
   let nudges = 0;
@@ -688,144 +747,164 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   let tokensIn = 0;
   let tokensOut = 0;
   // Past this point, exploring further just burns the budget with nothing to show.
-  const commitBy = Math.max(4, Math.ceil(IMPLEMENTER_MAX_STEPS * 0.5));
+  const commitBy = Math.max(4, Math.ceil(limit * 0.5));
 
-  while (steps < IMPLEMENTER_MAX_STEPS) {
-    if (signal?.aborted) throw new Error('interrupted');
-    steps++;
+  try {
+    while (steps < limit) {
+      if (signal?.aborted) throw new Error('interrupted');
+      steps++;
 
-    // Halfway through with no edit yet is the road to an empty iteration. Push the
-    // model to stop reading and commit the concrete change while it still has steps.
-    if (!midNudged && steps >= commitBy && touched().length === 0) {
-      midNudged = true;
-      messages.push({
-        role: 'user',
-        content:
-          `You are ${steps} step(s) in and have not edited any file yet — you have ${IMPLEMENTER_MAX_STEPS - steps} left. ` +
-          'Stop exploring. You have enough to act: make the single most useful concrete edit for this task NOW with ' +
-          'edit_file or write_file (the file content you need is in the preload above; use read_file {find:"<symbol>"} only if you truly must), ' +
-          'then run_tests, then finish.',
-      });
-    }
-    // The model is the one truly serial resource — hold a slot only for the
-    // generation itself, and release it while this task runs its tests, so a
-    // sibling task in the same wave can think while we wait on the suite.
-    const { content, toolCalls, usage } = await llmGate.run(
-      () =>
-        chat({
-          messages,
-          model: useModel,
-          purpose: 'implement',
-          tools: IMPLEMENTER_TOOLS,
-          think: true,
-          signal,
-          onToken: (text, kind) => emit('impl.token', { iterationId, taskTitle: task.title, text, kind }),
-        }),
-      signal,
-    );
-    tokensIn += usage?.promptTokens || 0;
-    tokensOut += usage?.evalTokens || 0;
-    messages.push({ role: 'assistant', content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
+      // Halfway through with no edit yet is the road to an empty iteration. Push the
+      // model to stop reading and commit the concrete change while it still has steps.
+      if (!midNudged && steps >= commitBy && touched().length === 0) {
+        midNudged = true;
+        say({
+          role: 'user',
+          content:
+            `You are ${steps} step(s) in and have not edited any file yet — you have ${limit - steps} left. ` +
+            'Stop exploring. You have enough to act: make the single most useful concrete edit for this task NOW with ' +
+            'edit_file or write_file (the file content you need is in the preload above; use read_file {find:"<symbol>"} only if you truly must), ' +
+            'then run_tests, then finish.',
+        });
+      }
+      // The model is the one truly serial resource — hold a slot only for the
+      // generation itself, and release it while this task runs its tests, so a
+      // sibling task in the same wave can think while we wait on the suite.
+      const { content, thinking, toolCalls, usage } = await llmGate.run(
+        () =>
+          chat({
+            messages,
+            model: useModel,
+            purpose: 'implement',
+            tools: schemas,
+            think: true,
+            signal,
+            onToken: (text, kind) => emit('impl.token', { iterationId, taskTitle: task.title, text, kind }),
+          }),
+        signal,
+      );
+      tokensIn += usage?.promptTokens || 0;
+      tokensOut += usage?.evalTokens || 0;
+      const answer = { role: 'assistant', content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) };
+      say(answer, { ...answer, ...(thinking ? { thinking } : {}) });
 
-    if (!toolCalls.length) {
-      // A turn that ends with prose but no tool call is only a valid ENDING if the model
-      // has actually edited something — then the prose is its summary. If it has touched
-      // NO file, this is the classic local-model failure: it pasted the file content (or
-      // a plan) as chat text instead of calling write_file/edit_file, and that text is
-      // thrown away. Don't accept it as success — push it to use the tool.
-      const madeEdit = touched().length > 0;
-      if (content.trim() && madeEdit) {
-        summary = content.trim();
+      if (!toolCalls.length) {
+        // A turn that ends with prose but no tool call is only a valid ENDING if the model
+        // has actually edited something — then the prose is its summary. If it has touched
+        // NO file, this is the classic local-model failure: it pasted the file content (or
+        // a plan) as chat text instead of calling write_file/edit_file, and that text is
+        // thrown away. Don't accept it as success — push it to use the tool.
+        const madeEdit = touched().length > 0;
+        if (content.trim() && madeEdit) {
+          summary = content.trim();
+          break;
+        }
+        if (nudges++ < 3) {
+          say({
+            role: 'user',
+            content: madeEdit
+              ? 'If the change is complete, call finish(summary). Otherwise continue with a tool call.'
+              : 'You did not call a tool, and pasting code in the chat does NOT create a file — that text is ignored. ' +
+                'Use write_file(path, content) to CREATE the file now (or edit_file for an existing one), then run_tests, then finish. Act now.',
+          });
+          continue;
+        }
+        summary = content.trim() ? `ended with prose but no edit — ${content.trim().slice(0, 160)}` : 'ended without an explicit finish';
         break;
       }
-      if (nudges++ < 3) {
-        messages.push({
-          role: 'user',
-          content: madeEdit
-            ? 'If the change is complete, call finish(summary). Otherwise continue with a tool call.'
-            : 'You did not call a tool, and pasting code in the chat does NOT create a file — that text is ignored. ' +
-              'Use write_file(path, content) to CREATE the file now (or edit_file for an existing one), then run_tests, then finish. Act now.',
-        });
-        continue;
-      }
-      summary = content.trim() ? `ended with prose but no edit — ${content.trim().slice(0, 160)}` : 'ended without an explicit finish';
-      break;
-    }
 
-    let done = false;
-    for (const call of toolCalls) {
-      const name = call.function?.name;
-      const args = toolArgs(call);
-      emit('impl.tool', { iterationId, taskTitle: task.title, tool: name, path: args?.path });
-      let obs;
-      const fn = handlers[name];
-      if (!fn) obs = `Unknown tool: ${name}`;
-      else {
-        try {
-          obs = await fn(args); // run_tests is async; the rest resolve immediately
-        } catch (err) {
-          obs = `Error: ${err.message}`;
-        }
-      }
-      if (typeof obs === 'string' && obs.startsWith('__FINISH__')) {
-        summary = obs.slice('__FINISH__'.length);
-        if (summary.startsWith('__SATISFIED__')) {
-          summary = summary.slice('__SATISFIED__'.length);
-          alreadySatisfied = true;
-        }
-        // Guard against the "give up without doing anything" failure mode: if the
-        // model tries to finish having touched no file, push back once and make it
-        // either ship a concrete edit or justify a genuine impossibility.
-        //
-        // A declared "the work is already here" is exempt: nudging it produces either a
-        // pointless duplicate test file or the same answer a second time, and the eleven
-        // measured cases were all correct on the first pass.
-        if (touched().length === 0 && !alreadySatisfied && finishNudges < 1) {
-          finishNudges++;
-          emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'finish_rejected' });
-          obs =
-            'You are trying to finish without changing any file. That fails the task. ' +
-            'Make the smallest concrete useful edit for this task now with edit_file (or write_file), ' +
-            'then run_tests and finish. Only give up if it is truly impossible — and if so, state the ' +
-            'exact blocker and the smaller change you could make instead.';
-          messages.push({ role: 'tool', tool_name: name, content: obs });
-          continue;
-        }
-        // The later definition of a class member silently replaces the earlier one: every check passes
-        // and the first behaviour is gone.
-        if (!dupNudged && duplicates().length) {
-          dupNudged = true;
-          emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'duplicate_rejected' });
-          obs = `${duplicates().join('\n')}\nFix it with edit_file, then run_tests and finish.`;
-          messages.push({ role: 'tool', tool_name: name, content: obs });
-          continue;
-        }
-        // DEAD-CODE self-check: a file you created that nothing imports is cruft — the
-        // exact "new helper nobody uses" failure. Make the model wire it in or delete it
-        // (this also gets vetoed at review, so finishing here just wastes the iteration).
-        if (!deadNudged) {
-          const orphans = unusedCreatedFiles(sandboxRoot, created());
-          if (orphans.length) {
-            deadNudged = true;
-            emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'deadcode_rejected' });
-            obs =
-              `DEAD CODE: you created ${orphans.join(', ')} but nothing imports it. An unused new file is ` +
-              'not an improvement and will be rejected. Either (a) wire it in — import and actually USE it from ' +
-              'the real caller with edit_file (for a refactor, replace the original duplicated code so it now ' +
-              'calls your new code), or (b) if you cannot, delete it and make the change inline instead. ' +
-              'Use search_code to find the caller. Then run_tests and finish.';
-            messages.push({ role: 'tool', tool_name: name, content: obs });
-            continue;
+      let done = false;
+      for (const call of toolCalls) {
+        const name = call.function?.name;
+        const args = toolArgs(call);
+        emit('impl.tool', { iterationId, taskTitle: task.title, tool: name, path: args?.path });
+        let obs;
+        const fn = handlers[name];
+        if (!fn) obs = `Unknown tool: ${name}`;
+        else {
+          try {
+            obs = await fn(args); // run_tests is async; the rest resolve immediately
+          } catch (err) {
+            obs = `Error: ${err.message}`;
           }
         }
-        done = true;
-        obs = 'Task complete.';
+        if (typeof obs === 'string' && obs.startsWith('__FINISH__')) {
+          summary = obs.slice('__FINISH__'.length);
+          if (summary.startsWith('__SATISFIED__')) {
+            summary = summary.slice('__SATISFIED__'.length);
+            alreadySatisfied = true;
+          }
+          // Guard against the "give up without doing anything" failure mode: if the
+          // model tries to finish having touched no file, push back once and make it
+          // either ship a concrete edit or justify a genuine impossibility.
+          //
+          // A declared "the work is already here" is exempt: nudging it produces either a
+          // pointless duplicate test file or the same answer a second time, and the eleven
+          // measured cases were all correct on the first pass.
+          if (touched().length === 0 && !alreadySatisfied && finishNudges < 1) {
+            finishNudges++;
+            emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'finish_rejected' });
+            obs =
+              'You are trying to finish without changing any file. That fails the task. ' +
+              'Make the smallest concrete useful edit for this task now with edit_file (or write_file), ' +
+              'then run_tests and finish. Only give up if it is truly impossible — and if so, state the ' +
+              'exact blocker and the smaller change you could make instead.';
+            answered(name, args, obs);
+            continue;
+          }
+          // The later definition of a class member silently replaces the earlier one: every check passes
+          // and the first behaviour is gone.
+          if (!dupNudged && duplicates().length) {
+            dupNudged = true;
+            emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'duplicate_rejected' });
+            obs = `${duplicates().join('\n')}\nFix it with edit_file, then run_tests and finish.`;
+            answered(name, args, obs);
+            continue;
+          }
+          // DEAD-CODE self-check: a file you created that nothing imports is cruft — the
+          // exact "new helper nobody uses" failure. Make the model wire it in or delete it
+          // (this also gets vetoed at review, so finishing here just wastes the iteration).
+          if (!deadNudged) {
+            const orphans = unusedCreatedFiles(sandboxRoot, created());
+            if (orphans.length) {
+              deadNudged = true;
+              emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'deadcode_rejected' });
+              obs =
+                `DEAD CODE: you created ${orphans.join(', ')} but nothing imports it. An unused new file is ` +
+                'not an improvement and will be rejected. Either (a) wire it in — import and actually USE it from ' +
+                'the real caller with edit_file (for a refactor, replace the original duplicated code so it now ' +
+                'calls your new code), or (b) if you cannot, delete it and make the change inline instead. ' +
+                'Use search_code to find the caller. Then run_tests and finish.';
+              answered(name, args, obs);
+              continue;
+            }
+          }
+          // The test it wrote is run on the code as it was. If it passes there too, it says nothing about the repair.
+          if (showsDefect && touched().length) {
+            proof = await prove();
+            if (!proofNudged && !['proved', 'not_run'].includes(proof.status)) {
+              proofNudged = true;
+              emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'proof_rejected' });
+              answered(name, args, `The defect is not shown yet: ${proof.why}. Write or correct the test so that it fails on the code as it was and passes on yours, run it alone with run_tests, then finish.`);
+              continue;
+            }
+          }
+          done = true;
+          obs = 'Task complete.';
+        }
+        answered(name, args, obs, toolAnswer(name, args, obs));
       }
-      messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, obs) });
+      transcript.step(steps, turn);
+      turn = [];
+      fit(messages);
+      if (done) break;
     }
-    compact(messages);
-    if (done) break;
+  } catch (err) {
+    transcript.step(steps, turn);
+    transcript.close(signal?.aborted ? 'cancelled' : 'error');
+    throw err;
   }
+  transcript.step(steps, turn); // a last word with no tool call
 
   const files = touched();
   /*
@@ -861,20 +940,6 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
    * lesson. A carefully worded reason computed here and dropped one line later is the same as no
    * reason at all.
    */
-  return { ok, alreadySatisfied, summary: reason, error: ok ? null : reason, filesChanged: files, steps, tokensIn, tokensOut, model: useModel };
-}
-
-/** Same context-window guard the proposal runner uses. */
-function compact(messages) {
-  const idx = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0);
-  let total = idx.reduce((n, i) => n + messages[i].content.length, 0);
-  if (total <= TOOL_HISTORY_BUDGET) return;
-  for (const i of idx.slice(0, -3)) {
-    if (total <= TOOL_HISTORY_BUDGET) break;
-    if (messages[i].elided) continue;
-    const ph = `[earlier ${messages[i].tool_name} output elided to fit the context window]`;
-    total -= messages[i].content.length - ph.length;
-    messages[i].content = ph;
-    messages[i].elided = true;
-  }
+  transcript.close(ok ? 'done' : 'error');
+  return { ok, alreadySatisfied, proof, summary: reason, error: ok ? null : reason, filesChanged: files, steps, tokensIn, tokensOut, model: useModel };
 }

@@ -36,9 +36,9 @@ const RULES = [
 
   // Steering: what the fleet works on, when, and with which model.
   [/^\/api\/(scope|goal|kpi|flaky\/(retries|quarantine|release))(\/|$)/, 'scope.write'],
-  [/^\/api\/schedule$/, 'scope.write'],
+  [/^\/api\/(schedule|writing-language)$/, 'scope.write'],
   [/^\/api\/models\/(config|reset|adopt|assignments|routing)(\/|$)/, 'scope.write'],
-  [/^\/api\/(control\/config|iteration\/loop\/settings|orchestrator\/settings|agents\/[^/]+)$/, 'scope.write'],
+  [/^\/api\/(control\/config|iteration\/loop\/settings|orchestrator\/settings|agents\/[^/]+(\/prompts\/.*)?)$/, 'scope.write'],
 
   [/^\/api\/(backlog|structural|coverage\/seed|frontend-audit|cross-project|memory|bestpractices)(\/|$)/, 'backlog.write'],
   [/^\/api\/(context|compliance)\/findings\//, 'backlog.write'],
@@ -55,7 +55,7 @@ const RULES = [
 const RECORD_READS = new RegExp('^/api/(' + [
   'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
   'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
-  'agents', 'managers', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
+  'agents', 'calibration', 'writing-language', 'managers', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
   'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
   'deploy(/cloud)?', 'dora', 'services', 'events',

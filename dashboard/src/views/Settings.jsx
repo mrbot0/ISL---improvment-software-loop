@@ -4,6 +4,7 @@ import { Segmented } from '../components/Menu.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
 import ScoreForm from '../components/metrics/ScoreForm.jsx';
 import { DraftForm, Field, NumberField, numbers, useDraft } from '../components/metrics/draft.jsx';
+import WritingLanguage, { LANGUAGES } from '../components/metrics/WritingLanguage.jsx';
 import { num } from '../components/metrics/parts.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import { LOCALES, t as tr, useLocale } from '../i18n.js';
@@ -15,6 +16,7 @@ const GROUPS = [
   { id: 'window', title: 'Quiet hours', text: 'Heavier upkeep that is better done when nobody is working. Off until you turn it on.' },
   { id: 'score', title: 'How a run is judged', text: 'How the score of a run is made, and how low is too low.' },
   { id: 'proposals', title: 'Proposals of single agents', text: 'An agent you start by hand does not commit anything: it leaves a proposal that waits for you.' },
+  { id: 'words', title: 'What the agents write', text: 'The language of what they leave for you to read. It is the same for everybody in the project.' },
   { id: 'look', title: 'Appearance', text: 'How ISL looks to you. It follows your account on every computer.' },
 ];
 
@@ -33,6 +35,7 @@ export default function Settings({ orchestrator, iteration, actions, theme, togg
     window: <ScheduleGrid toast={toast} />,
     score: <ScoreForm kpi={iteration?.kpi} onSave={actions.setKpi} onDirty={mark('score')} />,
     proposals: <Proposals fleet={control?.fleet} onSave={actions.settings} onDirty={mark('proposals')} />,
+    words: <WritingLanguage toast={toast} />,
     look: <Look theme={theme} toggleTheme={toggleTheme} />,
   };
 
@@ -118,8 +121,6 @@ function Proposals({ fleet, onSave, onDirty }) {
     </DraftForm>
   );
 }
-
-const LANGUAGES = { it: 'Italiano', en: 'English' }; // each in its own language
 
 function Look({ theme, toggleTheme }) {
   const [locale, setLocale] = useLocale();

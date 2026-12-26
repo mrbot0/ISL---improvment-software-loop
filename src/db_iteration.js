@@ -64,7 +64,11 @@ CREATE TABLE IF NOT EXISTS features (
   last_reason  TEXT,
   done_iter    INTEGER,
   created_at   INTEGER NOT NULL,
-  updated_at   INTEGER NOT NULL
+  updated_at   INTEGER NOT NULL,
+  agent        TEXT,                          -- who should do it, when somebody said so
+  asked_by     TEXT,                          -- the agent that saw it and handed it over
+  parent_id    INTEGER,                       -- the big item this is a stage of
+  stage        INTEGER                        -- 1, 2, …: a stage waits for the ones before it
 );
 CREATE INDEX IF NOT EXISTS idx_feat_status ON features(status);
 
@@ -147,7 +151,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   agent        TEXT,
   wave         INTEGER,
   error        TEXT,
-  area         TEXT
+  area         TEXT,
+  proof        TEXT                -- for a repair: does its test fail on the code as it was?
 );
 CREATE INDEX IF NOT EXISTS idx_task_iter ON tasks(iteration_id);
 
@@ -346,6 +351,10 @@ const rowToFeat = (r) => ({
   failures: r.failures,
   lastReason: r.last_reason,
   createdAt: r.created_at,
+  agent: r.agent ?? null,
+  askedBy: r.asked_by ?? null,
+  parentId: r.parent_id ?? null,
+  stage: r.stage ?? null,
 });
 
 export function addFeature(f) {
@@ -353,8 +362,8 @@ export function addFeature(f) {
   const existing = db.prepare('SELECT id FROM features WHERE title = ?').get(f.title);
   if (existing) return existing.id;
   const r = db
-    .prepare('INSERT INTO features (title, description, area, source, priority, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(f.title, f.description || '', f.area || null, f.source || 'research', f.priority ?? 50, 'pending', now(), now());
+    .prepare('INSERT INTO features (title, description, area, source, priority, status, created_at, updated_at, agent, asked_by, parent_id, stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(f.title, f.description || '', f.area || null, f.source || 'research', f.priority ?? 50, 'pending', now(), now(), f.agent ?? null, f.askedBy ?? null, f.parentId ?? null, f.stage ?? null);
   return Number(r.lastInsertRowid);
 }
 
@@ -375,7 +384,8 @@ export const countFeaturesByStatus = () => {
 export const pickFeatures = (n) =>
   db
     .prepare(
-      `SELECT * FROM features WHERE status = 'pending'
+      `SELECT * FROM features f WHERE status = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM features b WHERE b.parent_id = f.parent_id AND b.stage < f.stage AND b.status <> 'done')
         ORDER BY (priority * 1.0) / (1 + failures * failures) DESC, id DESC LIMIT ?`,
     )
     .all(n)
@@ -387,7 +397,25 @@ export const setFeatureStatus = (id, status) =>
 export const setFeaturePriority = (id, priority) =>
   db.prepare('UPDATE features SET priority = ?, updated_at = ? WHERE id = ?').run(Math.min(100, Math.max(1, priority)), now(), id);
 
-export const deleteFeature = (id) => db.prepare('DELETE FROM features WHERE id = ?').run(id).changes;
+export const deleteFeature = (id) => db.prepare('DELETE FROM features WHERE id = ? OR parent_id = ?').run(id, id).changes;
+
+export const getFeature = (id) => { const r = db.prepare('SELECT * FROM features WHERE id = ?').get(id); return r ? rowToFeat(r) : null; };
+
+/**
+ * Turn a big item into the stages that build it. The item itself stops being picked: each stage is work of its own,
+ * done in its turn, and the last one closes it.
+ */
+export function splitFeature(id, stages) {
+  const whole = getFeature(id);
+  if (!whole || whole.parentId || !['pending', 'deferred'].includes(whole.status) || stages.length < 2) return [];
+  const taken = db.prepare('SELECT 1 FROM features WHERE title = ?');
+  const ids = stages.map((s, i) => {
+    const title = taken.get(s.title) ? `${s.title} (${i + 1}/${stages.length}, ${whole.title})`.slice(0, 200) : s.title;
+    return addFeature({ title, description: s.description, area: whole.area, source: whole.source, priority: whole.priority, agent: whole.agent, askedBy: whole.askedBy, parentId: id, stage: i + 1 });
+  });
+  setFeatureStatus(id, 'split');
+  return ids;
+}
 
 /**
  * Wipe the pending backlog so it can be rebuilt from a real analysis of the code.
@@ -407,7 +435,10 @@ export function resetBacklog({ source = null, keepOperator = true } = {}) {
   } else if (keepOperator) {
     sql += " AND source != 'operator'";
   }
-  return db.prepare(sql).run(...args).changes;
+  const { changes } = db.prepare(sql).run(...args);
+  // An item whose stages were all wiped is whole again: nothing else would ever close it.
+  db.exec("UPDATE features SET status = 'pending' WHERE status = 'split' AND NOT EXISTS (SELECT 1 FROM features s WHERE s.parent_id = features.id)");
+  return changes;
 }
 
 /**
@@ -450,8 +481,12 @@ export function releaseStuckClaims({ force = false } = {}) {
 /** Total iterations ever run — drives the "survey every N runs" cadence. */
 export const totalIterations = () => db.prepare('SELECT COUNT(*) n FROM iterations').get().n;
 
-export const markFeatureDone = (id, iter) =>
-  db.prepare("UPDATE features SET status = 'done', failures = 0, done_iter = ?, updated_at = ? WHERE id = ?").run(iter, now(), id);
+export function markFeatureDone(id, iter) {
+  const done = db.prepare("UPDATE features SET status = 'done', failures = 0, done_iter = ?, updated_at = ? WHERE id = ?");
+  done.run(iter, now(), id);
+  const whole = db.prepare('SELECT parent_id id FROM features WHERE id = ?').get(id)?.id;
+  if (whole && !db.prepare("SELECT 1 FROM features WHERE parent_id = ? AND status <> 'done'").get(whole)) done.run(iter, now(), whole);
+}
 
 export function bumpFeatureFailure(id, iter, reason) {
   db.prepare("UPDATE features SET failures = failures + 1, status = 'pending', last_reason = ?, updated_at = ? WHERE id = ?").run((reason || '').slice(0, 240), now(), id);
@@ -835,9 +870,9 @@ export function startTask(iterationId, t) {
   return Number(r.lastInsertRowid);
 }
 
-export function finishTask(id, status, summary, filesChanged, error = null) {
-  db.prepare('UPDATE tasks SET status = ?, summary = ?, files_changed = ?, error = ?, finished_at = ? WHERE id = ?').run(
-    status, (summary || '').slice(0, 400), J(filesChanged || []), error ? String(error).slice(0, 400) : null, now(), id,
+export function finishTask(id, status, summary, filesChanged, error = null, proof = null) {
+  db.prepare('UPDATE tasks SET status = ?, summary = ?, files_changed = ?, error = ?, proof = ?, finished_at = ? WHERE id = ?').run(
+    status, (summary || '').slice(0, 400), J(filesChanged || []), error ? String(error).slice(0, 400) : null, proof ? J(proof) : null, now(), id,
   );
 }
 
@@ -854,6 +889,7 @@ export const listTasks = (iterationId) =>
     wave: r.wave,
     area: r.area,
     files: P(r.files, []),
+    proof: P(r.proof, null),
     steps: P(r.steps, []),
     filesChanged: P(r.files_changed, []),
     summary: r.summary,

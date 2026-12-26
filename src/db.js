@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS agents (
   exclude_globs TEXT NOT NULL DEFAULT '[]',
   enabled       INTEGER NOT NULL DEFAULT 1,
   max_proposals INTEGER NOT NULL DEFAULT 2,
-  updated_at    INTEGER NOT NULL
+  updated_at    INTEGER NOT NULL,
+  prompt_version INTEGER                    -- the version of the instructions in use
 );
 
 CREATE TABLE IF NOT EXISTS runs (
@@ -87,7 +88,19 @@ CREATE TABLE IF NOT EXISTS runs (
   finished_at  INTEGER,
   tokens_in    INTEGER NOT NULL DEFAULT 0,
   tokens_out   INTEGER NOT NULL DEFAULT 0,
-  llm_calls    INTEGER NOT NULL DEFAULT 0
+  llm_calls    INTEGER NOT NULL DEFAULT 0,
+  prompt_version INTEGER                    -- which version of the agent's instructions it followed
+);
+
+CREATE TABLE IF NOT EXISTS agent_prompts (
+  agent_id      TEXT NOT NULL,
+  version       INTEGER NOT NULL,
+  system_prompt TEXT NOT NULL,
+  objective     TEXT NOT NULL DEFAULT '',
+  by            TEXT NOT NULL,              -- 'isl' for the ones that come with it, or who wrote it
+  note          TEXT,
+  created_at    INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, version)
 );
 
 CREATE TABLE IF NOT EXISTS proposals (
@@ -230,8 +243,65 @@ const rowToAgent = (r) => ({
   scope: { include: P(r.include_globs, []), exclude: P(r.exclude_globs, []) },
   enabled: !!r.enabled,
   maxProposals: r.max_proposals,
+  promptVersion: r.prompt_version ?? null,
   updatedAt: r.updated_at,
 });
+
+/* ------------------------- versions of the instructions ------------------------- */
+
+const BY_ISL = 'isl';
+const activePrompt = (id) => db.prepare('SELECT p.* FROM agents a JOIN agent_prompts p ON p.agent_id = a.id AND p.version = a.prompt_version WHERE a.id = ?').get(id);
+
+function addPrompt(agentId, { systemPrompt, objective, by, note = null }) {
+  const version = db.prepare('SELECT COALESCE(MAX(version), 0) + 1 v FROM agent_prompts WHERE agent_id = ?').get(agentId).v;
+  db.prepare('INSERT INTO agent_prompts (agent_id, version, system_prompt, objective, by, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(agentId, version, systemPrompt, objective, by, note, now());
+  return version;
+}
+
+function usePrompt(agentId, p) {
+  db.prepare('UPDATE agents SET system_prompt = ?, objective = ?, prompt_version = ?, updated_at = ? WHERE id = ?').run(p.system_prompt, p.objective, p.version, now(), agentId);
+}
+
+/**
+ * The versions of an agent's instructions, newest first, with what came out of each: how many passes followed it, and
+ * how many of their proposals were accepted or refused.
+ */
+export function listPrompts(agentId) {
+  const active = getAgent(agentId)?.promptVersion;
+  return db.prepare(
+    `SELECT p.*, (SELECT COUNT(*) FROM runs r WHERE r.agent_id = p.agent_id AND r.prompt_version = p.version) AS runs,
+            COUNT(CASE WHEN pr.status IN ('approved', 'applied') THEN 1 END) AS accepted, COUNT(CASE WHEN pr.status = 'rejected' THEN 1 END) AS rejected
+       FROM agent_prompts p
+       LEFT JOIN runs ru ON ru.agent_id = p.agent_id AND ru.prompt_version = p.version
+       LEFT JOIN proposals pr ON pr.run_id = ru.id
+      WHERE p.agent_id = ? GROUP BY p.version ORDER BY p.version DESC`,
+  ).all(agentId).map((p) => ({
+    version: p.version, systemPrompt: p.system_prompt, objective: p.objective, by: p.by, note: p.note, createdAt: p.created_at,
+    active: p.version === active, runs: p.runs, accepted: p.accepted, rejected: p.rejected,
+  }));
+}
+
+/** Follow an earlier version again. Nothing is deleted: the one left behind can be taken back the same way. */
+export function restorePrompt(agentId, version) {
+  const p = db.prepare('SELECT * FROM agent_prompts WHERE agent_id = ? AND version = ?').get(agentId, version);
+  if (!p) throw Object.assign(new Error('That version of the instructions is not there'), { status: 404 });
+  usePrompt(agentId, p);
+  return getAgent(agentId);
+}
+
+/**
+ * The instructions that come with ISL. A new edition becomes a version, and is followed at once unless somebody here
+ * has written their own: those stay in use, and the new edition waits in the list.
+ */
+function seedPrompt(a, objectiveNow) {
+  const inUse = activePrompt(a.id);
+  const lastOfIsl = db.prepare('SELECT * FROM agent_prompts WHERE agent_id = ? AND by = ? ORDER BY version DESC LIMIT 1').get(a.id, BY_ISL);
+  const systemPrompt = a.systemPrompt ?? '';
+  if (lastOfIsl?.system_prompt === systemPrompt && inUse) return;
+  const version = lastOfIsl?.system_prompt === systemPrompt ? lastOfIsl.version : addPrompt(a.id, { systemPrompt, objective: objectiveNow, by: BY_ISL });
+  if (!inUse || inUse.by === BY_ISL) usePrompt(a.id, { system_prompt: systemPrompt, objective: objectiveNow, version });
+}
 
 export function upsertAgent(a) {
   db.prepare(
@@ -241,7 +311,6 @@ export function upsertAgent(a) {
      ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
        description = excluded.description,
-       system_prompt = excluded.system_prompt,
        updated_at = excluded.updated_at`,
   ).run(
     a.id,
@@ -255,6 +324,7 @@ export function upsertAgent(a) {
     a.maxProposals ?? 2,
     now(),
   );
+  seedPrompt(a, db.prepare('SELECT objective FROM agents WHERE id = ?').get(a.id).objective);
 }
 
 export const listAgents = () =>
@@ -266,21 +336,24 @@ export function getAgent(id) {
 }
 
 /** Runtime-editable fields — this is what the dashboard and the chatbot mutate. */
-export function updateAgent(id, patch) {
+export function updateAgent(id, patch, { by = 'operator', note = null } = {}) {
   const cur = getAgent(id);
   if (!cur) throw new Error(`Unknown agent: ${id}`);
+  const objective = typeof patch.objective === 'string' ? patch.objective : cur.objective;
+  const systemPrompt = typeof patch.systemPrompt === 'string' && patch.systemPrompt.trim() ? patch.systemPrompt.slice(0, 40_000) : cur.systemPrompt;
+  if (objective !== cur.objective || systemPrompt !== cur.systemPrompt) {
+    usePrompt(id, { system_prompt: systemPrompt, objective, version: addPrompt(id, { systemPrompt, objective, by, note }) });
+  }
   const next = {
-    objective: patch.objective ?? cur.objective,
     enabled: patch.enabled ?? cur.enabled,
     maxProposals: patch.maxProposals ?? cur.maxProposals,
     include: patch.scope?.include ?? cur.scope.include,
     exclude: patch.scope?.exclude ?? cur.scope.exclude,
   };
   db.prepare(
-    `UPDATE agents SET objective = ?, enabled = ?, max_proposals = ?,
+    `UPDATE agents SET enabled = ?, max_proposals = ?,
        include_globs = ?, exclude_globs = ?, updated_at = ? WHERE id = ?`,
   ).run(
-    next.objective,
     next.enabled ? 1 : 0,
     next.maxProposals,
     J(next.include),
@@ -295,10 +368,14 @@ export function updateAgent(id, patch) {
 
 export function createRun(agentId, trigger, instruction = null) {
   const r = db
-    .prepare('INSERT INTO runs (agent_id, status, trigger, instruction, started_at) VALUES (?, ?, ?, ?, ?)')
-    .run(agentId, 'running', trigger, instruction, now());
+    .prepare('INSERT INTO runs (agent_id, status, trigger, instruction, started_at, prompt_version) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(agentId, 'running', trigger, instruction, now(), db.prepare('SELECT prompt_version v FROM agents WHERE id = ?').get(agentId)?.v ?? null);
   return Number(r.lastInsertRowid);
 }
+
+/** A pass that was cut short goes on: it is the same run, not a new one. */
+export const reopenRun = (id) =>
+  db.prepare("UPDATE runs SET status = 'running', error = NULL, finished_at = NULL WHERE id = ?").run(id).changes > 0;
 
 export function finishRun(id, { status, summary = null, error = null, steps = 0, tokensIn = 0, tokensOut = 0, llmCalls = 0 }) {
   db.prepare(
@@ -323,6 +400,7 @@ export const listRuns = (limit = 50) =>
       tokensIn: r.tokens_in,
       tokensOut: r.tokens_out,
       llmCalls: r.llm_calls,
+      promptVersion: r.prompt_version ?? null,
       startedAt: r.started_at,
       finishedAt: r.finished_at,
       durationMs: r.finished_at ? r.finished_at - r.started_at : null,

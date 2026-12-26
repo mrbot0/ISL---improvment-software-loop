@@ -284,3 +284,28 @@ export function readDependencies(root, { files = repoFiles(root) } = {}) {
   return [...locks.values(), ...loose.filter((s) => s.sources.length).map(read)]
     .filter((d) => d.packages.length || d.loose || d.unreadable).sort((a, b) => a.dir.localeCompare(b.dir) || a.ecosystem.localeCompare(b.ecosystem));
 }
+
+/**
+ * The libraries the project asks for itself, with the version it has. What they bring along is left out.
+ * @returns {Array<{name:string, version:string|null, ecosystem:string, dir:string}>}
+ */
+export function directDependencies(root, { files = repoFiles(root) } = {}) {
+  const held = new Map();
+  for (const s of readDependencies(root, { files })) for (const p of s.packages) held.set(`${s.ecosystem}\0${p.name}`, p.version);
+  const out = new Map();
+  for (const file of files) {
+    const reader = READERS.find(([re]) => re.test(path.posix.basename(file)));
+    if (!reader || (reader[3] && reader[1] !== 'Go')) continue;
+    const [, ecosystem] = reader;
+    const dir = path.posix.dirname(file);
+    const brought = ecosystem === 'Go' ? new Set(all(textOf(path.join(root, file)), /^\s*(?:require\s+)?(\S+)\s+v\S+\s*\/\/\s*indirect/gm).map((m) => m[1])) : null;
+    for (const p of readList(root, file, reader, files) || []) {
+      if (p.local || !p.name || p.name === UNKNOWN.name || brought?.has(p.name) || out.has(`${ecosystem}\0${p.name}`)) continue;
+      let version = held.get(`${ecosystem}\0${p.name}`) ?? (EXACT.test(p.version || '') ? p.version : null);
+      // A lock can hold more versions of one package: the project's own is the one that is installed.
+      if (ecosystem === 'npm') try { version = json(textOf(path.join(root, dir, 'node_modules', p.name, 'package.json'))).version ?? version; } catch { /* not installed here */ }
+      out.set(`${ecosystem}\0${p.name}`, { name: p.name, version, ecosystem, dir });
+    }
+  }
+  return [...out.values()];
+}

@@ -38,7 +38,8 @@ function errorText(err, depth = 4) {
   return parts.filter(Boolean).join(' | ');
 }
 
-function isTransient(err) {
+/** Would the same call work if it were made again later? The model server went away; nobody is at fault. */
+export function isTransient(err) {
   if (!err) return false;
   if (err.name === 'AbortError' || err.name === 'EgressDenied') return false;
   const msg = errorText(err);
@@ -55,7 +56,7 @@ const cannotThink = new Set();
 /** Models whose server refused a JSON Schema for the answer. */
 const cannotFormat = new Set();
 
-const RETRY_DELAYS_MS = [500, 2000, 5000]; // three retries, ~7.5s total — a model reload fits inside
+export const RETRY_DELAYS_MS = [500, 2000, 5000]; // three retries, ~7.5s total — a model reload fits inside
 
 async function post(pathname, body, signal) {
   let lastErr;

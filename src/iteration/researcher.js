@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { webSearch, readPage } from './websearch.js';
+import { searchState } from './searchEngines.js';
+import { libraryNews } from './libraryNews.js';
 import { QUERIES, ideasShape } from '../core/answerShapes.js';
 import { llmJson } from './llm.js';
 import { addFeature, countFeaturesByStatus, listFeatures } from '../db_iteration.js';
@@ -162,7 +164,7 @@ async function refineSearch({ topics, snippets, kind, signal, max = 3 }) {
 }
 
 /** What the model is asked: for the parts this project really has, and an interface only if there is one. */
-export function ideaPrompt({ count, profile = null, existing = [], snippets = [] }) {
+export function ideaPrompt({ count, profile = null, existing = [], snippets = [], news = [] }) {
   const ctx = projectContextBlurb();
   const own = projectAreas();
   const screens = hasInterface(repoShape(REPO_ROOT));
@@ -202,6 +204,9 @@ export function ideaPrompt({ count, profile = null, existing = [], snippets = []
     evidenceFromHistory(),
     // An idea that breaks a standing rule would only be refused further on.
     rulesFor('planner'),
+    news.length ? `\nWhat is new in the libraries this project already uses:\n${fenced(news.join('\n'))}\n`
+      + 'An idea can be to use something one of them offers and the project does by hand or lacks: name the library, the version that brought it, and the '
+      + 'place in the project that gets better. If the project has an older version, the upgrade is the first step, with what it breaks.' : '',
     snippets.length ? `\nWeb research (incl. similar products):\n${fenced(snippets.join('\n'))}` : '\nNo web results (offline); use your domain knowledge for this stack.',
     existing.length ? `\nAlready in the backlog (do NOT repeat):\n${existing.slice(0, 40).join('\n')}` : '',
     // Over-request. Ideas without build steps, without acceptance criteria, or naming files that do
@@ -243,8 +248,13 @@ async function gatherIdeas({ signal, count = 6, similarApps = true } = {}) {
     snippets.push(...refined.snippets);
   }
 
+  const blind = searchState().blind ? searchState().problem : null;
+  if (blind) lg.warn?.(`the web could not be searched: ${blind}`);
+
+  const news = await libraryNews({ signal }).catch((err) => { lg.warn?.(`the notes of the libraries could not be read: ${err.message}`); return { lines: [] }; });
+
   const existing = listFeatures({ limit: 60 }).map((f) => f.title);
-  const { system, user, schema } = ideaPrompt({ count, profile, existing, snippets });
+  const { system, user, schema } = ideaPrompt({ count, profile, existing, snippets, news: news.lines });
 
   let raw = [];
   let usage = { promptTokens: 0, evalTokens: 0 };
@@ -289,7 +299,7 @@ async function gatherIdeas({ signal, count = 6, similarApps = true } = {}) {
   }
   lg.info?.(`${kept.length} usable idea(s) from ${raw.length} generated, over ${snippets.length} web result(s)`);
 
-  return { ideas: kept, rejected, snippets: snippets.length, topics, refinedQueries: refined.queries, usage };
+  return { ideas: kept, rejected, snippets: snippets.length, topics, refinedQueries: refined.queries, news: news.lines.length, blind, usage };
 }
 
 /** The area an idea is filed under: the one it names if the project has it, else the one of its files. */
@@ -390,7 +400,7 @@ function richDescription(idea) {
 
 /** Backlog-only research (used by the iteration engine's research phase). */
 export async function research({ logger = log.for('researcher'), signal, maxNew = 4 } = {}) {
-  const { ideas, snippets, usage } = await gatherIdeas({ signal, count: maxNew });
+  const { ideas, snippets, usage, blind } = await gatherIdeas({ signal, count: maxNew });
   let added = 0;
   for (const idea of ideas) {
     if (!idea?.title) continue;
@@ -404,7 +414,7 @@ export async function research({ logger = log.for('researcher'), signal, maxNew 
     if (id) added++;
   }
   const counts = countFeaturesByStatus();
-  const summary = `Research added ${added} idea(s) · backlog now ${counts.pending} pending`;
+  const summary = `Research added ${added} idea(s) · backlog now ${counts.pending} pending${blind ? ' · no search engine could be read' : ''}`;
   logger.info?.(summary);
   return { summary, added, snippets, backlog: counts, tokensIn: usage.promptTokens, tokensOut: usage.evalTokens };
 }
@@ -414,9 +424,9 @@ export async function research({ logger = log.for('researcher'), signal, maxNew 
  * reviewable "idea" proposals (so the Proposals page fills) AND backlog items.
  */
 export async function researchProposals({ signal, count = 8 } = {}) {
-  const { ideas, snippets, topics } = await gatherIdeas({ signal, count, similarApps: true });
+  const { ideas, snippets, topics, news, blind } = await gatherIdeas({ signal, count, similarApps: true });
   if (!ideas.length) {
-    emit('research.finished', { proposals: 0, snippets });
+    emit('research.finished', { proposals: 0, snippets, news, blind });
     return { created: 0, snippets };
   }
 
@@ -463,7 +473,7 @@ export async function researchProposals({ signal, count = 8 } = {}) {
     });
   }
   finishRun(runId, { status: 'done', summary: `Created ${created} research proposal(s) from ${snippets} web result(s)` });
-  emit('research.finished', { proposals: created, snippets, topics });
+  emit('research.finished', { proposals: created, snippets, topics, news, blind });
   log.info('researcher', `created ${created} idea proposal(s) from online research`);
   return { created, snippets, topics };
 }

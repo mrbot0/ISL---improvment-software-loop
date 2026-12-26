@@ -3,10 +3,10 @@ import Icon from '../Icon.jsx';
 import { Empty } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 
-const STATUS = { pending: 'To do', in_progress: 'In progress', deferred: 'Set aside', done: 'Done' };
+const STATUS = { pending: 'To do', in_progress: 'In progress', deferred: 'Set aside', split: 'In stages', done: 'Done' };
 const SOURCE = {
   operator: 'added by a person', survey: 'found by reading the code', research: 'idea found online', coverage: 'tests are missing here',
-  structural: 'the code here is hard to change', a11y: 'found by the accessibility check', 'services-manager': 'found by the Services manager',
+  structural: 'the code here is hard to change', a11y: 'found by the accessibility check', 'services-manager': 'found by the Services manager', agent: 'left by another agent',
 };
 const PAGE = 20;
 
@@ -16,12 +16,15 @@ export default function BacklogEntries({ features, onUpdate, onDelete }) {
   const [all, setAll] = useState(false);
   const count = (s) => features.counts?.[s] ?? 0;
   const list = features.all.filter((f) => f.status === status);
+  const byId = new Map(features.all.map((f) => [f.id, f]));
+  // A stage waits for the ones before it, also when one of them was put aside: say which, or it looks forgotten.
+  const waitsFor = (f) => (f.parentId && f.status === 'pending' ? features.all.find((o) => o.parentId === f.parentId && o.stage < f.stage && o.status !== 'done') : null);
   const shown = all ? list : list.slice(0, PAGE);
 
   return (
     <section className="card">
       <div className="flex flex-wrap items-center gap-1.5 border-b border-ink-800 px-4 py-3" role="group" aria-label={tr('Filter')}>
-        {Object.keys(STATUS).map((s) => (
+        {Object.keys(STATUS).filter((s) => s !== 'split' || count(s) > 0 || status === s).map((s) => (
           <button key={s} type="button" aria-pressed={status === s} onClick={() => { setStatus(s); setAll(false); }} className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${status === s ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>
             {tr(STATUS[s])} <span className="tabular-nums text-slate-500">{count(s)}</span>
           </button>
@@ -33,7 +36,7 @@ export default function BacklogEntries({ features, onUpdate, onDelete }) {
           : <Empty>{tr('Nothing here.')}</Empty>
       ) : (
         <ul className="divide-y divide-ink-800">
-          {shown.map((f) => <Entry key={f.id} entry={f} onUpdate={onUpdate} onDelete={onDelete} />)}
+          {shown.map((f) => <Entry key={f.id} entry={f} whole={byId.get(f.parentId)} waits={waitsFor(f)} onUpdate={onUpdate} onDelete={onDelete} />)}
         </ul>
       )}
       {(list.length > shown.length || count(status) > list.length) && (
@@ -46,7 +49,7 @@ export default function BacklogEntries({ features, onUpdate, onDelete }) {
   );
 }
 
-function Entry({ entry: f, onUpdate, onDelete }) {
+function Entry({ entry: f, whole, waits, onUpdate, onDelete }) {
   const [busy, setBusy] = useState(false);
   const change = async (fn) => {
     setBusy(true);
@@ -64,7 +67,9 @@ function Entry({ entry: f, onUpdate, onDelete }) {
         {f.description && <p className="mt-0.5 line-clamp-2 break-words text-[12px] leading-relaxed text-slate-400">{f.description}</p>}
         <p className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
           {f.area && <span>{f.area}</span>}
-          {f.source && <span>{SOURCE[f.source] ? tr(SOURCE[f.source]) : f.source}</span>}
+          {f.stage && <span>{whole ? tr('stage {n} of "{title}"', { n: f.stage, title: whole.title }) : tr('stage {n}', { n: f.stage })}</span>}
+          {waits && <span className="text-amber-300">{waits.status === 'deferred' ? tr('waits for stage {n}, which was put aside', { n: waits.stage }) : tr('waits for stage {n}', { n: waits.stage })}</span>}
+          {f.askedBy ? <span>{tr('left by {from} for {to}', { from: f.askedBy, to: f.agent })}</span> : f.source && <span>{SOURCE[f.source] ? tr(SOURCE[f.source]) : f.source}</span>}
           {f.failures > 0 && <span className="text-amber-300">{f.failures === 1 ? tr('1 failed attempt') : tr('{n} failed attempts', { n: f.failures })}{f.lastReason ? `: ${f.lastReason}` : ''}</span>}
         </p>
       </div>

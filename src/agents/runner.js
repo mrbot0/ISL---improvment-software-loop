@@ -1,14 +1,25 @@
-import { MAX_AGENT_STEPS, TOOL_HISTORY_BUDGET } from '../config.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { MAX_AGENT_STEPS, REPO_ROOT } from '../config.js';
+import { fit } from '../core/conversation.js';
+import { calibrationNote } from '../core/calibration.js';
+import { languageRule } from '../core/language.js';
+import { handOverHandler, handOverTool } from '../core/handover.js';
+import { stepsFor } from '../core/modelRouting.js';
+import { openTranscript, unfinished } from '../core/transcript.js';
+import { LOOP_AGENTS } from '../iteration/implementer.js';
+import { measureDrafts } from '../tools/measure.js';
 import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
 import { MAX_PARTS, splitDiff } from '../iteration/verdict.js';
-import { createPlan, createProposal, createRun, finishRun, getAgentLessons, getAgentPlaybooks, linkPlanProposal } from '../db.js';
+import { createPlan, createProposal, createRun, finishRun, getAgentLessons, getAgentPlaybooks, linkPlanProposal, reopenRun } from '../db.js';
 import { emit } from '../bus.js';
-import { chat, toolArgs } from '../ollama.js';
-import { TOOL_SCHEMAS, buildDiff, makeTools } from '../tools/index.js';
+import { chat, isTransient, toolArgs } from '../ollama.js';
+import { buildDiff, makeTools, toolSchemasFor } from '../tools/index.js';
 import { headCommit } from '../sandbox/worktree.js';
 import { verifyFiles } from '../sandbox/verifier.js';
 import { llmText } from '../iteration/llm.js';
 import { fleetContextBlurb } from '../context/contextAgent.js';
+import { scanNotes } from '../context/scanNotes.js';
 import { DATA_RULE, toolAnswer } from '../core/untrusted.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
 import { log } from '../logger.js';
@@ -22,14 +33,18 @@ import { log } from '../logger.js';
  *
  * @returns {Promise<{runId:number, summary:string, proposalIds:number[], steps:number}>}
  */
-export async function runAgent(agent, { trigger = 'loop', instruction = null, signal } = {}) {
-  const runId = createRun(agent.id, trigger, instruction);
-  emit('agent.started', { runId, agentId: agent.id, agentName: agent.name, trigger, instruction });
-  log.info(agent.id, `run #${runId} started (${trigger})${instruction ? `: ${instruction}` : ''}`, { agentId: agent.id, runId });
-
+export async function runAgent(agent, { trigger = 'loop', instruction = null, signal, jobId = null, lastAttempt = true } = {}) {
   const base = headCommit();
+  // A pass that was cut short goes on from its last complete step, with the drafts it had. Only on the same code.
+  const before = unfinished(jobId, base);
+  if (before) reopenRun(before.runId);
+  const runId = before?.runId ?? createRun(agent.id, trigger, instruction);
+  emit('agent.started', { runId, agentId: agent.id, agentName: agent.name, trigger, instruction, resumed: before?.steps ?? null });
+  log.info(agent.id, `run #${runId} ${before ? `goes on from step ${before.steps}` : 'started'} (${trigger})${instruction ? `: ${instruction}` : ''}`, { agentId: agent.id, runId });
+
   // The model this agent's manager chose for it, fixed for the whole run.
   const choice = modelForAgent(agent.id);
+  let limit = before?.state.limit ?? MAX_AGENT_STEPS; // what an ordinary job gets: the plan says if this one is bigger
   const tools = makeTools({
     scope: agent.scope,
     agentId: agent.id,
@@ -76,9 +91,14 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
       if (parts.length > read.length) said.push(`The last ${parts.length - read.length} part(s) of this diff were not read: it is too long for one change.`);
       return said.join('\n\n');
     },
+    measure: (drafts, what) => measureDrafts(drafts, what, base),
+    more: {
+      hand_over: handOverHandler({ from: agent.id, agents: LOOP_AGENTS, exists: (rel) => fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
+    },
     onProposal: (path) => emit('agent.proposal_drafted', { runId, agentId: agent.id, path }),
     onVerify: (paths) => log.info(agent.id, `self-verifying ${paths.join(', ')}`, { agentId: agent.id, runId }),
     onPlan: (p) => {
+      limit = Math.max(limit, stepsFor(MAX_AGENT_STEPS, { agent: agent.id, files: p.files, steps: String(p.approach || '').split(/\n|(?<=\.)\s+/).filter((x) => x.trim()) }));
       emit('agent.plan', { runId, agentId: agent.id, title: p.title, criticality: p.criticality });
       // Extended, structured logging of the decision: the critical task + weighed trade-offs.
       log.info(agent.id, `PLAN [${p.criticality}] ${p.title}`, { agentId: agent.id, runId, data: { approach: p.approach, files: p.files, pros: p.pros, cons: p.cons, risks: p.risks } });
@@ -99,11 +119,14 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
       : '');
 
   const ctxBlurb = fleetContextBlurb();
-  const memBlurb = memoryBlurb({ agentId: agent.id });
+  const memBlurb = memoryBlurb({ agentId: agent.id, about: `${instruction || agent.objective} ${agent.scope?.include?.slice(0, 6).join(' ') || ''}` });
+  const surety = calibrationNote(agent.id);
+  const inWords = languageRule();
+  const found = agent.id === 'security' ? scanNotes() : '';
   const messages = [
     { role: 'system', content: `${agent.systemPrompt}
 
-${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? `\n\n${memBlurb}` : '') },
+${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? `\n\n${memBlurb}` : '') + (surety ? `\n\n${surety}` : '') + (found ? `\n\n${found}` : '') + (inWords ? `\n\n${inWords}` : '') },
     {
       role: 'user',
       content: [
@@ -120,24 +143,43 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
     },
   ];
 
-  let steps = 0;
+  const schemas = toolSchemasFor(agent.id, [handOverTool(agent.id, LOOP_AGENTS)]);
+  const transcript = before?.transcript ?? openTranscript({ runId, jobId, agentId: agent.id, model: choice.model, base, title: instruction }, messages);
+  let turn = []; // what is said in the step being done, as it was said: `messages` gets shorter as it grows
+  const say = (m, raw = m) => { messages.push(m); turn.push(raw); };
+  if (before) {
+    tools.__restore(before.state.tools);
+    for (const m of before.messages) {
+      if (m.role === 'tool') messages.push({ role: 'tool', tool_name: m.tool, content: toolAnswer(m.tool, m.args, m.content) });
+      else messages.push({ role: m.role, content: m.content, ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}) });
+    }
+    say({ role: 'user', content: 'ISL was stopped in the middle of this run. Everything above is what you had done, and your drafts are still there. Go on from where you were.' });
+    fit(messages);
+  }
+
+  let steps = before?.steps ?? 0;
   let nudges = 0;
   let summary = null;
   let error = null;
-  let tokensIn = 0;
-  let tokensOut = 0;
-  let llmCalls = 0;
+  let interrupted = false; // the model went away: the same work can go on later
+  let tokensIn = before?.state.tokensIn ?? 0;
+  let tokensOut = before?.state.tokensOut ?? 0;
+  let llmCalls = before?.state.llmCalls ?? 0;
+  const endStep = () => { transcript.step(steps, turn, { tools: tools.__state(), limit, tokensIn, tokensOut, llmCalls }); turn = []; };
 
   try {
-    while (steps < MAX_AGENT_STEPS) {
+    while (steps < limit) {
       if (signal?.aborted) throw new Error('cancelled');
       steps++;
+      if (limit - steps === 3) {
+        say({ role: 'user', content: `You have ${limit - steps + 1} steps left. Bring what you have to an end: verify it, then call finish. If nothing is worth proposing, say so in finish.` });
+      }
 
       const { content, thinking, toolCalls, usage } = await chat({
         messages,
         model: choice.model,
         purpose: 'agent',
-        tools: TOOL_SCHEMAS,
+        tools: schemas,
         think: true,
         signal,
         onToken: (text, kind) => emit('agent.token', { runId, agentId: agent.id, text, kind }),
@@ -147,7 +189,8 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
       tokensOut += usage?.evalTokens || 0;
 
       // Keep the assistant turn in history so the model sees its own tool calls.
-      messages.push({ role: 'assistant', content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
+      const answer = { role: 'assistant', content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) };
+      say(answer, { ...answer, ...(thinking ? { thinking } : {}) });
       if (thinking) emit('agent.thought', { runId, agentId: agent.id, thinking: thinking.slice(0, 4000) });
 
       if (!toolCalls.length) {
@@ -161,13 +204,14 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
         }
         if (nudges++ < 2) {
           emit('agent.nudged', { runId, agentId: agent.id, nudge: nudges });
-          messages.push({
+          say({
             role: 'user',
             content:
               'You did not call a tool. You must now either call propose_change with a concrete ' +
               'improvement, or call finish(summary) describing what you examined and why nothing ' +
               'needs changing. Do not reply in prose — call one of those tools.',
           });
+          endStep();
           continue;
         }
         summary = 'Run ended without a decision after repeated nudges.';
@@ -185,7 +229,7 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
         const fn = tools[name];
         let observation;
         if (!fn || name.startsWith('__')) {
-          observation = `Unknown tool: ${name}. Available: ${TOOL_SCHEMAS.map((t) => t.function.name).join(', ')}`;
+          observation = `Unknown tool: ${name}. Available: ${schemas.map((t) => t.function.name).join(', ')}`;
         } else {
           try {
             observation = await fn(args);
@@ -202,25 +246,29 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
         }
 
         emit('agent.tool_result', { runId, agentId: agent.id, tool: name, result: String(observation).slice(0, 600) });
-        messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, observation) });
+        say({ role: 'tool', tool_name: name, content: toolAnswer(name, args, observation) }, { role: 'tool', tool: name, args, content: String(observation) });
       }
-      compactHistory(messages);
+      endStep();
+      fit(messages);
       if (finished) break;
     }
 
-    if (summary === null) summary = `Stopped after reaching the ${MAX_AGENT_STEPS}-step limit.`;
+    if (summary === null) summary = `Stopped after reaching the ${limit}-step limit.`;
   } catch (err) {
     error = err.message;
+    interrupted = !signal?.aborted && isTransient(err);
     emit('agent.error', { runId, agentId: agent.id, error: err.message });
     log.error(agent.id, `run #${runId} failed: ${err.message}`, { agentId: agent.id, runId });
   }
 
   // Persist whatever the agent drafted, even if the loop later errored.
-  const drafted = tools.__collect();
+  // Cut short, it will be taken up again: its drafts wait for that, and are not proposals yet.
+  const waits = interrupted && jobId != null && !lastAttempt;
+  const drafted = waits ? [] : tools.__collect();
   const proposalIds = [];
 
   // Persist the implementation plan (the critical task + weighed trade-offs).
-  const draftedPlan = tools.__plan?.();
+  const draftedPlan = waits ? null : tools.__plan?.();
   let planId = null;
   if (draftedPlan) {
     planId = createPlan({ runId, agentId: agent.id, ...draftedPlan });
@@ -255,6 +303,8 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
     });
   }
 
+  transcript.step(steps, turn);
+  transcript.close(signal?.aborted ? 'cancelled' : error ? 'error' : 'done');
   finishRun(runId, { status: error ? 'error' : 'done', summary, error, steps, tokensIn, tokensOut, llmCalls });
   if (!error)
     log.info(agent.id, `run #${runId} done · ${proposalIds.length} proposal(s) · ${steps} steps · ${tokensIn + tokensOut} tokens`, {
@@ -275,35 +325,7 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
     proposals: proposalIds.length,
   });
 
-  return { runId, summary, proposalIds, steps, error, tokensIn, tokensOut, llmCalls };
-}
-
-/**
- * Keep the transcript inside the model's context window.
- *
- * A run that reads eight files accumulates far more tool output than num_ctx can
- * hold. Ollama would silently truncate the *front* of the conversation — the system
- * prompt and the objective — leaving an agent that has forgotten its own rules.
- * Eliding the oldest observations instead keeps the instructions intact and costs
- * only stale file contents the model has already reasoned about.
- *
- * The three most recent observations are always preserved: the model is usually
- * mid-thought about them.
- */
-function compactHistory(messages) {
-  const toolIdx = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0);
-  let total = toolIdx.reduce((n, i) => n + messages[i].content.length, 0);
-  if (total <= TOOL_HISTORY_BUDGET) return;
-
-  for (const i of toolIdx.slice(0, -3)) {
-    if (total <= TOOL_HISTORY_BUDGET) break;
-    const msg = messages[i];
-    if (msg.elided) continue;
-    const placeholder = `[observation from ${msg.tool_name}() elided to stay within the context window — re-read the file if you still need it]`;
-    total -= msg.content.length - placeholder.length;
-    msg.content = placeholder;
-    msg.elided = true;
-  }
+  return { runId, summary, proposalIds, steps, error, interrupted, tokensIn, tokensOut, llmCalls };
 }
 
 /** Tool args go to the UI — keep giant file bodies out of the event stream. */

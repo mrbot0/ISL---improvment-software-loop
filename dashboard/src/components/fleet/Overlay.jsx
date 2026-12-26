@@ -6,7 +6,7 @@ import { useFocusTrap } from '../../useFocusTrap.js';
  * A dialog on top of the page: a panel on the right side, or a box in the middle. It owns what every
  * modal owes a keyboard: focus goes in and stays in, Escape closes, focus goes back.
  */
-export default function Overlay({ label, side = false, onClose, children }) {
+export default function Overlay({ label, side = false, wide = false, onClose, children }) {
   // The trap starts over when its callback changes, and these pages render again at every event of the
   // fleet: with an unstable callback the focus would jump while somebody is typing.
   const latest = useRef(onClose);
@@ -24,7 +24,7 @@ export default function Overlay({ label, side = false, onClose, children }) {
         aria-label={label}
         tabIndex={-1}
         className={side
-          ? 'flex h-full w-full flex-col border-l border-ink-700 bg-ink-900 sm:w-[30rem]'
+          ? 'flex h-full w-full flex-col border-l border-ink-700 bg-ink-900 ' + (wide ? 'sm:w-[46rem]' : 'sm:w-[30rem]')
           : 'max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-ink-700 bg-ink-900 p-4'}
         style={{ boxShadow: 'var(--elev-3)' }}
       >

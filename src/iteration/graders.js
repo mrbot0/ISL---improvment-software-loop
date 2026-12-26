@@ -74,7 +74,7 @@ export async function review({ diff, sandboxRoot, tasks = [], writers = [], floo
    * the diff, so the block stays short enough to be read rather than skimmed.
    */
   const briefing = briefingFor('reviewer', { files: diffPaths(diff), includeSituation: false });
-  const memHint = memoryBlurb({ extraScopes: ['area:review'], limit: 6 });
+  const memHint = memoryBlurb({ extraScopes: ['area:review'], limit: 6, about: [...tasks.map((t) => t.title), ...diffPaths(diff)].join(' ') });
   const system =
     'You are a demanding senior code reviewer. Grade this diff HONESTLY for whether it is a real, ' +
     'complete improvement, from 0 to 100 (100 = merge as-is, below 60 = do not merge), and justify it.\n\n' +

@@ -47,6 +47,12 @@ export const PROJECT_STEPS = [
       update.run(isSealed(h.url) ? h.url : seal(h.url), h.secret && !isSealed(h.secret) ? seal(h.secret) : h.secret, h.id);
     }
   }],
+  ['an item of the backlog knows who saw it, who should do it and which stage it is', (db) => addColumns(db, {
+    features: { agent: 'TEXT', asked_by: 'TEXT', parent_id: 'INTEGER', stage: 'INTEGER' },
+    agents: { prompt_version: 'INTEGER' },
+    runs: { prompt_version: 'INTEGER' },
+    tasks: { proof: 'TEXT' },
+  })],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

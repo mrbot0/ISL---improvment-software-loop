@@ -152,11 +152,14 @@ on one dimension, they alert each other, and what they find reaches the agents.
 
 ### How they communicate
 
-Three channels, each with a precise reason to exist.
+Four channels, each with a precise reason to exist.
 
 **To the agents.** When a manager finds something, it lands in shared memory, indexed by area, and
 from there in the prompts of the planner, the implementer and the graders. A risk on an area reaches
 whoever works on that area.
+
+**Between agents.** While it works, an agent may put one question to a colleague, who answers with the code in front
+of them. What it sees and must not repair itself goes into the backlog, with the name of the agent it is meant for.
 
 **Between managers.** Each has an inbox: messages from peers arrive with their content, not as a bare
 notification. The subscription lives in the base class, not in the individual subclasses — a channel
@@ -165,6 +168,13 @@ every manager has to remember to wire up is a channel half of them do not wire u
 **The context that changes the meaning.** When a manager raises an alarm, its brief carries what the
 others are reporting. *"The tests are failing"* means something different when Workbench is saying
 the application does not start at all: in that case there is nothing in the tests to repair.
+
+### You can read how they got there
+
+Every conversation of the last 150 is kept word for word: what an agent was told, what it asked for, what it decided.
+Open it from the agent, or from the task of a run. Its instructions have versions, each with how the work done under
+it ended, so a rewrite that made things worse is undone with a click. And when an agent says "90% sure", ISL shows
+how often that turned out to be true.
 
 ### They choose the models
 

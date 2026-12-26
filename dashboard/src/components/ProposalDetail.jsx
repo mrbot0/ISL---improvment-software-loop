@@ -8,6 +8,7 @@ import { accentRgb } from './charts.jsx';
 import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
 import { PROPOSAL_STATUS, SEVERITY, Tag } from './runs/pills.jsx';
+import Sureness from './fleet/Sureness.jsx';
 import { t as tr } from '../i18n.js';
 
 const OPEN = ['verifying', 'verified', 'failed'];
@@ -63,6 +64,7 @@ function Proposal({ id, onChanged }) {
         </div>
         <h2 className="mt-2 text-base font-semibold text-white">{p.title}</h2>
         <p className="mt-1 text-[12px] leading-relaxed text-slate-400">{p.rationale}</p>
+        {!isIdea && !decided && <div className="mt-1"><Sureness agentId={p.agentId} /></div>}
         {p.paths?.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {p.paths.map((f) => <code key={f} className="break-all rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">{f}</code>)}

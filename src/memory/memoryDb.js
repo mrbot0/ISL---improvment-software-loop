@@ -1,5 +1,6 @@
 import { db, registerSchema } from '../db.js';
 import { learnedCodes } from './lessonImpact.js';
+import { likeness, wordsOf } from '../core/similar.js';
 
 /**
  * The fleet's SHARED MEMORY — a per-project store of what the agents and managers
@@ -87,9 +88,20 @@ const rowToMem = (r) => ({
   updatedAt: r.updated_at,
 });
 
+/** The names of things a text speaks of. Two lessons with the same words about different code are two lessons. */
+const namesIn = (text) => new Set(String(text).match(/[\w$]*[a-z][A-Z][\w$]*|[\w-]+\.[a-z]{1,5}\b|\w+_\w+/g) || []);
+const sayingOf = (m) => ({ title: wordsOf(m.title), all: wordsOf(`${m.title} ${m.content}`), names: namesIn(`${m.title} ${m.content}`) });
+function sayTheSame(a, b) {
+  if (a.names.size && b.names.size && ![...a.names].some((n) => b.names.has(n))) return false;
+  const whole = likeness(a.all, b.all);
+  return whole >= 0.75 || (whole >= 0.55 && likeness(a.title, b.title) >= 0.6);
+}
+/** What an alarm wrote goes away with the alarm, so it never takes the place of something meant to stay. */
+const goesAway = (source) => String(source || '').startsWith('alarm:');
+
 /**
- * Record (or reinforce) a memory. If an entry with the same scope+title exists,
- * bump its use count and refresh its content instead of duplicating.
+ * Record (or reinforce) a memory. If an entry of the same scope already says this, in the same words or in others,
+ * bump its use count and refresh its content instead of taking a second line.
  */
 export function remember({ scope = 'global', kind = 'lesson', title, content = '', source = null }) {
   if (!title || !title.trim()) return null;
@@ -104,17 +116,25 @@ export function remember({ scope = 'global', kind = 'lesson', title, content = '
     );
     return existing.id;
   }
+  if (!goesAway(source) && source !== 'operator') { // what a person writes stays in the words they chose
+    const mine = sayingOf({ title: t, content });
+    const again = db.prepare('SELECT id, title, content, source, pinned FROM memory WHERE scope = ? AND kind = ? ORDER BY updated_at DESC LIMIT 300').all(scope, kind)
+      .find((m) => !goesAway(m.source) && sayTheSame(mine, sayingOf(m)));
+    if (again) {
+      // The words stay those of the first, and of whoever pinned it; the longer explanation is the one that helps.
+      const better = !again.pinned && String(content || '').length > again.content.length ? String(content).slice(0, 2000) : again.content;
+      db.prepare('UPDATE memory SET uses = uses + 1, content = ?, updated_at = ? WHERE id = ?').run(better, now(), again.id);
+      return again.id;
+    }
+  }
   const r = db
     .prepare('INSERT INTO memory (scope, kind, title, content, source, uses, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)')
     .run(scope, kind, t, String(content || '').slice(0, 2000), source, now(), now());
   return Number(r.lastInsertRowid);
 }
 
-/**
- * Recall the most relevant memories for a context: the given scopes, plus 'global',
- * ranked by pinned → uses → recency.
- */
-function recall({ scopes = [], limit = 12 } = {}) {
+/** Everything written down for a context: the given scopes, plus 'global'. */
+function recall({ scopes = [], limit = 400 } = {}) {
   const wanted = [...new Set(['global', ...scopes])];
   const placeholders = wanted.map(() => '?').join(',');
   /*
@@ -145,16 +165,40 @@ function recall({ scopes = [], limit = 12 } = {}) {
 }
 
 /**
+ * The few lessons that are read, out of all there are: the pinned ones, then those that speak of the work at hand,
+ * then the usual order. A word counts by how few lessons use it: "booking" says what a lesson is about, "error" does not.
+ */
+function choose(mems, about, limit) {
+  const said = mems.map((m) => ({ m, s: sayingOf(m) }));
+  const task = wordsOf(about);
+  if (task.size) {
+    const often = new Map();
+    for (const { s } of said) for (const w of s.all) often.set(w, (often.get(w) || 0) + 1);
+    for (const x of said) {
+      const common = [...task].filter((w) => x.s.all.has(w));
+      x.near = common.length < 2 ? 0 : common.reduce((n, w) => n + Math.log(1 + said.length / often.get(w)), 0) / Math.sqrt(x.s.all.size);
+    }
+    said.sort((a, b) => Number(b.m.pinned) - Number(a.m.pinned) || b.near - a.near); // stable: what is equally far keeps the order it had
+  }
+  const out = [];
+  for (const x of said) {
+    if (out.length >= limit) break;
+    if (!out.some((o) => o.m.kind === x.m.kind && sayTheSame(o.s, x.s))) out.push(x);
+  }
+  return out.map((x) => x.m);
+}
+
+/**
  * A compact block of relevant memory for injection into a prompt. Grouped so the model
  * sees, distinctly, what to REUSE (proven wins + conventions) and what to AVOID (past
- * mistakes) — a flat list buries the signal.
+ * mistakes) — a flat list buries the signal. `about` is the text of the work it is for.
  */
-export function memoryBlurb({ agentId = null, area = null, extraScopes = [], limit = 12 } = {}) {
+export function memoryBlurb({ agentId = null, area = null, extraScopes = [], about = '', limit = 12 } = {}) {
   const scopes = [];
   if (agentId) scopes.push(`agent:${agentId}`);
   if (area) scopes.push(`area:${area}`);
   scopes.push(...extraScopes);
-  const mems = recall({ scopes, limit });
+  const mems = recall({ scopes });
   if (!mems.length) return '';
 
   /*
@@ -174,7 +218,7 @@ export function memoryBlurb({ agentId = null, area = null, extraScopes = [], lim
   try {
     learned = new Set(learnedCodes().flatMap((c) => [`lesson:${c}`, `engine:${c}`]));
   } catch { /* no history yet, or the table is mid-migration */ }
-  const relevant = learned.size ? mems.filter((m) => !learned.has(m.source)) : mems;
+  const relevant = choose(learned.size ? mems.filter((m) => !learned.has(m.source)) : mems, about, limit);
   if (!relevant.length) return '';
 
   const fmt = (m) => `- ${m.title}${m.content ? ` — ${m.content}` : ''}${m.uses > 1 ? ` (seen ${m.uses}×)` : ''}`;

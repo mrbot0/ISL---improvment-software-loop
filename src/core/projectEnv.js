@@ -34,7 +34,8 @@ export function projectEnv(extra = {}, env = process.env) {
   const kept = Object.entries(env).filter(([k, v]) => {
     const name = k.toUpperCase();
     if (name === 'PWD') return true; // the shell's working directory, not a password
-    if (/^(ISL_|AUTH_SECRET$|JWT_SECRET$)/.test(name)) return false;
+    // The last one says "you are part of a test run already": a suite that finds it always answers that it passed.
+    if (/^(ISL_|AUTH_SECRET$|JWT_SECRET$|NODE_TEST_CONTEXT$)/.test(name)) return false;
     return allowed.has(k) || (!own.has(k) && !OURS.test(name) && !CREDENTIAL.test(name) && !CARRIES_PASSWORD.test(String(v)));
   });
   return { ...Object.fromEntries(kept), CI: 'true', ...extra };

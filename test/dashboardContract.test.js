@@ -109,9 +109,10 @@ test('every address the dashboard calls is one the server answers', () => {
 });
 
 test('the answers the dashboard is tested with are the ones the server sends', async () => {
-  const NEED_A_RUN = ['iteration', 'compareConfigs']; // a run, or an evaluation set: an empty project has neither
+  const NEED_A_RUN = ['iteration', 'compareConfigs', 'conversation']; // a run, or an evaluation set: an empty project has neither
   const ARGUMENTS = {
     validatePath: [project], refactorPlan: ['src/index.js'], fileRead: ['src/index.js'], fileDiff: ['src/index.js'], filesTree: [''], filesSearch: ['index'], browseFolders: [''],
+    agentPrompts: ['quality'], conversations: [{ iteration: 1 }],
     similarChanges: ['add'], contractDiff: ['HEAD'], dbTables: ['platform'], dbRows: ['platform', 'users'], simulatePolicy: [API_SHAPES.policy.policy], digest: [24],
   };
   // Depend on what is on the machine, or are there only when there is something to say.

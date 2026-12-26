@@ -186,5 +186,5 @@ export function isRefactorIntent(batchPlan) {
   const tasks = batchPlan.tasks || [];
   if (tasks.some((t) => t.agent === 'refactor')) return true;
   const text = `${batchPlan.title || ''} ${tasks.map((t) => t.title || '').join(' ')}`;
-  return /\b(refactor|split|extract|dedupe|god-file|hoist|consolidat|unif)\w*/i.test(text);
+  return /\b(refactor|split|extract|dedupe|god-file|hoist|consolidat|unif|rifattorizz|suddivid|estra[ie]|accorp)\w*/i.test(text);
 }

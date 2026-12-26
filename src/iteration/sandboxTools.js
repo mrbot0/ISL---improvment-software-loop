@@ -1,15 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PRODUCT_DIRS, PRODUCT_WRITE_GLOBS, MAX_READ_BYTES } from '../config.js';
-import { offLimits } from '../core/offLimits.js';
+import { isSecret, offLimits } from '../core/offLimits.js';
 import { matchesAny } from '../glob.js';
 import { forbiddenPaths } from '../core/governance.js';
 import { changedFiles, git } from '../sandbox/worktree.js';
 import { runSuite } from '../sandbox/runSuite.js';
-import { projectRoots, projectsTouched } from '../core/projectRoots.js';
-import { parseCheckAll, testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
+import { isTestPath, projectRoots, projectsTouched } from '../core/projectRoots.js';
+import { asData } from '../core/untrusted.js';
+import { parseCheckAll, testCommandFor, testFileCommand, toolMissing, whyNotRun } from './langRunners.js';
 import { queryIndex } from '../context/knowledgeIndex.js';
 import { newDuplicateMembers } from './staticAnalysis.js';
+import { lineHistory, listFiles, outlineOf, referencesTo, replaceTexts, visibleFiles, withEndingsOf } from '../tools/codeTools.js';
+import { provesRepair } from './proof.js';
+import { readDocs } from '../tools/libraryDocs.js';
+import { measure } from '../tools/measure.js';
 
 
 /**
@@ -75,6 +80,9 @@ function resolve(sandboxRoot, p, { write = false } = {}) {
   return { abs, rel: norm };
 }
 
+const text = (description) => ({ type: 'string', ...(description ? { description } : {}) });
+const tool = (name, description, properties, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, ...(required.length ? { required } : {}) } } });
+
 export const IMPLEMENTER_TOOLS = [
   {
     type: 'function',
@@ -108,18 +116,28 @@ export const IMPLEMENTER_TOOLS = [
       },
     },
   },
-  {
-    type: 'function',
-    function: {
-      name: 'edit_file',
-      description: 'Replace an exact string in a file with a new string. The old_string must appear exactly once. Prefer this for surgical edits.',
-      parameters: {
-        type: 'object',
-        properties: { path: { type: 'string' }, old_string: { type: 'string' }, new_string: { type: 'string' } },
-        required: ['path', 'old_string', 'new_string'],
+  tool('edit_file',
+    'Replace an exact piece of text in a file with another. old_string must appear exactly once. Prefer this for surgical edits. '
+      + 'To make several replacements that only make sense together, pass "edits" instead: they are applied in order, all of them or none.',
+    {
+      path: text(),
+      old_string: text(),
+      new_string: text(),
+      edits: {
+        type: 'array',
+        description: 'Several replacements at once. "path" is needed only where the file is not the one above.',
+        items: { type: 'object', properties: { path: text(), old_string: text(), new_string: text() }, required: ['old_string', 'new_string'] },
       },
-    },
-  },
+    }, ['path']),
+  tool('delete_file', 'Delete a file that nothing needs any more: the old copy after its code moved, a helper you replaced. Never a test. You are told who still names it.', { path: text() }, ['path']),
+  tool('move_file', 'Move or rename a file. Whoever imports it from the old place has to be changed too: you are told who names it.', { from: text(), to: text() }, ['from', 'to']),
+  tool('list_files', 'List the files of the project, optionally only those matching a glob such as "src/**/*.js".', { glob: text('Optional filter.') }),
+  tool('outline', 'The functions, classes and routes a file declares, with their lines: a map of a file without reading all of it.', { path: text() }, ['path']),
+  tool('find_references', 'Every place that uses a name (a function, a class, the path of a route). Ask before you change anything others may call.', { symbol: text('The name, e.g. "parseDate" or "/auth/login".') }, ['symbol']),
+  tool('line_history', 'Which change wrote a line, when, and what it said about itself. Ask before removing something that looks odd: it may be there on purpose.',
+    { path: text(), line: { type: 'number' }, end_line: { type: 'number' } }, ['path', 'line']),
+  tool('read_docs', 'Read the documentation of a library, one page at a time: the copy installed with the project ("package"), or an official page of the web when the operator allows it ("url").',
+    { package: text('Name of the library as the project declares it.'), url: text('https address of an official documentation page.'), find: text('Show the part that speaks of this.') }),
   {
     type: 'function',
     function: {
@@ -168,7 +186,10 @@ export const IMPLEMENTER_TOOLS = [
         'if it fails, fix the code and run again.',
       parameters: {
         type: 'object',
-        properties: { project: { type: 'string', description: 'Folder of the project to test, e.g. "packages/core". Defaults to the projects of the files you changed.' } },
+        properties: {
+          project: { type: 'string', description: 'Folder of the project to test, e.g. "packages/core". Defaults to the projects of the files you changed.' },
+          file: { type: 'string', description: 'Path of one test file, to run only that one while you work on it. Run everything once before finish().' },
+        },
       },
     },
   },
@@ -205,19 +226,33 @@ export const IMPLEMENTER_TOOLS = [
   },
 ];
 
+/** Counting a gain needs something to count it with, and only who is asked for a gain needs it. */
+export const MEASURE_TOOL = tool('measure',
+  'Measure your change: the same small program runs on the code as it was and as it is now, several times each, and you get both times and what it printed. '
+    + 'Print the number that matters when it is not a time (queries made, rows read). Say in finish() what you measured.',
+  {
+    script: text('A small program that uses the code you changed, with imports relative to the folder of the project. It must run on the old code too.'),
+    language: { type: 'string', enum: ['js', 'py'] },
+    test: text('Instead of a script: the path of a test file to time.'),
+    project: text('Folder of the project the script belongs to. Default: the root.'),
+  });
+
+/** The tools of one task: those of every implementer, and those of the job it has. */
+export const toolsFor = (agent, extra = []) => [...IMPLEMENTER_TOOLS.slice(0, -1), ...(agent === 'performance' ? [MEASURE_TOOL] : []), ...extra, IMPLEMENTER_TOOLS.at(-1)];
+
 /**
  * Search the text of a checkout. The query is text, not a pattern, unless `regex` is asked for: read as a
  * pattern, `list[0]` looks for "list0" and finds nothing, and the agent concludes the code is not there.
  * @returns {{lines:string[], error?:string}}  `error` when git could not search, which is not "no matches"
  */
-export function grepCode(root, query, dirs = [], { regex = false } = {}) {
+export function grepCode(root, query, dirs = [], { regex = false, word = false } = {}) {
   try {
-    const out = git(['grep', '-nI', '--untracked', regex ? '-E' : '-F', '-e', query, '--', ...dirs], root);
-    return { lines: out.split('\n').filter(Boolean) };
+    const out = git(['grep', '-nI', '--untracked', regex ? '-E' : '-F', ...(word ? ['-w'] : []), '-e', query, '--', ...dirs], root);
+    return { lines: out.split('\n').filter((l) => l && !isSecret(l.slice(0, l.indexOf(':')))) };
   } catch (err) {
     if (err.status === 1) return { lines: [] }; // git grep says "nothing found" this way
     // More text than a child process may hand back: the first part of it is an answer all the same.
-    if (err.code === 'ENOBUFS') return { lines: String(err.stdout || '').split('\n').slice(0, -1) };
+    if (err.code === 'ENOBUFS') return { lines: String(err.stdout || '').split('\n').slice(0, -1).filter((l) => !isSecret(l.slice(0, l.indexOf(':')))) };
     return { lines: [], error: String(err.stderr || err.message).trim().split('\n').pop().slice(0, 200) };
   }
 }
@@ -227,10 +262,11 @@ export function grepCode(root, query, dirs = [], { regex = false } = {}) {
  * were touched so the engine can report and diff them.
  *
  * `held` maps a file to who is changing it at this moment, in another sandbox. Two versions of one file
- * cannot both land, so the edit is refused here, where the agent can still choose another way.
+ * cannot both land, so the edit is refused here, where the agent can still choose another way. `more` holds the
+ * handlers that need who else is at work (a question to a colleague, a problem left to another agent).
  * @returns {{ handlers, touched: () => string[], created: () => string[], duplicates: () => string[] }}
  */
-export function makeImplementerTools(sandboxRoot, { held = new Map() } = {}) {
+export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} } = {}) {
   const touched = new Set();
   const created = new Set(); // files this task created from scratch (dead-code risk)
   const original = new Map(); // each touched file as this task found it
@@ -255,7 +291,61 @@ export function makeImplementerTools(sandboxRoot, { held = new Map() } = {}) {
         + 'The later one silently replaces the earlier one, and no test has to notice. Keep one, or rename yours.');
   });
 
+  /** Who still names a file that is not there any more, so the agent does not have to go and look. */
+  const stillNaming = (rel) => {
+    const stem = path.posix.basename(rel).replace(/\.[^.]+$/, '');
+    const name = /^(index|mod|__init__|main)$/.test(stem) ? path.posix.basename(path.posix.dirname(rel)) : stem;
+    if (name.length < 3) return '';
+    const { lines } = grepCode(sandboxRoot, name, PRODUCT_DIRS, { word: true });
+    const others = lines.filter((l) => !l.startsWith(`${rel}:`)).slice(0, 10).map((l) => l.slice(0, 200));
+    return others.length ? `\nLines that still say "${name}" — change those that mean the old file:\n${asData(others.join('\n'), `who names ${rel}`)}` : '';
+  };
+  const forget = (rel) => {
+    created.delete(rel);
+    if (original.get(rel) === null) touched.delete(rel); // it was not there before this task: nothing is left to report
+    else touched.add(rel);
+  };
+
   const handlers = {
+    list_files: ({ glob } = {}) => listFiles(visibleFiles(sandboxRoot), glob),
+
+    outline({ path: p }) {
+      const { abs, rel } = resolve(sandboxRoot, p);
+      return fs.existsSync(abs) ? outlineOf(rel, fs.readFileSync(abs, 'utf8')) : `File does not exist: ${rel}`;
+    },
+
+    find_references: ({ symbol }) => referencesTo(sandboxRoot, visibleFiles(sandboxRoot), symbol),
+
+    line_history: ({ path: p, line, end_line }) => lineHistory(sandboxRoot, resolve(sandboxRoot, p).rel, line, end_line ?? line),
+
+    read_docs: (args) => readDocs(sandboxRoot, args),
+
+    measure: (args) => leavingNothing(sandboxRoot, () => measure(sandboxRoot, new Map([...original].filter(([rel]) => touched.has(rel))), args)),
+
+    delete_file({ path: p }) {
+      const { abs, rel } = target(p);
+      if (!fs.existsSync(abs)) return `File does not exist: ${rel}`;
+      if (!fs.statSync(abs).isFile()) return `${rel} is a folder. Delete its files, one at a time.`;
+      if (original.get(rel) !== null && isTestPath(rel)) return `${rel} is a test, and a test is never deleted. If what it checks has changed on purpose, change the test.`;
+      fs.rmSync(abs);
+      forget(rel);
+      return `Deleted ${rel}. If other code used something public in it, the change is refused unless your task says that removing it is the point.${stillNaming(rel)}`;
+    },
+
+    move_file({ from, to }) {
+      const a = target(from);
+      const b = target(to);
+      if (!fs.existsSync(a.abs) || !fs.statSync(a.abs).isFile()) return `File does not exist: ${a.rel}`;
+      if (fs.existsSync(b.abs)) return `There is already something at ${b.rel}. Choose another name, or delete it first.`;
+      const isNew = created.has(a.rel);
+      fs.mkdirSync(path.dirname(b.abs), { recursive: true });
+      fs.renameSync(a.abs, b.abs);
+      forget(a.rel);
+      touched.add(b.rel);
+      if (isNew) created.add(b.rel);
+      return `Moved ${a.rel} to ${b.rel}. The paths it imports are as they were: check them.${stillNaming(a.rel)}`;
+    },
+
     search_code({ query, path: scope, regex }) {
       if (typeof query !== 'string' || !query.trim()) return 'query is required';
       const dirs = scope ? [scope.replace(/\\/g, '/').replace(/^\.?\//, '')] : PRODUCT_DIRS;
@@ -331,14 +421,12 @@ export function makeImplementerTools(sandboxRoot, { held = new Map() } = {}) {
       // a CRLF file with it changes EVERY line. The diff then claims the whole file was rewritten —
       // which trips the change-size budget, drowns the real edit in review, and makes an honest
       // three-line change indistinguishable from a rewrite.
-      let out = content;
+      let out;
       if (existed) {
         const old = fs.readFileSync(abs, 'utf8');
         if (old.length > 200 && content.length < old.length * 0.4)
           return `Rejected: new content for ${rel} is <40% of the original — you are likely truncating it. Read it and supply the complete file.`;
-        const crlf = (old.match(/\r\n/g) || []).length;
-        const lf = (old.match(/(?<!\r)\n/g) || []).length;
-        if (crlf > lf) out = content.replace(/\r?\n/g, '\r\n');
+        out = withEndingsOf(old, content);
       } else {
         // A NEW file follows the repository's prevailing convention rather than the model's, so it
         // does not stand out as the one file with different endings.
@@ -351,63 +439,47 @@ export function makeImplementerTools(sandboxRoot, { held = new Map() } = {}) {
       return `${existed ? 'Overwrote' : 'Created'} ${rel} (${content.split('\n').length} lines).`;
     },
 
-    edit_file({ path: p, old_string, new_string }) {
-      const { abs, rel } = target(p);
-      if (!fs.existsSync(abs)) return `File does not exist: ${rel}`;
-      if (typeof old_string !== 'string' || !old_string) return 'old_string is required';
-      const src = fs.readFileSync(abs, 'utf8');
-
-      /*
-       * LINE ENDINGS ARE NOT PART OF THE MATCH.
-       *
-       * This was the single largest failure in the whole system: 103 tasks ended with "the
-       * implementer finished without editing any file". The cause was not the model's reasoning —
-       * it was `\r\n`.
-       *
-       * On Windows with `core.autocrlf=true` (git's default there, and what this repository is
-       * checked out with) every source file is 100% CRLF. A language model reading that file and
-       * quoting a few lines back emits `\n`, as models do. `src.split(old_string)` then found ZERO
-       * matches, the tool answered "copy the exact text", the model copied it again, produced `\n`
-       * again, and after three nudges the task gave up having changed nothing.
-       *
-       * On Linux or macOS the same code works perfectly — which is exactly why it survived: it is a
-       * defect you cannot see unless you run on the platform that has it.
-       *
-       * The match is therefore made line-ending-agnostic, but the WRITE is not: the replacement is
-       * applied to the original text and only `new_string`'s own endings are converted to the file's
-       * convention. Every untouched byte stays as it was — normalising the whole file would turn a
-       * three-line edit into a diff that claims every line changed, blow the change budget, and read
-       * as a rewrite in review.
-       */
-      const eolAgnostic = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\r?\n/g, '\\r?\\n');
-      let re;
-      try {
-        re = new RegExp(eolAgnostic(old_string), 'g');
-      } catch {
-        return `old_string could not be matched in ${rel} — it contains something unrepresentable.`;
+    edit_file({ path: p, old_string, new_string, edits }) {
+      const list = Array.isArray(edits) && edits.length ? edits : [{ old_string, new_string }];
+      const perFile = new Map();
+      for (const [i, e] of list.entries()) {
+        const { abs, rel } = target(e?.path || p);
+        if (!fs.existsSync(abs)) return `File does not exist: ${rel}`;
+        if (!perFile.has(rel)) perFile.set(rel, { abs, list: [], at: [] });
+        perFile.get(rel).list.push(e);
+        perFile.get(rel).at.push(i);
       }
-      const matches = src.match(re);
-      const count = matches ? matches.length : 0;
-      if (count === 0) return `old_string not found in ${rel}. Read the file and copy the exact text.`;
-      if (count > 1) return `old_string appears ${count} times in ${rel} — make it unique with more surrounding context.`;
-
-      // Match the file's own convention so the diff shows only what actually changed.
-      const crlf = (src.match(/\r\n/g) || []).length;
-      const lf = (src.match(/(?<!\r)\n/g) || []).length;
-      const replacement = String(new_string ?? '').replace(/\r?\n/g, crlf > lf ? '\r\n' : '\n');
-
-      // `$` is meaningful in a replacement string; the callback form takes the text literally.
-      fs.writeFileSync(abs, src.replace(re, () => replacement), 'utf8');
-      touched.add(rel);
-      return `Edited ${rel}.`;
+      const ready = [];
+      for (const [rel, f] of perFile) {
+        const got = replaceTexts(fs.readFileSync(f.abs, 'utf8'), f.list);
+        if (got.text === undefined) {
+          const which = list.length > 1 ? `Edit ${f.at[got.at] + 1} of ${list.length} did not work, so NONE was made. ` : '';
+          return which + sayMissed(rel, got);
+        }
+        ready.push([rel, f.abs, got.text]);
+      }
+      for (const [rel, abs, now] of ready) { fs.writeFileSync(abs, now, 'utf8'); touched.add(rel); }
+      return `Edited ${ready.map(([rel]) => rel).join(', ')}${list.length > 1 ? ` (${list.length} replacements)` : ''}.`;
     },
 
-    async run_tests({ project } = {}) {
+    async run_tests({ project, file } = {}) {
       // Parse-check the touched files first: fast, and it says which line is wrong.
       const { issues } = await parseCheckAll(sandboxRoot, [...touched]);
       if (issues.length) return `✕ PARSE ERROR:\n${issues.slice(0, 4).join('\n')}\nFix it before running tests.`;
       const twice = duplicates();
       if (twice.length) return `✕ ${twice.slice(0, 4).join('\n')}\nFix it before running tests.`;
+
+      if (file) {
+        const { rel } = resolve(sandboxRoot, file);
+        if (!fs.existsSync(path.join(sandboxRoot, rel))) return `File does not exist: ${rel}`;
+        const one = testFileCommand(sandboxRoot, rel);
+        if (!one) return `The tests of this project cannot be run one file at a time. Call run_tests without "file".`;
+        const res = await leavingNothing(sandboxRoot, () => runSuite(sandboxRoot, one));
+        if (toolMissing(res)) return `The test did not run: ${whyNotRun(res, one.id)}.`;
+        return res.exitCode === 0
+          ? `✓ ${rel} passes (${one.id}, ${res.ms}ms). The other tests have not run: call run_tests without "file" once before finish().`
+          : `✕ ${rel} FAILS (${one.id}, exit ${res.exitCode}).\n\n--- output (tail) ---\n${(res.output || '').slice(-2500)}`;
+      }
 
       let dirs = projectsTouched(sandboxRoot, [...touched]);
       if (project) {
@@ -441,7 +513,31 @@ export function makeImplementerTools(sandboxRoot, { held = new Map() } = {}) {
     },
   };
 
-  return { handlers, touched: () => [...touched], created: () => [...created], duplicates };
+  /** Does a test of this task fail on the code as it was, and pass on it as it is? */
+  async function prove() {
+    const changed = new Map([...original].filter(([rel]) => touched.has(rel)));
+    const tests = [...changed.keys()].filter((rel) => isTestPath(rel) && fs.existsSync(path.join(sandboxRoot, rel)));
+    if (!projectsTouched(sandboxRoot, [...changed.keys()]).some((dir) => testCommandFor(sandboxRoot, dir))) return { status: 'not_run', why: 'this project has no tests that can be run here' };
+    if (!tests.length) return { status: 'no_test', why: 'no test was written' };
+    const code = new Map([...changed].filter(([rel]) => !tests.includes(rel)));
+    let last;
+    for (const test of tests.slice(0, 3)) {
+      last = { test, ...(await leavingNothing(sandboxRoot, () => provesRepair(sandboxRoot, code, test))) };
+      if (last.status === 'proved') break;
+    }
+    return last;
+  }
+
+  return { handlers: { ...handlers, ...more }, touched: () => [...touched], created: () => [...created], duplicates, prove };
+}
+
+/** Why a replacement was not made, with what the file has instead: an agent told only "not found" spends its steps reading again. */
+export function sayMissed(rel, { why, times, near }) {
+  if (why === 'empty') return 'old_string is required';
+  if (why === 'many') return `old_string appears ${times} times in ${rel} — make it unique with more surrounding context.`;
+  if (!near) return `old_string not found in ${rel}, and nothing there looks like it. Read the file and copy the exact text.`;
+  return `old_string not found in ${rel}. The closest text is at line${near.to > near.from ? `s ${near.from}-${near.to}` : ` ${near.from}`}${near.onlySpaces ? ', and only the spaces differ' : ''}. `
+    + `This is exactly what is there; copy it from here:\n${asData(near.text, rel)}`;
 }
 
 /**

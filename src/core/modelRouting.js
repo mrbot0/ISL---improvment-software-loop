@@ -346,6 +346,19 @@ export function taskDifficulty(task = null, { root = REPO_ROOT, config = null } 
 
 /* ----------------------------------- decisione ---------------------------------- */
 
+/**
+ * How many steps a piece of work deserves: a comment does not need those of a new feature, and a feature that touches
+ * five files needs more than a comment. `base` is what an ordinary one gets.
+ */
+export function stepsFor(base, task = null, { root = REPO_ROOT } = {}) {
+  if (!task) return base;
+  const { steps, newFiles, kind, agent, bytes } = taskDifficulty(task, { root, config: DEFAULTS }).signals;
+  const files = new Set([...(task.files || []), ...(task.newFiles || [])]).size;
+  const big = files >= 4 || steps >= 7 || (kind === 'feature' && (files >= 3 || steps >= 5)) || (bytes ?? 0) > 80 * 1024;
+  const small = !big && files === 1 && !newFiles && steps <= 2 && kind !== 'feature' && (agent === 'docs' || (bytes ?? Infinity) <= 12 * 1024);
+  return Math.round(base * (big ? 1.6 : small ? 0.6 : 1));
+}
+
 /** `modelFor` legge binding vivi di `config.js`; se qualcosa non e' inizializzato non deve propagarsi. */
 function safeBaseline(role) {
   try {

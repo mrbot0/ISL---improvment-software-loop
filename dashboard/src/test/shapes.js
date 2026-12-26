@@ -34,6 +34,27 @@ export const API_SHAPES = {
     ],
     history: [{ id: 1, ts: now, agent: 'security', decided_by: 'operator', model: 'gone:7b', previous: null, kind: 'pinned', reason: 'pinned by the operator' }],
   },
+  // What an agent is told to be, how sure it says it is, and what was said while it worked.
+  agentPrompts: { versions: [
+    { version: 2, systemPrompt: 'Write small changes.', objective: 'Keep it simple', by: 'operator', note: null, createdAt: now, active: true, runs: 4, accepted: 2, rejected: 1 },
+    { version: 1, systemPrompt: 'Write changes.', objective: 'Keep it simple', by: 'isl', note: null, createdAt: now - 86400000, active: false, runs: 0, accepted: 0, rejected: 0 },
+  ] },
+  calibration: {
+    decided: 8, good: 3, said: 88, happened: 38, enough: true, gap: 50, bands: [{ from: 85, to: 100, decided: 8, good: 3, said: 88, happened: 38, enough: true, gap: 50 }],
+    agents: [{ agentId: 'implementer', decided: 8, good: 3, said: 88, happened: 38, enough: true, gap: 50, bands: [] }],
+  },
+  conversations: { conversations: [{ id: 3, runId: null, iterationId: 1, taskId: 1, agentId: 'quality', model: 'qwen3.6', title: 'Improve x', status: 'done', startedAt: now, finishedAt: now, messages: 5 }] },
+  conversation: {
+    id: 3, runId: null, iterationId: 1, taskId: 1, agentId: 'quality', model: 'qwen3.6', title: 'Improve x', status: 'done', startedAt: now, finishedAt: now,
+    messages: [
+      { seq: 1, step: 0, role: 'system', tool: null, at: now, content: 'You write small changes.' },
+      { seq: 2, step: 0, role: 'user', tool: null, at: now, content: 'Improve x.' },
+      { seq: 3, step: 1, role: 'assistant', tool: null, at: now, content: 'I read it first.', tool_calls: [{ function: { name: 'read_file', arguments: { path: 'src/x.js' } } }] },
+      { seq: 4, step: 1, role: 'tool', tool: 'read_file', at: now, args: { path: 'src/x.js' }, content: 'export const x = 1;' },
+      { seq: 5, step: 2, role: 'assistant', tool: null, at: now, content: 'Done.' },
+    ],
+  },
+  writingLanguage: { chosen: null, readers: 'en', languages: ['en', 'it'] },
   backlog: {
     functions: { counts: { pending: 2 }, top: [
       { id: 1, path: 'src/a.js', name: 'doThing', loc: 120, complexity: 9, weight: 40, status: 'pending' },

@@ -30,8 +30,14 @@ export const planShape = (agents) => shape({
   theme: text,
   tasks: list(shape({
     ref: text, title: text, rationale: text, agent: oneOf(...agents), files: texts, dependsOn: texts, steps: texts, acceptance: text, breaks: texts, integration: text,
+    defect: yesNo, stages: list(shape({ title: text, description: text })),
   })),
 }, ['theme']);
+
+/** What the second reader says of each task of a plan. */
+export const PLAN_OPINION = shape({
+  tasks: list(shape({ id: text, verdict: oneOf('go', 'fix', 'drop'), why: text, steps: texts, files: texts })),
+});
 
 export const QUERIES = shape({ queries: texts });
 

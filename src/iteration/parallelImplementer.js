@@ -309,7 +309,7 @@ export async function implementParallel({
       try {
         const r = await runWithEscalation({
           task, iterationId, taskId: taskIds?.[index], signal, logger,
-          attempt: (extra) => wholeOrNothing(root, () => runTask(root, task, { iterationId, signal, iterationBrief, siblings, handoff: { ...learned, beside }, ...extra })),
+          attempt: (extra) => wholeOrNothing(root, () => runTask(root, task, { iterationId, taskId: taskIds?.[index], signal, iterationBrief, siblings, colleagues: tasks.filter((_, j) => j !== index), handoff: { ...learned, beside }, ...extra })),
         });
         r.ms = Date.now() - t0;
 

@@ -146,4 +146,8 @@ export default {
   'no answer in time': 'nessuna risposta in tempo',
   'too many redirects': 'troppi rinvii a un altro indirizzo',
   'That warning is not there any more': 'Quell’avviso non c’è più',
+  'Choose one of the languages in the list': 'Scegli una delle lingue nell\'elenco',
+  'Say which run': 'Indica quale esecuzione',
+  'That conversation is not kept any more': 'Quella conversazione non è più conservata',
+  'That version of the instructions is not there': 'Quella versione delle istruzioni non c\'è',
 };
