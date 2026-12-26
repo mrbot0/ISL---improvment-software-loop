@@ -45,6 +45,12 @@ test('an old database gets the new columns once, keeps its rows and closes what 
   assert.deepEqual([unseal(a.url), unseal(a.secret), b.secret], ['https://a.test/key', 'k', null]);
 });
 
+test('a connection made before a person could read the reports first: in Jira somebody does, elsewhere nothing changes', () => {
+  const d = old("CREATE TABLE trackers (id INTEGER PRIMARY KEY, kind TEXT NOT NULL); INSERT INTO trackers (kind) VALUES ('jira'), ('github')");
+  migrate(d, PROJECT_STEPS);
+  assert.deepEqual(d.prepare('SELECT kind, ask FROM trackers ORDER BY id').all().map((r) => [r.kind, r.ask]), [['jira', 1], ['github', 0]]);
+});
+
 test('a step that fails leaves the database as it was, and says which', () => {
   const d = old('CREATE TABLE a (x)');
   const steps = [['first', (x) => x.exec('ALTER TABLE a ADD COLUMN y')], ['second', (x) => { x.exec('DROP TABLE a'); throw new Error('no space'); }]];

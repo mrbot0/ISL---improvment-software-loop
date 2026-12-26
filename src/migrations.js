@@ -65,6 +65,11 @@ export const PROJECT_STEPS = [
   }],
   ['a person can add an agent', (db) => addColumns(db, { agents: { custom: 'TEXT' } })],
   ['a message can go to a chat or to an email address', (db) => addColumns(db, { webhooks: { kind: "TEXT NOT NULL DEFAULT 'webhook'", name: 'TEXT', settings: 'TEXT' } })],
+  ['a new instruction can be tried on half of the passes, and a person can read each report from outside first', (db) => {
+    const trackers = columnsOf(db, 'trackers');
+    addColumns(db, { agents: { trial: 'TEXT' }, trackers: { ask: 'INTEGER NOT NULL DEFAULT 0' } });
+    if (trackers.size && !trackers.has('ask')) db.exec("UPDATE trackers SET ask = 1 WHERE kind = 'jira'");
+  }],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

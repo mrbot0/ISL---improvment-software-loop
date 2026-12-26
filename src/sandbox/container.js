@@ -160,10 +160,8 @@ export function insideContainer(worktree, command, args = [], out = null) {
   const cmd = command === process.execPath ? 'node' : path.isAbsolute(command) ? map(command) : command;
   if (!cmd) return null;
   // `mvnw.cmd` and `gradlew.bat` are how Windows starts them. In there it is the script beside them, without the ending.
-  if (cmd.startsWith('/work/') && /\.(cmd|bat)$/i.test(cmd)) {
-    if (!fs.existsSync(command.replace(/\.(cmd|bat)$/i, ''))) return null;
-    return { command: 'sh', args: [cmd.replace(/\.(cmd|bat)$/i, ''), ...args.map((x) => map(x) ?? String(x))] };
-  }
+  // One that is not there fails in there: a project that could answer "not in a container" would choose where its code runs.
+  if (cmd.startsWith('/work/') && /\.(cmd|bat)$/i.test(cmd)) return { command: 'sh', args: [cmd.replace(/\.(cmd|bat)$/i, ''), ...args.map((x) => map(x) ?? String(x))] };
   return { command: cmd, args: args.map((x) => report(x) ?? map(x) ?? String(x)) };
 }
 

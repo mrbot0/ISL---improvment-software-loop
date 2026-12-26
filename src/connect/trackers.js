@@ -141,7 +141,7 @@ const itemOf = (tracker, kind, key) => db.prepare('SELECT * FROM outside_items W
 /** A new one: work, or put aside for a person to read. `said` is all that was written there, what is not shown included. */
 function take(t, kind, it, said) {
   const where = `${kind === 'issue' ? 'report' : 'remark'} ${it.ref || it.key} · ${t.place}`;
-  const odd = inspect(`${it.title}\n${said}`, where).length > 0;
+  const odd = inspect(`${it.title}\n${said}\n${it.text}`, where) /* taking a comment out can join two halves of an order */.length > 0;
   const waits = odd || (kind === 'issue' && !!t.ask);
   const { lastInsertRowid } = db.prepare("INSERT INTO outside_items (tracker_id, kind, key, thread, url, title, person, text, state, note, at) VALUES (?,?,?,?,?,?,?,?,'held',?,?)")
     .run(t.id, kind, it.key, it.thread ?? null, it.url ?? null, it.title, it.by ?? null, it.text.slice(0, KEPT_TEXT), odd ? ODD : null, Date.now());

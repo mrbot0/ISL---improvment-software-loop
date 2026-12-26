@@ -113,8 +113,7 @@ test('the command is translated for the container, and nothing is ever pulled', 
   assert.deepEqual(insideContainer(dir, process.execPath, [entry, '--run']), { command: 'node', args: ['/work/a/cli.js', '--run'] });
   assert.equal(insideContainer(dir, path.join(os.tmpdir(), 'elsewhere', 'tool')), null);
   // The wrapper of Windows is the script beside it, in there.
-  assert.equal(insideContainer(dir, path.join(dir, 'mvnw.cmd'), ['test']), null);
-  fs.writeFileSync(path.join(dir, 'mvnw'), '');
+  // Without it the check fails in there: the project cannot send itself to this machine by leaving a file out.
   assert.deepEqual(insideContainer(dir, path.join(dir, 'mvnw.cmd'), ['test']), { command: 'sh', args: ['/work/mvnw', 'test'] });
   const args = buildCreateArgs({ image: 'i', command: 'x' });
   assert.equal(args[args.indexOf('--pull') + 1], 'never');
