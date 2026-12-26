@@ -5,6 +5,7 @@ import { Resource } from '../components/Resource.jsx';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { CardHead, Empty, PageHeader } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import Contracts from '../components/project/Contracts.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -51,7 +52,7 @@ export default function Services({ managers }) {
         emptyTitle={tr('No separate services')}
         emptyHint={tr('ISL looks for them in a folder named services. Many projects do not have one, and that is fine.')}
       >
-        {({ services, totals, health }) => {
+        {({ services, totals, health, contracts }) => {
           const selected = services.find((s) => s.name === chosen);
           return (
             <>
@@ -84,6 +85,7 @@ export default function Services({ managers }) {
                   <WeakPoints services={selected ? [selected] : services} />
                 </section>
               </div>
+              <Contracts contracts={contracts} />
             </>
           );
         }}

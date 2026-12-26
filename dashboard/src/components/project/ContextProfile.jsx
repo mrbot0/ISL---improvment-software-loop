@@ -9,7 +9,6 @@ const said = (v) => (v == null || typeof v === 'string' ? v : typeof v === 'obje
 /** What ISL has understood of the project. Every agent reads this before it touches the code. */
 export default function ContextProfile({ profile: p }) {
   const areas = list(p.areas).filter((a) => a?.name);
-  const glossary = list(p.glossary).filter((g) => g?.term);
   return (
     <section className="card">
       <CardHead title={tr('What ISL has understood')} level={3} />
@@ -42,14 +41,6 @@ export default function ContextProfile({ profile: p }) {
                 </li>
               ))}
             </ul>
-          </div>
-        )}
-        {glossary.length > 0 && (
-          <div>
-            <h4 className="stat-label">{tr('Words of the project')}</h4>
-            <dl className="mt-1 grid gap-1.5 text-[12px] sm:grid-cols-2">
-              {glossary.map((g, i) => <div key={i}><dt className="inline font-medium text-slate-300">{said(g.term)}</dt> <dd className="inline text-slate-500">{said(g.definition)}</dd></div>)}
-            </dl>
           </div>
         )}
       </div>

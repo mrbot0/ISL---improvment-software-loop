@@ -15,6 +15,7 @@ import { t as tr } from './i18n.js';
 const v = {
   Overview: lazyView(() => import('./views/Overview.jsx')),
   Insight: lazyView(() => import('./views/Insight.jsx')),
+  Today: lazyView(() => import('./views/Today.jsx')),
   Digest: lazyView(() => import('./views/Digest.jsx')),
   Inbox: lazyView(() => import('./views/Inbox.jsx')),
   Review: lazyView(() => import('./views/Review.jsx')),
@@ -61,6 +62,7 @@ const full = (node) => <div className="h-full">{node}</div>;
 
 export const TAB_VIEWS = {
   overview: (c) => <v.Overview orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} events={c.events} codeStats={c.codeStats} onNavigate={c.go} />,
+  today: () => <v.Today />,
   insight: (c) => <v.Insight onNavigate={c.go} />,
   digest: () => <v.Digest />,
 

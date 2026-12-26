@@ -123,7 +123,7 @@ test('answering a recurring error closes it, until it happens again', () => {
 
 test('advice that was dismissed, or applied, does not come back at the next event', async () => {
   const reject = (agentId) => setProposalStatus(createProposal({ runId: createRun(agentId, 'test'), agentId, title: 'p', files: [{ path: 'a' }], severity: 'low' }), 'rejected');
-  for (let i = 0; i < 4; i++) { reject('security'); reject('tests'); }
+  for (let i = 0; i < 5; i++) { reject('security'); reject('tests'); }
   mgrs.Reliability.analyze();
   const [a, b] = listSignals().filter((s) => s.kind === 'disable');
   assert.ok(a && b);
@@ -135,7 +135,7 @@ test('advice that was dismissed, or applied, does not come back at the next even
 
 test('advice that is no longer true leaves the list; what a model proposed stays', () => {
   upsertSignal({ agentId: 'tests', kind: 'objective', recommendation: 'from the advisor' });
-  for (let i = 0; i < 4; i++) setProposalStatus(createProposal({ runId: createRun('security', 'test'), agentId: 'security', title: 'p', files: [{ path: 'a' }], severity: 'low' }), 'rejected');
+  for (let i = 0; i < 5; i++) setProposalStatus(createProposal({ runId: createRun('security', 'test'), agentId: 'security', title: 'p', files: [{ path: 'a' }], severity: 'low' }), 'rejected');
   mgrs.Reliability.analyze();
   assert.equal(listSignals().length, 2);
   updateAgent('security', { enabled: false });

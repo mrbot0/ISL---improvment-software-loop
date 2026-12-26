@@ -76,7 +76,7 @@ export function buildDigest({ hours = 24 } = {}) {
   let gate = null;
   try {
     const risk = (getAllManagerBriefs() || []).find((m) => m.name === 'Risk');
-    if (risk) gate = { vetoes: risk.gateVetoes || 0, findings: (risk.gateFindings || []).length };
+    if (risk) gate = { vetoes: risk.stats?.gateVetoes ?? risk.gateVetoes ?? 0, findings: risk.stats?.recentGateFindings ?? (risk.gateFindings || []).length };
   } catch { /* manager not ready */ }
 
   return {

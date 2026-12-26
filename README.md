@@ -182,6 +182,14 @@ Each agent has one manager that answers for it, and that manager picks its model
 moment, from how each has done on that agent's work. It never chooses a model that runs on somebody else's computer
 by itself, and a model you pin stays pinned.
 
+### Their advice can be followed with a button
+
+An advice stays until it is no longer true. You can have it done, put it off, or refuse it with a reason the manager
+remembers, and the card says how many of those you followed were enough. You choose from which number each manager
+raises its voice, after seeing how often that number would have done so in the last 60 days; whether it only watches,
+proposes or acts by itself on what can be undone; and who comes first when two of them disagree. *Overview → Today* puts
+what they know on one page: what happened, what is stuck, what comes next.
+
 ---
 
 ## Multi-project

@@ -742,12 +742,16 @@ export const trimEvents = (keep = 20000) =>
 /**
  * Aggregate numbers for the dashboard's charts and KPI tiles. One round-trip
  * of cheap COUNT/SUM/GROUP BY queries — the UI polls this alongside the socket.
+ *
+ * `days` looks only at what happened in that many days. Without it the totals are of the whole history, which is right
+ * for a page and wrong for a judgment: an agent that failed all last spring would never be seen getting better.
  */
-export function computeMetrics({ sinceMs = 24 * 3600_000 } = {}) {
+export function computeMetrics({ sinceMs = 24 * 3600_000, days = null } = {}) {
   const since = now() - sinceMs;
+  const from = days ? now() - days * 86_400_000 : 0;
 
   const proposalsByStatus = Object.fromEntries(
-    db.prepare('SELECT status, COUNT(*) n FROM proposals GROUP BY status').all().map((r) => [r.status, r.n]),
+    db.prepare('SELECT status, COUNT(*) n FROM proposals WHERE updated_at >= ? GROUP BY status').all(from).map((r) => [r.status, r.n]),
   );
 
   const byAgent = db
@@ -757,10 +761,10 @@ export function computeMetrics({ sinceMs = 24 * 3600_000 } = {}) {
               SUM(CASE WHEN p.status='applied' THEN 1 ELSE 0 END) AS applied,
               SUM(CASE WHEN p.status='rejected' THEN 1 ELSE 0 END) AS rejected,
               SUM(CASE WHEN p.status IN ('verified','failed','verifying') THEN 1 ELSE 0 END) AS pending
-         FROM agents a LEFT JOIN proposals p ON p.agent_id = a.id
+         FROM agents a LEFT JOIN proposals p ON p.agent_id = a.id AND p.updated_at >= ?
         GROUP BY a.id`,
     )
-    .all()
+    .all(from)
     .map((r) => ({
       agentId: r.agent_id,
       proposals: r.proposals || 0,
@@ -777,17 +781,17 @@ export function computeMetrics({ sinceMs = 24 * 3600_000 } = {}) {
               COALESCE(SUM(tokens_out),0) AS tokens_out,
               COALESCE(SUM(llm_calls),0) AS llm_calls,
               COALESCE(AVG(CASE WHEN finished_at IS NOT NULL THEN finished_at - started_at END),0) AS avg_ms
-         FROM runs`,
+         FROM runs WHERE started_at >= ?`,
     )
-    .get();
+    .get(from);
 
   const verify = db
     .prepare(
       `SELECT SUM(CASE WHEN status IN ('verified','approved','applied') THEN 1 ELSE 0 END) AS passed,
               SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed
-         FROM proposals`,
+         FROM proposals WHERE updated_at >= ?`,
     )
-    .get();
+    .get(from);
 
   // Hourly proposal + run counts for the last 24h (time-series for the area chart).
   const buckets = [];

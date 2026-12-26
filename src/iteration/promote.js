@@ -211,7 +211,7 @@ function deniedCommits(target) {
   } catch (error) {
     // Not knowing what is about to be released is not the same as knowing that no rule holds it.
     if (!branchExists(target) && !revParse(target)) return [];
-    lg.warn(`the changes on their way to ${base()} could not be read: ${error.message}`);
+    log.warn('promote', `the changes on their way to ${base()} could not be read: ${error.message}`);
     return [{ sha: String(target).slice(0, 8), title: '', reason: 'not readable by git, so nobody can tell whether a rule holds it back' }];
   }
   return lines.flatMap((line) => {

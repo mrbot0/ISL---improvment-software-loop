@@ -8,6 +8,7 @@ import ContextDocuments, { DocumentPanel } from '../components/project/ContextDo
 import ContextFindings from '../components/project/ContextFindings.jsx';
 import ContextProfile from '../components/project/ContextProfile.jsx';
 import ContextQuestions, { useDrafts } from '../components/project/ContextQuestions.jsx';
+import Glossary from '../components/project/Glossary.jsx';
 import FleetNow from '../components/project/FleetNow.jsx';
 import KnowledgeSearch from '../components/project/KnowledgeSearch.jsx';
 import { cutShort, startJob, useJobEnd } from '../components/project/contextJob.js';
@@ -106,6 +107,7 @@ export default function Context({ toast, events }) {
         <Resource {...documentsRes} data={documents} isEmpty={() => false}>
           {(list) => <ContextDocuments documents={list} failed={context?.documents?.failed} onOpen={setReading} />}
         </Resource>
+        <Glossary />
         <KnowledgeSearch toast={toast} />
         <FleetNow snapshot={situation?.snapshot} />
       </div>

@@ -31,6 +31,7 @@ beforeEach(() => {
     contextDocument: vi.fn().mockResolvedValue({ ...doc, text: 'A booking is confirmed when it is paid.' }),
     contextFindings: vi.fn().mockResolvedValue([finding(1), finding(2, { resolved: true })]),
     contextSituation: vi.fn().mockResolvedValue({ snapshot: { activeIteration: null, runningTasks: [], recentlyLanded: [], backlog: { functions: 2, features: 1 }, contextFindings: 1, contextReady: true }, areas: [] }),
+    glossary: vi.fn().mockResolvedValue({ words: [], missing: [] }),
     knowledge: vi.fn().mockResolvedValue({ query: '', results: [], stats: { documents: 3, byKind: {}, avgTokens: 1, embedModel: null, embedded: 0, building: false, buildProgress: null } }),
     contextBuild: vi.fn().mockResolvedValue({ started: true }),
     contextIngest: vi.fn().mockResolvedValue({ started: true }),

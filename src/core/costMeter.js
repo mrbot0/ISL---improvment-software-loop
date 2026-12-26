@@ -190,6 +190,21 @@ export function canStartIteration() {
   return s.hardBreached ? { allowed: false, reason: s.reason, state: s } : { allowed: true, state: s };
 }
 
+/** What was used in each stretch of `stepMs` since `since`, oldest first: for a cost that is followed over time. */
+export function usageOverTime(since, stepMs) {
+  const rates = getRates();
+  const at = new Map();
+  for (const r of rowsSince(since)) {
+    const t = since + Math.floor((r.ts - since) / stepMs) * stepMs;
+    const e = at.get(t) || { t, tokens: 0, cost: 0, priced: false };
+    e.tokens += (r.prompt_tokens || 0) + (r.eval_tokens || 0);
+    const c = costOf(r, rates);
+    if (c != null) { e.cost += c; e.priced = true; }
+    at.set(t, e);
+  }
+  return { currency: rates.currency, steps: [...at.values()].sort((a, b) => a.t - b.t) };
+}
+
 /* --------------------------------- showback -------------------------------- */
 
 /** Usage split by a dimension, newest period first — what a chargeback report is built from. */

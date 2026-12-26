@@ -73,7 +73,6 @@ import { controller } from './core/controller.js';
 import { startImprovementWindows } from './core/improvementWindows.js';
 import { applyModelConfig, detectModels } from './core/models.js';
 import { wireWebhooks } from './core/governance.js';
-import { inventoryServices } from './services/inventory.js';
 import { survey } from './iteration/surveyor.js';
 import { baselineStatus, deployStatus, promoteToMain } from './iteration/promote.js';
 import { checkBakeWindows } from './deploy/dora.js';
@@ -95,6 +94,7 @@ import { seedAdmin, reapSessions } from './platform/users.js';
 import { bootActiveProject, getActiveProject } from './platform/activeProject.js';
 import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
+import { holdByHand, mountManagerRoutes } from './platform/routes/managerRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
 import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
@@ -311,15 +311,12 @@ app.post('/api/runs/dismiss-all', wrap((_req, res) => ok(res, { dismissed: dismi
 
 app.post('/api/control/config', wrap((req, res) => {
   const { intervalSeconds, parallelism, improvements, features } = req.body || {};
+  holdByHand({ parallelism, improvements, features });
   if (intervalSeconds !== undefined) controller.setInterval(intervalSeconds);
   if (parallelism !== undefined) controller.setParallelism(parallelism);
   if (improvements !== undefined || features !== undefined) controller.setBatch({ improvements, features });
   ok(res, controller.state());
 }));
-
-/* -------------------------------- services -------------------------------- */
-
-app.get('/api/services', wrap((_req, res) => ok(res, inventoryServices())));
 
 /* -------------------------- backlog analysis ------------------------------ */
 
@@ -401,17 +398,7 @@ app.get('/api/metrics', wrap((_req, res) => ok(res, computeMetrics())));
 
 /* ------------------------------- managers --------------------------------- */
 
-app.get('/api/managers', wrap((_req, res) =>
-  ok(res, { briefs: getAllManagerBriefs(), messages: listManagerMessages(60) }),
-));
-app.post('/api/managers/:name/enabled', requireAdmin, wrap((req, res) => {
-  const { name } = req.params;
-  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: '"enabled" must be true or false' });
-  if (!managersRef?.names.includes(name)) return res.status(404).json({ error: `there is no manager called "${name}"` });
-  const state = setManagerEnabled(name, req.body.enabled);
-  audit('manager.enabled', { actor: req.user.email, target: name, detail: { enabled: state.enabled } });
-  ok(res, state);
-}));
+mountManagerRoutes(app, { wrap, managers: () => managersRef, setManagerEnabled, refresh: reanalyzeManagers });
 
 /* ------------------------- iteration engine ------------------------------- */
 

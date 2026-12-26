@@ -33,13 +33,13 @@ export default function Security({ toast }) {
           return (
             <>
               <div className="grid gap-3 sm:grid-cols-3">
-                <Figure label={tr('Dangerous changes refused')} value={risk.gateVetoes || 0} hint={tr('since ISL was started')} />
+                <Figure label={tr('Dangerous changes refused')} value={risk.gateVetoes || 0} hint={tr('in the last {n} days', { n: risk.gateDays ?? 14 })} />
                 <Figure label={tr('Latest warnings')} value={findings.length} hint={tr('the last 12 at most')} />
                 <Figure label={tr('Critical proposals waiting')} value={risk.stats?.critical ?? 0} tone={risk.stats?.critical ? 'text-amber-400' : ''} />
               </div>
 
               <Panel title={tr('What the check found')}>
-                {!findings.length && <Empty icon="check" title={tr('Nothing found')} hint={tr('No dangerous change since ISL was started.')} />}
+                {!findings.length && <Empty icon="check" title={tr('Nothing found')} hint={tr('No dangerous change in the last {n} days.', { n: risk.gateDays ?? 14 })} />}
                 <ul className="divide-y divide-ink-800">
                   {findings.map((f, i) => (
                     <li key={`${f.kind}:${f.file}:${i}`} className="flex items-start gap-3 py-2">

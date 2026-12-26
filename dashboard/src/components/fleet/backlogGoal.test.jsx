@@ -22,7 +22,7 @@ it('offers the areas the project has, whatever they are called', async () => {
   fireEvent.change(screen.getByLabelText('What should the next runs achieve?'), { target: { value: 'Faster' } });
   fireEvent.change(screen.getByLabelText('Mostly in'), { target: { value: 'mobile' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(api.setGoal).toHaveBeenCalledWith('Faster', 'mobile'));
+  await waitFor(() => expect(api.setGoal).toHaveBeenCalledWith('Faster', 'mobile', { measure: '', target: '' }));
 });
 
 it('keeps the area of an objective set before, even if the project has changed', async () => {

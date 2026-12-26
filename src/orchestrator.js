@@ -13,7 +13,7 @@ import {
 } from './core/workQueue.js';
 import { runAgent } from './agents/runner.js';
 import { verifyProposal } from './sandbox/verifier.js';
-import { headCommit } from './sandbox/worktree.js';
+import { headCommit, headToShow } from './sandbox/worktree.js';
 import { log } from './logger.js';
 
 /**
@@ -168,7 +168,7 @@ export class Orchestrator {
           }
         : null,
       applyMode: getSetting('applyMode', autonomy.applyMode),
-      headCommit: this.safeHead().slice(0, 8),
+      headCommit: (this.headCommit === headCommit ? headToShow() : this.safeHead()).slice(0, 8),
 
       /**
        * La coda durevole, come la vede chi deve decidere se intervenire.

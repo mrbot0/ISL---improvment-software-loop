@@ -97,6 +97,7 @@ export const API_SHAPES = {
     }],
     totals: { services: 1, findings: 0, critical: 0, high: 0 },
     health: 80, scannedAt: now,
+    contracts: { calls: [], missing: 0, broken: 0, triedAt: null },
   },
   bestPractices: { list: [{ id: 1, language: 'javascript', category: 'security', title: 'No eval', rule: 'Never eval', severity: 'high', rationale: 'injection' }], byLanguage: [{ language: 'javascript', count: 1 }] },
   summaryCommits: {
@@ -158,7 +159,30 @@ export const API_SHAPES = {
     anomalies: [],
     recentErrors: [{ id: 1, ts: now, source: 'runtime', severity: 'error', message: 'TypeError: x', signature: 'typeerror #' }],
     signals: [{ id: 1, title: 'Retry storms', status: 'open', severity: 'high', applyTo: 'none', detail: 'd', evidence: 'e' }],
+    outcomes: [],
   },
+  // What the managers say, and what a person may change of how they work.
+  manager: {
+    brief: { name: 'Quality', headline: 'text', status: 'watching', stats: {} }, enabled: true, freedom: 'proposes', agents: ['tests'],
+    questions: [{ key: 'which_check_fails', text: 'Which check fails most?' }], stops: ['Nobody notices.'],
+    blocks: [{ kind: 'curve', title: 'Day by day', series: [{ key: 'passRate', label: 'checks passed (%)' }], points: [{ t: now, passRate: 50 }], unit: '', marks: [], hint: '' }],
+    history: [{ id: 1, ts: now, status: 'watching', headline: 'text', figures: {} }], advice: [],
+    thresholds: [{ key: 'passRate', manager: 'Quality', value: 50, usual: 50, min: 0, max: 100, unit: '%', text: 'Alarm when fewer proposals than this pass the checks' }],
+  },
+  askManager: { question: 'which_check_fails', summary: 'text' },
+  managerSettings: {
+    thresholds: [{ key: 'judgeDays', manager: null, value: 14, usual: 14, min: 1, max: 365, unit: 'days', text: 'How many days of work the managers judge. What is older no longer counts' }],
+    freedoms: ['observes', 'proposes', 'acts'], freedom: { Quality: 'proposes', Risk: 'proposes' }, order: ['Risk', 'Quality'], agents: { Quality: ['tests', 'quality'], Risk: ['security'] },
+  },
+  tryThreshold: { key: 'passRate', days: 60, unit: 'days', now: { value: 50, times: 0, last: null }, then: { value: 80, times: 2, last: now } },
+  today: {
+    since: now - 86_400_000,
+    happened: { runs: 2, landed: 1, lost: 1, changes: [], done: 0, added: 1, proposals: 0, byManagers: [] },
+    stuck: { urgent: 0, soon: 0, items: [], advice: [], restartable: 0 },
+    next: { looping: false, running: false, current: null, first: { headline: 'text', why: null, owner: null, kind: 'improve' }, queue: [], goal: { text: '', progress: null } },
+    acting: ['Director', 'Services'],
+  },
+  glossary: { words: [], missing: [] },
   structural: { scanned: 40, candidates: [{ file: 'src/big.js', lines: 800, complexity: 40, recipe: 'split-god-file', why: 'god file' }] },
   // The iteration detail: `status` is read with `.replace`, so it must be a string, and `phases`
   // and `tasks` are mapped.
@@ -225,7 +249,7 @@ export const API_SHAPES = {
   events: [{ id: 1, ts: now, type: 'iteration.phase', iterationId: 3, phase: 'plan', status: 'ok', summary: '2 tasks', score: null }],
   changelog: { markdown: '# Notes', count: 1, groups: [{ theme: 'Reliability', count: 1, items: [{ id: 3, sha: 'abc1234', title: 'Improve x', score: 84, filesChanged: 2, finishedAt: now }] }], totals: {} },
   modelRouting: { config: { enabled: true, minParamsB: 4, minSavingRatio: 0.6, maxFiles: 1, maxSteps: 2, maxTargetBytes: 24576, agents: ['docs', 'quality'], readable: true, from: 'default', reason: null } },
-  goal: { text: '', area: '', areas: ['src'] },
+  goal: { text: '', area: '', areas: ['src'], progress: null, measures: [{ key: 'coverage', unit: '%', less: false, now: null }] },
   backlogClaims: { features: 0, functions: 0, total: 0, running: 0, selectable: { features: 1, functions: 2 } },
   projects: { list: [{ id: 'shop', name: 'Shop', codePath: '/srv/shop', baseBranch: 'main', description: '', color: 'brand', archived: false, contextReady: true, createdBy: 'admin', createdAt: now, updatedAt: now }], active: { id: 'shop', name: 'Shop', codePath: '/srv/shop', baseBranch: 'main', description: '', color: 'brand', archived: false, contextReady: true, createdBy: 'admin', createdAt: now, updatedAt: now }, access: { role: 'owner' } },
   validatePath: { exists: true, isDirectory: true, productDirs: ['.'], language: 'go', services: [], baseBranch: 'main' },
@@ -262,7 +286,7 @@ export const API_SHAPES = {
   },
   runtime: { target: 'main', state: 'stopped', autoHeal: true, docker: { installed: true, running: true, bin: 'docker' }, services: [], healAttempts: 0, lastError: null, workBranch: 'agents/auto-improve', composeFile: null, composeFiles: [], logs: [] },
   knowledge: { query: '', results: [], stats: { documents: 3, byKind: { code: 3 }, avgTokens: 40, embedModel: 'nomic-embed-text', embedded: 1, building: true, buildProgress: { running: true, total: 3, done: 1, startedAt: 1700000000000 } } },
-  managers: { briefs: [{ name: 'Quality', icon: 'shield', accent: 'emerald', role: 'text', status: 'alert', enabled: true, headline: 'text', observed: 'text', decided: [{ what: 'text', at: null }], needs: [{ who: 'you', what: 'text' }, { who: 'Insights', what: 'text' }], asks: [{ to: 'Insights', question: 'Which agents are failing verification?', status: 'answered', answer: 'text', at: 0, answeredAt: 0 }], recommendations: ['text'], stats: {}, summary: '', peerContext: null, models: [], lastEventAt: 0, updatedAt: 0 }], messages: [{ id: 1, from: 'Quality', to: 'Insights', kind: 'request', severity: 'info', title: 'text', payload: {}, ts: 0 }] },
+  managers: { briefs: [{ name: 'Quality', icon: 'shield', accent: 'emerald', role: 'text', status: 'alert', enabled: true, headline: 'text', observed: 'text', decided: [{ what: 'text', at: null }], needs: [{ who: 'you', what: 'text', id: 1, action: null, since: 0 }, { who: 'Insights', what: 'text' }], asks: [{ to: 'Insights', question: 'Which agents are failing verification?', status: 'answered', answer: 'text', at: 0, answeredAt: 0 }], recommendations: ['text'], stats: {}, summary: '', peerContext: null, models: [], lastEventAt: 0, updatedAt: 0 }], messages: [{ id: 1, from: 'Quality', to: 'Insights', kind: 'request', severity: 'info', title: 'text', payload: {}, ts: 0 }], record: {} },
   browseFolders: { cwd: '/home/op', parent: '/home', dirs: ['shop'], isRepo: false },
   filesSearch: { files: ['src/index.js'], more: false, partial: false },
 };

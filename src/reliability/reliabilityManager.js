@@ -1,5 +1,5 @@
 import { BaseManager } from '../managers/baseManager.js';
-import { computeMetrics, updateAgent, getAgent } from '../db.js';
+import { updateAgent, getAgent, getSetting } from '../db.js';
 import { listIterations } from '../db_iteration.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
@@ -11,6 +11,9 @@ import { remember } from '../memory/memoryDb.js';
 import { lessonFor } from '../memory/lessons.js';
 import { lessonsNotLanding } from '../memory/lessonImpact.js';
 import { managerOf } from '../core/modelAssignments.js';
+import { recentMetrics } from '../managers/measures.js';
+import { threshold } from '../managers/policy.js';
+import { getOutcome, judgeTrials, listOutcomes, markUndone, putOnTrial } from './outcomes.js';
 import { getProposal } from '../db.js';
 import {
   recordError,
@@ -31,7 +34,7 @@ import {
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
-const TWIN_MS = 2000; // a failure and the log line about it arrive within this
+const TWIN_MS = 5000; // a failure and the log line about it arrive within this
 const short = (s, n = 140) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const pct = (x) => `${Math.round((x ?? 0) * 100)}%`;
 
@@ -51,10 +54,9 @@ const pct = (x) => `${Math.round((x ?? 0) * 100)}%`;
 export class ReliabilityManager extends BaseManager {
   constructor() {
     super('Reliability', { icon: 'health', accent: 'rose', role: 'Agent errors, anomalies & self-improvement' });
-    this.failureStreak = 0;
     this._handed = new Map(); // lessons given to another manager: code → manager
-    this.emptyStreak = 0; // runs in a row that ended without changing a file
     this._last = null; //     the last failure seen, and through which channel
+    this.every(10 * 60_000, () => this.analyze()); // a correction on trial gets its verdict even when nothing happens
     this.answers.what_is_failing = () => {
       const [top] = errorClusters({ sinceMs: Date.now() - DAY, limit: 1 });
       if (!top) return null;
@@ -64,6 +66,13 @@ export class ReliabilityManager extends BaseManager {
         summary: `The most common error of the last day, seen ${top.count} time(s)${who}: “${short(top.sample)}”`,
         advice: `Start from the most common error${who}: “${short(top.sample, 100)}”`,
       };
+    };
+
+    this.answers.did_it_help = () => {
+      const judged = listOutcomes(20).filter((o) => o.verdict !== 'trial');
+      const [last] = judged.filter((o) => o.after !== null);
+      if (!last) return null;
+      return { ...last, summary: `${judged.filter((o) => o.verdict === 'helped').length} of the last ${judged.length} did. The latest: from ${last.before ?? '—'}% to ${last.after}%, “${short(last.what, 100)}”` };
     };
 
     // collector: capture every error-shaped event.
@@ -122,6 +131,12 @@ export class ReliabilityManager extends BaseManager {
     }
   }
 
+  /** Failures in a row, and runs in a row that ended without changing a file: a restart does not end either of them. */
+  get failureStreak() { return this.recall('failureStreak', 0); }
+  set failureStreak(n) { this.keep('failureStreak', n); }
+  get emptyStreak() { return this.recall('emptyStreak', 0); }
+  set emptyStreak(n) { this.keep('emptyStreak', n); }
+
   onIteration(e = {}) {
     const failure = e.failure;
     if (failure && failure.kind && failure.kind !== 'interruption') {
@@ -144,7 +159,7 @@ export class ReliabilityManager extends BaseManager {
         resolveAnomalies(['no_output']);
         recordAnomaly({ kind: 'no_output', iterationId: e.iterationId, message: `${this.emptyStreak} runs in a row ended without changing a file` });
       }
-      if (this.failureStreak >= 3) {
+      if (this.failureStreak >= threshold('failuresInARow')) {
         // One open anomaly that says how long the streak is now, not one for each run of it.
         resolveAnomalies(['repeated_failure']);
         recordAnomaly({
@@ -236,10 +251,11 @@ export class ReliabilityManager extends BaseManager {
       });
     }
 
-    const m = computeMetrics();
+    const m = recentMetrics();
+    const least = threshold('minCases');
     for (const a of m.byAgent || []) {
       const decided = a.applied + a.rejected;
-      if (decided < 3) continue;
+      if (decided < least) continue; // two or three cases are chance, not a habit
       const agent = getAgent(a.agentId);
       if (agent?.enabled === false) continue; // nothing left to advise about
       const ratio = a.applied / decided;
@@ -269,7 +285,7 @@ export class ReliabilityManager extends BaseManager {
     }
 
     const { passed, failed, passRate } = m.verification || {};
-    if (passRate != null && passRate < 50 && passed + failed >= 4) {
+    if (passRate != null && passRate < threshold('passRate') && passed + failed >= least) {
       advise({
         agentId: null,
         kind: 'reliability',
@@ -314,15 +330,33 @@ export class ReliabilityManager extends BaseManager {
       let status = 'idle';
       let headline = `No agent errors in the last 24h. Fleet reliability ${health}/100.`;
       stats.lessonsNotLanding = stuck.length;
-      const recommendations = signals.slice(0, 3).map((s) => s.recommendation);
-      if (anomalies.some((a) => a.severity === 'critical') || this.failureStreak >= 3) {
+      const recommendations = signals.slice(0, 3).map((s) => ({
+        topic: s.topic ? `${s.kind}:${s.agentId ?? ''}:${s.topic}` : `signal:${s.id}`, text: s.recommendation,
+        action: s.applyTo === 'none' ? { do: 'open', page: 'reliability' } : { do: 'apply_signal', signal: s.id, about: aboutPatch(s) },
+      }));
+      const decided = [];
+      for (const o of judgeTrials()) {
+        if (o.verdict === 'helped') this.did(`The correction worked: from ${o.before}% to ${o.after}%. “${short(o.what, 100)}”`);
+      }
+      const tried = listOutcomes(20);
+      const onTrial = tried.filter((o) => o.verdict === 'trial').length;
+      if (onTrial) decided.push(`${onTrial} correction(s) on trial: a lesson for the others only if the figures get better.`);
+      for (const o of tried.filter((x) => (x.verdict === 'worse' || x.verdict === 'same') && x.undo).slice(0, 2)) {
+        recommendations.push({
+          topic: `undo:${o.id}`, action: { do: 'undo_signal', signal: o.id, about: aboutPatch(o.undo) },
+          text: `The correction “${short(o.what, 90)}” did not help: ${o.before}% before, ${o.after}% after. Put back what it changed.`,
+        });
+      }
+      stats.onTrial = onTrial;
+      const many = threshold('failuresInARow');
+      if (anomalies.some((a) => a.severity === 'critical') || this.failureStreak >= many) {
         status = 'alert';
-        headline = `Reliability alert: ${this.failureStreak >= 3 ? `${this.failureStreak} consecutive failed iterations` : 'critical anomaly detected'}. ${errors24h} error(s) in 24h.`;
+        headline = `Reliability alert: ${this.failureStreak >= many ? `${this.failureStreak} consecutive failed iterations` : 'critical anomaly detected'}. ${errors24h} error(s) in 24h.`;
       } else if (errors24h > 0 || openAnoms > 0) {
         status = 'watching';
         headline = `${errors24h} error(s)/24h across ${clusters.length} pattern(s), ${openAnoms} open anomaly(ies). Reliability ${health}/100.`;
       }
-      this.setBrief({ status, headline, stats, recommendations });
+      this.setBrief({ status, headline, stats, recommendations, decided });
     } catch {
       this.setBrief({ status: 'idle', headline: 'Reliability monitor initialising…', stats: {} });
     }
@@ -340,6 +374,7 @@ export function reliabilityReport() {
     anomalies: listAnomalies({ onlyOpen: true, limit: 50 }),
     recentErrors: listErrors({ limit: 60 }),
     signals: listSignals({ status: 'open', limit: 40 }),
+    outcomes: listOutcomes(20),
   };
 }
 
@@ -392,45 +427,58 @@ export async function distillImprovements({ signal } = {}) {
   return { produced: out.length, signals: listSignals({ status: 'open', limit: 40 }) };
 }
 
+/** What a correction is about, for who comes first when two managers want different things. */
+const aboutPatch = ({ applyTo, agentId, patch }) => (applyTo === 'agent' ? `agent:${agentId}` : patch?.parallelism != null ? 'parallel' : applyTo === 'control' ? 'batch' : null);
+
+/** Change what a patch names. @returns {{applied: string, undo: object}|null} what was done, and how to go back */
+async function change({ applyTo, agentId, patch }, { by, note }) {
+  if (applyTo === 'agent' && agentId && patch) {
+    const before = getAgent(agentId);
+    if (!before) throw new Error(`Unknown agent: ${agentId}`);
+    const kept = Object.fromEntries(['objective', 'maxProposals', 'enabled'].filter((k) => patch[k] !== undefined).map((k) => [k, before[k]]));
+    updateAgent(agentId, patch, { by, note });
+    return { applied: `agent ${agentId} ← ${JSON.stringify(patch)}`, undo: { applyTo, agentId, patch: kept } };
+  }
+  if (applyTo === 'control' && patch) {
+    const { parallel, batch } = controller.state();
+    const kept = Object.fromEntries(Object.entries({ parallelism: parallel.maxTasks, ...batch }).filter(([k]) => patch[k] != null));
+    if (patch.parallelism != null) controller.setParallelism(patch.parallelism);
+    if (patch.improvements != null || patch.features != null) controller.setBatch({ improvements: patch.improvements, features: patch.features });
+    return { applied: `control ← ${JSON.stringify(patch)}`, undo: { applyTo, patch: kept } };
+  }
+  if (applyTo === 'manager' && patch?.manager) {
+    const was = getSetting(`manager.enabled.${patch.manager}`, true);
+    const { setManagerEnabled } = await import('../managers/index.js');
+    if (!setManagerEnabled(patch.manager, patch.enabled !== false)) throw new Error(`Unknown manager: ${patch.manager}`);
+    return { applied: `manager ${patch.manager} ${patch.enabled === false ? 'disabled' : 'enabled'}`, undo: { applyTo, patch: { manager: patch.manager, enabled: was } } };
+  }
+  return null;
+}
+
 /**
- * Actually APPLY a signal's fix (on operator approval): update the agent, adjust
- * the run parameters, or pause a manager — not just mark it as advice. This is
- * what makes Reliability *fix* the fleet, not merely suggest changes to it.
+ * Apply a correction. It is not a lesson yet: it goes on trial, and only when the figure it was meant to improve really
+ * gets better is it taught to the agents (see outcomes.js).
  */
-export async function applySignal(id) {
+export async function applySignal(id, { by = 'operator' } = {}) {
   const s = getSignal(id);
   if (!s) throw new Error(`Unknown signal #${id}`);
   if (s.status !== 'open') return { alreadyDone: true, signal: s };
 
-  let applied = null;
-  if (s.applyTo === 'agent' && s.agentId && s.patch) {
-    if (!getAgent(s.agentId)) throw new Error(`Unknown agent: ${s.agentId}`);
-    updateAgent(s.agentId, s.patch, { by: 'reliability', note: String(s.recommendation || '').slice(0, 300) });
-    applied = `agent ${s.agentId} ← ${JSON.stringify(s.patch)}`;
-  } else if (s.applyTo === 'control' && s.patch) {
-    if (s.patch.parallelism != null) controller.setParallelism(s.patch.parallelism);
-    if (s.patch.improvements != null || s.patch.features != null) {
-      controller.setBatch({ improvements: s.patch.improvements, features: s.patch.features });
-    }
-    applied = `control ← ${JSON.stringify(s.patch)}`;
-  } else if (s.applyTo === 'manager' && s.patch?.manager) {
-    const { setManagerEnabled } = await import('../managers/index.js');
-    if (!setManagerEnabled(s.patch.manager, s.patch.enabled !== false)) throw new Error(`Unknown manager: ${s.patch.manager}`);
-    applied = `manager ${s.patch.manager} ${s.patch.enabled === false ? 'disabled' : 'enabled'}`;
-  }
-
+  const done = await change(s, { by: 'reliability', note: String(s.recommendation || '').slice(0, 300) });
   setSignalStatus(id, 'applied');
-  // Record the fix in shared memory so the fleet knows what was changed and why.
-  if (applied) {
-    remember({
-      scope: s.agentId ? `agent:${s.agentId}` : 'global',
-      kind: 'fix',
-      title: `Applied fix: ${String(s.recommendation).slice(0, 110)}`,
-      content: applied,
-      source: 'reliability:applied',
-    });
-  }
+  if (done) putOnTrial(s, { ...done, by });
+  const applied = done?.applied ?? null;
   emit('reliability.applied', { id, applied });
   log.info('reliability', `applied signal #${id}${applied ? ' — ' + applied : ' (acknowledged, no auto-change)'}`);
   return { applied, signal: getSignal(id) };
+}
+
+/** Put back the values a correction had replaced. */
+export async function undoSignal(id, { by = 'operator' } = {}) {
+  const o = getOutcome(id);
+  if (!o?.undo || o.verdict === 'undone') throw Object.assign(new Error('there is nothing to put back for this correction'), { status: 409 });
+  const done = await change(o.undo, { by, note: `Put back: “${o.what.slice(0, 200)}”` });
+  markUndone(id);
+  emit('reliability.applied', { id, applied: done?.applied ?? null, undone: true });
+  return { undone: true, applied: done?.applied ?? null };
 }

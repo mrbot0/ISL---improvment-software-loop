@@ -42,6 +42,13 @@ export const headCommit = () => {
   }
 };
 
+/** The same for who only shows it: asked to git every few seconds at most, because each question stops everything else. */
+let shown = { root: null, at: 0, sha: '' };
+export function headToShow() {
+  if (shown.root !== REPO_ROOT || Date.now() - shown.at > 3000) shown = { root: REPO_ROOT, at: Date.now(), sha: headCommit() };
+  return shown.sha;
+}
+
 export const currentBranch = () => {
   try {
     return git(['rev-parse', '--abbrev-ref', 'HEAD']);

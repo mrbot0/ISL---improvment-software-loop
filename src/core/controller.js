@@ -6,7 +6,7 @@ import { countTodayIterations, getKpi, setKpi, listRestartable, listSalvageable 
 import { runIteration, restartIteration } from '../iteration/engine.js';
 import { orchestrator } from '../orchestrator.js';
 import { llmGate } from './semaphore.js';
-import { headCommit } from '../sandbox/worktree.js';
+import { headToShow } from '../sandbox/worktree.js';
 import { acquireLeadership, releaseLeadership, leadershipStatus, queueStats, WORKER_ID } from './workQueue.js';
 
 /** The role that owns the iteration loop. Exactly one process may hold it. */
@@ -67,7 +67,7 @@ class UnifiedController {
       workBranch: cfg.workBranch,
       todayCount: countTodayIterations(),
       maxPerDay: cfg.maxPerDay,
-      headCommit: headCommit().slice(0, 8),
+      headCommit: headToShow().slice(0, 8),
 
       // Who is actually driving. With one server this is always this process; it stops being
       // rhetorical the moment a second one exists.

@@ -5,6 +5,20 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 
+const MEASURE = { coverage: 'code covered by tests', health: 'health of the project', passRate: 'changes that pass the checks', compliance: 'good practices followed', backlog: 'entries left in the backlog' };
+
+function Progress({ p }) {
+  const unit = p.unit === '%' ? '%' : '';
+  return (
+    <div className="mt-1.5 max-w-md">
+      <div role="progressbar" aria-label={tr('Objective')} aria-valuenow={p.pct} aria-valuemin={0} aria-valuemax={100} className="h-1.5 overflow-hidden rounded-full bg-ink-800"><div className={`h-full rounded-full ${p.reached ? 'bg-emerald-400' : 'bg-brand'}`} style={{ width: `${p.pct}%` }} /></div>
+      <p className="mt-1 text-[11px] text-slate-500">
+        {tr(MEASURE[p.measure])}: {p.now == null ? tr('never measured so far') : p.reached ? tr('reached, it is at {now}', { now: `${p.now}${unit}` }) : tr('from {start} to {target}, now {now}', { start: `${p.start ?? '—'}${unit}`, target: `${p.target}${unit}`, now: `${p.now}${unit}` })}
+      </p>
+    </div>
+  );
+}
+
 /** One objective above the whole backlog: the entries that serve it are picked first. */
 export default function BacklogGoal({ areas, toast }) {
   const { data: goal, error } = useResource('goal', () => api.goal(), { interval: SAFETY_NET_MS });
@@ -14,7 +28,7 @@ export default function BacklogGoal({ areas, toast }) {
   const save = async (text) => {
     setBusy(true);
     try {
-      await api.setGoal(text.trim(), draft?.area || '');
+      await api.setGoal(text.trim(), draft?.area || '', { measure: draft?.measure || '', target: draft?.target ?? '' });
       invalidateResource('goal');
       setDraft(null);
       toast?.(text.trim() ? tr('Objective saved: the next plans aim for it') : tr('Objective removed'), { type: 'success' });
@@ -36,12 +50,14 @@ export default function BacklogGoal({ areas, toast }) {
             {goal?.text || tr('None. The agents follow the priorities below.')}
             {goal?.text && goal.area && <span className="text-slate-500"> · {goal.area}</span>}
           </p>
+          {goal?.progress && <Progress p={goal.progress} />}
         </div>
-        <button type="button" className="btn-ghost" disabled={!goal} onClick={() => setDraft({ text: goal.text || '', area: goal.area || '' })}>{goal?.text ? tr('Change the objective') : tr('Set an objective')}</button>
+        <button type="button" className="btn-ghost" disabled={!goal} onClick={() => setDraft({ text: goal.text || '', area: goal.area || '', measure: goal.measure || '', target: goal.target ?? '' })}>{goal?.text ? tr('Change the objective') : tr('Set an objective')}</button>
       </section>
     );
   }
 
+  const measure = goal?.measures?.find((m) => m.key === draft.measure);
   // The area chosen before stays on offer, even when the project no longer has it.
   const choices = [...new Set([...(goal?.areas ?? areas), draft.area].filter(Boolean))];
   return (
@@ -58,6 +74,21 @@ export default function BacklogGoal({ areas, toast }) {
               <option value="">{tr('the whole project')}</option>
               {choices.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
+          </label>
+        )}
+        {goal?.measures?.length > 0 && (
+          <label className="text-[12px] text-slate-400">
+            {tr('Measured by')}
+            <select className="input mt-1 w-auto py-1.5" value={draft.measure} onChange={(e) => setDraft({ ...draft, measure: e.target.value })}>
+              <option value="">{tr('nothing')}</option>
+              {goal.measures.map((m) => <option key={m.key} value={m.key}>{tr(MEASURE[m.key])}</option>)}
+            </select>
+          </label>
+        )}
+        {measure && (
+          <label className="text-[12px] text-slate-400">
+            {tr('To reach')}
+            <span className="mt-1 flex items-center gap-1.5"><input required type="number" step="any" min="0" className="input w-24 py-1.5 tabular-nums" value={draft.target} onChange={(e) => setDraft({ ...draft, target: e.target.value })} /> {measure.now == null ? tr('never measured so far') : tr('now {now}', { now: `${measure.now}${measure.unit === '%' ? '%' : ''}` })}</span>
           </label>
         )}
         <div className="flex-1" />

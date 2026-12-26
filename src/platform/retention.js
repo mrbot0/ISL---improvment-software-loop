@@ -44,7 +44,7 @@ const LANDED = "('committed', 'promoted')";
 /** Diaries: the condition under which a row may go, and the most rows kept whatever their age. */
 const DIARIES = [
   ['notifications', 'read = 1', 5000], ['error_events', '1', 5000], ['anomalies', '1', 5000], ['flaky_events', '1', 2000],
-  ['manager_messages', '1', 5000], ['model_attempts', '1', 20_000],
+  ['manager_messages', '1', 5000], ['model_attempts', '1', 20_000], ['manager_history', '1', 20_000], ['boot_times', '1', 2000],
 ];
 
 const has = (db, table) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);

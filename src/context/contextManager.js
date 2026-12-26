@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseManager } from '../managers/baseManager.js';
+import { open as openPage } from '../managers/signals.js';
+import { glossary, glossaryForAgents, wordsToExplain } from './glossary.js';
 import { REPO_ROOT, REPO_FACTS, PRODUCT_DIRS } from '../config.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
@@ -252,6 +254,7 @@ export function projectContextBlurb() {
   const invariants = Array.isArray(p.invariants) && p.invariants.length
     ? p.invariants.slice(0, 8).map((i) => `- ${i}`).join('\n')
     : '';
+  const words = glossaryForAgents();
   const data = [
     p.whatItIs ? `What it is: ${p.whatItIs}` : '',
     p.objective ? `Objective: ${p.objective}` : '',
@@ -260,12 +263,14 @@ export function projectContextBlurb() {
     p.keyFlows?.length ? `Key flows: ${p.keyFlows.join('; ')}` : '',
     areas ? `Areas of the codebase:\n${areas}` : '',
     invariants ? `INVARIANTS you must never break:\n${invariants}` : '',
+    words.documents ? `What the words of this project mean:\n${words.documents}` : '',
     facts ? `Questions the documents answer:\n${facts}` : '',
   ]
     .filter(Boolean)
     .join('\n');
   return [
     asProjectData('PROJECT CONTEXT', data),
+    words.operator ? `What the words of this project mean, written by the operator:\n${words.operator}` : '',
     fromOperator ? `Known constraints, set by the operator:\n${fromOperator}` : '',
   ]
     .filter(Boolean)
@@ -443,7 +448,18 @@ export class ContextManager extends BaseManager {
     this.on('deploy.promoted', (e) => {
       updateDocsOnMerge(e || {}).catch((err) => this.log.error(`doc-updater failed: ${err.message}`));
     });
-    for (const ev of ['context.built', 'context.answered', 'docs.verified', 'docs.updated_check']) this.on(ev, () => this.analyze());
+    for (const ev of ['context.built', 'context.answered', 'context.glossary', 'docs.verified', 'docs.updated_check']) this.on(ev, () => this.analyze());
+    this.answers.what_is_it_missing = () => {
+      const pending = countPendingQuestions();
+      const words = wordsToExplain(5).map((w) => w.word);
+      if (!getProfile()) return { summary: 'everything: the project has no profile yet' };
+      if (!pending && !words.length) return { summary: 'nothing that it knows of' };
+      return { pending, words, summary: words.length ? `${pending} question(s) without an answer, and what these words mean: ${words.join(', ')}` : `${pending} question(s) without an answer` };
+    };
+    this.answers.are_the_documents_true = () => {
+      const open = listFindings({ onlyOpen: true, limit: 100 });
+      return { open: open.length, summary: open.length ? `${open.length} thing(s) in the documents no longer match the code` : 'nothing in the documents contradicts the code' };
+    };
   }
 
   analyze() {
@@ -461,7 +477,9 @@ export class ContextManager extends BaseManager {
       return;
     }
     const asked = (() => { try { return listQuestions().length; } catch { return 0; } })();
+    const words = (() => { try { return { known: glossary().length, missing: profile ? wordsToExplain(5) : [] }; } catch { return { known: 0, missing: [] }; } })();
     const stats = {
+      wordsExplained: words.known,
       documents: docs.total,
       docTypes: docs.byType,
       staleDocs: docs.stale,
@@ -477,11 +495,11 @@ export class ContextManager extends BaseManager {
     if (!profile) {
       status = 'alert';
       headline = `No context yet — run onboarding to analyse the ${docs.total} document(s) and define the project.`;
-      recommendations.push('Open the Context tab and press “Build context” to profile the project from its docs.');
+      recommendations.push({ text: 'Open the Context tab and press “Build context” to profile the project from its docs.', action: openPage('context') });
     } else if (pending > 0) {
       status = 'alert';
       headline = `Context drafted from ${docs.total} docs — ${pending} question(s) still need your answer.`;
-      recommendations.push(`Answer the ${pending} open onboarding question(s) so agents work with full context.`);
+      recommendations.push({ text: `Answer the ${pending} open onboarding question(s) so agents work with full context.`, action: openPage('context') });
     } else if (docs.failed) {
       /*
        * A document that could not be read is not a document that says nothing, and the difference
@@ -491,14 +509,17 @@ export class ContextManager extends BaseManager {
        */
       status = 'alert';
       headline = `${docs.failed} of ${docs.total} document(s) could not be read — the project profile was derived without them.`;
-      recommendations.push('Open the Context tab and check the failing documents: the profile is built on an incomplete corpus.');
+      recommendations.push({ text: 'Open the Context tab and check the failing documents: the profile is built on an incomplete corpus.', action: openPage('context') });
     } else if (findings.length) {
       status = 'watching';
       headline = `Context ready. ${findings.length} documentation finding(s) open${docs.stale ? `, ${docs.stale} stale doc(s)` : ''}.`;
-      recommendations.push('Review the documentation findings — some docs have drifted from the code.');
+      recommendations.push({ text: 'Review the documentation findings — some docs have drifted from the code.', action: openPage('context') });
     } else {
       status = 'idle';
       headline = `Context ready · ${docs.total} document(s) indexed · documentation healthy.`;
+    }
+    if (words.missing.length >= 2) {
+      recommendations.push({ topic: 'words', text: `The code says ${words.missing.map((w) => `“${w.word}”`).join(', ')} everywhere, and nobody has explained what it means here. One line for each keeps the agents from guessing.`, action: openPage('context') });
     }
     this.setBrief({ status, headline, stats, recommendations, summary: profile?.summary || '' });
   }

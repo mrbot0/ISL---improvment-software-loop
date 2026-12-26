@@ -1,11 +1,16 @@
-import { OWNERS, reviewAssignments } from '../core/modelAssignments.js';
+import { reviewAssignments } from '../core/modelAssignments.js';
 import { bus, emit as busEmit } from '../bus.js';
 import { getAllManagerBriefs, publishManagerBrief, sendManagerMessage, getSetting, setSetting } from '../db.js';
 import { remember as memRemember, forgetSource } from '../memory/memoryDb.js';
 import { networkSnapshot } from '../core/decisionNetwork.js';
 import { log } from '../logger.js';
+import { aboutOf, doAction, doneAlone } from './actions.js';
+import { decideAdvice, noteAdvice, rivalOf } from './advice.js';
+import { noteHistory } from './history.js';
+import { NAMES, decideOn, freedomOf, mayAct } from './policy.js';
 
 const ANSWER_WITHIN_MS = 60_000; //    after this a question is shown as not answered
+const RETRY_MS = 60 * 60_000; //   how long before trying again something that could not be done
 const ASK_AGAIN_MS = 5 * 60_000; //    the same question is not put again before this
 const DECISION_SHOWN_MS = 30 * 60_000; // how long something a manager did stays on its brief
 
@@ -62,6 +67,9 @@ export class BaseManager {
     // events) and a stopped one still has timers in flight: one guard here instead of one in each.
     const analyze = this.analyze;
     if (analyze) this.analyze = (...args) => (this._stopped || !this.isEnabled() ? undefined : analyze.apply(this, args));
+    this._memory = {}; //        see recall()
+    this._acting = new Map(); // advice it is doing by itself: id → when
+    this._timers = [];
     this._timer = null;
     this._subs = [];
     this._peers = [];
@@ -80,6 +88,34 @@ export class BaseManager {
     } catch {
       return true; // no project open: nothing has been switched off
     }
+  }
+
+  /**
+   * What must survive a restart: how many times something happened, what was already said. It is kept with the project,
+   * so another project starts from nothing.
+   */
+  recall(key, fallback = null) {
+    if (!(key in this._memory)) {
+      try { this._memory[key] = getSetting(`manager.memory.${this.name}`, {})[key]; } catch { /* no project open */ }
+    }
+    return this._memory[key] ?? fallback;
+  }
+
+  keep(key, value) {
+    if (JSON.stringify(this.recall(key)) === JSON.stringify(value)) return value;
+    this._memory[key] = value;
+    try { setSetting(`manager.memory.${this.name}`, { ...getSetting(`manager.memory.${this.name}`, {}), [key]: value }); } catch { /* no project open */ }
+    return value;
+  }
+
+  /** Something to look at now and then, whatever happens in the fleet. */
+  every(ms, look) {
+    const timer = setInterval(() => {
+      if (this._stopped || !this.isEnabled()) return;
+      try { look(); } catch (err) { this.reportError('regular look', err); }
+    }, ms);
+    timer.unref?.();
+    this._timers.push(timer);
   }
 
   _offBrief() {
@@ -216,10 +252,24 @@ export class BaseManager {
     const titoloPrima = this.brief.headline;
     // A brief is a whole statement: advice a patch leaves out is over, not unchanged.
     Object.assign(this.brief, { summary: '', recommendations: [] }, patch);
+    // A line it advises is followed over time (see advice.js): the ones somebody closed or put off are not repeated.
+    const speaks = this.isEnabled() && freedomOf(this.name) !== 'observes';
+    const left = [];
+    const given = speaks ? this.brief.recommendations.filter(Boolean).filter((a) => {
+      const first = this._comesFirst(a.action);
+      if (first) left.push(first);
+      return !first;
+    }) : [];
+    this.brief.advice = noteAdvice(this.name, given);
+    this.brief.recommendations = this.brief.advice.map((a) => a.text);
+    const textOf = (a) => (typeof a === 'string' ? a : a.text);
+    const kept = (n) => (typeof n === 'string'
+      ? speaks && (!given.some((a) => textOf(a) === n) || this.brief.recommendations.includes(n))
+      : speaks || n.who !== 'you');
     this._says = {
       observed: observed || this.brief.headline,
-      decided: [].concat(decided || []),
-      needs: [].concat(needs ?? this.brief.recommendations ?? []),
+      decided: [...[].concat(decided || []), ...left],
+      needs: [].concat(needs ?? this.brief.recommendations).map((n) => n.text ?? n).filter(kept),
     };
     this.brief.lastEventAt = Date.now();
 
@@ -236,6 +286,35 @@ export class BaseManager {
     if (prima === 'alert' && this.brief.status !== 'alert') this._forgetAlarm();
 
     this._publish();
+    this._doItself();
+  }
+
+  /** Somebody who comes first has decided, or is advising, something else about the same matter. */
+  _comesFirst(action) {
+    try {
+      const first = rivalOf(this.name, action);
+      if (!first) return null;
+      const about = aboutOf(action);
+      const what = about === 'parallel' ? 'how many tasks run together' : about === 'batch' ? 'how much each run does' : about.replace(/^agent:/, 'the agent ');
+      return first === 'you' ? `Says nothing about ${what}: you have just decided it.` : `Leaves ${what} to ${first}, which comes first.`;
+    } catch { return null; } // no project open
+  }
+
+  /** A manager that may act does what it advises, once, and says that it did. */
+  _doItself() {
+    if (!mayAct(this.name)) return;
+    for (const a of this.brief.advice || []) {
+      if (!a.id || !doneAlone(a.action) || Date.now() - (this._acting.get(a.id) ?? 0) < RETRY_MS) continue;
+      const about = aboutOf(a.action);
+      if (about && decideOn(about, this.name)) continue;
+      this._acting.set(a.id, Date.now());
+      doAction(a.action, { by: this.name }).then((said) => {
+        if (this._stopped) return;
+        decideAdvice(a.id, { decision: 'follow', by: this.name });
+        this.did(said);
+        this.analyze?.();
+      }, (err) => this.log.warn(`could not do what it advised: ${err.message}`));
+    }
   }
 
   /** An alarm that is over must leave the agents' prompts: "the app does not start" was true for an hour. */
@@ -296,7 +375,7 @@ export class BaseManager {
    * puts the outcome — and any "install something stronger" advice — on its brief.
    */
   reviewModels() {
-    if (!this.isEnabled()) return;
+    if (!this.isEnabled() || freedomOf(this.name) === 'observes') { this.brief.models = []; return; }
     try {
       const before = new Map((this.brief.models || []).map((m) => [m.agent, m.model]));
       this.brief.models = reviewAssignments(this.name);
@@ -335,12 +414,17 @@ export class BaseManager {
     b.decided = [...this._says.decided.map((what) => ({ what, at: null })), ...this._did];
     b.asks = [...this._asks.values()].map((q) => ({ to: q.to, question: q.title, status: q.status, answer: q.said, at: q.at, answeredAt: q.answeredAt }));
     b.needs = [
-      ...this._says.needs.map((n) => (typeof n === 'string' ? { who: 'you', what: n } : n)),
-      ...(b.models || []).filter((m) => m.advice).map((m) => ({ who: 'you', what: m.advice })),
+      ...this._says.needs.map((n) => (typeof n === 'string' ? { who: 'you', what: n, ...this._adviceOf(n) } : n)),
+      ...(b.models || []).filter((m) => m.advice).map((m) => ({ who: 'you', what: m.advice, action: { do: 'open', page: 'models' } })),
       ...[...this._lessons.values()].map((l) => ({ who: 'you', what: `Find what makes “${l.title}” keep happening${l.agent ? ` to ${l.agent}` : ''}: teaching it has not helped. ${l.note}` })),
       ...b.asks.filter((q) => q.status === 'waiting').map((q) => ({ who: q.to, what: q.question })),
       ...b.asks.filter((q) => q.status === 'unanswered').map((q) => ({ who: q.to, what: `${q.question} Not answered: ${q.answer}` })),
     ];
+  }
+
+  _adviceOf(text) {
+    const a = this.brief.advice?.find((x) => x.text === text);
+    return a ? { id: a.id, action: a.action, since: a.since } : null;
   }
 
   _publish() {
@@ -357,6 +441,7 @@ export class BaseManager {
       publishManagerBrief(this.name, this.brief);
       this._published = print;
       busEmit('manager.brief', { manager: this.name, brief: this.brief });
+      if (this.brief.headline !== 'Initializing…') noteHistory(this.name, this.brief);
     } catch {
       /* ignore */
     }
@@ -452,6 +537,13 @@ export class BaseManager {
     });
   }
 
+  /** The same question from a person. It leaves no trace: nobody is waiting for a better answer later. */
+  answerTo(question, params = {}) {
+    if (!this.isEnabled()) return { summary: `${this.name} is switched off.` };
+    if (!this.answers[question] || question === 'lesson_not_landing') return null;
+    return this.answers[question](params, 'you') ?? { summary: 'It has nothing to say about this yet.' };
+  }
+
   _takeAnswer({ from, payload }) {
     const q = this._asks.get(`${from}:${payload?.ask}:${payload?.topic ?? ''}`);
     if (!q) return;
@@ -512,8 +604,9 @@ export class BaseManager {
     else this.setBrief(this._offBrief());
     this._timer = setInterval(() => this._publish(), this.publishIntervalMs);
     if (this._timer.unref) this._timer.unref();
-    if (OWNERS[this.name]) {
-      // The evidence changes when a run ends, the choice when the models do.
+    // The evidence changes when a run ends, the choice when the models do. A person can give an agent to any manager
+    // at any time, so all of them listen: for one that looks after nobody there is nothing to review.
+    if (NAMES.includes(this.name)) {
       for (const e of ['iteration.finished', 'models.detected']) this.on(e, () => this.reviewModels());
       this._modelTimer = setInterval(() => this.reviewModels(), 60_000);
       this._modelTimer.unref?.();
@@ -525,6 +618,8 @@ export class BaseManager {
     this._stopped = true;
     if (this._timer) clearInterval(this._timer);
     if (this._modelTimer) clearInterval(this._modelTimer);
+    this._timers.forEach(clearInterval);
+    this._timers = [];
     this._timer = null;
     for (const { event, wrapped } of this._subs) bus.off(event, wrapped);
     this._subs = [];

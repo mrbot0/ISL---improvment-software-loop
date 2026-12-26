@@ -269,6 +269,7 @@ async function bootServer(sandboxRoot, { signal } = {}) {
   child.stdout.on('data', cap);
   child.stderr.on('data', cap);
 
+  const startedAt = Date.now();
   const died = new Promise((resolve) => {
     child.on('exit', (code) => resolve(code));
     child.on('error', (e) => {
@@ -290,7 +291,7 @@ async function bootServer(sandboxRoot, { signal } = {}) {
     if (!health.ok) return verdict(false, `the server started but never answered ${health.path} (${health.error})`, said);
     // Answering with a 5xx is still a boot failure in spirit.
     if (health.status >= 500) return verdict(false, `${health.path} returned ${health.status}`, said);
-    return verdict(true, `the server started and answered ${health.path} (${health.status})`, { port });
+    return verdict(true, `the server started and answered ${health.path} (${health.status})`, { port, ms: Date.now() - startedAt });
   } finally {
     if (!child.killed) child.kill('SIGKILL');
     if (signal?.aborted) throw new Error('interrupted');
@@ -465,7 +466,7 @@ export async function verifyLocalExecution({ sandboxRoot, iterationId, signal, b
         .join(', ')} all healthy.`
     : `The app does NOT run locally — ${failures.join(' · ')}`;
 
-  emit('workbench.finished', { iterationId, score: normalised, ok, checked: possible > 0, summary });
+  emit('workbench.finished', { iterationId, score: normalised, ok, checked: possible > 0, summary, bootMs: checks.backend?.ok && !checks.backend.skipped ? checks.backend.ms ?? null : null });
   lg[ok ? 'info' : 'error'](summary, { runId: iterationId });
 
   return { score: normalised, ok, checked: possible > 0, summary, checks, failures };

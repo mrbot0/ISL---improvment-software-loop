@@ -67,7 +67,7 @@ test('a write from another site is refused, also when that site is another port 
 });
 
 test('Alfred declares the permission of every tool that changes something', () => {
-  const READS = /^(get_|list_|search_|recent_)/;
+  const READS = /^(get_|list_|search_|recent_|ask_)/;
   const missing = CHAT_TOOLS.map((t) => t.function.name).filter((n) => !READS.test(n) && !TOOL_CAPS[n]);
   assert.deepEqual(missing, []);
 });

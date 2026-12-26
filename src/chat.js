@@ -6,6 +6,7 @@ import { chat as ollamaChat, toolArgs } from './ollama.js';
 import {
   addMessage,
   getAgent,
+  getAllManagerBriefs,
   getProposal,
   listAgents,
   listMessages,
@@ -21,12 +22,16 @@ import { onboardingStatus, projectContextBlurb, buildContext } from './context/c
 import { getCodeStats } from './context/codeScan.js';
 import { queryIndex } from './context/knowledgeIndex.js';
 import { DATA_RULE, toolAnswer } from './core/untrusted.js';
-import { complianceReport, runComplianceCheck } from './bestpractices/complianceManager.js';
+import { complianceReport, startComplianceCheck } from './bestpractices/complianceManager.js';
 import { reliabilityReport } from './reliability/reliabilityManager.js';
 import { landedCommits } from './summary.js';
 import { researchProposals } from './iteration/researcher.js';
 import { listProjects, getProject } from './platform/projects.js';
 import { activateProject, getActiveProject } from './platform/activeProject.js';
+import { followAdvice } from './platform/routes/managerRoutes.js';
+import { decideAdvice } from './managers/advice.js';
+import { questionsFor } from './managers/duties.js';
+import { runningManagers as managers } from './managers/index.js';
 import { log } from './logger.js';
 
 const SYSTEM = `
@@ -287,6 +292,37 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'list_managers',
+      description: 'What every agent manager says now: its state, its advice (with ids) and the questions it can answer.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ask_manager',
+      description: 'Ask a manager one of the questions it can answer (see list_managers). The answer is computed from the data.',
+      parameters: { type: 'object', properties: { manager: { type: 'string' }, question: { type: 'string', description: 'The key of the question' } }, required: ['manager', 'question'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'decide_advice',
+      description: 'Follow, postpone or close an advice of a manager. "follow" also does what the advice says. Only when the operator explicitly asked for it.',
+      parameters: {
+        type: 'object',
+        properties: {
+          advice_id: { type: 'integer' }, decision: { type: 'string', enum: ['follow', 'postpone', 'close'] },
+          reason: { type: 'string', description: 'Needed to close: the words of the operator' }, days: { type: 'integer', description: 'For postpone' },
+        },
+        required: ['advice_id', 'decision'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'list_projects',
       description: 'All projects ISL manages, and which one is active.',
       parameters: { type: 'object', properties: {} },
@@ -470,7 +506,7 @@ const HANDLERS = {
   },
 
   run_compliance_check: () => {
-    runComplianceCheck({}).catch((e) => log.error('chat', `compliance check failed: ${e.message}`));
+    if (!startComplianceCheck()) return 'A best-practice compliance check is already running; ask get_compliance shortly.';
     return 'Started a best-practice compliance check across the project languages. It runs in the background; ask get_compliance shortly.';
   },
 
@@ -500,6 +536,30 @@ const HANDLERS = {
       totals,
       recent: commits.slice(0, 10).map((c) => ({ sha: c.sha, title: c.title, score: c.score, churn: `+${c.additions}/-${c.deletions}` })),
     });
+  },
+
+  list_managers: () =>
+    J(getAllManagerBriefs().map((b) => ({
+      name: b.name, enabled: b.enabled !== false, status: b.status, says: b.headline,
+      advice: (b.advice || []).map((a) => ({ id: a.id, text: a.text, does: a.action?.do ?? null })),
+      can_answer: questionsFor(b.name),
+    }))),
+
+  ask_manager: ({ manager, question }) => {
+    const m = managers()?.byName?.[manager];
+    if (!m) return `Unknown manager: ${manager}`;
+    if (!questionsFor(manager).some((q) => q.key === question)) return `${manager} cannot answer that. It can answer: ${questionsFor(manager).map((q) => q.key).join(', ')}`;
+    return m.answerTo(question)?.summary ?? 'It has nothing to say about this yet.';
+  },
+
+  decide_advice: async ({ advice_id, decision, reason, days }, { user } = {}) => {
+    const by = user?.email || 'chat';
+    if (decision === 'follow') {
+      const { said, advice } = await followAdvice(advice_id, { user, by });
+      return said || `Marked as done: ${advice.text}`;
+    }
+    const a = decideAdvice(advice_id, { decision, reason, days, by });
+    return `${decision === 'close' ? 'Closed' : 'Put off'}: ${a.text}`;
   },
 
   list_projects: () =>
@@ -536,6 +596,7 @@ export const TOOL_CAPS = {
   run_research: 'loop.run',
   build_context: 'loop.run',
   switch_project: 'loop.run',
+  decide_advice: 'scope.write',
 };
 
 export async function handleChatTurn(userText, { images = [], onToken, onTool, signal, user = null } = {}) {

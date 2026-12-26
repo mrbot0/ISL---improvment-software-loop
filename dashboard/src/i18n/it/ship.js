@@ -497,4 +497,13 @@ export default {
   'Whoever wants it': 'Chi vuole',
   'Required of administrators': 'Obbligatorio per gli amministratori',
   'Required of everybody': 'Obbligatorio per tutti',
+  'Did the corrections help?': 'Le correzioni sono servite?',
+  'from {before}% to {after}%': 'da {before}% a {after}%',
+  'it was at {before}%': 'era al {before}%',
+  'on trial': 'in prova',
+  'it helped': 'è servita',
+  'it changed nothing': 'non ha cambiato niente',
+  'it made things worse': 'ha peggiorato le cose',
+  'too little work to say': 'troppo poco lavoro per dirlo',
+  'put back': 'rimessa com\'era',
 };

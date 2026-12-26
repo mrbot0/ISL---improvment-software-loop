@@ -27,7 +27,7 @@ const RULES = [
 
   [/^\/api\/governance\/roles(\/|$)/, 'roles.write'],
   [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|mutation-check|change-budget|dependencies\/lookup)(\/|$)/, 'governance.write'],
-  [/^\/api\/managers\/[^/]+\/enabled$/, 'governance.write'],
+  [/^\/api\/managers\/([^/]+\/enabled|settings)$/, 'governance.write'],
 
   [/^\/api\/review-queue\/[^/]+\/decide$/, 'review.decide'],
   [/^\/api\/proposals\/[^/]+\/(approve|reject|apply)$/, 'review.decide'],
@@ -35,6 +35,8 @@ const RULES = [
   [/^\/api\/(auto-promote|regression\/revert|tree|dora\/(auto-revert|bake-window|[^/]+\/resolve))(\/|$)/, 'deploy.promote'],
 
   // Steering: what the fleet works on, when, and with which model.
+  // What an advice does may need more than this: the route asks for that too.
+  [/^\/api\/managers\/advice\/[^/]+$/, 'scope.write'],
   [/^\/api\/(scope|goal|kpi|flaky\/(retries|quarantine|release))(\/|$)/, 'scope.write'],
   [/^\/api\/(schedule|writing-language)$/, 'scope.write'],
   [/^\/api\/models\/(config|reset|adopt|assignments|routing)(\/|$)/, 'scope.write'],
@@ -42,9 +44,10 @@ const RULES = [
 
   [/^\/api\/(backlog|structural|coverage\/seed|frontend-audit|cross-project|memory|bestpractices)(\/|$)/, 'backlog.write'],
   [/^\/api\/(context|compliance)\/findings\//, 'backlog.write'],
+  [/^\/api\/context\/glossary(\/|$)/, 'backlog.write'],
 
   // Running things: the loop, the agents, the checks, the app.
-  [/^\/api\/(control|iteration|iterations|orchestrator|agents|runs|repair|runtime|research|reliability|chat|files|schedule|models|proposals|context|compliance|knowledge|health-index|summary|dora|coverage|dependencies|flaky|regression|deploy)(\/|$)/, 'loop.run'],
+  [/^\/api\/(control|iteration|iterations|orchestrator|agents|runs|repair|runtime|research|reliability|services|chat|files|schedule|models|proposals|context|compliance|knowledge|health-index|summary|dora|coverage|dependencies|flaky|regression|deploy)(\/|$)/, 'loop.run'],
 ];
 
 /**
@@ -55,7 +58,7 @@ const RULES = [
 const RECORD_READS = new RegExp('^/api/(' + [
   'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
   'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
-  'agents', 'calibration', 'writing-language', 'managers', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
+  'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
   'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
   'deploy(/cloud)?', 'dora', 'services', 'events',

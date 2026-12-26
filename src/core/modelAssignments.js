@@ -44,8 +44,25 @@ export const OWNERS = Object.freeze({
   Deployment: ['infra'],
 });
 const OWNER_OF = Object.freeze(Object.fromEntries(Object.entries(OWNERS).flatMap(([m, agents]) => agents.map((a) => [a, m]))));
-export const managerOf = (agentId) => OWNER_OF[agentId] ?? null;
 export const ASSIGNABLE_AGENTS = Object.freeze(Object.keys(OWNER_OF));
+
+/** Who looks after whom can be changed: a project where security is half of the work may want another arrangement. */
+const MOVED = 'manager.agents';
+const moved = () => { try { return getSetting(MOVED, {}) || {}; } catch { return {}; } }; // no project open: as it comes
+export const managerOf = (agentId) => (OWNER_OF[agentId] ? moved()[agentId] ?? OWNER_OF[agentId] : null);
+export const agentsOf = (manager) => { const now = moved(); return ASSIGNABLE_AGENTS.filter((a) => (now[a] ?? OWNER_OF[a]) === manager); };
+
+export function setManagerOf(patch = {}, managers = Object.keys(OWNERS)) {
+  const next = { ...moved() };
+  for (const [agent, manager] of Object.entries(patch)) {
+    if (!Object.hasOwn(OWNER_OF, agent)) throw Object.assign(new Error(`unknown agent "${agent}"`), { status: 400 });
+    if (!managers.includes(manager)) throw Object.assign(new Error(`there is no manager called "${manager}"`), { status: 400 });
+    if (manager === OWNER_OF[agent]) delete next[agent];
+    else next[agent] = manager;
+  }
+  setSetting(MOVED, next);
+  emit('config.changed', { what: 'managers' });
+}
 
 /** Agents whose output is code: for them a code-specialised model of the same size is a better fit. */
 const PROSE_AGENTS = new Set(['docs']);
@@ -199,8 +216,8 @@ function logChange({ agent, by, model, previous, kind, reason }) {
  * @returns {{agent:string, model:string|null, kind:string, reason:string, advice?:string}[]}
  */
 export function reviewAssignments(manager) {
-  const mine = OWNERS[manager];
-  if (!mine) return [];
+  const mine = agentsOf(manager);
+  if (!mine.length) return [];
   refreshIfStale();
   const state = read();
   if (!state.auto || !getDetected()) return [];
@@ -241,7 +258,7 @@ export function pinModel(agent, model, { by = 'operator' } = {}) {
   } else if (state.pins[agent]) {
     delete state.pins[agent];
     write(state);
-    logChange({ agent, by: by || 'operator', model: state.agents[agent]?.model ?? null, previous, kind: 'unpinned', reason: `${OWNER_OF[agent]} decides again` });
+    logChange({ agent, by: by || 'operator', model: state.agents[agent]?.model ?? null, previous, kind: 'unpinned', reason: `${managerOf(agent)} decides again` });
   }
   return assignmentsSnapshot();
 }
@@ -345,7 +362,7 @@ export function assignmentsSnapshot({ historyLimit = 40 } = {}) {
     agents: ASSIGNABLE_AGENTS.map((agent) => {
       const r = modelForAgent(agent);
       return {
-        agent, manager: OWNER_OF[agent], ...r,
+        agent, manager: managerOf(agent), ...r,
         pinned: state.pins[agent] ?? null,
         pinUnavailable: !!state.pins[agent] && r.source !== 'pinned',
         assigned: state.agents[agent] ?? null,

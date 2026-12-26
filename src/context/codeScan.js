@@ -124,7 +124,7 @@ export const getCodeStats = () => getContext('codeStats', null);
  * key (largest-first), for the compliance checker to read. Returns
  * { langKey: [{ relPath, absPath, lines }] }.
  */
-export function sampleFilesByLanguage({ root = REPO_ROOT, languages = null, perLanguage = 3 } = {}) {
+export function sampleFilesByLanguage({ root = REPO_ROOT, languages = null, perLanguage = 3, seen = new Map() } = {}) {
   const want = languages ? new Set(languages) : null;
   const buckets = {};
 
@@ -145,14 +145,16 @@ export function sampleFilesByLanguage({ root = REPO_ROOT, languages = null, perL
         if (!key || (want && !want.has(key))) continue;
         const abs = path.join(dir, e.name);
         let lines = 0;
+        let changed = 0;
         try {
           const stat = fs.statSync(abs);
+          changed = stat.mtimeMs;
           if (stat.size > MAX_FILE_BYTES) continue;
           lines = fs.readFileSync(abs, 'utf8').split('\n').length;
         } catch {
           continue;
         }
-        (buckets[key] ||= []).push({ relPath: path.relative(root, abs).split(path.sep).join('/'), absPath: abs, lines });
+        (buckets[key] ||= []).push({ relPath: path.relative(root, abs).split(path.sep).join('/'), absPath: abs, lines, changed });
       }
     }
   };
@@ -160,7 +162,10 @@ export function sampleFilesByLanguage({ root = REPO_ROOT, languages = null, perL
 
   // Keep the biggest files per language — they carry the most to check.
   for (const key of Object.keys(buckets)) {
-    buckets[key] = buckets[key].sort((a, b) => b.lines - a.lines).slice(0, perLanguage);
+    // The same three files every time say nothing about the others: whoever waits longest goes first, and a file
+    // that changed after it was looked at counts as never seen.
+    const last = (f) => { const at = seen.get(f.relPath) || 0; return at > f.changed ? at : 0; };
+    buckets[key] = buckets[key].sort((a, b) => last(a) - last(b) || b.lines - a.lines).slice(0, perLanguage);
   }
   return buckets;
 }

@@ -31,6 +31,12 @@ registerSchema(() => {
     violations    INTEGER NOT NULL DEFAULT 0,
     score         INTEGER
   );
+
+  CREATE TABLE IF NOT EXISTS compliance_files (
+    rel_path   TEXT PRIMARY KEY,
+    language   TEXT NOT NULL,
+    checked_at INTEGER NOT NULL
+  );
   `);
 });
 
@@ -45,9 +51,18 @@ const P = (v, d = null) => {
   }
 };
 
-export function clearOpenComplianceFindings(language = null) {
-  if (language) db.prepare('DELETE FROM compliance_findings WHERE resolved = 0 AND language = ?').run(language);
-  else db.exec('DELETE FROM compliance_findings WHERE resolved = 0');
+/** What was known about these files makes room for what the check has just found: the others keep theirs. */
+export function clearFindingsOf(relPaths) {
+  const gone = db.prepare('DELETE FROM compliance_findings WHERE resolved = 0 AND (rel_path = ? OR rel_path IS NULL)');
+  for (const rel of relPaths) gone.run(rel);
+}
+
+/** When each file was last checked. */
+export const filesChecked = () => new Map(db.prepare('SELECT rel_path, checked_at FROM compliance_files').all().map((r) => [r.rel_path, r.checked_at]));
+export const noteFileChecked = (relPath, language) =>
+  db.prepare('INSERT INTO compliance_files (rel_path, language, checked_at) VALUES (?, ?, ?) ON CONFLICT(rel_path) DO UPDATE SET language = excluded.language, checked_at = excluded.checked_at').run(relPath, language, now());
+export function forgetFiles(relPaths) {
+  for (const rel of relPaths) db.prepare('DELETE FROM compliance_files WHERE rel_path = ?').run(rel);
 }
 
 export function addComplianceFinding(f) {

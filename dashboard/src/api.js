@@ -34,6 +34,13 @@ export const api = {
   inbox: () => get('/api/inbox'),
   setIsolation: (body) => put('/api/isolation', body),
   managers: () => get('/api/managers'),
+  manager: (name) => get(`/api/managers/${encodeURIComponent(name)}`),
+  askManager: (name, question) => get(`/api/managers/${encodeURIComponent(name)}/answer?` + new URLSearchParams({ question })),
+  managerSettings: () => get('/api/managers/settings'),
+  saveManagerSettings: (patch) => post('/api/managers/settings', patch),
+  tryThreshold: (key, value) => get('/api/managers/try?' + new URLSearchParams({ key, value })),
+  decideAdvice: (id, body) => post(`/api/managers/advice/${id}`, body),
+  today: () => get('/api/managers/today'),
   setManagerEnabled: (name, enabled) => post(`/api/managers/${encodeURIComponent(name)}/enabled`, { enabled }),
   logs: (q = {}) => get('/api/logs?' + new URLSearchParams(q)),
 
@@ -184,6 +191,9 @@ export const api = {
   /* ----------------------------- context ------------------------------- */
   context: () => get('/api/context'),
   contextBuild: (force = false) => post('/api/context/build', { force }),
+  glossary: () => get('/api/context/glossary'),
+  defineTerm: (term, definition) => post('/api/context/glossary', { term, definition }),
+  forgetTerm: (term) => post('/api/context/glossary/forget', { term }),
   contextIngest: () => post('/api/context/ingest'),
   contextVerify: () => post('/api/context/verify'),
   answerQuestion: (id, answer) => post(`/api/context/questions/${id}`, { answer }),
@@ -344,7 +354,7 @@ export const api = {
   setScope: (body) => post('/api/scope', body),
   resetScope: () => post('/api/scope/reset', {}),
   goal: () => get('/api/goal'),
-  setGoal: (text, area = '') => post('/api/goal', { text, area }),
+  setGoal: (text, area = '', figure = {}) => post('/api/goal', { text, area, ...figure }),
 
   /* --------------------------- cloud / deploy -------------------------- */
   cloudReport: () => get('/api/deploy/cloud'),

@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useConfirm } from '../components/ConfirmDialog.jsx';
+import Icon from '../components/Icon.jsx';
+import ManagerDetail from '../components/managers/ManagerDetail.jsx';
+import ManagerRules from '../components/managers/ManagerRules.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
@@ -22,12 +26,19 @@ export default function Managers({ managers, isAdmin = true }) {
   const { nameOf } = useAgents();
   const toast = useToast();
   const [busy, setBusy] = useState(null);
+  const [open, setOpen] = useState(null); // the name of a manager, or 'rules'
+  const [confirm, confirmUI] = useConfirm();
   const [chosen, setChosen] = useState({}); // what was just switched, until the managers say it themselves
   useEffect(() => { setChosen({}); }, [managers]);
   const isOn = (b) => chosen[b.name] ?? b.enabled !== false;
   const turn = async (name, enabled) => {
     setBusy(name);
     try {
+      if (!enabled) {
+        const { stops } = await api.manager(name);
+        const message = <span className="block space-y-1.5">{stops.map((s) => <span key={s} className="block">{say(s)}</span>)}</span>;
+        if (!await confirm({ title: tr('Without {name}', { name }), message, confirmLabel: tr('Switch it off') })) return;
+      }
       const now = await api.setManagerEnabled(name, enabled);
       setChosen((c) => ({ ...c, [name]: now.enabled }));
     } catch (e) {
@@ -45,12 +56,13 @@ export default function Managers({ managers, isAdmin = true }) {
     <div className="mx-auto max-w-6xl space-y-4">
       <PageHeader title={tr('Managers')} subtitle={tr('Each one watches a part of the work and guides its agents. They do not write code.')}>
         {waiting > 0 && <span className="text-[12px] text-amber-300">{waiting === 1 ? tr('1 needs attention') : tr('{n} need attention', { n: waiting })}</span>}
+        <button type="button" className="btn-ghost" onClick={() => setOpen('rules')}><Icon name="sliders" /> {tr('Their rules')}</button>
       </PageHeader>
 
       {!briefs.length && <div className="card"><Empty icon="managers" title={tr('The managers are starting')} hint={tr('They report here within a few seconds.')} /></div>}
       <div className="grid gap-3 lg:grid-cols-2">
         {ordered.map((b) => (
-          <ManagerCard key={b.name} brief={b} agents={agentsOf(b)} models={data?.agents ?? b.models} decision={lastDecision(b, messages, data?.history)} nameOf={nameOf} on={isOn(b)} busy={busy === b.name} onSwitch={isAdmin ? (enabled) => turn(b.name, enabled) : undefined} />
+          <ManagerCard key={b.name} brief={b} agents={agentsOf(b)} models={data?.agents ?? b.models} decision={lastDecision(b, messages, data?.history)} nameOf={nameOf} on={isOn(b)} busy={busy === b.name} onSwitch={isAdmin ? (enabled) => turn(b.name, enabled) : undefined} onOpen={() => setOpen(b.name)} record={managers?.record?.[b.name]} />
         ))}
       </div>
 
@@ -73,6 +85,8 @@ export default function Managers({ managers, isAdmin = true }) {
           </ul>
         ) : <Empty>{tr('No messages yet.')}</Empty>}
       </section>
+      {open === 'rules' ? <ManagerRules onClose={() => setOpen(null)} /> : open && <ManagerDetail key={open} name={open} onClose={() => setOpen(null)} />}
+      {confirmUI}
     </div>
   );
 }

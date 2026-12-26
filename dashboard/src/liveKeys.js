@@ -40,7 +40,7 @@ export const EVENT_KEYS = {
   'control.loop': ['runs:*', 'health'],
   'control.tick': ['runs:*'],
   'control.restart_all_done': ['runs:*', 'iterations', 'inbox'],
-  'config.changed': ['backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language'],
+  'config.changed': ['backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today'],
   'coverage.measured': ['coverage-measured', 'coverage', 'impact'],
 
   // ── models ────────────────────────────────────────────────────────────────
@@ -62,6 +62,8 @@ export const EVENT_KEYS = {
   'repair.finished': ['repair'],
   'context.built': ['context:*', 'inbox', 'services'],
   'context.answered': ['context:*', 'inbox'],
+  'context.glossary': ['context:glossary'],
+  'services.tried': ['services'],
   'docs.verified': ['context:*'],
   'compliance.checked': ['compliance'],
   'reliability.distilled': ['reliability:*', 'memory'],
@@ -92,10 +94,13 @@ export const MANAGER_KEYS = {
   Insights: ['health-index'],
 };
 
+/** Whatever a manager says changes its own page, and the page of the day. */
+const ANY_MANAGER_KEYS = (name) => [`manager:${name}`, 'today'];
+
 /** Every resource key an event invalidates. Unknown events invalidate nothing — deliberately. */
 export function keysForEvent(ev) {
   if (!ev?.type) return [];
-  if (ev.type === 'manager.brief') return MANAGER_KEYS[ev.manager] || [];
+  if (ev.type === 'manager.brief') return !ev.manager ? [] : [...ANY_MANAGER_KEYS(ev.manager), ...(MANAGER_KEYS[ev.manager] || [])];
   return EVENT_KEYS[ev.type] || [];
 }
 

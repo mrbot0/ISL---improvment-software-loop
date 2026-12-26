@@ -87,7 +87,8 @@ test('a brief says what was observed, what was decided and what is needed', () =
   assert.deepEqual(b.decided.map((d) => d.what), ['Not touching them.', 'Sent somebody to look.']);
   assert.equal(b.decided[0].at, null, 'still in force');
   assert.ok(b.decided[1].at > 0, 'done at a moment');
-  assert.deepEqual(b.needs, [{ who: 'you', what: 'Look at them.' }]);
+  assert.deepEqual(b.needs.map(({ who, what }) => ({ who, what })), [{ who: 'you', what: 'Look at them.' }]);
+  assert.ok(b.needs[0].id > 0, 'it can be followed, put off or closed');
   // The next brief replaces it: advice that is not repeated is over.
   m.setBrief({ status: 'idle', headline: 'Nothing is waiting.' });
   assert.deepEqual(getManagerBrief('Alfa').needs, []);

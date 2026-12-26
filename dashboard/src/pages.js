@@ -23,6 +23,7 @@ export const PAGES = [
       {
         id: 'overview', label: 'Overview', icon: 'home', tabs: [
           tab('overview', 'Right now', 'pulse', 'what the fleet is doing and how the last runs went'),
+          tab('today', 'Today', 'calendar', 'what happened since yesterday, what is stuck, and what comes next'),
           tab('insight', 'Is it helping?', 'bulb', 'whether the changes are making this codebase better'),
           tab('digest', 'Digest', 'report', 'what landed in a period, in plain language'),
         ],

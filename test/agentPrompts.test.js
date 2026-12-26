@@ -211,7 +211,9 @@ test('a compliance check of one language leaves the others alone, and a file wit
     return '{"violations":[]}';
   };
   await m.runComplianceCheck({ languages: ['python'] });
+  fs.writeFileSync(path.join(dir, 'repo', 'x.cbl'), 'STOP RUN.\n');
   m.addComplianceFinding({ language: 'cobol', relPath: 'x.cbl', title: 'Old COBOL', message: 'x' });
+  m.addComplianceFinding({ language: 'cobol', relPath: 'gone.cbl', title: 'About a file that is gone', message: 'x' });
   m.addComplianceFinding({ language: 'python', relPath: refused, title: 'Unread', message: 'x' });
   m.addComplianceFinding({ language: 'python', relPath: 'src/elsewhere.py', title: 'Repaired', message: 'x' });
   const r = await m.runComplianceCheck({ languages: ['python'] });

@@ -4,13 +4,8 @@ import Switch from './Switch.jsx';
 import { ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
-
-const STATUS = {
-  idle: { label: 'all quiet', cls: 'text-slate-500' },
-  watching: { label: 'watching', cls: 'text-sky-300' },
-  acting: { label: 'doing something', cls: 'text-violet-300' },
-  alert: { label: 'Needs attention', cls: 'text-amber-300' },
-};
+import Advice from '../managers/Advice.jsx';
+import { STATUS } from '../managers/words.js';
 
 /** What each one looks after, and the page where its subject is decided. */
 export const ABOUT = {
@@ -43,6 +38,11 @@ export const FIGURES = {
   openFindings: 'open findings', contextReady: 'context ready', errors24h: 'errors in 24 hours', openAnomalies: 'open anomalies', clusters: 'kinds of error', failedIterations: 'failed runs', openSignals: 'suggested improvements',
   score: 'score', openViolations: 'rules broken', languagesInProject: 'languages in the project', languagesChecked: 'languages checked', lastRunAt: 'last check', terraformFiles: 'infrastructure files',
   openTerraformFindings: 'infrastructure findings', hasGcpStrategy: 'GCP release plan', hasAwsStrategy: 'AWS release plan', dockerfile: 'has a Dockerfile', lessonsNotLanding: 'lessons that change nothing',
+  mostFailedCheck: 'check that stops most of them', weakestArea: 'where most of them fail', tokensPerChange: 'tokens for each change', entriesPerDay: 'entries done a day', backlogDaysLeft: 'days to the end of the backlog',
+  costGrowth: 'cost of a change, times what it was', widestReach: 'file most used by others', freeDiskGb: 'free disk (GB)', freeMemoryPct: 'free memory (%)', cpuPct: 'processor in use (%)',
+  serviceCalls: 'calls between services', missingContracts: 'calls nobody answers', brokenContracts: 'calls that failed when tried', bootSeconds: 'seconds to start', usualBootSeconds: 'seconds it used to take',
+  elapsedMin: 'minutes since the run started', usualMin: 'minutes a run like this takes', goalPct: 'of the way to the objective (%)', waitingForDays: 'requests waiting for days', onTrial: 'corrections on trial',
+  wordsExplained: 'words explained', filesEverChecked: 'files read so far', changesToRelease: 'changes to release', canRelease: 'can be released now', releasesPerWeek: 'releases a week', lastReleaseAt: 'last release',
   strongestPairing: 'agent and area that work best', weakestPairing: 'agent and area that work worst',
 };
 /** Said better elsewhere on the card. */
@@ -71,19 +71,23 @@ export function lastDecision(brief, messages = [], history = []) {
   return { at: said.ts, decided: !!decided, agents: Array.isArray(agents) ? agents.map((a) => a?.agent ?? a) : agent ? [agent] : [], title: said.title };
 }
 
-/** What it asks of a person. A brief saved by an older version has no `needs`, only its advice. */
-export const requestsOf = (brief) => [...new Set(brief.needs
-  ? brief.needs.filter((n) => n.who === 'you').map((n) => n.what)
-  : [...(brief.recommendations || []), ...(brief.models || []).map((d) => d.advice).filter(Boolean)])];
+/** What it asks of a person, each once. A brief saved by an older version has no `needs`, only its advice. */
+export const requestsOf = (brief) => {
+  const asked = brief.needs
+    ? brief.needs.filter((n) => n.who === 'you')
+    : [...(brief.recommendations || []), ...(brief.models || []).map((d) => d.advice).filter(Boolean)].map((what) => ({ what }));
+  return [...new Map(asked.map((a) => [a.what, a])).values()];
+};
 
 /** `onSwitch` is left out for whoever may not turn a manager on or off. */
-export default function ManagerCard({ brief, agents, models = [], decision, nameOf, on = true, busy, onSwitch }) {
+export default function ManagerCard({ brief, agents, models = [], decision, nameOf, on = true, busy, onSwitch, onOpen, record }) {
   const status = on ? STATUS[brief.status] || STATUS.idle : { label: 'Off', cls: 'text-slate-500' };
   const about = ABOUT[brief.name];
   const alert = on && brief.status === 'alert';
   const requests = on ? requestsOf(brief) : [];
   const questions = on ? (brief.asks || []).filter((q) => q.status !== 'answered') : [];
-  const page = (brief.models || []).some((d) => d.advice) && !brief.recommendations?.length ? 'models' : about?.page;
+  const page = about?.page;
+  const opens = requests.some((r) => r.action?.do === 'open'); // that advice has its own way there
 
   return (
     <article className={`card flex flex-col gap-3 p-4 ${alert ? 'border-amber-900/50' : ''}`}>
@@ -132,9 +136,9 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
 
       <Row label={tr('Needs from you')}>
         {requests.length ? (
-          <ul className={`space-y-1 ${alert ? 'text-amber-300' : ''}`}>{requests.map((r) => <li key={r}>{say(r)}</li>)}</ul>
+          <ul className="space-y-3">{requests.map((r) => <li key={r.what}><Advice advice={r} urgent={alert} /></li>)}</ul>
         ) : <span className={alert ? 'text-amber-300' : 'text-slate-500'}>{alert ? tr('Read what it reports above, then decide') : on ? tr('Nothing, it can go on by itself') : tr('Nothing while it is off')}</span>}
-        {(alert || requests.length > 0) && page && (
+        {(alert || requests.length > 0) && page && !opens && (
           <a href={`#/${page}`} className="btn-ghost mt-2 inline-flex" aria-label={`${tr('Open the page')}: ${brief.name}`}>{tr('Open the page')} <Icon name="chevron-right" /></a>
         )}
       </Row>
@@ -155,6 +159,12 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
       )}
 
       <Figures stats={brief.stats} />
+      {onOpen && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink-800 pt-3">
+          <button type="button" className="btn-ghost" onClick={onOpen} aria-label={`${tr('See why')}: ${brief.name}`}><Icon name="search" /> {tr('See why')}</button>
+          {record?.followed > 0 && <span className="text-[11px] text-slate-500">{tr('Advice you followed that was enough: {n} of {of}', { n: record.solved, of: record.followed })}</span>}
+        </div>
+      )}
     </article>
   );
 }
@@ -169,7 +179,7 @@ const Row = ({ label, children }) => (
 function Figures({ stats }) {
   const entries = Object.entries(stats || {}).filter(([k, v]) => v != null && v !== '' && typeof v !== 'object' && !NOT_FIGURES.has(k));
   if (!entries.length) return null;
-  const show = (k, v) => (typeof v === 'boolean' ? (v ? tr('yes') : tr('no')) : k === 'lastRunAt' ? ago(v) : typeof v === 'number' ? v.toLocaleString() : v);
+  const show = (k, v) => (typeof v === 'boolean' ? (v ? tr('yes') : tr('no')) : k === 'lastRunAt' || k === 'lastReleaseAt' ? ago(v) : typeof v === 'number' ? v.toLocaleString() : v);
   return (
     <details className="mt-auto border-t border-ink-800 pt-3 text-[12px]">
       <summary className="cursor-pointer text-slate-500">{tr('Its figures')}</summary>

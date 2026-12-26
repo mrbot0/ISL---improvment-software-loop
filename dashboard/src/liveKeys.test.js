@@ -32,10 +32,10 @@ describe('event → resource mapping', () => {
   });
 
   it('reads a manager brief by its manager, not its type', () => {
-    expect(keysForEvent({ type: 'manager.brief', manager: 'Risk' })).toEqual(['security:risk', 'inbox']);
-    expect(keysForEvent({ type: 'manager.brief', manager: 'Reliability' })).toEqual(['reliability:*', 'inbox']);
-    // A manager with nothing cached about it invalidates nothing, rather than everything.
-    expect(keysForEvent({ type: 'manager.brief', manager: 'Quality' })).toEqual([]);
+    expect(keysForEvent({ type: 'manager.brief', manager: 'Risk' })).toEqual(['manager:Risk', 'today', 'security:risk', 'inbox']);
+    expect(keysForEvent({ type: 'manager.brief', manager: 'Reliability' })).toEqual(['manager:Reliability', 'today', 'reliability:*', 'inbox']);
+    // A manager with nothing else cached about it makes only its own page stale, rather than everything.
+    expect(keysForEvent({ type: 'manager.brief', manager: 'Quality' })).toEqual(['manager:Quality', 'today']);
     expect(keysForEvent({ type: 'manager.brief' })).toEqual([]);
   });
 

@@ -15,17 +15,17 @@ import {
 import { ingestDocuments } from '../context/ingest.js';
 import { refreshCodeStats } from '../context/codeScan.js';
 import { listDocuments, getDocument, listFindings, resolveFinding } from '../context/contextDb.js';
-import { reliabilityReport, distillImprovements, setSignalStatus, applySignal } from '../reliability/reliabilityManager.js';
+import { reliabilityReport, distillImprovements, setSignalStatus, applySignal, undoSignal } from '../reliability/reliabilityManager.js';
 import { researchProposals } from '../iteration/researcher.js';
 import { landedCommits, describeCommits, commitDetail } from '../summary.js';
 import { listPractices, practicesByLanguage, addPractice, deletePractice } from '../bestpractices/bestPracticesDb.js';
-import { runComplianceCheck, complianceReport } from '../bestpractices/complianceManager.js';
+import { startComplianceCheck, complianceReport } from '../bestpractices/complianceManager.js';
 import { resolveComplianceFinding } from '../bestpractices/complianceDb.js';
 import { deployReport, defineReleaseStrategy, checkTerraformDrift } from '../deploy/deployManager.js';
 import { resolveTerraformFinding } from '../deploy/deployDb.js';
 import { listMemory, memoryStats, remember, pinMemory, deleteMemory } from '../memory/memoryDb.js';
 import { lessonImpact } from '../memory/lessonImpact.js';
-import { situationSnapshot, areaMap, projectAreas } from '../context/contextAgent.js';
+import { situationSnapshot, areaMap } from '../context/contextAgent.js';
 import { networkSnapshot } from '../core/decisionNetwork.js';
 import { allowLookup, getLastDependencyScan, lookupAllowed, startDependencyScan, isDependencyScanRunning } from '../deploy/depScan.js';
 import { startRemediation, getLastRemediation, isRemediationRunning } from '../deploy/cveRemediate.js';
@@ -47,6 +47,7 @@ import { crossProjectPlan, applyCrossProjectTransfer } from '../core/crossProjec
 import { scheduleStatus, setSchedule, runWindowNow } from '../core/improvementWindows.js';
 import { queryIndex, knowledgeStats, startEmbeddingBuild, similarChanges } from '../context/knowledgeIndex.js';
 import { buildDigest } from '../iteration/digest.js';
+import { goalAnswer, setGoal } from '../iteration/goal.js';
 import { generateChangelog } from '../iteration/changelog.js';
 import { listReviewQueue, decideReview, reviewStats } from '../core/reviewQueue.js';
 import { can, roleFor } from './rbac.js';
@@ -61,7 +62,7 @@ import {
 } from '../deploy/dora.js';
 import { getScope, setScope, resetScope, scopeBrief, focusShare, THEMES, THEME_KEYS, themeForAgent } from '../core/scope.js';
 import { detectModels, getDetected, getModelConfig, setModelConfig, resetModelConfig, effectiveModels, testModel } from '../core/models.js';
-import { getSetting, setSetting, db } from '../db.js';
+import { getSetting, db } from '../db.js';
 
 const wrap = (fn) => (req, res) => {
   new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
@@ -607,17 +608,8 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.post('/api/scope/reset', wrap((_req, res) => scopeAnswer(res, resetScope())));
 
   // Goal-setting: the operator's current objective the fleet plans toward.
-  const goalAnswer = (goal) => ({ ...(goal || { text: '', area: '' }), areas: projectAreas() });
-  app.get('/api/goal', wrap((_req, res) => res.json(goalAnswer(getSetting('projectGoal', null)))));
-  app.post('/api/goal', wrap((req, res) => {
-    const text = String(req.body?.text || '').slice(0, 400).trim();
-    const asked = String(req.body?.area || '');
-    const area = [...projectAreas(), getSetting('projectGoal', null)?.area].includes(asked) ? asked : '';
-    const goal = text ? { text, area, setAt: Date.now() } : null;
-    setSetting('projectGoal', goal);
-    emit('config.changed', { what: 'goal' });
-    res.json(goalAnswer(goal));
-  }));
+  app.get('/api/goal', wrap((_req, res) => res.json(goalAnswer())));
+  app.post('/api/goal', wrap((req, res) => res.json(setGoal(req.body || {}))));
   app.post('/api/context/findings/:id/resolve', wrap((req, res) => {
     resolveFinding(Number(req.params.id));
     refresh();
@@ -657,10 +649,9 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.get('/api/compliance', wrap((_req, res) => res.json(complianceReport())));
   app.post('/api/compliance/check', wrap((req, res) => {
     const languages = Array.isArray(req.body?.languages) ? req.body.languages : null;
-    res.json(background('compliance', async () => {
-      await runComplianceCheck({ languages });
-      refresh();
-    }, 'compliance check'));
+    const job = startComplianceCheck({ languages });
+    job?.then(refresh);
+    res.json(job ? { started: true } : { started: false, busy: true });
   }));
   app.post('/api/compliance/findings/:id/resolve', wrap((req, res) => {
     resolveComplianceFinding(Number(req.params.id));
@@ -751,9 +742,14 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
       const id = Number(req.params.id);
       if (action === 'apply') {
         // Actually apply the fix (update the agent / run params / manager), not just mark it.
-        const r = await applySignal(id);
+        const r = await applySignal(id, { by: req.user?.email });
         refresh();
         return res.json({ ok: true, applied: r.applied ?? null });
+      }
+      if (action === 'undo') {
+        await undoSignal(id, { by: req.user?.email });
+        refresh();
+        return res.json({ ok: true });
       }
       if (action === 'dismiss') {
         setSignalStatus(id, 'dismissed');

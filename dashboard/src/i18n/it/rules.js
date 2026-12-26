@@ -540,4 +540,6 @@ export default {
   'This address cannot be read: the key that encrypts it has changed. Remove it and add it again.': 'Questo indirizzo non si può leggere: la chiave che lo cifra è cambiata. Toglilo e aggiungilo di nuovo.',
   'Computers of this network that ISL may call': 'Computer di questa rete che ISL può chiamare',
   'Without this, an address of this network is refused: otherwise whoever adds one could reach what is behind the firewall. Names or addresses, separated by commas.': 'Se non è scritto qui, un indirizzo di questa rete viene rifiutato: altrimenti chi ne aggiunge uno potrebbe raggiungere quello che sta dietro il firewall. Nomi o indirizzi, separati da virgole.',
+  'in the last {n} days': 'negli ultimi {n} giorni',
+  'No dangerous change in the last {n} days.': 'Nessuna modifica pericolosa negli ultimi {n} giorni.',
 };

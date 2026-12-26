@@ -100,7 +100,8 @@ test('an objective can be linked to any area of the project', async () => {
   try {
     const url = `http://127.0.0.1:${server.address().port}/api/goal`;
     const post = async (body) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
-    assert.deepEqual(await (await fetch(url)).json(), { text: '', area: '', areas: ['packages/core', 'cmd'] });
+    const none = ({ text, area, areas, progress }) => assert.deepEqual({ text, area, areas, progress }, { text: '', area: '', areas: ['packages/core', 'cmd'], progress: null });
+    none(await (await fetch(url)).json());
     const saved = await post({ text: 'Faster', area: 'cmd' });
     assert.deepEqual([saved.area, saved.areas], ['cmd', ['packages/core', 'cmd']]);
     assert.equal(getSetting('projectGoal').area, 'cmd');
@@ -110,7 +111,7 @@ test('an objective can be linked to any area of the project', async () => {
     // One set before stays, even if the project no longer has that area.
     setSetting('projectGoal', { text: 'Old', area: 'infra' });
     assert.equal((await post({ text: 'Old, reworded', area: 'infra' })).area, 'infra');
-    assert.deepEqual(await post({ text: '' }), { text: '', area: '', areas: ['packages/core', 'cmd'] });
+    none(await post({ text: '' }));
   } finally {
     server.closeAllConnections();
     await new Promise((ok) => server.close(ok));

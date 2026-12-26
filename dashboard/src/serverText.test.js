@@ -15,9 +15,10 @@ const SERVER = path.resolve(__dirname, '../../src');
 const read = (file) => fs.readFileSync(path.join(SERVER, file), 'utf8');
 
 /** The files whose sentences end up on a page as they are written. */
+const list = (dir) => fs.readdirSync(path.join(SERVER, dir)).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`);
 const SPEAKERS = [
-  'managers/baseManager.js', 'managers/index.js', 'bestpractices/complianceManager.js', 'context/contextManager.js',
-  'deploy/deployManager.js', 'reliability/reliabilityManager.js',
+  ...list('managers'), 'bestpractices/complianceManager.js', 'context/contextManager.js',
+  'deploy/deployManager.js', 'reliability/reliabilityManager.js', 'services/contracts.js',
 ];
 
 /** Written for the log, or for a model: no page shows them. */
@@ -26,14 +27,16 @@ const NOT_SHOWN = [
   /^(Product directories|Prisma schema|Top-level entries|What it is|Key flows|Watch out): /, /^Your area — /, /^\(no /, /^No project context available/, /^provided change$/, /^no recent code change/,
   /^handler for /, /^shareFinding failed/, /^answering \{0\} on /, /consecutive failures — alerting/, /^seeded /, /^dispatched \{0\} for/, /^could not restart on/,
   /^(check|profile generation|question generation|doc-updater|terraform drift check|auto drift check) failed/, /^checked \{0\} file/, /^documentation (check incomplete|verified)/, /^post-merge doc check/,
+  /^(SELECT|INSERT INTO|UPDATE) /, /^regular look$/, /^could not do what it advised/,
+  // For the agent, in the language of its instructions: the page shows them as they will be given.
+  /^(Work mostly on|Leave \{0\} alone: your|Before you propose anything, make sure|Learned from your last)/,
   /^defined \{0\} release strategy/, /^terraform drift check/, /^checking terraform/, /^Unknown (signal|agent|manager)/, /^manager \{0\} (dis|en)abled/, /^Applied fix/, /^applied signal/,
 ];
 
 /** The files behind the buttons: what they refuse is shown to whoever pressed one. */
-const list = (dir) => fs.readdirSync(path.join(SERVER, dir)).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`);
 const REFUSERS = [
   ...list('platform'), ...list('platform/routes'), ...list('core'), ...list('runtime'), 'server.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
-  ...['engine', 'parkWork', 'promote', 'promoteAgent', 'promoteRisk', 'refactorPlan'].map((f) => `iteration/${f}.js`), 'bestpractices/bestPracticesDb.js', 'context/contextDb.js',
+  ...['engine', 'parkWork', 'promote', 'promoteAgent', 'promoteRisk', 'refactorPlan'].map((f) => `iteration/${f}.js`), 'bestpractices/bestPracticesDb.js', 'context/contextDb.js', 'context/glossary.js', 'iteration/goal.js', 'reliability/reliabilityManager.js',
 ];
 /** The files whose answers explain themselves: why a release stops, why a measure is missing. */
 const EXPLAINERS = [

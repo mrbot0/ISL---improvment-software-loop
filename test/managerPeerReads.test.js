@@ -39,7 +39,7 @@ before(async () => {
    * Un agente che sta andando male per davvero, perché le conclusioni che questi test misurano si
    * calcolano su questi numeri e non su una finzione:
    *   1 verificata + 4 fallite  → tasso di verifica 20%, il caso che fa gridare Quality;
-   *   0 approvate + 3 respinte  → efficacia 0% con 3 decise, il caso in cui Insights propone di
+   *   0 approvate + 5 respinte  → efficacia 0% con 5 decise (sotto non si giudica), quando Insights propone di
    *                               disabilitare un agente. Senza le respinte quel ramo non gira
    *                               nemmeno, e il test che lo controlla passerebbe a vuoto.
    */
@@ -48,7 +48,7 @@ before(async () => {
   const nuova = () => createProposal({ runId, agentId: 'security', title: 'p', files: [{ path: 'src/a.js' }], severity: 'medium' });
   setProposalStatus(nuova(), 'verified');
   for (let i = 0; i < 4; i++) setProposalStatus(nuova(), 'failed');
-  for (let i = 0; i < 3; i++) setProposalStatus(nuova(), 'rejected');
+  for (let i = 0; i < 5; i++) setProposalStatus(nuova(), 'rejected');
 
   mod = await import('../src/managers/index.js');
   mgrs = mod.startManagers();

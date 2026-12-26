@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseManager } from '../managers/baseManager.js';
+import { debounced, open } from '../managers/signals.js';
+import { releaseState } from './releases.js';
 import { REPO_ROOT } from '../config.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
@@ -185,7 +187,19 @@ export class DeploymentManager extends BaseManager {
     this.on('iteration.finished', (e) => {
       if (e?.status === 'committed') this.autoDrift('iteration');
     });
-    for (const ev of ['deploy.strategy', 'deploy.tf_checked']) this.on(ev, () => this.analyze());
+    const recompute = debounced(() => this.analyze()); // it asks git several things: never while somebody waits for the event to end
+    for (const ev of ['deploy.strategy', 'deploy.tf_checked', 'deploy.promoted', 'iteration.finished']) this.on(ev, recompute);
+    this.every(10 * 60_000, () => this.analyze()); // the time to watch a release ends without any event
+    this.answers.what_is_waiting = () => {
+      const r = releaseState();
+      if (!r.waiting) return { ...r, summary: 'nothing is waiting: everything that was done has been released' };
+      return { ...r, summary: r.blocked ? `${r.waiting} change(s) wait and cannot go out: ${r.blocked}` : `${r.waiting} change(s) are ready to go out` };
+    };
+    this.answers.how_did_it_go = () => {
+      const r = releaseState();
+      if (!r.lastAt) return null;
+      return { ...r, summary: r.broken ? `the last release that went wrong is still open: ${r.broken.why}` : r.watched ? 'the last release is being watched, and nothing has gone wrong so far' : `the last release went well, and there are about ${r.perWeek} a week` };
+    };
   }
 
   autoDrift(reason) {
@@ -216,7 +230,12 @@ export class DeploymentManager extends BaseManager {
       this.setBrief({ status: 'idle', headline: 'No project database open.', stats: {} });
       return;
     }
+    const release = releaseState();
     const stats = {
+      changesToRelease: release.waiting,
+      canRelease: release.canGo,
+      releasesPerWeek: release.perWeek,
+      lastReleaseAt: release.lastAt,
       clouds: det.clouds,
       terraformFiles: det.terraform.fileCount,
       terraformProviders: det.terraform.providers,
@@ -229,19 +248,38 @@ export class DeploymentManager extends BaseManager {
     let status = 'idle';
     let headline;
     const recommendations = [];
-    if (!det.clouds.length && !det.terraform.present) {
+    // The releases first: they are there in every project, the cloud is not.
+    if (release.broken) {
+      status = 'alert';
+      headline = `The last release went wrong: ${release.broken.why}.`;
+      recommendations.push({ topic: `broken:${release.broken.id}`, text: 'Undo it, or say that it has been solved: until then nobody knows whether what is out works.', action: open('deploy') });
+    } else if (release.blocked) {
+      status = 'watching';
+      headline = `${release.waiting} change(s) wait to be released and cannot go: ${release.blocked}`;
+      recommendations.push({ topic: 'blocked', text: `The release is held back: ${release.blocked}`, action: open('deploy') });
+    } else if (release.watched) {
+      status = 'watching';
+      headline = `The last release is being watched: ${release.watched.commits} change(s) went out, and so far nothing has gone wrong.`;
+    } else if (release.waiting) {
+      status = 'watching';
+      headline = `${release.waiting} change(s) are ready to be released.`;
+      if (release.waiting >= 20) recommendations.push({ topic: 'many', text: `${release.waiting} changes are a lot for one release: the more go out together, the harder it is to find the one that broke something.`, action: open('deploy') });
+    }
+    if (tfOpen > 0) recommendations.push({ text: 'Review the Terraform findings on the Cloud page — the code has drifted from the infra.', action: open('cloud') });
+    if (headline) {
+      /* the releases have something to say */
+    } else if (!det.clouds.length && !det.terraform.present) {
       status = 'idle';
-      headline = 'No cloud/IaC deployment surface detected in this project.';
+      headline = release.lastAt ? 'Everything that was done has been released.' : 'No cloud/IaC deployment surface detected in this project.';
     } else if (tfOpen > 0) {
       status = 'alert';
       headline = `${tfOpen} Terraform finding(s): landed code likely needs matching infrastructure changes.`;
-      recommendations.push('Review the Terraform findings on the Cloud page — the code has drifted from the infra.');
     } else {
       status = 'watching';
       const cl = det.clouds.map((c) => c.toUpperCase()).join(' + ') || 'containers';
       headline = `Deploy target: ${cl} · ${det.terraform.fileCount} Terraform file(s)${gcp || aws ? ' · release strategy defined' : ' · no strategy yet'}.`;
-      if (!gcp && det.gcp.active) recommendations.push('Define a GCP release strategy on the Cloud page.');
-      if (!aws && det.aws.active) recommendations.push('Define an AWS release strategy on the Cloud page.');
+      if (!gcp && det.gcp.active) recommendations.push({ text: 'Define a GCP release strategy on the Cloud page.', action: open('cloud') });
+      if (!aws && det.aws.active) recommendations.push({ text: 'Define an AWS release strategy on the Cloud page.', action: open('cloud') });
     }
     this.setBrief({ status, headline, stats, recommendations });
   }

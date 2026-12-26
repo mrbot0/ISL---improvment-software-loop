@@ -41,8 +41,9 @@ function describe(name, values) {
  * @param label what the chart is about, for a screen reader
  * @param ends the words under the first and the last point
  * @param max the top of the scale, when it has one (a score out of 100)
+ * @param marks the points where something changed: a dashed line stands there
  */
-export function AreaChart({ data, series = [], height = 120, label, ends, max, className = '' }) {
+export function AreaChart({ data, series = [], height = 120, label, ends, max, marks = [], className = '' }) {
   if (!data?.length) return <NoData className={className} style={{ height }} />;
   const w = 600;
   const pad = { top: 8, right: 8, bottom: 6, left: 8 };
@@ -59,6 +60,7 @@ export function AreaChart({ data, series = [], height = 120, label, ends, max, c
         {[0, 0.5, 1].map((f) => (
           <line key={f} x1={pad.left} x2={w - pad.right} y1={pad.top + ih * f} y2={pad.top + ih * f} stroke="rgb(var(--ink-700))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
         ))}
+        {marks.map((i) => <line key={i} data-mark x1={x(i)} x2={x(i)} y1={pad.top} y2={floor} stroke={accentRgb('amber')} strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />)}
         {series.map((s) => {
           const colour = accentRgb(s.accent);
           const pts = data.map((d, i) => `${x(i)},${y(d[s.key])}`);

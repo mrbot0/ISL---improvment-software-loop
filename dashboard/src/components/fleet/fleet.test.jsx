@@ -177,6 +177,11 @@ describe('the managers', () => {
     const button = await screen.findByRole('switch', { name: 'Risk is on' });
     expect(button).toBeChecked();
     fireEvent.click(button);
+    // What nobody else will do is said before, not found out after.
+    const asked = await screen.findByRole('dialog', { name: 'Without Risk' });
+    expect(asked.textContent).toMatch(/Nobody notices/);
+    expect(api.setManagerEnabled).not.toHaveBeenCalled();
+    fireEvent.click(within(asked).getByRole('button', { name: 'Switch it off' }));
     await waitFor(() => expect(button).not.toBeChecked());
     expect(api.setManagerEnabled).toHaveBeenCalledWith('Risk', false);
     expect(screen.queryByText('Review them first')).toBeNull();
@@ -187,6 +192,7 @@ describe('the managers', () => {
     api.setManagerEnabled = vi.fn().mockRejectedValue(new Error('administrators only'));
     render(<ToastProvider><Managers managers={{ briefs: [brief], messages: [] }} /></ToastProvider>);
     fireEvent.click(await screen.findByRole('switch', { name: 'Risk is on' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Switch it off' }));
     expect(await screen.findByText('administrators only')).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Risk is on' })).toBeChecked();
   });
@@ -201,7 +207,8 @@ describe('the managers', () => {
   it('does not take a question for something said, and has a word for every kind of message', () => {
     const messages = [{ from: 'Risk', kind: 'report', title: 'Said', ts: 1 }, ...['request', 'withdrawn', 'unanswered', 'error'].map((kind, i) => ({ from: 'Risk', kind, title: 'Asked', ts: 5 + i }))];
     expect(lastDecision(brief, messages, [])).toMatchObject({ title: 'Said', decided: false });
-    const source = ['baseManager.js', 'index.js'].map((f) => fs.readFileSync(path.resolve(__dirname, '../../../../src/managers', f), 'utf8')).join('\n');
+    const managers = path.resolve(__dirname, '../../../../src/managers');
+    const source = fs.readdirSync(managers).map((f) => fs.readFileSync(path.join(managers, f), 'utf8')).join('\n');
     const kinds = [...source.matchAll(/(?:send\([^,()]+, |shareFinding\()'(\w+)'/g)].map((m) => m[1]);
     expect(new Set(kinds).size).toBeGreaterThan(7);
     expect(kinds.filter((k) => !KIND[k] || !italian[KIND[k]])).toEqual([]);

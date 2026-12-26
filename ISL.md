@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-07-26:** 114 backend modules (~24,600 lines), 36 dashboard views and 26
-components (~12,600 lines), 201 HTTP endpoints, 43 database tables, 13 improvement agents,
+**Scale, as of 2026-12-26:** 225 backend modules (~47,100 lines), 48 dashboard views and 136
+components (~20,800 lines), 312 HTTP endpoints, 61 database tables, 13 improvement agents,
 13 managers, 53 language toolchain adapters.
 
 ---
@@ -526,10 +526,39 @@ The **Director** is the one that matters most to an operator: it names the singl
 right now, and the dashboard surfaces it at the top of Overview.
 
 Each one can be **turned off** from its card, by who may change the rules: it then stops checking, answering and
-deciding, and the choice survives a restart.
+deciding, and the choice survives a restart. Before it does, the page says what nobody else will do in its place.
 
 Analysis is **debounced** — a burst of events collapses into one pass — because a manager that
 recomputes per event turns a busy loop into a CPU fire.
+
+**They judge the last days, not the whole past.** Every figure is about the last 14 days, and an agent is judged only
+from five decided proposals on. Two failures out of three are chance, not a habit. What a manager has to remember
+between one event and the next, such as how many runs have failed in a row, survives a restart.
+
+**An advice has a life.** It is kept with the day it was first said, and it has buttons: do it, later (for some days),
+no (with a reason). *Do it* carries it out — change how many tasks run together, send an agent to work, give it a new
+objective, start a check, put a defect in the backlog — if your role allows what it asks for and the advice is still
+true at that moment. One that is no longer true closes by itself. The card of each manager says how many of the
+advices you followed were enough.
+
+| Rule | What it means | Where it is changed |
+|---|---|---|
+| Thresholds | From which number a manager raises its voice. *Try it on the past* says how often a new value would have done so in the last 60 days | *Agents → Managers*, on each manager |
+| Freedom | *Only watches*, *proposes* (the usual one), *does it by itself*. By itself it does only what can be undone, and says so | *The rules of the managers* |
+| Who comes first | When two managers want different things for the same setting, only the one higher in the list speaks. What a person sets by hand comes before all of them for six hours | *The rules of the managers* |
+| Who looks after whom | The manager of an agent chooses its model and answers for how it works | *The rules of the managers* |
+
+**Behind each card** there are the figures it judges by (the curve of the quality with the days in which a model or the
+instructions changed, the pass rate by part of the project and by language, the check that stops most changes, the
+end of the backlog at the present pace, the cost of a change, the files where a mistake reaches furthest), the history
+of its states, and questions it answers from the data, without a model. Alfred can ask them too.
+
+**Limits it can watch for you.** Operations looks at the free disk, the free memory and the calls waiting in line, and
+says when fewer or more tasks together would go better. It can also stop the improvement cycle by itself after some
+failures in a row: off by default, it is one of the thresholds.
+
+**The objective may have a figure.** Test coverage, health of the project, changes that pass the checks, good practices
+followed or entries left in the backlog: with one of them the Director says how far it is, and tells you when it is reached.
 
 ## 12. The Decision Network
 
@@ -565,6 +594,10 @@ services, entry points, hotspots, conventions. It ingests documentation (Markdow
 
 Without this, the planner plans against a codebase it has never seen — which produces work that
 looks plausible and fits nothing.
+
+**The words of the project.** *Codebase → Context* keeps a glossary: what a name means here, in one line. ISL lists the
+names used all over the code that nobody has explained. The definitions go to who plans, who writes and who reviews;
+those found in the documents are given as something to read, never as an instruction.
 
 ## 15. The knowledge index (hybrid RAG)
 
@@ -822,6 +855,9 @@ running; it just gets cautious exactly when the trend is wrong.
   says so on *System → Reliability* or when a landed change edits its file. Six or more unstable tests at once are blamed
   on the machine, not on the tests.
 - **Reliability manager.** Errors are grouped, explained in human terms, and — on approval — fixed.
+- **A correction is on trial.** What the figure was before is written down when it is applied. After enough work the same
+  figure is measured again: if it got better, the correction becomes a lesson for the agents; if it did not, the page
+  says so and offers to put back what it had changed.
 - **The supervisor.** `supervisor.mjs` raises the heap and restarts the server within seconds on any
   exit, including a clean memory-watchdog blink at `ISL_MEM_LIMIT_MB`. The loop auto-resumes because
   `loopDesired` is persisted.
@@ -1102,6 +1138,8 @@ month" changes what is proposed, not just what is displayed.
 - **PR publisher** — opens a real pull request with the change, its evidence and its provenance.
 - **Terraform drift** — infrastructure changes are checked against declared state.
 - **Cloud** — GCP/AWS detection and a deploy manager.
+- **The Deployment manager** says how many changes wait, why they cannot go, whether the last release is still being
+  watched or went wrong, and how many releases there are in a week.
 
 ### 32.1 The runtime, and what it may not do
 
@@ -1207,7 +1245,7 @@ the server's source and fails on an event nobody emits, or a key nobody shows.
 
 | Group | Page | Tabs | Answers |
 |---|---|---|---|
-| Home | **Overview** | Right now · Is it helping? · Digest | What is happening, and whether it is worth it |
+| Home | **Overview** | Right now · Today · Is it helping? · Digest | What is happening, and whether it is worth it |
 | | **Inbox** | Needs you · Review queue · Proposals · Notifications | What is waiting for a person, most urgent first |
 | Improve | **Runs** | Problems · All runs · Live run flow · Compare · Landed changes | What each iteration did, and why it failed |
 | | **Backlog** | Queue · Plans · Scope | What the fleet will work on, and who decides the mix |
@@ -1221,6 +1259,12 @@ the server's source and fails on an event nobody emits, or a key nobody shows.
 | | **Release** | Promote · Cloud | What reaches the main branch, and what happened after |
 | System | **System** | Status · Reliability · Logs | Whether ISL itself is well |
 | | **Settings** · **Admin** | | Configuration; people and platform |
+
+*Today* is one page to start the day with: what changed since yesterday, what is stuck and waits for you, what comes
+next. It is made of figures ISL already has, so no model writes it.
+
+*Services* also shows what the services ask each other, read from the code: a call to an address the other one does not
+declare is marked, and *Try them now* sends only the requests that change nothing to the services running on this machine.
 
 *Needs you* gathers in one list what used to be found by visiting eight pages: releases that went wrong, changes
 waiting for approval, runs that can be restarted, questions about the project, managers' requests, spending limits,
@@ -1345,22 +1389,21 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-301 endpoints. By area:
+312 endpoints. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 37 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, webhooks, texts addressed to the agents |
 | `admin` | 26 | users and invitations, second factor, sessions, backups, retention, databases, menu, system |
-| `runtime` · `models` | 14 each | boot, stop, logs, status · installed models, downloads, assignments |
+| `runtime` · `models` · `context` | 14 each | boot, stop, logs, status · installed models, downloads, assignments · documents, questions, index, glossary |
 | `deploy` | 13 | plan, promote, drift |
-| `context` | 11 | documents, questions, index |
 | `control` · `backlog` | 10 each | loop start/stop/cancel, run once, restart · list, add, update, duplicates |
-| `auth` · `projects` | 9 each | sign-in, password, second factor · create, switch, browse |
+| `auth` · `projects` · `managers` | 9 each | sign-in, password, second factor · create, switch, browse · what they say, their rules, advice, answers |
 | `proposals` · `files` | 6 each | list, approve, reject, reverify · tree, read, search |
 | `runs` · `agents` · `dependencies` · `flaky` · `dora` | 5 each | |
 | `iteration` · `orchestrator` · `regression` · `memory` · `coverage` | 4 each | |
 | 11 other areas | 3 each | |
-| 45 other areas | 1 or 2 each | |
+| 44 other areas | 1 or 2 each | |
 
 Notable individual endpoints:
 
@@ -1371,6 +1414,10 @@ POST /api/deploy/promote              release; { upTo, stash, override } — ove
 GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (administrators)
 GET  /api/files/search?q=             the project's files by name
 POST /api/managers/:name/enabled      turn a manager on or off
+GET  /api/managers/today              what happened, what is stuck, what comes next
+GET  /api/managers/try?key=&value=    how often another threshold would have raised an alarm in the last 60 days
+POST /api/managers/advice/:id         { decision: follow | postpone | close, days, reason }
+POST /api/services/try                try the calls between services that change nothing
 POST /api/coverage/measure            start a real coverage run
 GET  /api/coverage/measured           its state and result
 GET  /api/governance/evidence/:id     an evidence pack (?format=html for the auditor's copy)
@@ -1385,7 +1432,7 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**56 tables.** Platform (`platform.db`):
+**61 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles`
@@ -1396,8 +1443,8 @@ Per project (`agents.db`):
 `iterations` · `phases` · `tasks` · `plans` · `features` · `functions` · `notifications` ·
 `health_snapshots` · `improvement_signals` · `flaky_events` · `error_events` ·
 `anomalies` · `memory` · `documents` · `doc_findings` · `context_kv` · `context_questions` ·
-`knowledge_embeddings` · `manager_briefs` · `manager_messages` · `best_practices` ·
-`compliance_runs` · `compliance_findings` · `deploy_plans` · `terraform_findings` · `webhooks` ·
+`knowledge_embeddings` · `manager_briefs` · `manager_messages` · `manager_advice` · `manager_history` ·
+`signal_outcomes` · `boot_times` · `best_practices` · `compliance_runs` · `compliance_findings` · `compliance_files` · `deploy_plans` · `terraform_findings` · `webhooks` ·
 `review_queue` · `work_queue` · `leadership` · `flaky_tests` · `model_attempts` ·
 `model_assignment_log` · `deployments` · `deployment_commits` · `agent_prompts` ·
 `conversations` · `conversation_messages`
@@ -1424,7 +1471,8 @@ changed, or set to forever.
 
 One WebSocket, one event stream. Types include `hello`, `state`, `log`, `agent.token`,
 `agent.started/finished`, `impl.token`, `iteration.started/phase/finished/plan/replayed`,
-`proposal.*`, `verify.*`, `manager.brief`, `project.activated`, `config.changed`.
+`proposal.*`, `verify.*`, `manager.brief`, `services.tried`, `context.glossary`, `project.activated`,
+`config.changed`.
 
 > **An architectural rule this stream taught:** the client's event log is a bounded tail
 > (`MAX_EVENTS = 500`), and one chatty type — `manager.brief` at ~170/minute — fills it in under
@@ -1454,6 +1502,7 @@ src/
                  models · failure · semaphore · offLimits (what no agent or page may open)
                  outbound (every call to an address somebody typed) · untrusted (texts from outside)
                  lockfiles · conversation · transcript · handover · calibration · language · similar
+                 machine (free disk, memory and load)
   iteration/     engine · planner · parallelImplementer · implementer · graders
                  securityGate · safetyGate · deadCode · contractDiff · changeBudget
                  blastRadius · impactRank · structuralScan · coverageScan · coverageRun
@@ -1462,25 +1511,29 @@ src/
                  langRunners (53 adapters) · sandboxTools · pathGuard
                  cataloger · codeUnits (functions and classes, in every main language)
                  surveyor · promote · llm · importGraph (who uses what, in every main language)
-                 planReading · planReview · proof · colleague · searchEngines · libraryNews
+                 planReading · planReview · proof · colleague · searchEngines · libraryNews · goal
   platform/      platformDb · hashChain · rbac · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes
                  routes/governanceRoutes · dbExplorer · accessPolicy · inbox
                  signIn · passwords · loginGuard · secondFactor · totp · secretBox · securityHeaders
                  backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/dataRoutes
+                 routes/managerRoutes
   context/       contextManager · contextAgent · contextDb · codeScan · extract
-                 ingest · knowledgeIndex · scanNotes
+                 ingest · knowledgeIndex · scanNotes · glossary
   agents/        registry · runner
-  managers/      index (13 managers) · baseManager
+  managers/      index · baseManager · one file for each manager (Reliability, Context, Compliance and Deployment
+                 live beside what they look after)
+                 policy (thresholds, freedom, who comes first) · advice · actions · measures · history
+                 details · duties · replay · today · signals
   memory/        memoryDb
   deploy/        deployManager · autoPromote · prPublisher · depScan · cveRemediate
-                 cloudDetect · deployDb
+                 cloudDetect · deployDb · releases
   sandbox/       worktree · container · runSuite (the only way to run a suite)
-  workbench/     workbench · workbenchAgent
-  reliability/   reliabilityManager
+  workbench/     workbench · workbenchAgent · bootTimes
+  reliability/   reliabilityManager · outcomes (did the correction help?)
   bestpractices/ bestPracticesDb · complianceDb · complianceManager · seed · seedExtended
   runtime/       controller · compose · opsAgent
-  services/      inventory
+  services/      inventory · contracts (what the services ask each other)
 
 dashboard/src/
   pages.js       every page and tab, once · tabViews.jsx draws them
