@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findTestFile, isTestPath, testPathFor } from '../src/iteration/implementer.js';
+import { testMark } from '../src/core/projectRoots.js';
 
 /**
  * Where a test file lives beside its source.
@@ -78,4 +79,9 @@ test('an existing test is found wherever the project keeps it', (t) => {
 test('a test file is recognised in any language, and ordinary names are not', () => {
   for (const f of ['a/test_x.py', 'a/x_test.go', 'spec/x_spec.rb', 'a/LoanTest.java', 'a/__tests__/x.js', 'tests/x.rs', 'a/x.spec.ts']) assert.ok(isTestPath(f), f);
   for (const f of ['src/contest.js', 'src/latest.py', 'src/attestation/x.go', 'src/Protest.java']) assert.ok(!isTestPath(f), f);
+});
+
+test('the mark of a test is what its suite looks for', () => {
+  const marks = { 'tests/test_x.py': 'test_', 'x.spec.py': '.spec', 'a/conftest.py': 'conftest.py', 'a/x_test.go': '_test', 'a/LoanTest.java': 'Test', 'a/LoanTests.cs': 'Tests', 'a/x.test.ts': '.test', 'src/contest.py': '', 'tests/x.js': '' };
+  for (const [file, mark] of Object.entries(marks)) assert.equal(testMark(file), mark, file);
 });
