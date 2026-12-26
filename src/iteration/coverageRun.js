@@ -2,11 +2,13 @@ import { projectRoots } from '../core/projectRoots.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, ACTIVE_PROJECT_ID } from '../config.js';
-import { createSandbox, removeWorktree, run, headCommit, overlayWorkingTree } from '../sandbox/worktree.js';
+import { createSandbox, removeWorktree, headCommit, overlayWorkingTree } from '../sandbox/worktree.js';
 import { projectCache } from '../core/projectCache.js';
 import { REPO_ROOT } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
-import { toolMissing } from './langRunners.js';
+import { containerPath } from '../sandbox/container.js';
+import { runSuite } from '../sandbox/runSuite.js';
+import { toolMissing, whyNotRun } from './langRunners.js';
 
 /**
  * REAL PER-LINE COVERAGE (ISL_IMPROVE "New high-value functions", P1).
@@ -276,6 +278,23 @@ export function coverageBlockers(sandboxRoot, dirs) {
   return out;
 }
 
+/**
+ * Run an adapter's suite and say where its report is, and relative to what.
+ *
+ * It is a test suite like any other, so it goes through the same single entrance: measuring it straight
+ * on this machine would execute outside the container the very code that was just tested inside it.
+ */
+export async function measureWith(adapter, sandbox, out, timeoutMs) {
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true });
+  const [bin, args] = adapter.cmd(adapter.root, out);
+  const res = await runSuite(sandbox, { id: adapter.id, bin, args, cwd: adapter.root }, { timeoutMs, out });
+  // The report names files as the runner saw them, and in a container the worktree is somewhere else.
+  return res.isolated
+    ? { res, repoBase: containerPath('.'), projectBase: containerPath(adapter.projectDir) }
+    : { res, repoBase: sandbox, projectBase: adapter.root };
+}
+
 /* ──────────────────────────────── the run ─────────────────────────────────── */
 
 /** The projects to measure: the ones asked for, or every one in the repository. */
@@ -309,11 +328,7 @@ export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTre
       if (!adapter) continue;
 
       const out = outDirFor(`${adapter.id}-${dir.replace(/[^\w.-]+/g, '_')}`);
-      fs.rmSync(out, { recursive: true, force: true });
-      fs.mkdirSync(out, { recursive: true });
-
-      const [bin, args] = adapter.cmd(adapter.root, out);
-      const res = await run(bin, args, { cwd: adapter.root, timeoutMs });
+      const { res, repoBase } = await measureWith(adapter, sandbox, out, timeoutMs);
 
       // A red suite still produces a coverage report for whatever DID run, so the report is read
       // regardless of exit code — but the caller is told the suite failed, because coverage
@@ -321,10 +336,10 @@ export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTre
       let files = [];
       let readError = null;
       try {
-        files = adapter.read(out, sandbox).filter((f) => f.file && f.lines > 0);
+        files = adapter.read(out, repoBase).filter((f) => f.file && f.lines > 0);
       } catch (err) {
         readError = toolMissing(res)
-          ? `${adapter.id} is not installed on this host`
+          ? whyNotRun(res, adapter.id)
           : `no readable coverage report (${err.code === 'ENOENT' ? 'report not produced' : err.message})`;
       }
 

@@ -1,7 +1,7 @@
 import { WORK_BRANCH, AGENT_IDENTITY } from '../config.js';
 import { git, createSandbox, removeWorktree, moveBranch } from '../sandbox/worktree.js';
 import { runSuite } from '../sandbox/runSuite.js';
-import { testCommandFor, toolMissing } from './langRunners.js';
+import { testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -49,7 +49,7 @@ async function verifyAt(sha, { projectDir = '.', timeoutMs = 240_000 } = {}) {
     const suite = testCommandFor(dir, projectDir);
     if (!suite) return { ok: null, why: 'no test suite' };
     const res = await runSuite(dir, suite, { timeoutMs });
-    if (toolMissing(res)) return { ok: null, why: `${suite.id} is not installed on this machine` };
+    if (toolMissing(res)) return { ok: null, why: whyNotRun(res, suite.id) };
     return { ok: res.exitCode === 0, exitCode: res.exitCode, output: (res.output || '').slice(-1500) };
   } finally {
     removeWorktree(dir);

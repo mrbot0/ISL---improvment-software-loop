@@ -242,7 +242,7 @@ export async function verifyAtCommit(sha, { signal } = {}) {
   const { createSandbox, removeWorktree } = await import('../sandbox/worktree.js');
   const { runSuite } = await import('../sandbox/runSuite.js');
   const { verifyLocalExecution } = await import('../workbench/workbench.js');
-  const { testCommandFor, toolMissing } = await import('./langRunners.js');
+  const { testCommandFor, toolMissing, whyNotRun } = await import('./langRunners.js');
 
   let sandbox = null;
   const started = Date.now();
@@ -260,7 +260,7 @@ export async function verifyAtCommit(sha, { signal } = {}) {
       const suite = testCommandFor(sandbox, dir);
       if (!suite) continue;
       const res = await runSuite(sandbox, suite);
-      if (toolMissing(res)) { suites.push({ dir, id: suite.id, skipped: true, reason: `${suite.id} not installed` }); continue; }
+      if (toolMissing(res)) { suites.push({ dir, id: suite.id, skipped: true, reason: whyNotRun(res, suite.id) }); continue; }
       suites.push({ dir, id: suite.id, ok: res.exitCode === 0, exitCode: res.exitCode, output: res.exitCode === 0 ? undefined : String(res.output || '').slice(-2000) });
     }
 

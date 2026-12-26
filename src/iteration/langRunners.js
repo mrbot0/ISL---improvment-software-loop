@@ -178,6 +178,10 @@ function mvnBin(root) {
  * `run()` knows the answer for certain, because it is the one that launches the program.
  */
 export const toolMissing = (res) => res?.spawnError === true;
+/** The words for a check that did not run. A refusal is a choice of the operator, not a missing tool. */
+export const whyNotRun = (res, id) => (res?.refused
+  ? `${id} was not run: this project only allows isolated runs, and ${res.isolationReason}`
+  : `${id} is not installed on this machine`);
 
 /* ─────────────────────────────────── API ──────────────────────────────────── */
 

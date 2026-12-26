@@ -5,7 +5,7 @@ import { matchesAny } from '../glob.js';
 import { git } from '../sandbox/worktree.js';
 import { runSuite } from '../sandbox/runSuite.js';
 import { projectRoots, projectsTouched } from '../core/projectRoots.js';
-import { parseCheckAll, testCommandFor, toolMissing } from './langRunners.js';
+import { parseCheckAll, testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { queryIndex } from '../context/knowledgeIndex.js';
 
 
@@ -392,19 +392,20 @@ export function makeImplementerTools(sandboxRoot) {
         dirs = [asked];
       }
       const ran = [];
+      const notRun = [];
       const seen = new Set();
       for (const dir of dirs) {
         const suite = testCommandFor(sandboxRoot, dir);
         if (!suite || seen.has(suite.cwd)) continue;
         seen.add(suite.cwd);
         const res = await runSuite(sandboxRoot, suite);
-        if (toolMissing(res)) continue;
+        if (toolMissing(res)) { notRun.push(whyNotRun(res, suite.id)); continue; }
         if (res.exitCode !== 0) {
           return `✕ tests FAIL in ${dir} (${suite.id}, exit ${res.exitCode}). Fix the code and run_tests again.\n\n--- output (tail) ---\n${(res.output || '').slice(-2500)}`;
         }
         ran.push(`${dir} (${suite.id}, ${res.ms}ms)`);
       }
-      if (!ran.length) return 'The files parse, but no runnable test suite covers them.';
+      if (!ran.length) return `The files parse, but ${notRun[0] || 'no runnable test suite covers them'}.`;
       return `✓ tests PASS: ${ran.join(', ')}. Your change is verified — call finish().`;
     },
 

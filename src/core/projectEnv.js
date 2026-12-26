@@ -12,7 +12,11 @@ import { AGENTS_ROOT } from '../config.js';
  * databases from the sandbox.
  */
 const OURS = /^(ISL_|OLLAMA_|ITERATION_|AUTOSTART_|LOOP_|SESSION_TTL|DEFAULT_PROJECT_|MAX_(PENDING|ITERATIONS)_|IMPLEMENTER_)|^(PORT|ADMIN_EMAIL|AUTH_SECRET|APPLY_MODE|WORK_BRANCH|JWT_SECRET)$/;
-const CREDENTIAL = /(^|_)(TOKEN|API_KEY|SECRET|SECRET_KEY|PASSWORD|PASSWD|CREDENTIALS|PRIVATE_KEY)$/;
+const CREDENTIAL = /TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|APIKEY|ACCESSKEY|(^|_)(KEY|PAT|PWD|AUTH|COOKIE)$|_KEY_|CONNECTION_?STRING|_DSN$|^SSH_(AUTH_SOCK|AGENT_PID)$/;
+/** `scheme://user:password@host`, whatever the variable is called. */
+const CARRIES_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]*:[^/\s@]+@/i;
+/** What the operator decides to hand over anyway, by name. */
+const granted = (env) => new Set(String(env.ISL_PROJECT_ENV || '').split(/[\s,]+/).filter(Boolean));
 
 /** Whatever ISL's own .env defines was written for ISL. */
 let _fromFile = null;
@@ -26,6 +30,12 @@ function ownNames() {
 
 export function projectEnv(extra = {}, env = process.env) {
   const own = ownNames();
-  const kept = Object.entries(env).filter(([k]) => !own.has(k) && !OURS.test(k.toUpperCase()) && !CREDENTIAL.test(k.toUpperCase()));
+  const allowed = granted(env);
+  const kept = Object.entries(env).filter(([k, v]) => {
+    const name = k.toUpperCase();
+    if (name === 'PWD') return true; // the shell's working directory, not a password
+    if (/^(ISL_|AUTH_SECRET$|JWT_SECRET$)/.test(name)) return false;
+    return allowed.has(k) || (!own.has(k) && !OURS.test(name) && !CREDENTIAL.test(name) && !CARRIES_PASSWORD.test(String(v)));
+  });
   return { ...Object.fromEntries(kept), CI: 'true', ...extra };
 }

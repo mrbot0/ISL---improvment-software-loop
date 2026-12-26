@@ -4,7 +4,7 @@ import { llmText } from './llm.js';
 import { findDeadCode } from './deadCode.js';
 import { scanDiff, scorePenalty } from './securityGate.js';
 import { scanSafety } from './safetyGate.js';
-import { parseCheckAll, testCommandFor, toolMissing } from './langRunners.js';
+import { parseCheckAll, testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { confirmFlaky, recordFlakyEvent, getFlakyRetries } from './flaky.js';
 import { failsAtBase } from './bisect.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
@@ -185,7 +185,7 @@ export async function test({ sandboxRoot, changedPaths = [], iterationId = null,
     if (isolated === false && isolationReason) lastIsolation = { isolated: false, reason: isolationReason };
     else if (isolated) lastIsolation = { isolated: true, reason: null };
     if (toolMissing(res)) {
-      results.push({ project: dir, id: suite.id, ok: true, skipped: true, summary: `${suite.id} not installed` });
+      results.push({ project: dir, id: suite.id, ok: true, skipped: true, summary: whyNotRun(res, suite.id) });
       continue;
     }
     let ok = exitCode === 0;

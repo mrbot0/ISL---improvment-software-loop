@@ -6,7 +6,7 @@ import { REPO_ROOT } from '../config.js';
 import { createSandbox, removeWorktree } from './worktree.js';
 import { runSuite } from './runSuite.js';
 import { projectsTouched } from '../core/projectRoots.js';
-import { lintCommandFor, parseCheckAll, testCommandFor, toolMissing } from '../iteration/langRunners.js';
+import { lintCommandFor, parseCheckAll, testCommandFor, toolMissing, whyNotRun } from '../iteration/langRunners.js';
 import { log } from '../logger.js';
 
 /** Public exports + routes declared in a source string — the regression surface. */
@@ -77,7 +77,7 @@ async function* checksFor(sandbox, paths) {
       }
       const res = await runSuite(sandbox, command);
       yield toolMissing(res)
-        ? skipped(name, `${command.id} is not installed`)
+        ? skipped(name, whyNotRun(res, command.id))
         : { name, ok: res.exitCode === 0, exitCode: res.exitCode, ms: res.ms, output: tail(res.output), isolated: res.isolated };
     }
   }

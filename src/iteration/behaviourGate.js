@@ -1,6 +1,6 @@
 import { createSandbox, removeWorktree } from '../sandbox/worktree.js';
 import { runSuite as execSuite } from '../sandbox/runSuite.js';
-import { testCommandFor, toolMissing } from './langRunners.js';
+import { testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -88,7 +88,7 @@ async function runSuite(root, projectDir) {
   if (!suite) return { ran: false, reason: 'no test suite detected' };
   const res = await execSuite(root, suite);
   const { exitCode, output } = res;
-  if (toolMissing(res)) return { ran: false, reason: `${suite.id} is not installed` };
+  if (toolMissing(res)) return { ran: false, reason: whyNotRun(res, suite.id) };
   return { ran: true, id: suite.id, ok: exitCode === 0, exitCode, counts: parseCounts(output) };
 }
 

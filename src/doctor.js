@@ -6,7 +6,7 @@ import { health } from './ollama.js';
 import { createSandbox, currentBranch, headCommit, removeWorktree } from './sandbox/worktree.js';
 import { runSuite } from './sandbox/runSuite.js';
 import { projectRoots } from './core/projectRoots.js';
-import { testCommandFor, toolMissing } from './iteration/langRunners.js';
+import { testCommandFor, toolMissing, whyNotRun } from './iteration/langRunners.js';
 
 const checks = [];
 const record = (name, ok, detail) => {
@@ -50,7 +50,7 @@ try {
     const suite = testCommandFor(sandbox, p);
     if (!suite) continue;
     const res = await runSuite(sandbox, suite);
-    if (toolMissing(res)) { record(`${p}: ${suite.id}`, false, `${suite.id} is not installed on this machine`); continue; }
+    if (toolMissing(res)) { record(`${p}: ${suite.id}`, false, whyNotRun(res, suite.id)); continue; }
     record(`${p}: ${suite.id} suite green at HEAD`, res.exitCode === 0, `exit ${res.exitCode} in ${res.ms}ms, ${res.isolated ? `in ${res.image}` : `on this machine (${res.isolationReason})`}`);
     if (res.exitCode !== 0) console.log(res.output.slice(-800));
   }

@@ -1,7 +1,7 @@
 import { db, registerSchema, getSetting, setSetting } from '../db.js';
 import { createSandbox, removeWorktree } from '../sandbox/worktree.js';
 import { runSuite } from '../sandbox/runSuite.js';
-import { testCommandFor, toolMissing } from './langRunners.js';
+import { testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -100,7 +100,7 @@ export async function detectFlaky({ projectDir = '.', runs = 4, commit = 'HEAD' 
     const codes = [];
     for (let i = 0; i < runs; i++) {
       const res = await runSuite(dir, suite);
-      if (toolMissing(res)) return { ran: 0, flaky: false, reason: `${suite.id} is not installed on this machine` };
+      if (toolMissing(res)) return { ran: 0, flaky: false, reason: whyNotRun(res, suite.id) };
       codes.push(res.exitCode);
     }
     const passes = codes.filter((c) => c === 0).length;

@@ -2,6 +2,7 @@ import { currentEngine, engineSnapshot } from '../core/containerEngine.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { ACTIVE_PROJECT_ID } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
 import { log } from '../logger.js';
 
@@ -14,8 +15,11 @@ import { log } from '../logger.js';
  * not a mount: the code under test cannot touch the files that are about to be committed, and it works
  * with an engine that cannot reach this machine's disk.
  *
- * Two rules:
+ * Three rules:
  *   - It never claims more than it did. Every result says `isolated`, and why not when it is false.
+ *   - Only a missing engine, image or toolchain sends a suite to this machine. Anything the project's own
+ *     files can cause — a dependency that cannot be downloaded, a tree that cannot be copied — is a failed
+ *     check, or the change under test would decide for itself to run outside.
  *   - WHERE A SUITE RUNS IS NEVER UP TO THE REPOSITORY. The image comes from the table below or from the
  *     operator's setting. It used to be read from the repository's own devcontainer.json, so a change
  *     could name an image that does not exist and be run on the host instead.
@@ -30,12 +34,16 @@ const lg = log.for('container');
  * `fetch` only downloads: neither command executes anything that belongs to the project.
  */
 const TOOLCHAINS = {
-  javascript: { image: 'node:22-slim', cache: '/root/.npm' },
-  go: { image: 'golang:1', cache: '/go/pkg/mod', fetch: ['go', ['mod', 'download']] },
-  rust: { image: 'rust:1-slim', cache: '/usr/local/cargo/registry', fetch: ['cargo', ['fetch']], env: ['CARGO_TARGET_DIR=/tmp/target'] },
+  javascript: { image: 'node:22-slim' },
+  go: { image: 'golang:1', cache: '/go/pkg/mod', fetch: () => ({ command: 'go', args: ['mod', 'download'] }) },
+  rust: {
+    image: 'rust:1-slim', cache: '/usr/local/cargo/registry', env: ['CARGO_TARGET_DIR=/tmp/target'],
+    // From `/`, so cargo does not read the project's .cargo/config.toml: it can name a program to run.
+    fetch: (dir) => ({ command: 'cargo', args: ['fetch', '--manifest-path', `${dir}/Cargo.toml`], workdir: '/' }),
+  },
 };
 /** Test adapter id -> toolchain. Everything else runs on this machine, and says so. */
-const SUITE_LANGUAGE = { 'node-test': 'javascript', vitest: 'javascript', jest: 'javascript', mocha: 'javascript', go: 'go', cargo: 'rust' };
+const SUITE_LANGUAGE = { 'node-test': 'javascript', vitest: 'javascript', jest: 'javascript', mocha: 'javascript', go: 'go', cargo: 'rust', 'cargo-llvm-cov': 'rust' };
 export const languageOfSuite = (id) => SUITE_LANGUAGE[id] ?? null;
 
 const IMAGE_SETTING = 'verification.image';
@@ -53,6 +61,16 @@ export function setVerificationImage(ref) {
   return v || null;
 }
 
+/**
+ * "Isolated or not at all". Off by default: a Node project whose dependencies are installed on this
+ * machine cannot run in a container, and would be left with no tests.
+ */
+const REQUIRED_SETTING = 'verification.requireIsolation';
+export function isolationRequired() {
+  try { return getSetting(REQUIRED_SETTING, 'false') === 'true'; } catch { return false; }
+}
+export const setIsolationRequired = (on) => { setSetting(REQUIRED_SETTING, on ? 'true' : 'false'); return !!on; };
+
 /** The image a suite runs in: the operator's choice, or the one for its toolchain. */
 export function resolveImage(language, chosen = verificationImage()) {
   if (chosen) return { image: chosen, source: 'operator' };
@@ -62,8 +80,17 @@ export function resolveImage(language, chosen = verificationImage()) {
 }
 
 /** What the operator is getting, in words that do not overclaim. */
-export function isolationStatus(engine = engineSnapshot(), chosen = verificationImage()) {
-  const base = { isolated: false, partial: !!engine.running, engineAvailable: !!engine.running, runtime: engine.running ? engine.runtime : null, image: chosen };
+export function isolationStatus(engine = engineSnapshot(), chosen = verificationImage(), required = isolationRequired()) {
+  const base = { isolated: false, partial: !!engine.running, required, engineAvailable: !!engine.running, runtime: engine.running ? engine.runtime : null, image: chosen };
+  if (required) {
+    return {
+      ...base,
+      isolated: !!engine.running,
+      detail: engine.running
+        ? 'Only isolated runs are allowed: a suite that cannot run in a container is not run, and neither are the linter and the boot check.'
+        : `Only isolated runs are allowed and there is no container engine (${engine.reason}), so no test runs at all.`,
+    };
+  }
   if (!engine.running) return { ...base, detail: `NOT isolated: ${engine.reason}. Tests run directly on this machine, so one with a side effect can reach it.` };
   return {
     ...base,
@@ -105,6 +132,13 @@ export function depCacheKey(repoRoot, projectDir = '.') {
 /* --------------------------- command construction -------------------------- */
 
 const slashes = (p) => String(p).replace(/\\/g, '/');
+/** Where a step leaves files that ISL wants back, such as a coverage report. */
+const REPORT_DIR = '/isl-report';
+/** A project folder as the container sees it. */
+export const containerPath = (dir = '.') => {
+  const rel = slashes(dir).replace(/^\.\//, '');
+  return rel === '.' || !rel ? '/work' : `/work/${rel}`;
+};
 
 /**
  * The same command, as the container sees it: the worktree is `/work`, and this process's own Node is
@@ -113,8 +147,10 @@ const slashes = (p) => String(p).replace(/\\/g, '/');
  * Without this every JavaScript suite was started as `C:\\Program Files\\nodejs\\node.exe`, was not found,
  * and fell back to the host.
  */
-export function insideContainer(worktree, command, args = []) {
+export function insideContainer(worktree, command, args = [], out = null) {
   const root = slashes(worktree).replace(/\/$/, '');
+  // A report path is usually the tail of an option (`--cov-report=lcov:<path>`), so it is replaced in place.
+  const report = (value) => (out && slashes(value).includes(slashes(out)) ? slashes(value).replace(slashes(out), REPORT_DIR) : null);
   const same = (x, y) => (process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y);
   const map = (value) => {
     const v = slashes(value);
@@ -123,16 +159,15 @@ export function insideContainer(worktree, command, args = []) {
   };
   const cmd = command === process.execPath ? 'node' : path.isAbsolute(command) ? map(command) : command;
   if (!cmd) return null;
-  return { command: cmd, args: args.map((x) => map(x) ?? String(x)) };
+  return { command: cmd, args: args.map((x) => report(x) ?? map(x) ?? String(x)) };
 }
 
 /**
  * The engine's arguments for creating the container of one step. Separate from running it so that
  * "network off" and "nothing of this machine is mounted" are things a test can assert.
  */
-export function buildCreateArgs({ image, projectDir = '.', command, args = [], network = false, cacheKey = null, language = null, memory = '4g', cpus = '2' }) {
+export function buildCreateArgs({ image, projectDir = '.', command, args = [], network = false, cacheKey = null, language = null, memory = '4g', cpus = '2', workdir = null }) {
   const kit = TOOLCHAINS[language] || {};
-  const rel = slashes(projectDir).replace(/^\.\//, '');
   const out = [
     'create',
     // Downloading an image is the operator's decision, not a side effect of a test run.
@@ -143,32 +178,51 @@ export function buildCreateArgs({ image, projectDir = '.', command, args = [], n
     // A runaway test must not take the operator's machine with it.
     '--memory', memory,
     '--cpus', cpus,
-    '--workdir', rel === '.' ? '/work' : `/work/${rel}`,
+    '--workdir', workdir || containerPath(projectDir),
     '--env', 'CI=true',
     '--env', 'FORCE_COLOR=0',
   ];
   for (const e of kit.env || []) out.push('--env', e);
-  // The engine's own volume: downloaded packages are never written to the operator's disk.
-  if (cacheKey && kit.cache) out.push('--mount', `type=volume,src=isl-deps-${cacheKey},dst=${kit.cache}`);
+  /*
+   * The engine's own volume: downloaded packages are never written to the operator's disk. Only the step
+   * that downloads may write to it. A suite that could would leave a doctored package for the next run,
+   * the one that compares the change with the version before it included.
+   */
+  if (cacheKey && kit.cache) out.push('--mount', `type=volume,src=isl-deps-${cacheKey},dst=${kit.cache}${network ? '' : ',readonly'}`);
   out.push(image, command, ...args);
   return out;
 }
 
 const ENGINE_MS = 60_000;
 
+const MAX_REPORT_BYTES = 64 * 1024 * 1024;
+/** What came out of a container was written by the code under test: plain files of a sane size, nothing else. */
+function keepPlainFiles(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) keepPlainFiles(p);
+    else if (!e.isFile() || fs.statSync(p).size > MAX_REPORT_BYTES) fs.rmSync(p, { force: true });
+  }
+}
+
 /**
- * One step in a container of its own, removed afterwards. Null when there was no container to run it
- * in: `create` and `cp` execute nothing that belongs to the project, so that answer is the engine's and
- * cannot be faked by the code under test — as an exit code or a printed message could.
+ * One step in a container of its own, removed afterwards. Null when the engine did not create it: that
+ * happens before anything of the project is involved, so the code under test cannot cause it.
  */
-async function inContainer(engine, worktree, step, timeoutMs, hostRun) {
+async function inContainer(engine, worktree, step, timeoutMs, hostRun, out = null) {
   const made = await hostRun(engine, buildCreateArgs(step), { timeoutMs: ENGINE_MS });
   const id = /^[0-9a-f]{12,64}$/m.exec(made.output || '')?.[0];
   if (made.exitCode !== 0 || !id) return null;
   try {
     const copied = await hostRun(engine, ['cp', `${worktree}${path.sep}.`, `${id}:/work`], { timeoutMs: 2 * ENGINE_MS });
-    if (copied.exitCode !== 0) return null;
-    return await hostRun(engine, ['start', '--attach', id], { timeoutMs });
+    if (copied.exitCode !== 0) return { exitCode: 1, output: `the code could not be copied into the container\n${copied.output || ''}`, ms: copied.ms };
+    if (out) await hostRun(engine, ['cp', `${out}${path.sep}.`, `${id}:${REPORT_DIR}`], { timeoutMs: ENGINE_MS });
+    const ran = await hostRun(engine, ['start', '--attach', id], { timeoutMs });
+    if (out) {
+      await hostRun(engine, ['cp', `${id}:${REPORT_DIR}/.`, out], { timeoutMs: ENGINE_MS });
+      keepPlainFiles(out);
+    }
+    return ran;
   } finally {
     // Also what stops it after a timeout: killing the client leaves the container running.
     await hostRun(engine, ['rm', '--force', id], { timeoutMs: ENGINE_MS });
@@ -197,42 +251,48 @@ const _fetched = new Set();
 /**
  * Run one verification step, in a container when possible.
  *
- * Returns what the host runner returns, plus `isolated` and, when it is false, `isolationReason`.
+ * Returns what the host runner returns, plus `isolated` and, when it is false, `isolationReason`. With
+ * `requireIsolation` on, a step that cannot be isolated comes back `refused` and nothing was executed.
  *
- * @param {{worktree:string, projectDir?:string, command:string, args?:string[], timeoutMs?:number, language?:string|null}} spec
+ * @param {{worktree:string, projectDir?:string, command:string, args?:string[], timeoutMs?:number, language?:string|null, out?:string|null}} spec
+ *   `out`: an empty folder of this machine that receives the files the step writes for ISL
  * @param {(cmd:string, args:string[], opts:object) => Promise<{exitCode:number,output:string,ms:number}>} hostRun
  */
 export async function runVerification(spec, hostRun) {
-  const { worktree, projectDir = '.', command, args = [], timeoutMs = 300_000, language = null } = spec;
-  const onHost = async (isolationReason) => ({
-    ...(await hostRun(command, args, { cwd: path.join(worktree, projectDir), timeoutMs })), isolated: false, isolationReason,
-  });
+  const { worktree, projectDir = '.', command, args = [], timeoutMs = 300_000, language = null, out = null } = spec;
+  const onHost = async (isolationReason) => (isolationRequired()
+    ? { exitCode: -1, spawnError: true, refused: true, output: `not run: ${isolationReason}`, ms: 0, isolated: false, isolationReason }
+    : { ...(await hostRun(command, args, { cwd: path.join(worktree, projectDir), timeoutMs })), isolated: false, isolationReason });
 
   const rt = await currentEngine();
   if (!rt.running) return onHost(rt.reason);
   if (hasLinkedModules(worktree, projectDir)) return onHost('its dependencies are installed on this machine, for this machine');
   const img = resolveImage(language);
   if (!img.image) return onHost(img.reason);
-  const inside = insideContainer(worktree, command, args);
+  const inside = insideContainer(worktree, command, args, out);
   if (!inside) return onHost(`${path.basename(command)} belongs to this machine and does not exist in a container`);
   if (!inside.command.startsWith('/work/') && !(await commandInImage(rt.bin, img.image, inside.command, hostRun))) {
     return onHost(`${img.image} is not on this machine, or does not contain ${inside.command}`);
   }
 
-  const cacheKey = depCacheKey(worktree, projectDir);
+  const lock = depCacheKey(worktree, projectDir);
+  const cacheKey = lock && `${String(ACTIVE_PROJECT_ID ?? 'none').replace(/[^a-z0-9_.-]/gi, '-')}-${lock}`;
   const step = { image: img.image, projectDir, cacheKey, language };
-  const fetch = TOOLCHAINS[language]?.fetch;
+  const isolated = { isolated: true, runtime: rt.runtime, image: img.image, imageSource: img.source };
+  const noContainer = () => {
+    lg.warn(`${rt.runtime} could not create a container from ${img.image}`);
+    return onHost(`${rt.runtime} could not create a container from ${img.image}`);
+  };
+
+  const fetch = TOOLCHAINS[language]?.fetch?.(containerPath(projectDir));
   if (fetch && cacheKey && !_fetched.has(`${language}:${cacheKey}`)) {
-    const got = await inContainer(rt.bin, worktree, { ...step, command: fetch[0], args: fetch[1], network: true }, timeoutMs, hostRun);
-    // Without its dependencies the suite would fail for a reason that has nothing to do with the change.
-    if (got?.exitCode !== 0) return onHost('its dependencies could not be downloaded into the container');
+    const got = await inContainer(rt.bin, worktree, { ...step, ...fetch, network: true }, timeoutMs, hostRun);
+    if (!got) return noContainer();
+    // The project's own files decide what is downloaded, so this is their failure and not a way out.
+    if (got.exitCode !== 0) return { ...got, ...isolated, output: `the dependencies could not be downloaded\n${got.output || ''}` };
     _fetched.add(`${language}:${cacheKey}`);
   }
 
-  const r = await inContainer(rt.bin, worktree, { ...step, ...inside }, timeoutMs, hostRun);
-  if (!r) {
-    lg.warn(`${rt.runtime} could not create a container from ${img.image} — verifying on this machine`);
-    return onHost(`${rt.runtime} could not create a container from ${img.image}`);
-  }
-  return { ...r, isolated: true, runtime: rt.runtime, image: img.image, imageSource: img.source };
+  const r = await inContainer(rt.bin, worktree, { ...step, ...inside }, timeoutMs, hostRun, out);
+  return r ? { ...r, ...isolated } : noContainer();
 }

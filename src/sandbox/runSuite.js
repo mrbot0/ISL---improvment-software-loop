@@ -7,14 +7,15 @@ import { languageOfSuite, runVerification } from './container.js';
  *
  * The first run of a suite went through the container, while its retries, the comparison with the base
  * commit and the bisect ran it again straight on this machine. A change only had to fail once inside
- * the sandbox to be executed outside it.
+ * the sandbox to be executed outside it. The coverage measurement did the same.
  *
  * @param {string} worktree  root of the sandbox
  * @param {{id:string, bin:string, args:string[], cwd:string}} suite  from `testCommandFor`
  */
-export function runSuite(worktree, suite, { timeoutMs = 300_000 } = {}) {
+export function runSuite(worktree, suite, { timeoutMs = 300_000, out = null } = {}) {
   return runVerification({
     worktree,
+    out,
     projectDir: path.relative(worktree, suite.cwd).replace(/\\/g, '/') || '.',
     command: suite.bin,
     args: suite.args,

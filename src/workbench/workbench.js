@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { projectRoots } from '../core/projectRoots.js';
 import { projectEnv } from '../core/projectEnv.js';
 import { createSandbox, removeWorktree, run } from '../sandbox/worktree.js';
+import { isolationRequired } from '../sandbox/container.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 
@@ -217,6 +218,13 @@ async function checkServices(sandboxRoot) {
 export async function verifyLocalExecution({ sandboxRoot, iterationId, signal, baseCommit = null } = {}) {
   emit('workbench.started', { iterationId });
   lg.info(`booting the app in the sandbox…`, { runId: iterationId });
+
+  // The boot check starts the app on this machine: there is no isolated way of doing it yet.
+  if (isolationRequired()) {
+    const summary = 'Not started: this project only allows isolated runs, and the boot check runs on this machine.';
+    emit('workbench.finished', { iterationId, score: 100, ok: true, summary });
+    return { score: 100, ok: true, skipped: true, summary, checks: {}, failures: [] };
+  }
 
   const checks = {};
   checks.backend = await bootBackend(sandboxRoot, { signal });

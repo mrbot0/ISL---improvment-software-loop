@@ -68,6 +68,10 @@ test('the server is found wherever it is, and a library is not started', () => {
 test('code under test does not receive the secrets or the settings of ISL', () => {
   const env = projectEnv({ PORT: '5000' }, { PATH: '/bin', AUTH_SECRET: 's', ISL_LLM_API_KEY: 'k', GITHUB_TOKEN: 't', ISL_DATA_DIR: '/live', PORT: '7878', DATABASE_URL: 'postgres://dev' });
   assert.deepEqual(env, { PATH: '/bin', DATABASE_URL: 'postgres://dev', CI: 'true', PORT: '5000' });
+  const secrets = { AWS_ACCESS_KEY_ID: '1', AWS_SECRET_ACCESS_KEY: '2', STRIPE_KEY: '3', GH_PAT: '4', PGPASSWORD: '5', AZURE_STORAGE_CONNECTION_STRING: '6', SSH_AUTH_SOCK: '/s', SENTRY_DSN: '7', MONGO: 'mongodb://user:pw@host/db' };
+  assert.deepEqual(projectEnv({}, { ...secrets, JAVA_HOME: '/jdk', PWD: '/here' }), { JAVA_HOME: '/jdk', PWD: '/here', CI: 'true' });
+  // The operator can hand one over by name, but never the ones that open ISL itself.
+  assert.deepEqual(projectEnv({}, { STRIPE_KEY: '3', AUTH_SECRET: 's', ISL_PROJECT_ENV: 'STRIPE_KEY, AUTH_SECRET' }), { STRIPE_KEY: '3', CI: 'true' });
 });
 
 test('git status gives whole names: the first one, one with spaces, one with an accent', () => {
