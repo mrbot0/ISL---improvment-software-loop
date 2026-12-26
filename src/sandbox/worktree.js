@@ -1,4 +1,4 @@
-import { gitBin } from '../core/resolveBin.js';
+import { gitBin, resolveBin } from '../core/resolveBin.js';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -281,14 +281,27 @@ const TAIL_CHARS = 20_000;
 export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn(command, args, {
-      cwd,
-      env: { ...process.env, CI: 'true', FORCE_COLOR: '0' },
-    });
+    // `spawnError` is the ONLY way to say "the program never ran". Callers skip a check on that and on
+    // nothing else: words in the output can be printed by the very code being checked.
+    const notStarted = (why) => resolve({ exitCode: -1, spawnError: true, output: why, ms: Date.now() - started });
+    const bin = resolveBin(command, { scripts: true });
+    if (!bin) return notStarted(`${command} is not installed on this machine`);
+    let child;
+    try {
+      const env = { ...process.env, CI: 'true', FORCE_COLOR: '0' };
+      if (/\.(cmd|bat)$/i.test(bin)) {
+        // Windows runs these only through cmd.exe (gradlew.bat, mvnw.cmd, npm.cmd). Its quoting is not
+        // argv's, so anything beyond a plain flag or path is refused rather than guessed at.
+        const plain = args.map(String);
+        if (plain.some((x) => !/^[\w@+:.,/\\=-]+$/.test(x))) return notStarted(`unsafe argument for ${path.basename(bin)}`);
+        child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `""${bin}" ${plain.join(' ')}"`], { cwd, env, windowsVerbatimArguments: true });
+      } else {
+        child = spawn(bin, args, { cwd, env });
+      }
+    } catch (err) {
+      return notStarted(err.message);
+    }
 
-    // Keep the start AND the end. This used to stop at the first 20 KB, and a test runner prints the
-    // failures and the totals last: on any verbose suite the part that explains the failure — which
-    // the repairing agent reads, and which the behaviour gate counts from — was the part thrown away.
     let head = '';
     let tail = '';
     let trimmed = false;
@@ -314,7 +327,8 @@ export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
     });
     child.on('close', (exitCode) => {
       clearTimeout(timer);
-      resolve({ exitCode: exitCode ?? -1, output: captured().trim(), ms: Date.now() - started });
+      // 9009 is what Windows answers for a program that is only a placeholder (python from the Store).
+      resolve({ exitCode: exitCode ?? -1, ...(exitCode === 9009 ? { spawnError: true } : {}), output: captured().trim(), ms: Date.now() - started });
     });
   });
 }

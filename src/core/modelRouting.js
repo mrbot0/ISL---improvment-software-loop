@@ -221,7 +221,7 @@ const normId = (s) => String(s || '').trim().toLowerCase().replace(/:latest$/, '
 export function sizeLadder(detected = getDetected()) {
   const models = Array.isArray(detected?.models) ? detected.models : [];
   return models
-    .filter((m) => m && m.chat !== false && !m.embedding && m.tools !== false && Number.isFinite(Number(m.paramsB)) && Number(m.paramsB) > 0)
+    .filter((m) => m && m.chat !== false && !m.embedding && m.tools !== false && !m.remote && Number.isFinite(Number(m.paramsB)) && Number(m.paramsB) > 0)
     .map((m) => ({ id: String(m.id), paramsB: Number(m.paramsB), sizeGB: m.sizeGB ?? null, family: m.family ?? null }))
     .sort((a, b) => a.paramsB - b.paramsB || a.id.localeCompare(b.id));
 }

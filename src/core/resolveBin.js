@@ -11,21 +11,28 @@ import path from 'node:path';
  */
 const cache = new Map();
 const EXTENSIONS = process.platform === 'win32' ? ['.exe', '.com'] : [''];
+const SCRIPTS = process.platform === 'win32' ? ['.cmd', '.bat'] : [];
 
 const isFile = (p) => {
-  try { return fs.statSync(p).isFile(); } catch { return false; }
+  try {
+    return fs.statSync(p).isFile();
+  } catch (e) {
+    return e.code !== 'ENOENT' && e.code !== 'ENOTDIR'; // a Windows app alias exists and cannot be stat'ed
+  }
 };
 
-export function resolveBin(name, { env = process.env } = {}) {
+/** @param {object} [o]  @param {boolean} [o.scripts]  also find `.cmd`/`.bat`, which need cmd.exe to run */
+export function resolveBin(name, { env = process.env, scripts = false } = {}) {
   if (path.isAbsolute(name)) return isFile(name) ? name : null;
   const searchPath = env.PATH ?? env.Path ?? '';
-  const key = `${name}\0${searchPath}`;
+  const key = `${name}\0${scripts}\0${searchPath}`;
+  const extensions = scripts ? [...EXTENSIONS, ...SCRIPTS] : EXTENSIONS;
   const hit = cache.get(key);
   if (hit) return hit;
   for (const dir of searchPath.split(path.delimiter)) {
     const clean = dir.trim().replace(/^"|"$/g, '');
     if (!clean || !path.isAbsolute(clean)) continue; // "." or "bin" would mean the untrusted folder again
-    for (const ext of EXTENSIONS) {
+    for (const ext of extensions) {
       const full = path.join(clean, name.toLowerCase().endsWith(ext) && ext ? name : name + ext);
       if (isFile(full)) { cache.set(key, full); return full; }
     }

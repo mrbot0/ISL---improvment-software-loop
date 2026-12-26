@@ -8,8 +8,9 @@ export default defineConfig({
   server: {
     port: 5273,
     proxy: {
-      '/api': { target: API, changeOrigin: true },
-      '/ws': { target: API.replace('http', 'ws'), ws: true },
+      // The Origin header is rewritten to the API's own: ISL refuses writes coming from other sites.
+      '/api': { target: API, changeOrigin: true, headers: { origin: API } },
+      '/ws': { target: API.replace('http', 'ws'), ws: true, headers: { origin: API } },
     },
   },
   build: { outDir: 'dist', emptyOutDir: true },

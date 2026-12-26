@@ -42,6 +42,9 @@ const hasGlob = (root, dir, re) => {
  */
 const TS_SYNTAX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'checkers', 'tsSyntax.mjs');
 
+/** Python without PyYAML is a missing tool, not a broken YAML file: it says so with its own exit code. */
+const YAML_CHECK = 'import sys\ntry:\n import yaml\nexcept ImportError:\n sys.exit(86)\n# parse only: custom tags (!Ref, !vault) are valid YAML and safe_load refuses them\nlist(yaml.parse(open(sys.argv[1],encoding="utf-8")))';
+
 const CHECKERS = [
   { id: 'node', ext: /\.(js|mjs|cjs)$/, cmd: (abs) => [NODE, ['--check', abs]] },
   /*
@@ -59,8 +62,9 @@ const CHECKERS = [
   { id: 'shell', ext: /\.(sh|bash)$/, cmd: (abs) => ['bash', ['-n', abs]] },
   { id: 'perl', ext: /\.p[lm]$/, cmd: (abs) => ['perl', ['-c', abs]] },
   { id: 'lua', ext: /\.lua$/, cmd: (abs) => ['luac', ['-p', abs]] },
-  { id: 'yaml', ext: /\.ya?ml$/, cmd: (abs) => ['python', ['-c', `import sys,yaml;yaml.safe_load(open(sys.argv[1],encoding="utf-8"))`, abs]], alt: 'python3' },
-  { id: 'json', ext: /\.json$/, cmd: (abs) => [NODE, ['-e', `JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))`, abs]] },
+  { id: 'yaml', ext: /\.ya?ml$/, cmd: (abs) => ['python', ['-c', YAML_CHECK, abs]], alt: 'python3', skipExit: 86 },
+  // tsconfig and editor settings are JSON with comments: valid for their readers, not for JSON.parse.
+  { id: 'json', ext: { test: (rel) => /\.json$/.test(rel) && !/(^|[\\/])((ts|js)config[^\\/]*|devcontainer|\.eslintrc)\.json$|(^|[\\/])\.vscode[\\/]/.test(rel) }, cmd: (abs) => [NODE, ['-e', `JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))`, abs]] },
   { id: 'terraform', ext: /\.tf$/, cmd: (abs) => ['terraform', ['fmt', '-check=false', abs]] },
   { id: 'dart', ext: /\.dart$/, cmd: (abs) => ['dart', ['analyze', abs]] },
   { id: 'elixir', ext: /\.exs?$/, cmd: (abs) => ['elixir', ['-c', abs]] },
@@ -163,34 +167,17 @@ function mvnBin(root) {
   return 'mvn';
 }
 
-// A tool is "absent" (skip, don't fail) when the OS can't find the binary.
 /**
  * Did the COMMAND fail to start, as opposed to running and reporting failures?
  *
- * The distinction matters because a missing tool is *skipped* while a real failure is a finding, and
- * getting it backwards in either direction is bad: skip a real failure and a broken change looks
- * clean; fail a missing toolchain and a change is rejected for what the host lacks.
+ * A missing tool is skipped, a real failure is a finding, and mixing them up is bad in both
+ * directions. This used to be answered by looking for phrases ("command not found", "No such file")
+ * in the output — but the output belongs to the code under test. A suite that failed while printing
+ * those words was recorded as "not installed", and the change went through unverified.
  *
- * The old pattern matched `not found` and `No such file` ANYWHERE in the output, so any suite that
- * printed those words in an assertion or a module-resolution error was read as an absent toolchain.
- * Seen on a real run: the coverage gate reported "vitest is not installed on this host" for a
- * directory where vitest was installed and had just executed — the suite had simply printed
- * "Does the file exist?" while failing.
- *
- * These markers are produced by the process spawner or the shell, not by a program's own output:
- *   - `ENOENT` with `spawn`, which is how Node reports an executable that is not there
- *   - the exact cmd.exe and POSIX shell phrasings for an unknown command
- * A test runner printing about a missing *module* no longer counts, because that is the runner
- * working and telling you something true about the code.
+ * `run()` knows the answer for certain, because it is the one that launches the program.
  */
-const isToolMissing = (output = '') => {
-  const s = String(output || '');
-  return /spawn\s+\S+\s+ENOENT/i.test(s)
-    || /\bENOENT\b.*\bspawn\b/i.test(s)
-    || /is not recognized as an internal or external command/i.test(s)
-    || /^[^\n]*:\s*command not found/im.test(s)
-    || /^[^\n]*:\s*[^\n]*: No such file or directory/im.test(s);
-};
+export const toolMissing = (res) => res?.spawnError === true;
 
 /* ─────────────────────────────────── API ──────────────────────────────────── */
 
@@ -210,7 +197,7 @@ export async function parseCheckAll(sandboxRoot, changedFiles = []) {
     if (!fs.existsSync(abs)) continue;
     const [bin, args] = checker.cmd(abs, sandboxRoot);
     let res = await run(bin, args, { cwd: sandboxRoot, timeoutMs: 25000 }).catch((e) => ({ exitCode: 127, output: String(e.message) }));
-    if (res.exitCode !== 0 && isToolMissing(res.output) && checker.alt) {
+    if (toolMissing(res) && checker.alt) {
       const [, altArgs] = checker.cmd(abs, sandboxRoot);
       res = await run(checker.alt, altArgs, { cwd: sandboxRoot, timeoutMs: 25000 }).catch((e) => ({ exitCode: 127, output: String(e.message) }));
     }
@@ -221,7 +208,7 @@ export async function parseCheckAll(sandboxRoot, changedFiles = []) {
     // promises never to do.
     } else if (checker.skipExit != null && res.exitCode === checker.skipExit) {
       skipped.add(checker.id);
-    } else if (isToolMissing(res.output)) {
+    } else if (toolMissing(res)) {
       skipped.add(checker.id);
     } else {
       /*
@@ -329,4 +316,3 @@ export const SUPPORTED = {
   lint: LINT_CMDS.map((l) => l.id),
 };
 
-export { isToolMissing };

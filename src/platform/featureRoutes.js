@@ -499,15 +499,34 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     res.json({ detected: await detectModels(), config: getModelConfig(), effective: effectiveModels() });
   }));
   app.post('/api/models/config', wrap((req, res) => {
-    res.json({ config: setModelConfig(req.body || {}), effective: effectiveModels() });
+    const config = setModelConfig(req.body || {});
+    audit('models.config_changed', { actor: req.user?.email, detail: req.body || {} });
+    res.json({ config, effective: effectiveModels() });
   }));
-  app.post('/api/models/reset', wrap((_req, res) => res.json({ config: resetModelConfig(), effective: effectiveModels() })));
+  app.post('/api/models/reset', wrap((req, res) => {
+    const config = resetModelConfig();
+    audit('models.config_reset', { actor: req.user?.email });
+    res.json({ config, effective: effectiveModels() });
+  }));
   // WHO CHOSE WHICH MODEL FOR WHICH AGENT, and the operator's override.
   app.get('/api/models/assignments', wrap((_req, res) => res.json(assignmentsSnapshot())));
-  app.post('/api/models/assignments/auto', wrap((req, res) => res.json(setAutoAssign(!!req.body?.enabled))));
-  app.post('/api/models/assignments/:agent', wrap((req, res) => res.json(pinModel(req.params.agent, String(req.body?.model || '').trim() || null))));
+  app.post('/api/models/assignments/auto', wrap((req, res) => {
+    const snapshot = setAutoAssign(!!req.body?.enabled);
+    audit('models.auto_assign', { actor: req.user?.email, detail: { enabled: snapshot.auto } });
+    res.json(snapshot);
+  }));
+  app.post('/api/models/assignments/:agent', wrap((req, res) => {
+    const model = String(req.body?.model || '').trim() || null;
+    const snapshot = pinModel(req.params.agent, model, { by: req.user?.email });
+    audit(model ? 'models.pinned' : 'models.unpinned', { actor: req.user?.email, target: req.params.agent, detail: { model } });
+    res.json(snapshot);
+  }));
   app.get('/api/models/routing', wrap((_req, res) => res.json({ config: getRoutingConfig() })));
-  app.post('/api/models/routing', wrap((req, res) => res.json({ config: req.body?.reset ? resetRoutingConfig() : setRoutingConfig(req.body || {}) })));
+  app.post('/api/models/routing', wrap((req, res) => {
+    const config = req.body?.reset ? resetRoutingConfig() : setRoutingConfig(req.body || {});
+    audit('models.routing_changed', { actor: req.user?.email, detail: config });
+    res.json({ config });
+  }));
   app.post('/api/models/test', wrap(async (req, res) => {
     const id = String(req.body?.model || '').trim();
     if (!id) return res.status(400).json({ error: 'model required' });

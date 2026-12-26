@@ -5,7 +5,7 @@ import { getSetting, setSetting } from '../db.js';
 import { run } from '../sandbox/worktree.js';
 import { coverageRunnerFor, coverageBlockers } from './coverageRun.js';
 import { judgedChangedLines } from './changedLines.js';
-import { isToolMissing } from './langRunners.js';
+import { toolMissing } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -147,7 +147,7 @@ export async function changedLineCoverage({
        */
       read = adapter.readLines(out, adapter.root);
     } catch (err) {
-      error = isToolMissing(res.output)
+      error = toolMissing(res)
         ? `${adapter.id} is not installed on this host`
         : `no per-line coverage report (${err.code === 'ENOENT' ? 'report not produced' : err.message})`;
     }

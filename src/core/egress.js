@@ -83,6 +83,22 @@ export function setEgressPolicy(patch = {}, actor = 'system') {
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', '[::1]']);
 
+/**
+ * Models that a LOCAL Ollama forwards to a remote service. The URL says localhost, the prompt leaves
+ * the machine. Ollama reports the real host per model; the `cloud` tag is the fallback for a model
+ * that was never listed. Filled in by the model detection, read here on every call.
+ */
+const CLOUD_TAG = /[:-]cloud$/i;
+const _remoteModels = new Map();
+export function noteRemoteModels(models = []) {
+  _remoteModels.clear();
+  for (const m of models) if (m?.remote) _remoteModels.set(String(m.id).toLowerCase(), m.remoteHost || 'ollama.com');
+}
+export function remoteHostOf(model) {
+  const id = String(model || '').toLowerCase();
+  return _remoteModels.get(id) || _remoteModels.get(`${id}:latest`) || (CLOUD_TAG.test(id) ? 'ollama.com' : null);
+}
+
 /** Classify a URL as local or remote by its RESOLVED host, not by the provider's name. */
 export function classifyHost(urlOrHost) {
   let host = String(urlOrHost || '').trim();
@@ -234,7 +250,7 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
  */
 export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = null, url = '', parts = [] }) {
   const policy = egressPolicy();
-  const { host, destination } = classifyHost(url);
+  const { host, destination } = classifyHost((provider === 'ollama' && remoteHostOf(model)) || url);
   const texts = parts.map((p) => String(p ?? ''));
 
   const record = (decision, reason, finalTexts, redactions, tripwires) => {

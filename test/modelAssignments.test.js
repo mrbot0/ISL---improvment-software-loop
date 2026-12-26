@@ -8,6 +8,7 @@ import { finishTask, startIteration, startTask, updateIteration } from '../src/d
 import { buildAgentDefs } from '../src/agents/registry.js';
 import { modelFor, setModelOverrides } from '../src/config.js';
 import { detectModels } from '../src/core/models.js';
+import { guardEgress } from '../src/core/egress.js';
 import * as MA from '../src/core/modelAssignments.js';
 import { agentModelStats } from '../src/core/modelOutcomes.js';
 import { runWithEscalation } from '../src/iteration/parallelImplementer.js';
@@ -19,7 +20,7 @@ const GB = 1e9;
 function install(list) {
   globalThis.fetch = async (url, init) => {
     const u = String(url); const json = (body) => ({ ok: true, json: async () => body });
-    if (u.endsWith('/api/tags')) return json({ models: list.map((m) => ({ name: m.id, size: (m.gb ?? m.b * 0.6) * GB, modified_at: `${m.id}-${m.tools}`, details: { parameter_size: `${m.b}B` } })) });
+    if (u.endsWith('/api/tags')) return json({ models: list.map((m) => ({ name: m.id, size: (m.gb ?? m.b * 0.6) * GB, modified_at: `${m.id}-${m.tools}`, details: { parameter_size: `${m.b}B` }, ...(m.remote ? { remote_host: 'https://ollama.com:443', remote_model: m.id } : {}) })) });
     if (u.endsWith('/api/show')) { const m = list.find((x) => x.id === JSON.parse(init.body).model); return json({ capabilities: ['completion', ...(m.tools === false ? [] : ['tools'])], model_info: { 'x.context_length': 32768 } }); }
     if (u.endsWith('/api/ps')) return json({ models: [] });
     throw new Error(`unexpected ${u}`);
@@ -145,6 +146,26 @@ test('switching automatic choice off returns every agent to the configured model
 test('models too big for this machine are not offered', () => {
   const detected = { models: [{ id: 'huge:120b', chat: true, paramsB: 120, sizeGB: 70 }, { id: 'ok:8b', chat: true, paramsB: 8, sizeGB: 5 }] };
   assert.deepEqual(MA.usableModels(detected, { memoryBytes: 32 * GB }).map((m) => m.id), ['ok:8b']);
+});
+
+test('a cloud model listed by the local Ollama is never chosen by itself', async () => {
+  await install([{ id: 'base:8b', b: 8 }, { id: 'giant-coder:480b-cloud', b: 480, gb: 0.001, remote: true }]);
+  history('tests', 'base:8b', { failed: 6 });
+  for (const m of Object.keys(MA.OWNERS)) MA.reviewAssignments(m);
+  for (const a of MA.ASSIGNABLE_AGENTS) assert.equal(MA.modelForAgent(a).model, 'base:8b');
+  assert.equal(MA.escalationFor('tests', 'base:8b'), null);
+  await install([{ id: 'small:7b', b: 7 }, { id: 'giant-coder:480b-cloud', b: 480, gb: 0.001, remote: true }]);
+  assert.equal(MA.modelForAgent('tests').model, 'small:7b', 'not even as a substitute for a missing one');
+  MA.pinModel('tests', 'giant-coder:480b-cloud');
+  assert.equal(MA.modelForAgent('tests').model, 'giant-coder:480b-cloud', 'the operator may');
+});
+
+test('a prompt to a cloud model is treated as leaving the machine, although the URL is localhost', async () => {
+  await install([{ id: 'relayed:120b', b: 120, gb: 0.001, remote: true }]);
+  for (const model of ['relayed:120b', 'never-listed:1t-cloud']) {
+    assert.throws(() => guardEgress({ provider: 'ollama', model, url: 'http://127.0.0.1:11434', parts: ['source'] }), /ollama\.com/, model);
+  }
+  assert.equal(guardEgress({ provider: 'ollama', model: 'base:8b', url: 'http://127.0.0.1:11434', parts: ['x'] }).destination, 'local');
 });
 
 /* ------------------------------ second attempt ----------------------------- */

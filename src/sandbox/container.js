@@ -245,6 +245,13 @@ export async function runVerification(spec, hostRun) {
     const host = await hostRun(command, args, { cwd, timeoutMs });
     return { ...host, isolated: false, isolationReason: `${rt.runtime} could not be started` };
   }
+  // 125–127 are the engine's own codes: the daemon refused, or the command does not exist in the image.
+  // Neither is a verdict on the code — and since the suite can exit with 127 too, it is not a reason to
+  // skip either. The host decides.
+  if (r.exitCode >= 125 && r.exitCode <= 127) {
+    const host = await hostRun(command, args, { cwd, timeoutMs });
+    return { ...host, isolated: false, isolationReason: `${command} could not be run inside ${img.image}` };
+  }
   // An image that is not present locally fails before the step ever runs. Falling back is right —
   // refusing to verify at all would be worse — but it must be reported as a non-isolated run.
   if (r.exitCode !== 0 && /Unable to find image|manifest unknown|pull access denied/i.test(r.output || '')) {

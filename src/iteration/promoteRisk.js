@@ -242,7 +242,7 @@ export async function verifyAtCommit(sha, { signal } = {}) {
   // "runVerified is not a function" at the moment the operator pressed verify.
   const { createSandbox, removeWorktree, runVerified } = await import('../sandbox/worktree.js');
   const { verifyLocalExecution } = await import('../workbench/workbench.js');
-  const { testCommandFor, isToolMissing } = await import('./langRunners.js');
+  const { testCommandFor, toolMissing } = await import('./langRunners.js');
 
   let sandbox = null;
   const started = Date.now();
@@ -268,7 +268,7 @@ export async function verifyAtCommit(sha, { signal } = {}) {
       if (!suite) continue;
       const res = await runVerified({ worktree: sandbox, projectDir: dir, command: suite.bin, args: suite.args, timeoutMs: 300_000 })
         .catch((e) => ({ exitCode: 127, output: String(e.message) }));
-      if (isToolMissing(res.output)) { suites.push({ dir, id: suite.id, skipped: true, reason: `${suite.id} not installed` }); continue; }
+      if (toolMissing(res)) { suites.push({ dir, id: suite.id, skipped: true, reason: `${suite.id} not installed` }); continue; }
       suites.push({ dir, id: suite.id, ok: res.exitCode === 0, exitCode: res.exitCode, output: res.exitCode === 0 ? undefined : String(res.output || '').slice(-2000) });
     }
 

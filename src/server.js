@@ -1,7 +1,7 @@
+import { enforceAccess, rejectForeignOrigin, sameOrigin } from './platform/accessPolicy.js';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
-import cors from 'cors';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 
@@ -90,7 +90,8 @@ import { getCodeStats } from './context/codeScan.js';
 import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 
 const app = express();
-app.use(cors());
+// No CORS header on purpose: the dashboard is served from here, and nobody else needs to read us.
+app.use(rejectForeignOrigin);
 app.use(express.json({ limit: '4mb' }));
 app.use(attachUser);
 
@@ -104,6 +105,7 @@ app.use((req, res, next) => {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
   next();
 });
+app.use(enforceAccess);
 
 // Managers are created at boot (below); this holder lets the project-switch route
 // re-prime them without a forward reference.
@@ -632,6 +634,7 @@ app.post('/api/chat', wrap(async (req, res) => {
 
   try {
     const result = await handleChatTurn(text, {
+      user: req.user,
       images,
       signal: ac.signal,
       onToken: (t) => send({ type: 'token', text: t }),
@@ -659,7 +662,7 @@ const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
 wss.on('connection', (ws, req) => {
   // Gate the live socket behind the same session cookie the REST API uses.
-  const user = userFromCookieHeader(req.headers?.cookie);
+  const user = sameOrigin(req.headers) ? userFromCookieHeader(req.headers?.cookie) : null;
   if (!user) {
     try {
       ws.close(4401, 'Not authenticated');

@@ -1,4 +1,5 @@
-import { ollama } from './config.js';
+import { can } from './platform/rbac.js';
+import { ACTIVE_PROJECT_ID, ollama } from './config.js';
 import { chat as ollamaChat, toolArgs } from './ollama.js';
 import {
   addMessage,
@@ -509,7 +510,21 @@ const HANDLERS = {
  * Handle one operator turn. Streams assistant tokens through `onToken` and
  * surfaces each tool call through `onTool` so the UI can show what it did.
  */
-export async function handleChatTurn(userText, { images = [], onToken, onTool, signal } = {}) {
+/** Asking Alfred must not be a way around one's own role: same capabilities as the buttons. */
+export const TOOL_CAPS = {
+  configure_agent: 'scope.write',
+  run_agent: 'loop.run',
+  control_loop: 'loop.run',
+  approve_proposal: 'review.decide',
+  reject_proposal: 'review.decide',
+  reverify_proposal: 'loop.run',
+  run_compliance_check: 'loop.run',
+  run_research: 'loop.run',
+  build_context: 'loop.run',
+  switch_project: 'loop.run',
+};
+
+export async function handleChatTurn(userText, { images = [], onToken, onTool, signal, user = null } = {}) {
   addMessage('user', userText, images.length ? { images: images.length } : {});
 
   // Replay a SHORT recent history — enough for continuity, small enough to keep
@@ -540,6 +555,7 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
       messages,
       tools: TOOLS,
       model: ollama.chatModel,
+      purpose: 'chat',
       think: false, // the operator wants an answer, not a monologue
       temperature: 0.4,
       // Alfred's turns are short and tool-driven; a small context window makes
@@ -565,7 +581,12 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
 
       let result;
       try {
-        result = HANDLERS[name] ? await HANDLERS[name](args) : `Unknown tool: ${name}`;
+        const needs = TOOL_CAPS[name];
+        if (needs && !can(ACTIVE_PROJECT_ID, user, needs)) {
+          result = `Refused: the signed-in user's role does not allow this (${needs}). Tell them, and do not try another way.`;
+        } else {
+          result = HANDLERS[name] ? await HANDLERS[name](args) : `Unknown tool: ${name}`;
+        }
       } catch (err) {
         result = `Error: ${err.message}`;
       }

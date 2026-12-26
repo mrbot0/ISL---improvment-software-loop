@@ -5,7 +5,7 @@ import { createSandbox, removeWorktree, run, headCommit, git } from '../sandbox/
 import { projectCache } from '../core/projectCache.js';
 import { REPO_ROOT } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
-import { isToolMissing } from './langRunners.js';
+import { toolMissing } from './langRunners.js';
 
 /**
  * REAL PER-LINE COVERAGE (ISL_IMPROVE "New high-value functions", P1).
@@ -377,7 +377,7 @@ export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTre
       try {
         files = adapter.read(out, sandbox).filter((f) => f.file && f.lines > 0);
       } catch (err) {
-        readError = isToolMissing(res.output)
+        readError = toolMissing(res)
           ? `${adapter.id} is not installed on this host`
           : `no readable coverage report (${err.code === 'ENOENT' ? 'report not produced' : err.message})`;
       }

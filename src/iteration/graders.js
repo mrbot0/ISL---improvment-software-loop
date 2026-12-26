@@ -3,7 +3,7 @@ import { llmText } from './llm.js';
 import { findDeadCode } from './deadCode.js';
 import { scanDiff, scorePenalty } from './securityGate.js';
 import { scanSafety } from './safetyGate.js';
-import { parseCheckAll, testCommandFor, isToolMissing } from './langRunners.js';
+import { parseCheckAll, testCommandFor, toolMissing } from './langRunners.js';
 import { confirmFlaky, recordFlakyEvent, getFlakyRetries } from './flaky.js';
 import { failsAtBase } from './bisect.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
@@ -188,16 +188,17 @@ export async function test({ sandboxRoot, changedPaths = [], iterationId = null,
     // operator's machine — so it goes through the hermetic runner. With a container runtime present
     // it runs isolated with the network off; without one it behaves exactly as before and reports
     // `isolated: false` with the reason, which is what reaches the run record.
-    const { exitCode, output, ms, isolated, isolationReason } = await runVerified({
+    const res = await runVerified({
       worktree: sandboxRoot,
       projectDir: dir,
       command: suite.bin,
       args: suite.args,
       timeoutMs: 300000,
     }).catch((e) => ({ exitCode: 127, output: String(e.message), ms: 0, isolated: false, isolationReason: e.message }));
+    const { exitCode, output, ms, isolated, isolationReason } = res;
     if (isolated === false && isolationReason) lastIsolation = { isolated: false, reason: isolationReason };
     else if (isolated) lastIsolation = { isolated: true, reason: null };
-    if (isToolMissing(output)) {
+    if (toolMissing(res)) {
       results.push({ project: dir, id: suite.id, ok: true, skipped: true, summary: `${suite.id} not installed` });
       continue;
     }

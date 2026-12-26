@@ -86,14 +86,24 @@ registerSchema(() => {
 
 /* ------------------------------ availability ------------------------------ */
 
-/** Models an agent could use: installed, able to chat, able to call tools, big enough, and that fit. */
-export function usableModels(detected = getDetected(), { memoryBytes = os.totalmem() } = {}) {
+/**
+ * Models an agent could use: installed, able to chat, able to call tools, big enough, and that fit.
+ *
+ * A model that runs REMOTELY is never offered, whatever its size: Ollama lists cloud models next to
+ * the local ones, and choosing one sends the project's source to somebody else's computer. That is
+ * the operator's decision, not a manager's — so `chosen`, the ids the operator named explicitly
+ * (the configured model, a pin), is exempt from that rule and from the size limits. The egress policy
+ * still has the last word when the call is made.
+ */
+export function usableModels(detected = getDetected(), { memoryBytes = os.totalmem(), chosen = [] } = {}) {
   const limitGB = (memoryBytes / 1e9) * RULES.maxMemoryShare;
   return (detected?.models ?? []).filter((m) =>
     m && m.chat !== false && !m.embedding &&
     m.tools !== false && //  unknown is allowed; a declared "no" is not
-    (m.paramsB == null || m.paramsB >= RULES.minParamsB) &&
-    (m.sizeGB == null || m.sizeGB <= limitGB));
+    (chosen.some((id) => same(id, m.id)) || (
+      !m.remote &&
+      (m.paramsB == null || m.paramsB >= RULES.minParamsB) &&
+      (m.sizeGB == null || m.sizeGB <= limitGB))));
 }
 
 let refreshing = null;
@@ -193,8 +203,8 @@ export function reviewAssignments(manager) {
   refreshIfStale();
   const state = read();
   if (!state.auto || !getDetected()) return [];
-  const models = usableModels();
   const baselineId = modelFor('implement');
+  const models = usableModels(undefined, { chosen: [baselineId] });
   const decisions = [];
   let dirty = false;
   for (const agent of mine) {
@@ -216,21 +226,21 @@ export function reviewAssignments(manager) {
 }
 
 /** The operator's word: `model` pins the agent to it, null gives the choice back to the manager. */
-export function pinModel(agent, model) {
+export function pinModel(agent, model, { by = 'operator' } = {}) {
   if (!OWNER_OF[agent]) throw new Error(`unknown agent "${agent}"`);
   const state = read();
   const previous = state.pins[agent] ?? state.agents[agent]?.model ?? null;
   if (model) {
     const known = getDetected()?.models;
     if (known?.length && !byId(known, model)) throw new Error(`${model} is not installed`);
-    if (known?.length && !byId(usableModels(), model)) throw new Error(`${model} cannot be used by an agent: it must chat, call tools and fit in memory`);
+    if (known?.length && !byId(usableModels(undefined, { chosen: [model] }), model)) throw new Error(`${model} cannot be used by an agent: it must be able to chat and to call tools`);
     state.pins[agent] = String(model);
     write(state);
-    logChange({ agent, by: 'operator', model, previous, kind: 'pinned', reason: 'pinned by the operator' });
+    logChange({ agent, by: by || 'operator', model, previous, kind: 'pinned', reason: 'pinned by the operator' });
   } else if (state.pins[agent]) {
     delete state.pins[agent];
     write(state);
-    logChange({ agent, by: 'operator', model: state.agents[agent]?.model ?? null, previous, kind: 'unpinned', reason: `${OWNER_OF[agent]} decides again` });
+    logChange({ agent, by: by || 'operator', model: state.agents[agent]?.model ?? null, previous, kind: 'unpinned', reason: `${OWNER_OF[agent]} decides again` });
   }
   return assignmentsSnapshot();
 }
@@ -252,7 +262,7 @@ export function modelForAgent(agentId, task = null, { role = 'implement' } = {})
     configured = modelFor(role);
     refreshIfStale();
     const state = read();
-    const models = usableModels();
+    const models = usableModels(undefined, { chosen: [configured, state.pins[agentId]] });
     const usable = (id) => !models.length || !!byId(models, id); // nothing known → do not second-guess
     if (state.pins[agentId] && usable(state.pins[agentId])) {
       return { model: state.pins[agentId], source: 'pinned', by: 'operator', reason: 'pinned by the operator' };
@@ -280,7 +290,7 @@ export function modelForAgent(agentId, task = null, { role = 'implement' } = {})
 export function escalationFor(agentId, failedModel, { source = null } = {}) {
   try {
     if (source === 'pinned') return null; // the operator chose; retrying elsewhere would overrule them
-    const models = usableModels();
+    const models = usableModels(undefined, { chosen: [failedModel, modelFor('implement')] });
     const failed = byId(models, failedModel);
     if (!failed) return null;
     const normal = byId(models, modelForAgent(agentId).model);

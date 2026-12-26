@@ -1,3 +1,4 @@
+import { noteRemoteModels, remoteHostOf } from './egress.js';
 import { emit } from '../bus.js';
 import { getSetting, setSetting } from '../db.js';
 import { ollama, llm, setModelOverrides, ROLE_KEYS } from '../config.js';
@@ -73,6 +74,9 @@ async function detectOllama() {
       const d = m.details || {};
       return {
         ...(await capabilitiesOf(m)),
+        // Listed next to the local ones, but every prompt goes to somebody else's computer.
+        remote: !!(m.remote_host || m.remote_model) || !!remoteHostOf(m.name),
+        remoteHost: m.remote_host || remoteHostOf(m.name),
         id: m.name,
         provider: 'ollama',
         sizeGB: m.size ? Math.round((m.size / 1e9) * 10) / 10 : null,
@@ -158,6 +162,7 @@ export async function detectModels() {
     chatModels: models.filter((m) => m.chat).map((m) => m.id),
     embedModels: models.filter((m) => m.embedding).map((m) => m.id),
   };
+  noteRemoteModels(models);
   emit('models.detected', { chat: _cache.chatModels.length, embed: _cache.embedModels.length });
   lg.info(`detected ${models.length} model(s) — ${_cache.chatModels.length} chat, ${_cache.embedModels.length} embedding`);
   return _cache;
