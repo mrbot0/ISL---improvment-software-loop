@@ -54,8 +54,8 @@ export function requireAuth(req, res, next) {
 
 export function requireAdmin(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required' });
   if (req.key) return res.status(403).json({ error: 'a key cannot do this: sign in' });
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required' });
   next();
 }
 

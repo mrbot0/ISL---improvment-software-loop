@@ -342,7 +342,7 @@ export default {
   'Read and start work': 'Leggere e avviare il lavoro',
   'It can also start and stop the loop, the checks and the agents, and add to the backlog.': 'Può anche avviare e fermare il ciclo, i controlli e gli agenti, e aggiungere voci al backlog.',
   'Read, work and release': 'Leggere, lavorare e rilasciare',
-  'It can also say what to work on and release what was already approved.': 'Può anche dire su che cosa lavorare e rilasciare quello che è già stato approvato.',
+  'It can also release what was already approved.': 'Può anche rilasciare quello che è già stato approvato.',
   'A week': 'Una settimana',
   'A month': 'Un mese',
   'Three months': 'Tre mesi',

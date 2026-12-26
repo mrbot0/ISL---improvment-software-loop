@@ -13,7 +13,7 @@ import { Choices, Field, Note } from './rules/parts.jsx';
 const WHAT = {
   read: ['Only read', 'The state, the figures, the runs and the code of the project. It changes nothing.'],
   work: ['Read and start work', 'It can also start and stop the loop, the checks and the agents, and add to the backlog.'],
-  release: ['Read, work and release', 'It can also say what to work on and release what was already approved.'],
+  release: ['Read, work and release', 'It can also release what was already approved.'],
 };
 const HOW_TO_SEND = 'Authorization: Bearer isl_…';
 const LASTS = [[7, 'A week'], [30, 'A month'], [90, 'Three months'], [365, 'A year']];

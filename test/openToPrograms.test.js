@@ -10,13 +10,15 @@ import { getAgent, initCoreSchema, openProjectDb, setSetting } from '../src/db.j
 import { ACTIVE_PROJECT_ID, resolveProjectConfig, setActiveProjectConfig } from '../src/config.js';
 import { startIteration, updateIteration } from '../src/db_iteration.js';
 import { attachUser } from '../src/platform/authMiddleware.js';
-import { enforceAccess, requireSession } from '../src/platform/accessPolicy.js';
+import { enforceAccess, overrideOf, requireSession } from '../src/platform/accessPolicy.js';
+import { makeKey, resolveKey } from '../src/platform/keys.js';
+import { allowed } from '../src/platform/routes/managerRoutes.js';
 import { mountPlatformRoutes } from '../src/platform/routes.js';
 import { mountFeatureRoutes } from '../src/platform/featureRoutes.js';
 import { apiRoutes } from '../src/platform/apiDescription.js';
 import { listAudit, pdb } from '../src/platform/platformDb.js';
 import { createProject } from '../src/platform/projects.js';
-import { grantRole } from '../src/platform/rbac.js';
+import { accessOf, can, grantRole } from '../src/platform/rbac.js';
 import * as users from '../src/platform/users.js';
 import { billOfMaterials, components, licenceInventory, licenceKind, purl } from '../src/core/licences.js';
 import { exportSettings, importSettings, previewSettings } from '../src/core/settingsFile.js';
@@ -89,6 +91,8 @@ test('a key reads, and does only what it was made for', async () => {
   for (const [method, url] of [
     ['PUT', '/api/governance/gates'], ['POST', '/api/governance/settings-file'], ['PUT', '/api/governance/roles'], ['POST', '/api/review-queue/1/decide'], ['POST', '/api/projects'],
     ['POST', '/api/projects/active'], ['POST', '/api/auth/password'], ['GET', '/api/auth/keys'], ['POST', '/api/auth/keys'], ['PUT', '/api/preferences'], ['GET', '/api/projects/browse'],
+    // Same right as starting the loop, and none of a script's business: the assistant has tools of its own, a file is code nobody checked.
+    ['POST', '/api/chat'], ['POST', '/api/files/write'], ['POST', '/api/runtime/down'], ['POST', '/api/models/pull'], ['POST', '/api/repair/run'], ['POST', '/api/managers/advice/1'], ['POST', '/api/models/config'], ['POST', '/api/tree/clean'],
   ]) assert.equal((await call(method, url, method === 'GET' ? null : {}, release.as)).status, 403, `${method} ${url}`);
 });
 
@@ -100,6 +104,16 @@ test('a key never does more than the person behind it, and an administrator’s 
   assert.equal((await call('GET', '/api/admin/overview', null, await signIn(root))).status, 200);
   assert.equal((await call('GET', '/api/admin/overview', null, key.as)).status, 403);
   assert.equal((await call('PUT', '/api/governance/webhooks/mail', { host: 'x' }, key.as)).status, 403);
+});
+
+test('what is asked further in, past the first door, is answered for the key as well', () => {
+  const root = person(null, { role: 'admin' });
+  const { user } = resolveKey(`Bearer ${makeKey(root, { name: 'ci', scope: 'release' }).key}`);
+  assert.deepEqual(['code.read', 'loop.run', 'deploy.promote', 'scope.write', 'governance.write', 'review.decide', 'roles.write'].map((c) => can(ACTIVE_PROJECT_ID, user, c)), [true, true, true, false, false, false, false]);
+  assert.throws(() => overrideOf({ user, body: { override: true } }), /against its rules/, 'a release that sets the rules aside is not for a key');
+  assert.equal(allowed(user, { capability: 'loop.run', admin: true }), false);
+  assert.deepEqual(accessOf(ACTIVE_PROJECT_ID, user).capabilities.filter((c) => c.endsWith('.write')), ['backlog.write']);
+  assert.equal(can('another', resolveKey(`Bearer ${makeKey(root, { name: 'tied', scope: 'work', projectId: createProject({ name: 'Tied', codePath: dir }).id }).key}`).user, 'code.read'), false);
 });
 
 test('a key ends: by date, by removing it, with a new password and with the account', async () => {

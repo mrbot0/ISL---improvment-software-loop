@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { audit, pdb } from './platformDb.js';
 import { getProject } from './projects.js';
+import { hasToEnrol } from './secondFactor.js';
 import { getUser } from './users.js';
 
 /**
@@ -20,12 +21,21 @@ const MOST = 20; // for each person
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
 const stored = (key) => crypto.createHash('sha256').update(String(key)).digest('hex');
 
+const READS = ['project.read', 'code.read', 'audit.read', 'evidence.read'];
 /** What a key may do beyond reading, from the least. */
 export const KEY_SCOPES = Object.freeze({
   read: [],
   work: ['loop.run', 'backlog.write'],
-  release: ['loop.run', 'backlog.write', 'scope.write', 'deploy.promote'],
+  release: ['loop.run', 'backlog.write', 'deploy.promote'],
 });
+/**
+ * The requests that change something and that a script has a reason to make. One right opens many doors: who may start
+ * the loop may also write files, talk to the assistant and turn the whole app on and off. A door that is not here is
+ * closed to every key, the ones that will be added included.
+ */
+const WORK = /^\/api\/(?:control\/(?:start|stop|cancel|run|restart-loop|restart\/[^/]+)|agents\/[^/]+\/run|backlog(?:\/.*)?|research|schedule\/run-now|proposals\/[^/]+\/reverify|coverage\/(?:measure|seed)|(?:structural|frontend-audit)\/seed|(?:compliance|dora)\/check|context\/(?:scan|verify)|(?:dependencies|flaky)\/scan|health-index\/snapshot|regression\/bisect|deploy\/(?:plan|verify|terraform-check))$/;
+const RELEASE = /^\/api\/(?:deploy\/(?:promote|apply-plan)|auto-promote\/run)$/;
+const DOORS = { read: [], work: [WORK], release: [WORK, RELEASE] };
 
 const shown = (r) => ({
   id: r.id, name: r.name, endsWith: r.ends_with, scope: r.scope, project: r.project_id ? getProject(r.project_id)?.name ?? r.project_id : null,
@@ -63,9 +73,12 @@ export function resolveKey(header, { ip = null } = {}) {
   const r = pdb.prepare('SELECT * FROM api_keys WHERE hash = ?').get(stored(key));
   if (!r || r.expires_at < Date.now()) return null;
   const user = getUser(r.user_id);
-  if (user?.status !== 'active') return null;
+  if (user?.status !== 'active' || hasToEnrol(user)) return null;
   if (!r.used_at || Date.now() - r.used_at > MINUTE || r.used_from !== ip) pdb.prepare('UPDATE api_keys SET used_at = ?, used_from = ? WHERE id = ?').run(Date.now(), ip, r.id);
-  return { user, key: { id: r.id, name: r.name, scope: r.scope, projectId: r.project_id } };
+  // `limits` travels with the person: every later question about what they may do (`can`) is answered for the key. And
+  // whoever asks "is this an administrator?" is told no: what only an administrator does is not for a script.
+  const limits = { capabilities: new Set([...READS, ...(KEY_SCOPES[r.scope] || [])]), projectId: r.project_id, owner: user.role === 'admin' };
+  return { user: { ...user, role: user.role === 'admin' ? 'user' : user.role, limits }, key: { id: r.id, name: r.name, scope: r.scope, projectId: r.project_id } };
 }
 
 const ACCOUNTS = /^\/api\/(?:auth(?!\/me$)|admin|projects\/browse)(?:\/|$)/;
@@ -79,6 +92,6 @@ export function refusalFor(key, { method, path, capability, projectId }) {
   if (ACCOUNTS.test(path)) return 'a key cannot do this: sign in';
   if (key.projectId && key.projectId !== String(projectId)) return 'this key is for another project than the one that is open';
   if (method === 'GET' || method === 'HEAD') return null;
-  if (/^\/api\/projects(?:\/|$)/.test(path) || !(KEY_SCOPES[key.scope] || []).includes(capability)) return 'this key does not allow this';
-  return null;
+  const open = (DOORS[key.scope] || []).some((re) => re.test(path)) && (KEY_SCOPES[key.scope] || []).includes(capability);
+  return open ? null : 'this key does not allow this';
 }

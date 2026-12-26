@@ -68,7 +68,7 @@ const capsOf = (role) => new Set([...(ROLE_CAPS[role] || []), ...(IMPLICIT[role]
  */
 export function roleFor(projectId, user) {
   if (!user) return null;
-  if (user.role === 'admin') return 'owner';
+  if (user.role === 'admin' || user.limits?.owner) return 'owner';
   const row = pdb.prepare('SELECT role FROM project_roles WHERE project_id = ? AND user_id = ?').get(String(projectId), user.id);
   if (row?.role && ROLE_CAPS[row.role]) return row.role;
   // No explicit grant: platform `viewer` reads, everyone else operates. Never an approver by
@@ -76,15 +76,18 @@ export function roleFor(projectId, user) {
   return user.role === 'viewer' ? 'viewer' : 'operator';
 }
 
+/** With a key (`user.limits`, see `keys.js`) the answer is what the person AND the key may do. */
 export function can(projectId, user, capability) {
   const role = roleFor(projectId, user);
-  return role ? capsOf(role).has(capability) : false;
+  if (!role || !capsOf(role).has(capability)) return false;
+  const l = user.limits;
+  return !l || (l.capabilities.has(capability) && (!l.projectId || l.projectId === String(projectId)));
 }
 
 /** What a user may do in a project, for an interface that shows it instead of letting them find out. */
 export function accessOf(projectId, user) {
   const role = roleFor(projectId, user);
-  return { role, capabilities: role ? [...capsOf(role)].sort() : [] };
+  return { role, capabilities: role ? [...capsOf(role)].filter((c) => can(projectId, user, c)).sort() : [] };
 }
 
 export function grantRole(projectId, userId, role, actor = 'system') {
