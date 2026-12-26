@@ -4,6 +4,7 @@ import LanguageChoice from '../LanguageChoice.jsx';
 import Menu, { MenuItem, MenuLine, Segmented } from '../Menu.jsx';
 import { useToast } from '../Toast.jsx';
 import PasswordDialog from '../ship/PasswordDialog.jsx';
+import Keys from '../Keys.jsx';
 import { SecondFactorDialog } from '../SecondFactor.jsx';
 import { t as tr } from '../../i18n.js';
 
@@ -20,12 +21,13 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
   // The dialog lives outside the menu: the panel is gone as soon as one of its items is chosen.
   const [changing, setChanging] = useState(false);
   const [factor, setFactor] = useState(false);
+  const [keys, setKeys] = useState(false);
   return (
     <>
     {changing && (
       <PasswordDialog
         title={tr('Change password')}
-        message={tr('Your other devices are signed out, and ask for the new password. This one stays signed in.')}
+        message={tr('Your other devices are signed out, and ask for the new password. This one stays signed in. The keys of your scripts stop working.')}
         username={user.email}
         askCurrent
         confirmLabel={tr('Change password')}
@@ -38,6 +40,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
       />
     )}
     {factor && <SecondFactorDialog onClose={() => setFactor(false)} />}
+    {keys && <Keys onClose={() => setKeys(false)} />}
     <Menu
       side="top"
       label={tr('Your account')}
@@ -72,6 +75,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
           <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
           <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />
           <MenuItem icon="shield" label={tr('Second factor')} onClick={() => { close(); setFactor(true); }} />
+          <MenuItem icon="code" label={tr('Keys for scripts')} onClick={() => { close(); setKeys(true); }} />
           <MenuItem icon="logout" label={tr('Sign out')} onClick={() => { close(); onLogout(); }} />
           {onShutdown && (
             <>

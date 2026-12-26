@@ -69,6 +69,22 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+-- Keys for scripts (keys.js): each one acts as the person who made it, with less than they may do.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  hash       TEXT NOT NULL UNIQUE,             -- SHA-256: the key itself is shown once and never kept
+  ends_with  TEXT NOT NULL,
+  scope      TEXT NOT NULL,                    -- read | work | release
+  project_id TEXT,                             -- good only while this project is open; NULL = any
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at    INTEGER,
+  used_from  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
+
 -- Cross-project audit trail (logins, project switches, admin actions). The
 -- per-project logs stay per project; this is the platform-level record.
 CREATE TABLE IF NOT EXISTS audit (

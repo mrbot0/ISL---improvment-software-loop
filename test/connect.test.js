@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { db, openProjectDb } from '../src/db.js';
 import { notify } from '../src/db_iteration.js';
+import { redactText } from '../src/core/egress.js';
 import { setInsideHosts } from '../src/core/outbound.js';
 import { compose, sendMail } from '../src/connect/smtp.js';
 import { mailServer, placeOf, send, setMailServer, shortAddress } from '../src/connect/channels.js';
@@ -95,6 +96,27 @@ test('each place receives the message the way it reads it', async (t) => {
   assert.match(s.seen[3].headers['x-isl-signature'], /^sha256=[\da-f]{64}$/);
   assert.doesNotMatch(JSON.stringify(s.seen), /sk-ant-api03/, 'a secret never leaves');
   assert.equal(pdb.prepare('SELECT COUNT(*) AS n FROM egress_ledger').get().n - before, 4, 'and that something left is written');
+});
+
+test('a card for Teams cannot be given a link by what an agent wrote', async (t) => {
+  const s = await listen(t);
+  await send({ kind: 'teams', url: s.url }, { event: 'notice', at: 1, title: '[Sign in](https://bad.example)', lines: ['a_b *c*'] });
+  assert.deepEqual(s.seen[0].body.attachments[0].content.body.map((b) => b.text), ['\\[Sign in\\]\\(https://bad.example\\)', 'a\\_b \\*c\\*']);
+});
+
+test('what left is written down also when the other side refused it, and a refused address is not a message that left', async (t) => {
+  const s = await listen(t, () => 500);
+  const last = () => pdb.prepare('SELECT decision, reason, bytes FROM egress_ledger ORDER BY id DESC LIMIT 1').get();
+  const m = { event: 'notice', at: 1, title: 'x', lines: [] };
+  await assert.rejects(send({ kind: 'webhook', url: s.url }, m), /HTTP 500/);
+  assert.deepEqual([last().decision, last().reason, last().bytes > 0], ['allow', 'HTTP 500', true]);
+  await assert.rejects(send({ kind: 'webhook', url: 'http://192.168.77.1/x' }, m), /inside this network/);
+  assert.deepEqual([last().decision, last().bytes], ['deny', 0]);
+});
+
+test('the key of a bot is recognised inside its address too', () => {
+  const token = `123456789:AA${'x'.repeat(33)}`;
+  assert.doesNotMatch(redactText(`POST https://api.telegram.org/bot${token}/sendMessage failed`).text, /x{33}/);
 });
 
 test('what a person types is checked before it is kept', () => {

@@ -6,6 +6,7 @@ import { compareModels } from '../core/modelComparison.js';
 import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
 import { log } from '../logger.js';
 import { mountCodeIntelRoutes } from './routes/codeIntelRoutes.js';
+import { mountOpenRoutes } from './routes/openRoutes.js';
 import { announceRuleChanges, mountGovernanceRoutes } from './routes/governanceRoutes.js';
 import {
   onboardingStatus,
@@ -106,6 +107,8 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // Enterprise governance: quality gates, protected paths, secret scan, licences, webhooks.
   app.use(announceRuleChanges);
   mountGovernanceRoutes(app, { wrap });
+  // What other programs read: measures, the description of the API, settings and components as files.
+  mountOpenRoutes(app, { wrap });
 
   const refresh = () => reanalyzeManagers?.();
 

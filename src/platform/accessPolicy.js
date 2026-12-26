@@ -1,5 +1,6 @@
 import { ACTIVE_PROJECT_ID } from '../config.js';
 import { can, roleFor } from './rbac.js';
+import { refusalFor } from './keys.js';
 import { audit } from './platformDb.js';
 import { hasToEnrol } from './secondFactor.js';
 
@@ -60,7 +61,7 @@ const RULES = [
 const RECORD_READS = new RegExp('^/api/(' + [
   'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
   'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
-  'agents', 'languages(/.*)?', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'project-map', 'dependency-graph', 'decisions',
+  'agents', 'languages(/.*)?', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'openapi\\.json', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
   'deploy(/cloud)?', 'dora', 'services', 'events', 'search',
@@ -94,7 +95,8 @@ export const hasRule = (path) => RULES.some(([re]) => re.test(normalPath(path)))
 /** Reachable without a session: signing in, and the liveness probe. */
 const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/health']);
 /** The page to sign in has to be read by whoever has not signed in: the words of a language are only words. */
-const isPublic = (req, path) => PUBLIC_API.has(path) || (req.method === 'GET' && /^\/api\/languages(\/[a-z]{2})?$/.test(path));
+export const isPublicPath = (method, path) => PUBLIC_API.has(path) || (method === 'GET' && /^\/api\/languages(\/(?:[a-z]{2}|:code))?$/.test(path));
+const isPublic = (req, path) => isPublicPath(req.method, path);
 
 export function requireSession(req, res, next) {
   const path = normalPath(req.path);
@@ -109,6 +111,11 @@ export function enforceAccess(req, res, next) {
   const path = normalPath(req.path);
   if (!isApi(path) || isPublic(req, path)) return next();
   const cap = capabilityFor(req.method, req.path);
+  const refused = req.key && refusalFor(req.key, { method: req.method, path, capability: cap, projectId: ACTIVE_PROJECT_ID });
+  if (refused) {
+    audit('access.denied', { actor: req.user.email, target: `${req.method} ${req.path}`, detail: { key: req.key.name, needs: cap } });
+    return res.status(403).json({ error: refused });
+  }
   if (!cap || can(ACTIVE_PROJECT_ID, req.user, cap)) return next();
   const role = roleFor(ACTIVE_PROJECT_ID, req.user);
   audit('access.denied', { actor: req.user.email, target: `${req.method} ${req.path}`, detail: { needs: cap, role } });

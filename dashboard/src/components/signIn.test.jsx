@@ -6,6 +6,7 @@ const { api } = vi.hoisted(() => ({ api: {} }));
 vi.mock('../api.js', () => ({ api }));
 
 import Login from './Login.jsx';
+import Keys from './Keys.jsx';
 import { MustEnrol, SecondFactorDialog } from './SecondFactor.jsx';
 import { ToastProvider } from './Toast.jsx';
 import { invalidateResource } from '../hooks.js';
@@ -69,6 +70,35 @@ describe('the way in', () => {
     press('Back');
     expect(screen.getByLabelText('Password').value).toBe('');
     expect(screen.getByLabelText('Email').value.trim()).toBe('ann@example.test');
+  });
+});
+
+describe('keys for scripts', () => {
+  const one = { id: 4, name: 'build', endsWith: 'aB3d', scope: 'read', project: null, createdAt: 1, expiresAt: Date.now() + 86_400_000, expired: false, usedAt: null };
+
+  it('are made against the password, shown once, and removed', async () => {
+    Object.assign(api, { keys: vi.fn().mockResolvedValue({ keys: [one] }), makeKey: vi.fn().mockResolvedValue({ ...one, key: 'isl_new' }), removeKey: vi.fn().mockResolvedValue({ removed: 1 }) });
+    const onClose = vi.fn();
+    render(<ToastProvider><Keys onClose={onClose} /></ToastProvider>);
+    await screen.findByText('…aB3d');
+    press('New key');
+    fill('What it is for', 'deploy');
+    fireEvent.click(screen.getByRole('radio', { name: /Read and start work/ }));
+    fill('Good for', 'one');
+    fill('Your password', 'a long password');
+    expect(await axe(screen.getByRole('dialog'), NO_COLOUR)).toHaveNoViolations();
+    api.makeKey.mockRejectedValueOnce(refused('Current password is incorrect'));
+    press('Make the key');
+    expect((await screen.findByRole('alert')).textContent).toBe('Current password is incorrect');
+    press('Make the key');
+    expect(await screen.findByText('isl_new')).toBeTruthy();
+    expect(api.makeKey).toHaveBeenLastCalledWith({ name: 'deploy', scope: 'work', days: 90, onlyThisProject: true, password: 'a long password' });
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(onClose).not.toHaveBeenCalled(); // it would be lost
+    press('I have saved it');
+    expect(screen.queryByText('isl_new')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove the key build' }));
+    await waitFor(() => expect(api.removeKey).toHaveBeenCalledWith(4));
   });
 });
 

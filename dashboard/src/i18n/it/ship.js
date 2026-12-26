@@ -171,7 +171,6 @@ export default {
 
   // Your account
   'Change password': 'Cambia password',
-  'Your other devices are signed out, and ask for the new password. This one stays signed in.': 'Gli altri tuoi dispositivi vengono fatti uscire e chiedono la nuova password. Questo resta collegato.',
   'Type your current password.': 'Scrivi la password attuale.',
   'Use at least {n} characters.': 'Usa almeno {n} caratteri.',
   'The two passwords are different.': 'Le due password sono diverse.',

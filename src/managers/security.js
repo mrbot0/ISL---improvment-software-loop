@@ -1,5 +1,6 @@
 import { ACTIVE_PROJECT_ID, REPO_ROOT } from '../config.js';
-import { licenceInventory, scanRepoSecretsQuietly } from '../core/governance.js';
+import { scanRepoSecretsQuietly } from '../core/governance.js';
+import { licenceInventory } from '../core/licences.js';
 import { getLastDependencyScan, isDependencyScanRunning } from '../deploy/depScan.js';
 import { leftThisMachine } from '../platform/platformDb.js';
 import { BaseManager } from './baseManager.js';

@@ -22,6 +22,9 @@ import ProtectedPaths from './ProtectedPaths.jsx';
 import Roles from './Roles.jsx';
 import Record from './Record.jsx';
 import TeamRules from './TeamRules.jsx';
+import OtherPrograms from './OtherPrograms.jsx';
+import Scans from './Scans.jsx';
+import SettingsFile from './SettingsFile.jsx';
 import Webhooks from './Webhooks.jsx';
 import { gapOf } from './policyDraft.js';
 
@@ -64,9 +67,14 @@ const answers = (role = 'owner') => ({
   sealAudit: { sealed: true, archived: 3, file: '/data/archive/audit-1-3.jsonl' },
   verifyEvidence: { ok: true, digest: 'abc123' },
   repoSecrets: { total: 1, scanned: 30, scannedAt: at, findings: [{ file: 'a.js', line: 3, kind: 'token', severity: 'high', excerpt: 'ab…' }] },
-  licences: { projects: [{ dir: '.', packages: 12 }], byLicence: [{ license: 'MIT', count: 11, category: 'permissive' }], flagged: [{ name: 'x', version: '1.0.0', license: 'GPL-3.0', why: 'copyleft' }], flaggedCount: 1, scannedAt: at },
+  licences: { packages: 12, unread: 2, projects: [{ dir: '.', ecosystem: 'npm', packages: 12, unread: 2 }], byLicence: [{ license: 'MIT', count: 11, category: 'permissive' }], flagged: [{ name: 'x', version: '1.0.0', license: 'GPL-3.0', why: 'copyleft' }], flaggedCount: 1, scannedAt: at },
   webhooks: { hooks: [{ id: 1, url: 'https://example.com/hook', events: ['promotion'], hasSecret: true, lastStatus: 200, lastAt: at }], events: ['iteration.committed', 'iteration.rolled_back', 'review.pending', 'cve.critical', 'health.dropped', 'promotion'], insideHosts: ['chat.local'] },
   injections: { list: [{ id: 'a1', at, where: 'docs/notes.md', kind: 'override', excerpt: 'Ignore all previous instructions' }] },
+  apiDescription: { paths: { '/api/backlog': { post: { operationId: 'postBacklog', summary: 'Add an entry', description: 'Add an entry.', parameters: [], requestBody: { content: { 'application/json': { schema: { properties: { title: {} } } } } } } }, '/api/state': { get: { operationId: 'getState', summary: 'GET /api/state', description: '', parameters: [{ name: 'x' }] } } } },
+  settingsFile: { format: 'isl-settings', version: 1, project: 'Shop', settings: {} },
+  previewSettingsFile: { parts: [{ name: 'checks', changes: [{ what: 'gates.minScore', from: '60', to: '81' }] }, { name: 'work', changes: [] }, { name: 'managers', changes: [{ what: 'off', from: '[]', to: '["Cost"]' }] }] },
+  importSettingsFile: { changed: ['checks'], undo: 'tok' }, undo: { ok: true },
+  billOfMaterials: { metadata: { component: { name: 'Shop' } }, components: [] },
   dismissInjection: { ok: true }, setInsideHosts: { insideHosts: [] },
   addWebhook: { id: 2 },
   bestPractices: { byLanguage: [{ language: 'python', count: 2 }], list: [{ id: 1, language: 'python', category: 'security', title: 'From the catalogue', rule: 'r', severity: 'high', source: 'builtin' }, { id: 2, language: 'python', category: 'style', title: 'Ours', rule: 'r', severity: 'low', source: 'custom' }] },
@@ -426,6 +434,62 @@ describe('the places a message goes to', () => {
     type(screen.getByLabelText(/^Password/), 'typed');
     fireEvent.submit(screen.getByLabelText('Server').closest('form'));
     await waitFor(() => expect(H.api.setMailServer).toHaveBeenCalledWith({ host: 'smtp.example.com', port: 587, security: 'starttls', user: '', from: 'isl@example.com', password: 'typed' }));
+  });
+});
+
+describe('what goes into files and to other programs', () => {
+  beforeEach(() => { URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn(); });
+  const opened = (text) => fireEvent.change(screen.getByLabelText('Settings file'), { target: { files: [Object.assign(new File([text], 'shop.json'), { text: async () => text })] } });
+
+  it('shows what a settings file would change, and takes only what is chosen', async () => {
+    const toast = vi.fn();
+    const { container } = render(<SettingsFile toast={toast} canWrite />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save to a file' }));
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
+    opened('{"a":1}');
+    const checks = await screen.findByRole('checkbox', { name: /Checks/ });
+    expect(H.api.previewSettingsFile).toHaveBeenCalledWith('{"a":1}');
+    expect(screen.queryByRole('checkbox', { name: /What it works on/ })).toBeNull();
+    expect(screen.getByText('gates.minScore').parentElement).toHaveTextContent('− 60+ 81');
+    expect(H.api.importSettingsFile).not.toHaveBeenCalled();
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Managers/ }));
+    expect(checks).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Use these settings' }));
+    await waitFor(() => expect(H.api.importSettingsFile).toHaveBeenCalledWith('{"a":1}', ['checks']));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    await toast.mock.calls[0][1].undo();
+    expect(H.api.undo).toHaveBeenCalledWith('tok');
+  });
+
+  it('says when there is nothing to change, and lets a reader only save', async () => {
+    serve({ previewSettingsFile: { parts: [{ name: 'checks', changes: [] }] } });
+    const { unmount } = render(<SettingsFile toast={vi.fn()} canWrite />);
+    opened('{}');
+    expect(await screen.findByText(/there is nothing to change/)).toBeInTheDocument();
+    unmount();
+    render(<SettingsFile toast={vi.fn()} canWrite={false} />);
+    expect(screen.getByRole('button', { name: 'Save to a file' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open a file' })).toBeNull();
+  });
+
+  it('finds a request of the API by any of its words', async () => {
+    const { container } = render(<OtherPrograms />);
+    expect(H.api.apiDescription).not.toHaveBeenCalled(); // long: only when somebody asks
+    fireEvent.click(screen.getByRole('button', { name: 'Show every request' }));
+    expect(await screen.findByText('2 of 2 requests')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'entry post' } });
+    expect(screen.getByText('1 of 2 requests')).toBeInTheDocument();
+    expect(screen.getByText('/api/backlog')).toBeInTheDocument();
+    expect(screen.queryByText('/api/state')).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('says how many licences nobody has read, and saves the list of components', async () => {
+    render(<Scans toast={vi.fn()} />);
+    expect(await screen.findByText(/^2 are not installed on this computer/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save the list of components' }));
+    await waitFor(() => expect(H.api.billOfMaterials).toHaveBeenCalled());
   });
 });
 

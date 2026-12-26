@@ -11,7 +11,7 @@ import { LOCKFILES } from './lockfiles.js';
 
 /**
  * ENTERPRISE GOVERNANCE — the controls an organisation needs before it lets an autonomous agent
- * near its code. Five capabilities, all deterministic:
+ * near its code. Four capabilities, all deterministic:
  *
  *   1. QUALITY GATES      — per-project thresholds (min score, max risk, required checks) that a
  *                           change must clear. The organisation's bar, not the model's opinion.
@@ -20,11 +20,11 @@ import { LOCKFILES } from './lockfiles.js';
  *                           model says; the built-in one holds the change for a person.
  *   3. REPO SECRET SCAN   — the whole working tree, not just the diff: finds credentials that were
  *                           already committed before ISL arrived.
- *   4. LICENCE INVENTORY  — every dependency licence, flagged by policy (copyleft/unknown), so a
- *                           legal review has real data.
- *   5. ANNOUNCEMENTS      — the two facts worth telling other tools about that no single step of a run
+ *   4. ANNOUNCEMENTS      — the two facts worth telling other tools about that no single step of a run
  *                           knows: the health fell, a scan found a critical vulnerability. Who is told,
  *                           and how, is in src/connect.
+ *
+ * The licences of the libraries are in licences.js.
  */
 
 /* ───────────────────────────── 1. quality gates ───────────────────────────── */
@@ -197,68 +197,7 @@ function* lookForSecrets({ root = REPO_ROOT, maxFindings = 200 } = {}) {
   return { scanned, total: findings.length, bySeverity, findings: findings.slice(0, maxFindings), scannedAt: Date.now() };
 }
 
-/* ───────────────────────────── 4. licence inventory ───────────────────────── */
-
-const COPYLEFT = /^(GPL|AGPL|LGPL|SSPL|EUPL|CDDL|MPL)/i;
-const PERMISSIVE = /^(MIT|ISC|BSD|Apache|Unlicense|CC0|0BSD|Python|Zlib)/i;
-
-/**
- * Package roots are where `node_modules` actually lives — NOT the product source dirs
- * (`backend/server`, `frontend/app`), which never contain one. Discover them by walking shallowly
- * for a directory that has both a package.json and an installed tree.
- */
-function npmRoots(root, depth = 0, out = []) {
-  if (depth > 3 || out.length >= 12) return out;
-  let entries;
-  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return out; }
-  const names = new Set(entries.filter((e) => e.isDirectory() || e.isFile()).map((e) => e.name));
-  if (names.has('package.json') && names.has('node_modules')) out.push(path.relative(REPO_ROOT, root).split(path.sep).join('/') || '.');
-  for (const e of entries) {
-    if (e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.') && !['dist', 'build', 'coverage'].includes(e.name)) {
-      npmRoots(path.join(root, e.name), depth + 1, out);
-    }
-  }
-  return out;
-}
-
-/** Read installed dependency licences from node_modules (no network). */
-export function licenceInventory({ root = REPO_ROOT, maxDirs = 8 } = {}) {
-  const projects = [];
-  const seen = new Map(); // licence → count
-  const flagged = [];
-
-  const dirs = npmRoots(root).slice(0, maxDirs);
-  for (const d of [...new Set(dirs)]) {
-    const nm = path.join(root, d, 'node_modules');
-    if (!fs.existsSync(nm)) continue;
-    let pkgs = 0;
-    let entries;
-    try { entries = fs.readdirSync(nm, { withFileTypes: true }); } catch { continue; }
-    for (const e of entries) {
-      if (!e.isDirectory()) continue;
-      const scoped = e.name.startsWith('@');
-      const subdirs = scoped ? (() => { try { return fs.readdirSync(path.join(nm, e.name)); } catch { return []; } })() : [null];
-      for (const sub of subdirs) {
-        const pkgDir = sub ? path.join(nm, e.name, sub) : path.join(nm, e.name);
-        try {
-          const pj = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
-          const lic = typeof pj.license === 'string' ? pj.license : (pj.license?.type || pj.licenses?.[0]?.type || 'UNKNOWN');
-          pkgs++;
-          seen.set(lic, (seen.get(lic) || 0) + 1);
-          if (COPYLEFT.test(lic)) flagged.push({ name: pj.name, version: pj.version, license: lic, why: 'copyleft — review before shipping' });
-          else if (!PERMISSIVE.test(lic)) flagged.push({ name: pj.name, version: pj.version, license: lic, why: 'unrecognised licence — needs review' });
-        } catch { /* not a package */ }
-      }
-    }
-    if (pkgs) projects.push({ dir: d, packages: pkgs });
-  }
-
-  const byLicence = [...seen.entries()].map(([license, count]) => ({ license, count, category: COPYLEFT.test(license) ? 'copyleft' : PERMISSIVE.test(license) ? 'permissive' : 'unknown' }))
-    .sort((a, b) => b.count - a.count);
-  return { projects, byLicence, flagged: flagged.slice(0, 100), flaggedCount: flagged.length, scannedAt: Date.now() };
-}
-
-/* ───────────────────────────── 5. announcements ───────────────────────────── */
+/* ───────────────────────────── 4. announcements ───────────────────────────── */
 
 let announced = null; // the snapshot the last announcement was about
 

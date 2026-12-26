@@ -1,3 +1,4 @@
+import { resolveKey } from './keys.js';
 import { resolveSession } from './users.js';
 
 export const SESSION_COOKIE = 'isl_session';
@@ -35,11 +36,14 @@ export function clearSessionCookie(res) {
   res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 }
 
-/** Attach req.user (or null) from the session cookie. Never blocks. */
+/** Attach req.user (or null) from the session cookie, or from a key: then `req.key` says what it may do. Never blocks. */
 export function attachUser(req, _res, next) {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   req.sessionToken = token || null;
   req.user = token ? resolveSession(token) : null;
+  const byKey = req.user ? null : resolveKey(req.headers.authorization, { ip: req.ip });
+  req.key = byKey?.key ?? null;
+  if (byKey) req.user = byKey.user;
   next();
 }
 
@@ -51,6 +55,7 @@ export function requireAuth(req, res, next) {
 export function requireAdmin(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required' });
+  if (req.key) return res.status(403).json({ error: 'a key cannot do this: sign in' });
   next();
 }
 

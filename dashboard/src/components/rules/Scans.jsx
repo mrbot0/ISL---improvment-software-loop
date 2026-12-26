@@ -1,6 +1,8 @@
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import DataTable from '../DataTable.jsx';
+import Icon from '../Icon.jsx';
+import { fileName, saveFile } from '../saving.js';
 import { Resource } from '../Resource.jsx';
 import { SeverityPill, Spinner, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
@@ -66,16 +68,26 @@ function Licences({ toast, canWrite }) {
   const d = res.data;
   const done = d?.flaggedCount != null;
   const scan = async () => { if (await act(() => api.scanLicences())) res.refetch(); };
-  const packages = (d?.projects || []).reduce((n, p) => n + p.packages, 0);
+  const packages = d?.packages || 0;
+  const save = async () => {
+    const list = await act(() => api.billOfMaterials());
+    if (list) saveFile(fileName(`components ${list.metadata.component.name}`, 'cdx.json'), JSON.stringify(list, null, 2), 'application/json');
+  };
   return (
-    <Panel title={tr('Licences of the dependencies')} subtitle={tr('Lists the licence of every installed package and marks the ones a lawyer should look at. For now it reads npm packages only.')} action={canWrite && <ScanButton busy={busy} done={done} onClick={scan} />}>
+    <Panel title={tr('Licences of the dependencies')} subtitle={tr('The licence of every library, in every language of the project, with the ones a lawyer should look at. Nothing is asked of the network: the licence is read where the library is installed.')} action={(
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-ghost" disabled={busy} onClick={save} title={tr('Every library with its version and licence, in the CycloneDX format')}><Icon name="download" /> {tr('Save the list of components')}</button>
+        {canWrite && <ScanButton busy={busy} done={done} onClick={scan} />}
+      </div>
+    )}>
       <Resource {...res} isEmpty={() => !done} emptyIcon="scale" emptyTitle={tr('Not searched yet')}>
-        {() => (!packages ? <Note>{tr('No installed npm package was found in this project, so there is nothing to say about its licences.')}</Note> : (
+        {() => (!packages ? <Note>{tr('No list of libraries was found in this project, so there is nothing to say about their licences.')}</Note> : (
           <>
             <Note tone={d.flaggedCount ? 'warn' : 'good'} role="status">
               {!d.flaggedCount ? tr('{n} packages, none to review.', { n: packages }) : d.flaggedCount === 1 ? tr('{n} packages, 1 to review.', { n: packages }) : tr('{n} packages, {count} to review.', { n: packages, count: d.flaggedCount })}
               {d.scannedAt && <span className="ml-2 text-[11px] text-slate-500">{ago(d.scannedAt)}</span>}
             </Note>
+            {d.unread > 0 && <p className="text-[12px] text-amber-300">{d.unread === 1 ? tr('1 is not installed on this computer: nobody has read its licence.') : tr('{n} are not installed on this computer: nobody has read their licence.', { n: d.unread })}</p>}
             <div className="flex flex-wrap gap-1.5">
               {(d.byLicence || []).slice(0, 12).map((l) => <span key={l.license} className={`pill normal-case ${KIND[l.category] || KIND.unknown}`}>{l.license} × {l.count}</span>)}
             </div>

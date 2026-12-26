@@ -242,6 +242,10 @@ export const API_SHAPES = {
   injections: { list: [{ id: 'a1', at: now, where: 'docs/notes.md', kind: 'override', excerpt: 'Ignore all previous instructions' }] },
   secondFactor: { on: false, since: null, codesLeft: 0, required: false },
   adminSecurity: { secondFactor: 'nobody' },
+  keys: { keys: [{ id: 1, name: 'build', endsWith: 'aB3d', scope: 'work', project: null, createdAt: now, expiresAt: now + 86400000, expired: false, usedAt: null, usedFrom: null }], scopes: ['read', 'work', 'release'] },
+  apiDescription: { openapi: '3.1.0', info: { title: 'ISL', version: '2.0.0' }, paths: { '/api/state': { get: { operationId: 'getState', summary: 'GET /api/state', description: 'For whoever is signed in.', parameters: [], tags: ['state'] } } } },
+  settingsFile: { format: 'isl-settings', version: 1, isl: '2.0.0', project: 'Shop', savedAt: '2026-01-01T00:00:00.000Z', settings: { checks: { gates: { minScore: 60 } } } },
+  billOfMaterials: { bomFormat: 'CycloneDX', specVersion: '1.5', metadata: { component: { name: 'Shop', version: 'abc1234' } }, components: [] },
   backups: {
     list: [{ name: '20260101-000000-000-auto', at: now, by: 'system', kind: 'auto', files: [{ id: 'platform', name: 'platform', file: 'platform.db', bytes: 4096, sha256: 'ab', schema: 3 }], bytes: 4096 }],
     settings: { everyHours: 24, keep: 7 }, retention: { runDays: 365, recordDays: 365, callDays: 90 },

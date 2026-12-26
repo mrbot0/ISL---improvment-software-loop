@@ -1,8 +1,9 @@
 import {
   getQualityGates, setQualityGates,
   getProtectedPaths, setProtectedPaths, protectedPathsSaved, protectedViolations,
-  scanRepoSecrets, licenceInventory,
+  scanRepoSecrets,
 } from '../../core/governance.js';
+import { licenceInventory } from '../../core/licences.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
 import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
   listAudit, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
@@ -61,7 +62,7 @@ const actorOf = (req) => req.user?.email || req.user?.id || 'system';
 let secretCache = null;
 let licenceCache = null;
 
-const RULE_ADDRESS = /^\/api\/(governance\/(gates|protected|webhooks|egress|policy|roles|cost\/(budget|rates))|autonomy|coverage-gate|scope-gate|change-budget)(\/[\w@.-]+)?$/;
+const RULE_ADDRESS = /^\/api\/(governance\/(gates|protected|settings-file|webhooks|egress|policy|roles|cost\/(budget|rates))|autonomy|coverage-gate|scope-gate|change-budget)(\/[\w@.-]+)?$/;
 const ONLY_ASKS = /\/(check|seal|preview|simulate)$/;
 
 /** A rule that changes is announced: the other open pages show it, and what was worked out with the old one is dropped. */

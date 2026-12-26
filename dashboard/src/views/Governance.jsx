@@ -16,6 +16,8 @@ import DataEgress from '../components/rules/DataEgress.jsx';
 import Record from '../components/rules/Record.jsx';
 import Scans from '../components/rules/Scans.jsx';
 import Webhooks from '../components/rules/Webhooks.jsx';
+import OtherPrograms from '../components/rules/OtherPrograms.jsx';
+import SettingsFile from '../components/rules/SettingsFile.jsx';
 import { t as tr } from '../i18n.js';
 
 /** Where the rules are set: what a change must pass, who decides, what may leave, and what is kept of it all. */
@@ -28,7 +30,8 @@ const SECTIONS = [
   ['egress', 'Data sent out', (p) => <DataEgress {...p} />],
   ['record', 'Record', (p) => <Record {...p} />],
   ['scans', 'Secrets and licences', (p) => <Scans {...p} />],
-  ['webhooks', 'Other tools', (p) => <Webhooks {...p} />],
+  ['webhooks', 'Other tools', (p) => <><Webhooks {...p} /><OtherPrograms /></>],
+  ['file', 'Settings in a file', (p) => <SettingsFile {...p} />],
 ];
 
 export default function Governance({ toast, isAdmin }) {

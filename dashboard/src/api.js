@@ -165,6 +165,10 @@ export const api = {
   me: () => get('/api/auth/me'),
   changePassword: (currentPassword, newPassword) => post('/api/auth/password', { currentPassword, newPassword }),
   secondFactor: () => get('/api/auth/second-factor'),
+  // Keys for scripts. The new one is in the answer, and nowhere else.
+  keys: () => get('/api/auth/keys'),
+  makeKey: (body) => post('/api/auth/keys', body),
+  removeKey: (id) => del(`/api/auth/keys/${id}`),
   startSecondFactor: (password) => post('/api/auth/second-factor/start', { password }),
   turnOnSecondFactor: (code) => post('/api/auth/second-factor/on', { code }),
   renewRecoveryCodes: (password, code) => post('/api/auth/second-factor/codes', { password, code }),
@@ -365,6 +369,11 @@ export const api = {
   scanRepoSecrets: () => post('/api/governance/secrets/scan', {}),
   licences: () => get('/api/governance/licences'),
   scanLicences: () => post('/api/governance/licences/scan', {}),
+  billOfMaterials: () => get('/api/governance/bill-of-materials'),
+  apiDescription: () => get('/api/openapi.json'),
+  settingsFile: () => get('/api/governance/settings-file'),
+  previewSettingsFile: (file) => post('/api/governance/settings-file/preview', { file }),
+  importSettingsFile: (file, parts) => post('/api/governance/settings-file', { file, parts }),
   // Data egress: which models ISL may talk to, and the tamper-evident record of what it sent.
   egress: () => get('/api/governance/egress'),
   setEgress: (body) => post('/api/governance/egress', body),

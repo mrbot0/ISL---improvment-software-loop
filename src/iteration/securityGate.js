@@ -34,7 +34,7 @@ export const SECRET_RULES = [
   { kind: 'anthropic-key', re: /\bsk-ant-[0-9A-Za-z_-]{20,}/, msg: 'an Anthropic key' },
   { kind: 'openai-key', re: /\bsk-(?:proj-|svcacct-)?[0-9A-Za-z_-]{32,}/, msg: 'an OpenAI key' },
   { kind: 'npm-token', re: /\bnpm_[0-9A-Za-z]{36}\b/, msg: 'an npm token' },
-  { kind: 'telegram-bot', re: /\b\d{8,12}:AA[0-9A-Za-z_-]{32,}/, msg: 'the key of a Telegram bot' },
+  { kind: 'telegram-bot', re: /(?<!\d)\d{8,12}:AA[0-9A-Za-z_-]{32,}/, msg: 'the key of a Telegram bot' },
   { kind: 'webhook-address', re: /https:\/\/hooks\.slack\.com\/(?:services|workflows)\/[\w/]{20,}/, msg: 'the address of a Slack webhook' },
   // Generic assignment of a long literal to a secret-looking name.
   { kind: 'hardcoded-secret', re: /\b(?:api[_-]?key|secret|passwd|password|access[_-]?token|client[_-]?secret|private[_-]?key)\b\s*[:=]\s*['"][^'"\s]{12,}['"]/i, msg: 'a hardcoded secret/credential' },

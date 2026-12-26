@@ -1,5 +1,6 @@
-import { authCfg } from '../../config.js';
+import { ACTIVE_PROJECT_ID, authCfg } from '../../config.js';
 import { audit } from '../platformDb.js';
+import { KEY_SCOPES, listKeys, makeKey, removeKey } from '../keys.js';
 import { clearSessionCookie, requireAdmin, requireAuth, setSessionCookie } from '../authMiddleware.js';
 import {
   hasToEnrol, renewRecoveryCodes, secondFactorOf, setWhoNeedsIt, startSecondFactor, turnOffSecondFactor, turnOnSecondFactor, whoNeedsIt,
@@ -38,6 +39,17 @@ export function mountAuthRoutes(app, { wrap }) {
     const { currentPassword, newPassword } = req.body ?? {};
     res.json(await changePassword(req.user.id, currentPassword, newPassword, { keepToken: req.sessionToken }));
   }));
+
+  /* ---------------------------- keys for scripts --------------------------- */
+
+  app.get('/api/auth/keys', requireAuth, wrap((req, res) => res.json({ keys: listKeys(req.user.id), scopes: Object.keys(KEY_SCOPES) })));
+  // The password again: a page left open must not be enough to leave with a key that lasts a year.
+  app.post('/api/auth/keys', requireAuth, wrap(async (req, res) => {
+    const { password, name, scope, days, onlyThisProject } = req.body ?? {};
+    await confirmPassword(req.user.id, password);
+    res.json(makeKey(req.user, { name, scope, days, projectId: onlyThisProject ? ACTIVE_PROJECT_ID : null }));
+  }));
+  app.delete('/api/auth/keys/:id', requireAuth, wrap((req, res) => res.json(removeKey(req.user, req.params.id))));
 
   /* ----------------------------- second factor ----------------------------- */
 

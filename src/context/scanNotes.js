@@ -1,4 +1,5 @@
-import { licenceInventory, scanRepoSecrets } from '../core/governance.js';
+import { scanRepoSecrets } from '../core/governance.js';
+import { licenceInventory } from '../core/licences.js';
 import { projectCache } from '../core/projectCache.js';
 import { asData } from '../core/untrusted.js';
 import { getLastDependencyScan } from '../deploy/depScan.js';
