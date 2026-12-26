@@ -3,8 +3,9 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_LIVE_MS } from '../liveKeys.js';
 import { AGENT_META, Spinner, ago } from '../components/ui.jsx';
-import { accentHex } from '../components/charts.jsx';
+import { accentRgb } from '../components/charts.jsx';
 import { GatePills } from '../components/GateRecord.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The Flow view: what the fleet is doing RIGHT NOW, and how it is getting on.
@@ -163,7 +164,7 @@ export default function Flow({ events, orchestrator, iteration, activeRun }) {
           <div className="card p-4">
             <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Now running</h3>
             <div className="flex items-center gap-2">
-              <span className="text-lg">{AGENT_META[agent]?.emoji}</span>
+              <span className="text-lg"><Icon name={AGENT_META[agent]?.icon} /></span>
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-medium text-white"><Spinner className="text-emerald-400" /> {agent}</div>
                 <div className="text-[10px] text-slate-500">proposal agent</div>
@@ -182,7 +183,7 @@ export default function Flow({ events, orchestrator, iteration, activeRun }) {
             <ul className="space-y-1">
               {orchestrator.fleet.queued.map((a, i) => (
                 <li key={i} className="flex items-center gap-2 text-[12px] text-slate-300">
-                  <span className="text-slate-600">{i + 1}.</span> {AGENT_META[a]?.emoji} {a}
+                  <span className="text-slate-600">{i + 1}.</span> <Icon name={AGENT_META[a]?.icon} /> {a}
                 </li>
               ))}
             </ul>
@@ -217,9 +218,9 @@ export default function Flow({ events, orchestrator, iteration, activeRun }) {
                   <li key={e.id ?? `${e.ts}-${i}`} className="relative">
                     <span
                       className="absolute -left-[26px] grid h-4 w-4 place-items-center rounded-full text-[10px]"
-                      style={{ background: accentHex(s.tint) + '22', color: accentHex(s.tint) }}
+                      style={{ background: accentRgb(s.tint, 0.13), color: accentRgb(s.tint) }}
                     >
-                      {s.icon}
+                      <Icon name={s.icon} />
                     </span>
                     <div className="flex items-baseline gap-2">
                       <span className="text-[12px] text-slate-200">{s.text}</span>
@@ -307,7 +308,7 @@ function LastRun({ run, armed }) {
             </span>
             <span className="font-mono text-[11px] text-slate-500">#{run.id}</span>
             {run.scores?.total != null && (
-              <span className="ml-auto font-mono text-[12px] font-bold" style={{ color: accentHex(run.scores.total >= 80 ? 'emerald' : run.scores.total >= 60 ? 'amber' : 'rose') }}>
+              <span className="ml-auto font-mono text-[12px] font-bold" style={{ color: accentRgb(run.scores.total >= 80 ? 'emerald' : run.scores.total >= 60 ? 'amber' : 'rose') }}>
                 {run.scores.total}
               </span>
             )}
@@ -367,7 +368,7 @@ function PhaseBreakdown({ timings, runId, live }) {
             <span className={`w-4 shrink-0 text-center text-[11px] ${
               t.status === 'error' ? 'text-rose-400' : t.live ? 'text-emerald-400' : t.status === 'skipped' ? 'text-slate-600' : 'text-emerald-600'
             }`}>
-              {t.status === 'error' ? '✕' : t.live ? '⟳' : t.status === 'skipped' ? '·' : '✓'}
+              {t.status === 'error' ? <Icon name="x" /> : t.live ? <Icon name="refresh" /> : t.status === 'skipped' ? '·' : <Icon name="check" />}
             </span>
             <span className={`w-20 shrink-0 text-[11px] ${t.live ? 'font-medium text-emerald-300' : 'text-slate-300'}`}>{t.phase}</span>
 
@@ -411,23 +412,23 @@ function PhaseBreakdown({ timings, runId, live }) {
 const STAGE = (e) => {
   switch (e.type) {
     /* ── the iteration pipeline ─────────────────────────────────────────────── */
-    case 'iteration.started': return { icon: '⟳', tint: 'sky', text: `iteration #${e.iterationId} started`, sub: e.trigger ? `triggered by ${e.trigger}` : '' };
+    case 'iteration.started': return { icon: 'refresh', tint: 'sky', text: `iteration #${e.iterationId} started`, sub: e.trigger ? `triggered by ${e.trigger}` : '' };
     case 'iteration.phase':
       // The phase table above carries durations, so a bare "phase running" line would duplicate it.
       // A phase RESULT does not appear there in full, and a failure must never be filtered out.
-      if (e.status === 'error') return { icon: '✕', tint: 'rose', text: `phase ${e.phase} failed`, sub: e.summary || '' };
+      if (e.status === 'error') return { icon: 'x', tint: 'rose', text: `phase ${e.phase} failed`, sub: e.summary || '' };
       if (e.status === 'ok' && (e.summary || e.score != null)) {
-        return { icon: '✓', tint: 'slate', text: `${e.phase} done${e.score != null ? ` · ${e.score}` : ''}`, sub: e.summary || '' };
+        return { icon: 'check', tint: 'slate', text: `${e.phase} done${e.score != null ? ` · ${e.score}` : ''}`, sub: e.summary || '' };
       }
       return null;
-    case 'iteration.finished': return { icon: e.status === 'committed' ? '✓' : '✕', tint: e.status === 'committed' ? 'emerald' : 'amber', text: `iteration #${e.iterationId} ${e.status}`, sub: e.total != null ? `score ${e.total}` : '' };
+    case 'iteration.finished': return { icon: e.status === 'committed' ? 'check' : 'x', tint: e.status === 'committed' ? 'emerald' : 'amber', text: `iteration #${e.iterationId} ${e.status}`, sub: e.total != null ? `score ${e.total}` : '' };
 
     /* ── the work itself: what the implementer is doing, task by task ───────── */
     case 'impl.task_started':
-      return { icon: '▶', tint: 'violet', text: `task ${e.index}/${e.total}${e.agent ? ` · ${e.agent}` : ''}`, sub: e.title || '' };
+      return { icon: 'play', tint: 'violet', text: `task ${e.index}/${e.total}${e.agent ? ` · ${e.agent}` : ''}`, sub: e.title || '' };
     case 'impl.task_finished':
       return {
-        icon: e.ok ? '✓' : '✕',
+        icon: e.ok ? 'check' : 'x',
         tint: e.ok ? 'emerald' : 'rose',
         text: `task ${e.index || '?'} ${e.ok ? 'landed' : 'failed'}${e.files ? ` · ${e.files} file(s)` : ''}`,
         sub: e.reason || e.title || '',
@@ -435,45 +436,45 @@ const STAGE = (e) => {
     // Individual tool calls, coalesced downstream — one per file edit is far too many lines, but
     // dropping them leaves a multi-minute silence in the middle of every run.
     case 'impl.tool':
-      return { icon: '✎', tint: 'sky', text: e.tool, sub: e.path || e.taskTitle || '', coalesce: `tool:${e.taskTitle}` };
+      return { icon: 'edit', tint: 'sky', text: e.tool, sub: e.path || e.taskTitle || '', coalesce: `tool:${e.taskTitle}` };
 
     /* ── the phases that used to be invisible ───────────────────────────────── */
-    case 'survey.started': return { icon: '◎', tint: 'sky', text: 'surveying the codebase', sub: '' };
-    case 'survey.finished': return { icon: '◎', tint: 'emerald', text: `survey added ${e.added ?? 0} item(s)`, sub: e.rejected ? `${e.rejected} rejected` : '' };
-    case 'research.finished': return { icon: '⌕', tint: 'sky', text: `research · ${e.proposals ?? 0} proposal(s)`, sub: (e.topics || []).join(', ') };
-    case 'workbench.check': return { icon: e.ok ? '✓' : '✕', tint: e.ok ? 'emerald' : 'rose', text: `workbench: ${e.name}`, sub: e.reason || e.detail || (e.ok ? 'serving' : 'not serving') };
-    case 'workbench.healing': return { icon: '⚕', tint: 'amber', text: 'workbench self-healing', sub: e.reason || '' };
-    case 'workbench.healed': return { icon: '⚕', tint: 'emerald', text: 'workbench healed', sub: e.detail || '' };
+    case 'survey.started': return { icon: 'target', tint: 'sky', text: 'surveying the codebase', sub: '' };
+    case 'survey.finished': return { icon: 'target', tint: 'emerald', text: `survey added ${e.added ?? 0} item(s)`, sub: e.rejected ? `${e.rejected} rejected` : '' };
+    case 'research.finished': return { icon: 'search', tint: 'sky', text: `research · ${e.proposals ?? 0} proposal(s)`, sub: (e.topics || []).join(', ') };
+    case 'workbench.check': return { icon: e.ok ? 'check' : 'x', tint: e.ok ? 'emerald' : 'rose', text: `workbench: ${e.name}`, sub: e.reason || e.detail || (e.ok ? 'serving' : 'not serving') };
+    case 'workbench.healing': return { icon: 'health', tint: 'amber', text: 'workbench self-healing', sub: e.reason || '' };
+    case 'workbench.healed': return { icon: 'health', tint: 'emerald', text: 'workbench healed', sub: e.detail || '' };
 
     /* ── the proposal agents ────────────────────────────────────────────────── */
-    case 'orchestrator.tick': return e.skipped ? null : { icon: '↳', tint: 'sky', text: `Director scheduled ${e.agentId}`, sub: e.ranking ? `priorities ${e.ranking.join(' ')}` : '' };
-    case 'agent.started': return { icon: '▶', tint: 'emerald', text: `${e.agentName || e.agentId} started`, sub: e.instruction || e.trigger };
-    case 'agent.plan': return { icon: '◈', tint: 'violet', text: `${e.agentId} committed a plan`, sub: `[${e.criticality}] ${e.title}` };
-    case 'agent.proposal_drafted': return { icon: '✎', tint: 'sky', text: `${e.agentId} drafting`, sub: e.path };
-    case 'agent.critique': return { icon: '⚖', tint: 'amber', text: `${e.agentId} red-teaming its draft`, sub: '' };
-    case 'agent.error': return { icon: '⚠', tint: 'rose', text: `${e.agentId} errored`, sub: e.error || '' };
+    case 'orchestrator.tick': return e.skipped ? null : { icon: 'compass', tint: 'sky', text: `Director scheduled ${e.agentId}`, sub: e.ranking ? `priorities ${e.ranking.join(' ')}` : '' };
+    case 'agent.started': return { icon: 'play', tint: 'emerald', text: `${e.agentName || e.agentId} started`, sub: e.instruction || e.trigger };
+    case 'agent.plan': return { icon: 'plan', tint: 'violet', text: `${e.agentId} committed a plan`, sub: `[${e.criticality}] ${e.title}` };
+    case 'agent.proposal_drafted': return { icon: 'edit', tint: 'sky', text: `${e.agentId} drafting`, sub: e.path };
+    case 'agent.critique': return { icon: 'scale', tint: 'amber', text: `${e.agentId} red-teaming its draft`, sub: '' };
+    case 'agent.error': return { icon: 'alert', tint: 'rose', text: `${e.agentId} errored`, sub: e.error || '' };
     // The single most common stored event and, until now, the only one this map dropped: 384 of the
     // 400 rows on the real database were `agent.tool_call`, so a freshly loaded page showed the
     // handful of started/finished lines around them and nothing in between. Coalesced per agent,
     // the same rows read as "6 read_file · listings.js".
     case 'agent.tool_call':
-      return { icon: '✎', tint: 'sky', text: e.tool, sub: e.args?.path || e.args?.title || e.args?.query || '', coalesce: `agent-tool:${e.agentId}:${e.tool}` };
-    case 'agent.finished': return { icon: '■', tint: e.status === 'error' ? 'rose' : 'slate', text: `${e.agentId} finished`, sub: `${e.proposals} proposal(s) · ${e.steps} steps` };
-    case 'verify.started': return e.inline ? { icon: '⚙', tint: 'slate', text: `${e.agentId} self-verifying`, sub: (e.paths || []).join(', ') } : null;
-    case 'verify.finished': return e.inline ? { icon: e.ok ? '✓' : '✕', tint: e.ok ? 'emerald' : 'rose', text: `${e.agentId} self-verify ${e.ok ? 'passed' : 'failed'}`, sub: e.failed || '' } : null;
-    case 'proposal.created': return { icon: '◆', tint: 'sky', text: `proposal #${e.proposalId}`, sub: e.title };
-    case 'proposal.applied': return { icon: '⬆', tint: 'emerald', text: `landed #${e.proposalId}`, sub: e.ref };
-    case 'proposal.rejected': return { icon: '⊘', tint: 'amber', text: `rejected #${e.proposalId}`, sub: e.reason || '' };
-    case 'manager.message': return e.kind === 'decision' ? { icon: '🧭', tint: 'sky', text: `${e.from}: ${e.title || e.kind}`, sub: '' } : null;
-    case 'reliability.applied': return { icon: '⚕', tint: 'emerald', text: 'reliability fix applied', sub: e.title || '' };
+      return { icon: 'edit', tint: 'sky', text: e.tool, sub: e.args?.path || e.args?.title || e.args?.query || '', coalesce: `agent-tool:${e.agentId}:${e.tool}` };
+    case 'agent.finished': return { icon: 'stop', tint: e.status === 'error' ? 'rose' : 'slate', text: `${e.agentId} finished`, sub: `${e.proposals} proposal(s) · ${e.steps} steps` };
+    case 'verify.started': return e.inline ? { icon: 'sliders', tint: 'slate', text: `${e.agentId} self-verifying`, sub: (e.paths || []).join(', ') } : null;
+    case 'verify.finished': return e.inline ? { icon: e.ok ? 'check' : 'x', tint: e.ok ? 'emerald' : 'rose', text: `${e.agentId} self-verify ${e.ok ? 'passed' : 'failed'}`, sub: e.failed || '' } : null;
+    case 'proposal.created': return { icon: 'proposal', tint: 'sky', text: `proposal #${e.proposalId}`, sub: e.title };
+    case 'proposal.applied': return { icon: 'up', tint: 'emerald', text: `landed #${e.proposalId}`, sub: e.ref };
+    case 'proposal.rejected': return { icon: 'x', tint: 'amber', text: `rejected #${e.proposalId}`, sub: e.reason || '' };
+    case 'manager.message': return e.kind === 'decision' ? { icon: 'compass', tint: 'sky', text: `${e.from}: ${e.title || e.kind}`, sub: '' } : null;
+    case 'reliability.applied': return { icon: 'health', tint: 'emerald', text: 'reliability fix applied', sub: e.title || '' };
 
     /* ── the loop standing still, which is information when you are waiting ─── */
     case 'control.tick':
-      if (e.skipped === 'not_leader') return { icon: '⏸', tint: 'amber', text: 'standing by', sub: `another process holds the loop (${e.leader || 'unknown'})` };
-      if (e.skipped === 'daily_cap') return { icon: '⏸', tint: 'slate', text: 'daily cap reached', sub: `${e.todayCount}/${e.maxPerDay} runs today` };
-      if (e.salvaging) return { icon: '↻', tint: 'sky', text: `resuming #${e.salvaging}`, sub: `${e.filesChanged} file(s) already changed · attempt ${e.attempt}` };
+      if (e.skipped === 'not_leader') return { icon: 'pause', tint: 'amber', text: 'standing by', sub: `another process holds the loop (${e.leader || 'unknown'})` };
+      if (e.skipped === 'daily_cap') return { icon: 'pause', tint: 'slate', text: 'daily cap reached', sub: `${e.todayCount}/${e.maxPerDay} runs today` };
+      if (e.salvaging) return { icon: 'restart', tint: 'sky', text: `resuming #${e.salvaging}`, sub: `${e.filesChanged} file(s) already changed · attempt ${e.attempt}` };
       return null;
-    case 'control.loop': return { icon: e.running ? '▶' : '■', tint: e.running ? 'emerald' : 'slate', text: `loop ${e.running ? 'started' : 'stopped'}`, sub: '' };
+    case 'control.loop': return { icon: e.running ? 'play' : 'stop', tint: e.running ? 'emerald' : 'slate', text: `loop ${e.running ? 'started' : 'stopped'}`, sub: '' };
     default: return null;
   }
 };

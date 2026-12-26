@@ -1,7 +1,8 @@
-import { AreaChart, BarChart, Donut, Kpi, accentHex } from '../components/charts.jsx';
+import { AreaChart, BarChart, Donut, Kpi, accentRgb } from '../components/charts.jsx';
 import OnboardingTour from '../components/OnboardingTour.jsx';
 import ActivityFeed from '../components/ActivityFeed.jsx';
 import { AGENT_META, Spinner, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 const fmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n ?? 0));
 const secs = (ms) => (ms ? `${Math.round(ms / 1000)}s` : '—');
@@ -21,24 +22,24 @@ function FlowStrip({ metrics, orchestrator }) {
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Improvement pipeline</h3>
         <span className="text-[10px] text-slate-600">proposal → verify → review → land</span>
       </div>
-      <div className="flex items-stretch gap-2">
+      <div className="grid grid-cols-2 items-stretch gap-2 sm:flex">
         {stages.map((st, i) => (
-          <div key={st.key} className="flex flex-1 items-center gap-2">
+          <div key={st.key} className="flex min-w-0 flex-1 items-center gap-2">
             <div
-              className="relative flex-1 rounded-lg border p-3 text-center"
-              style={{ borderColor: accentHex(st.accent) + '40', background: accentHex(st.accent) + '0d' }}
+              className="relative min-w-0 flex-1 rounded-lg border p-3 text-center"
+              style={{ borderColor: accentRgb(st.accent, 0.25), background: accentRgb(st.accent, 0.05) }}
             >
               {st.live && (
                 <span className="absolute right-2 top-2 flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" style={{ background: accentHex(st.accent) }} />
-                  <span className="inline-flex h-2 w-2 rounded-full" style={{ background: accentHex(st.accent) }} />
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" style={{ background: accentRgb(st.accent) }} />
+                  <span className="inline-flex h-2 w-2 rounded-full" style={{ background: accentRgb(st.accent) }} />
                 </span>
               )}
-              <div className="text-2xl font-bold tabular-nums" style={{ color: accentHex(st.accent) }}>{st.value}</div>
+              <div className="text-2xl font-bold tabular-nums" style={{ color: accentRgb(st.accent) }}>{st.value}</div>
               <div className="mt-0.5 text-[10px] font-medium text-slate-400">{st.label}</div>
               {st.sub && <div className="mt-0.5 truncate text-[10px] text-slate-600">{st.sub}</div>}
             </div>
-            {i < stages.length - 1 && <span className="text-slate-600">→</span>}
+            {i < stages.length - 1 && <span className="hidden text-slate-600 sm:inline">→</span>}
           </div>
         ))}
       </div>
@@ -68,7 +69,7 @@ function CodeComposition({ codeStats, onNavigate }) {
           <div className="min-w-0 flex-1 space-y-1.5">
             {langs.slice(0, 7).map((l) => (
               <div key={l.lang} className="flex items-center gap-2 text-[11px]">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: accentHex(l.accent) }} />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: accentRgb(l.accent) }} />
                 <span className="min-w-0 flex-1 truncate text-slate-400">{l.lang}</span>
                 <span className="font-mono text-slate-300">{l.pct}%</span>
                 <span className="w-14 text-right font-mono text-[10px] text-slate-600">{fmt(l.lines)} ln</span>
@@ -109,9 +110,9 @@ export default function Overview({ metrics, orchestrator, events, agents, propos
         <button
           onClick={() => onNavigate?.('plans')}
           className="card flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:border-ink-600"
-          style={{ borderColor: director.status === 'alert' ? accentHex('rose') + '55' : director.status === 'acting' ? accentHex('sky') + '55' : undefined }}
+          style={{ borderColor: director.status === 'alert' ? accentRgb('rose', 0.33) : director.status === 'acting' ? accentRgb('sky', 0.33) : undefined }}
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-base" style={{ background: accentHex('sky') + '1a' }}>🧭</span>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-base" style={{ background: accentRgb('sky', 0.1) }}><Icon name="compass" /></span>
           <div className="min-w-0 flex-1">
             <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Critical task · Director</div>
             <div className="truncate text-[13px] font-medium text-slate-200">{director.headline}</div>
@@ -123,12 +124,12 @@ export default function Overview({ metrics, orchestrator, events, agents, propos
       )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-        <Kpi label="Proposals" value={metrics.totals.proposals} sub={`${metrics.totals.applied} landed`} accent="sky" icon="◆" spark={sparkProposals} />
-        <Kpi label="Awaiting review" value={metrics.totals.pendingReview} sub={`cap ${orchestrator?.fleet?.maxPending ?? "—"}`} accent="violet" icon="⏳" />
-        <Kpi label="Pass rate" value={metrics.verification.passRate != null ? `${metrics.verification.passRate}%` : '—'} sub={`${metrics.verification.passed}✓ / ${metrics.verification.failed}✕`} accent="emerald" icon="✓" />
-        <Kpi label="Runs" value={metrics.runs.total} sub={`${metrics.runs.errors} errors · avg ${secs(metrics.runs.avgDurationMs)}`} accent="amber" icon="▶" spark={sparkRuns} />
-        <Kpi label="Tokens" value={fmt(metrics.runs.tokensIn + metrics.runs.tokensOut)} sub={`${metrics.runs.llmCalls} llm calls`} accent="teal" icon="⚡" />
-        <Kpi label="Iterations" value={iteration?.controller?.todayCount ?? 0} sub={iteration?.controller?.looping ? 'loop on' : 'loop off'} accent={iteration?.controller?.running ? 'emerald' : 'slate'} icon="⟳" />
+        <Kpi label="Proposals" value={metrics.totals.proposals} sub={`${metrics.totals.applied} landed`} accent="sky" icon="proposal" spark={sparkProposals} />
+        <Kpi label="Awaiting review" value={metrics.totals.pendingReview} sub={`cap ${orchestrator?.fleet?.maxPending ?? "—"}`} accent="violet" icon="clock" />
+        <Kpi label="Pass rate" value={metrics.verification.passRate != null ? `${metrics.verification.passRate}%` : '—'} sub={`${metrics.verification.passed} passed / ${metrics.verification.failed} failed`} accent="emerald" icon="check" />
+        <Kpi label="Runs" value={metrics.runs.total} sub={`${metrics.runs.errors} errors · avg ${secs(metrics.runs.avgDurationMs)}`} accent="amber" icon="play" spark={sparkRuns} />
+        <Kpi label="Tokens" value={fmt(metrics.runs.tokensIn + metrics.runs.tokensOut)} sub={`${metrics.runs.llmCalls} llm calls`} accent="teal" icon="bolt" />
+        <Kpi label="Iterations" value={iteration?.controller?.todayCount ?? 0} sub={iteration?.controller?.looping ? 'loop on' : 'loop off'} accent={iteration?.controller?.running ? 'emerald' : 'slate'} icon="refresh" />
       </div>
 
       <FlowStrip metrics={metrics} orchestrator={orchestrator} />
@@ -138,8 +139,8 @@ export default function Overview({ metrics, orchestrator, events, agents, propos
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Activity · last 24h</h3>
             <div className="flex gap-3 text-[10px]">
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: accentHex('sky') }} />proposals</span>
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: accentHex('violet') }} />runs</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: accentRgb('sky') }} />proposals</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: accentRgb('violet') }} />runs</span>
             </div>
           </div>
           <AreaChart
@@ -154,7 +155,7 @@ export default function Overview({ metrics, orchestrator, events, agents, propos
           <div className="space-y-1.5 text-[11px]">
             {(statusSegs.length ? statusSegs : [{ label: 'no proposals yet', value: 0, accent: 'slate' }]).map((s) => (
               <div key={s.label} className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: accentHex(s.accent) }} />
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: accentRgb(s.accent) }} />
                 <span className="text-slate-400">{s.label}</span>
                 <span className="font-mono text-slate-300">{s.value}</span>
               </div>

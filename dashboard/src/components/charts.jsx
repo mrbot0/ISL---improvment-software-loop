@@ -1,20 +1,23 @@
+import Icon from './Icon.jsx';
+
 /**
  * Dependency-free SVG charts. Kept deliberately small and self-contained — the
  * whole system avoids heavyweight deps, and a chart lib would dwarf everything else.
  * Colours come from CSS variables so light/dark and accents stay consistent.
  */
 
+// On the light theme figures and lines take the darker colour that words use there.
 const ACCENT = {
-  emerald: '#34d399',
-  amber: '#fbbf24',
-  rose: '#fb7185',
-  sky: '#38bdf8',
-  violet: '#a78bfa',
-  slate: '#94a3b8',
-  teal: '#2dd4bf',
+  emerald: 'var(--tint-emerald, 52 211 153)',
+  amber: 'var(--tint-amber, 251 191 36)',
+  rose: 'var(--tint-rose, 251 113 133)',
+  sky: 'var(--tint-sky, 56 189 248)',
+  violet: 'var(--tint-violet, 167 139 250)',
+  teal: 'var(--tint-teal, 45 212 191)',
+  slate: 'var(--slate-500)',
 };
-
-export const accentHex = (name) => ACCENT[name] ?? ACCENT.slate;
+/** A status colour by name, for the places a class cannot reach (SVG, computed styles). */
+export const accentRgb = (name, alpha = 1) => `rgb(${ACCENT[name] ?? ACCENT.slate} / ${alpha})`;
 
 /** Sparkline / area chart for a single series. */
 export function AreaChart({ data, xKey = 't', series = [], height = 120, className = '' }) {
@@ -33,10 +36,10 @@ export function AreaChart({ data, xKey = 't', series = [], height = 120, classNa
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className={`w-full ${className}`} preserveAspectRatio="none" style={{ height }}>
       {[0.25, 0.5, 0.75].map((f) => (
-        <line key={f} x1={pad.left} x2={w - pad.right} y1={pad.top + ih * f} y2={pad.top + ih * f} stroke="#252b3a" strokeWidth="1" />
+        <line key={f} x1={pad.left} x2={w - pad.right} y1={pad.top + ih * f} y2={pad.top + ih * f} stroke="rgb(var(--ink-700))" strokeWidth="1" />
       ))}
       {series.map((s) => {
-        const hex = accentHex(s.accent);
+        const hex = accentRgb(s.accent);
         const pts = data.map((d, i) => `${x(i)},${y(d[s.key] || 0)}`);
         const area = `M ${pad.left},${pad.top + ih} L ${pts.join(' L ')} L ${x(data.length - 1)},${pad.top + ih} Z`;
         return (
@@ -62,7 +65,7 @@ export function BarChart({ rows, height, className = '' }) {
           <div className="relative h-4 flex-1 overflow-hidden rounded bg-ink-800">
             <div
               className="absolute inset-y-0 left-0 rounded"
-              style={{ width: `${(r.value / max) * 100}%`, background: accentHex(r.accent) + '55', borderRight: `2px solid ${accentHex(r.accent)}` }}
+              style={{ width: `${(r.value / max) * 100}%`, background: accentRgb(r.accent, 0.33), borderRight: `2px solid ${accentRgb(r.accent)}` }}
             />
           </div>
           <span className="w-8 shrink-0 text-right font-mono text-slate-300">{r.value}</span>
@@ -83,7 +86,7 @@ export function Donut({ segments, size = 132, thickness = 16, centerLabel, cente
   return (
     <div className="relative grid place-items-center" style={{ width: size, height: size }}>
       <svg viewBox={`0 0 ${size} ${size}`} className="-rotate-90" style={{ width: size, height: size }}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1a1f2b" strokeWidth={thickness} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--ink-800))" strokeWidth={thickness} />
         {total > 0 &&
           segments.map((s, i) => {
             const len = (s.value / total) * c;
@@ -94,7 +97,7 @@ export function Donut({ segments, size = 132, thickness = 16, centerLabel, cente
                 cy={size / 2}
                 r={r}
                 fill="none"
-                stroke={accentHex(s.accent)}
+                stroke={accentRgb(s.accent)}
                 strokeWidth={thickness}
                 strokeDasharray={`${len} ${c - len}`}
                 strokeDashoffset={-offset}
@@ -117,7 +120,7 @@ export function Sparkline({ data = [], accent = 'slate', width = 96, height = 24
   if (data.length < 2) return null;
   const max = Math.max(1, ...data);
   const pts = data.map((v, i) => `${(i / (data.length - 1)) * width},${height - (v / max) * (height - 2) - 1}`);
-  const hex = accentHex(accent);
+  const hex = accentRgb(accent);
   return (
     <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} preserveAspectRatio="none" className="overflow-visible">
       <polyline points={pts.join(' ')} fill="none" stroke={hex} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" opacity="0.9" />
@@ -132,10 +135,10 @@ export function Kpi({ label, value, sub, accent = 'slate', icon, spark }) {
     <div className="card p-3.5">
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">{label}</span>
-        {icon && <span className="text-sm opacity-70">{icon}</span>}
+        {icon && <span className="text-sm text-slate-500"><Icon name={icon} /></span>}
       </div>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <div className="text-2xl font-bold tabular-nums" style={{ color: accentHex(accent) }}>{value}</div>
+        <div className="text-2xl font-bold tabular-nums" style={{ color: accentRgb(accent) }}>{value}</div>
         {spark?.length > 1 && <Sparkline data={spark} accent={accent} />}
       </div>
       {sub && <div className="mt-0.5 text-[10px] text-slate-500">{sub}</div>}

@@ -1,5 +1,6 @@
 import { AGENT_META, ago } from '../components/ui.jsx';
-import { accentHex } from '../components/charts.jsx';
+import { accentRgb } from '../components/charts.jsx';
+import Icon from '../components/Icon.jsx';
 
 const CRIT = { critical: 'rose', high: 'amber', medium: 'sky', low: 'slate' };
 
@@ -20,7 +21,7 @@ export default function Plans({ plans }) {
         <div className="ml-auto flex gap-1.5">
           {['critical', 'high', 'medium', 'low'].map((k) =>
             counts[k] ? (
-              <span key={k} className="pill" style={{ background: accentHex(CRIT[k]) + '22', color: accentHex(CRIT[k]) }}>
+              <span key={k} className="pill" style={{ background: accentRgb(CRIT[k], 0.13), color: accentRgb(CRIT[k]) }}>
                 {counts[k]} {k}
               </span>
             ) : null,
@@ -35,14 +36,14 @@ export default function Plans({ plans }) {
       ) : (
         <div className="space-y-3">
           {list.map((p) => {
-            const meta = AGENT_META[p.agentId] ?? { emoji: '🤖' };
-            const hex = accentHex(CRIT[p.criticality] || 'slate');
+            const meta = AGENT_META[p.agentId] ?? { icon: 'agents' };
+            const hex = accentRgb(CRIT[p.criticality] || 'slate');
             return (
-              <div key={p.id} className="card p-4" style={{ borderColor: p.criticality === 'critical' ? hex + '66' : undefined }}>
+              <div key={p.id} className="card p-4" style={{ borderColor: p.criticality === 'critical' ? accentRgb(CRIT[p.criticality] || 'slate', 0.4) : undefined }}>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm">{meta.emoji}</span>
+                  <span className="text-sm"><Icon name={meta.icon} /></span>
                   <span className="text-[10px] text-slate-500">{p.agentId}</span>
-                  <span className="pill" style={{ background: hex + '22', color: hex }}>{p.criticality}</span>
+                  <span className="pill" style={{ background: accentRgb(CRIT[p.criticality] || 'slate', 0.13), color: hex }}>{p.criticality}</span>
                   <span className={`pill ${p.status === 'executed' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-500/15 text-slate-400'}`}>{p.status}</span>
                   <div className="flex-1" />
                   <span className="text-[10px] text-slate-600">{ago(p.createdAt)}</span>
@@ -73,7 +74,7 @@ export default function Plans({ plans }) {
                         {p.files.map((f) => <code key={f} className="rounded bg-ink-800 px-1 py-0.5 font-mono text-[10px] text-slate-400">{f}</code>)}
                       </div>
                     )}
-                    {p.risks && <div className="text-[11px] text-amber-400/90">⚠ {p.risks}</div>}
+                    {p.risks && <div className="text-[11px] text-amber-400/90"><Icon name="alert" /> {p.risks}</div>}
                     {p.proposalId && <div className="text-[10px] text-slate-600">→ became proposal #{p.proposalId}</div>}
                   </div>
                 )}

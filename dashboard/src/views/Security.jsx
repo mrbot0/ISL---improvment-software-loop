@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource, invalidateResource } from '../hooks.js';
 import { CardHead, Empty, PageHeader, Spinner } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Security & Safety — the deterministic gate's window. Every change ISL makes is scanned,
@@ -37,7 +38,7 @@ export default function Security() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title="🔒 Security & Safety" subtitle="Every autonomous change is scanned before it can commit. Secrets, weakened security controls and destructive operations are vetoed — no matter the quality score." />
+      <PageHeader title="Security & Safety" subtitle="Every autonomous change is scanned before it can commit. Secrets, weakened security controls and destructive operations are vetoed — no matter the quality score." />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Unsafe changes blocked" value={vetoes} tone={vetoes ? 'ok' : undefined} />
@@ -48,10 +49,10 @@ export default function Security() {
       <div className="card p-3">
         <div className="card-title mb-2">Active vetoes</div>
         <ul className="grid gap-1 text-[12px] text-slate-400 sm:grid-cols-2">
-          <li>🔑 Introduced secrets (keys, tokens, hardcoded credentials)</li>
-          <li>🛡️ Removed auth / authorization / ownership checks</li>
-          <li>🔓 Disabled TLS certificate verification</li>
-          <li>💥 Destructive data ops (DROP/TRUNCATE/DELETE-all, rm -rf, migrate reset)</li>
+          <li><Icon name="key" /> Introduced secrets (keys, tokens, hardcoded credentials)</li>
+          <li><Icon name="shield" /> Removed auth / authorization / ownership checks</li>
+          <li><Icon name="unlock" /> Disabled TLS certificate verification</li>
+          <li><Icon name="alert" /> Destructive data ops (DROP/TRUNCATE/DELETE-all, rm -rf, migrate reset)</li>
         </ul>
         <div className="mt-2 text-[11px] text-slate-500">Plus penalties for eval, weak crypto/random, shell injection, and disabling logging/telemetry.</div>
       </div>
@@ -71,7 +72,7 @@ export default function Security() {
             </div>
           ))}
           {!findings.length && (
-            <Empty icon="✓" title="All clear" hint="No unsafe change has been caught. The gate scans every diff for secrets, weakened controls and destructive operations before anything can commit." />
+            <Empty icon="check" title="All clear" hint="No unsafe change has been caught. The gate scans every diff for secrets, weakened controls and destructive operations before anything can commit." />
           )}
         </div>
       </div>
@@ -112,7 +113,7 @@ function Dependencies() {
   return (
     <div className="card">
       <div className="card-head">
-        <span className="card-title">📦 Dependency vulnerabilities</span>
+        <span className="card-title"><Icon name="box" /> Dependency vulnerabilities</span>
         <button className="btn-ghost text-[11px]" onClick={trigger} disabled={running}>
           {running ? 'Scanning…' : scan ? 'Rescan' : 'Scan now'}
         </button>
@@ -120,7 +121,7 @@ function Dependencies() {
 
       {!scan && (
         <div className="px-3 py-6">
-          <Empty icon="📦" title="No scan yet" hint="Run npm audit across the target app's packages to surface known CVEs in its dependencies — usually where the most severe issues actually live." />
+          <Empty icon="box" title="No scan yet" hint="Run npm audit across the target app's packages to surface known CVEs in its dependencies — usually where the most severe issues actually live." />
         </div>
       )}
 

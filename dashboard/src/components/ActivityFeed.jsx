@@ -1,37 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 import { Empty, ago } from './ui.jsx';
+import Icon from './Icon.jsx';
 
 /** How each durable event renders. Token streams never reach this component. */
 const RENDER = {
-  'agent.started': (e) => [`▶`, 'text-emerald-400', `${e.agentName ?? e.agentId} started`, e.instruction && `“${e.instruction}”`],
+  'agent.started': (e) => ['play', 'text-emerald-400', `${e.agentName ?? e.agentId} started`, e.instruction && `“${e.instruction}”`],
   'agent.finished': (e) => [
-    e.status === 'error' ? '✕' : '■',
+    e.status === 'error' ? 'x' : 'stop',
     e.status === 'error' ? 'text-rose-400' : 'text-slate-500',
     `${e.agentName ?? e.agentId} finished · ${e.proposals} proposal${e.proposals === 1 ? '' : 's'} · ${e.steps} steps`,
     e.summary,
   ],
-  'agent.tool_call': (e) => ['·', 'text-slate-600', `${e.agentId} → ${e.tool}()`, formatArgs(e.args)],
-  'agent.error': (e) => ['✕', 'text-rose-400', `${e.agentId ?? 'fleet'} error`, e.error],
-  'proposal.created': (e) => ['◆', 'text-sky-400', `proposal #${e.proposalId}: ${e.title}`, `${e.path} (+${e.additions}/−${e.deletions})`],
-  'verify.started': (e) => ['⟳', 'text-sky-500', e.inline ? `${e.agentId} self-verifying` : `verifying #${e.proposalId}`, e.paths?.join(', ')],
+  'agent.tool_call': (e) => ['dot', 'text-slate-600', `${e.agentId} → ${e.tool}()`, formatArgs(e.args)],
+  'agent.error': (e) => ['x', 'text-rose-400', `${e.agentId ?? 'fleet'} error`, e.error],
+  'proposal.created': (e) => ['proposal', 'text-sky-400', `proposal #${e.proposalId}: ${e.title}`, `${e.path} (+${e.additions}/−${e.deletions})`],
+  'verify.started': (e) => ['refresh', 'text-sky-500', e.inline ? `${e.agentId} self-verifying` : `verifying #${e.proposalId}`, e.paths?.join(', ')],
   'verify.finished': (e) => [
-    e.ok ? '✓' : '✕',
+    e.ok ? 'check' : 'x',
     e.ok ? 'text-emerald-400' : 'text-rose-400',
     e.inline
       ? `${e.agentId} self-verify ${e.ok ? 'passed' : 'failed'}`
       : `#${e.proposalId} verification ${e.ok ? 'passed' : 'failed'}`,
     e.failed && `failed at ${e.failed}`,
   ],
-  'proposal.approved': (e) => ['✓', 'text-emerald-300', `approved #${e.proposalId}`, e.wasVerified ? '' : 'despite failing verification'],
-  'proposal.rejected': (e) => ['✕', 'text-slate-500', `rejected #${e.proposalId}`, e.note],
-  'proposal.applied': (e) => ['⬆', 'text-emerald-300', `landed #${e.proposalId}`, `→ ${e.ref}`],
-  'proposal.apply_failed': (e) => ['✕', 'text-rose-400', `could not land #${e.proposalId}`, e.error],
-  'orchestrator.started': (e) => ['▶', 'text-emerald-400', `loop started`, `every ${e.intervalSeconds}s`],
-  'orchestrator.stopped': () => ['■', 'text-slate-500', 'loop stopped', ''],
+  'proposal.approved': (e) => ['check', 'text-emerald-300', `approved #${e.proposalId}`, e.wasVerified ? '' : 'despite failing verification'],
+  'proposal.rejected': (e) => ['x', 'text-slate-500', `rejected #${e.proposalId}`, e.note],
+  'proposal.applied': (e) => ['up', 'text-emerald-300', `landed #${e.proposalId}`, `→ ${e.ref}`],
+  'proposal.apply_failed': (e) => ['x', 'text-rose-400', `could not land #${e.proposalId}`, e.error],
+  'orchestrator.started': (e) => ['play', 'text-emerald-400', `loop started`, `every ${e.intervalSeconds}s`],
+  'orchestrator.stopped': () => ['stop', 'text-slate-500', 'loop stopped', ''],
   'orchestrator.tick': (e) =>
-    e.skipped ? ['·', 'text-amber-500', `tick skipped: ${e.skipped}`, e.pending != null ? `${e.pending} pending` : ''] : null,
-  'config.changed': (e) => ['⚙', 'text-violet-400', 'config changed', JSON.stringify(e.note ?? e).slice(0, 90)],
-  'agent.queued': (e) => ['·', 'text-slate-600', `${e.agentId} queued`, e.trigger],
+    e.skipped ? ['dot', 'text-amber-500', `tick skipped: ${e.skipped}`, e.pending != null ? `${e.pending} pending` : ''] : null,
+  'config.changed': (e) => ['sliders', 'text-violet-400', 'config changed', JSON.stringify(e.note ?? e).slice(0, 90)],
+  'agent.queued': (e) => ['dot', 'text-slate-600', `${e.agentId} queued`, e.trigger],
 };
 
 const formatArgs = (args) => {
@@ -81,15 +82,15 @@ export default function ActivityFeed({ events }) {
         ) : (
           <ul className="space-y-1">
             {rows.map(({ e, r }) => {
-              const [glyph, tint, title, detail] = r;
+              const [icon, tint, title, detail] = r;
               return (
                 <li key={e.id ?? `${e.type}-${e.ts}-${Math.random()}`} className="flex gap-2 text-[11px] leading-relaxed">
-                  <span className={`shrink-0 font-mono ${tint}`}>{glyph}</span>
+                  <span className={`shrink-0 ${tint}`}><Icon name={icon} /></span>
                   <div className="min-w-0 flex-1">
                     <span className="text-slate-300">{title}</span>
                     {detail && <span className="ml-1.5 break-words text-slate-600">{detail}</span>}
                   </div>
-                  <time className="shrink-0 font-mono text-[10px] text-slate-700">{ago(e.ts)}</time>
+                  <time className="shrink-0 font-mono text-[10px] text-slate-600">{ago(e.ts)}</time>
                 </li>
               );
             })}

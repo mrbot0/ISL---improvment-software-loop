@@ -4,7 +4,7 @@ import { AreaChart, Kpi } from '../components/charts.jsx';
 import { PageHeader, Spinner } from '../components/ui.jsx';
 
 /**
- * ✨ Insight — the one screen that answers "is ISL actually helping?" (ISL_Frontend §15, P1).
+ * Insight — the one screen that answers "is ISL actually helping?" (ISL_Frontend §15, P1).
  *
  * Every number here already existed; the problem was that answering that one question meant visiting
  * five pages and holding the result in your head. This is deliberately a **summary that routes**, not
@@ -63,7 +63,7 @@ export default function Insight({ onNavigate }) {
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <PageHeader
-        title="✨ Insight"
+        title="Insight"
         subtitle="Is ISL helping? One screen, from the signals it already measures — each panel links to the page that owns the detail."
       />
 
@@ -73,28 +73,28 @@ export default function Insight({ onNavigate }) {
           value={health.score}
           sub={health.delta != null ? `${health.delta > 0 ? '+' : ''}${health.delta} since first snapshot` : 'no trend yet'}
           accent={tone(health.score, 70, 45)}
-          icon="🩹"
+          icon="health"
         />
         <Kpi
           label="Lines covered"
           value={measured ? pct(cov.measured.totals.pct) : '—'}
           sub={measured ? `${cov.measured.totals.files} files measured` : 'never measured'}
           accent={measured ? tone(cov.measured.totals.pct, 60, 30) : 'slate'}
-          icon="📐"
+          icon="ruler"
         />
         <Kpi
           label="Awaiting review"
           value={stats.pending ?? '—'}
           sub={`${stats.approved ?? 0} approved · ${stats.rejected ?? 0} rejected`}
           accent={stats.pending ? 'amber' : 'emerald'}
-          icon="☑"
+          icon="square-check"
         />
         <Kpi
           label="Tokens / landed change"
           value={eff?.tokensPerLandedChange != null ? eff.tokensPerLandedChange.toLocaleString() : '—'}
           sub={eff?.landedChanges ? `${eff.landedChanges} landed this ${state?.period}` : 'nothing landed yet'}
           accent="teal"
-          icon="⚡"
+          icon="bolt"
         />
       </div>
 
@@ -139,7 +139,7 @@ export default function Insight({ onNavigate }) {
           ) : (
             <NotMeasured
               what="Line coverage"
-              how={`The static proxy reports ${cov?.criticalCoverage ?? '—'}% of critical files have a test importing them. Run a measurement on 🩹 Health for real per-line numbers.`}
+              how={`The static proxy reports ${cov?.criticalCoverage ?? '—'}% of critical files have a test importing them. Run a measurement on Health for real per-line numbers.`}
             />
           )}
           {cov?.gaps?.length > 0 && (
@@ -155,10 +155,10 @@ export default function Insight({ onNavigate }) {
           onOpen={() => onNavigate?.('security')}
           openLabel="security"
         >
-          {deps?.total != null ? (
-            <div className="text-[12px] text-slate-300">{deps.total} known vulnerability{deps.total === 1 ? '' : 'ies'} across dependencies</div>
+          {deps?.scan?.totals ? (
+            <div className="text-[12px] text-slate-300">{deps.scan.totals.total} known vulnerabilit{deps.scan.totals.total === 1 ? 'y' : 'ies'} across dependencies</div>
           ) : (
-            <NotMeasured what="Dependency vulnerabilities" how="Run a dependency scan on 🔒 Security." />
+            <NotMeasured what="Dependency vulnerabilities" how="Run a dependency scan on Security." />
           )}
           <div className="text-[11px] text-slate-500">
             The deterministic gates veto secrets and weakened security on every diff, whatever a model scores it.

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import Icon from './Icon.jsx';
 
 /**
  * Live activity spotlight — "what is happening right now", always visible (ISL_Frontend §15, P1).
@@ -94,7 +95,7 @@ export default function ActivitySpotlight({ activeRun, iteration, onOpen }) {
       <span className="hidden shrink-0 tabular-nums text-slate-600 sm:inline" title="total run time">
         · {run?.startedAt ? elapsed(run.startedAt) : ''}
       </span>
-      <span className="shrink-0 text-slate-600">⇉</span>
+      <span className="shrink-0 text-slate-600"><Icon name="pulse" /></span>
     </button>
   );
 }

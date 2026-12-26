@@ -1,3 +1,4 @@
+import { emit } from '../bus.js';
 import path from 'node:path';
 import { assignmentsSnapshot, pinModel, setAutoAssign } from '../core/modelAssignments.js';
 import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
@@ -496,6 +497,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     try {
       const item = decideReview(Number(req.params.id), verdict, by);
       if (!item) return res.status(404).json({ error: 'not found or already decided' });
+      emit('review.decided', { reviewId: item.id, status: item.status });
       res.json(item);
     } catch (err) {
       // 409, not 403: the identity IS permitted to approve changes — just not this one.
@@ -566,6 +568,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     } catch { /* history not ready */ }
     res.json({
       scope,
+      chosen: getSetting('improvementScope', null) !== null, // somebody set it, as opposed to the defaults
       share: Object.fromEntries(THEME_KEYS.map((k) => [k, Math.round(share[k] * 100)])),
       actual,
       themes: THEMES,

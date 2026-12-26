@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { CardHead, Empty, Spinner, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Project registry: create, inspect and switch the code folders ISL manages.
@@ -165,7 +166,7 @@ function ChangeSource({ project, isActive, onDone, onCancel, toast }) {
           {probe.error ? <span className="text-rose-300">{probe.error}</span>
             : !probe.exists ? <span className="text-rose-300">Path does not exist.</span>
             : !probe.isDirectory ? <span className="text-rose-300">Not a directory.</span>
-            : <span className="text-slate-400">✓ {probe.language} · {probe.productDirs?.join(', ') || '(no standard dirs)'} · base {probe.baseBranch}</span>}
+            : <span className="text-slate-400"><Icon name="check" /> {probe.language} · {probe.productDirs?.join(', ') || '(no standard dirs)'} · base {probe.baseBranch}</span>}
         </div>
       )}
 
@@ -178,7 +179,7 @@ function ChangeSource({ project, isActive, onDone, onCancel, toast }) {
 
       {changed && confirming && (
         <div className="mt-3 rounded-lg border border-amber-800/60 bg-amber-950/30 p-3">
-          <div className="text-[12px] font-semibold text-amber-300">⚠ This resets the project's analysis</div>
+          <div className="text-[12px] font-semibold text-amber-300"><Icon name="alert" /> This resets the project's analysis</div>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[11px] text-amber-200/80">
             <li>The entire backlog (hotspots + feature ideas) will be <strong>wiped</strong>.</li>
             <li>The document index, project profile and onboarding answers will be <strong>cleared</strong>.</li>
@@ -229,7 +230,7 @@ function CreateProject({ onCreated, toast }) {
 
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="btn-primary">＋ New project</button>
+      <button onClick={() => setOpen(true)} className="btn-primary"><Icon name="plus" /> New project</button>
     );
   }
 
@@ -237,7 +238,7 @@ function CreateProject({ onCreated, toast }) {
     <div className="card p-4">
       <div className="mb-3 flex items-center justify-between">
         <span className="card-title">New project</span>
-        <button onClick={() => setOpen(false)} className="btn-ghost">✕</button>
+        <button onClick={() => setOpen(false)} className="btn-ghost"><Icon name="x" /></button>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
@@ -271,7 +272,7 @@ function CreateProject({ onCreated, toast }) {
             <span className="text-rose-300">That path is not a directory.</span>
           ) : (
             <span className="text-slate-400">
-              ✓ {probe.language} · dirs: {probe.productDirs?.join(', ') || '(none detected)'}
+              <Icon name="check" /> {probe.language} · dirs: {probe.productDirs?.join(', ') || '(none detected)'}
               {probe.services?.length ? ` · services: ${probe.services.join(', ')}` : ''} · base {probe.baseBranch}
             </span>
           )}

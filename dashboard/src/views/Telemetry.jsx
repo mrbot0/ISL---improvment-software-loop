@@ -1,5 +1,6 @@
-import { AreaChart, BarChart, Kpi, accentHex } from '../components/charts.jsx';
+import { AreaChart, BarChart, Kpi, accentRgb } from '../components/charts.jsx';
 import { AGENT_META, StatusPill, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 const fmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n ?? 0));
 const secs = (ms) => (ms ? `${(ms / 1000).toFixed(1)}s` : '—');
@@ -21,7 +22,7 @@ export default function Telemetry({ metrics, runs }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="LLM calls" value={metrics.runs.llmCalls} accent="teal" icon="⚡" />
+        <Kpi label="LLM calls" value={metrics.runs.llmCalls} accent="teal" icon="bolt" />
         <Kpi label="Tokens in" value={fmt(metrics.runs.tokensIn)} sub="prompt" accent="sky" />
         <Kpi label="Tokens out" value={fmt(metrics.runs.tokensOut)} sub="generated" accent="violet" />
         <Kpi label="Avg run" value={secs(metrics.runs.avgDurationMs)} sub={`${metrics.runs.total} runs`} accent="amber" />
@@ -64,7 +65,7 @@ export default function Telemetry({ metrics, runs }) {
                   <tr key={r.id} className="hover:bg-ink-800/40">
                     <td className="px-3 py-1.5 font-mono text-slate-600">{r.id}</td>
                     <td className="px-2 py-1.5">
-                      <span className="mr-1">{AGENT_META[r.agentId]?.emoji}</span>
+                      <span className="mr-1"><Icon name={AGENT_META[r.agentId]?.icon} /></span>
                       <span className="text-slate-300">{r.agentId}</span>
                     </td>
                     <td className="px-2 py-1.5">

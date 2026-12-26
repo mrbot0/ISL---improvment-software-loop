@@ -6,7 +6,7 @@ import { useResource } from '../hooks.js';
 import { CardHead, PageHeader } from '../components/ui.jsx';
 
 /**
- * 🎯 Improvement Scope — the human's steering wheel.
+ * Improvement Scope — the human's steering wheel.
  *
  * Left alone the fleet drifts toward whatever is easiest to land (in practice: unit tests). This is
  * where a person decides what the loop, the agents, the managers and the online research must
@@ -67,7 +67,7 @@ export default function Scope({ toast }) {
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <PageHeader
-        title="🎯 Improvement scope"
+        title="Improvement scope"
         subtitle="You decide what the fleet works on. This focus governs the planner's batch composition, every agent's brief, the managers and the online research — so improvement goes where you want it, not just where it's easiest."
       >
         <div className="flex gap-1">
@@ -158,7 +158,7 @@ export default function Scope({ toast }) {
                   <div className="h-1.5 overflow-hidden rounded-full bg-ink-900"><div className={BAR[k]} style={{ width: `${pct(k)}%`, height: '100%' }} /></div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-ink-900"><div className="h-full bg-slate-600" style={{ width: `${data.actual[k] || 0}%` }} /></div>
                 </div>
-                <span className="w-24 shrink-0 text-right tabular-nums text-slate-500">{pct(k)}% <span className="text-slate-700">vs</span> {data.actual[k] || 0}%</span>
+                <span className="w-24 shrink-0 text-right tabular-nums text-slate-500">{pct(k)}% <span className="text-slate-600">vs</span> {data.actual[k] || 0}%</span>
               </div>
             ))}
           </div>

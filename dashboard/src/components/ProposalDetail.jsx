@@ -3,6 +3,10 @@ import { useFocusTrap } from '../useFocusTrap.js';
 import { api } from '../api.js';
 import { AGENT_META, Churn, SeverityPill, Spinner, StatusPill, ago } from './ui.jsx';
 import DiffViewer from './DiffViewer.jsx';
+import { accentRgb } from './charts.jsx';
+import Icon from './Icon.jsx';
+
+const confidenceTone = (c) => (c >= 70 ? 'emerald' : c >= 40 ? 'amber' : 'rose');
 
 export default function ProposalDetail({ id, onClose, onChanged }) {
   const [p, setP] = useState(null);
@@ -44,21 +48,21 @@ export default function ProposalDetail({ id, onClose, onChanged }) {
 
   const v = p.verification;
   const decided = !['verifying', 'verified', 'failed'].includes(p.status);
-  const meta = AGENT_META[p.agentId] ?? { emoji: '🤖' };
+  const meta = AGENT_META[p.agentId] ?? { icon: 'agents' };
   const isIdea = p.status === 'idea';
 
   return (
     <Panel onClose={onClose}>
       <div className="border-b border-ink-800 px-5 py-4">
         <div className="flex items-center gap-2">
-          <span className="text-base">{meta.emoji}</span>
+          <span className="text-base"><Icon name={meta.icon} /></span>
           <span className="font-mono text-[11px] text-slate-500">#{p.id}</span>
           <StatusPill status={p.status} />
           <SeverityPill severity={p.severity} />
           {p.confidence != null && (
             <span
               className="pill"
-              style={{ background: (p.confidence >= 70 ? '#34d399' : p.confidence >= 40 ? '#fbbf24' : '#fb7185') + '22', color: p.confidence >= 70 ? '#34d399' : p.confidence >= 40 ? '#fbbf24' : '#fb7185' }}
+              style={{ background: accentRgb(confidenceTone(p.confidence), 0.13), color: accentRgb(confidenceTone(p.confidence)) }}
               title="Agent's self-rated confidence"
             >
               {p.confidence}% conf
@@ -89,7 +93,7 @@ export default function ProposalDetail({ id, onClose, onChanged }) {
         <div className="border-b border-ink-800 bg-ink-900/40 px-5 py-3">
           <div className="mb-2 flex items-center gap-2 text-[11px] font-medium">
             <span className={v.ok ? 'text-emerald-400' : 'text-rose-400'}>
-              {v.ok ? '✓ verification passed' : '✕ verification failed'}
+              {v.ok ? <><Icon name="check" /> verification passed</> : <><Icon name="x" /> verification failed</>}
             </span>
             {v.skipped && <span className="text-slate-500">— no automated checks cover these paths</span>}
           </div>
@@ -98,12 +102,12 @@ export default function ProposalDetail({ id, onClose, onChanged }) {
               <details key={c.name} className="group">
                 <summary className="flex cursor-pointer list-none items-center gap-2 text-[11px]">
                   <span className={c.skipped ? 'text-slate-600' : c.ok ? 'text-emerald-500' : 'text-rose-500'}>
-                    {c.skipped ? '○' : c.ok ? '●' : '✕'}
+                    {c.skipped ? <Icon name="circle" /> : c.ok ? <Icon name="dot" /> : <Icon name="x" />}
                   </span>
                   <code className="font-mono text-slate-400">{c.name}</code>
                   <span className="text-slate-600">{c.skipped ? 'skipped' : `${c.ms}ms`}</span>
                   {!c.ok && <span className="text-rose-400">exit {c.exitCode}</span>}
-                  <span className="text-slate-700 group-open:hidden">· show output</span>
+                  <span className="text-slate-600 group-open:hidden">· show output</span>
                 </summary>
                 <pre className="mt-1.5 max-h-56 overflow-auto rounded-lg bg-ink-950 p-2.5 font-mono text-[10px] leading-relaxed text-slate-400">
                   {c.output || '(no output)'}
@@ -118,7 +122,7 @@ export default function ProposalDetail({ id, onClose, onChanged }) {
         {isIdea ? (
           <div className="grid h-full place-items-center p-6 text-center">
             <div className="max-w-md text-[12px] leading-relaxed text-slate-500">
-              🌐 This is a <span className="text-indigo-300">research idea</span> — a new feature suggestion from online research, not code yet.
+              <Icon name="globe" /> This is a <span className="text-indigo-300">research idea</span> — a new feature suggestion from online research, not code yet.
               It has been added to the backlog for the agents to implement when the loop runs.
             </div>
           </div>
@@ -153,7 +157,7 @@ export default function ProposalDetail({ id, onClose, onChanged }) {
               disabled={decided}
             />
             <button className="btn-ghost" disabled={!!busy || p.status === 'applied'} onClick={() => act('reverify', () => api.reverify(p.id))}>
-              {busy === 'reverify' ? <Spinner /> : '↻'} re-verify
+              {busy === 'reverify' ? <Spinner /> : <Icon name="restart" />} re-verify
             </button>
             <button className="btn-danger" disabled={!!busy || decided} onClick={() => act('reject', () => api.reject(p.id, note))}>
               reject
@@ -164,7 +168,7 @@ export default function ProposalDetail({ id, onClose, onChanged }) {
               onClick={() => act('approve', () => api.approve(p.id, note))}
               title={v?.ok ? 'Approve and land' : 'Approve despite failing verification'}
             >
-              {busy === 'approve' ? <Spinner /> : '✓'} approve {v?.ok ? '' : 'anyway'}
+              {busy === 'approve' ? <Spinner /> : <Icon name="check" />} approve {v?.ok ? '' : 'anyway'}
             </button>
           </div>
         )}
@@ -192,7 +196,7 @@ function Panel({ children, onClose }) {
         tabIndex={-1}
       >
         <div className="flex justify-end px-3 pt-3">
-          <button onClick={onClose} className="btn-ghost" aria-label="Close">esc ✕</button>
+          <button onClick={onClose} className="btn-ghost" aria-label="Close">esc <Icon name="x" /></button>
         </div>
         {children}
       </div>

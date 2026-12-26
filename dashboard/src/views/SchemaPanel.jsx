@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
 import { Spinner } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * THE SCHEMA, AND WHETHER THE DATABASE STILL AGREES WITH IT.
@@ -93,7 +94,7 @@ export default function SchemaPanel() {
           <div className="flex-1" />
           {integrity?.database && <span className="font-mono text-[10px] text-slate-600">{integrity.container} · {integrity.database}</span>}
           <button onClick={check} disabled={checking} className="btn-ghost" title="Compare every model against the columns the database actually has. Read-only.">
-            {checking ? <Spinner /> : '⌕'} check now
+            {checking ? <Spinner /> : <Icon name="search" />} check now
           </button>
         </div>
 
@@ -137,7 +138,7 @@ export default function SchemaPanel() {
                     className={`w-full rounded-lg px-2 py-1.5 text-left transition-colors ${f.path === openFile ? 'bg-ink-800' : 'hover:bg-ink-800/60'}`}
                   >
                     <div className="flex items-center gap-1.5">
-                      {bad.length > 0 && <span className="text-[10px] text-rose-400">●</span>}
+                      {bad.length > 0 && <span className="text-[10px] text-rose-400"><Icon name="dot" /></span>}
                       <span className="truncate text-[11px] text-slate-200">{schemaLabel(f.path)}</span>
                     </div>
                     <div className="text-[10px] text-slate-600">{f.models.length} model(s)</div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 
 /**
  * Per-file diff viewer with syntax highlighting and blast-radius annotation.
@@ -168,9 +169,9 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
           className="rounded px-1.5 py-0.5 hover:bg-ink-800 hover:text-slate-300"
           title="Syntax highlighting is a display aid — turn it off to read the raw text"
         >
-          {highlight ? '◨ syntax on' : '◧ syntax off'}
+          {highlight ? <><Icon name="code" /> syntax on</> : <><Icon name="code" /> syntax off</>}
         </button>
-        <button onClick={copy} className="rounded px-1.5 py-0.5 hover:bg-ink-800 hover:text-slate-300">{copied ? '✓ copied' : 'copy diff'}</button>
+        <button onClick={copy} className="rounded px-1.5 py-0.5 hover:bg-ink-800 hover:text-slate-300">{copied ? <><Icon name="check" /> copied</> : 'copy diff'}</button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {files.map((f, fi) => {
@@ -182,12 +183,12 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
                 onClick={() => setCollapsed((c) => ({ ...c, [fi]: !c[fi] }))}
                 className="sticky top-0 flex w-full items-center gap-2 bg-ink-900/95 px-3 py-1.5 text-left text-[11px] backdrop-blur hover:bg-ink-800"
               >
-                <span className="text-slate-600">{isCollapsed ? '▸' : '▾'}</span>
+                <span className="text-slate-600">{isCollapsed ? <Icon name="chevron-right" /> : <Icon name="chevron-down" />}</span>
                 <code className="flex-1 truncate font-mono text-slate-300">{f.path}</code>
                 {/* The reviewer's real question: what breaks if this is wrong? */}
                 {b && (
                   <span className={`font-mono text-[10px] ${RISK_CLASS[b.risk] || ''}`} title={`${b.dependentCount} module(s) import this${b.testCount ? `, ${b.testCount} test(s) cover it` : ', no test covers it'}${b.sensitive ? ' — sensitive area' : ''}`}>
-                    ⟿ {b.dependentCount}{b.sensitive ? ' ⚠' : ''}
+                    <Icon name="impact" /> {b.dependentCount}{b.sensitive ? <Icon name="alert" label="sensitive code" /> : null}
                   </span>
                 )}
                 <span className="font-mono text-[10px] text-emerald-400">+{f.add}</span>

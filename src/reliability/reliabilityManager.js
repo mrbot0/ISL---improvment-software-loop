@@ -43,7 +43,7 @@ const DAY = 24 * HOUR;
  */
 export class ReliabilityManager extends BaseManager {
   constructor() {
-    super('Reliability', { icon: '🩺', accent: 'rose', role: 'Agent errors, anomalies & self-improvement' });
+    super('Reliability', { icon: 'health', accent: 'rose', role: 'Agent errors, anomalies & self-improvement' });
     this.failureStreak = 0;
     this.zeroOutputStreak = 0;
 

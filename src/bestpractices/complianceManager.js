@@ -128,7 +128,7 @@ export function complianceReport() {
 
 export class ComplianceManager extends BaseManager {
   constructor() {
-    super('Compliance', { icon: '📋', accent: 'teal', role: 'Best-practice compliance across all languages' });
+    super('Compliance', { icon: 'clipboard', accent: 'teal', role: 'Best-practice compliance across all languages' });
     for (const ev of ['compliance.checked', 'context.built']) this.on(ev, () => this.analyze());
   }
 

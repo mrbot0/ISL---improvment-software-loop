@@ -25,7 +25,7 @@ export default function Digest() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title="📰 Digest" subtitle="What the fleet actually improved — a plain-language roll-up of landed changes, health, blocked-unsafe-changes and dependency risk.">
+      <PageHeader title="Digest" subtitle="What the fleet actually improved — a plain-language roll-up of landed changes, health, blocked-unsafe-changes and dependency risk.">
         <div className="flex gap-1">
           {WINDOWS.map((w) => (
             <button
@@ -108,7 +108,7 @@ export default function Digest() {
                 </div>
               ))}
               {!d.highlights.length && (
-                <Empty icon="○" title="Nothing landed in this window" hint="No change committed in the selected period. Widen the window, or check the Runs page for interrupted work." />
+                <Empty icon="circle" title="Nothing landed in this window" hint="No change committed in the selected period. Widen the window, or check the Runs page for interrupted work." />
               )}
             </div>
           </div>

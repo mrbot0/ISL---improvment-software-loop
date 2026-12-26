@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { Spinner } from './ui.jsx';
+import Icon from './Icon.jsx';
 
 /**
  * THE CONTROL THAT COULD STOP THE LOOP AND HAD NO SCREEN.
@@ -89,7 +90,7 @@ export default function CostBudget({ toast }) {
         {!hard && soft && <span className="pill bg-amber-500/20 text-amber-300">soft cap reached</span>}
         <div className="flex-1" />
         <span className="text-[10px] text-slate-600">per {budget.period || 'day'}</span>
-        {!form && <button onClick={edit} className="btn-ghost">✎ set caps</button>}
+        {!form && <button onClick={edit} className="btn-ghost"><Icon name="edit" /> set caps</button>}
       </div>
 
       <p className="mt-1 text-[11px] text-slate-500">

@@ -11,7 +11,7 @@ describe('ui kit', () => {
   });
 
   it('Empty shows an explanatory state', () => {
-    render(<Empty icon="🧠" title="Nothing yet" hint="It will fill up." />);
+    render(<Empty icon="model" title="Nothing yet" hint="It will fill up." />);
     expect(screen.getByText('Nothing yet')).toBeInTheDocument();
     expect(screen.getByText('It will fill up.')).toBeInTheDocument();
   });

@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useResource } from '../hooks.js';
+import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Spinner } from '../components/ui.jsx';
+import { accentRgb } from '../components/charts.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The promotion gate. Iterations live on the work branch; this is where the
@@ -146,7 +150,7 @@ export default function Deploy({ deploy, repo, actions }) {
               className="btn-ghost"
               title="Work out which commits can land WITHOUT the broken ones — rehearsed with real cherry-picks in a throwaway copy. Nothing is changed."
             >
-              {planning ? <><Spinner className="mr-1" /> planning…</> : '🧩 plan a promotion'}
+              {planning ? <><Spinner className="mr-1" /> planning…</> : <><Icon name="plan" /> plan a promotion</>}
             </button>
             <button
               onClick={verifyTip}
@@ -154,7 +158,7 @@ export default function Deploy({ deploy, repo, actions }) {
               className="btn-ghost"
               title="Run the real test suite and the boot check at the commit you would promote TO — this is what actually lands"
             >
-              {verifying ? <><Spinner className="mr-1" /> verifying…</> : '✔ verify the tip'}
+              {verifying ? <><Spinner className="mr-1" /> verifying…</> : <><Icon name="check" /> verify the tip</>}
             </button>
             <button
               onClick={() => promote()}
@@ -162,7 +166,7 @@ export default function Deploy({ deploy, repo, actions }) {
               className="btn-primary"
               title={d.blockedReason || 'Fast-forward main to the selected commit'}
             >
-              {busy ? <><Spinner /> promoting…</> : `⬆ promote ${includedCount || ''} to main`}
+              {busy ? <><Spinner /> promoting…</> : <><Icon name="up" /> {`promote ${includedCount || ''} to main`}</>}
             </button>
           </div>
         </div>
@@ -248,7 +252,7 @@ export default function Deploy({ deploy, repo, actions }) {
                       onClick={() => autofix(risk.blockedAt.sha)}
                       title="Boot this commit in a throwaway copy and try to repair it — produces a diff, changes nothing"
                     >
-                      {fixing ? <><Spinner className="mr-1" /> repairing…</> : '🔧 Try to fix it'}
+                      {fixing ? <><Spinner className="mr-1" /> repairing…</> : <><Icon name="wrench" /> Try to fix it</>}
                     </button>
                   )}
                 </div>
@@ -323,7 +327,7 @@ export default function Deploy({ deploy, repo, actions }) {
                         }
                       }}
                     >
-                      ⬆ approve &amp; promote {plan.plan.length}
+                      <Icon name="up" /> approve &amp; promote {plan.plan.length}
                     </button>
                   )}
                 </div>
@@ -343,7 +347,7 @@ export default function Deploy({ deploy, repo, actions }) {
                 {plan.excluded?.length > 0 && (
                   <>
                     <button className="mt-1.5 underline opacity-80 hover:opacity-100" onClick={() => setShowLeftBehind((v) => !v)}>
-                      {showLeftBehind ? '▾ hide' : '▸ show'} the {plan.excluded.length} left behind
+                      {showLeftBehind ? <><Icon name="chevron-down" /> hide</> : <><Icon name="chevron-right" /> show</>} the {plan.excluded.length} left behind
                     </button>
                     {showLeftBehind && (
                       <ul className="mt-1 max-h-64 space-y-0.5 overflow-auto">
@@ -455,7 +459,7 @@ export default function Deploy({ deploy, repo, actions }) {
                     ))}
                     {conflictFiles ? (
                       <span className="pill bg-amber-500/20 text-amber-300" title={conflictFiles.join(', ')}>
-                        ⚠ conflicts with your edit
+                        <Icon name="alert" /> conflicts with your edit
                       </span>
                     ) : isSelected ? (
                       <span className="pill bg-brand/20 text-brand-light">promote up to here</span>
@@ -476,10 +480,10 @@ export default function Deploy({ deploy, repo, actions }) {
 }
 
 const Stage = ({ label, sub, sha, accent, active }) => (
-  <div className={`flex-1 rounded-xl border p-4 text-center ${active ? '' : 'opacity-50'}`} style={{ borderColor: `${accent === 'emerald' ? '#34d39955' : '#38bdf855'}` }}>
+  <div className={`flex-1 rounded-xl border p-4 text-center ${active ? '' : 'opacity-50'}`} style={{ borderColor: accentRgb(accent, 0.33) }}>
     <div className="text-[13px] font-semibold text-white">{label}</div>
     <div className="text-[10px] text-slate-500">{sub}</div>
-    <code className="mt-1 block font-mono text-[11px]" style={{ color: accent === 'emerald' ? '#34d399' : '#38bdf8' }}>{sha || '—'}</code>
+    <code className="mt-1 block font-mono text-[11px]" style={{ color: accentRgb(accent) }}>{sha || '—'}</code>
   </div>
 );
 
@@ -518,7 +522,7 @@ function AutoPromote() {
         <span className={`pill ${s.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-ink-800 text-slate-400'}`}>{s.enabled ? 'enabled' : 'off'}</span>
         <div className="flex-1" />
         <button onClick={toggle} disabled={busy} className="btn-ghost text-[11px]">{s.enabled ? 'disable' : 'enable'}</button>
-        {s.upTo && <button onClick={runNow} disabled={busy} className="btn-primary text-[11px]">⬆ promote {s.promotable}</button>}
+        {s.upTo && <button onClick={runNow} disabled={busy} className="btn-primary text-[11px]"><Icon name="up" /> promote {s.promotable}</button>}
       </div>
       <p className="mt-1 text-[11px] text-slate-500">
         Only human-approved (or proven-agent, low-risk auto-approved) commits qualify, and only as a contiguous prefix.
@@ -537,7 +541,7 @@ function AutoPromote() {
       <div className="mt-3 max-h-52 divide-y divide-ink-800 overflow-y-auto">
         {(s.commits || []).map((c) => (
           <div key={c.sha} className="flex items-start gap-2 py-1.5 text-[11px]">
-            <span className={c.ok ? 'text-emerald-400' : 'text-slate-600'}>{c.ok ? '✓' : '✗'}</span>
+            <span className={c.ok ? 'text-emerald-400' : 'text-slate-600'}>{c.ok ? <Icon name="check" /> : <Icon name="x" />}</span>
             <span className="font-mono text-slate-600">{c.shortSha}</span>
             <span className="min-w-0 flex-1 truncate text-slate-300">{c.title.replace(/^\[ai-iter#\d+\]\s*/, '')}</span>
             <span className="hidden text-slate-600 sm:block">{c.reason}</span>
@@ -561,10 +565,8 @@ function AutoPromote() {
  * report honestly.
  */
 function Dora() {
-  const [d, setD] = useState(null);
+  const { data: d, refetch: load } = useResource('dora', () => api.dora(30), { interval: SAFETY_NET_MS });
   const [busy, setBusy] = useState(false);
-  const load = () => api.dora(30).then(setD).catch(() => {});
-  useEffect(() => { load(); }, []);
   if (!d) return null;
 
   const toggleRevert = async () => {

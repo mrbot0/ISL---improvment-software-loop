@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, chatStream } from '../api.js';
 import { Spinner } from './ui.jsx';
+import Icon from './Icon.jsx';
 
 const SUGGESTIONS = [
   'What is this project and what are its main risks?',
@@ -121,14 +122,14 @@ export default function Chat({ onStateChange, onClose }) {
     <section className="flex h-full min-h-0 flex-col bg-ink-950">
       {/* header */}
       <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <span className="grid h-6 w-6 place-items-center rounded-full bg-brand/20 text-[13px]">🎩</span>
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-brand/20 text-[13px]"><Icon name="hat" /></span>
         <div className="leading-tight">
           <div className="text-xs font-semibold text-slate-200">Alfred</div>
           <div className="text-[10px] text-slate-600">your operations assistant</div>
         </div>
         <div className="flex-1" />
         <div className="relative">
-          <button onClick={() => setExportOpen((v) => !v)} className="btn-ghost h-7 px-2 text-[11px]" title="Export logs & data">⭳ export</button>
+          <button onClick={() => setExportOpen((v) => !v)} className="btn-ghost h-7 px-2 text-[11px]" title="Export logs & data"><Icon name="download" /> export</button>
           {exportOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setExportOpen(false)} />
@@ -157,7 +158,7 @@ export default function Chat({ onStateChange, onClose }) {
         {messages.length > 0 && (
           <button onClick={clear} className="text-[10px] text-slate-600 hover:text-slate-300">clear</button>
         )}
-        {onClose && <button onClick={onClose} className="btn-ghost h-7 px-1.5" aria-label="Close Alfred">✕</button>}
+        {onClose && <button onClick={onClose} className="btn-ghost h-7 px-1.5" aria-label="Close Alfred"><Icon name="x" /></button>}
       </div>
 
       {/* messages — scrollable */}
@@ -198,7 +199,7 @@ export default function Chat({ onStateChange, onClose }) {
                 onClick={() => setAttachments((list) => list.filter((_, j) => j !== i))}
                 className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-ink-800 text-[10px] text-slate-300 hover:bg-rose-900 hover:text-white"
               >
-                ✕
+                <Icon name="x" />
               </button>
             </div>
           ))}
@@ -222,7 +223,7 @@ export default function Chat({ onStateChange, onClose }) {
             className="btn-ghost h-9 w-9 shrink-0 justify-center px-0"
             title="Attach image(s)"
           >
-            📎
+            <Icon name="attach" />
           </button>
           <textarea
             value={draft}
@@ -259,7 +260,7 @@ function Bubble({ role, content, tools, images, streaming }) {
           isUser ? 'bg-emerald-500/20' : 'bg-brand/20'
         }`}
       >
-        {isUser ? '🧑' : '🎩'}
+        {isUser ? <Icon name="user" /> : <Icon name="hat" />}
       </span>
       <div className={`min-w-0 max-w-[85%] ${isUser ? 'items-end text-right' : ''}`}>
         {!!images?.length && (
@@ -273,9 +274,9 @@ function Bubble({ role, content, tools, images, streaming }) {
           <div className="mb-1.5 space-y-0.5 text-left">
             {tools.map((t, i) => (
               <div key={i} className="flex items-start gap-1.5 font-mono text-[10px]">
-                <span className={MUTATING.has(t.name) ? 'text-amber-500' : 'text-slate-600'}>{MUTATING.has(t.name) ? '⚡' : '·'}</span>
+                <span className={MUTATING.has(t.name) ? 'text-amber-500' : 'text-slate-600'}>{MUTATING.has(t.name) ? <Icon name="bolt" /> : '·'}</span>
                 <span className={MUTATING.has(t.name) ? 'text-amber-400' : 'text-slate-600'}>{t.name}</span>
-                <span className="min-w-0 truncate text-slate-700">
+                <span className="min-w-0 truncate text-slate-600">
                   {Object.entries(t.args ?? {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ')}
                 </span>
               </div>

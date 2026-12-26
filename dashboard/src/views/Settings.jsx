@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
-import { accentHex } from '../components/charts.jsx';
+import { accentRgb } from '../components/charts.jsx';
 import { Spinner } from '../components/ui.jsx';
 import ModelsPanel from '../components/ModelsPanel.jsx';
+import Icon from '../components/Icon.jsx';
 
 const Section = ({ title, desc, children }) => (
   <div className="card p-5">
@@ -93,11 +94,11 @@ export default function Settings({ orchestrator, iteration, actions, theme, togg
         <div className="mt-4 flex items-center gap-2">
           <button className="btn-primary" disabled={busy} onClick={() => guard(() => actions.setControl({ intervalSeconds: iterInterval }))}>save</button>
           {ctrl?.looping ? (
-            <button className="btn-danger" onClick={() => guard(actions.stopLoop)}>■ stop</button>
+            <button className="btn-danger" onClick={() => guard(actions.stopLoop)}><Icon name="stop" /> stop</button>
           ) : (
-            <button className="btn-ghost" onClick={() => guard(actions.startLoop)}>▶ start loop</button>
+            <button className="btn-ghost" onClick={() => guard(actions.startLoop)}><Icon name="play" /> start loop</button>
           )}
-          <button className="btn-ghost" disabled={ctrl?.running} onClick={() => guard(actions.runIteration)}>↻ run one</button>
+          <button className="btn-ghost" disabled={ctrl?.running} onClick={() => guard(actions.runIteration)}><Icon name="restart" /> run one</button>
           <span className="text-[11px] text-slate-500">
             {ctrl?.looping ? 'running' : 'stopped'}
             {ctrl?.restartable?.length ? ` · ${ctrl.restartable.length} restartable` : ''}
@@ -170,9 +171,9 @@ export default function Settings({ orchestrator, iteration, actions, theme, togg
               <div key={w.key}>
                 <div className="mb-1 flex justify-between text-[12px]">
                   <span className="text-slate-300">{w.label}</span>
-                  <span className="font-mono" style={{ color: accentHex(w.accent) }}>{Math.round(val * 100)}%</span>
+                  <span className="font-mono" style={{ color: accentRgb(w.accent) }}>{Math.round(val * 100)}%</span>
                 </div>
-                <input type="range" min="0" max="1" step="0.05" value={val} onChange={(e) => setK(w.key, +e.target.value)} className="w-full" style={{ accentColor: accentHex(w.accent) }} />
+                <input type="range" min="0" max="1" step="0.05" value={val} onChange={(e) => setK(w.key, +e.target.value)} className="w-full" style={{ accentColor: accentRgb(w.accent) }} />
               </div>
             );
           })}
@@ -214,11 +215,11 @@ export default function Settings({ orchestrator, iteration, actions, theme, togg
           <Row label="Working tree" value={health?.repo?.dirty ? 'dirty' : 'clean'} ok={!health?.repo?.dirty} />
         </dl>
         <div className="mt-4 flex gap-2">
-          <button className="btn-ghost" onClick={actions.refetch}>↻ refresh state</button>
+          <button className="btn-ghost" onClick={actions.refetch}><Icon name="restart" /> refresh state</button>
           <button className="btn-ghost" onClick={() => api.report().then((r) => {
             const url = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }));
             const a = document.createElement('a'); a.href = url; a.download = 'isl-agents-report.json'; a.click(); URL.revokeObjectURL(url);
-          })}>⭳ export report</button>
+          })}><Icon name="download" /> export report</button>
         </div>
       </Section>
     </div>

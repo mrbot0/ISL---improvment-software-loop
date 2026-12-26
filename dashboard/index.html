@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- Fonts load after the page is drawn. This was a blocking @import: with no network the dashboard
+         stayed blank until the request gave up. Without them the system fonts are used. -->
+    <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" />
     <title>ISL · Improvement Software Loop</title>
   </head>
   <body class="bg-ink-950 text-slate-200 antialiased">

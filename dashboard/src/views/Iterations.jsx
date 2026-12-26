@@ -3,26 +3,16 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
 import { SAFETY_NET_LIVE_MS } from '../liveKeys.js';
-import { accentHex } from '../components/charts.jsx';
-import { Spinner, Empty, ago, AGENT_META } from '../components/ui.jsx';
+import { accentRgb } from '../components/charts.jsx';
+import { ITER_STATUS, Spinner, Empty, ago, AGENT_META } from '../components/ui.jsx';
 import DiffViewer from '../components/DiffViewer.jsx';
 import { GateRecord } from '../components/GateRecord.jsx';
+import Icon from '../components/Icon.jsx';
 
 // Must match the engine's real phase names (src/iteration/engine.js PHASES). The
 // second phase is "survey" (grounded codebase analysis), not "research" — the old
 // label meant this step never lit up, because the engine never emits "research".
 const PHASES = ['catalog', 'survey', 'plan', 'implement', 'review', 'security', 'regression', 'test', 'workbench', 'finalize'];
-
-const ITER_STATUS = {
-  running: 'bg-sky-500/15 text-sky-300',
-  committed: 'bg-emerald-500/20 text-emerald-300',
-  rolled_back: 'bg-amber-500/15 text-amber-300',
-  rejected: 'bg-slate-500/15 text-slate-400',
-  promoted: 'bg-emerald-600/25 text-emerald-200',
-  empty: 'bg-slate-500/15 text-slate-500',
-  error: 'bg-rose-500/15 text-rose-300',
-  interrupted: 'bg-slate-500/15 text-slate-400',
-};
 
 /**
  * The failure taxonomy, in the operator's language. The distinction the whole
@@ -30,21 +20,21 @@ const ITER_STATUS = {
  */
 const FAILURE = {
   interruption: {
-    icon: '⏸',
+    icon: 'pause',
     tint: 'text-slate-300',
     border: 'border-slate-600/50',
     bg: 'bg-slate-500/10',
     verdict: 'The run was stopped — nothing is known to be wrong with the work it did.',
   },
   implementation: {
-    icon: '✕',
+    icon: 'x',
     tint: 'text-rose-300',
     border: 'border-rose-900/50',
     bg: 'bg-rose-950/30',
     verdict: 'The change itself is broken.',
   },
   infrastructure: {
-    icon: '⚠',
+    icon: 'alert',
     tint: 'text-amber-300',
     border: 'border-amber-900/50',
     bg: 'bg-amber-950/30',
@@ -57,7 +47,7 @@ const scoreColor = (s) => (s == null ? 'slate' : s >= 80 ? 'emerald' : s >= 60 ?
 function ScoreRing({ score, size = 52, label }) {
   const r = (size - 8) / 2;
   const c = 2 * Math.PI * r;
-  const hex = accentHex(scoreColor(score));
+  const hex = accentRgb(scoreColor(score));
   const pct = (score ?? 0) / 100;
   return (
     <div className="flex flex-col items-center gap-1">
@@ -89,18 +79,18 @@ function PhaseStrip({ phases, live }) {
           <div key={name} className="flex items-center gap-1">
             <div
               className="flex flex-col items-center rounded-md px-2 py-1"
-              style={{ background: st ? `${accentHex(color)}18` : 'transparent', minWidth: 60 }}
+              style={{ background: st ? accentRgb(color, 0.09) : 'transparent', minWidth: 60 }}
               title={st === 'interrupted' ? `${name} — interrupted mid-run` : p?.summary || name}
             >
-              <span className="flex items-center gap-1 text-[10px] font-medium" style={{ color: st ? accentHex(color) : 'rgb(var(--ink-500))' }}>
+              <span className="flex items-center gap-1 text-[10px] font-medium" style={{ color: st ? accentRgb(color) : 'rgb(var(--ink-500))' }}>
                 {st === 'running' && <Spinner className="h-2.5 w-2.5" />}
-                {st === 'interrupted' && <span>⏸</span>}
-                {st === 'error' && <span>✕</span>}
+                {st === 'interrupted' && <span><Icon name="pause" /></span>}
+                {st === 'error' && <span><Icon name="x" /></span>}
                 {name}
               </span>
               {p?.score != null && <span className="text-[10px] text-slate-500">{p.score}</span>}
             </div>
-            {i < PHASES.length - 1 && <span className="text-[10px] text-slate-700">›</span>}
+            {i < PHASES.length - 1 && <span className="text-[10px] text-slate-600">›</span>}
           </div>
         );
       })}
@@ -120,7 +110,7 @@ function FailureCard({ it, onRestart, busy }) {
   return (
     <div className={`border-b ${f.border} ${f.bg} px-4 py-3`}>
       <div className="flex items-start gap-3">
-        <span className={`mt-0.5 text-lg ${f.tint}`}>{f.icon}</span>
+        <span className={`mt-0.5 text-lg ${f.tint}`}><Icon name={f.icon} /></span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`text-[13px] font-semibold ${f.tint}`}>{it.failure.title}</span>
@@ -135,7 +125,7 @@ function FailureCard({ it, onRestart, busy }) {
 
           {it.failure.remedy && (
             <p className="mt-2 flex gap-2 text-[11px] leading-relaxed text-slate-400">
-              <span className="text-brand">▸</span>
+              <span className="text-brand"><Icon name="chevron-right" /></span>
               {it.failure.remedy}
             </p>
           )}
@@ -151,7 +141,7 @@ function FailureCard({ it, onRestart, busy }) {
         {/* Any failed or interrupted run can be restarted — the engine decides where
             to resume from based on why it stopped. */}
         <button onClick={() => onRestart(it.id)} disabled={busy} className="btn-primary shrink-0">
-          {busy ? <><Spinner /> restarting…</> : it.resumable ? '↻ restart from these changes' : '↻ restart'}
+          {busy ? <><Spinner /> restarting…</> : it.resumable ? <><Icon name="restart" /> restart from these changes</> : <><Icon name="restart" /> restart</>}
         </button>
       </div>
     </div>
@@ -184,7 +174,7 @@ function Waves({ waves, tasks, savedMs }) {
                     className="flex max-w-[240px] items-center gap-1 truncate rounded bg-ink-800 px-2 py-0.5 text-[10px] text-slate-300"
                     title={t?.title}
                   >
-                    {meta.emoji} <span className="truncate">{t?.title || `task ${ti + 1}`}</span>
+                    <Icon name={meta.icon} /> <span className="truncate">{t?.title || `task ${ti + 1}`}</span>
                   </span>
                 );
               })}
@@ -272,12 +262,12 @@ function Detail({ id, onRestart, restarting }) {
                 <li key={t.id} className="text-[11px]">
                   <div className="flex items-start gap-2">
                     <span className={`mt-0.5 ${t.status === 'done' ? 'text-emerald-500' : t.status === 'failed' ? 'text-rose-500' : 'text-slate-600'}`}>
-                      {t.status === 'done' ? '✓' : t.status === 'failed' ? '✕' : '·'}
+                      {t.status === 'done' ? <Icon name="check" /> : t.status === 'failed' ? <Icon name="x" /> : '·'}
                     </span>
                     <span className="rounded bg-ink-800 px-1 text-[10px] text-slate-500">{t.kind}</span>
                     {t.agent && (
                       <span className={`shrink-0 ${meta.tint || 'text-slate-500'}`} title={`assigned to the ${t.agent} specialist`}>
-                        {meta.emoji} {t.agent}
+                        <Icon name={meta.icon} /> {t.agent}
                       </span>
                     )}
                     <span className="min-w-0 flex-1 text-slate-300">{t.title}</span>
@@ -385,14 +375,14 @@ export default function Iterations({ iteration, control, actions, thoughts, toas
               </div>
             </div>
             {control?.looping ? (
-              <button onClick={actions.stopLoop} className="btn-danger">■ stop</button>
+              <button onClick={actions.stopLoop} className="btn-danger"><Icon name="stop" /> stop</button>
             ) : (
-              <button onClick={actions.startLoop} className="btn-primary">▶ loop</button>
+              <button onClick={actions.startLoop} className="btn-primary"><Icon name="play" /> loop</button>
             )}
           </div>
           <div className="mt-2 flex gap-2">
             <button onClick={actions.runIteration} disabled={control?.running} className="btn-ghost flex-1">
-              {control?.running ? <><Spinner /> running…</> : '↻ run one now'}
+              {control?.running ? <><Spinner /> running…</> : <><Icon name="restart" /> run one now</>}
             </button>
             {control?.running && <button onClick={actions.cancelCurrent} className="btn-danger">cancel</button>}
           </div>
@@ -425,7 +415,7 @@ export default function Iterations({ iteration, control, actions, thoughts, toas
                     disabled={restarting || control?.running}
                     className="rounded border border-amber-800/60 px-1.5 py-0.5 text-[10px] text-amber-300 hover:bg-amber-500/10 disabled:opacity-40"
                   >
-                    ↻ restart
+                    <Icon name="restart" /> restart
                   </button>
                 </div>
               ))}
@@ -469,9 +459,9 @@ export default function Iterations({ iteration, control, actions, thoughts, toas
           </div>
           <div className="min-h-0 flex-1 overflow-auto">
             {!recent.length ? (
-              <Empty icon="⟳" title="No iterations yet" hint="Start the pipeline, or run one now to see it plan, implement in parallel, grade, boot the app, and commit." />
+              <Empty icon="refresh" title="No iterations yet" hint="Start the pipeline, or run one now to see it plan, implement in parallel, grade, boot the app, and commit." />
             ) : !shown.length ? (
-              <Empty icon="⌕" title="No run matches" hint="Nothing in the loaded history matches this filter. Clear it to see every run again." />
+              <Empty icon="search" title="No run matches" hint="Nothing in the loaded history matches this filter. Clear it to see every run again." />
             ) : (
               <ul className="divide-y divide-ink-800/60">
                 {shown.map((it) => (
@@ -483,9 +473,9 @@ export default function Iterations({ iteration, control, actions, thoughts, toas
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-[10px] text-slate-600">#{it.id}</span>
                         <span className={`pill ${ITER_STATUS[it.status] || ''}`}>{it.status.replace('_', ' ')}</span>
-                        {it.resumable && <span className="text-[10px] text-amber-400" title="restartable">↻</span>}
+                        {it.resumable && <span className="text-[10px] text-amber-400" title="restartable"><Icon name="restart" /></span>}
                         {it.scores?.total != null && (
-                          <span className="ml-auto font-mono text-[11px] font-bold" style={{ color: accentHex(scoreColor(it.scores.total)) }}>
+                          <span className="ml-auto font-mono text-[11px] font-bold" style={{ color: accentRgb(scoreColor(it.scores.total)) }}>
                             {it.scores.total}
                           </span>
                         )}
@@ -511,7 +501,7 @@ export default function Iterations({ iteration, control, actions, thoughts, toas
         {sel != null ? (
           <Detail id={sel} onRestart={restart} restarting={restarting} />
         ) : (
-          <Empty icon="⟳" title="Select an iteration" hint="Every run records its plan, how it was parallelised, its scores, whether the app still booted, and — if it failed — why." />
+          <Empty icon="refresh" title="Select an iteration" hint="Every run records its plan, how it was parallelised, its scores, whether the app still booted, and — if it failed — why." />
         )}
       </div>
     </div>

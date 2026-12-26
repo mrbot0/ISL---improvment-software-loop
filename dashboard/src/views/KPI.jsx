@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { accentHex } from '../components/charts.jsx';
+import { accentRgb } from '../components/charts.jsx';
 
 const WEIGHTS = [
   { key: 'weight.review', label: 'Review', accent: 'sky' },
@@ -53,7 +53,7 @@ export default function KPI({ iteration, actions }) {
               <div key={w.key}>
                 <div className="mb-1 flex items-center justify-between text-[12px]">
                   <span className="font-medium text-slate-300">{w.label}</span>
-                  <span className="font-mono" style={{ color: accentHex(w.accent) }}>{Math.round(val * 100)}%</span>
+                  <span className="font-mono" style={{ color: accentRgb(w.accent) }}>{Math.round(val * 100)}%</span>
                 </div>
                 <input
                   type="range"
@@ -63,7 +63,7 @@ export default function KPI({ iteration, actions }) {
                   value={val}
                   onChange={(e) => set(w.key, Number(e.target.value))}
                   className="w-full"
-                  style={{ accentColor: accentHex(w.accent) }}
+                  style={{ accentColor: accentRgb(w.accent) }}
                   aria-label={`${w.label} weight`}
                   aria-valuetext={`${Math.round(val * 100)} percent`}
                 />

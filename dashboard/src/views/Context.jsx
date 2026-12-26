@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { CardHead, Empty, SeverityPill, Spinner } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The Context Manager surface: the project profile derived from its docs, the
@@ -65,13 +66,13 @@ export default function Context({ toast }) {
       {/* actions */}
       <div className="flex flex-wrap items-center gap-2">
         <button disabled={busy} onClick={() => run('build', () => api.contextBuild(true), 'Building context from documents…')} className="btn-primary">
-          {busy === 'build' ? <Spinner /> : '⟳'} Build context
+          {busy === 'build' ? <Spinner /> : <Icon name="refresh" />} Build context
         </button>
         <button disabled={busy} onClick={() => run('ingest', api.contextIngest, 'Re-indexing documents…')} className="btn-ghost">
-          {busy === 'ingest' ? <Spinner /> : '⭳'} Re-index docs
+          {busy === 'ingest' ? <Spinner /> : <Icon name="download" />} Re-index docs
         </button>
         <button disabled={busy} onClick={() => run('verify', api.contextVerify, 'Verifying documentation…')} className="btn-ghost">
-          {busy === 'verify' ? <Spinner /> : '✓'} Verify docs
+          {busy === 'verify' ? <Spinner /> : <Icon name="check" />} Verify docs
         </button>
         <div className="flex-1" />
         <span className="text-[11px] text-slate-500">
@@ -83,7 +84,7 @@ export default function Context({ toast }) {
 
       {!profile && (
         <Empty
-          icon="📚"
+          icon="book"
           title="No project context yet"
           hint="Press “Build context” — the Context Manager will read the project's documentation, profile what the app is and its objective, and ask you only the questions the docs can't answer."
         />
@@ -135,7 +136,7 @@ export default function Context({ toast }) {
                   <div key={i} className="rounded border border-ink-800 bg-ink-950/40 p-2">
                     <div className="text-[12px] font-semibold text-slate-300">{a.name} {a.path && <span className="font-mono text-[10px] font-normal text-slate-500">{a.path}</span>}</div>
                     {a.responsibility && <div className="text-[11px] text-slate-400">{a.responsibility}</div>}
-                    {a.cautions && <div className="mt-0.5 text-[10px] text-amber-400/80">⚠ {a.cautions}</div>}
+                    {a.cautions && <div className="mt-0.5 text-[10px] text-amber-400/80"><Icon name="alert" /> {a.cautions}</div>}
                   </div>
                 ))}
               </div>
@@ -261,7 +262,7 @@ function ContextAgentPanel({ situation }) {
   return (
     <div className="card p-4">
       <div className="mb-2 flex items-center gap-2">
-        <span className="card-title">🧭 Context Agent</span>
+        <span className="card-title"><Icon name="compass" /> Context Agent</span>
         <span className="pill bg-indigo-500/15 text-indigo-300">live</span>
         <div className="flex-1" />
         <span className="text-[10px] text-slate-500">feeds situational context to every agent</span>
@@ -418,7 +419,7 @@ function KnowledgeSearch({ toast }) {
   return (
     <div className="card p-3">
       <form onSubmit={search} className="flex items-center gap-2">
-        <span className="text-slate-500">🔎</span>
+        <span className="text-slate-500"><Icon name="search" /></span>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search code + memory (e.g. 'payment capture idempotency')…"
           className="min-w-0 flex-1 bg-transparent text-[13px] text-slate-200 outline-none placeholder:text-slate-600" />
         {s && (
@@ -432,7 +433,7 @@ function KnowledgeSearch({ toast }) {
         <button type="submit" disabled={busy} className="btn-ghost text-[12px]">{busy ? '…' : 'Search'}</button>
         {s?.embedModel && (
           <button type="button" onClick={buildEmb} disabled={building || s.building} className="btn-ghost text-[11px]" title={`Embed the corpus with ${s.embedModel} for semantic search`}>
-            {building || s.building ? `embedding ${s.buildProgress?.done ?? ''}/${s.buildProgress?.total ?? ''}…` : (hybridReady ? '↻ re-embed' : 'build embeddings')}
+            {building || s.building ? `embedding ${s.buildProgress?.done ?? ''}/${s.buildProgress?.total ?? ''}…` : (hybridReady ? <><Icon name="restart" /> re-embed</> : 'build embeddings')}
           </button>
         )}
       </form>

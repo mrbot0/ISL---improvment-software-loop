@@ -6,6 +6,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { Empty, Spinner, ago } from '../components/ui.jsx';
 import { GatePills } from '../components/GateRecord.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The Runs board: every iteration that ended badly — error, interrupted, empty, or
@@ -91,7 +92,7 @@ export default function Runs({ toast }) {
           className="btn-primary"
           title="Restart every restartable run, one after another"
         >
-          ↻ Restart all ({restartable.length})
+          <Icon name="restart" /> Restart all ({restartable.length})
         </button>
         <button
           disabled={busy || !runs.length}
@@ -114,7 +115,7 @@ export default function Runs({ toast }) {
       </div>
 
       {!runs.length ? (
-        <Empty icon="✓" title="No failed runs" hint="Runs that end in error, interruption, or with no changes show up here to be restarted or cleared." />
+        <Empty icon="check" title="No failed runs" hint="Runs that end in error, interruption, or with no changes show up here to be restarted or cleared." />
       ) : (
         <div className="space-y-2">
           {runs.map((r) => <RunCard key={r.id} run={r} busy={busy || data.busy} onAct={act} />)}
@@ -137,7 +138,7 @@ function RunCard({ run, busy, onAct }) {
           <div className="flex items-center gap-2">
             <span className="font-mono text-[10px] text-slate-500">#{run.id}</span>
             <span className="truncate text-[13px] font-medium text-slate-200">{run.planTitle || f?.title || 'Untitled run'}</span>
-            {run.restarts > 0 && <span className="pill bg-ink-800 text-slate-500" title="times already restarted">↻{run.restarts}</span>}
+            {run.restarts > 0 && <span className="pill bg-ink-800 text-slate-500" title="times already restarted"><Icon name="restart" /> {run.restarts}</span>}
           </div>
           {f?.title && run.planTitle && <div className="mt-0.5 text-[12px] text-rose-300/90">{f.title}</div>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
@@ -161,16 +162,16 @@ function RunCard({ run, busy, onAct }) {
               className="btn-primary"
               title={f.remedy || 'Restart this run'}
             >
-              ↻ Restart
+              <Icon name="restart" /> Restart
             </button>
           )}
-          <button disabled={busy} onClick={() => onAct(() => api.dismissRun(run.id))} className="btn-ghost" title="Clear from board">✕</button>
+          <button disabled={busy} onClick={() => onAct(() => api.dismissRun(run.id))} className="btn-ghost" title="Clear from board"><Icon name="x" /></button>
         </div>
       </div>
 
       {(f?.explanation || f?.remedy) && (
         <button onClick={() => setOpen((v) => !v)} className="mt-2 text-[11px] text-slate-500 hover:text-slate-300">
-          {open ? '▾ hide details' : '▸ why it failed & what restart does'}
+          {open ? <><Icon name="chevron-down" /> hide details</> : <><Icon name="chevron-right" /> why it failed & what restart does</>}
         </button>
       )}
       {open && (

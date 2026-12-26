@@ -4,9 +4,13 @@ import { t, setLocale, getLocale, LOCALES } from './i18n.js';
 describe('i18n', () => {
   beforeEach(() => setLocale('en'));
   it('translates a known key per locale', () => {
-    expect(t('nav.Fleet')).toBe('Fleet');
+    expect(t('Fleet')).toBe('Fleet');
     setLocale('it');
-    expect(t('nav.Fleet')).toBe('Flotta');
+    expect(t('Fleet')).toBe('Flotta');
+  });
+  it('fills in the values of a sentence', () => {
+    setLocale('it');
+    expect(t('Runs you can restart ({n})', { n: 3 })).toBe('Esecuzioni da far ripartire (3)');
   });
   it('falls back to the key when missing', () => {
     expect(t('nonexistent.key')).toBe('nonexistent.key');

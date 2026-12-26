@@ -65,7 +65,7 @@ export default function CompetenceHeatmap({ network }) {
   }, [network]);
 
   if (!agents.length || !areas.length) {
-    return <Empty icon="◫" title="No competence data yet" hint="The matrix fills in as agents attempt work across areas." />;
+    return <Empty icon="chart" title="No competence data yet" hint="The matrix fills in as agents attempt work across areas." />;
   }
 
   const cell = picked ? byPair.get(`${picked.agent}:${picked.area}`) : null;
@@ -119,7 +119,7 @@ export default function CompetenceHeatmap({ network }) {
         <span><span className="mr-1 inline-block h-2 w-3 rounded-sm bg-amber-500/70" />35–60%</span>
         <span><span className="mr-1 inline-block h-2 w-3 rounded-sm bg-rose-500/70" />&lt;35%</span>
         <span><span className="mr-1 inline-block h-2 w-3 rounded-sm bg-slate-600/20" />fewer than {MIN_ATTEMPTS} attempts — not judged</span>
-        <span className="text-slate-700">paler = less evidence behind the rate</span>
+        <span className="text-slate-600">paler = less evidence behind the rate</span>
       </div>
 
       {/* Drill-down: a heatmap that cannot be interrogated is decoration. */}

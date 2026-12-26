@@ -4,6 +4,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
 import { useResource } from '../hooks.js';
 import { Empty, Spinner, Churn, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Summary of what actually shipped. Every committed iteration is a real change on
@@ -82,11 +83,11 @@ export default function Summary({ toast }) {
         <div className="card">
           <div className="card-head">
             <button onClick={() => setShowNotes((v) => !v)} className="card-title flex items-center gap-1 hover:text-white">
-              <span>{showNotes ? '▾' : '▸'}</span> Release notes
+              <span>{showNotes ? <Icon name="chevron-down" /> : <Icon name="chevron-right" />}</span> Release notes
               <span className="ml-1 text-[11px] font-normal text-slate-500">{changelog.count} changes · {changelog.groups.length} themes</span>
             </button>
             <div className="flex-1" />
-            <button onClick={copyNotes} className="btn-ghost text-[11px]">⧉ copy markdown</button>
+            <button onClick={copyNotes} className="btn-ghost text-[11px]"><Icon name="compare" /> copy markdown</button>
           </div>
           {showNotes && (
             <div className="max-h-[50vh] space-y-3 overflow-y-auto px-3 py-3">
@@ -112,7 +113,7 @@ export default function Summary({ toast }) {
       <div className="card">
         <div className="card-head">
           <button onClick={toggleAll} className="text-[11px] text-slate-400 hover:text-slate-200">
-            {allSelected ? '☑' : '☐'} {selected.size ? `${selected.size} selected` : 'select all'}
+            {allSelected ? <Icon name="square-check" /> : <Icon name="square" />} {selected.size ? `${selected.size} selected` : 'select all'}
           </button>
           <div className="flex-1" />
           {selected.size > 0 && (
@@ -121,7 +122,7 @@ export default function Summary({ toast }) {
             </span>
           )}
           <button disabled={!selected.size || describing} onClick={describe} className="btn-primary">
-            {describing ? <Spinner /> : '✦'} Describe selected
+            {describing ? <Spinner /> : <Icon name="spark" />} Describe selected
           </button>
         </div>
 
@@ -161,7 +162,7 @@ export default function Summary({ toast }) {
               <button onClick={() => api.commitDetail(c.id).then(setDetail).catch(() => {})} className="btn-ghost">diff</button>
             </div>
           ))}
-          {!commits.length && <Empty icon="◆" title="Nothing landed yet" hint="Committed iterations appear here as the loop lands improvements on the work branch." />}
+          {!commits.length && <Empty icon="proposal" title="Nothing landed yet" hint="Committed iterations appear here as the loop lands improvements on the work branch." />}
         </div>
       </div>
 
@@ -178,7 +179,7 @@ function CommitDrawer({ detail, onClose }) {
           <span className="font-mono text-[11px] text-slate-500">{(detail.sha || '').slice(0, 8)}</span>
           <span className="truncate text-[13px] font-semibold text-slate-200">{detail.title || `Iteration #${detail.id}`}</span>
           <div className="flex-1" />
-          <button onClick={onClose} className="btn-ghost">✕</button>
+          <button onClick={onClose} className="btn-ghost"><Icon name="x" /></button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto p-4">
           {detail.plan?.approach && (

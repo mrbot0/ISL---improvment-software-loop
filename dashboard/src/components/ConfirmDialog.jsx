@@ -1,17 +1,19 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { useFocusTrap } from '../useFocusTrap.js';
+import { t as tr } from '../i18n.js';
 
 /**
  * useConfirm — a promise-based confirmation dialog (ISL_Frontend §6, §2).
  *
- * Replaces `window.confirm` (which is ugly, blocking and un-styleable) with an accessible
- * modal: focus moves to the confirm button, Escape/backdrop cancel, `role="dialog"` +
- * `aria-modal`. Usage:
+ * Replaces `window.confirm` (ugly, blocking, un-styleable) with an accessible modal. Usage:
  *
  *   const [confirm, confirmUI] = useConfirm();
  *   ...
  *   {confirmUI}
  *   onClick={async () => { if (await confirm({ title, message, confirmLabel })) doIt(); }}
+ *
+ * `typed: 'ISL'` asks for that word before the button works. It is for the few actions with no way back
+ * from the interface: one click is accepted by reflex, typing a word is not.
  */
 export function useConfirm() {
   const [req, setReq] = useState(null);
@@ -24,17 +26,17 @@ export function useConfirm() {
   return [confirm, ui];
 }
 
-function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', tone = 'danger', onCancel, onConfirm }) {
+function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = tr('Confirm'), cancelLabel = tr('Cancel'), tone = 'danger', typed = null, onCancel, onConfirm }) {
   /*
    * The trap replaces a hand-rolled focus + Escape pair that did two of the five things a modal
    * owes a keyboard user. It moved focus in and closed on Escape — and Tab walked straight out
    * behind the backdrop, leaving the focus ring on controls hidden under a dimmed overlay, with no
    * way back and no way to see where you were.
-   *
-   * `data-autofocus` on the confirm button preserves the one behaviour worth keeping: the dialog
-   * opens with the affirmative action focused, not with whatever is first in the DOM.
    */
   const trapRef = useFocusTrap(true, onCancel);
+  const [word, setWord] = useState('');
+  const id = useId();
+  const allowed = !typed || word.trim().toUpperCase() === typed.toUpperCase();
 
   return (
     <div
@@ -42,19 +44,31 @@ function ConfirmDialog({ title = 'Are you sure?', message, confirmLabel = 'Confi
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      aria-describedby={message ? id : undefined}
       onClick={onCancel}
       ref={trapRef}
       // Focusable so the trap has somewhere to park focus if the dialog ever renders no controls.
       tabIndex={-1}
     >
-      <div className="card w-full max-w-sm p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <form
+        className={`card w-full p-4 ${typed ? 'max-w-md' : 'max-w-sm'}`}
+        style={{ boxShadow: 'var(--elev-3)' }}
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => { e.preventDefault(); if (allowed) onConfirm(); }}
+      >
         <div className="text-[14px] font-semibold text-white">{title}</div>
-        {message && <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">{message}</p>}
+        {message && <p id={id} className="mt-1.5 text-[12px] leading-relaxed text-slate-400">{message}</p>}
+        {typed && (
+          <label className="mt-3 block text-[12px] text-slate-400">
+            {tr('Type {word} to confirm', { word: typed })}
+            <input data-autofocus className="input mt-1" value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" spellCheck={false} />
+          </label>
+        )}
         <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onCancel} className="btn-ghost">{cancelLabel}</button>
-          <button data-autofocus onClick={onConfirm} className={tone === 'danger' ? 'btn-danger' : 'btn-primary'}>{confirmLabel}</button>
+          <button type="button" onClick={onCancel} className="btn-ghost">{cancelLabel}</button>
+          <button type="submit" {...(typed ? {} : { 'data-autofocus': true })} disabled={!allowed} className={tone === 'danger' ? 'btn-danger' : 'btn-primary'}>{confirmLabel}</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

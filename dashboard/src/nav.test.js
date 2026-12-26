@@ -12,8 +12,17 @@ describe('nav / dashboard config', () => {
   it('hides items and applies custom labels', () => {
     const groups = applyDashboardConfig(true, { hidden: ['logs'], labels: { memory: 'Knowledge' } });
     const items = groups.flatMap((g) => g.items);
-    expect(items.find((i) => i.id === 'logs')).toBeUndefined();
+    // Logs is a tab of System now. A "hide Logs" saved before the pages were merged still hides it,
+    // and does not take the rest of System with it.
+    const system = items.find((i) => i.id === 'system');
+    expect(system.tabs.map((t) => t.id)).toEqual(['system', 'reliability']);
     expect(items.find((i) => i.id === 'memory')?.label).toBe('Knowledge');
+  });
+
+  it('drops a page when its last tab is hidden', () => {
+    const ids = (hidden) => applyDashboardConfig(true, { hidden }).flatMap((g) => g.items).map((i) => i.id);
+    expect(ids(['deploy'])).toContain('deploy');
+    expect(ids(['deploy', 'cloud'])).not.toContain('deploy');
   });
 
   it('never hides the unhideable items (overview, admin)', () => {

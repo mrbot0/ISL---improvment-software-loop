@@ -4,7 +4,8 @@ import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Spinner } from '../components/ui.jsx';
-import { accentHex } from '../components/charts.jsx';
+import { accentRgb } from '../components/charts.jsx';
+import Icon from '../components/Icon.jsx';
 
 const FN_STATUS = { pending: 'slate', improving: 'sky', improved: 'emerald', deferred: 'amber' };
 const FEAT_STATUS = { pending: 'slate', in_progress: 'sky', done: 'emerald', deferred: 'amber' };
@@ -12,7 +13,7 @@ const FEAT_STATUS = { pending: 'slate', in_progress: 'sky', done: 'emerald', def
 const Counts = ({ counts, colors }) => (
   <div className="flex gap-1.5">
     {Object.entries(counts).map(([k, v]) => (
-      <span key={k} className="pill" style={{ background: accentHex(colors[k]) + '22', color: accentHex(colors[k]) }}>
+      <span key={k} className="pill" style={{ background: accentRgb(colors[k], 0.13), color: accentRgb(colors[k]) }}>
         {v} {k.replace('_', ' ')}
       </span>
     ))}
@@ -45,7 +46,7 @@ function AddFeature({ onAdd }) {
       </select>
       <input type="number" min="1" max="100" value={priority} onChange={(e) => setPriority(e.target.value)} className="input h-7 w-14 py-0 text-[11px]" />
       <button type="submit" className="btn-primary h-7">add</button>
-      <button type="button" onClick={() => setOpen(false)} className="btn-ghost h-7">✕</button>
+      <button type="button" onClick={() => setOpen(false)} className="btn-ghost h-7"><Icon name="x" /></button>
     </form>
   );
 }
@@ -127,7 +128,7 @@ function BacklogHealth({ toast, onChanged }) {
         <div className="flex-1" />
         {!idle && (
           <button onClick={reclaim} disabled={busy} className={starved ? 'btn-primary' : 'btn-ghost'} title="Mark them pending again so the planner can pick them. Nothing is deleted.">
-            {busy ? <Spinner /> : '↩'} hand back {claims.total}
+            {busy ? <Spinner /> : <Icon name="undo" />} hand back {claims.total}
           </button>
         )}
       </div>
@@ -253,16 +254,16 @@ export default function Backlog({ actions, toast }) {
           <Counts counts={data.features.counts} colors={FEAT_STATUS} />
           <div className="flex-1" />
           <button onClick={research} disabled={busy} className="btn-ghost" title="Search the web for the best features for this project's stack and add them to the backlog">
-            {busy ? <Spinner /> : '🌐'} research
+            {busy ? <Spinner /> : <Icon name="globe" />} research
           </button>
           <button onClick={survey} disabled={busy} className="btn-ghost" title="Analyse the real codebase and add grounded backlog items (runs automatically every ~10 iterations)">
-            {busy ? <Spinner /> : '🔍'} survey
+            {busy ? <Spinner /> : <Icon name="search" />} survey
           </button>
           <button onClick={dedup} disabled={busy} className="btn-ghost" title="Find near-duplicate pending items (same file + intent) and defer the weaker of each">
-            ⧉ dedup
+            <Icon name="compare" /> dedup
           </button>
           <button onClick={reset} disabled={busy} className="btn-ghost" title="Clear the pending backlog and rebuild it from a fresh survey of the real code">
-            ↺ reset
+            <Icon name="undo" /> reset
           </button>
           <AddFeature onAdd={addFeature} />
         </div>
@@ -276,12 +277,12 @@ export default function Backlog({ actions, toast }) {
               {data.features.all.map((f) => (
                 <li key={f.id} className="group px-3 py-2">
                   <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: accentHex(FEAT_STATUS[f.status]) }} />
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: accentRgb(FEAT_STATUS[f.status]) }} />
                     <span className="text-[12px] font-medium text-slate-200">{f.title}</span>
                     <div className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      <button onClick={() => updateFeature(f.id, { priority: Math.min(100, f.priority + 10) })} className="rounded px-1 text-[11px] text-slate-500 hover:bg-ink-800 hover:text-emerald-400" title="Raise priority">▲</button>
+                      <button onClick={() => updateFeature(f.id, { priority: Math.min(100, f.priority + 10) })} className="rounded px-1 text-[11px] text-slate-500 hover:bg-ink-800 hover:text-emerald-400" title="Raise priority"><Icon name="chevron-up" /></button>
                       <button onClick={() => updateFeature(f.id, { status: f.status === 'deferred' ? 'pending' : 'deferred' })} className="rounded px-1 text-[10px] text-slate-500 hover:bg-ink-800 hover:text-amber-400" title="Toggle defer">{f.status === 'deferred' ? 'restore' : 'defer'}</button>
-                      <button onClick={() => removeFeature(f.id)} className="rounded px-1 text-[11px] text-slate-500 hover:bg-ink-800 hover:text-rose-400" title="Delete">✕</button>
+                      <button onClick={() => removeFeature(f.id)} className="rounded px-1 text-[11px] text-slate-500 hover:bg-ink-800 hover:text-rose-400" title="Delete"><Icon name="x" /></button>
                     </div>
                     <span className="font-mono text-[10px] text-slate-600">p{f.priority}</span>
                   </div>
@@ -322,7 +323,7 @@ export default function Backlog({ actions, toast }) {
                 {data.functions.top.map((f) => (
                   <tr key={f.id} className="hover:bg-ink-800/40">
                     <td className="px-3 py-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full inline-block mr-1.5" style={{ background: accentHex(FN_STATUS[f.status]) }} />
+                      <span className="h-1.5 w-1.5 rounded-full inline-block mr-1.5" style={{ background: accentRgb(FN_STATUS[f.status]) }} />
                       <span className="text-slate-300">{f.name}</span>
                       <span className="ml-1 text-[10px] text-slate-600">{f.kind}</span>
                     </td>
@@ -363,7 +364,7 @@ function GoalBar({ toast }) {
   const active = goal?.text;
   return (
     <div className={`card flex flex-wrap items-center gap-2 px-3 py-2 ${active ? 'border-brand/40' : ''}`}>
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">🎯 Objective</span>
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400"><Icon name="target" /> Objective</span>
       {!editing ? (
         <>
           <span className="min-w-0 flex-1 truncate text-[12px] text-slate-300">
@@ -382,7 +383,7 @@ function GoalBar({ toast }) {
             <option value="infra">infra</option>
           </select>
           <button onClick={save} className="btn-primary h-7">Save</button>
-          <button onClick={() => setEditing(false)} className="btn-ghost h-7">✕</button>
+          <button onClick={() => setEditing(false)} className="btn-ghost h-7"><Icon name="x" /></button>
         </>
       )}
     </div>

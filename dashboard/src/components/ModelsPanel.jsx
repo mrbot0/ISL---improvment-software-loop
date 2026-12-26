@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 
 /**
  * Models & LLM — pick the brain per phase from what is ACTUALLY installed, without editing .env or
@@ -93,7 +94,7 @@ export default function ModelsPanel({ toast }) {
         )}
         <span className="pill bg-ink-800 text-slate-400">provider: {eff?.provider}</span>
         <div className="flex-1" />
-        <button onClick={detect} disabled={!!busy} className="btn-ghost text-[11px]">{busy === 'detect' ? '…' : '⟳ detect models'}</button>
+        <button onClick={detect} disabled={!!busy} className="btn-ghost text-[11px]">{busy === 'detect' ? '…' : <><Icon name="refresh" /> detect models</>}</button>
       </div>
 
       {!!det?.models?.length && (
@@ -106,7 +107,7 @@ export default function ModelsPanel({ toast }) {
               {m.params && <span className="hidden text-slate-600 sm:inline">{m.params}</span>}
               {m.sizeGB != null && <span className="w-14 text-right text-slate-600">{m.sizeGB} GB</span>}
               <button onClick={() => test(m.id, m.embedding)} disabled={!!busy} className="btn-ghost text-[10px]" title="Send a one-token probe to this model">
-                {busy === `test:${m.id}` ? '…' : tested[m.id] ? (tested[m.id].ok ? `✓ ${tested[m.id].ms}ms` : '✗ failed') : 'test'}
+                {busy === `test:${m.id}` ? '…' : tested[m.id] ? (tested[m.id].ok ? <><Icon name="check" /> {`${tested[m.id].ms}ms`}</> : <><Icon name="x" /> failed</>) : 'test'}
               </button>
             </div>
           ))}

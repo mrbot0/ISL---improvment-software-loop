@@ -195,6 +195,7 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
   const [, force] = useState(0);
   const cached = _cache.get(key);
   const stateRef = useRef({ data: cached?.data ?? null, loading: !cached, error: null });
+  const latest = useRef(null); // the request this hook is waiting for; an older answer is ignored
 
   const run = useCallback(() => {
     if (!enabled) return;
@@ -202,12 +203,13 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
     if (!p) {
       p = Promise.resolve()
         .then(fetcher)
-        .then((data) => { _cache.set(key, { data, ts: Date.now() }); return data; })
-        .finally(() => _inflight.delete(key));
+        .then((data) => { if (_inflight.get(key) === p) _cache.set(key, { data, ts: Date.now() }); return data; })
+        .finally(() => { if (_inflight.get(key) === p) _inflight.delete(key); });
       _inflight.set(key, p);
     }
-    p.then((data) => { stateRef.current = { data, loading: false, error: null }; force((n) => n + 1); })
-      .catch((error) => { stateRef.current = { ...stateRef.current, loading: false, error }; force((n) => n + 1); });
+    latest.current = p;
+    const settle = (next) => { if (latest.current === p) { stateRef.current = next; force((n) => n + 1); } };
+    p.then((data) => settle({ data, loading: false, error: null }), (error) => settle({ ...stateRef.current, loading: false, error }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
 
@@ -223,6 +225,7 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
     const t = interval ? setInterval(run, interval) : null;
     return () => {
       if (t) clearInterval(t);
+      latest.current = null;
       _subs.get(key)?.delete(run);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,9 +241,11 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
  */
 export function invalidateResource(key) {
   const wildcard = key.endsWith('*') ? key.slice(0, -1) : null;
-  for (const k of [..._cache.keys(), ..._subs.keys()]) {
-    if (wildcard ? k.startsWith(wildcard) : k === key) {
+  for (const k of new Set([..._cache.keys(), ..._subs.keys(), ..._inflight.keys()])) {
+    if (wildcard !== null ? k.startsWith(wildcard) : k === key) {
       _cache.delete(k);
+      // A request already under way was sent before the change, so its answer is about the past.
+      _inflight.delete(k);
       _subs.get(k)?.forEach((fn) => fn());
     }
   }

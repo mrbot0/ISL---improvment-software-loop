@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import it from './i18n.it.js';
 
 /**
  * Minimal internationalisation (ISL_Frontend §9). A dictionary + a `t(key)` lookup, a
@@ -7,25 +8,13 @@ import { useEffect, useState } from 'react';
  * locale is just another object. Keys fall back to English, then to the key itself, so a
  * missing translation degrades gracefully instead of blanking the UI.
  */
+/**
+ * English text is its own key, so English needs no table. The Italian one lives in its own file. The
+ * old dotted keys stay for the few places that still use them.
+ */
 const DICT = {
-  en: {
-    'nav.Workspace': 'Workspace', 'nav.Improve': 'Improve', 'nav.Fleet': 'Fleet',
-    'nav.Deploy': 'Deploy', 'nav.Insight': 'Insight', 'nav.Administration': 'Administration',
-    'action.skipToContent': 'Skip to content', 'action.signOut': 'Sign out',
-    'action.toggleTheme': 'Toggle theme', 'action.toggleMenu': 'Toggle menu',
-    'status.online': 'online', 'status.offline': 'offline',
-    'resource.failed': 'Could not load this', 'resource.retry': 'try again',
-    'lang.name': 'English',
-  },
-  it: {
-    'nav.Workspace': 'Spazio di lavoro', 'nav.Improve': 'Migliora', 'nav.Fleet': 'Flotta',
-    'nav.Deploy': 'Rilascio', 'nav.Insight': 'Analisi', 'nav.Administration': 'Amministrazione',
-    'action.skipToContent': 'Vai al contenuto', 'action.signOut': 'Esci',
-    'action.toggleTheme': 'Cambia tema', 'action.toggleMenu': 'Apri/chiudi menu',
-    'status.online': 'online', 'status.offline': 'offline',
-    'resource.failed': 'Impossibile caricare', 'resource.retry': 'riprova',
-    'lang.name': 'Italiano',
-  },
+  en: { 'resource.failed': 'Could not load this', 'resource.retry': 'try again', 'lang.name': 'English' },
+  it: { ...it, 'resource.failed': 'Impossibile caricare', 'resource.retry': 'riprova', 'lang.name': 'Italiano' },
 };
 
 export const LOCALES = Object.keys(DICT);

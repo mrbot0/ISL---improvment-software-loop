@@ -5,7 +5,7 @@ import DataTable from '../components/DataTable.jsx';
 import CostBudget from '../components/CostBudget.jsx';
 
 /**
- * ⚖ Governance — the controls an organisation needs before it lets an autonomous agent near its
+ * Governance — the controls an organisation needs before it lets an autonomous agent near its
  * code: the quality bar a change must clear, the paths the fleet may never touch, a repo-wide
  * secret scan, the dependency licence position, and outbound webhooks so ISL fits an existing
  * ops stack instead of demanding a watched dashboard.
@@ -17,7 +17,7 @@ export default function Governance({ toast }) {
   const TABS = [['cost', 'Cost & budget'], ['gates', 'Quality gates'], ['protected', 'Protected paths'], ['egress', 'Data egress'], ['evidence', 'Audit & evidence'], ['secrets', 'Secret scan'], ['licences', 'Licences'], ['webhooks', 'Webhooks']];
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title="⚖ Governance" subtitle="The organisation's controls: the bar a change must clear, the code the fleet may never touch, and the compliance evidence a review needs — all deterministic." />
+      <PageHeader title="Governance" subtitle="The organisation's controls: the bar a change must clear, the code the fleet may never touch, and the compliance evidence a review needs — all deterministic." />
       <div className="flex flex-wrap gap-1">
         {TABS.map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)} className={`rounded-lg px-3 py-1.5 text-[12px] ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>{label}</button>
@@ -227,7 +227,7 @@ function Egress({ toast }) {
 <button onClick={async () => { await api.sealEgress('manual retention'); toast?.('Ledger sealed and archived', { type: 'success' }); load(); }}
             className="btn-ghost text-[11px]" title="Seal the chain up to now and archive it — verification resumes from the sealed hash">seal & archive</button>
         </div>
-        {!ledger?.entries?.length && <div className="px-3 py-6"><Empty icon="🛡" title="No calls recorded yet" hint="Every model call ISL makes — local or remote — lands here with its byte count and payload hash." /></div>}
+        {!ledger?.entries?.length && <div className="px-3 py-6"><Empty icon="shield" title="No calls recorded yet" hint="Every model call ISL makes — local or remote — lands here with its byte count and payload hash." /></div>}
         <div className="max-h-[45vh] divide-y divide-ink-800 overflow-y-auto">
           {(ledger?.entries || []).map((e) => (
             <div key={e.id} className="flex items-center gap-2 px-3 py-1.5 text-[11px]">
@@ -238,7 +238,7 @@ function Egress({ toast }) {
               {e.redactions > 0 && <span className="pill bg-sky-500/15 text-sky-300" title="credentials stripped before sending">−{e.redactions}</span>}
               {e.tripwires?.length > 0 && <span className="pill bg-rose-500/15 text-rose-300" title={e.tripwires.join(', ')}>tripwire</span>}
               <span className="text-slate-600">{e.bytes}B</span>
-              <span className="hidden font-mono text-slate-700 sm:block" title={`payload sha256 ${e.payload_sha}`}>{e.payload_sha.slice(0, 8)}</span>
+              <span className="hidden font-mono text-slate-600 sm:block" title={`payload sha256 ${e.payload_sha}`}>{e.payload_sha.slice(0, 8)}</span>
             </div>
           ))}
         </div>
@@ -304,11 +304,11 @@ function Evidence({ toast }) {
               <span className="text-slate-500">{e.actor}</span>
               <span className="min-w-0 flex-1 truncate text-slate-600">{e.target || ''}</span>
               {e.row_hash
-                ? <span className="font-mono text-[10px] text-slate-700" title={`row hash ${e.row_hash}`}>{e.row_hash.slice(0, 8)}</span>
+                ? <span className="font-mono text-[10px] text-slate-600" title={`row hash ${e.row_hash}`}>{e.row_hash.slice(0, 8)}</span>
                 : <span className="pill bg-slate-600/20 text-slate-500" title="Written before hash chaining">unchained</span>}
             </div>
           ))}
-          {!trail?.entries?.length && <div className="px-3 py-6"><Empty icon="📜" title="No audit entries" hint="Logins, project switches, approvals and policy changes land here." /></div>}
+          {!trail?.entries?.length && <div className="px-3 py-6"><Empty icon="report" title="No audit entries" hint="Logins, project switches, approvals and policy changes land here." /></div>}
         </div>
       </div>
 
@@ -344,7 +344,7 @@ function Evidence({ toast }) {
               )}
             </div>
           ))}
-          {changes && !changes.length && <div className="px-3 py-6"><Empty icon="🧾" title="No landed changes yet" hint="A change becomes evidenceable once it has a commit." /></div>}
+          {changes && !changes.length && <div className="px-3 py-6"><Empty icon="report" title="No landed changes yet" hint="A change becomes evidenceable once it has a commit." /></div>}
           {!changes && <div className="grid h-24 place-items-center"><Spinner /></div>}
         </div>
       </div>
@@ -368,8 +368,8 @@ function Secrets({ toast }) {
         <span className="ml-2 text-[11px] text-slate-500">the whole tree — credentials committed before ISL arrived</span>
 <button onClick={scan} disabled={busy} className="btn-ghost text-[11px]">{busy ? 'scanning…' : d?.total != null ? 'rescan' : 'scan now'}</button>
       </div>
-      {d?.total == null && <div className="px-3 py-6"><Empty icon="🔑" title="Not scanned yet" hint="Find private keys, cloud credentials, tokens and connection strings that are already in the repository." /></div>}
-      {d?.total === 0 && <div className="px-3 py-6"><Empty icon="✓" title="No secrets found" hint={`${d.scanned} files scanned. Values are never echoed — only their location.`} /></div>}
+      {d?.total == null && <div className="px-3 py-6"><Empty icon="key" title="Not scanned yet" hint="Find private keys, cloud credentials, tokens and connection strings that are already in the repository." /></div>}
+      {d?.total === 0 && <div className="px-3 py-6"><Empty icon="check" title="No secrets found" hint={`${d.scanned} files scanned. Values are never echoed — only their location.`} /></div>}
       {d?.total > 0 && (
         <>
           <div className="flex flex-wrap gap-2 px-3 py-3">
@@ -410,7 +410,7 @@ function Licences({ toast }) {
         <span className="ml-2 text-[11px] text-slate-500">read from the installed tree — no network</span>
 <button onClick={scan} disabled={busy} className="btn-ghost text-[11px]">{busy ? 'scanning…' : d?.flaggedCount != null ? 'rescan' : 'scan now'}</button>
       </div>
-      {d?.flaggedCount == null && <div className="px-3 py-6"><Empty icon="⚖" title="Not scanned yet" hint="Inventory every dependency licence and flag copyleft or unrecognised ones for legal review." /></div>}
+      {d?.flaggedCount == null && <div className="px-3 py-6"><Empty icon="scale" title="Not scanned yet" hint="Inventory every dependency licence and flag copyleft or unrecognised ones for legal review." /></div>}
       {d?.byLicence?.length > 0 && (
         <>
           <div className="flex flex-wrap gap-1.5 px-3 py-3">
@@ -477,7 +477,7 @@ function Webhooks({ toast }) {
             <button onClick={() => del(h.id)} className="btn-ghost text-[11px]">remove</button>
           </div>
         ))}
-        {!d.hooks.length && <div className="px-3 py-6"><Empty icon="🔔" title="No webhooks" hint="Add one so landed changes, blocked-unsafe changes and critical CVEs reach your existing tools." /></div>}
+        {!d.hooks.length && <div className="px-3 py-6"><Empty icon="bell" title="No webhooks" hint="Add one so landed changes, blocked-unsafe changes and critical CVEs reach your existing tools." /></div>}
       </div>
     </div>
   );

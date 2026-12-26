@@ -1,5 +1,6 @@
 import { Empty } from '../components/ui.jsx';
 import { Sparkline } from '../components/charts.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The workbench view answers the one question the test suite cannot: does the
@@ -13,9 +14,9 @@ import { Sparkline } from '../components/charts.jsx';
  */
 
 const CHECKS = {
-  backend: { icon: '⚙', label: 'Backend boots and answers /api/health', weight: '55%' },
-  services: { icon: '🔗', label: 'Every service entrypoint loads', weight: '25%' },
-  frontend: { icon: '◨', label: 'Frontend builds', weight: '20%' },
+  backend: { icon: 'sliders', label: 'Backend boots and answers /api/health', weight: '55%' },
+  services: { icon: 'link', label: 'Every service entrypoint loads', weight: '25%' },
+  frontend: { icon: 'code', label: 'Frontend builds', weight: '20%' },
 };
 
 export default function Workbench({ iteration, managers, events }) {
@@ -87,7 +88,7 @@ export default function Workbench({ iteration, managers, events }) {
         )}
         {(brief?.recommendations || []).map((r, i) => (
           <div key={i} className="mt-1.5 flex gap-2 px-1 text-[11px] text-slate-400">
-            <span className="text-brand">▸</span> {r}
+            <span className="text-brand"><Icon name="chevron-right" /></span> {r}
           </div>
         ))}
       </div>
@@ -107,7 +108,7 @@ export default function Workbench({ iteration, managers, events }) {
               return (
                 <div key={key} className="rounded-lg border border-ink-700/60 bg-ink-800/30 px-3 py-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm">{meta.icon}</span>
+                    <span className="text-sm text-slate-500"><Icon name={meta.icon} /></span>
                     <span className="flex-1 text-[12px] text-slate-300">{meta.label}</span>
                     <span className="font-mono text-[10px] text-slate-600">{meta.weight}</span>
                     <span
@@ -154,7 +155,7 @@ export default function Workbench({ iteration, managers, events }) {
               </ul>
             ) : (
               <Empty
-                icon="🔧"
+                icon="wrench"
                 title="Nothing has needed repairing"
                 hint="When an iteration breaks startup, the workbench agent diagnoses it from the boot output, fixes the file, and boots again — up to twice — before the run is failed."
               />
@@ -206,7 +207,7 @@ export default function Workbench({ iteration, managers, events }) {
         ) : (
           <div className="p-3">
             <Empty
-              icon="🔧"
+              icon="wrench"
               title="No iteration has been booted yet"
               hint="Run an iteration: before it is allowed to commit, the app is started in the sandbox and health-checked."
             />

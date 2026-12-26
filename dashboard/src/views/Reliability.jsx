@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useResource } from '../hooks.js';
+import { SAFETY_NET_MS } from '../liveKeys.js';
 import { CardHead, Empty, Spinner, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The Reliability surface: how the fleet is failing and what to do about it.
@@ -9,7 +12,7 @@ import { CardHead, Empty, Spinner, ago } from '../components/ui.jsx';
  * LLM advisor).
  */
 export default function Reliability({ managers, toast }) {
-  const [data, setData] = useState(null);
+  const { data, error, refetch: load } = useResource('reliability:state', api.reliability, { interval: SAFETY_NET_MS });
   const [busy, setBusy] = useState(false);
   const [commits, setCommits] = useState([]);
   const [bisect, setBisect] = useState(null);
@@ -25,13 +28,6 @@ export default function Reliability({ managers, toast }) {
     catch (e) { toast?.(e.message, { type: 'error' }); }
   };
 
-  const load = async () => {
-    try {
-      setData(await api.reliability());
-    } catch (e) {
-      toast?.(e.message, { type: 'error' });
-    }
-  };
   const loadRegression = async () => {
     try {
       const [c, b] = await Promise.all([api.regressionCommits(), api.bisectResult()]);
@@ -41,7 +37,6 @@ export default function Reliability({ managers, toast }) {
     } catch { /* non-fatal */ }
   };
   useEffect(() => {
-    load();
     loadRegression();
     loadFlaky();
   }, []);
@@ -84,8 +79,7 @@ export default function Reliability({ managers, toast }) {
     setBusy(true);
     try {
       await api.reliabilityDistill();
-      toast?.('Analysing error patterns…', { type: 'info' });
-      setTimeout(load, 4000);
+      toast?.('Analysing error patterns…', { type: 'info' }); // `reliability.distilled` refreshes the page
     } catch (e) {
       toast?.(e.message, { type: 'error' });
     } finally {
@@ -103,6 +97,7 @@ export default function Reliability({ managers, toast }) {
     }
   };
 
+  if (!data && error) return <Empty icon="alert" title="Could not load this" hint={error.message}><button type="button" className="btn-ghost" onClick={load}>Retry</button></Empty>;
   if (!data) return <div className="grid h-40 place-items-center text-slate-500"><Spinner /></div>;
 
   return (
@@ -117,7 +112,7 @@ export default function Reliability({ managers, toast }) {
       {/* improvement signals */}
       <div className="card">
         <CardHead title="Improvement signals">
-<button disabled={busy} onClick={distill} className="btn-ghost">{busy ? <Spinner /> : '✦'} Advisor</button>
+<button disabled={busy} onClick={distill} className="btn-ghost">{busy ? <Spinner /> : <Icon name="spark" />} Advisor</button>
         </CardHead>
         <div className="divide-y divide-ink-800">
           {data.signals.map((s) => {
@@ -139,11 +134,11 @@ export default function Reliability({ managers, toast }) {
                   </div>
                 </div>
                 {applicable ? (
-                  <button onClick={() => signalAction(s.id, 'apply')} className="btn-primary shrink-0" title="Apply this fix to the fleet now">✓ apply fix</button>
+                  <button onClick={() => signalAction(s.id, 'apply')} className="btn-primary shrink-0" title="Apply this fix to the fleet now"><Icon name="check" /> apply fix</button>
                 ) : (
                   <button onClick={() => signalAction(s.id, 'apply')} className="btn-ghost shrink-0" title="Acknowledge (no automatic change)">ack</button>
                 )}
-                <button onClick={() => signalAction(s.id, 'dismiss')} className="btn-ghost shrink-0" title="Dismiss">✕</button>
+                <button onClick={() => signalAction(s.id, 'dismiss')} className="btn-ghost shrink-0" title="Dismiss"><Icon name="x" /></button>
               </div>
             );
           })}
@@ -157,7 +152,7 @@ export default function Reliability({ managers, toast }) {
           <span className="card-title">Regression bisect & revert</span>
           <div className="flex-1" />
           <button disabled={bisectBusy} onClick={runBisect} className="btn-ghost" title="Run the target's test suite across recent commits to find the one that introduced a break">
-            {bisectBusy ? <Spinner /> : '🔎'} Find regression
+            {bisectBusy ? <Spinner /> : <Icon name="search" />} Find regression
           </button>
         </div>
 
@@ -172,7 +167,7 @@ export default function Reliability({ managers, toast }) {
                 <span className="text-rose-300">Culprit: <span className="font-mono">{bisect.culprit.shortSha}</span> (iter #{bisect.culprit.iterationId}) — {bisect.culprit.title}</span>
                 <div className="flex-1" />
                 <button disabled={revertingSha === bisect.culprit.sha} onClick={() => doRevert(bisect.culprit.sha, bisect.culprit.title)} className="btn-primary shrink-0">
-                  {revertingSha === bisect.culprit.sha ? <Spinner /> : '↩'} Revert culprit
+                  {revertingSha === bisect.culprit.sha ? <Spinner /> : <Icon name="undo" />} Revert culprit
                 </button>
               </div>
             ) : bisect.reason ? (
@@ -191,7 +186,7 @@ export default function Reliability({ managers, toast }) {
               <span className="min-w-0 flex-1 truncate text-slate-300">{c.title.replace(/^\[ai-iter#\d+\]\s*/, '')}</span>
               <span className="text-[10px] text-slate-600">{ago(c.ts)}</span>
               <button disabled={revertingSha === c.sha} onClick={() => doRevert(c.sha, c.title)} className="btn-ghost shrink-0" title="Revert just this commit on the work branch">
-                {revertingSha === c.sha ? <Spinner /> : '↩ revert'}
+                {revertingSha === c.sha ? <Spinner /> : <><Icon name="undo" /> revert</>}
               </button>
             </div>
           ))}
@@ -231,7 +226,7 @@ export default function Reliability({ managers, toast }) {
                 <span className="text-[10px] text-slate-600">{ago(e.ts)}</span>
       </div>
             ))}
-            {!flaky.events.length && <Empty icon="✓" title="No flakes recorded" hint="When a suite fails then passes on retry, it's logged here instead of blocking the change." />}
+            {!flaky.events.length && <Empty icon="check" title="No flakes recorded" hint="When a suite fails then passes on retry, it's logged here instead of blocking the change." />}
           </div>
         </div>
       )}

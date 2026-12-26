@@ -375,7 +375,7 @@ export async function updateDocsOnMerge(payload = {}, { signal } = {}) {
 
 export class ContextManager extends BaseManager {
   constructor() {
-    super('Context', { icon: '📚', accent: 'indigo', role: 'Project context & documentation' });
+    super('Context', { icon: 'book', accent: 'indigo', role: 'Project context & documentation' });
     // Re-check docs when work merges to the base branch (the doc-updater trigger).
     this.on('deploy.promoted', (e) => {
       updateDocsOnMerge(e || {}).catch((err) => this.log.error(`doc-updater failed: ${err.message}`));

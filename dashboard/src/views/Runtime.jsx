@@ -4,9 +4,10 @@ import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
 import { SAFETY_NET_LIVE_MS } from '../liveKeys.js';
 import { Spinner, ago } from '../components/ui.jsx';
-import { accentHex } from '../components/charts.jsx';
+import { accentRgb } from '../components/charts.jsx';
 import TabbedView from '../components/TabbedView.jsx';
 import SchemaPanel from './SchemaPanel.jsx';
+import Icon from '../components/Icon.jsx';
 
 const STATE = {
   stopped: { label: 'stopped', tint: 'slate' },
@@ -58,7 +59,7 @@ export default function Runtime() {
       <div className="card p-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-sky-500/15 text-base">🐳</span>
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-sky-500/15 text-base"><Icon name="box" /></span>
             <div>
               <div className="text-[13px] font-semibold text-white">Container runtime</div>
               <div className="text-[10px] text-slate-500">docker compose · one target at a time</div>
@@ -79,7 +80,7 @@ export default function Runtime() {
             ))}
           </div>
 
-          <span className="pill" style={{ background: accentHex(st.tint) + '22', color: accentHex(st.tint) }}>
+          <span className="pill" style={{ background: accentRgb(st.tint, 0.13), color: accentRgb(st.tint) }}>
             {(rt.state === 'starting' || rt.state === 'healing') && <Spinner className="h-2.5 w-2.5" />} {st.label}
           </span>
 
@@ -92,13 +93,13 @@ export default function Runtime() {
 
           {running ? (
             <>
-              <button className="btn-ghost" disabled={busy} onClick={() => act(api.runtimeRestart)}>↻ restart</button>
-              <button className="btn-danger" disabled={busy} onClick={() => act(api.runtimeDown)}>■ stop</button>
+              <button className="btn-ghost" disabled={busy} onClick={() => act(api.runtimeRestart)}><Icon name="restart" /> restart</button>
+              <button className="btn-danger" disabled={busy} onClick={() => act(api.runtimeDown)}><Icon name="stop" /> stop</button>
             </>
           ) : (
-            <button className="btn-primary" disabled={busy || !dockerOk} onClick={() => act(api.runtimeUp)}>▶ start ({rt.target})</button>
+            <button className="btn-primary" disabled={busy || !dockerOk} onClick={() => act(api.runtimeUp)}><Icon name="play" /> start ({rt.target})</button>
           )}
-          <button className="btn-ghost" disabled={busy || running} onClick={() => act(api.runtimeHeal)} title="Run the ops agent now">✚ heal</button>
+          <button className="btn-ghost" disabled={busy || running} onClick={() => act(api.runtimeHeal)} title="Run the ops agent now"><Icon name="health" /> heal</button>
         </div>
 
         {/* compose file selection — pick from those found in the project, or browse */}
@@ -119,9 +120,9 @@ export default function Runtime() {
             ))}
             {!(rt.composeFiles || []).length && !rt.composeFile && <option value="">no compose file found</option>}
           </select>
-          <button className="btn-ghost" disabled={busy} onClick={() => setBrowseOpen(true)}>⌕ browse…</button>
+          <button className="btn-ghost" disabled={busy} onClick={() => setBrowseOpen(true)}><Icon name="search" /> browse…</button>
           <span className="text-[10px] text-slate-600">{(rt.composeFiles || []).length} found in project</span>
-          {running && <span className="text-[10px] text-amber-400">↻ restart to apply a change</span>}
+          {running && <span className="text-[10px] text-amber-400"><Icon name="restart" /> restart to apply a change</span>}
         </div>
 
         {!dockerOk && (
@@ -150,7 +151,7 @@ export default function Runtime() {
           {
             id: 'containers',
             label: 'Containers',
-            icon: '🐳',
+            icon: 'box',
             hint: 'each service, its state, and the controls to stop, restart or rebuild it',
             render: () => (
       <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)] gap-3">
@@ -172,8 +173,8 @@ export default function Runtime() {
           </div>
           {running && (
             <div className="border-t border-ink-800 p-2 text-[10px] text-slate-500">
-              <a href="http://localhost:5173" target="_blank" rel="noreferrer" className="block hover:text-emerald-400">▸ frontend :5173</a>
-              <a href="http://localhost:4000/api" target="_blank" rel="noreferrer" className="block hover:text-emerald-400">▸ backend :4000</a>
+              <a href="http://localhost:5173" target="_blank" rel="noreferrer" className="block hover:text-emerald-400"><Icon name="chevron-right" /> frontend :5173</a>
+              <a href="http://localhost:4000/api" target="_blank" rel="noreferrer" className="block hover:text-emerald-400"><Icon name="chevron-right" /> backend :4000</a>
             </div>
           )}
         </div>
@@ -194,7 +195,7 @@ export default function Runtime() {
             ) : (
               rt.logs.map((l, i) => (
                 <div key={i} className={`px-1 ${l.level === 'error' ? 'text-rose-300' : 'text-slate-400'}`}>
-                  <span className="mr-2 text-slate-700">{new Date(l.ts).toLocaleTimeString('it-IT', { hour12: false })}</span>
+                  <span className="mr-2 text-slate-600">{new Date(l.ts).toLocaleTimeString('it-IT', { hour12: false })}</span>
                   {l.line}
                 </div>
               ))
@@ -207,7 +208,7 @@ export default function Runtime() {
           {
             id: 'schema',
             label: 'Prisma schema',
-            icon: '🗄',
+            icon: 'database',
             hint: 'the models on disk, and whether the live database still has the columns they name',
             render: () => <SchemaPanel />,
           },
@@ -252,7 +253,7 @@ function BrowseModal({ current, onClose, onPick }) {
         <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Browse for a compose file</span>
           <div className="flex-1" />
-          <button onClick={onClose} className="btn-ghost">✕</button>
+          <button onClick={onClose} className="btn-ghost"><Icon name="x" /></button>
         </div>
 
         <div className="border-b border-ink-800 px-3 py-1.5 font-mono text-[11px] text-slate-500">
@@ -264,7 +265,7 @@ function BrowseModal({ current, onClose, onPick }) {
         <div className="min-h-0 flex-1 overflow-auto p-2">
           {node?.parent !== null && node?.cwd !== '' && (
             <button onClick={() => go(node.parent)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-slate-400 hover:bg-ink-800">
-              <span>📁</span> ..
+              <span><Icon name="folder" /></span> ..
             </button>
           )}
           {(node?.dirs || []).map((d) => (
@@ -273,7 +274,7 @@ function BrowseModal({ current, onClose, onPick }) {
               onClick={() => go(node.cwd ? `${node.cwd}/${d}` : d)}
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-slate-300 hover:bg-ink-800"
             >
-              <span>📁</span> {d}
+              <span><Icon name="folder" /></span> {d}
             </button>
           ))}
           {(node?.files || []).map((f) => {
@@ -286,7 +287,7 @@ function BrowseModal({ current, onClose, onPick }) {
                   rel === current ? 'text-brand-light' : f.isCompose ? 'text-emerald-300' : 'text-slate-400'
                 }`}
               >
-                <span>{f.isCompose ? '🐳' : '📄'}</span>
+                <span>{f.isCompose ? <Icon name="box" /> : <Icon name="file" />}</span>
                 <span className="flex-1">{f.name}</span>
                 {rel === current && <span className="text-[10px]">current</span>}
                 {f.isCompose && rel !== current && <span className="text-[10px] text-slate-600">select</span>}
@@ -298,7 +299,7 @@ function BrowseModal({ current, onClose, onPick }) {
           )}
         </div>
         <div className="border-t border-ink-800 px-3 py-1.5 text-[10px] text-slate-600">
-          🐳 = docker-compose file · click a YAML file to use it
+          <Icon name="box" /> = docker-compose file · click a YAML file to use it
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AGENT_META, Churn, Empty, SeverityPill, Spinner, StatusPill, ago } from './ui.jsx';
+import Icon from './Icon.jsx';
 
 const GROUPS = {
   review: ['verified', 'failed', 'verifying'],
@@ -60,7 +61,7 @@ export default function ProposalList({ proposals, onOpen, selectedId }) {
         ) : (
           <ul className="divide-y divide-ink-800/70">
             {rows.map((p) => {
-              const meta = AGENT_META[p.agentId] ?? { emoji: '🤖' };
+              const meta = AGENT_META[p.agentId] ?? { icon: 'agents' };
               return (
                 <li key={p.id}>
                   <button
@@ -69,7 +70,7 @@ export default function ProposalList({ proposals, onOpen, selectedId }) {
                       selectedId === p.id ? 'bg-ink-800/70' : ''
                     }`}
                   >
-                    <span className="mt-0.5 text-sm">{meta.emoji}</span>
+                    <span className="mt-0.5 text-sm"><Icon name={meta.icon} /></span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-[10px] text-slate-600">#{p.id}</span>
@@ -85,7 +86,7 @@ export default function ProposalList({ proposals, onOpen, selectedId }) {
                         )}
                         <SeverityPill severity={p.severity} />
                         {p.status === 'idea' ? (
-                          <span className="pill bg-indigo-500/15 text-indigo-300">🌐 research idea</span>
+                          <span className="pill bg-indigo-500/15 text-indigo-300"><Icon name="globe" /> research idea</span>
                         ) : (
                           <>
                             <Churn additions={p.additions} deletions={p.deletions} />

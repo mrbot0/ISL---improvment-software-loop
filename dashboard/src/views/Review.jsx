@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useResource, invalidateResource } from '../hooks.js';
 import { CardHead, Empty, PageHeader, Spinner, ago } from '../components/ui.jsx';
 import ReviewInbox from '../components/ReviewInbox.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Review — the human approval surface. Every landed change is classified by its blast radius and
@@ -58,11 +59,11 @@ export default function Review({ toast, user }) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title="☑ Review queue" subtitle="Risky or low-trust changes wait for a human here; trusted agents' low-risk work auto-lands. The autonomous loop never stalls — approval governs whether a human has blessed a change." />
+      <PageHeader title="Review queue" subtitle="Risky or low-trust changes wait for a human here; trusted agents' low-risk work auto-lands. The autonomous loop never stalls — approval governs whether a human has blessed a change." />
 
       {autonomy?.mode === 'stabilize' && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
-          🛡 Stabilise mode — {autonomy.reason}. Auto-land is suspended for all agents until health recovers.
+          <Icon name="shield" /> Stabilise mode — {autonomy.reason}. Auto-land is suspended for all agents until health recovers.
         </div>
       )}
 
@@ -74,7 +75,7 @@ export default function Review({ toast, user }) {
       </div>
 
       <div className="flex gap-1">
-        {[['inbox', '📥 Inbox'], ['queue', '☰ Queue & trust']].map(([id, label]) => (
+        {[['inbox', <><Icon name="inbox" /> Inbox</>], ['queue', <><Icon name="list" /> Queue & trust</>]].map(([id, label]) => (
           <button
             key={id}
             onClick={() => setMode(id)}
@@ -99,11 +100,11 @@ export default function Review({ toast, user }) {
               <div className="h-1.5 w-24 overflow-hidden rounded-full bg-ink-800">
                 <div className={`h-full ${t.landRate >= 55 ? 'bg-emerald-500' : t.landRate >= 35 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${t.landRate}%` }} />
               </div>
-              {t.rejected ? <span className="pill bg-rose-500/15 text-rose-300" title="human rejections counted against trust">✕{t.rejected}</span> : null}
+              {t.rejected ? <span className="pill bg-rose-500/15 text-rose-300" title="human rejections counted against trust"><Icon name="x" /> {t.rejected}</span> : null}
               <span className="w-28 text-right text-slate-500">{t.landRate}% · {t.landed}/{t.attempts}</span>
             </div>
           ))}
-          {!trust.length && <Empty icon="○" title="No history yet" hint="Trust is learned as agents land work." />}
+          {!trust.length && <Empty icon="circle" title="No history yet" hint="Trust is learned as agents land work." />}
         </div>
       </div>
 
@@ -156,7 +157,7 @@ export default function Review({ toast, user }) {
             </div>
           ))}
           {!items.length && (
-            <Empty icon="✓" title={tab === 'pending' ? 'Nothing awaiting review' : `No ${tab} items`} hint={tab === 'pending' ? 'Risky or low-trust changes will appear here for approval.' : 'Switch tabs to see other changes.'} />
+            <Empty icon="check" title={tab === 'pending' ? 'Nothing awaiting review' : `No ${tab} items`} hint={tab === 'pending' ? 'Risky or low-trust changes will appear here for approval.' : 'Switch tabs to see other changes.'} />
           )}
         </div>
       </div>

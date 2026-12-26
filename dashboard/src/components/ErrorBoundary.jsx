@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { isStaleChunkError, reloadForNewBuild } from '../lazyView.js';
+import Icon from './Icon.jsx';
 
 /**
  * Route-level ERROR BOUNDARY (ISL_Frontend §4). A crash in one view (a bad render, an
@@ -39,7 +40,7 @@ export class ErrorBoundary extends Component {
       return (
         <div className="grid h-full place-items-center p-8 text-center" role="alert">
           <div className="max-w-md">
-            <div className="text-3xl">{stale ? '↻' : '💥'}</div>
+            <div className="text-3xl">{stale ? <Icon name="restart" /> : <Icon name="alert" />}</div>
             <div className="mt-2 text-[14px] font-semibold text-white">
               {stale ? 'This page is from an older build' : 'This view hit an error'}
             </div>

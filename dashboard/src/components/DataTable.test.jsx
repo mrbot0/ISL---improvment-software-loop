@@ -39,9 +39,9 @@ describe('DataTable', () => {
     render(<DataTable id="t3" rows={rows(30)} columns={cols} />);
     const header = screen.getByRole('button', { name: /^Count/ });
     fireEvent.click(header);
-    expect(screen.getByText(/sorted by n ↑/)).toBeTruthy();
+    expect(screen.getByText(/sorted by Count, lowest first/)).toBeTruthy();
     fireEvent.click(header);
-    expect(screen.getByText(/sorted by n ↓/)).toBeTruthy();
+    expect(screen.getByText(/sorted by Count, highest first/)).toBeTruthy();
     fireEvent.click(header);
     expect(screen.queryByText(/sorted by/)).toBeNull();
   });

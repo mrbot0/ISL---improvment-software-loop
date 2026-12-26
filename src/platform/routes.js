@@ -1,4 +1,4 @@
-import { can } from './rbac.js';
+import { accessOf, can } from './rbac.js';
 import fs from 'node:fs';
 import { authCfg, resolveProjectConfig } from '../config.js';
 import { log } from '../logger.js';
@@ -31,6 +31,9 @@ import {
   setSessionCookie,
   clearSessionCookie,
 } from './authMiddleware.js';
+
+/** The version that is running, from the one place that states it. */
+const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
 const wrap = (fn) => (req, res) => {
   new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
@@ -95,8 +98,9 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.get(
     '/api/projects',
     requireAuth,
-    wrap((_req, res) => {
-      res.json({ list: listProjects({ includeArchived: true }), active: getActiveProject()?.project ?? null });
+    wrap((req, res) => {
+      const active = getActiveProject()?.project ?? null;
+      res.json({ list: listProjects({ includeArchived: true }), active, access: active ? accessOf(active.id, req.user) : null });
     }),
   );
 
@@ -284,7 +288,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.get('/api/admin/system', requireAdmin, wrap((_req, res) => {
     const users = listUsers();
     res.json({
-      version: '2.0.0',
+      version: VERSION,
       node: process.version,
       uptimeSec: Math.round(process.uptime()),
       memoryMB: Math.round(process.memoryUsage().rss / 1048576),

@@ -1,6 +1,8 @@
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
+import { t as tr } from '../i18n.js';
+import Icon from './Icon.jsx';
 
 /**
  * Top-bar status chips: the two facts an operator needs at a glance from ANY page —
@@ -28,32 +30,31 @@ export default function TopBarInfo({ onNavigate }) {
     <div className="hidden items-center gap-1.5 xl:flex">
       {eff && (
         <button
-          onClick={() => onNavigate('settings')}
+          type="button"
+          onClick={() => onNavigate('models')}
           className="flex items-center gap-1.5 rounded-lg border border-ink-800 px-2 py-1 text-[11px] text-slate-400 hover:border-ink-700 hover:text-slate-200"
-          title={`Implement: ${eff.roles?.implement?.model}\nReview: ${eff.roles?.review?.model}\nPlan: ${eff.roles?.plan?.model}\nEmbeddings: ${eff.embed?.model || 'off'}\n\nClick to change`}
+          title={`${tr('Implement')}: ${eff.roles?.implement?.model}\n${tr('Review')}: ${eff.roles?.review?.model}\n${tr('Plan')}: ${eff.roles?.plan?.model}\n${tr('Embeddings')}: ${eff.embed?.model || tr('off')}`}
         >
-          <span className="text-slate-600">🧠</span>
+          <span className="text-slate-600"><Icon name="model" /></span>
           <span className="font-medium">{short(eff.default?.model)}</span>
-          {eff.embed?.model
-            ? <span className="h-1.5 w-1.5 rounded-full bg-violet-400" title="embeddings on" />
-            : <span className="h-1.5 w-1.5 rounded-full bg-slate-700" title="embeddings off" />}
         </button>
       )}
 
       {focus && (
         <button
+          type="button"
           onClick={() => onNavigate('scope')}
           className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
             scope?.scope?.enforce ? 'border-ink-800 text-slate-400 hover:text-slate-200' : 'border-amber-800/50 bg-amber-500/10 text-amber-300'
           }`}
           title={scope?.scope?.enforce
-            ? `Focus: ${focus.label} ${focus.pct}% — the planner enforces this mix.\nClick to change the scope.`
-            : 'The improvement scope is ADVISORY — the planner is not shaping the batch. Click to enforce it.'}
+            ? tr('The planner must respect this mix of work')
+            : tr('Only a suggestion: the planner is free to ignore this mix')}
         >
-          <span>🎯</span>
+          <span><Icon name="target" /></span>
           <span className="font-medium">{focus.label}</span>
           <span className="text-slate-600">{focus.pct}%</span>
-          {!scope?.scope?.enforce && <span className="text-[10px] uppercase">advisory</span>}
+          {!scope?.scope?.enforce && <span>{tr('suggested')}</span>}
         </button>
       )}
     </div>

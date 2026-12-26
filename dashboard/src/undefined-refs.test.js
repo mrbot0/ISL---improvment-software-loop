@@ -116,6 +116,15 @@ describe('the detector itself', () => {
   });
 });
 
+/**
+ * And plain helpers: a function that some module of the dashboard exports, called in a file that neither
+ * imports it nor declares it. Limited to our own exports, so there is nothing to argue about.
+ */
+const OWN_EXPORTS = new Set(jsxFiles().concat(['api.js', 'hooks.js', 'i18n.js', 'liveKeys.js', 'merged.js', 'nav.js', 'pages.js'].map((f) => join(SRC, f)))
+  .flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/^export (?:async )?(?:const|function) (\w+)/gm)].map((m) => m[1])));
+const calledHelpers = (code) => [...code.matchAll(/(?<![.\w$'"`-])([a-z]\w*)\(/g)].map((m) => m[1]).filter((n) => OWN_EXPORTS.has(n));
+const bindsName = (code, n) => new RegExp(`(?:import[^;]*|const|let|function|[({,]\\s*)\\b${n}\\b(?!\\()|(?:const|function) ${n}\\b`).test(code);
+
 describe('every JSX component is actually in scope', () => {
   const files = jsxFiles();
 
@@ -130,6 +139,7 @@ describe('every JSX component is actually in scope', () => {
       const bound = boundNames(code);
       const used = [...usedComponents(code), ...usedHooks(code)];
       const missing = used.filter((n) => !bound.has(n) && !BUILT_IN.has(n));
+      missing.push(...calledHelpers(code).filter((n) => !bindsName(code, n)));
       expect(missing, `${rel} uses ${missing.join(', ')} without importing or declaring it`).toEqual([]);
     });
   }

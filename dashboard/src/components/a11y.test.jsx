@@ -15,7 +15,7 @@ describe('accessibility (axe)', () => {
   });
 
   it('Empty state has no violations', async () => {
-    const { container } = render(<Empty icon="🧠" title="Nothing yet" hint="It fills up." />);
+    const { container } = render(<Empty icon="model" title="Nothing yet" hint="It fills up." />);
     expect(await axe(container)).toHaveNoViolations();
   });
 

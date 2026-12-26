@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { invalidateResource } from '../hooks.js';
 import { Empty, Spinner, ago } from './ui.jsx';
 import DiffViewer from './DiffViewer.jsx';
+import Icon from './Icon.jsx';
 
 /**
  * Approval inbox — a purpose-built surface for the human review loop (ISL_Frontend §15, P1).
@@ -94,7 +95,7 @@ export default function ReviewInbox({ items = [], user, toast }) {
   }, [idx]);
 
   if (!pending.length) {
-    return <div className="card"><div className="px-3 py-10"><Empty icon="✓" title="Nothing awaiting review" hint="Risky or low-trust changes appear here. Trusted agents' low-risk work auto-lands." /></div></div>;
+    return <div className="card"><div className="px-3 py-10"><Empty icon="check" title="Nothing awaiting review" hint="Risky or low-trust changes appear here. Trusted agents' low-risk work auto-lands." /></div></div>;
   }
 
   return (
@@ -103,7 +104,7 @@ export default function ReviewInbox({ items = [], user, toast }) {
         <span className="card-title">Approval inbox</span>
         <span className="ml-2 text-[11px] text-slate-500">{idx + 1} of {pending.length}</span>
         <div className="flex-1" />
-        <button onClick={() => setShowHelp((s) => !s)} className="btn-ghost text-[11px]" title="Keyboard shortcuts">⌨ j/k · a/r · ?</button>
+        <button onClick={() => setShowHelp((s) => !s)} className="btn-ghost text-[11px]" title="Keyboard shortcuts"><Icon name="keyboard" /> j/k · a/r · ?</button>
       </div>
 
       {showHelp && (
@@ -177,7 +178,7 @@ export default function ReviewInbox({ items = [], user, toast }) {
 
                 {blocked && (
                   <div className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-200">
-                    ⚖ {blocked}
+                    <Icon name="scale" /> {blocked}
                   </div>
                 )}
 
@@ -188,7 +189,7 @@ export default function ReviewInbox({ items = [], user, toast }) {
                     className="rounded-md bg-emerald-600/80 px-3 py-1 text-[12px] text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
                     title={blocked || 'Approve (a)'}
                   >
-                    {busy ? <Spinner /> : '✓'} Approve <span className="opacity-60">a</span>
+                    {busy ? <Spinner /> : <Icon name="check" />} Approve <span className="opacity-60">a</span>
                   </button>
                   <button
                     disabled={busy || !!blocked}
@@ -196,7 +197,7 @@ export default function ReviewInbox({ items = [], user, toast }) {
                     className="rounded-md bg-rose-600/70 px-3 py-1 text-[12px] text-white hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
                     title={blocked || 'Reject (r)'}
                   >
-                    ✕ Reject <span className="opacity-60">r</span>
+                    <Icon name="x" /> Reject <span className="opacity-60">r</span>
                   </button>
                 </div>
               </div>

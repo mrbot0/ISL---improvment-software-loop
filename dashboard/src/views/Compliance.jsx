@@ -4,6 +4,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
 import { useResource } from '../hooks.js';
 import { CardHead, Empty, SeverityPill, Spinner, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Compliance: how well the project's code respects best practices, per language.
@@ -63,7 +64,7 @@ function Report({ codeStats, toast }) {
 
       <div className="card">
         <CardHead title="Compliance by language">
-<button disabled={busy} onClick={run} className="btn-primary">{busy ? <Spinner /> : '▶'} Run compliance check</button>
+<button disabled={busy} onClick={run} className="btn-primary">{busy ? <Spinner /> : <Icon name="play" />} Run compliance check</button>
         </CardHead>
         <div className="flex flex-wrap gap-2 p-3">
           {codeLangs.length ? codeLangs.map((l) => {
@@ -93,7 +94,7 @@ function Report({ codeStats, toast }) {
               <button onClick={() => api.resolveCompliance(f.id).then(load)} className="btn-ghost">Resolve</button>
             </div>
           ))}
-          {!data.findings.length && <Empty icon="📋" title="No violations" hint="Run a compliance check to audit the code against best practices for every language in the project." />}
+          {!data.findings.length && <Empty icon="clipboard" title="No violations" hint="Run a compliance check to audit the code against best practices for every language in the project." />}
         </div>
       </div>
     </div>
@@ -187,7 +188,7 @@ function FrontendAudit({ toast }) {
   };
 
   if (busy && !data) return <div className="grid h-40 place-items-center text-slate-500"><Spinner /></div>;
-  if (!data) return <Empty icon="○" title="No audit yet" hint="Scan the target frontend for accessibility and i18n gaps." />;
+  if (!data) return <Empty icon="circle" title="No audit yet" hint="Scan the target frontend for accessibility and i18n gaps." />;
 
   const t = data.totals || {};
   return (
@@ -205,7 +206,7 @@ function FrontendAudit({ toast }) {
         <div className="card-head">
         <span className="card-title">Worst files ({data.scanned} scanned · {t.total || 0} findings)</span>
 <button onClick={seed} disabled={seeding} className="btn-primary" title="Add the top 5 files as accessibility/i18n backlog tasks">
-            {seeding ? <Spinner /> : '＋'} Seed top 5 to backlog
+            {seeding ? <Spinner /> : <Icon name="plus" />} Seed top 5 to backlog
           </button>
         </div>
         <div className="max-h-[50vh] divide-y divide-ink-800 overflow-y-auto">
@@ -215,7 +216,7 @@ function FrontendAudit({ toast }) {
               <span className="min-w-0 flex-1 truncate font-mono text-slate-300">{f.file}</span>
       </div>
           ))}
-          {!data.files.length && <Empty icon="✓" title="No a11y/i18n issues found" hint="The target frontend passes ISL's static accessibility and i18n checks." />}
+          {!data.files.length && <Empty icon="check" title="No a11y/i18n issues found" hint="The target frontend passes ISL's static accessibility and i18n checks." />}
         </div>
       </div>
     </div>

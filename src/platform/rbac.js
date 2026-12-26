@@ -81,6 +81,12 @@ export function can(projectId, user, capability) {
   return role ? capsOf(role).has(capability) : false;
 }
 
+/** What a user may do in a project, for an interface that shows it instead of letting them find out. */
+export function accessOf(projectId, user) {
+  const role = roleFor(projectId, user);
+  return { role, capabilities: role ? [...capsOf(role)].sort() : [] };
+}
+
 export function grantRole(projectId, userId, role, actor = 'system') {
   if (!ROLE_CAPS[role]) throw new Error(`unknown role: ${role}`);
   pdb.prepare(

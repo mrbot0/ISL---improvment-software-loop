@@ -68,7 +68,8 @@ import { inventoryServices } from './services/inventory.js';
 import { survey } from './iteration/surveyor.js';
 import { baselineStatus, deployStatus, promoteToMain } from './iteration/promote.js';
 import { checkBakeWindows } from './deploy/dora.js';
-import { isolationStatus } from './sandbox/container.js';
+import { isolationStatus, setIsolationRequired, setVerificationImage } from './sandbox/container.js';
+import { collectInbox } from './platform/inbox.js';
 import { runtimeController } from './runtime/controller.js';
 import { checkSchemaIntegrity, findSchemaFiles, parsePrismaModels } from './runtime/schemaAgent.js';
 import { restartService, rebuildService, serviceLogs, startService, stopService } from './runtime/compose.js';
@@ -86,7 +87,7 @@ import { bootActiveProject, getActiveProject } from './platform/activeProject.js
 import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
-import { getUserPrefs, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
+import { audit, getUserPrefs, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
 import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 
@@ -136,7 +137,10 @@ const wrap = (fn) => (req, res) => {
 
 /* --------------------------------- state ---------------------------------- */
 
-app.get('/api/health', wrap(async (_req, res) => {
+app.get('/api/health', wrap(async (req, res) => {
+  // Anyone may ask whether ISL is alive. Where the code is and what the loop is doing is for people
+  // who signed in.
+  if (!req.user) return ok(res, { ok: true });
   ok(res, {
     ok: true,
     ollama: await health(),
@@ -149,6 +153,20 @@ app.get('/api/health', wrap(async (_req, res) => {
     // fleet needs to know this BEFORE the run, not after it.
     isolation: isolationStatus(),
   });
+}));
+
+// What is waiting for a person, gathered from every page that has something to decide.
+app.get('/api/inbox', wrap((_req, res) => ok(res, collectInbox())));
+
+/* Where the tests of the project run: which image, and whether running outside a container is allowed. */
+app.put('/api/isolation', wrap((req, res) => {
+  const { image, required } = req.body ?? {};
+  if (image !== undefined) setVerificationImage(image);
+  if (required !== undefined) setIsolationRequired(required === true);
+  const status = isolationStatus();
+  audit('isolation.changed', { actor: req.user.email, target: status.image || 'automatic image', detail: { required: status.required } });
+  emit('config.changed', { what: 'isolation' });
+  ok(res, status);
 }));
 
 app.get('/api/state', wrap(async (req, res) => {

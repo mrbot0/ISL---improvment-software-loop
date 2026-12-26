@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { CardHead, Empty, Spinner, ago } from '../components/ui.jsx';
 import { navCatalog } from '../nav.js';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The admin control center: user directory, the whole project fleet, a read-only
@@ -30,7 +31,7 @@ export default function Admin({ user, toast, onConfigSaved, onNavigate }) {
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <div>
-        <h1 className="text-lg font-semibold text-white">Admin control center</h1>
+        <h2 className="page-title">Admin control center</h2>
         <p className="text-[12px] text-slate-500">Full control of the platform — people, projects, data, and the dashboard itself.</p>
       </div>
 
@@ -186,7 +187,7 @@ function Databases({ toast }) {
 
           {queryResult && <DataGrid title={`Query result (${queryResult.count}${queryResult.capped ? ', capped' : ''})`} columns={queryResult.columns} rows={queryResult.rows} />}
           {!queryResult && table && rows && <DataGrid title={`${table} · ${rows.total} row(s)`} columns={rows.columns.map((c) => c.name)} rows={rows.rows} />}
-          {!queryResult && !table && <Empty icon="🗄️" title="Pick a table" hint="Choose a table on the left to browse its rows, or run a SELECT query above." />}
+          {!queryResult && !table && <Empty icon="database" title="Pick a table" hint="Choose a table on the left to browse its rows, or run a SELECT query above." />}
         </div>
       </div>
     </div>
@@ -278,7 +279,7 @@ function DashboardControl({ toast, onSaved }) {
               const locked = UNHIDEABLE.has(it.id);
               return (
                 <div key={it.id} className="flex items-center gap-3 px-3 py-2">
-                  <span className="w-5 text-center text-slate-500">{it.icon}</span>
+                  <span className="w-5 text-center text-slate-500"><Icon name={it.icon} /></span>
                   <input
                     value={labels[it.id] ?? it.label}
                     onChange={(e) => rename(it.id, e.target.value)}
@@ -392,7 +393,7 @@ function Users({ me, toast }) {
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
-        <button onClick={() => setCreating((v) => !v)} className="btn-primary">{creating ? '✕ Cancel' : '＋ Invite user'}</button>
+        <button onClick={() => setCreating((v) => !v)} className="btn-primary">{creating ? <><Icon name="x" /> Cancel</> : <><Icon name="plus" /> Invite user</>}</button>
       </div>
       {creating && <CreateUser onDone={() => { setCreating(false); load(); }} toast={toast} />}
 

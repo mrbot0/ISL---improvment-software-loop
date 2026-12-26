@@ -1,0 +1,59 @@
+import Menu, { MenuItem, MenuLine, Segmented } from '../Menu.jsx';
+import { LOCALES, t as tr } from '../../i18n.js';
+
+const LANGUAGES = { en: 'English', it: 'Italiano' };
+
+/**
+ * The person at the keyboard: how the interface looks for them, and the way out.
+ *
+ * Shutting ISL down is here, last and separate, and not near the loop's Stop: one pauses the work and is
+ * undone with a click, the other needs a terminal on the machine to be undone.
+ */
+export default function UserMenu({ user, role, theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts, onLogout, onShutdown, shuttingDown, collapsed }) {
+  const online = wsStatus === 'online';
+  const name = user.name || user.email;
+  return (
+    <Menu
+      side="top"
+      label={tr('Your account')}
+      className={`flex w-full items-center gap-2 rounded-lg text-left transition-colors hover:bg-ink-900 ${collapsed ? 'justify-center py-1.5' : 'px-1.5 py-1.5'}`}
+      panelClass="w-72"
+      trigger={(
+        <>
+          <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand/20 text-[11px] font-bold uppercase text-brand-light">
+            {name[0]}
+            <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-ink-950 ${online ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+          </span>
+          {!collapsed && (
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12px] text-slate-300">{name}</span>
+              <span className="block truncate text-[11px] text-slate-500">{role || user.role}</span>
+            </span>
+          )}
+        </>
+      )}
+    >
+      {(close) => (
+        <>
+          <div className="px-2 pb-1 pt-1.5">
+            <div className="truncate font-medium text-slate-200" title={user.email}>{user.email}</div>
+            <div className="mt-0.5 text-[11px] text-slate-500">{role || user.role} · {online ? tr('connected') : tr('disconnected')}</div>
+          </div>
+          <MenuLine />
+          <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[{ value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />
+          <Segmented label={tr('Density')} value={density} onChange={setDensity} options={[{ value: 'comfortable', label: tr('Comfortable') }, { value: 'compact', label: tr('Compact') }]} />
+          <Segmented label={tr('Language')} value={locale} onChange={setLocale} options={LOCALES.map((l) => ({ value: l, label: LANGUAGES[l] || l }))} />
+          <MenuLine />
+          <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
+          <MenuItem icon="logout" label={tr('Sign out')} onClick={() => { close(); onLogout(); }} />
+          {onShutdown && (
+            <>
+              <MenuLine />
+              <MenuItem icon="power" tone="danger" label={shuttingDown ? tr('Shutting down…') : tr('Shut down ISL')} disabled={shuttingDown} onClick={() => { close(); onShutdown(); }} />
+            </>
+          )}
+        </>
+      )}
+    </Menu>
+  );
+}

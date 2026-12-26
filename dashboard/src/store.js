@@ -10,7 +10,10 @@ const MAX_LOGS = 1000;
  * applied directly for zero-latency UX, while anything that mutates a DB row
  * triggers a debounced refetch so derived data (metrics, manager briefs) stays exact.
  */
-export function useDashboardStore({ onUnauthorized } = {}) {
+export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
+  // The latest callback, so the socket is not reopened every time the caller renders.
+  const listener = useRef(onEvent);
+  listener.current = onEvent;
   const [snapshot, setSnapshot] = useState(null);
   const [events, setEvents] = useState([]);
   // The run in flight, tracked incrementally (see the event handler) rather than folded from the
@@ -113,6 +116,7 @@ export function useDashboardStore({ onUnauthorized } = {}) {
       if (evt.type === 'iteration.started') setThoughts((t) => ({ ...t, __iteration: '' }));
 
       // Everything else is a semantic event for the activity feed.
+      listener.current?.(evt);
       setEvents((prev) => [...prev, evt].slice(-MAX_EVENTS));
 
       if (

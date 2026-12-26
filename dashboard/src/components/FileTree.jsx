@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 
 const ICON = {
-  js: '⬡', mjs: '⬡', cjs: '⬡', jsx: '⬢', ts: '⬡', tsx: '⬢',
-  json: '{}', md: '¶', css: '#', html: '◇', yml: '⚙', yaml: '⚙', svg: '▲', env: '·',
+  js: 'code', mjs: 'code', cjs: 'code', jsx: 'code', ts: 'code', tsx: 'code', py: 'code', go: 'code', rs: 'code', java: 'code', rb: 'code', php: 'code', cs: 'code',
+  json: 'sliders', yml: 'sliders', yaml: 'sliders', toml: 'sliders', env: 'key', md: 'report', html: 'globe', sql: 'database', tf: 'cloud', sh: 'terminal',
 };
-const fileIcon = (name) => ICON[name.split('.').pop()] || '·';
+const fileIcon = (name) => ICON[name.split('.').pop()] || 'file';
 
 /** One directory node — lazy-loads its children from the API when expanded. */
 function Node({ entry, gitRef, depth, selected, onSelect }) {
@@ -44,8 +45,8 @@ function Node({ entry, gitRef, depth, selected, onSelect }) {
           className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[12px] text-slate-300 hover:bg-ink-800"
           style={{ paddingLeft: depth * 12 + 4 }}
         >
-          <span className="w-3 shrink-0 text-slate-600">{open ? '▾' : '▸'}</span>
-          <span className="shrink-0 text-amber-500/80">▸</span>
+          <span className="w-3 shrink-0 text-slate-600"><Icon name={open ? 'chevron-down' : 'chevron-right'} /></span>
+          <span className="shrink-0 text-amber-500/80"><Icon name="folder" /></span>
           <span className="truncate">{entry.name}</span>
         </button>
         {open && (
@@ -68,7 +69,7 @@ function Node({ entry, gitRef, depth, selected, onSelect }) {
       }`}
       style={{ paddingLeft: depth * 12 + 20 }}
     >
-      <span className="w-3 shrink-0 text-center text-[10px] text-slate-600">{fileIcon(entry.name)}</span>
+      <span className="w-3 shrink-0 text-center text-[10px] text-slate-600"><Icon name={fileIcon(entry.name)} /></span>
       <span className="truncate">{entry.name}</span>
     </button>
   );

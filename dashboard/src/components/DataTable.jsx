@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Empty } from './ui.jsx';
+import Icon from './Icon.jsx';
 
 /**
  * Density-aware, virtualised data table (ISL_Frontend §15, P2).
@@ -91,7 +92,7 @@ export default function DataTable({
   const toggleSort = (key) =>
     setSort((s) => (s?.key !== key ? { key, dir: 'asc' } : s.dir === 'asc' ? { key, dir: 'desc' } : null));
 
-  if (!rows.length) return empty || <Empty icon="○" title="Nothing here" hint="No rows to show." />;
+  if (!rows.length) return empty || <Empty icon="circle" title="Nothing here" hint="No rows to show." />;
 
   return (
     <div className="flex min-h-0 flex-col">
@@ -99,7 +100,7 @@ export default function DataTable({
         <span>{total.toLocaleString()} row{total === 1 ? '' : 's'}</span>
         {sort && (
           <button onClick={() => setSort(null)} className="hover:text-slate-400" title="Clear sorting">
-            sorted by {sort.key} {sort.dir === 'asc' ? '↑' : '↓'} ✕
+            sorted by {columns.find((c) => c.key === sort.key)?.label || sort.key}, {sort.dir === 'asc' ? 'lowest first' : 'highest first'} <Icon name="x" />
           </button>
         )}
         <div className="flex-1" />

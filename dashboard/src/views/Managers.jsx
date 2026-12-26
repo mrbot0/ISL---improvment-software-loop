@@ -1,5 +1,6 @@
-import { accentHex } from '../components/charts.jsx';
+import { accentRgb } from '../components/charts.jsx';
 import { ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 const STATUS = {
   idle: { label: 'idle', cls: 'bg-slate-500/15 text-slate-400' },
@@ -35,12 +36,12 @@ function Stats({ stats }) {
 
 function ManagerCard({ brief }) {
   const st = STATUS[brief.status] || STATUS.idle;
-  const hex = accentHex(brief.accent);
+  const hex = accentRgb(brief.accent);
   return (
-    <div className="card p-4" style={{ borderColor: brief.status === 'alert' ? hex + '66' : undefined }}>
+    <div className="card p-4" style={{ borderColor: brief.status === 'alert' ? accentRgb(brief.accent, 0.4) : undefined }}>
       <div className="flex items-start gap-3">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg" style={{ background: hex + '1a' }}>
-          {brief.icon}
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg" style={{ background: accentRgb(brief.accent, 0.1) }}>
+          <Icon name={brief.icon} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -60,7 +61,7 @@ function ManagerCard({ brief }) {
         <ul className="mt-3 space-y-1 border-t border-ink-800 pt-2.5">
           {brief.recommendations.map((r, i) => (
             <li key={i} className="flex gap-1.5 text-[11px] text-slate-400">
-              <span style={{ color: hex }}>▸</span>
+              <span style={{ color: hex }}><Icon name="chevron-right" /></span>
               <span>{r}</span>
             </li>
           ))}
@@ -106,7 +107,7 @@ export default function Managers({ managers }) {
                     <span className={`ml-auto ${SEV[m.severity] || SEV.info}`}>{m.kind}</span>
                   </div>
                   {m.title && <div className={`mt-0.5 ${SEV[m.severity] || 'text-slate-400'}`}>{m.title}</div>}
-                  <div className="text-[10px] text-slate-700">{ago(m.ts)}</div>
+                  <div className="text-[10px] text-slate-600">{ago(m.ts)}</div>
                 </li>
               ))}
             </ul>

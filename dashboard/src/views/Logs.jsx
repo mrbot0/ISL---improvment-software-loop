@@ -89,7 +89,7 @@ export default function Logs({ logs }) {
         ) : (
           filtered.map((l) => (
             <div key={l.id ?? l.ts} className="flex gap-2 px-1 py-0.5 hover:bg-ink-800/40">
-              <span className="shrink-0 text-slate-700">{time(l.ts)}</span>
+              <span className="shrink-0 text-slate-600">{time(l.ts)}</span>
               <span className={`w-11 shrink-0 uppercase ${LEVEL_CLS[l.level] || 'text-slate-500'}`}>{l.level}</span>
               <span className="w-32 shrink-0 truncate text-slate-500" title={l.source}>{l.source}</span>
               <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-slate-300">{l.message}</span>

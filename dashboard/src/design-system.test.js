@@ -131,3 +131,41 @@ describe('motion', () => {
     for (const ms of durations) expect(ms, `${ms}ms is outside the responsive range`).toBeLessThanOrEqual(400);
   });
 });
+
+/**
+ * Most secondary text used to sit between 2.2:1 and 3.5:1, and on the light theme a yellow figure was
+ * simply invisible. The minimum for reading comfortably (WCAG AA) is 4.5:1, so it is measured here.
+ */
+describe('contrast', () => {
+  const at = css.indexOf(":root[data-theme='light']");
+  const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+): (\d+) (\d+) (\d+)/g)].map((m) => [m[1], m.slice(2, 5).map(Number)]));
+  const THEMES = { dark: vars(css.slice(0, at)), light: vars(css.slice(at)) };
+  const lum = (c) => {
+    const [r, g, b] = c.map((x) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const over = (c, alpha, under) => c.map((x, i) => x * alpha + under[i] * (1 - alpha));
+
+  for (const [name, t] of Object.entries(THEMES)) {
+    it(`${name}: every grey used for text can be read on every surface`, () => {
+      const weak = ['slate-200', 'slate-300', 'slate-400', 'slate-500', 'slate-600', 'brand-text']
+        .flatMap((c) => ['ink-950', 'ink-900', 'ink-850', 'ink-800'].map((s) => [c, s, ratio(t[c], t[s])]))
+        .filter(([, , r]) => r < 4.5).map(([c, s, r]) => `${c} on ${s}: ${r.toFixed(2)}`);
+      expect(weak).toEqual([]);
+    });
+
+    it(`${name}: the words on the primary button can be read`, () => {
+      expect(ratio([255, 255, 255], t.brand)).toBeGreaterThan(4.5);
+    });
+  }
+
+  it('light: status colours can be read, on the page and on their own panel', () => {
+    const t = THEMES.light;
+    const weak = Object.keys(t).filter((k) => k.startsWith('tint-')).flatMap((k) => {
+      const wash = t[k.replace('tint', 'wash')] || t['ink-800'];
+      return [t['ink-900'], t['ink-950'], over(wash, 0.25, t['ink-900'])].map((s) => [k, ratio(t[k], s)]);
+    }).filter(([, r]) => r < 4.5).map(([k, r]) => `${k}: ${r.toFixed(2)}`);
+    expect(weak).toEqual([]);
+  });
+});

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { CardHead, Empty, Spinner } from './ui.jsx';
+import Icon from './Icon.jsx';
 
 /**
  * Scheduler & windows visualiser (ISL_Frontend §15, P2).
@@ -80,7 +81,7 @@ export default function ScheduleGrid({ toast }) {
             className="btn-ghost text-[11px]"
             title="Run every enabled task immediately, ignoring the window"
           >
-            ▶ run now
+            <Icon name="play" /> run now
           </button>
         </div>
 
@@ -180,7 +181,7 @@ export default function ScheduleGrid({ toast }) {
         </div>
         {!enabledTasks.length && (
           <div className="px-3 py-4">
-            <Empty icon="○" title="No task enabled" hint="The window can be open and still do nothing — a task must be selected above." />
+            <Empty icon="circle" title="No task enabled" hint="The window can be open and still do nothing — a task must be selected above." />
           </div>
         )}
       </div>

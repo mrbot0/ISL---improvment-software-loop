@@ -4,6 +4,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
 import { useResource } from '../hooks.js';
 import { CardHead, Empty, SeverityPill, Spinner, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /** LLMs sometimes return list items as objects; coerce anything to readable text. */
 const str = (x) => {
@@ -44,8 +45,8 @@ export default function Cloud({ toast }) {
 
   const TABS = [
     ['terraform', `Terraform${det.terraform.fileCount ? ` (${det.terraform.fileCount})` : ''}`],
-    ['gcp', `GCP${det.gcp.active ? ' ●' : ''}`],
-    ['aws', `AWS${det.aws.active ? ' ●' : ''}`],
+    ['gcp', `GCP${det.gcp.active ? ' (detected)' : ''}`],
+    ['aws', `AWS${det.aws.active ? ' (detected)' : ''}`],
   ];
 
   return (
@@ -80,7 +81,7 @@ function Terraform({ det, findings, busy, run, load }) {
           <span className="card-title">Infrastructure as Code</span>
           <div className="flex-1" />
           <button disabled={busy} onClick={run('tf', api.terraformCheck, 'Checking whether landed code needs Terraform changes…')} className="btn-primary">
-            {busy === 'tf' ? <Spinner /> : '▶'} Check drift vs code
+            {busy === 'tf' ? <Spinner /> : <Icon name="play" />} Check drift vs code
           </button>
         </div>
         {det.terraform.present ? (
@@ -94,12 +95,12 @@ function Terraform({ det, findings, busy, run, load }) {
             )}
             <div className="mt-3 max-h-52 space-y-0.5 overflow-y-auto rounded-lg border border-ink-800 bg-ink-950/40 p-2">
               {det.terraform.files.map((f) => (
-                <div key={f} className="font-mono text-[11px] text-slate-400">📄 {f}</div>
+                <div key={f} className="font-mono text-[11px] text-slate-400"><Icon name="file" /> {f}</div>
               ))}
             </div>
           </>
         ) : (
-          <Empty icon="🏗" title="No Terraform in this project" hint="If the project uses another IaC tool, the deploy strategy still covers it." />
+          <Empty icon="box" title="No Terraform in this project" hint="If the project uses another IaC tool, the deploy strategy still covers it." />
         )}
       </div>
 
@@ -119,7 +120,7 @@ function Terraform({ det, findings, busy, run, load }) {
               <button onClick={() => api.resolveTerraform(f.id).then(load)} className="btn-ghost">Resolve</button>
             </div>
           ))}
-          {!findings.length && <Empty icon="✓" title="No infrastructure drift" hint="Landed code changes are consistent with the Terraform. Every commit is checked automatically." />}
+          {!findings.length && <Empty icon="check" title="No infrastructure drift" hint="Landed code changes are consistent with the Terraform. Every commit is checked automatically." />}
         </div>
       </div>
     </div>
@@ -136,7 +137,7 @@ function CloudTab({ cloud, det, plan, busy, run }) {
           {det.active ? <span className="pill bg-emerald-500/15 text-emerald-300">detected</span> : <span className="pill bg-ink-800 text-slate-400">not detected</span>}
           <div className="flex-1" />
           <button disabled={busy} onClick={run(`s-${cloud}`, () => api.defineStrategy(cloud), `Defining the ${label} release strategy…`)} className="btn-primary">
-            {busy === `s-${cloud}` ? <Spinner /> : '✦'} {plan ? 'Redefine' : 'Define'} release strategy
+            {busy === `s-${cloud}` ? <Spinner /> : <Icon name="spark" />} {plan ? 'Redefine' : 'Define'} release strategy
           </button>
         </div>
         {det.signals.length ? (
@@ -184,7 +185,7 @@ function CloudTab({ cloud, det, plan, busy, run }) {
           )}
         </div>
       ) : (
-        <Empty icon="🚀" title={`No ${label} release strategy yet`} hint={`Press “Define release strategy” — the Deployment manager will produce a concrete, ${label}-specific plan grounded in this project's stack and IaC.`} />
+        <Empty icon="rocket" title={`No ${label} release strategy yet`} hint={`Press “Define release strategy” — the Deployment manager will produce a concrete, ${label}-specific plan grounded in this project's stack and IaC.`} />
       )}
     </div>
   );

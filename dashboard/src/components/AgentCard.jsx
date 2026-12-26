@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { AGENT_META, Spinner } from './ui.jsx';
+import Icon from './Icon.jsx';
 
 export default function AgentCard({ agent, isRunning, isQueued, liveThought, onUpdate, onRun }) {
   const [editing, setEditing] = useState(false);
-  const meta = AGENT_META[agent.id] ?? { emoji: '🤖', tint: 'text-slate-300' };
+  const meta = AGENT_META[agent.id] ?? { icon: 'agents', tint: 'text-slate-300' };
 
   return (
     <div
@@ -13,7 +14,7 @@ export default function AgentCard({ agent, isRunning, isQueued, liveThought, onU
     >
       <div className="flex items-start gap-3">
         <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-ink-800 text-base ${isRunning ? 'animate-pulseRing' : ''}`}>
-          {meta.emoji}
+          <Icon name={meta.icon} />
         </div>
 
         <div className="min-w-0 flex-1">
@@ -50,7 +51,7 @@ export default function AgentCard({ agent, isRunning, isQueued, liveThought, onU
 
           <div className="mt-2.5 flex items-center gap-1.5">
             <button className="btn-ghost" onClick={() => onRun(agent.id)} disabled={isRunning || isQueued || !agent.enabled}>
-              ▶ run now
+              <Icon name="play" /> run now
             </button>
             <button className="btn-ghost" onClick={() => setEditing((v) => !v)}>
               {editing ? 'close' : 'scope'}
@@ -139,7 +140,7 @@ function ScopeEditor({ agent, onUpdate, onRun, onClose }) {
               onClose();
             }}
           >
-            ▶ run
+            <Icon name="play" /> run
           </button>
         </div>
       </div>

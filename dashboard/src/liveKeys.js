@@ -21,35 +21,53 @@
  */
 export const EVENT_KEYS = {
   // ── the iteration pipeline ────────────────────────────────────────────────
-  'iteration.started': ['iterations', 'iteration:*', 'runs:*', 'backlog'],
+  'iteration.started': ['iterations', 'iteration:*', 'runs:*', 'backlog', 'inbox'],
   'iteration.phase': ['iteration:*'],
-  'iteration.task': ['iteration:*'],
+  'impl.task_started': ['iteration:*'],
+  'impl.task_finished': ['iteration:*'],
   'iteration.replayed': ['iteration:*', 'runs:*'],
   'iteration.plan': ['iterations', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
-  'iteration.finished': ['iterations', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index', 'context:situation'],
+  'iteration.finished': ['iterations', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost', 'summary:commits', 'memory', 'impact'],
+  'review.decided': ['review:*', 'insight:review', 'inbox'],
+  'survey.finished': ['backlog', 'scope'],
+  'research.finished': ['backlog', 'inbox'],
 
   // ── the control plane ─────────────────────────────────────────────────────
-  'control.loop': ['runs:*'],
+  'control.loop': ['runs:*', 'health'],
   'control.tick': ['runs:*'],
-  'control.restart_all_done': ['runs:*', 'iterations'],
+  'control.restart_all_done': ['runs:*', 'iterations', 'inbox'],
+  'config.changed': ['backlog', 'scope', 'health', 'inbox'],
+
+  // ── models ────────────────────────────────────────────────────────────────
+  'models.assigned': ['models', 'model-assignments'],
+  'models.detected': ['models', 'models-installed', 'model-assignments', 'health'],
+  'model.adopted': ['models', 'models-installed', 'model-assignments', 'health'],
 
   // ── everything else that changes data a view is showing ───────────────────
-  'deploy.promoted': ['deploy', 'dora', 'health-index'],
+  'deploy.promoted': ['dora', 'health-index', 'inbox', 'health'],
+  'deploy.parked': ['inbox', 'health'],
+  'deploy.strategy': ['cloud'],
+  'deploy.tf_checked': ['cloud'],
   'dora.deployed': ['dora'],
-  'dora.breach': ['dora', 'reliability:*'],
-  'backlog.changed': ['backlog'],
-  'feature.changed': ['backlog'],
-  'runtime.changed': ['runtime'],
-  'runtime.status': ['runtime'],
-  'services.changed': ['services'],
-  'context.built': ['context:*'],
-  'reliability.signal': ['reliability:*'],
-  'reliability.error': ['reliability:*'],
-  'bisect.finished': ['reliability:*'],
-  'memory.changed': ['memory'],
-  'proposal.created': ['proposals'],
-  'proposal.decided': ['proposals', 'decisions'],
-  'project.switched': ['*'], // a different codebase — nothing cached is about it any more
+  'dora.breach': ['dora', 'reliability:*', 'inbox'],
+  'runtime.state': ['runtime', 'runtime-schema'],
+  'runtime.service': ['runtime'],
+  'repair.diagnosed': ['repair'],
+  'repair.finished': ['repair'],
+  'context.built': ['context:*', 'inbox', 'services'],
+  'context.answered': ['context:*', 'inbox'],
+  'docs.verified': ['context:*'],
+  'compliance.checked': ['compliance'],
+  'reliability.distilled': ['reliability:*', 'memory'],
+  'reliability.applied': ['reliability:*', 'inbox'],
+  'file.saved': ['files:status', 'health'],
+  'proposal.created': ['inbox'],
+  'proposal.approved': ['decisions', 'inbox'],
+  'proposal.rejected': ['decisions', 'inbox'],
+  'proposal.applied': ['health'],
+  // A different codebase, or the same one from another folder: nothing cached is about it any more.
+  'project.activated': ['*'],
+  'project.source_changed': ['*'],
 };
 
 /**
@@ -58,10 +76,10 @@ export const EVENT_KEYS = {
  * lookup is on a different field and pretending otherwise would make both harder to read.
  */
 export const MANAGER_KEYS = {
-  Risk: ['security:risk'],
-  Reliability: ['reliability:*'],
-  Deployment: ['deploy', 'dora'],
-  Context: ['context:*'],
+  Risk: ['security:risk', 'inbox'],
+  Reliability: ['reliability:*', 'inbox'],
+  Deployment: ['dora'],
+  Context: ['context:*', 'inbox'],
   Operations: ['runtime', 'services'],
   Insights: ['health-index'],
 };

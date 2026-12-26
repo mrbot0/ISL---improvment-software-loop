@@ -1,5 +1,6 @@
-import { AreaChart, BarChart, Donut, Kpi, accentHex } from '../components/charts.jsx';
+import { AreaChart, BarChart, Donut, Kpi, accentRgb } from '../components/charts.jsx';
 import { AGENT_META } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 const fmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n ?? 0));
 const pct = (n, d) => (d ? Math.round((n / d) * 100) : 0);
@@ -52,7 +53,7 @@ export default function Analytics({ metrics, iteration, plans }) {
           <div className="space-y-1 text-[11px]">
             {(statusSegs.length ? statusSegs : [{ label: 'none', value: 0, accent: 'slate' }]).map((s) => (
               <div key={s.label} className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: accentHex(s.accent) }} />
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: accentRgb(s.accent) }} />
                 <span className="text-slate-400">{s.label}</span>
                 <span className="font-mono text-slate-300">{s.value}</span>
               </div>
@@ -84,7 +85,7 @@ export default function Analytics({ metrics, iteration, plans }) {
               <tbody className="divide-y divide-ink-800/60">
                 {agents.map((a) => (
                   <tr key={a.agentId} className="hover:bg-ink-800/40">
-                    <td className="px-3 py-1.5"><span className="mr-1">{AGENT_META[a.agentId]?.emoji}</span>{a.agentId}</td>
+                    <td className="px-3 py-1.5"><span className="mr-1"><Icon name={AGENT_META[a.agentId]?.icon} /></span>{a.agentId}</td>
                     <td className="px-2 py-1.5 text-right font-mono text-slate-400">{a.proposals}</td>
                     <td className="px-2 py-1.5 text-right font-mono text-emerald-400">{a.applied}</td>
                     <td className="px-2 py-1.5 text-right font-mono text-slate-500">{a.rejected}</td>
@@ -92,7 +93,7 @@ export default function Analytics({ metrics, iteration, plans }) {
                       {a.effectiveness == null ? (
                         <span className="text-slate-600">—</span>
                       ) : (
-                        <span className="font-mono font-semibold" style={{ color: accentHex(a.effectiveness >= 50 ? 'emerald' : a.effectiveness >= 25 ? 'amber' : 'rose') }}>
+                        <span className="font-mono font-semibold" style={{ color: accentRgb(a.effectiveness >= 50 ? 'emerald' : a.effectiveness >= 25 ? 'amber' : 'rose') }}>
                           {a.effectiveness}%
                         </span>
                       )}

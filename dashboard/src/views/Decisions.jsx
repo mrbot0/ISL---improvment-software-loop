@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { CardHead, Empty, Spinner } from '../components/ui.jsx';
 import CompetenceHeatmap from '../components/CompetenceHeatmap.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The Decision Network — the fleet's learned choice brain. It shows, per specialist and
@@ -21,12 +22,12 @@ export default function Decisions() {
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <div>
-        <h1 className="page-title">🧠 Decision Network</h1>
+        <h2 className="page-title">Decision Network</h2>
         <p className="page-sub">What the fleet has LEARNED about which specialist ships work in which area. The planner routes by this.</p>
       </div>
 
       {!agents.length ? (
-        <Empty icon="🧠" title="No decisions learned yet" hint="As iterations run and commit, the network learns each agent's land-rate per area and starts routing work to whoever actually ships it." />
+        <Empty icon="model" title="No decisions learned yet" hint="As iterations run and commit, the network learns each agent's land-rate per area and starts routing work to whoever actually ships it." />
       ) : (
         <>
           {/* The matrix first: "who should own THIS area?" is the question, and its shape is a
@@ -43,7 +44,7 @@ export default function Decisions() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="card p-3">
-              <div className="card-title mb-2">✅ Strongest pairings</div>
+              <div className="card-title mb-2"><Icon name="check" /> Strongest pairings</div>
               {data.strong?.length ? data.strong.map((c, i) => (
                 <div key={i} className="flex items-center justify-between py-1 text-[12px]">
                   <span className="text-slate-300">{c.agent} <span className="text-slate-500">· {c.area}</span></span>
@@ -52,7 +53,7 @@ export default function Decisions() {
               )) : <div className="text-[11px] text-slate-500">Not enough data yet.</div>}
             </div>
             <div className="card p-3">
-              <div className="card-title mb-2">⚠ Weakest pairings — auto-rerouted</div>
+              <div className="card-title mb-2"><Icon name="alert" /> Weakest pairings — auto-rerouted</div>
               {data.weak?.length ? data.weak.map((c, i) => (
                 <div key={i} className="flex items-center justify-between py-1 text-[12px]">
                   <span className="text-slate-300">{c.agent} <span className="text-slate-500">· {c.area}</span></span>

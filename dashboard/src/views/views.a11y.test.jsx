@@ -30,6 +30,10 @@ vi.mock('../components/Toast.jsx', () => ({ useToast: () => vi.fn(), ToastHost: 
  * is the precondition for the audit meaning anything.
  */
 const VIEWS = [
+  ['Inbox', () => import('./Inbox.jsx')],
+  ['Compare', () => import('./Compare.jsx')],
+  ['System', () => import('./System.jsx')],
+  ['Models', () => import('./Models.jsx')],
   ['Runs', () => import('./Runs.jsx')],
   ['Backlog', () => import('./Backlog.jsx')],
   ['Services', () => import('./Services.jsx')],

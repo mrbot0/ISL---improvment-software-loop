@@ -131,7 +131,7 @@ export function failureStreak(mgr) {
 // they good enough that you approve them?
 class QualityManager extends BaseManager {
   constructor() {
-    super('Quality', { icon: '🛡', accent: 'emerald', role: 'Verification, review & iteration quality' });
+    super('Quality', { icon: 'shield', accent: 'emerald', role: 'Verification, review & iteration quality' });
     // Ultima domanda mandata a Insights, e quando. Vedi `_chiediAInsights`.
     this._askedRate = null;
     this._askedAt = 0;
@@ -239,7 +239,7 @@ class QualityManager extends BaseManager {
 // Owns velocity: how much work the fleet produces and how fast.
 class ThroughputManager extends BaseManager {
   constructor() {
-    super('Throughput', { icon: '⚡', accent: 'amber', role: 'Fleet velocity & cost' });
+    super('Throughput', { icon: 'bolt', accent: 'amber', role: 'Fleet velocity & cost' });
     const recompute = debounced(() => this.analyze());
     for (const e of ['agent.finished', 'proposal.created', 'agent.started']) this.on(e, recompute);
   }
@@ -300,7 +300,7 @@ class ThroughputManager extends BaseManager {
 // Owns exposure: severity of what's queued, security findings, failed applies.
 class RiskManager extends BaseManager {
   constructor() {
-    super('Risk', { icon: '🔒', accent: 'rose', role: 'Severity & security exposure' });
+    super('Risk', { icon: 'lock', accent: 'rose', role: 'Severity & security exposure' });
     this.recentFindings = []; // security/safety findings from the deterministic gates
     this.gateVetoes = 0; // how many changes the security/safety gate blocked
     const recompute = debounced(() => this.analyze());
@@ -366,7 +366,7 @@ class RiskManager extends BaseManager {
 // Owns intelligence: which agents are effective, where proposals cluster.
 class InsightsManager extends BaseManager {
   constructor() {
-    super('Insights', { icon: '🔭', accent: 'sky', role: 'Effectiveness & focus' });
+    super('Insights', { icon: 'bulb', accent: 'sky', role: 'Effectiveness & focus' });
     this._lastAnswer = { key: null, at: 0 }; // l'ultima risposta mandata a Quality, e quando
     const recompute = debounced(() => this.analyze());
     for (const e of ['proposal.created', 'proposal.approved', 'proposal.rejected', 'agent.finished', 'manager.message']) this.on(e, recompute);
@@ -499,7 +499,7 @@ class InsightsManager extends BaseManager {
 // when the fleet is unhealthy, and always records why.
 class OperationsManager extends BaseManager {
   constructor() {
-    super('Operations', { icon: '⚙', accent: 'violet', role: 'Runtime health & control' });
+    super('Operations', { icon: 'sliders', accent: 'violet', role: 'Runtime health & control' });
     this.errorStreak = 0;
     this.alerted = false; // have we already broadcast the current failure streak?
     this.on('agent.error', () => {
@@ -575,7 +575,7 @@ class OperationsManager extends BaseManager {
 // actually work TOGETHER — which is where a distributed system really fails.
 class ServicesManager extends BaseManager {
   constructor() {
-    super('Services', { icon: '🔗', accent: 'cyan', role: 'Microservice integration & contracts' });
+    super('Services', { icon: 'link', accent: 'cyan', role: 'Microservice integration & contracts' });
     this.inv = null;
     this.lastSeeded = 0;
     const recompute = debounced(() => this.analyze(), 800);
@@ -678,7 +678,7 @@ class ServicesManager extends BaseManager {
 // the boot verdict of every iteration and the state of the local runtime.
 class WorkbenchManager extends BaseManager {
   constructor() {
-    super('Workbench', { icon: '🔧', accent: 'orange', role: 'Local execution & boot health' });
+    super('Workbench', { icon: 'wrench', accent: 'orange', role: 'Local execution & boot health' });
     this.lastBoot = null;
     this.bootFailures = 0;
     this.healed = 0;
@@ -746,7 +746,7 @@ class WorkbenchManager extends BaseManager {
 // and the state of the backlog the engine draws from.
 class ImplementationManager extends BaseManager {
   constructor() {
-    super('Implementation', { icon: '🛠', accent: 'teal', role: 'Iteration pipeline & backlog flow' });
+    super('Implementation', { icon: 'branch', accent: 'teal', role: 'Iteration pipeline & backlog flow' });
     this.phase = null;
     this.on('iteration.started', () => {
       this.phase = 'catalog';
@@ -818,7 +818,7 @@ class ImplementationManager extends BaseManager {
 // when the loop is running, actively dispatches the right agent to it.
 class DirectorManager extends BaseManager {
   constructor() {
-    super('Director', { icon: '🧭', accent: 'sky', role: 'Critical task & dispatch' });
+    super('Director', { icon: 'compass', accent: 'sky', role: 'Critical task & dispatch' });
     this.lastDispatch = 0;
     const recompute = debounced(() => this.analyze(), 600);
     for (const e of ['proposal.created', 'verify.finished', 'agent.finished', 'iteration.finished', 'proposal.rejected', 'proposal.applied']) {

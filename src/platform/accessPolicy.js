@@ -25,7 +25,7 @@ const RULES = [
   [/^\/api\/projects(\/|$)/, SELF],
 
   [/^\/api\/governance\/roles(\/|$)/, 'roles.write'],
-  [/^\/api\/(governance|autonomy|coverage-gate|scope-gate|change-budget)(\/|$)/, 'governance.write'],
+  [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|change-budget)(\/|$)/, 'governance.write'],
 
   [/^\/api\/review-queue\/[^/]+\/decide$/, 'review.decide'],
   [/^\/api\/proposals\/[^/]+\/(approve|reject|apply)$/, 'review.decide'],

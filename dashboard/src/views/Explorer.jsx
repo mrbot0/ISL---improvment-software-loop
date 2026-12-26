@@ -5,6 +5,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import FileTree from '../components/FileTree.jsx';
 import CodeEditor from '../components/CodeEditor.jsx';
 import { AGENT_META, SeverityPill, Spinner, StatusPill, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The Explorer: a file browser + code editor for the repo. Two pages —
@@ -110,12 +111,12 @@ function Home({ proposals, onOpenProposal, openInEditor }) {
           ) : (
             <ul className="space-y-0.5">
               {open.map((p) => {
-                const meta = AGENT_META[p.agentId] ?? { emoji: '🤖' };
+                const meta = AGENT_META[p.agentId] ?? { icon: 'agents' };
                 return (
                   <li key={p.id}>
                     <button onClick={() => onOpenProposal(p.id)} className="w-full rounded px-2 py-1.5 text-left hover:bg-ink-800">
                       <div className="flex items-center gap-1.5">
-                        <span>{meta.emoji}</span>
+                        <span><Icon name={meta.icon} /></span>
                         <span className="font-mono text-[10px] text-slate-600">#{p.id}</span>
                         <StatusPill status={p.status} />
                         <SeverityPill severity={p.severity} />
@@ -240,7 +241,7 @@ function Editor({ initialPath, toast }) {
           {file?.note && <span className="text-[10px] text-amber-500">{file.note}</span>}
           {selected && !readOnly && (
             <button onClick={save} disabled={saving || !dirty} className="btn-primary">
-              {saving ? <><Spinner /> saving</> : '⌘S save'}
+              {saving ? <><Spinner /> saving</> : 'Save (Ctrl S)'}
             </button>
           )}
         </div>

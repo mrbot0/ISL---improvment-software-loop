@@ -4,7 +4,20 @@
  * `bg-ink-900`, `text-slate-300/60` etc. becomes theme-aware for free. The
  * channel values live in index.css under :root and :root[data-theme="light"].
  */
+import palette from 'tailwindcss/colors';
+
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
+/**
+ * The status colours keep Tailwind's own values on the dark theme. On the light one a pale yellow or
+ * green word is invisible, and a near-black red panel is mud: there `--tint-*` (words) and `--wash-*`
+ * (panels and borders) take their place. Same class names, so no view has to know which theme is on.
+ */
+const HUES = ['emerald', 'amber', 'rose', 'sky', 'violet', 'teal', 'orange', 'indigo', 'cyan', 'fuchsia'];
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+const themed = (role, shades) => Object.fromEntries(HUES.map((h) => [
+  h, Object.fromEntries(shades.map((s) => [s, `rgb(var(--${role}-${h}, ${channels(palette[h][s])}) / <alpha-value>)`])),
+]));
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -45,7 +58,12 @@ export default {
           900: v('ink-900'),
         },
         white: v('content-strong'),
+        // Words on the brand red. `white` follows the theme, so on the light one it is dark.
+        onbrand: '#ffffff',
       },
+      textColor: { ...themed('tint', [200, 300, 400, 500]), brand: { light: v('brand-text') } },
+      backgroundColor: themed('wash', [900, 950]),
+      borderColor: themed('wash', [800, 900]),
       boxShadow: {
         lift: '0 10px 30px -12px rgb(var(--shadow) / 0.45)',
         glow: '0 0 0 1px rgb(var(--brand) / 0.35), 0 8px 24px -8px rgb(var(--brand) / 0.4)',

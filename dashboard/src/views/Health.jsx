@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { CardHead, Empty, PageHeader, Spinner } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Codebase Health — the honest answer to "is ISL actually improving this codebase?". A single
@@ -115,7 +116,7 @@ export default function Health({ toast }) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title="🩹 Codebase Health" subtitle="A deterministic composite score, tracked over time — the honest measure of whether ISL is improving this codebase." />
+      <PageHeader title="Codebase Health" subtitle="A deterministic composite score, tracked over time — the honest measure of whether ISL is improving this codebase." />
 
       <div className="grid gap-3 sm:grid-cols-[200px_1fr]">
         {/* Score */}
@@ -124,7 +125,7 @@ export default function Health({ toast }) {
           <div className="stat-label mt-1">/ 100 health</div>
           {health.delta != null && (
             <div className={`mt-2 text-[12px] ${health.delta > 0 ? 'text-emerald-400' : health.delta < 0 ? 'text-rose-400' : 'text-slate-500'}`}>
-              {health.delta > 0 ? '▲' : health.delta < 0 ? '▼' : '='} {health.delta > 0 ? '+' : ''}{health.delta} since first snapshot
+              {health.delta > 0 ? <Icon name="chevron-up" /> : health.delta < 0 ? <Icon name="chevron-down" /> : '='} {health.delta > 0 ? '+' : ''}{health.delta} since first snapshot
             </div>
           )}
         </div>
@@ -160,7 +161,7 @@ export default function Health({ toast }) {
         <div className="card-head">
         <span className="card-title">Structural refactor candidates{struct ? ` (${struct.candidates.length})` : ''}</span>
 <button onClick={seed} disabled={seeding} className="btn-primary" title="Add the top 5 as behaviour-preserving refactor tasks">
-            {seeding ? <Spinner /> : '＋'} Seed top 5 to backlog
+            {seeding ? <Spinner /> : <Icon name="plus" />} Seed top 5 to backlog
           </button>
         </div>
         <div className="max-h-[45vh] divide-y divide-ink-800 overflow-y-auto">
@@ -174,12 +175,12 @@ export default function Health({ toast }) {
                     className={`pill ${BLAST[c.blast.risk] || BLAST.low}`}
                     title={`${c.blast.dependentCount} module(s) import this${c.blast.testCount ? `, ${c.blast.testCount} test(s) cover it` : ', no tests'}${c.blast.sensitive ? ' — sensitive area' : ''}. ${c.blast.risk === 'high' ? 'Wide blast radius: refactor with care / human review.' : ''}`}
                   >
-                    ⟿ {c.blast.dependentCount}
+                    <Icon name="impact" /> {c.blast.dependentCount}
                   </span>
                 )}
                 <span className="text-slate-500">{c.lines}L · ~{c.complexity} br</span>
                 <button onClick={() => showPreview(c.file)} className="btn-ghost text-[11px]" title="Dry-run: preview how this file would split before any change">
-                  {preview?.file === c.file ? '▲ hide' : '⧉ preview'}
+                  {preview?.file === c.file ? <><Icon name="chevron-up" /> hide</> : <><Icon name="compare" /> preview</>}
                 </button>
               </div>
               {preview?.file === c.file && (
@@ -189,7 +190,7 @@ export default function Health({ toast }) {
               )}
             </div>
           ))}
-          {struct && !struct.candidates.length && <Empty icon="✓" title="No structural smells" hint="No god-files or over-complex files detected." />}
+          {struct && !struct.candidates.length && <Empty icon="check" title="No structural smells" hint="No god-files or over-complex files detected." />}
           {!struct && <div className="grid h-24 place-items-center"><Spinner /></div>}
         </div>
       </div>
@@ -227,10 +228,10 @@ export default function Health({ toast }) {
             className="btn"
             title="Run the target's own test suite with coverage, in a sandbox at HEAD. Takes minutes; never touches your working tree."
           >
-            {measuring || running ? <Spinner /> : '📐'} {running ? 'Measuring…' : 'Measure coverage'}
+            {measuring || running ? <Spinner /> : <Icon name="ruler" />} {running ? 'Measuring…' : 'Measure coverage'}
           </button>
           <button onClick={seedCov} disabled={seedingCov} className="btn-primary" title="Add the top 5 coverage gaps as test tasks">
-            {seedingCov ? <Spinner /> : '＋'} Seed top 5 tests
+            {seedingCov ? <Spinner /> : <Icon name="plus" />} Seed top 5 tests
           </button>
         </div>
         {/* When a run could not produce numbers, say exactly why — and how to unblock it. */}
@@ -262,7 +263,7 @@ export default function Health({ toast }) {
               <span className="text-slate-500" title="modules that depend on this file">{g.dependents} dep{g.routes ? ` · ${g.routes} routes` : ''}</span>
       </div>
           ))}
-          {cov && !cov.gaps.length && <Empty icon="✓" title="No critical coverage gaps" hint="Every critical file is covered." />}
+          {cov && !cov.gaps.length && <Empty icon="check" title="No critical coverage gaps" hint="Every critical file is covered." />}
           {!cov && <div className="grid h-24 place-items-center"><Spinner /></div>}
         </div>
       </div>

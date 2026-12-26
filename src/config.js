@@ -40,7 +40,24 @@ export const AGENTS_ROOT = path.resolve(here, '..');
  */
 export const DATA_DIR = process.env.ISL_DATA_DIR
   ? path.resolve(process.env.ISL_DATA_DIR)
-  : path.join(AGENTS_ROOT, '.data');
+  : process.env.NODE_TEST_CONTEXT ? testDataDir() : path.join(AGENTS_ROOT, '.data');
+
+/**
+ * A test never opens the operator's databases, whoever starts it and however. Merely importing most
+ * modules opens the platform DB, so the suite was writing its audit entries into the real one — and
+ * so was the loop, when the project it improves is ISL itself. One folder for each test file, emptied
+ * at the start; a second run of the same file at the same time gets its own.
+ */
+function testDataDir() {
+  const name = path.basename(process.argv[1] || 'test').replace(/[^\w.-]/g, '_');
+  const dir = path.join(os.tmpdir(), 'isl-test-data', name);
+  try {
+    fsSync.rmSync(dir, { recursive: true, force: true });
+    return dir;
+  } catch {
+    return `${dir}-${process.pid}`;
+  }
+}
 /** Platform DB holds projects, users and sessions — one, shared across projects. */
 export const PLATFORM_DB_PATH = path.join(DATA_DIR, 'platform.db');
 /** Per-project data directory (its own SQLite DB lives here). */

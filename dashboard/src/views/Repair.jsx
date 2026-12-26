@@ -5,6 +5,7 @@ import { Resource } from '../components/Resource.jsx';
 import { Empty, Spinner, ago } from '../components/ui.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import DiffViewer from '../components/DiffViewer.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * REPAIR — is the app working, and can it be made to work?
@@ -82,7 +83,7 @@ export default function Repair({ toast }) {
             )}
           </div>
           <button className="btn-ghost" disabled={!!busy} onClick={() => run('diagnose')}>
-            {busy === 'diagnose' ? <><Spinner className="mr-1" /> checking…</> : '⟳ Check now'}
+            {busy === 'diagnose' ? <><Spinner className="mr-1" /> checking…</> : <><Icon name="refresh" /> Check now</>}
           </button>
           <button
             className="btn-primary"
@@ -97,7 +98,7 @@ export default function Repair({ toast }) {
               run('repair');
             }}
           >
-            {busy === 'repair' ? <><Spinner className="mr-1" /> repairing…</> : '🔧 Repair'}
+            {busy === 'repair' ? <><Spinner className="mr-1" /> repairing…</> : <><Icon name="wrench" /> Repair</>}
           </button>
         </div>
         <p className="mt-2 border-t border-ink-800 pt-2 text-[10px] leading-relaxed text-slate-600">
@@ -126,7 +127,7 @@ export default function Repair({ toast }) {
       )}
 
       {!findings.length ? (
-        <Empty icon="🔧" title="No health report yet" hint="Check now boots the app in a throwaway copy and reports what does not work." />
+        <Empty icon="wrench" title="No health report yet" hint="Check now boots the app in a throwaway copy and reports what does not work." />
       ) : (
         <div className="card">
           <h3 className="border-b border-ink-800 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
@@ -137,7 +138,7 @@ export default function Repair({ toast }) {
               <li key={f.area} className="px-4 py-2.5">
                 <div className="flex items-start gap-2">
                   <span className={`mt-0.5 ${f.skipped ? 'text-slate-600' : f.ok ? 'text-emerald-500' : 'text-rose-500'}`}>
-                    {f.skipped ? '·' : f.ok ? '✓' : '✕'}
+                    {f.skipped ? '·' : f.ok ? <Icon name="check" /> : <Icon name="x" />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
@@ -154,7 +155,7 @@ export default function Repair({ toast }) {
                           className="mt-1 text-[10px] text-slate-500 hover:text-slate-300"
                           onClick={() => setOpen((o) => ({ ...o, [f.area]: !o[f.area] }))}
                         >
-                          {open[f.area] ? '▾ hide output' : '▸ show the actual output'}
+                          {open[f.area] ? <><Icon name="chevron-down" /> hide output</> : <><Icon name="chevron-right" /> show the actual output</>}
                         </button>
                         {open[f.area] && (
                           <pre className="mt-1 max-h-64 overflow-auto rounded border border-ink-800 bg-ink-950/60 p-2 text-[10px] leading-relaxed text-slate-400">

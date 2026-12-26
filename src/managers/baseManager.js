@@ -19,7 +19,7 @@ import { log } from '../logger.js';
 export class BaseManager {
   constructor(name, opts = {}) {
     this.name = name;
-    this.icon = opts.icon || '◆';
+    this.icon = opts.icon || 'managers';
     this.accent = opts.accent || 'slate';
     this.role = opts.role || '';
     this.publishIntervalMs = opts.publishIntervalMs || 8000;

@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import { keysForEvent, EVENT_KEYS, MANAGER_KEYS, SAFETY_NET_MS, SAFETY_NET_LIVE_MS } from './liveKeys.js';
 
 /**
@@ -11,8 +13,8 @@ describe('event → resource mapping', () => {
     expect(keysForEvent({ type: 'iteration.finished' })).toContain('runs:*');
     expect(keysForEvent({ type: 'iteration.phase' })).toContain('iteration:*');
     expect(keysForEvent({ type: 'deploy.promoted' })).toContain('dora');
-    expect(keysForEvent({ type: 'runtime.changed' })).toContain('runtime');
-    expect(keysForEvent({ type: 'backlog.changed' })).toContain('backlog');
+    expect(keysForEvent({ type: 'runtime.state' })).toContain('runtime');
+    expect(keysForEvent({ type: 'survey.finished' })).toContain('backlog');
   });
 
   it('invalidates NOTHING for an event it does not model', () => {
@@ -30,15 +32,33 @@ describe('event → resource mapping', () => {
   });
 
   it('reads a manager brief by its manager, not its type', () => {
-    expect(keysForEvent({ type: 'manager.brief', manager: 'Risk' })).toEqual(['security:risk']);
-    expect(keysForEvent({ type: 'manager.brief', manager: 'Reliability' })).toEqual(['reliability:*']);
+    expect(keysForEvent({ type: 'manager.brief', manager: 'Risk' })).toEqual(['security:risk', 'inbox']);
+    expect(keysForEvent({ type: 'manager.brief', manager: 'Reliability' })).toEqual(['reliability:*', 'inbox']);
     // A manager with nothing cached about it invalidates nothing, rather than everything.
     expect(keysForEvent({ type: 'manager.brief', manager: 'Quality' })).toEqual([]);
     expect(keysForEvent({ type: 'manager.brief' })).toEqual([]);
   });
 
   it('wipes everything on a project switch — nothing cached is about the new codebase', () => {
-    expect(keysForEvent({ type: 'project.switched' })).toEqual(['*']);
+    expect(keysForEvent({ type: 'project.activated' })).toEqual(['*']);
+  });
+
+  it('listens only for events the server really sends', () => {
+    // Eight names in this table had never been emitted by anything: `project.switched` was one, so a
+    // project switch left the previous codebase's data on the page.
+    const root = path.resolve(__dirname, '../../src');
+    const source = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+    const silent = Object.keys(EVENT_KEYS).filter((type) => !source.includes(`emit('${type}'`));
+    expect(silent).toEqual([]);
+  });
+
+  it('refreshes only resources that some view reads', () => {
+    const files = fs.readdirSync(__dirname, { recursive: true }).filter((f) => /\.jsx$/.test(f) && !f.includes('.test.'));
+    const code = files.map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
+    const read = [...code.matchAll(/useResource\(\s*[`']([^`'$]*)/g)].map((m) => m[1]);
+    const keys = new Set(Object.values({ ...EVENT_KEYS, ...MANAGER_KEYS }).flat().filter((k) => k !== '*'));
+    const unread = [...keys].filter((k) => !read.some((r) => (k.endsWith('*') ? r.startsWith(k.slice(0, -1)) : r === k)));
+    expect(unread).toEqual([]);
   });
 
   it('every key is a plain string, and a wildcard only ever trails', () => {

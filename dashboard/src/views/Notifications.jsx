@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ago, Empty } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Notification centre — the durable feed (ISL_Frontend §15, P1).
@@ -21,8 +22,8 @@ const SEV = {
 };
 
 const KIND_ICON = {
-  iteration: '◆', regression: '⚠', rollback: '↩', promotion: '⬆', system: '⚙',
-  governance: '⚖', security: '🔒', compliance: '📋', context: '📚', deploy: '☁',
+  iteration: 'proposal', regression: 'alert', rollback: 'undo', promotion: 'up', system: 'sliders',
+  governance: 'scale', security: 'lock', compliance: 'clipboard', context: 'book', deploy: 'cloud',
 };
 
 /** Where an operator goes to act on this. */
@@ -102,7 +103,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
           ))}
           {kinds.length > 1 && (
             <>
-              <span className="mx-1 text-slate-700">·</span>
+              <span className="mx-1 text-slate-600">·</span>
               <button onClick={() => setKind('all')} className={`rounded-md px-2 py-0.5 text-[11px] ${kind === 'all' ? 'bg-ink-700 text-white' : 'text-slate-500 hover:text-slate-300'}`}>all kinds</button>
               {kinds.map((k) => (
                 <button
@@ -110,7 +111,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
                   onClick={() => setKind(k)}
                   className={`rounded-md px-2 py-0.5 text-[11px] ${kind === k ? 'bg-ink-700 text-white' : 'text-slate-500 hover:text-slate-300'}`}
                 >
-                  {KIND_ICON[k] || '•'} {k}
+                  <Icon name={KIND_ICON[k] || 'dot'} /> {k}
                 </button>
               ))}
             </>
@@ -121,7 +122,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
           {!filtered.length ? (
             <div className="px-4 py-10">
               <Empty
-                icon="◔"
+                icon="bell"
                 title={list.length ? 'Nothing matches these filters' : 'Nothing yet'}
                 hint={list.length ? 'Widen the severity or kind filter.' : 'Landed changes, blocked changes, policy decisions and CVE findings appear here.'}
               />
@@ -136,7 +137,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
                     <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${s.dot}`} title={s.label} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-slate-600" title={n.kind}>{KIND_ICON[n.kind] || '•'}</span>
+                        <span className="text-slate-600" title={n.kind}><Icon name={KIND_ICON[n.kind] || 'dot'} /></span>
                         <span className={`text-[12px] font-medium ${s.text}`}>{n.title}</span>
                         {!n.read && <span className="pill bg-sky-500/15 text-sky-300">new</span>}
                         <span className="ml-auto shrink-0 text-[10px] text-slate-600">{ago(n.ts)}</span>

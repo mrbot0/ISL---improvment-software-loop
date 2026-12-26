@@ -24,6 +24,8 @@ const del = send('DELETE');
 export const api = {
   state: () => get('/api/state'),
   health: () => get('/api/health'),
+  inbox: () => get('/api/inbox'),
+  setIsolation: (body) => put('/api/isolation', body),
   metrics: () => get('/api/metrics'),
   managers: () => get('/api/managers'),
   logs: (q = {}) => get('/api/logs?' + new URLSearchParams(q)),
@@ -173,6 +175,10 @@ export const api = {
   models: () => get('/api/models'),
   detectModels: () => post('/api/models/detect', {}),
   setModelConfig: (body) => post('/api/models/config', body),
+  // Which model each agent works with, who decided it, and the operator's own choice.
+  modelAssignments: () => get('/api/models/assignments'),
+  setModelAuto: (enabled) => post('/api/models/assignments/auto', { enabled }),
+  pinModel: (agent, model) => post(`/api/models/assignments/${agent}`, { model }),
   resetModelConfig: () => post('/api/models/reset', {}),
   testModel: (model, embedding = false) => post('/api/models/test', { model, embedding }),
   // Obtaining a model, and handing it to the agents once it has proved it answers.

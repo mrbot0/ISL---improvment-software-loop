@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import ModelAssignments from '../components/ModelAssignments.jsx';
 import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
 import { Empty, Spinner, ago } from '../components/ui.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * MODELS — get a brain, then give it to the agents.
@@ -30,7 +32,7 @@ const bytes = (n) => {
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
 };
 
-export default function Models({ toast, events }) {
+export default function Models({ toast, events, agents }) {
   const [name, setName] = useState('');
   const [roles, setRoles] = useState([]);
   const [alsoChat, setAlsoChat] = useState(true);
@@ -74,8 +76,9 @@ export default function Models({ toast, events }) {
   const assignment = data.assignment || {};
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       {confirmUI}
+      <ModelAssignments toast={toast} agents={agents} />
 
       {/*
         * THE STRONGEST MODELS YOU ALREADY HAVE.
@@ -164,7 +167,7 @@ export default function Models({ toast, events }) {
             }}
             title="Download, verify it answers, then assign it to the selected roles"
           >
-            ↓ Download &amp; apply
+            <Icon name="download" /> Download &amp; apply
           </button>
         </div>
       </div>
@@ -186,7 +189,7 @@ export default function Models({ toast, events }) {
                         minutes while the download is perfectly healthy. */}
                     {p.pct != null ? `${p.pct}%` : ''} {p.total ? `· ${bytes(p.completed)} / ${bytes(p.total)}` : ''}
                   </span>
-                  <button className="btn-ghost" disabled={busy} onClick={() => act(() => api.cancelPull(p.model), `Cancelled ${p.model}`)}>✕</button>
+                  <button className="btn-ghost" disabled={busy} onClick={() => act(() => api.cancelPull(p.model), `Cancelled ${p.model}`)}><Icon name="x" /></button>
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-sm bg-ink-800">
                   <div className="h-full rounded-sm bg-sky-500/70 transition-[width] duration-500" style={{ width: `${p.pct ?? 2}%` }} />
@@ -203,7 +206,7 @@ export default function Models({ toast, events }) {
           <ul className="space-y-1">
             {data.recent.map((p) => (
               <li key={`${p.model}-${p.finishedAt}`} className="flex items-baseline gap-2 text-[11px]">
-                <span className={p.ok ? 'text-emerald-400' : 'text-rose-400'}>{p.ok ? '✓' : '✕'}</span>
+                <span className={p.ok ? 'text-emerald-400' : 'text-rose-400'}>{p.ok ? <Icon name="check" /> : <Icon name="x" />}</span>
                 <span className="font-mono text-slate-300">{p.model}</span>
                 <span className="text-slate-500">{p.ok ? 'downloaded' : p.error}</span>
                 <span className="ml-auto font-mono text-[10px] text-slate-600">{ago(p.finishedAt)}</span>
@@ -248,7 +251,7 @@ export default function Models({ toast, events }) {
       <div className="card p-4">
         <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Installed &amp; ready</h3>
         {!chatModels.length ? (
-          <Empty icon="◍" title="No chat models installed" hint="Download one above, or check that Ollama is running." />
+          <Empty icon="model" title="No chat models installed" hint="Download one above, or check that Ollama is running." />
         ) : (
           <ul className="space-y-1">
             {chatModels.map((m) => (

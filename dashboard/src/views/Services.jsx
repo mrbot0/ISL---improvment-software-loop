@@ -4,6 +4,7 @@ import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Empty } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * The service mesh, told straight.
@@ -80,7 +81,7 @@ export default function Services({ managers }) {
         )}
         {(brief?.recommendations || []).map((r, i) => (
           <div key={i} className="mt-1.5 flex gap-2 px-1 text-[11px] text-slate-400">
-            <span className="text-brand">▸</span> {r}
+            <span className="text-brand"><Icon name="chevron-right" /></span> {r}
           </div>
         ))}
       </div>
@@ -152,7 +153,7 @@ function FindingList({ services }) {
   rows.sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3));
 
   if (!rows.length) {
-    return <Empty icon="✓" title="No integration defects" hint="No missing timeouts, unsafe retries or swallowed errors were found." />;
+    return <Empty icon="check" title="No integration defects" hint="No missing timeouts, unsafe retries or swallowed errors were found." />;
   }
 
   return (

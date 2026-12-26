@@ -176,7 +176,7 @@ export function deployReport() {
 
 export class DeploymentManager extends BaseManager {
   constructor() {
-    super('Deployment', { icon: '🚀', accent: 'sky', role: 'Release strategy & infrastructure drift' });
+    super('Deployment', { icon: 'rocket', accent: 'sky', role: 'Release strategy & infrastructure drift' });
     this.checking = false;
     // Every landed change is checked for infra impact (debounced, TF-only).
     this.on('deploy.promoted', () => this.autoDrift('promotion'));

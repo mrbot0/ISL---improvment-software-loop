@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { CardHead, Empty, PageHeader, Spinner, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Shared memory: what the fleet has learned. Errors and rejections become durable
@@ -17,7 +18,7 @@ const KIND = {
 };
 
 const scopeLabel = (s) =>
-  s === 'global' ? 'global' : s.startsWith('agent:') ? `🤖 ${s.slice(6)}` : s.startsWith('manager:') ? `⬢ ${s.slice(8)}` : s.startsWith('area:') ? `📁 ${s.slice(5)}` : s;
+  s === 'global' ? 'global' : s.startsWith('agent:') ? <><Icon name="agents" /> {`${s.slice(6)}`}</> : s.startsWith('manager:') ? <><Icon name="managers" /> {`${s.slice(8)}`}</> : s.startsWith('area:') ? <><Icon name="folder" /> {`${s.slice(5)}`}</> : s;
 
 export default function Memory({ toast }) {
   const [filter, setFilter] = useState('');
@@ -33,7 +34,7 @@ export default function Memory({ toast }) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title="🗃 Shared memory" subtitle="What the fleet has learned — durable lessons, patterns and pitfalls every agent reads on its next run." />
+      <PageHeader title="Shared memory" subtitle="What the fleet has learned — durable lessons, patterns and pitfalls every agent reads on its next run." />
       <div className="grid gap-3 sm:grid-cols-4">
         <Stat label="Memories" value={data.stats.total} />
         <Stat label="Pitfalls" value={data.stats.byKind?.pitfall || 0} tone="warn" />
@@ -50,7 +51,7 @@ export default function Memory({ toast }) {
             <option value="">all scopes</option>
             {scopes.map((s) => <option key={s} value={s}>{scopeLabel(s)}</option>)}
           </select>
-          <button onClick={() => setAdding((v) => !v)} className="btn-ghost">{adding ? '✕' : '＋ add'}</button>
+          <button onClick={() => setAdding((v) => !v)} className="btn-ghost">{adding ? <Icon name="x" /> : <><Icon name="plus" /> add</>}</button>
         </div>
 
         {adding && <AddMemory onDone={() => { setAdding(false); load(); }} toast={toast} />}
@@ -63,16 +64,16 @@ export default function Memory({ toast }) {
                 <div className="flex items-center gap-2">
                   <span className="text-[12px] font-medium text-slate-200">{m.title}</span>
                   {m.uses > 1 && <span className="pill bg-ink-800 text-slate-400" title="times reinforced">×{m.uses}</span>}
-                  {m.pinned && <span className="text-[10px] text-amber-400">📌</span>}
+                  {m.pinned && <span className="text-[10px] text-amber-400"><Icon name="pin" /></span>}
                 </div>
                 {m.content && <div className="mt-0.5 text-[11px] text-slate-400">{m.content}</div>}
                 <div className="mt-0.5 text-[10px] text-slate-600">{scopeLabel(m.scope)} · {m.source || 'unknown'} · {ago(m.updatedAt)}</div>
               </div>
-              <button onClick={() => api.pinMemory(m.id, !m.pinned).then(load)} className="btn-ghost" title={m.pinned ? 'Unpin' : 'Pin'}>{m.pinned ? '📌' : '📍'}</button>
-              <button onClick={() => api.deleteMemory(m.id).then(load)} className="btn-ghost" title="Delete">✕</button>
+              <button onClick={() => api.pinMemory(m.id, !m.pinned).then(load)} className={`btn-ghost ${m.pinned ? 'text-amber-400' : ''}`} aria-pressed={!!m.pinned} aria-label="Keep this one pinned" title={m.pinned ? 'Unpin' : 'Pin'}><Icon name="pin" /></button>
+              <button onClick={() => api.deleteMemory(m.id).then(load)} className="btn-ghost" title="Delete"><Icon name="x" /></button>
             </div>
           ))}
-          {!rows.length && <Empty icon="🧠" title="Nothing learned yet" hint="As agents fail, get rejected, or errors recur, the fleet records durable lessons here and reads them on the next run." />}
+          {!rows.length && <Empty icon="model" title="Nothing learned yet" hint="As agents fail, get rejected, or errors recur, the fleet records durable lessons here and reads them on the next run." />}
         </div>
       </div>
     </div>
