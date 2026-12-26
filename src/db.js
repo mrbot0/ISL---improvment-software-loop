@@ -92,6 +92,8 @@ CREATE TABLE IF NOT EXISTS runs (
   llm_calls    INTEGER NOT NULL DEFAULT 0,
   prompt_version INTEGER                    -- which version of the agent's instructions it followed
 );
+CREATE INDEX IF NOT EXISTS idx_runs_started ON runs(started_at);
+CREATE INDEX IF NOT EXISTS idx_runs_finished ON runs(finished_at);
 
 CREATE TABLE IF NOT EXISTS agent_prompts (
   agent_id      TEXT NOT NULL,
@@ -126,6 +128,10 @@ CREATE TABLE IF NOT EXISTS proposals (
   confidence    INTEGER                     -- agent self-rated 0-100, nullable
 );
 CREATE INDEX IF NOT EXISTS idx_proposals_status ON proposals(status);
+CREATE INDEX IF NOT EXISTS idx_proposals_agent ON proposals(agent_id, status);
+CREATE INDEX IF NOT EXISTS idx_proposals_created ON proposals(created_at);
+-- A row holds whole files: what the figures are counted from is all in here, so they never open it.
+CREATE INDEX IF NOT EXISTS idx_proposals_figures ON proposals(updated_at, status, agent_id);
 
 CREATE TABLE IF NOT EXISTS events (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -395,10 +401,13 @@ export function finishRun(id, { status, summary = null, error = null, steps = 0,
   ).run(status, summary, error, steps, tokensIn, tokensOut, llmCalls, now(), id);
 }
 
-export const listRuns = (limit = 50) =>
+/** The rows of a list come newest first, a page at a time: `before` is the last id of the page above. */
+const NEWEST = Number.MAX_SAFE_INTEGER;
+
+export const listRuns = (limit = 50, before = NEWEST) =>
   db
-    .prepare('SELECT * FROM runs ORDER BY id DESC LIMIT ?')
-    .all(limit)
+    .prepare('SELECT * FROM runs WHERE id < ? ORDER BY id DESC LIMIT ?')
+    .all(before, limit)
     .map((r) => ({
       id: r.id,
       agentId: r.agent_id,
@@ -499,9 +508,9 @@ export function getProposal(id, opts) {
   return r ? rowToProposal(r, opts) : null;
 }
 
-export function listProposals({ status, agentId, limit = 100 } = {}) {
-  const where = [];
-  const args = [];
+export function listProposals({ status, agentId, limit = 100, before = NEWEST } = {}) {
+  const where = ['id < ?'];
+  const args = [before];
   if (status) {
     const list = Array.isArray(status) ? status : [status];
     where.push(`status IN (${list.map(() => '?').join(',')})`);
@@ -511,7 +520,7 @@ export function listProposals({ status, agentId, limit = 100 } = {}) {
     where.push('agent_id = ?');
     args.push(agentId);
   }
-  const sql = `SELECT * FROM proposals ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`;
+  const sql = `SELECT * FROM proposals WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`;
   return db
     .prepare(sql)
     .all(...args, limit)
@@ -567,8 +576,8 @@ const rowToPlan = (r) => ({
   createdAt: r.created_at,
 });
 
-export const listPlans = (limit = 50) =>
-  db.prepare('SELECT * FROM plans ORDER BY id DESC LIMIT ?').all(limit).map(rowToPlan);
+export const listPlans = (limit = 50, before = NEWEST) =>
+  db.prepare('SELECT * FROM plans WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit).map(rowToPlan);
 
 const CRITICALITY_RANK = { critical: 3, high: 2, medium: 1, low: 0 };
 export const countPlansByCriticality = () => {
@@ -632,10 +641,10 @@ export function recordEvent(type, runId, agentId, payload) {
   return Number(r.lastInsertRowid);
 }
 
-export const listEvents = (limit = 200) =>
+export const listEvents = (limit = 200, before = NEWEST) =>
   db
-    .prepare('SELECT * FROM events ORDER BY id DESC LIMIT ?')
-    .all(limit)
+    .prepare('SELECT * FROM events WHERE id < ? ORDER BY id DESC LIMIT ?')
+    .all(before, limit)
     .map((r) => ({ id: r.id, type: r.type, runId: r.run_id, agentId: r.agent_id, ts: r.ts, ...P(r.payload, {}) }))
     .reverse();
 
@@ -704,9 +713,9 @@ export function writeLog({ level, source, message, agentId = null, runId = null,
   return Number(r.lastInsertRowid);
 }
 
-export function listLogs({ level, source, sinceId = 0, limit = 300 } = {}) {
-  const where = ['id > ?'];
-  const args = [sinceId];
+export function listLogs({ level, source, text, sinceId = 0, before = NEWEST, limit = 300 } = {}) {
+  const where = ['id > ?', 'id < ?'];
+  const args = [sinceId, before];
   if (level && level !== 'all') {
     // level filter is a floor: warn shows warn+error
     const order = { debug: 0, info: 1, warn: 2, error: 3 };
@@ -718,6 +727,10 @@ export function listLogs({ level, source, sinceId = 0, limit = 300 } = {}) {
   if (source) {
     where.push('source = ?');
     args.push(source);
+  }
+  if (text) {
+    where.push("instr(lower(source || ' ' || message), lower(?)) > 0");
+    args.push(text);
   }
   return db
     .prepare(`SELECT * FROM logs WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`)
@@ -757,32 +770,46 @@ export const trimEvents = (keep = 20000) =>
  * `days` looks only at what happened in that many days. Without it the totals are of the whole history, which is right
  * for a page and wrong for a judgment: an agent that failed all last spring would never be seen getting better.
  */
-export function computeMetrics({ sinceMs = 24 * 3600_000, days = null } = {}) {
+/**
+ * Figures that several readers want at the same time. A round of the managers asks for them a dozen times, and
+ * so does every page that is open: they are worked out once, and again only when something they are made of has
+ * changed. That is looked up in a few steps of an index, whoever wrote the change.
+ */
+const FIGURES_MS = 60_000; // they are about the last days: time alone changes them, slowly
+const figures = new Map();
+export function whileUnchanged(name, compute) {
+  const s = db.prepare(`SELECT (SELECT MAX(id) FROM proposals) || '.' || (SELECT MAX(updated_at) FROM proposals) AS p,
+    (SELECT MAX(id) FROM runs) || '.' || COALESCE((SELECT MAX(finished_at) FROM runs), 0) AS r, (SELECT COUNT(*) FROM agents) AS a`).get();
+  const of = `${s.p}|${s.r}|${s.a}`;
+  const kept = figures.get(name);
+  if (kept && kept.of === of && kept.handle === _handle && now() - kept.at < FIGURES_MS) return kept.value;
+  const value = compute();
+  figures.set(name, { of, handle: _handle, at: now(), value });
+  return value;
+}
+
+export const computeMetrics = ({ sinceMs = 24 * 3600_000, days = null } = {}) => whileUnchanged(`metrics:${sinceMs}:${days}`, () => countMetrics(sinceMs, days));
+
+function countMetrics(sinceMs, days) {
   const since = now() - sinceMs;
   const from = days ? now() - days * 86_400_000 : 0;
 
   const proposalsByStatus = Object.fromEntries(
-    db.prepare('SELECT status, COUNT(*) n FROM proposals WHERE updated_at >= ? GROUP BY status').all(from).map((r) => [r.status, r.n]),
+    db.prepare('SELECT status, COUNT(*) n FROM proposals WHERE updated_at >= ? GROUP BY +status').all(from).map((r) => [r.status, r.n]),
   );
 
-  const byAgent = db
+  const drafted = new Map(db
     .prepare(
-      `SELECT a.id AS agent_id,
-              COUNT(p.id) AS proposals,
-              SUM(CASE WHEN p.status='applied' THEN 1 ELSE 0 END) AS applied,
-              SUM(CASE WHEN p.status='rejected' THEN 1 ELSE 0 END) AS rejected,
-              SUM(CASE WHEN p.status IN ('verified','failed','verifying') THEN 1 ELSE 0 END) AS pending
-         FROM agents a LEFT JOIN proposals p ON p.agent_id = a.id AND p.updated_at >= ?
-        GROUP BY a.id`,
+      `SELECT agent_id, COUNT(*) AS proposals,
+              SUM(status = 'applied') AS applied, SUM(status = 'rejected') AS rejected,
+              SUM(status IN ('verified','failed','verifying')) AS pending
+         FROM proposals WHERE updated_at >= ? GROUP BY +agent_id`, // the plus sign: by date, in an index that has it all, not agent by agent
     )
-    .all(from)
-    .map((r) => ({
-      agentId: r.agent_id,
-      proposals: r.proposals || 0,
-      applied: r.applied || 0,
-      rejected: r.rejected || 0,
-      pending: r.pending || 0,
-    }));
+    .all(from).map((r) => [r.agent_id, r]));
+  const byAgent = db.prepare('SELECT id FROM agents ORDER BY id').all().map(({ id }) => {
+    const r = drafted.get(id);
+    return { agentId: id, proposals: r?.proposals ?? 0, applied: r?.applied ?? 0, rejected: r?.rejected ?? 0, pending: r?.pending ?? 0 };
+  });
 
   const runStats = db
     .prepare(

@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../api.js';
+import { useResource } from '../hooks.js';
+import { SAFETY_NET_MS } from '../liveKeys.js';
+import Older, { joined, pagesOf } from '../components/Older.jsx';
 import { getLocale, t as tr } from '../i18n.js';
 
 const ORDER = { debug: 0, info: 1, warn: 2, error: 3 };
+const LEVELS = Object.keys(ORDER);
 const LEVEL_CLS = { debug: 'text-slate-500', info: 'text-sky-300', warn: 'text-amber-300', error: 'text-rose-300' };
 const LEVEL_NAME = { debug: 'Detail', info: 'Info', warn: 'Warning', error: 'Error' };
 /** Each choice shows its level and everything more serious. */
@@ -18,12 +23,28 @@ const clock = (ts) => {
 };
 
 /** The log of the server, as it is written. */
-export default function Logs({ logs = [] }) {
+export default function Logs({ logs: live = [] }) {
   const [from, setFrom] = useState(0);
   const [source, setSource] = useState('');
   const [query, setQuery] = useState('');
   const [follow, setFollow] = useState(true);
   const scroller = useRef(null);
+
+  // The lines written before this page was opened, asked for with what is being looked for: another search starts again.
+  const looking = `${from}:${source}:${query.trim()}`;
+  const [asked, setAsked] = useState({ looking, pages: 0 });
+  const pages = asked.looking === looking ? asked.pages : 0;
+  const past = useResource(`logs:${looking}:${pages}`, () => pagesOf(async (limit, before) => {
+    const text = query.trim();
+    return [...await api.logs({ limit, ...(from && { level: LEVELS[from] }), ...(source && { source }), ...(text && { text }), ...(before && { before }) })].reverse();
+  }, pages, 300), { enabled: pages > 0, interval: SAFETY_NET_MS, keep: true });
+  const logs = useMemo(() => (past.data ? joined(live, past.data.rows).reverse() : live), [live, past.data]);
+  const was = useRef(null); // the height before older lines were put on top, so that what is being read does not move
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && was.current !== null) el.scrollTop += el.scrollHeight - was.current;
+    was.current = null;
+  }, [past.data]);
 
   const sources = useMemo(() => [...new Set(logs.map((l) => l.source))].filter(Boolean).sort(), [logs]);
   const shown = useMemo(() => {
@@ -67,6 +88,13 @@ export default function Logs({ logs = [] }) {
         }}
         className="min-h-0 flex-1 overflow-auto bg-ink-950/50 p-2 font-mono text-[11px] leading-relaxed"
       >
+        <Older
+          end={!live.length || (pages > 0 && !!past.data?.end)}
+          loading={pages > 0 && past.loading}
+          onMore={() => { was.current = scroller.current?.scrollHeight ?? null; setFollow(false); setAsked({ looking, pages: pages + 1 }); }}
+          label={tr(shown.length ? 'Show the older lines' : 'Look in the older lines')}
+          className="font-sans"
+        />
         {!shown.length ? (
           <p className="grid h-full place-items-center p-6 text-center font-sans text-[12px] text-slate-500">{logs.length ? tr('No line matches what you are looking for.') : tr('No line yet. They appear here as ISL works.')}</p>
         ) : shown.map((l, i) => (

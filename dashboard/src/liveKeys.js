@@ -21,13 +21,13 @@
  */
 export const EVENT_KEYS = {
   // ── the iteration pipeline ────────────────────────────────────────────────
-  'iteration.started': ['iterations', 'iteration:*', 'runs:*', 'backlog', 'backlog-claims', 'inbox'],
+  'iteration.started': ['iterations*', 'iteration:*', 'runs:*', 'backlog', 'backlog-claims', 'inbox'],
   'iteration.phase': ['iteration:*'],
   'impl.task_started': ['iteration:*'],
   'impl.task_finished': ['iteration:*', 'conversations:*', 'conversation:*'],
   'iteration.replayed': ['iteration:*', 'runs:*'],
-  'iteration.plan': ['iterations', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
-  'iteration.finished': ['iterations', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*'],
+  'iteration.plan': ['iterations*', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
+  'iteration.finished': ['iterations*', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*'],
   'review.decided': ['review:*', 'insight:review', 'inbox', 'auto-promote'],
   'impl.answered': ['conversations:*'],
   'backlog.handed_over': ['backlog'],
@@ -39,7 +39,7 @@ export const EVENT_KEYS = {
   // ── the control plane ─────────────────────────────────────────────────────
   'control.loop': ['runs:*', 'health'],
   'control.tick': ['runs:*'],
-  'control.restart_all_done': ['runs:*', 'iterations', 'inbox'],
+  'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
   'config.changed': ['backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today'],
   'coverage.measured': ['coverage-measured', 'coverage', 'impact'],
 
@@ -69,12 +69,12 @@ export const EVENT_KEYS = {
   'reliability.distilled': ['reliability:*', 'memory'],
   'reliability.applied': ['reliability:*', 'inbox'],
   'file.saved': ['files:*', 'services', 'health'],
-  'proposal.created': ['inbox'],
-  'proposal.approved': ['calibration', 'decisions', 'inbox', 'proposal:*'],
-  'proposal.rejected': ['calibration', 'decisions', 'inbox', 'proposal:*'],
-  'proposal.applied': ['health', 'proposal:*'],
-  'proposal.apply_failed': ['inbox', 'proposal:*'],
-  'verify.finished': ['proposal:*', 'inbox'],
+  'proposal.created': ['proposals:*', 'inbox'],
+  'proposal.approved': ['proposals:*', 'calibration', 'decisions', 'inbox', 'proposal:*'],
+  'proposal.rejected': ['proposals:*', 'calibration', 'decisions', 'inbox', 'proposal:*'],
+  'proposal.applied': ['proposals:*', 'health', 'proposal:*'],
+  'proposal.apply_failed': ['proposals:*', 'inbox', 'proposal:*'],
+  'verify.finished': ['proposals:*', 'proposal:*', 'inbox'],
   // A different codebase, or the same one from another folder: nothing cached is about it any more.
   'project.activated': ['*'],
   'project.source_changed': ['*'],

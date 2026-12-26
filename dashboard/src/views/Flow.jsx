@@ -4,6 +4,7 @@ import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { AGENT_META, Empty } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import Older, { pagesOf } from '../components/Older.jsx';
 import Stale from '../components/runs/Stale.jsx';
 import Timeline from '../components/runs/Timeline.jsx';
 import { AgentWorking, LastRun, NowRunning, StepTimes } from '../components/runs/NowRunning.jsx';
@@ -16,9 +17,10 @@ export { mergeFlowEvents, phaseTimings };
 export default function Flow({ events, orchestrator, iteration, activeRun }) {
   const [, tick] = useState(0);
   // `events` is what the socket delivered to this tab. The stored ones make the page survive a reload.
-  const history = useResource('events', () => api.events(400), { interval: SAFETY_NET_MS });
-  const merged = useMemo(() => mergeFlowEvents(history.data, events), [history.data, events]);
-  const steps = useMemo(() => timeline(merged), [merged]);
+  const [pages, setPages] = useState(1);
+  const history = useResource(`events:${pages}`, () => pagesOf(async (limit, before) => [...await api.events(limit, before)].reverse(), pages, 400), { interval: SAFETY_NET_MS, keep: true });
+  const merged = useMemo(() => mergeFlowEvents(history.data?.rows, events), [history.data, events]);
+  const steps = useMemo(() => timeline(merged, pages * 300), [merged, pages]);
 
   const run = activeRun || (iteration?.controller?.running ? { id: iteration.controller.current ?? null } : null);
   const running = !!run;
@@ -51,6 +53,7 @@ export default function Flow({ events, orchestrator, iteration, activeRun }) {
           <h2 className="border-b border-ink-800 px-4 py-2.5 text-[13px] font-medium text-slate-200">{tr('What is happening')}</h2>
           <div className="max-h-[70vh] min-h-0 flex-1 overflow-auto p-4 lg:max-h-none">
             {steps.length ? <Timeline steps={steps} /> : <Empty icon="pulse" title={tr('Nothing has happened yet')} hint={tr('Start the loop, or run it once.')} />}
+            <Older end={history.data?.end ?? true} loading={history.loading} onMore={() => setPages(pages + 1)} />
           </div>
         </section>
       </div>

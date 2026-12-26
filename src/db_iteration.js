@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS iterations (
   dismissed      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_iter_status ON iterations(status);
+CREATE INDEX IF NOT EXISTS idx_iter_started ON iterations(started_at);
 
 CREATE TABLE IF NOT EXISTS phases (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -156,6 +157,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   tokens       INTEGER             -- used by the model to do it, reading and writing
 );
 CREATE INDEX IF NOT EXISTS idx_task_iter ON tasks(iteration_id);
+CREATE INDEX IF NOT EXISTS idx_task_agent ON tasks(agent);
 
 CREATE TABLE IF NOT EXISTS kpi (
   key   TEXT PRIMARY KEY,
@@ -647,8 +649,9 @@ export const getIteration = (id, opts) => {
   return r ? rowToIter(r, opts) : null;
 };
 
-export const listIterations = (limit = 40) =>
-  db.prepare('SELECT * FROM iterations ORDER BY id DESC LIMIT ?').all(limit).map((r) => rowToIter(r));
+/** Newest first; `before` is the id where the page above ended. */
+export const listIterations = (limit = 40, before = Number.MAX_SAFE_INTEGER) =>
+  db.prepare('SELECT * FROM iterations WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit).map((r) => rowToIter(r));
 
 export const countTodayIterations = () => {
   const dayStart = new Date();

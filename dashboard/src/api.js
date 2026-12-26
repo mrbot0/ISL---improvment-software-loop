@@ -28,6 +28,12 @@ const put = send('PUT');
 const patch = send('PATCH');
 const del = send('DELETE');
 
+/** The query of a page of a list, with only what was asked for. */
+const page = (of) => {
+  const q = new URLSearchParams(Object.entries(of).filter(([, v]) => v)).toString();
+  return q && `?${q}`;
+};
+
 export const api = {
   state: () => get('/api/state'),
   health: () => get('/api/health'),
@@ -97,8 +103,9 @@ export const api = {
   // iteration engine
   // The path stays a literal and the query is built beside it: an endpoint hidden inside a
   // template interpolation cannot be checked against the server's routes.
-  events: (limit) => get('/api/events' + (limit ? `?${new URLSearchParams({ limit })}` : '')),
-  iterations: (limit) => get('/api/iterations' + (limit ? `?${new URLSearchParams({ limit })}` : '')),
+  events: (limit, before) => get('/api/events' + page({ limit, before })),
+  iterations: (limit, before) => get('/api/iterations' + page({ limit, before })),
+  proposals: (of = {}) => get('/api/proposals' + page(of)),
   iteration: (id) => get(`/api/iterations/${id}`),
   backlog: () => get('/api/backlog'),
   setKpi: (body) => post('/api/kpi', body),

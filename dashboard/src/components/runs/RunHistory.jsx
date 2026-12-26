@@ -7,7 +7,7 @@ import { RunStatus, Score } from './pills.jsx';
 import { nFeatures, nFiles, nImprovements } from './words.js';
 
 /** The list of runs, with its filters. The filter lives in the page, because opening a run from elsewhere may have to clear it. */
-export default function RunHistory({ runs, shown, filter, onFilter, selected, onSelect }) {
+export default function RunHistory({ runs, shown, filter, onFilter, selected, onSelect, after }) {
   return (
     <section className="card flex min-h-[18rem] flex-1 flex-col">
       <div className="space-y-2 border-b border-ink-800 p-3">
@@ -40,6 +40,7 @@ export default function RunHistory({ runs, shown, filter, onFilter, selected, on
             {shown.map((r) => <li key={r.id}><Row run={r} current={selected === r.id} onSelect={onSelect} /></li>)}
           </ul>
         )}
+        {after}
       </div>
     </section>
   );

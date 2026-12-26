@@ -198,13 +198,15 @@ const _cache = new Map(); // key -> { data, ts }
 const _inflight = new Map(); // key -> promise
 const _subs = new Map(); // key -> Set<refetch fn>  (for live invalidation)
 
-export function useResource(key, fetcher, { interval = 0, enabled = true } = {}) {
+export function useResource(key, fetcher, { interval = 0, enabled = true, keep = false } = {}) {
   const [, force] = useState(0);
   const cached = _cache.get(key);
   const stateRef = useRef(null);
   const latest = useRef(null); // the request this hook is waiting for; an older answer is ignored
   // Another key is another question: the previous answer must not be shown under it, not even for a moment.
-  if (stateRef.current?.key !== key) stateRef.current = { key, data: cached?.data ?? null, loading: !cached, error: null };
+  // `keep`: the key asks for more of the same list, so what is on the page stays until the rest arrives.
+  const until = () => (keep ? stateRef.current?.data ?? null : null);
+  if (stateRef.current?.key !== key) stateRef.current = { key, data: cached?.data ?? until(), loading: !cached, error: null };
 
   const run = useCallback(() => {
     if (!enabled) return;
@@ -226,7 +228,7 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
     if (!enabled) return;
     // Instant paint from cache, then refresh.
     const c = _cache.get(key);
-    stateRef.current = { key, data: c?.data ?? null, loading: !c, error: null };
+    stateRef.current = { key, data: c?.data ?? until(), loading: !c, error: null };
     run();
     // Subscribe so a WS-driven invalidateResource(key) refetches this mounted view live.
     if (!_subs.has(key)) _subs.set(key, new Set());

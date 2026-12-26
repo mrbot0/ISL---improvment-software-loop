@@ -1,6 +1,6 @@
 import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import { can } from './platform/rbac.js';
-import { listLimit } from './platform/limits.js';
+import { listBefore, listLimit } from './platform/limits.js';
 import { hasToEnrol } from './platform/secondFactor.js';
 import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
 import { startHousekeeping } from './platform/housekeeping.js';
@@ -376,7 +376,7 @@ app.post('/api/backlog/reclaim', wrap((req, res) => {
 /** Run a codebase survey now (grounded backlog refresh), without touching what's there. */
 app.post('/api/backlog/survey', wrap(async (_req, res) => ok(res, await survey({}))));
 
-app.get('/api/events', wrap((req, res) => ok(res, listEvents(listLimit(req.query.limit, 200)).map((e) => eventFor(req.user, e)))));
+app.get('/api/events', wrap((req, res) => ok(res, listEvents(listLimit(req.query.limit, 200), listBefore(req.query.before)).map((e) => eventFor(req.user, e)))));
 // What an agent was told, asked, read and decided, word for word. It quotes the code: only who may read that sees it.
 app.get('/api/conversations', wrap((req, res) => {
   const [runId, iterationId] = [req.query.run, req.query.iteration].map((v) => (v === undefined ? null : Number(v)));
@@ -396,8 +396,8 @@ app.post('/api/writing-language', wrap((req, res) => {
   emit('config.changed', { what: 'writing-language' });
   ok(res, languages());
 }));
-app.get('/api/runs', wrap((req, res) => ok(res, listRuns(listLimit(req.query.limit, 50)))));
-app.get('/api/plans', wrap((req, res) => ok(res, { list: listPlans(listLimit(req.query.limit, 50)), byCriticality: countPlansByCriticality() })));
+app.get('/api/runs', wrap((req, res) => ok(res, listRuns(listLimit(req.query.limit, 50), listBefore(req.query.before)))));
+app.get('/api/plans', wrap((req, res) => ok(res, { list: listPlans(listLimit(req.query.limit, 50), listBefore(req.query.before)), byCriticality: countPlansByCriticality() })));
 
 /* ------------------------------- metrics ---------------------------------- */
 
@@ -409,7 +409,7 @@ mountManagerRoutes(app, { wrap, managers: () => managersRef, setManagerEnabled, 
 
 /* ------------------------- iteration engine ------------------------------- */
 
-app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(listLimit(req.query.limit, 40)))));
+app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(listLimit(req.query.limit, 40), listBefore(req.query.before)))));
 
 app.get('/api/iterations/:id', wrap((req, res) => {
   const it = getIteration(Number(req.params.id), { withDiff: true });
@@ -590,7 +590,9 @@ app.get('/api/logs', wrap((req, res) =>
   ok(res, listLogs({
     level: req.query.level,
     source: req.query.source,
+    text: req.query.text ? String(req.query.text).slice(0, 200) : undefined,
     sinceId: Number(req.query.since) || 0,
+    before: listBefore(req.query.before),
     limit: listLimit(req.query.limit, 300),
   })),
 ));
@@ -637,7 +639,7 @@ app.post('/api/orchestrator/settings', wrap((req, res) => {
 
 app.get('/api/proposals', wrap((req, res) => {
   const status = req.query.status ? String(req.query.status).split(',') : undefined;
-  ok(res, listProposals({ status, agentId: req.query.agentId, limit: listLimit(req.query.limit, 100) }));
+  ok(res, listProposals({ status, agentId: req.query.agentId, limit: listLimit(req.query.limit, 100), before: listBefore(req.query.before) }));
 }));
 
 app.get('/api/proposals/:id', wrap((req, res) => {

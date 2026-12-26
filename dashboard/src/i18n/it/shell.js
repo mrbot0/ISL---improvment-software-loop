@@ -313,4 +313,7 @@ export default {
   'It will probably take {what}. You asked to be told before a run like this one.': 'Richiederà probabilmente {what}. Hai chiesto di essere avvisato prima di un\'esecuzione come questa.',
   'Start it': 'Avviala',
   'The limit on spending is reached': 'Il limite di spesa è raggiunto',
+  'Show the older ones': 'Mostra i più vecchi',
+  'Show the older lines': 'Mostra le righe più vecchie',
+  'Look in the older lines': 'Cerca nelle righe più vecchie',
 };

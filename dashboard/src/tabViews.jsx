@@ -70,7 +70,7 @@ export const TAB_VIEWS = {
   // `user` is needed for the segregation-of-duties check: the reviewer must be told they wrote a
   // change BEFORE they try to approve it.
   review: (c) => <v.Review toast={c.toast} user={c.user} />,
-  proposals: (c) => full(<v.Proposals proposals={c.proposals} onOpen={c.openProposal} selectedId={c.openProposalId} />),
+  proposals: (c) => full(<v.Proposals proposals={c.proposals} counts={c.metrics?.proposalsByStatus} onOpen={c.openProposal} selectedId={c.openProposalId} />),
   notifications: (c) => <v.Notifications notifications={c.notifications} actions={c.actions} onNavigate={c.go} />,
 
   runs: (c) => <v.Runs control={c.control} toast={c.toast} />,

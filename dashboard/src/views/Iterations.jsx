@@ -6,6 +6,7 @@ import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Empty, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import Older, { pagesOf } from '../components/Older.jsx';
 import RunDetail from '../components/runs/RunDetail.jsx';
 import RunHistory from '../components/runs/RunHistory.jsx';
 import Stale from '../components/runs/Stale.jsx';
@@ -23,8 +24,9 @@ const NO_FILTER = { status: 'all', query: '' };
 export default function Iterations({ openId = null, onNavigate, iteration, control, actions, thoughts, toast }) {
   // `/api/state` carries the last 15 runs so the shell can draw at once. Counting and filtering need the
   // history, which only this page fetches.
-  const deep = useResource('iterations', () => api.iterations(250), { interval: SAFETY_NET_MS });
-  const runs = deep.data?.length ? deep.data : iteration?.recent || [];
+  const [pages, setPages] = useState(1);
+  const deep = useResource(`iterations:${pages}`, () => pagesOf(api.iterations, pages, 250), { interval: SAFETY_NET_MS, keep: true });
+  const runs = deep.data?.rows.length ? deep.data.rows : iteration?.recent || [];
   const [selected, setSelected] = useState(openId);
   // `#/iterations/206` is the address of one run: a notification opens it, and it can be sent to somebody.
   useEffect(() => { if (openId != null) setSelected(openId); }, [openId]);
@@ -63,7 +65,7 @@ export default function Iterations({ openId = null, onNavigate, iteration, contr
         <Stale {...deep} />
         <Pipeline control={control} actions={actions} thought={thoughts?.__iteration} toast={toast} />
         <Restartable runs={control?.restartable || []} busy={restarting || control?.running} onOpen={open} onRestart={restart} />
-        <RunHistory runs={runs} shown={shown} filter={filter} onFilter={setFilter} selected={current} onSelect={open} />
+        <RunHistory runs={runs} shown={shown} filter={filter} onFilter={setFilter} selected={current} onSelect={open} after={<Older end={deep.data?.end ?? true} loading={deep.loading} onMore={() => setPages(pages + 1)} />} />
       </div>
 
       <div className={`card min-h-0 overflow-hidden ${kept ? '' : 'hidden lg:block'}`}>

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { computeMetrics, db, getAgent } from '../db.js';
+import { computeMetrics, db, getAgent, whileUnchanged } from '../db.js';
 import { inferArea, recordedArea } from '../core/decisionNetwork.js';
 import { languageName, languageOf } from '../languages.js';
 import { blastRadius } from '../iteration/blastRadius.js';
@@ -25,11 +25,12 @@ const PASSED = new Set(['verified', 'approved', 'applied']);
 export const recentMetrics = () => computeMetrics({ days: threshold('judgeDays') });
 
 /** The proposals of the last days, without their code. */
-const proposalsSince = (since) => db.prepare(
-  `SELECT id, agent_id, status, severity, created_at, updated_at, verification,
+const failedCheck = (verification) => parse(verification, {}).checks?.find((c) => c && c.ok === false && !c.skipped)?.name ?? null;
+const proposalsOf = (days) => whileUnchanged(`proposals:${days}`, () => db.prepare(
+  `SELECT id, agent_id, status, severity, created_at, updated_at, CASE WHEN status = 'failed' THEN verification END AS verification,
           (SELECT json_group_array(json_extract(f.value, '$.path')) FROM json_each(proposals.files) f) AS paths
      FROM proposals WHERE updated_at >= ? ORDER BY updated_at`,
-).all(since).map((r) => ({ ...r, paths: parse(r.paths, []).filter(Boolean) }));
+).all(ago(days)).map(({ verification, ...r }) => ({ ...r, check: failedCheck(verification), paths: parse(r.paths, []).filter(Boolean) })));
 
 /* ------------------------------- quality ---------------------------------- */
 
@@ -38,7 +39,7 @@ export function passRateBy(days = threshold('judgeDays')) {
   const areas = new Map();
   const languages = new Map();
   const count = (map, name, ok) => { const e = map.get(name) || { name, passed: 0, failed: 0 }; e[ok ? 'passed' : 'failed']++; map.set(name, e); };
-  for (const p of proposalsSince(ago(days))) {
+  for (const p of proposalsOf(days)) {
     const ok = PASSED.has(p.status);
     if (!ok && p.status !== 'failed') continue;
     count(areas, inferArea(p.paths), ok);
@@ -52,12 +53,11 @@ export function passRateBy(days = threshold('judgeDays')) {
 export function failingChecks(days = threshold('judgeDays'), agentId = null) {
   const by = new Map();
   let of = 0;
-  for (const p of proposalsSince(ago(days))) {
+  for (const p of proposalsOf(days)) {
     if (p.status !== 'failed' || (agentId && p.agent_id !== agentId)) continue;
-    const check = parse(p.verification, {}).checks?.find((c) => c && c.ok === false && !c.skipped);
-    if (!check?.name) continue;
+    if (!p.check) continue;
     of++;
-    by.set(check.name, (by.get(check.name) || 0) + 1);
+    by.set(p.check, (by.get(p.check) || 0) + 1);
   }
   return [...by].map(([name, failed]) => ({ name, failed, share: pct(failed, of) })).sort((a, b) => b.failed - a.failed);
 }
@@ -66,7 +66,7 @@ export function failingChecks(days = threshold('judgeDays'), agentId = null) {
 export function qualityCurve(days = 60) {
   const by = new Map();
   const on = (ts) => { const t = Math.floor(ts / DAY) * DAY; if (!by.has(t)) by.set(t, { t, passed: 0, failed: 0, scores: [] }); return by.get(t); };
-  for (const p of proposalsSince(ago(days))) {
+  for (const p of proposalsOf(days)) {
     if (PASSED.has(p.status)) on(p.updated_at).passed++;
     else if (p.status === 'failed') on(p.updated_at).failed++;
   }
@@ -205,7 +205,7 @@ export function bestSize(current, sizes = runsBySize(), minRuns = 5) {
 /** What an agent does well and what it does not, from its own proposals: the words of a better objective. */
 export function objectiveFor(agentId, days = 90) {
   const areas = new Map();
-  for (const p of proposalsSince(ago(days))) {
+  for (const p of proposalsOf(days)) {
     if (p.agent_id !== agentId || !['applied', 'rejected', 'failed'].includes(p.status)) continue;
     const area = inferArea(p.paths);
     const e = areas.get(area) || { area, tries: 0, good: 0 };

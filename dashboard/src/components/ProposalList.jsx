@@ -5,7 +5,7 @@ import Chips from './runs/Chips.jsx';
 import { PROPOSAL_STATUS, SEVERITY, Tag } from './runs/pills.jsx';
 import { t as tr } from '../i18n.js';
 
-const GROUPS = [
+export const GROUPS = [
   { id: 'review', label: 'To review', holds: ['verified', 'failed', 'verifying'], none: 'No proposal is waiting for you', hint: 'Agents that work on their own leave their proposals here. Start one from the Agents page.' },
   { id: 'ideas', label: 'Ideas', holds: ['idea'], none: 'No ideas yet', hint: 'What the research agent finds online shows up here.' },
   { id: 'landed', label: 'Landed', holds: ['approved', 'applied'], none: 'No proposal has landed yet', hint: null },
@@ -16,21 +16,24 @@ const ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
 /** Ready to decide first, then the most severe, then the newest. */
 const byUrgency = (a, b) => (b.status === 'verified') - (a.status === 'verified') || (ORDER[a.severity] ?? 4) - (ORDER[b.severity] ?? 4) || b.id - a.id;
 
-export default function ProposalList({ proposals = [], onOpen, selectedId }) {
-  const [tab, setTab] = useState('review');
+export default function ProposalList({ proposals = [], counts, tab: chosen, onTab, loading = false, onOpen, selectedId, after }) {
+  const [own, setOwn] = useState('review');
+  const tab = chosen ?? own;
   const group = GROUPS.find((g) => g.id === tab);
   const inGroup = (g) => proposals.filter((p) => g.holds.includes(p.status));
+  // Of all there are, not of the ones that have been read.
+  const howMany = (g) => (counts ? g.holds.reduce((n, s) => n + (counts[s] || 0), 0) : inGroup(g).length);
   const rows = tab === 'review' ? inGroup(group).sort(byUrgency) : inGroup(group);
 
   return (
     <section className="card flex min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-800 px-3 py-2">
         <h2 className="text-[13px] font-medium text-slate-200">{tr('Proposals')}</h2>
-        <Chips label={tr('Filter')} value={tab} onChange={setTab} options={GROUPS.map((g) => ({ id: g.id, label: tr(g.label), count: inGroup(g).length }))} />
+        <Chips label={tr('Filter')} value={tab} onChange={onTab ?? setOwn} options={GROUPS.map((g) => ({ id: g.id, label: tr(g.label), count: howMany(g) }))} />
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        {!rows.length ? <Empty icon="proposal" title={tr(group.none)} hint={group.hint && tr(group.hint)} /> : (
+        {!rows.length && loading ? <p className="grid place-items-center p-8"><Spinner /></p> : !rows.length ? <Empty icon="proposal" title={tr(group.none)} hint={group.hint && tr(group.hint)} /> : (
           <ul className="divide-y divide-ink-800/70">
             {rows.map((p) => (
               <li key={p.id}>
@@ -60,6 +63,7 @@ export default function ProposalList({ proposals = [], onOpen, selectedId }) {
             ))}
           </ul>
         )}
+        {after}
       </div>
     </section>
   );
