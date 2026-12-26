@@ -18,6 +18,7 @@ import { countPractices } from '../bestpractices/bestPracticesDb.js';
 import { listProjects, getProject, createProject, updateProject, archiveProject, browseFolders } from './projects.js';
 import { activateProject, findFiles, getActiveProject } from './activeProject.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
+import { slowRequests } from './slowRequests.js';
 import { listDatabases, listTables, readTable, runQuery } from './dbExplorer.js';
 import { requireAuth, requireAdmin } from './authMiddleware.js';
 import { listLimit } from './limits.js';
@@ -239,6 +240,8 @@ export function mountPlatformRoutes(app, ctx = {}) {
       ollama: { model: ollama.model, chatModel: ollama.chatModel, host: ollama.host },
     });
   }));
+
+  app.get('/api/admin/slow-requests', requireAdmin, wrap((_req, res) => res.json(slowRequests())));
 
   /* --------------------------- database explorer ------------------------- */
   // Read-only inspection of every ISL database. Admin-only, SELECT-only.

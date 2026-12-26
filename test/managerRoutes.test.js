@@ -30,6 +30,9 @@ before(async () => {
   openProjectDb(path.join(dir, 'p.sqlite'));
   upsertAgent({ id: 'security', name: 'Security', description: 'test' });
   managers = startManagers();
+  // They have their first look, and then keep quiet: one that spoke during a test would take back the advice the test wrote.
+  await new Promise((r) => { setTimeout(r, 400); });
+  managers.all.forEach((m) => m.stop());
   const app = express();
   app.use(express.json(), (req, _res, next) => { req.user = user; next(); });
   const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => res.status(e.status || 500).json({ error: e.message }));

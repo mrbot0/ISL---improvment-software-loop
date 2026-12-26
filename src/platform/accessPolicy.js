@@ -40,14 +40,14 @@ const RULES = [
   [/^\/api\/(scope|goal|kpi|flaky\/(retries|quarantine|release))(\/|$)/, 'scope.write'],
   [/^\/api\/(schedule|writing-language)$/, 'scope.write'],
   [/^\/api\/models\/(config|reset|adopt|assignments|routing)(\/|$)/, 'scope.write'],
-  [/^\/api\/(control\/config|iteration\/loop\/settings|orchestrator\/settings|agents\/[^/]+(\/prompts\/.*)?)$/, 'scope.write'],
+  [/^\/api\/(control\/config|agents\/[^/]+(\/prompts\/.*)?)$/, 'scope.write'],
 
   [/^\/api\/(backlog|structural|coverage\/seed|frontend-audit|cross-project|memory|bestpractices)(\/|$)/, 'backlog.write'],
   [/^\/api\/(context|compliance)\/findings\//, 'backlog.write'],
   [/^\/api\/context\/glossary(\/|$)/, 'backlog.write'],
 
   // Running things: the loop, the agents, the checks, the app.
-  [/^\/api\/(control|iteration|iterations|orchestrator|agents|runs|repair|runtime|research|reliability|services|chat|files|schedule|models|proposals|context|compliance|knowledge|health-index|summary|dora|coverage|dependencies|flaky|regression|deploy)(\/|$)/, 'loop.run'],
+  [/^\/api\/(control|iterations|agents|runs|repair|runtime|research|reliability|services|chat|files|schedule|models|proposals|context|compliance|knowledge|health-index|summary|dora|coverage|dependencies|flaky|regression|deploy)(\/|$)/, 'loop.run'],
 ];
 
 /**

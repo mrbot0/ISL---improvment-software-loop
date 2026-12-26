@@ -789,6 +789,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
             onToken: (text, kind) => emit('impl.token', { iterationId, taskTitle: task.title, text, kind }),
           }),
         signal,
+        useModel,
       );
       tokensIn += usage?.promptTokens || 0;
       tokensOut += usage?.evalTokens || 0;

@@ -68,7 +68,7 @@ export async function secondOpinion(tasks, { briefing = '', signal, logger = log
   const { model } = reviewerFor('review', [modelFor('plan')]);
   let answer;
   try {
-    answer = await llmGate.run(() => ask({ system: `${SYSTEM}\n${DATA_RULE}`, user, model, purpose: 'plan', temperature: 0.1, schema: PLAN_OPINION, signal }), signal);
+    answer = await llmGate.run(() => ask({ system: `${SYSTEM}\n${DATA_RULE}`, user, model, purpose: 'plan', temperature: 0.1, schema: PLAN_OPINION, signal }), signal, model);
   } catch (err) {
     if (err.message === 'interrupted') throw err;
     logger.warn?.(`nobody checked the plan: ${err.message}`);

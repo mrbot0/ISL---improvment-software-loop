@@ -89,7 +89,7 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
 
       // Control-plane heartbeat / hello: patch the control slice. One loop, one shape.
       if (evt.type === 'state' || evt.type === 'hello') {
-        setSnapshot((s) => (s ? { ...s, control: evt.state, orchestrator: evt.state } : s));
+        setSnapshot((s) => (s ? { ...s, control: evt.state } : s));
         return;
       }
 
@@ -174,7 +174,7 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
     restartIteration: (id) => act(() => api.controlRestart(id)),
     setControl: (body) => act(() => api.controlConfig(body)),
 
-    settings: (body) => act(() => api.settings(body)),
+    settings: (body) => act(() => api.controlConfig(body)),
     setKpi: (body) => act(() => api.setKpi(body)),
     readNotifications: () => act(api.readNotifications),
     promote: (upTo, opts) => act(() => api.promote(upTo, opts)),
@@ -190,7 +190,6 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
     logs,
     thoughts,
     control: snapshot?.control,
-    orchestrator: snapshot?.control, // legacy alias — same object, one loop
     agents: snapshot?.agents || [],
     proposals: snapshot?.proposals || [],
     runs: snapshot?.runs || [],

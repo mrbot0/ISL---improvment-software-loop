@@ -6,7 +6,7 @@ import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { PageHeader } from '../components/ui.jsx';
-import { t as tr } from '../i18n.js';
+import { getLocale, t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
 /** Seconds as the two largest units: "3d 4h" says more than 273600. */
@@ -76,6 +76,7 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
                 </Block>
               </div>
               <Isolation status={h.isolation} toast={toast} />
+              {isAdmin && <SlowRequests />}
             </>
           );
         }}
@@ -136,6 +137,39 @@ function Isolation({ status, toast }) {
     </Block>
   );
 }
+
+/** Which questions to the server take more than a second, so that a slow page has a name. */
+function SlowRequests() {
+  const { data } = useResource('slow-requests', api.slowRequests, { interval: SAFETY_NET_MS });
+  if (!data) return null;
+  return (
+    <Block title={tr('Speed of the server')} icon="clock" ok={!data.slow} state={data.slow === 0 ? tr('no slow answer') : data.slow === 1 ? tr('1 slow answer') : tr('{n} slow answers', { n: data.slow })}>
+      <Fact label={tr('Answers given since it started')} value={data.answered.toLocaleString(getLocale())} />
+      <Fact label={tr('Longest time without answering anybody')} value={seconds(data.longestStallMs)} />
+      {data.routes.length > 0 && (
+        <div className="overflow-x-auto pt-2">
+          <table className="w-full text-left text-[12px]">
+            <caption className="pb-1 text-left text-[11px] text-slate-500">{tr('The last 100 answers that took more than a second. What was asked is not kept, only where.')}</caption>
+            <thead className="text-slate-500">
+              <tr>{[tr('Address'), tr('Times'), tr('On average'), tr('Slowest')].map((h, i) => <th key={h} scope="col" className={`py-1 pr-4 font-normal ${i ? 'text-right' : ''}`}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {data.routes.map((r) => (
+                <tr key={`${r.method} ${r.route}`} className="border-t border-ink-700/60 text-slate-300">
+                  <td className="py-1 pr-4 font-mono text-[11px]">{r.method} {r.route}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{r.times}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{seconds(r.averageMs)}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{seconds(r.slowestMs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Block>
+  );
+}
+const seconds = (ms) => `${(ms / 1000).toLocaleString(getLocale(), { maximumFractionDigits: 1 })} s`;
 
 const Block = ({ title, icon, ok, state, action, children }) => (
   <section className="card p-4">

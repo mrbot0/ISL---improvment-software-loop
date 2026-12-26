@@ -21,3 +21,42 @@ describe('i18n', () => {
     expect(getLocale()).toBe('it');
   });
 });
+
+describe('a language that is not there yet', () => {
+  const fresh = async () => {
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    localStorage.clear();
+    return import('./i18n.js');
+  };
+
+  it('is downloaded when it is chosen, and the page changes once it has arrived', async () => {
+    const m = await fresh();
+    m.setLocale('it');
+    expect(m.getLocale()).toBe('en');
+    expect(m.t('Save')).toBe('Save');
+    await new Promise((r) => { setTimeout(r, 50); });
+    await m.ready();
+    expect([m.getLocale(), m.t('Save'), typeof m.serverWords()]).toEqual(['it', 'Salva', 'object']);
+  });
+
+  it('does not win over a choice made after it', async () => {
+    const m = await fresh();
+    m.setLocale('it');
+    m.setLocale('en');
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(m.getLocale()).toBe('en');
+  });
+
+  it('is there before the first page is drawn, when it is the one that was kept', async () => {
+    const m0 = await fresh();
+    localStorage.setItem('isl.locale', 'it');
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    const m = await import('./i18n.js');
+    await m.ready();
+    expect(m.t('Save')).toBe('Salva');
+    expect(document.documentElement.lang).toBe('it');
+    expect(m0).not.toBe(m);
+  });
+});

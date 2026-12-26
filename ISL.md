@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-26:** 225 backend modules (~47,100 lines), 48 dashboard views and 136
-components (~20,800 lines), 312 HTTP endpoints, 61 database tables, 13 improvement agents,
+**Scale, as of 2026-12-26:** 235 backend modules (~48,300 lines), 48 dashboard views and 137
+components (~21,000 lines), 305 HTTP endpoints, 61 database tables, 13 improvement agents,
 13 managers, 53 language toolchain adapters.
 
 ---
@@ -601,11 +601,13 @@ those found in the documents are given as something to read, never as an instruc
 
 ## 15. The knowledge index (hybrid RAG)
 
-`context/knowledgeIndex.js` builds a retrieval index over every code file (path + exported symbols +
-head), every shared-memory lesson, and every landed change. Two signals are blended:
+`context/knowledgeIndex.js` builds a retrieval index over every code file, every shared-memory lesson, and every
+landed change. A file is cut where its functions start, comments above them included, and each piece is found on its
+own: an answer names the function and its line, also at the end of a long file. No file gives more than two answers.
+Only the files that changed are read again. Two signals are blended:
 
 - **lexical** — BM25 over a camelCase-aware tokenizer, with an exact-symbol-match boost
-- **vector** — cosine similarity of `nomic-embed-text` embeddings, content-hash cached
+- **vector** — cosine similarity of `nomic-embed-text` embeddings, content-hash cached, asked sixteen at a time
 
 Exposed as the `search_knowledge` tool to the implementer and to Alfred (the chat assistant), and as
 `similarChanges(query)` which retrieves the most similar **past landed change** so the implementer
@@ -635,8 +637,22 @@ skipped instead of failing. *Agents → Models* shows all of it and lets you pin
 **Provider abstraction.** Default is local Ollama. Setting `ISL_LLM_PROVIDER=openai` routes to any
 OpenAI-compatible chat-completions API.
 
+**Two servers at once.** A plain name is a model of the usual provider. `remote:` or `local:` in front of a name means
+the other one, so each phase can use whichever suits it (`core/modelPlace.js`). A remote provider that is busy is
+called again after the wait it asks for.
+
 **Detection.** `core/models.js` asks the configured host what it actually has, so Settings offers
 real choices rather than a typed string.
+
+**How much a model reads and writes.** `core/modelContext.js` gives each local model the context it was made for, within
+the memory of the machine and `OLLAMA_NUM_CTX`; a text that is still too long loses its middle, never its instructions,
+and a reviewer is never given a shortened change: it reads it in parts. An answer has a greatest length
+(`ISL_MAX_ANSWER_TOKENS`), and a model that goes round in circles is stopped and asked once more. Long reasoning is used
+to decide, to write and to understand an error, not to choose the next file to open (`core/pace.js`).
+
+**Fewer loads.** A computer that cannot hold two models loads one and throws the other away. A manager does not give an
+agent a second model only because its name says "coder" when the two do not fit together, and among the tasks that wait
+their turn those that need the model already in memory go first, passing the others four times at most.
 
 Every call — local or remote — passes the egress firewall (§23) and the cost meter (§27), because
 both are wired at the single choke point in `src/ollama.js` rather than at each call site.
@@ -1038,8 +1054,12 @@ how a budget silently never fires.
 
 - **Failed calls are metered too** — they consumed tokens upstream, and a meter that counts only
   successes under-reports precisely when things go wrong.
-- **Soft** warns and signals degradation to cheaper models; **hard** stops *new* iterations while
-  letting in-flight ones finish, because abandoning a run mid-flight leaves a half-applied change.
+- **Soft** warns; **hard** refuses new runs and stops the one in progress before its next call to a model. Its work is
+  kept, so it can be restarted from there when there is room again.
+- **An answer that was cut or repeated counts too**, estimated from its text when the provider does not say.
+- **One agent has a ceiling of its own**: chosen by you in its card, or four times what it usually needs. Past it, it
+  gets two steps to bring the job to an end.
+- **Before you start a run** ISL says how long it will take and what it will use, from the runs that went before.
 - **Efficiency returns `null`, not zero, when the denominator is missing** — "we spent X and produced
   nothing measurable yet" is the honest answer.
 
@@ -1367,7 +1387,9 @@ Environment (`.env`), all optional:
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Local model host |
 | `OLLAMA_MODEL` | `qwen3.6:latest` | Default model |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Embeddings; empty disables vectors |
-| `OLLAMA_NUM_CTX` | `32768` | Context window |
+| `OLLAMA_NUM_CTX` | `32768` | The most text a local model reads at once; less for those made for less |
+| `ISL_MAX_ANSWER_TOKENS` | `16384` | The greatest length of one answer |
+| `ISL_THINKING` | — | `always` keeps long reasoning on at every step (§16) |
 | `ISL_MODEL_IMPLEMENT` / `_REVIEW` / `_SECURITY` / `_PLAN` / `_RESEARCH` | — | Per-role model override |
 | `ISL_LLM_PROVIDER` | `ollama` | `openai` routes to an OpenAI-compatible API |
 | `ISL_LLM_BASE_URL` / `ISL_LLM_API_KEY` | — | That API's endpoint and key |
@@ -1389,26 +1411,32 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-312 endpoints. By area:
+305 endpoints. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 37 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, webhooks, texts addressed to the agents |
-| `admin` | 26 | users and invitations, second factor, sessions, backups, retention, databases, menu, system |
+| `admin` | 27 | users and invitations, second factor, sessions, backups, retention, databases, menu, system, slow requests |
 | `runtime` · `models` · `context` | 14 each | boot, stop, logs, status · installed models, downloads, assignments · documents, questions, index, glossary |
 | `deploy` | 13 | plan, promote, drift |
-| `control` · `backlog` | 10 each | loop start/stop/cancel, run once, restart · list, add, update, duplicates |
+| `control` | 11 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
+| `backlog` | 10 | list, add, update, duplicates |
 | `auth` · `projects` · `managers` | 9 each | sign-in, password, second factor · create, switch, browse · what they say, their rules, advice, answers |
 | `proposals` · `files` | 6 each | list, approve, reject, reverify · tree, read, search |
 | `runs` · `agents` · `dependencies` · `flaky` · `dora` | 5 each | |
-| `iteration` · `orchestrator` · `regression` · `memory` · `coverage` | 4 each | |
-| 11 other areas | 3 each | |
-| 44 other areas | 1 or 2 each | |
+| `regression` · `memory` · `coverage` | 4 each | |
+| 10 other areas | 3 each | |
+| 40 other areas | 1 or 2 each | |
+
+Lists of runs, proposals, plans, iterations, events and log lines take `before` (a number) to go back in time; the log
+also takes `text`.
 
 Notable individual endpoints:
 
 ```
 GET  /api/contract                    the public surface snapshot
+GET  /api/control/estimate            what a run would take (?improvements= &features=)
+GET  /api/admin/slow-requests         the addresses that took more than a second, without what was asked
 GET  /api/contract/diff?base=<ref>    what this change breaks
 POST /api/deploy/promote              release; { upTo, stash, override } — override needs the right to change the rules
 GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (administrators)
@@ -1472,7 +1500,7 @@ changed, or set to forever.
 One WebSocket, one event stream. Types include `hello`, `state`, `log`, `agent.token`,
 `agent.started/finished`, `impl.token`, `iteration.started/phase/finished/plan/replayed`,
 `proposal.*`, `verify.*`, `manager.brief`, `services.tried`, `context.glossary`, `project.activated`,
-`config.changed`.
+`config.changed`, `budget.reached`.
 
 > **An architectural rule this stream taught:** the client's event log is a bounded tail
 > (`MAX_EVENTS = 500`), and one chatty type — `manager.brief` at ~170/minute — fills it in under
@@ -1502,7 +1530,8 @@ src/
                  models · failure · semaphore · offLimits (what no agent or page may open)
                  outbound (every call to an address somebody typed) · untrusted (texts from outside)
                  lockfiles · conversation · transcript · handover · calibration · language · similar
-                 machine (free disk, memory and load)
+                 machine (free disk, memory and load) · fileMemo (what was worked out from a file, until it changes)
+                 modelPlace · modelContext · repetition · pace · runEstimate
   iteration/     engine · planner · parallelImplementer · implementer · graders
                  securityGate · safetyGate · deadCode · contractDiff · changeBudget
                  blastRadius · impactRank · structuralScan · coverageScan · coverageRun
@@ -1511,13 +1540,14 @@ src/
                  langRunners (53 adapters) · sandboxTools · pathGuard
                  cataloger · codeUnits (functions and classes, in every main language)
                  surveyor · promote · llm · importGraph (who uses what, in every main language)
+                 nearTests (where the suite is slow, the tests that speak of the change go first)
                  planReading · planReview · proof · colleague · searchEngines · libraryNews · goal
   platform/      platformDb · hashChain · rbac · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes
                  routes/governanceRoutes · dbExplorer · accessPolicy · inbox
                  signIn · passwords · loginGuard · secondFactor · totp · secretBox · securityHeaders
                  backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/dataRoutes
-                 routes/managerRoutes
+                 routes/managerRoutes · compression · slowRequests
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary
   agents/        registry · runner
@@ -1552,7 +1582,9 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | Symptom | Cause and fix |
 |---|---|
 | Model calls refused | The egress policy is `local-only` and the provider is remote. Security & rules → Policy → Data egress. |
-| "budget stop" in the logs | A hard cost budget was reached. Security & rules → Policy → Cost. |
+| "budget stop" in the logs | A hard cost budget was reached: the run stopped too, and its work was kept. Raise the budget in Security & rules → Policy → Cost, then restart it. |
+| "the branch moved while this was being made" | Something else landed on the work branch during the run. The work is kept: restart the run. |
+| A page is slow | System → Status shows an administrator which addresses take more than a second. |
 | Approve returns 409 | Segregation of duties: you authored that change. Another eligible reviewer must decide. |
 | Coverage says "not measured" | Install the coverage provider it names — the command is pinned to your runner's version. |
 | Contract diff refuses to run | The base commit yielded an empty surface; the comparison would be meaningless. Check the ref. |

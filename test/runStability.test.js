@@ -54,6 +54,18 @@ test('a semaphore of one admits a second caller only after the first releases', 
   assert.deepEqual(order, ['a:start', 'a:end', 'b:start'], 'the second generation waits for the first');
 });
 
+test('who needs the model that is loaded goes first, and nobody waits for ever', async () => {
+  const gate = new Semaphore(1, 'test');
+  const order = [];
+  const ask = (name, key) => gate.run(async () => { order.push(name); await new Promise((r) => { setTimeout(r, 1); }); }, undefined, key);
+  await Promise.all([ask('a1', 'A'), ask('b1', 'B'), ask('a2', 'A'), ask('b2', 'B'), ask('a3', 'A')]);
+  assert.deepEqual(order, ['a1', 'a2', 'a3', 'b1', 'b2'], 'two models loaded once each, not five times');
+
+  order.length = 0;
+  await Promise.all([ask('b', 'B'), ask('other', 'C'), ...Array.from({ length: 8 }, (_, i) => ask(`b${i}`, 'B'))]);
+  assert.equal(order.indexOf('other'), 5, 'passed four times, then it is its turn');
+});
+
 test('raising the limit lets a queued caller through', async () => {
   const gate = new Semaphore(1, 'test');
   let released = false;

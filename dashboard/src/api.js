@@ -90,8 +90,6 @@ export const api = {
   backlogClaims: () => get('/api/backlog/claims'),
   reclaimBacklog: (body) => post('/api/backlog/reclaim', body || {}),
 
-  settings: (body) => post('/api/orchestrator/settings', body),
-
   proposal: (id) => get(`/api/proposals/${id}`),
   approve: (id, note) => post(`/api/proposals/${id}/approve`, { note }),
   reject: (id, reason) => post(`/api/proposals/${id}/reject`, { reason }),
@@ -175,6 +173,7 @@ export const api = {
   adminSessions: () => get('/api/admin/sessions'),
   revokeUserSessions: (id) => post(`/api/admin/users/${id}/revoke-sessions`),
   adminSystem: () => get('/api/admin/system'),
+  slowRequests: () => get('/api/admin/slow-requests'),
 
   // Copies of the databases, and how long things are kept
   backups: () => get('/api/admin/backups'),

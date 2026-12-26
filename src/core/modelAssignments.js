@@ -149,7 +149,7 @@ function nextUp(models, from, stats) {
  * The manager's decision for one agent. Pure: everything it uses is an argument.
  * @returns {{model:string|null, kind:string, reason:string, advice?:string}}
  */
-export function decide({ agentId, models, baselineId, currentId = null, stats = new Map() }) {
+export function decide({ agentId, models, baselineId, currentId = null, stats = new Map(), fits = () => true }) {
   const out = (m, kind, reason, extra = {}) => ({ model: m?.id ?? null, kind, reason, ...extra });
   if (!models.length) return out(null, 'baseline', 'no usable model is known right now, so the configured one stays');
 
@@ -187,10 +187,13 @@ export function decide({ agentId, models, baselineId, currentId = null, stats = 
   if (!same(current.id, base.id)) return out(current, 'kept', `${current.id} stays: ${now?.decided ? record(now) : 'no result yet to judge it by'}`);
 
   if (!PROSE_AGENTS.has(agentId) && !CODER.test(base.id) && !(now?.decided >= RULES.failMinTrials)) {
-    const coder = models
+    const coders = models
       .filter((m) => CODER.test(m.id) && !failing(stats.get(norm(m.id))) && m.paramsB && base.paramsB && m.paramsB >= base.paramsB * RULES.sameSize)
-      .sort((a, b) => b.paramsB - a.paramsB)[0];
+      .sort((a, b) => b.paramsB - a.paramsB);
+    const coder = coders.find(fits);
     if (coder) return out(coder, 'specialist', `this agent writes code and ${coder.id} (${size(coder)}) is code-specialised and at least as large as ${base.id}`);
+    // A name is a hunch. It is not worth loading a model from the disk every time the work passes from one agent to the next.
+    if (coders.length) return out(base, 'baseline', `${base.id} stays: ${coders[0].id} is made for code, but this computer cannot hold both in memory, and they would be loaded in turn at every step`);
   }
   return out(base, 'baseline', now?.decided ? `${base.id} is doing fine (${record(now)})` : `${base.id} is the configured model and there is no result yet that says otherwise`);
 }
@@ -215,19 +218,26 @@ function logChange({ agent, by, model, previous, kind, reason }) {
  * A manager reviews the models of its own agents. Called from the manager's periodic analysis.
  * @returns {{agent:string, model:string|null, kind:string, reason:string, advice?:string}[]}
  */
-export function reviewAssignments(manager) {
+export function reviewAssignments(manager, { memoryBytes = os.totalmem() } = {}) {
   const mine = agentsOf(manager);
   if (!mine.length) return [];
   refreshIfStale();
   const state = read();
   if (!state.auto || !getDetected()) return [];
   const baselineId = modelFor('implement');
-  const models = usableModels(undefined, { chosen: [baselineId] });
+  const models = usableModels(undefined, { memoryBytes, chosen: [baselineId] });
   const decisions = [];
+  // Whether one more model can be in memory together with those the agents already use.
+  const sizeOf = (id) => byId(models, id)?.sizeGB ?? 0;
+  const inUse = () => new Set([baselineId, ...ASSIGNABLE_AGENTS.map((a) => state.pins[a] ?? state.agents[a]?.model)].filter(Boolean).map(norm));
+  const fits = (m) => {
+    const used = inUse();
+    return used.has(norm(m.id)) || [...used].reduce((sum, id) => sum + sizeOf(id), m.sizeGB ?? 0) <= (memoryBytes / 1e9) * RULES.maxMemoryShare;
+  };
   let dirty = false;
   for (const agent of mine) {
     const previous = state.agents[agent]?.model ?? null;
-    const d = decide({ agentId: agent, models, baselineId, currentId: previous, stats: agentModelStats(agent) });
+    const d = decide({ agentId: agent, models, baselineId, currentId: previous, stats: agentModelStats(agent), fits });
     decisions.push({ agent, ...d });
     if (d.kind === 'kept' || !d.model) continue;
     // The configured model is stored as "no assignment": if the operator changes it tomorrow, agents

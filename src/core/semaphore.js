@@ -10,13 +10,19 @@
  *
  * Everything that is NOT the model — git, file I/O, test runs — can go wide: it is
  * bounded by how many tasks run at once (`mapLimit`), not here.
+ *
+ * WHO GOES NEXT. Agents may use different models, and a computer that cannot hold two of them loads one and throws the
+ * other away: with two tasks in turn that is half a minute lost at every step. So who asks may say what it needs
+ * (`key`), and whoever needs what is already loaded goes before the others, who are never passed more than a few times.
  */
+const PASSED_AT_MOST = 4;
 export class Semaphore {
   constructor(limit = 1, name = 'sem') {
     this.limit = Math.max(1, limit);
     this.name = name;
     this.active = 0;
     this.waiters = [];
+    this.last = null; // what the last one to enter needed
   }
 
   get pending() {
@@ -30,20 +36,25 @@ export class Semaphore {
 
   _pump() {
     while (this.active < this.limit && this.waiters.length) {
-      const { resolve } = this.waiters.shift();
+      const same = this.last != null && this.waiters[0].passed < PASSED_AT_MOST ? this.waiters.findIndex((w) => w.key === this.last) : 0;
+      const at = Math.max(0, same);
+      for (let i = 0; i < at; i++) this.waiters[i].passed++;
+      const [{ resolve, key }] = this.waiters.splice(at, 1);
       this.active++;
+      this.last = key ?? this.last;
       resolve();
     }
   }
 
-  async acquire(signal) {
+  async acquire(signal, key = null) {
     if (signal?.aborted) throw new Error('interrupted');
     if (this.active < this.limit) {
       this.active++;
+      this.last = key ?? this.last;
       return;
     }
     await new Promise((resolve, reject) => {
-      const waiter = { resolve, reject };
+      const waiter = { resolve, reject, key, passed: 0 };
       this.waiters.push(waiter);
       // An aborted task must not keep holding its place in the queue.
       signal?.addEventListener?.(
@@ -65,9 +76,9 @@ export class Semaphore {
     this._pump();
   }
 
-  /** Run `fn` while holding a slot. Always releases, even on throw. */
-  async run(fn, signal) {
-    await this.acquire(signal);
+  /** Run `fn` while holding a slot. Always releases, even on throw. `key`: what it needs, for a model gate the model. */
+  async run(fn, signal, key = null) {
+    await this.acquire(signal, key);
     try {
       return await fn();
     } finally {

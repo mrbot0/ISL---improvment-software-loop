@@ -23,6 +23,7 @@ export const API_SHAPES = {
     { id: 3, status: 'committed', planTitle: 'Improve x', startedAt: now, finishedAt: now, scores: { total: 84 }, filesChanged: 2 },
   ],
   modelPulls: { roles: ['plan', 'implement', 'review'], active: [], recent: [], assignment: { default: '', chat: '', embed: '', roles: { implement: 'qwen3.6' } }, top: { total: 1, rule: 'largest first', models: [{ id: 'qwen3.6', rank: 1, paramsB: 8, sizeGB: 5, why: 'installed' }] } },
+  slowRequests: { since: now, answered: 1200, slow: 3, slowMs: 1000, longestStallMs: 240, routes: [{ method: 'GET', route: '/api/state', times: 3, slowestMs: 2400, lastAt: now, averageMs: 1600 }] },
   adminSystem: { version: '2.0.0', node: 'v24.0.0', uptimeSec: 93784, memoryMB: 180, activeSessions: 1, users: 2, projects: 1 },
   toolchain: { detected: [{ dir: '.', test: { id: 'node-test', cmd: 'node --test' }, build: null, lint: { id: 'eslint' } }], supported: {}, counts: {} },
   modelAssignments: {

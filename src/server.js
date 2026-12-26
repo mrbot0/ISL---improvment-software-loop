@@ -4,6 +4,8 @@ import { listBefore, listLimit } from './platform/limits.js';
 import { hasToEnrol } from './platform/secondFactor.js';
 import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
 import { startHousekeeping } from './platform/housekeeping.js';
+import { builtFiles, smallAnswers } from './platform/compression.js';
+import { timeRequests } from './platform/slowRequests.js';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -106,6 +108,8 @@ app.enable('case sensitive routing'); // before the first middleware: the router
 app.disable('x-powered-by');
 app.set('trust proxy', trustedProxies());
 app.use(securityHeaders);
+app.use(timeRequests);
+app.use(smallAnswers);
 // No CORS header on purpose: the dashboard is served from here, and nobody else needs to read us.
 app.use(rejectForeignOrigin);
 app.use(express.json({ limit: '4mb' }));
@@ -186,10 +190,7 @@ app.put('/api/isolation', wrap((req, res) => {
 
 app.get('/api/state', wrap(async (req, res) => {
   ok(res, {
-    // One control plane. `orchestrator` is kept as an alias so nothing that still
-    // reads the old shape breaks mid-upgrade; it is the same single loop.
     control: controller.state(),
-    orchestrator: controller.state(),
     agents: listAgents(),
     proposals: listProposals({ limit: 40 }),
     runs: listRuns(20),
@@ -225,8 +226,7 @@ app.get('/api/state', wrap(async (req, res) => {
 }));
 
 /* ----------------------------- control plane ------------------------------ */
-// The single loop. These replace the old /api/orchestrator/* and /api/iteration/*
-// pairs, which each drove a separate engine.
+// The single loop, and the only addresses that drive it.
 
 app.get('/api/control', wrap((_req, res) => ok(res, controller.state())));
 app.post('/api/control/start', wrap((_req, res) => ok(res, controller.start())));
@@ -319,7 +319,9 @@ app.post('/api/runs/:id/dismiss', wrap((req, res) => ok(res, { dismissed: dismis
 app.post('/api/runs/dismiss-all', wrap((_req, res) => ok(res, { dismissed: dismissAllProblemRuns() })));
 
 app.post('/api/control/config', wrap((req, res) => {
-  const { intervalSeconds, parallelism, improvements, features } = req.body || {};
+  const { intervalSeconds, parallelism, improvements, features, maxPending, applyMode } = req.body || {};
+  if (applyMode !== undefined) orchestrator.setApplyMode(applyMode); // the only one that can be refused goes first
+  if (maxPending !== undefined) orchestrator.setMaxPending(maxPending);
   holdByHand({ parallelism, improvements, features });
   if (intervalSeconds !== undefined) controller.setInterval(intervalSeconds);
   if (parallelism !== undefined) controller.setParallelism(parallelism);
@@ -417,21 +419,6 @@ app.get('/api/iterations/:id', wrap((req, res) => {
   const it = getIteration(Number(req.params.id), { withDiff: true });
   if (!it) throw Object.assign(new Error('Not found'), { status: 404 });
   ok(res, { ...it, phases: listPhases(it.id), tasks: listTasks(it.id) });
-}));
-
-// Legacy iteration routes now drive the one unified loop.
-app.post('/api/iterations/run', wrap(async (_req, res) => {
-  if (controller.state().running) return ok(res, { busy: true });
-  controller.runOnce('manual'); // fire-and-forget; watch via the socket
-  ok(res, { started: true });
-}));
-
-app.post('/api/iteration/loop/start', wrap((_req, res) => ok(res, controller.start())));
-app.post('/api/iteration/loop/stop', wrap((_req, res) => ok(res, controller.stop())));
-app.post('/api/iteration/loop/cancel', wrap((_req, res) => ok(res, controller.cancel())));
-app.post('/api/iteration/loop/settings', wrap((req, res) => {
-  if (req.body?.intervalSeconds !== undefined) controller.setInterval(req.body.intervalSeconds);
-  ok(res, controller.state());
 }));
 
 /* -------------------------- runtime / docker ------------------------------ */
@@ -622,21 +609,6 @@ app.post('/api/agents/:id/run', wrap((req, res) => {
   ok(res, orchestrator.enqueue(req.params.id, { trigger: 'manual', instruction: instruction || null }));
 }));
 
-/* --------------------------- orchestrator (legacy) ------------------------- */
-// There is only one loop now. These aliases drive it, so an older client that still
-// speaks the orchestrator dialect controls the same engine rather than a second one.
-
-app.post('/api/orchestrator/start', wrap((_req, res) => ok(res, controller.start())));
-app.post('/api/orchestrator/stop', wrap((_req, res) => ok(res, controller.stop())));
-app.post('/api/orchestrator/cancel', wrap((_req, res) => ok(res, controller.cancel())));
-app.post('/api/orchestrator/settings', wrap((req, res) => {
-  const { intervalSeconds, maxPending, applyMode } = req.body ?? {};
-  if (intervalSeconds !== undefined) controller.setInterval(intervalSeconds);
-  if (maxPending !== undefined) orchestrator.setMaxPending(maxPending);
-  if (applyMode !== undefined) orchestrator.setApplyMode(applyMode);
-  ok(res, controller.state());
-}));
-
 /* -------------------------------- proposals -------------------------------- */
 
 app.get('/api/proposals', wrap((req, res) => {
@@ -711,6 +683,7 @@ app.post('/api/chat', wrap(async (req, res) => {
 
 const dashboardDist = path.join(AGENTS_ROOT, 'dashboard', 'dist');
 if (fs.existsSync(dashboardDist)) {
+  app.use(builtFiles(dashboardDist));
   app.use(express.static(dashboardDist));
   app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dashboardDist, 'index.html')));
 }

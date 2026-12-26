@@ -67,6 +67,15 @@ test('a manager gives a code agent a code model of the same size, but leaves pro
   assert.equal(MA.modelForAgent('docs').model, 'base:8b');
 });
 
+test('two models that cannot be in memory together are not used in turn on a hunch', async () => {
+  await install([{ id: 'base:8b', b: 8, gb: 5 }, { id: 'some-coder:8b', b: 8, gb: 5 }]);
+  const [d] = MA.reviewAssignments('Risk', { memoryBytes: 12 * GB });
+  assert.equal(MA.modelForAgent('security').model, 'base:8b');
+  assert.match(d.reason, /cannot hold both/);
+  MA.reviewAssignments('Risk', { memoryBytes: 16 * GB });
+  assert.equal(MA.modelForAgent('security').model, 'some-coder:8b');
+});
+
 test('a smaller code model is not preferred on a hunch', async () => {
   await install([{ id: 'base:8b', b: 8 }, { id: 'tiny-coder:4b', b: 4 }]);
   MA.reviewAssignments('Risk');

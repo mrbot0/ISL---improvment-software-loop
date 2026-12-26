@@ -53,8 +53,9 @@ export function askColleagueHandler({ task, tasks = [], agents, read = () => '',
       try { code = `\n\nThe file, as it is in front of who asks:\n${asData(String(await read(rel)).slice(0, 12_000), rel)}`; } catch { /* it asks about something it may not read, or that is not there yet */ }
     }
     emit('impl.asked', { iterationId, taskTitle: task.title, from: task.agent, to, question: q.slice(0, 300) });
+    const { model } = modelForAgent(to);
     const { text } = await llmGate.run(() => ask({
-      model: modelForAgent(to).model,
+      model,
       purpose: 'implement',
       temperature: 0.2,
       signal,
@@ -66,7 +67,7 @@ export function askColleagueHandler({ task, tasks = [], agents, read = () => '',
       ].filter(Boolean).join('\n\n'),
       user: `${theirs.length ? `In this run you have: \n${theirs.map(about).join('\n')}\n\n` : 'You have no task in this run.\n\n'}`
         + `The colleague is the ${task.agent} agent, doing: ${about(task)}${code}\n\nThe question:\n${asData(q, `question from ${task.agent}`)}`,
-    }), signal);
+    }), signal, model);
     const said = clip(text, 2500) || 'No answer.';
     emit('impl.answered', { iterationId, taskTitle: task.title, from: task.agent, to, answer: said.slice(0, 600) });
     return `The ${to} agent answers (an opinion: check it in the code before relying on it):\n${asData(said, `answer from ${to}`)}`;
