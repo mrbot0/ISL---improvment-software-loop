@@ -4,10 +4,11 @@ import { Segmented } from '../components/Menu.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
 import ScoreForm from '../components/metrics/ScoreForm.jsx';
 import { DraftForm, Field, NumberField, numbers, useDraft } from '../components/metrics/draft.jsx';
-import WritingLanguage, { LANGUAGES } from '../components/metrics/WritingLanguage.jsx';
+import LanguageChoice from '../components/LanguageChoice.jsx';
+import WritingLanguage from '../components/metrics/WritingLanguage.jsx';
 import { num } from '../components/metrics/parts.jsx';
 import { PageHeader } from '../components/ui.jsx';
-import { LOCALES, t as tr, useLocale } from '../i18n.js';
+import { t as tr, useLocale } from '../i18n.js';
 import { useLook } from '../hooks.js';
 
 /** The groups, in the order a person sets ISL up. `text` says what the group is for, in one sentence. */
@@ -141,7 +142,7 @@ function Look({ theme, setTheme }) {
         <p className="px-2 text-[11px] text-slate-500">{tr('Blue for what is going well and orange for what is not: easier to tell apart for who does not see green and red.')}</p>
       </div>
       <div>
-        <Segmented label={tr('Language')} value={locale} onChange={setLocale} options={LOCALES.map((l) => ({ value: l, label: LANGUAGES[l] || l }))} />
+        <LanguageChoice value={locale} onChange={setLocale} />
         <p className="px-2 text-[11px] text-slate-500">{tr('The language of the menus and of the messages. What the agents write stays as they wrote it.')}</p>
       </div>
     </div>

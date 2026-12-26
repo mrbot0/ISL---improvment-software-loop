@@ -5,6 +5,7 @@ import { PageHeader } from '../components/ui.jsx';
 import AdminUsers from '../components/ship/AdminUsers.jsx';
 import AdminBackups from '../components/ship/AdminBackups.jsx';
 import AdminData from '../components/ship/AdminData.jsx';
+import AdminLanguages from '../components/ship/AdminLanguages.jsx';
 import AdminMenu from '../components/ship/AdminMenu.jsx';
 import { AdminAudit, AdminProjects, AdminServer, AdminSessions } from '../components/ship/AdminLists.jsx';
 import { t as tr } from '../i18n.js';
@@ -15,6 +16,7 @@ export const TABS = [
   ['databases', 'Databases'],
   ['backups', 'Backups'],
   ['dashboard', 'Menu'],
+  ['languages', 'Languages'],
   ['sessions', 'Open sessions'],
   ['audit', 'Who did what'],
   ['system', 'Server'],
@@ -52,6 +54,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
       {tab === 'databases' && <AdminData />}
       {tab === 'backups' && <AdminBackups />}
       {tab === 'dashboard' && <AdminMenu onSaved={onConfigSaved} />}
+      {tab === 'languages' && <AdminLanguages />}
       {tab === 'sessions' && <AdminSessions me={user} />}
       {tab === 'audit' && <AdminAudit />}
       {tab === 'system' && <AdminServer />}

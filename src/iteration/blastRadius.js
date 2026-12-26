@@ -51,6 +51,9 @@ export function invalidateBlastGraph() {
   _graph.invalidate();
 }
 
+/** Every file that uses this one, tests left out. */
+export const dependentsOf = (rel) => graph().dependentsOf(rel).filter((f) => !isTestPath(f));
+
 /**
  * The blast radius of changing one file.
  * @returns {{file, exists, exports, exportCount, dependents, dependentCount, tests, testCount,

@@ -15,12 +15,15 @@ import {
 } from './users.js';
 import { ollama } from '../config.js';
 import { countPractices } from '../bestpractices/bestPracticesDb.js';
+import { projectsOverview } from './projectsOverview.js';
 import { listProjects, getProject, createProject, updateProject, archiveProject, browseFolders } from './projects.js';
 import { activateProject, findFiles, getActiveProject } from './activeProject.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { slowRequests } from './slowRequests.js';
 import { listDatabases, listTables, readTable, runQuery } from './dbExplorer.js';
 import { requireAuth, requireAdmin } from './authMiddleware.js';
+import { languageWords, listLanguages, removeLanguage, saveLanguage, stopTranslating, translateLanguage } from './languages.js';
+import { gone } from './undo.js';
 import { listLimit } from './limits.js';
 import { mountAuthRoutes } from './routes/authRoutes.js';
 import { mountDataRoutes } from './routes/dataRoutes.js';
@@ -46,6 +49,27 @@ export function mountPlatformRoutes(app, ctx = {}) {
   mountAuthRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
 
+  /* ------------------------------ languages ------------------------------ */
+
+  // Reading them needs no account: the page to sign in is written in a language too.
+  app.get('/api/languages', wrap((_req, res) => res.json({ languages: listLanguages() })));
+  app.get('/api/languages/:code', wrap((req, res) => res.json(languageWords(req.params.code))));
+  app.put('/api/languages/:code', requireAdmin, wrap((req, res) => {
+    const saved = saveLanguage(req.params.code, req.body ?? {});
+    audit('language.saved', { actor: req.user.email, target: req.params.code, detail: { sentences: saved.language.sentences } });
+    res.json(saved);
+  }));
+  app.post('/api/languages/:code/translate', requireAdmin, wrap((req, res) => {
+    const started = translateLanguage(req.params.code, req.body ?? {});
+    audit('language.translated', { actor: req.user.email, target: req.params.code, detail: started });
+    res.json(started);
+  }));
+  app.post('/api/languages/:code/stop', requireAdmin, wrap((req, res) => res.json(stopTranslating(req.params.code))));
+  app.delete('/api/languages/:code', requireAdmin, wrap((req, res) => {
+    audit('language.removed', { actor: req.user.email, target: req.params.code });
+    res.json(gone(req, removeLanguage(req.params.code)));
+  }));
+
   /* ------------------------------ projects ------------------------------ */
 
   app.get(
@@ -56,6 +80,10 @@ export function mountPlatformRoutes(app, ctx = {}) {
       res.json({ list: listProjects({ includeArchived: true }), active, access: active ? accessOf(active.id, req.user) : null });
     }),
   );
+
+  app.get('/api/projects/overview', requireAuth, wrap((req, res) => {
+    res.json({ projects: projectsOverview(req.user, { working: !!controller?.state?.().running }) });
+  }));
 
   app.get(
     '/api/projects/active',

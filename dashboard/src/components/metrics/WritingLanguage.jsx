@@ -5,7 +5,7 @@ import { Resource } from '../Resource.jsx';
 import { Field } from './draft.jsx';
 import { t as tr } from '../../i18n.js';
 
-export const LANGUAGES = { it: 'Italiano', en: 'English' }; // each in its own language
+export const LANGUAGES = { it: 'Italiano', en: 'English', es: 'Español', fr: 'Français', de: 'Deutsch', pt: 'Português', nl: 'Nederlands', pl: 'Polski' }; // each in its own language
 const nameOf = (l) => LANGUAGES[l] || l;
 
 /** The language the agents write in. It is of the project, not of the person: what they write is kept as it is. */

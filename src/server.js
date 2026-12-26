@@ -67,7 +67,9 @@ import {
   topFunctions,
 } from './db_iteration.js';
 import { fileDiff, listTree, readFile, status as fileStatus, writeFile } from './files.js';
+import { ownPass } from './agents/instructions.js';
 import { seedAgents } from './agents/registry.js';
+import { LOOP_AGENTS, taskPieces } from './iteration/implementer.js';
 import { orchestrator } from './orchestrator.js';
 import { controller } from './core/controller.js';
 import { estimateRun } from './core/runEstimate.js';
@@ -612,6 +614,12 @@ app.get('/api/logs', wrap((req, res) =>
 app.get('/api/agents', wrap((_req, res) => ok(res, listAgents())));
 app.get('/api/calibration', wrap((_req, res) => ok(res, calibration())));
 app.get('/api/agents/:id/prompts', wrap((req, res) => ok(res, { versions: listPrompts(req.params.id) })));
+/** Everything it is told before it starts, in the two ways it works: on its own, and on a task of the cycle. */
+app.get('/api/agents/:id/instructions', wrap((req, res) => {
+  const agent = getAgent(req.params.id);
+  if (!agent) throw Object.assign(new Error('Unknown agent'), { status: 404 });
+  ok(res, { alone: ownPass(agent), task: LOOP_AGENTS.includes(agent.id) ? taskPieces(agent.id) : null });
+}));
 app.post('/api/agents/:id/prompts/:version/restore', wrap((req, res) => {
   const agent = restorePrompt(req.params.id, Number(req.params.version));
   emit('config.changed', { what: 'agents', agentId: agent.id });

@@ -27,12 +27,12 @@ export const EVENT_KEYS = {
   'impl.task_finished': ['iteration:*', 'conversations:*', 'conversation:*'],
   'iteration.replayed': ['iteration:*', 'runs:*'],
   'iteration.plan': ['iterations*', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
-  'iteration.finished': ['iterations*', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index:*', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost:*', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*'],
+  'iteration.finished': ['iterations*', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index:*', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost:*', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*', 'project-map', 'dependency-graph', 'models-compare:*', 'projects-overview'],
   'review.decided': ['review:*', 'insight:review', 'inbox', 'auto-promote'],
   'impl.answered': ['conversations:*'],
   'backlog.handed_over': ['backlog'],
   'agent.started': ['conversations:*'],
-  'agent.finished': ['conversations:*', 'conversation:*', 'prompts:*'],
+  'agent.finished': ['conversations:*', 'conversation:*', 'prompts:*', 'agent-reads:*'],
   'survey.finished': ['backlog', 'scope'],
   'research.finished': ['backlog', 'inbox'],
 
@@ -40,8 +40,9 @@ export const EVENT_KEYS = {
   'control.loop': ['runs:*', 'health'],
   'control.tick': ['runs:*'],
   'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
-  'config.changed': ['backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today'],
-  'coverage.measured': ['coverage-measured', 'coverage', 'impact'],
+  'languages.changed': ['languages'],
+  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today'],
+  'coverage.measured': ['coverage-measured', 'coverage', 'impact', 'project-map'],
 
   // ── models ────────────────────────────────────────────────────────────────
   'models.assigned': ['models', 'model-assignments'],

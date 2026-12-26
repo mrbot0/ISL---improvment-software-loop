@@ -6,7 +6,7 @@ import { networkSnapshot } from '../core/decisionNetwork.js';
 import { log } from '../logger.js';
 import { aboutOf, doAction, doneAlone } from './actions.js';
 import { decideAdvice, noteAdvice, rivalOf } from './advice.js';
-import { noteHistory } from './history.js';
+import { noteDecision, noteHistory } from './history.js';
 import { NAMES, decideOn, freedomOf, mayAct } from './policy.js';
 
 const ANSWER_WITHIN_MS = 60_000; //    after this a question is shown as not answered
@@ -380,7 +380,7 @@ export class BaseManager {
       const before = new Map((this.brief.models || []).map((m) => [m.agent, m.model]));
       this.brief.models = reviewAssignments(this.name);
       for (const m of this.brief.models) {
-        if (before.has(m.agent) && before.get(m.agent) !== m.model) this.did(`${m.agent} now works with ${m.model || 'the configured model'}: ${m.reason}`);
+        if (before.has(m.agent) && before.get(m.agent) !== m.model) this.did(`${m.agent} now works with ${m.model || 'the configured model'}: ${m.reason}`, { kept: false }); // the models have their own diary
       }
     } catch (err) {
       this.reportError('model review', err);
@@ -388,9 +388,10 @@ export class BaseManager {
   }
 
   /** Record something this manager DID, for the brief. Repeating the last one only refreshes it. */
-  did(what) {
+  did(what, { kept = true } = {}) {
     if (this._did[0]?.what === what) this._did.shift();
     this._did = [{ what, at: Date.now() }, ...this._did].slice(0, 4);
+    if (kept) try { noteDecision(this.name, what); } catch { /* no project open */ }
   }
 
   /**

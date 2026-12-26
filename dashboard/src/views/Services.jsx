@@ -6,6 +6,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { CardHead, Empty, PageHeader } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Contracts from '../components/project/Contracts.jsx';
+import Graph from '../components/project/Graph.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -90,6 +91,7 @@ export default function Services({ managers }) {
           );
         }}
       </Resource>
+      <Graph />
     </div>
   );
 }

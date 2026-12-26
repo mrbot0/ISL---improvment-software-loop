@@ -288,7 +288,7 @@ export function agentModelStats(agent, { role = 'implement' } = {}) {
  * Il registro completo (modello x ruolo x genere), piu' provato in cima — per la dashboard, i
  * manager e chiunque debba poter contestare un verdetto guardando i conteggi.
  */
-export function modelOutcomeLedger({ role = null, model = null, limit = 200 } = {}) {
+export function modelOutcomeLedger({ role = null, model = null, since = null, limit = 200 } = {}) {
   try {
     const where = [];
     const args = [];
@@ -299,6 +299,10 @@ export function modelOutcomeLedger({ role = null, model = null, limit = 200 } = 
     if (role) {
       where.push('role = ?');
       args.push(role);
+    }
+    if (since) {
+      where.push('ts >= ?');
+      args.push(since);
     }
     return byGenre(where, args)
       .sort((a, b) => b.trials - a.trials || (a.model < b.model ? -1 : 1))

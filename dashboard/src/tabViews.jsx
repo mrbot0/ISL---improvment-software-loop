@@ -89,7 +89,7 @@ export const TAB_VIEWS = {
   memory: (c) => <v.Memory toast={c.toast} />,
   decisions: (c) => <v.Decisions toast={c.toast} />,
 
-  projects: (c) => <v.Projects user={c.user} activeId={c.activeProject?.id} onSwitch={c.switchProject} toast={c.toast} />,
+  projects: (c) => <v.Projects user={c.user} activeId={c.activeProject?.id} events={c.events} onSwitch={c.switchProject} onNavigate={c.go} toast={c.toast} />,
   context: (c) => <v.Context toast={c.toast} events={c.events} />,
   explorer: (c) => full(<v.Explorer proposals={c.proposals} onOpenProposal={c.openProposal} toast={c.toast} />),
   services: (c) => full(<v.Services managers={c.managers} />),

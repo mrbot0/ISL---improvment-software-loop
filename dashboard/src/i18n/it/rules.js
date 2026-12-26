@@ -544,4 +544,11 @@ export default {
   'At the stop level nothing more starts and the run in progress is stopped: its work is kept, and goes on in the next period. Alfred still answers. Leave a field empty for no limit. A limit in money only counts the models that have a price.': 'Al livello di arresto non parte più nulla e l\'esecuzione in corso si ferma: il suo lavoro è conservato e riprende nel periodo successivo. Alfred continua a rispondere. Lascia vuoto un campo per non avere limiti. Un limite in denaro conta solo i modelli che hanno un prezzo.',
   'Ask me before a run over (money)': 'Chiedimi prima di un\'esecuzione oltre (denaro)',
   'Ask me before a run over (tokens)': 'Chiedimi prima di un\'esecuzione oltre (token)',
+  'Add a ready-made rule': 'Aggiungi una regola già pronta',
+  'Names to add to: {field}': 'Nomi da aggiungere a: {field}',
+  'Sign-in, payments and migrations': 'Accesso, pagamenti e migrazioni',
+  'Large changes': 'Modifiche grandi',
+  'High risk: two people': 'Rischio alto: due persone',
+  'Agents still on probation': 'Agenti ancora in prova',
+  'Database, containers and pipelines': 'Database, container e pipeline',
 };

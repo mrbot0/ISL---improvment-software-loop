@@ -29,6 +29,7 @@ const SHAPES = {
   dbTables: { tables: [{ name: 'users', rows: 1 }] },
   adminSecurity: { secondFactor: 'nobody' },
   backups: API_SHAPES.backups,
+  languages: { languages: [{ code: 'es', name: 'Español', sentences: 10, updatedAt: now, working: null, problem: null }] },
   adminDashboardConfig: { hidden: [], labels: {}, defaultView: 'overview' },
   adminSessions: [{ userId: 1, email: 'op@example.com', role: 'admin', createdAt: now, expiresAt: now + 86_400_000, ip: '127.0.0.1', agent: 'Browser' }],
   audit: [{ id: 1, ts: now, actor: 'op@example.com', action: 'login', target: null, detail: null }],

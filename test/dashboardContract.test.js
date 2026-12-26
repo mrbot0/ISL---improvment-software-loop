@@ -112,8 +112,9 @@ test('the answers the dashboard is tested with are the ones the server sends', a
   const NEED_A_RUN = ['iteration', 'compareConfigs', 'conversation']; // a run, or an evaluation set: an empty project has neither
   const ARGUMENTS = {
     validatePath: [project], refactorPlan: ['src/index.js'], fileRead: ['src/index.js'], fileDiff: ['src/index.js'], filesTree: [''], filesSearch: ['index'], browseFolders: [''],
-    agentPrompts: ['quality'], conversations: [{ iteration: 1 }],
+    agentPrompts: ['quality'], agentInstructions: ['quality'], conversations: [{ iteration: 1 }],
     similarChanges: ['add'], contractDiff: ['HEAD'], dbTables: ['platform'], dbRows: ['platform', 'users'], simulatePolicy: [API_SHAPES.policy.policy], digest: [24],
+    blastRadius: ['src/index.js'], compareModels: [30], managersHistory: [30],
     manager: ['Quality'], askManager: ['Quality', 'which_check_fails'], tryThreshold: ['passRate', 80],
   };
   // Depend on what is on the machine, or are there only when there is something to say.

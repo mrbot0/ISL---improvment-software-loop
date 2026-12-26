@@ -10,7 +10,7 @@ import { pdb } from '../platform/platformDb.js';
  *
  * Code, comments and documents are not touched by this: they follow the language of the file they are in.
  */
-const NAMES = { en: 'English', it: 'Italian' };
+const NAMES = { en: 'English', it: 'Italian', es: 'Spanish', fr: 'French', de: 'German', pt: 'Portuguese', nl: 'Dutch', pl: 'Polish' };
 const KEY = 'writingLanguage';
 export const WRITING_LANGUAGES = Object.keys(NAMES);
 

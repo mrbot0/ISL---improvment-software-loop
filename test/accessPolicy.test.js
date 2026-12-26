@@ -117,5 +117,6 @@ test('a click on a page that shows another project changes nothing in the open o
   assert.equal(answer('POST', '/api/proposals/7/approve', 'the-one-before'), 409);
   assert.equal(answer('GET', '/api/proposals/7', 'the-one-before'), 200);
   assert.equal(answer('POST', '/api/proposals/7/approve'), 200, 'a script says nothing of a page');
-  assert.equal(answer('POST', '/api/control/shutdown', 'the-one-before'), 200, 'stopping is not about a project');
+  for (const path of ['/api/control/shutdown', '/api/control/stop', '/api/control/cancel', '/api/auth/logout', '/api/projects/active', '/api/models/pull']) assert.equal(answer('POST', path, 'the-one-before'), 200, `${path} is not about a project`);
+  for (const path of ['/api/control/restart', '/api/files', '/api/deploy/promote', '/api/runs/3', '/api/dora/7/resolve', '/api/context/findings/2', '/api/flaky/release', '/api/something-new']) assert.equal(answer('POST', path, 'the-one-before'), 409, `${path} is about a project`);
 });

@@ -15,7 +15,7 @@ const FILES = [
   ...['ModelsPanel', 'ScheduleGrid', 'ActivityFeed'].map((c) => `components/${c}.jsx`),
   ...fs.readdirSync(__dirname).filter((f) => f.endsWith('.jsx') && !f.includes('.test.')).map((f) => `components/metrics/${f}`),
 ];
-const AS_THEY_ARE = ['Italiano', 'English']; // each language is named in itself
+const AS_THEY_ARE = ['Italiano', 'English', 'Español', 'Français', 'Deutsch', 'Português', 'Nederlands', 'Polski']; // each language is named in itself
 const prose = (s) => /^\p{L}/u.test(s) && (/^\p{Lu}/u.test(s) || /\s/.test(s)) && !/\b(?:bg|text|border)-/.test(s);
 
 function strings(n, out = []) {

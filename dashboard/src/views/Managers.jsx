@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import Icon from '../components/Icon.jsx';
 import ManagerDetail from '../components/managers/ManagerDetail.jsx';
+import OverTime from '../components/managers/OverTime.jsx';
 import ManagerRules from '../components/managers/ManagerRules.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { useResource } from '../hooks.js';
@@ -65,6 +66,8 @@ export default function Managers({ managers, isAdmin = true }) {
           <ManagerCard key={b.name} brief={b} agents={agentsOf(b)} models={data?.agents ?? b.models} decision={lastDecision(b, messages, data?.history)} nameOf={nameOf} on={isOn(b)} busy={busy === b.name} onSwitch={isAdmin ? (enabled) => turn(b.name, enabled) : undefined} onOpen={() => setOpen(b.name)} record={managers?.record?.[b.name]} />
         ))}
       </div>
+
+      {briefs.length > 0 && <OverTime onOpen={setOpen} />}
 
       <section className="card">
         <div className="border-b border-ink-800 px-4 py-3">

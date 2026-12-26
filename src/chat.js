@@ -755,11 +755,12 @@ export async function handleChatTurn(userText, { thread, view = null, images = [
       onTool?.({ name, args });
       usedTools.push({ name, args });
 
-      let result;
+      let result, refused = false;
       try {
         const where = ACTIVE_PROJECT_ID;
         const needs = TOOL_CAPS[name];
         if (needs && !can(ACTIVE_PROJECT_ID, user, needs)) {
+          refused = true;
           result = `Refused: the signed-in user's role does not allow this (${needs}). Tell them, and do not try another way.`;
         } else {
           result = Object.hasOwn(HANDLERS, name) ? await HANDLERS[name](args, { user }) : `Unknown tool: ${name}`;
@@ -768,7 +769,7 @@ export async function handleChatTurn(userText, { thread, view = null, images = [
       } catch (err) {
         result = `Error: ${err.message}`;
       }
-      messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, result, Object.hasOwn(TOOL_CAPS, name)) });
+      messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, result, refused) });
     }
   }
   return finish('I hit the tool-call limit for this turn. Ask me again, more narrowly.');

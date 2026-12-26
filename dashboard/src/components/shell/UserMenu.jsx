@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
+import LanguageChoice from '../LanguageChoice.jsx';
 import Menu, { MenuItem, MenuLine, Segmented } from '../Menu.jsx';
 import { useToast } from '../Toast.jsx';
 import PasswordDialog from '../ship/PasswordDialog.jsx';
 import { SecondFactorDialog } from '../SecondFactor.jsx';
-import { LOCALES, t as tr } from '../../i18n.js';
-
-const LANGUAGES = { en: 'English', it: 'Italiano' };
+import { t as tr } from '../../i18n.js';
 
 /**
  * The person at the keyboard: how the interface looks for them, and the way out.
@@ -68,7 +67,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
           <MenuLine />
           <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[{ value: 'system', label: tr('As the system') }, { value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />
           <Segmented label={tr('Density')} value={density} onChange={setDensity} options={[{ value: 'comfortable', label: tr('Comfortable') }, { value: 'compact', label: tr('Compact') }]} />
-          <Segmented label={tr('Language')} value={locale} onChange={setLocale} options={LOCALES.map((l) => ({ value: l, label: LANGUAGES[l] || l }))} />
+          <LanguageChoice value={locale} onChange={setLocale} />
           <MenuLine />
           <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
           <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />

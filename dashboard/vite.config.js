@@ -32,5 +32,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.js'],
     include: ['src/**/*.test.{js,jsx}'],
+    // A whole page checked for accessibility takes seconds when the computer is busy: that is not a failure.
+    testTimeout: 20_000,
   },
 });

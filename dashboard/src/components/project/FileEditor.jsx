@@ -84,7 +84,7 @@ export default function FileEditor({ path, gitRef, changed, view, onView, draft,
                 <Note file={f} gitRef={gitRef} />
                 {(f.content || editable) && (
                   <div className="min-h-0 flex-1">
-                    <CodeEditor value={live?.text ?? f.content ?? ''} readOnly={!editable} label={tr('Text of {file}', { file: path })} onChange={write} />
+                    <CodeEditor path={path} value={live?.text ?? f.content ?? ''} readOnly={!editable} label={tr('Text of {file}', { file: path })} onChange={write} />
                   </div>
                 )}
               </>

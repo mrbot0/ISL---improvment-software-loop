@@ -2,6 +2,7 @@ import { overrideOf } from './accessPolicy.js';
 import { emit } from '../bus.js';
 import path from 'node:path';
 import { assignmentsSnapshot, pinModel, setAutoAssign } from '../core/modelAssignments.js';
+import { compareModels } from '../core/modelComparison.js';
 import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
 import { log } from '../logger.js';
 import { mountCodeIntelRoutes } from './routes/codeIntelRoutes.js';
@@ -557,6 +558,10 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     audit('models.config_reset', { actor: req.user?.email });
     emit('config.changed', { what: 'models' });
     res.json({ config, effective: effectiveModels() });
+  }));
+  app.get('/api/models/compare', wrap((req, res) => {
+    const days = Math.min(365, Math.max(1, Math.floor(Number(req.query?.days)) || 30));
+    res.json(compareModels({ days }));
   }));
   // WHO CHOSE WHICH MODEL FOR WHICH AGENT, and the operator's override.
   app.get('/api/models/assignments', wrap((_req, res) => res.json(assignmentsSnapshot())));

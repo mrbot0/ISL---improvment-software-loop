@@ -4,7 +4,9 @@ import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
+import FirstRun from '../components/project/FirstRun.jsx';
 import { CreateProject, EditProject } from '../components/project/ProjectForms.jsx';
+import ProjectFigures from '../components/project/ProjectFigures.jsx';
 import { PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
@@ -13,10 +15,12 @@ import { say } from '../serverText.js';
  * The folders ISL can work on, one at a time. Adding, changing and archiving is for administrators.
  * Opening another one moves the whole fleet, for everybody.
  */
-export default function Projects({ user, activeId, onSwitch, toast }) {
+export default function Projects({ user, activeId, events, onSwitch, onNavigate, toast }) {
   const res = useResource('projects', api.projects, { interval: SAFETY_NET_MS });
+  const figures = useResource('projects-overview', api.projectsOverview, { interval: SAFETY_NET_MS });
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [starting, setStarting] = useState(null); // the project being taken to its first run
   const [busy, setBusy] = useState(false);
   const isAdmin = user?.role === 'admin';
   const current = activeId ?? res.data?.active?.id;
@@ -45,7 +49,8 @@ export default function Projects({ user, activeId, onSwitch, toast }) {
           {isAdmin && !creating && <button type="button" onClick={() => setCreating(true)} className="btn-primary"><Icon name="plus" /> {tr('New project')}</button>}
         </PageHeader>
 
-        {creating && <CreateProject root={root} onClose={() => setCreating(false)} toast={toast} />}
+        {creating && <CreateProject root={root} onClose={() => setCreating(false)} onCreated={(p) => { setCreating(false); setStarting(p); }} toast={toast} />}
+        {starting && <FirstRun key={starting.id} project={starting} activeId={current} events={events} onSwitch={onSwitch} onNavigate={onNavigate} onClose={() => setStarting(null)} toast={toast} />}
 
         <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyIcon="projects" emptyTitle={tr('No projects yet')} emptyHint={tr('Add one to tell ISL which folder to work on.')}>
           {({ list }) => {
@@ -74,6 +79,7 @@ export default function Projects({ user, activeId, onSwitch, toast }) {
                           {p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Open')}: ${p.name}`} onClick={() => run(() => onSwitch(p.id), tr('Project switched'))} className="btn-primary">{tr('Open')}</button>}
                         </div>
                       </div>
+                      <div className="-mt-2 px-4 pb-3"><ProjectFigures f={figures.data?.projects.find((f) => f.id === p.id)} /></div>
                       {isAdmin && editing === p.id && <EditProject project={p} isActive={p.id === current} root={root} onReopen={onSwitch} onClose={() => setEditing(null)} toast={toast} />}
                     </li>
                   ))}

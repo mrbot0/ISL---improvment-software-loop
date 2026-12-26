@@ -15,6 +15,8 @@ import { buildGoldenSet, getGoldenSet, scoreConfig, compareConfigs } from '../..
 import { getChangeBudget } from '../../iteration/changeBudget.js';
 import { healthReport } from '../../iteration/healthIndex.js';
 import { listReviewQueue } from '../../core/reviewQueue.js';
+import { projectAreas } from '../../context/contextAgent.js';
+import { LOOP_AGENTS } from '../../iteration/implementer.js';
 import { ACTIVE_PROJECT_ID, llm, ollama } from '../../config.js';
 import { db } from '../../db.js';
 import { emit } from '../../bus.js';
@@ -306,7 +308,9 @@ export function mountGovernanceRoutes(app, { wrap }) {
   /* --------------------------------- policy-as-code --------------------------------- */
 
   app.get('/api/governance/policy', wrap((_req, res) => {
-    res.json({ policy: getPolicy(), outcomes: OUTCOMES, conditions: CONDITIONS });
+    // The names a rule can use, so that nobody has to remember how ISL spells them.
+    const known = { agents: LOOP_AGENTS, area: projectAreas().slice(0, 40) };
+    res.json({ policy: getPolicy(), outcomes: OUTCOMES, conditions: CONDITIONS, known });
   }));
 
   app.post('/api/governance/policy', wrap((req, res) => {

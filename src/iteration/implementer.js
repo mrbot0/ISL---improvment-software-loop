@@ -179,6 +179,25 @@ approach. Never hard-code a user-facing string in an internationalised app.`,
 /** The agents that write code in a run, each with its own voice. */
 export const LOOP_AGENTS = Object.freeze(Object.keys(PERSONAS));
 
+/**
+ * What an agent is told before a task of the cycle, piece by piece: the run sends these, and its page shows them.
+ * `now` is what belongs to the run going on: the task it is part of, what the others are doing, the rules of its files.
+ */
+export function taskPieces(agent, { area = null, files, about = '', now = '' } = {}) {
+  return [
+    { id: 'method', text: SYSTEM },
+    { id: 'data', text: DATA_RULE },
+    { id: 'own', text: PERSONAS[agent] && [PERSONAS[agent], boundaryFor(agent)].filter(Boolean).join('\n\n') },
+    { id: 'language', text: languageRule() },
+    { id: 'scan', text: agent === 'security' && scanNotes(files) },
+    { id: 'now', text: now },
+    // Regole permanenti filtrate per specialista: ogni riga che non lo riguarda indebolisce quelle che contano.
+    { id: 'rules', text: rulesFor(['implementer', agent].filter(Boolean)) },
+    { id: 'decisions', text: decisionBrief({ agentId: agent, area }) },
+    { id: 'memory', text: memoryBlurb({ agentId: agent, area, about }) },
+  ].filter((p) => p.text);
+}
+
 /** The repair brief a restarted task gets: its own previous work, plus what went wrong with it. */
 function repairBrief(repair) {
   if (!repair) return null;
@@ -615,7 +634,6 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
     },
   });
   const schemas = toolsFor(task.agent, [handOverTool(task.agent, LOOP_AGENTS), askColleagueTool(task.agent, LOOP_AGENTS)]);
-  const persona = PERSONAS[task.agent] || null;
   const brief = repairBrief(repair);
 
   // A tests task is pointed at the SOURCE file by the planner, but the test engineer
@@ -677,12 +695,6 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   // The rules that apply to the files this task declared. The working context says what the fleet
   // is doing; this says what the change is not allowed to break.
   const rules = briefingFor('implementer', { files: task.files || [], area: task.area, includeSituation: false });
-  /*
-   * Le regole permanenti, filtrate per specialista. Quelle sulle traduzioni servono a frontend e ux,
-   * non a chi tocca l'infrastruttura: ogni riga irrilevante in un prompt indebolisce quelle che
-   * contano, ed è il motivo per cui `rulesFor` prende un destinatario invece di restituire tutto.
-   */
-  const standing = rulesFor(['implementer', task.agent].filter(Boolean));
 
   const testDirective = testFor
     ? `\nThis is a TEST task. Do NOT modify the source. ${testFor.exists ? `ADD tests to the existing file ${testFor.tp} with edit_file` : `CREATE ${testFor.tp} with write_file`}, copying the conventions of the nearest existing test file. Every test must pass against the CURRENT behaviour of ${testFor.source}. Then run_tests and finish.`
@@ -691,7 +703,15 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   const showsDefect = !!task.defect && !testFor && !repair;
 
   const messages = [
-    { role: 'system', content: [SYSTEM, DATA_RULE, persona, persona && boundaryFor(task.agent), languageRule(), task.agent === 'security' && scanNotes(task.files), workingContext, fromOthers, rules, standing, decisionBrief({ agentId: task.agent, area: task.area }), memoryBlurb({ agentId: task.agent, area: task.area, about: `${task.title} ${task.rationale || ''} ${(task.files || []).join(' ')}` })].filter(Boolean).join('\n\n') },
+    {
+      role: 'system',
+      content: taskPieces(task.agent, {
+        area: task.area,
+        files: task.files,
+        about: `${task.title} ${task.rationale || ''} ${(task.files || []).join(' ')}`,
+        now: [workingContext, fromOthers, rules].filter(Boolean).join('\n\n'),
+      }).map((p) => p.text).join('\n\n'),
+    },
     {
       role: 'user',
       content: [

@@ -177,4 +177,13 @@ export default {
   'unknown kind of memory': 'tipo di ricordo sconosciuto',
   'there is already a memory with this title for the same readers': 'c\'è già un ricordo con questo titolo per gli stessi lettori',
   'Another project was opened meanwhile: nothing was changed. Look again at the page before you repeat it.': 'Nel frattempo è stato aperto un altro progetto: non è cambiato niente. Riguarda la pagina prima di ripeterlo.',
+  'A language is written with its two letters, for example es': 'Una lingua si scrive con le sue due lettere, per esempio es',
+  'This language comes with ISL and is not changed here': 'Questa lingua è già in ISL e non si cambia qui',
+  'There is no such language here': 'Questa lingua qui non c’è',
+  'Write the name of the language': 'Scrivi il nome della lingua',
+  'This file is not a list of sentences': 'Questo file non è un elenco di frasi',
+  'This list has too many sentences': 'Questo elenco ha troppe frasi',
+  'Another language is being written: wait for it to end': 'Si sta scrivendo un’altra lingua: aspetta che finisca',
+  'This is not a list of sentences': 'Questo non è un elenco di frasi',
+  'the model does not answer with a translation: choose another one': 'il modello non risponde con una traduzione: scegline un altro',
 };

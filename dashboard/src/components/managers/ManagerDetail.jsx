@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Overlay from '../fleet/Overlay.jsx';
+import { useAgents } from '../fleet/useAgents.js';
 import { Resource } from '../Resource.jsx';
 import Icon from '../Icon.jsx';
 import { ago } from '../ui.jsx';
@@ -16,6 +17,7 @@ const DECIDED = { open: 'waiting for you', postponed: 'put off', closed: 'you sa
 
 /** Everything behind one manager: what it can be asked, its figures, how it got here, and what became of its advice. */
 export default function ManagerDetail({ name, onClose }) {
+  const { nameOf } = useAgents();
   const res = useResource(`manager:${name}`, () => api.manager(name), { interval: SAFETY_NET_MS });
   return (
     <Overlay side wide label={name} onClose={onClose}>
@@ -49,6 +51,22 @@ export default function ManagerDetail({ name, onClose }) {
                     ))}
                   </ul>
                 ) : <p className="text-[12px] text-slate-500">{tr('It has not given any yet.')}</p>}
+              </Part>
+              <Part title={tr('What it decided')}>
+                {d.decisions.length ? (
+                  <ol className="max-h-80 space-y-1.5 overflow-y-auto text-[12px]">
+                    {d.decisions.map((x) => (
+                      <li key={`${x.ts}${x.agent || ''}`} className="grid gap-x-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                        <span className="text-[11px] text-slate-500">{ago(x.ts)}</span>
+                        <span className="text-slate-300">
+                          {x.what ? say(x.what) : x.model ? tr('{agent} now works with {model}', { agent: nameOf(x.agent), model: x.model }) : tr('{agent} is back on the model set in Settings', { agent: nameOf(x.agent) })}
+                          {x.times > 1 && <span className="text-slate-500"> · {tr('{n} times', { n: x.times })}</span>}
+                          {x.reason && <span className="block text-slate-500">{say(x.reason)}</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="text-[12px] text-slate-500">{tr('It has not decided anything by itself yet.')}</p>}
               </Part>
               <Part title={tr('How it got here')}>
                 <ol className="space-y-1.5 text-[12px]">

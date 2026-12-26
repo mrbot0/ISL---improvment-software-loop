@@ -22,7 +22,7 @@ const RULES = [
   [/^\/api\/undo\/[^/]+$/, SELF],
   [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|eval\/compare)$/, SELF],
   // Guarded by `requireAdmin` on the route itself.
-  [/^\/api\/(admin|control\/shutdown)(\/|$)/, SELF],
+  [/^\/api\/(admin|control\/shutdown|languages)(\/|$)/, SELF],
   // Switching re-points the whole fleet. The handler also asks for this in the project being OPENED.
   [/^\/api\/projects\/active$/, 'loop.run'],
   [/^\/api\/projects(\/|$)/, SELF],
@@ -60,7 +60,7 @@ const RULES = [
 const RECORD_READS = new RegExp('^/api/(' + [
   'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
   'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
-  'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
+  'agents', 'languages(/.*)?', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
   'deploy(/cloud)?', 'dora', 'services', 'events', 'search',
@@ -93,10 +93,12 @@ export const hasRule = (path) => RULES.some(([re]) => re.test(normalPath(path)))
 
 /** Reachable without a session: signing in, and the liveness probe. */
 const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/health']);
+/** The page to sign in has to be read by whoever has not signed in: the words of a language are only words. */
+const isPublic = (req, path) => PUBLIC_API.has(path) || (req.method === 'GET' && /^\/api\/languages(\/[a-z]{2})?$/.test(path));
 
 export function requireSession(req, res, next) {
   const path = normalPath(req.path);
-  if (!isApi(path) || PUBLIC_API.has(path)) return next();
+  if (!isApi(path) || isPublic(req, path)) return next();
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
   // An administrator requires the second factor: until it is on, the session is good only to turn it on.
   if (hasToEnrol(req.user) && !/^\/api\/(auth|preferences)(\/|$)/.test(path)) return res.status(403).json({ error: 'Set up the second factor first', mustEnrol: true });
@@ -105,7 +107,7 @@ export function requireSession(req, res, next) {
 
 export function enforceAccess(req, res, next) {
   const path = normalPath(req.path);
-  if (!isApi(path) || PUBLIC_API.has(path)) return next();
+  if (!isApi(path) || isPublic(req, path)) return next();
   const cap = capabilityFor(req.method, req.path);
   if (!cap || can(ACTIVE_PROJECT_ID, req.user, cap)) return next();
   const role = roleFor(ACTIVE_PROJECT_ID, req.user);
@@ -158,13 +160,13 @@ export function eventFor(user, event) {
 /** Extra origins, e.g. the Vite dev server when it does not rewrite the header. Comma-separated. */
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
-/** What these change is told by its number, and the same number is something else in another project. */
-const BY_NUMBER = /^\/api\/(?:proposals|iterations|backlog|memory|review|chat|managers|agents|plans|undo)\b/;
+/** What is not about a project: the account, the people, the projects themselves, the models of this computer, and stopping. */
+const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|projects|languages)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
 
 /** The page says which project it was showing. If another one was opened meanwhile, the click was not about this one. */
 export function rejectOtherProject(req, res, next) {
   const shown = req.headers['x-isl-project'];
-  if (isRead(req.method) || !shown || shown === String(ACTIVE_PROJECT_ID) || !BY_NUMBER.test(normalPath(req.path))) return next();
+  if (isRead(req.method) || !shown || shown === String(ACTIVE_PROJECT_ID) || NOT_ABOUT_A_PROJECT.test(normalPath(req.path))) return next();
   return res.status(409).json({ error: 'Another project was opened meanwhile: nothing was changed. Look again at the page before you repeat it.' });
 }
 

@@ -36,6 +36,7 @@ export const API_SHAPES = {
     history: [{ id: 1, ts: now, agent: 'security', decided_by: 'operator', model: 'gone:7b', previous: null, kind: 'pinned', reason: 'pinned by the operator' }],
   },
   // What an agent is told to be, how sure it says it is, and what was said while it worked.
+  agentInstructions: { alone: [{ id: 'own', text: 'You write small changes.' }], task: [{ id: 'method', text: 'Read before you write.' }] },
   agentPrompts: { versions: [
     { version: 2, systemPrompt: 'Write small changes.', objective: 'Keep it simple', by: 'operator', note: null, createdAt: now, active: true, runs: 4, accepted: 2, rejected: 1 },
     { version: 1, systemPrompt: 'Write changes.', objective: 'Keep it simple', by: 'isl', note: null, createdAt: now - 86400000, active: false, runs: 0, accepted: 0, rejected: 0 },
@@ -55,6 +56,7 @@ export const API_SHAPES = {
       { seq: 5, step: 2, role: 'assistant', tool: null, at: now, content: 'Done.' },
     ],
   },
+  languages: { languages: [] },
   writingLanguage: { chosen: null, readers: 'en', languages: ['en', 'it'] },
   backlog: {
     functions: { counts: { pending: 2 }, top: [
@@ -146,6 +148,12 @@ export const API_SHAPES = {
   autoPromote: { enabled: false, ahead: 2, promotable: 1, upTo: 'abc1234', upToShort: 'abc1234', blockedBy: null, autonomy: { mode: 'normal', health: 72 }, commits: [{ sha: 'abc1234', shortSha: 'abc1234', title: '[ai-iter#3] Improve x', ok: true, reason: 'approved' }] },
 
   impact: { scanned: 40, top: [{ file: 'src/a.js', score: 72, action: 'add tests', dependents: 12, tested: false, routes: 2, sensitive: false, lines: 200, reasons: ['12 importers', 'no tests'] }] },
+  projectMap: { files: [{ file: 'src/a.js', lines: 200, risk: 72, dependents: 12, tested: false, covered: null, changes: 3, changedAt: now }, { file: 'src/lib/b.js', lines: 50, risk: 10, dependents: 0, tested: true, covered: null, changes: 0, changedAt: null }], left: 0, measured: false, days: 90 },
+  dependencyGraph: { of: 'folders', nodes: [{ id: 'src', files: 1 }, { id: 'src/lib', files: 1 }], edges: [{ from: 'src', to: 'src/lib', count: 2 }] },
+  compareModels: { days: 30, currency: 'EUR', tasks: [{ purpose: 'implement', calls: 12, models: [{ model: 'big:32b', calls: 12, failed: 1, tokens: 9000, msPerCall: 4000, tokensPerSecond: 25, costPerCall: null, quality: { landed: 5, decided: 6, rate: 83 }, genres: [{ genre: 'improvement/src', landed: 5, decided: 6, rate: 83 }] }] }] },
+  managersHistory: { days: 30, managers: [{ manager: 'Quality', spans: [{ from: now - 86400000, to: now, status: 'alert' }], alertShare: 100, decisions: 2 }] },
+  projectsOverview: { projects: [{ id: 'shop', started: true, working: false, health: 80, healthBefore: 70, runs: { total: 3, landed: 1, failed: 1 }, last: { id: 3, status: 'committed', at: now }, backlog: 4, reviews: 1, questions: 0, warnings: 0 }] },
+  blastRadius: { file: 'src/a.js', exists: true, dependents: ['src/lib/b.js'], dependentCount: 1, tests: [], testCount: 0, routes: [], routeCount: 0, sensitive: false, risk: 'low' },
   bisectResult: { running: false, result: null },
   regressionCommits: { commits: [{ sha: 'abc1234', title: 'a change', at: now }] },
   reliability: {
@@ -167,7 +175,7 @@ export const API_SHAPES = {
     brief: { name: 'Quality', headline: 'text', status: 'watching', stats: {} }, enabled: true, freedom: 'proposes', agents: ['tests'],
     questions: [{ key: 'which_check_fails', text: 'Which check fails most?' }], stops: ['Nobody notices.'],
     blocks: [{ kind: 'curve', title: 'Day by day', series: [{ key: 'passRate', label: 'checks passed (%)' }], points: [{ t: now, passRate: 50 }], unit: '', marks: [], hint: '' }],
-    history: [{ id: 1, ts: now, status: 'watching', headline: 'text', figures: {} }], advice: [],
+    history: [{ id: 1, ts: now, status: 'watching', headline: 'text', figures: {} }], decisions: [{ ts: now, what: 'text', times: 1 }], advice: [],
     thresholds: [{ key: 'passRate', manager: 'Quality', value: 50, usual: 50, min: 0, max: 100, unit: '%', text: 'Alarm when fewer proposals than this pass the checks' }],
   },
   askManager: { question: 'which_check_fails', summary: 'text' },
@@ -213,7 +221,7 @@ export const API_SHAPES = {
     you: { role: 'owner', canDecide: true },
   },
   users: [{ id: 'u1', email: 'ann@example.com', name: 'Ann', role: 'user', status: 'active', hasPassword: true, createdAt: now, updatedAt: now, lastLogin: now }],
-  policy: { policy: { version: 1, updatedAt: now, updatedBy: 'op@example.com', enabled: true, rules: [{ id: 'big', when: { minFilesChanged: 5 }, then: 'review', reason: '' }] }, outcomes: { allow: 'a', review: 'b', deny: 'c' }, conditions: { paths: '', risk: '', sensitive: '', area: '', agentTrust: '', minFilesChanged: '', minAdditions: '', agents: '' } },
+  policy: { policy: { version: 1, updatedAt: now, updatedBy: 'op@example.com', enabled: true, rules: [{ id: 'big', when: { minFilesChanged: 5 }, then: 'review', reason: '' }] }, outcomes: { allow: 'a', review: 'b', deny: 'c' }, conditions: { paths: '', risk: '', sensitive: '', area: '', agentTrust: '', minFilesChanged: '', minAdditions: '', agents: '' }, known: { agents: ['backend', 'tests'], area: ['api'] } },
   simulatePolicy: { ok: true, evaluated: 20, wouldChange: 1, wouldDeny: 0, byRule: { big: 1 }, neverMatched: [], rows: [{ id: 1, title: 'a change', was: 'auto', wouldBe: 'review', changed: true, matched: ['big'] }] },
   evalSet: { set: { version: 1, frozenAt: now, counts: { total: 20, labelled: 5 } }, baseline: null },
   changeBudget: { softFiles: 8, softAdditions: 400, hardFiles: 40, hardAdditions: 2500, refactorMultiplier: 3 },

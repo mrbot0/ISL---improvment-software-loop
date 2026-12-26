@@ -6,7 +6,7 @@ import { doAction, isAction, rightsOf } from '../../managers/actions.js';
 import { adviceRecord, decideAdvice, getAdvice, listAdvice } from '../../managers/advice.js';
 import { blocksOf } from '../../managers/details.js';
 import { questionsFor, stopsWithout } from '../../managers/duties.js';
-import { changesOf } from '../../managers/history.js';
+import { changesOf, decisionsOf, managersOverTime } from '../../managers/history.js';
 import { NAMES, changePolicy, decideOn, freedomOf, policySnapshot } from '../../managers/policy.js';
 import { tryThreshold } from '../../managers/replay.js';
 import { today } from '../../managers/today.js';
@@ -56,6 +56,10 @@ export function mountManagerRoutes(app, { wrap, managers, setManagerEnabled, ref
     res.json(settings());
   }));
   app.get('/api/managers/try', wrap((req, res) => res.json(tryThreshold(String(req.query.key ?? ''), req.query.value))));
+  app.get('/api/managers/history', wrap((req, res) => {
+    const days = Math.min(365, Math.max(1, Math.floor(Number(req.query.days)) || 30));
+    res.json({ days, managers: managersOverTime(NAMES, { days }) });
+  }));
   app.get('/api/managers/today', wrap((_req, res) => res.json(today(managers()))));
 
   app.post('/api/managers/advice/:id', wrap(async (req, res) => {
@@ -74,7 +78,7 @@ export function mountManagerRoutes(app, { wrap, managers, setManagerEnabled, ref
     res.json({
       brief: m.brief, enabled: m.isEnabled(), freedom: freedomOf(m.name), agents: agentsOf(m.name),
       questions: questionsFor(m.name), stops: stopsWithout(m.name), blocks: blocksOf(m.name, m.brief),
-      history: changesOf(m.name), advice: listAdvice({ manager: m.name, limit: 30 }),
+      history: changesOf(m.name), decisions: decisionsOf(m.name), advice: listAdvice({ manager: m.name, limit: 30 }),
       thresholds: policySnapshot().thresholds.filter((t) => t.manager === m.name),
     });
   }));

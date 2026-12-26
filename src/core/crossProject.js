@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { ACTIVE_PROJECT_ID, projectDbPath } from '../config.js';
 import { openDatabase } from '../sqlite.js';
 import { listProjects } from '../platform/projects.js';
+import { openReadOnly } from '../platform/projectsOverview.js';
 import { remember } from '../memory/memoryDb.js';
 import { log } from '../logger.js';
 
@@ -24,12 +25,6 @@ const lg = log.for('cross-project');
 const TRANSFERABLE_KINDS = new Set(['pattern', 'lesson', 'fix', 'insight']);
 const MIN_USES = 2; // "proven" — reinforced at least twice
 const SIM_THRESHOLD = 0.34; // language-set Jaccard overlap to call two stacks compatible
-
-function openReadOnly(projectId) {
-  const p = projectDbPath(projectId);
-  if (!fs.existsSync(p)) return null;
-  try { return openDatabase(p, { readOnly: true }); } catch { return null; }
-}
 
 /** The set of real (code) language keys a project is meaningfully built from. */
 function projectStack(handle) {

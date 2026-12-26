@@ -2,17 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MAX_AGENT_STEPS, REPO_ROOT } from '../config.js';
 import { fit } from '../core/conversation.js';
-import { calibrationNote } from '../core/calibration.js';
-import { languageRule } from '../core/language.js';
 import { handOverHandler, handOverTool } from '../core/handover.js';
 import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript, unfinished } from '../core/transcript.js';
 import { LOOP_AGENTS } from '../iteration/implementer.js';
+import { asText, ownPass } from './instructions.js';
 import { measureDrafts } from '../tools/measure.js';
 import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
 import { MAX_PARTS, partFor, splitDiff } from '../iteration/verdict.js';
-import { createPlan, createProposal, createRun, finishRun, getAgentLessons, getAgentPlaybooks, linkPlanProposal, reopenRun } from '../db.js';
+import { createPlan, createProposal, createRun, finishRun, linkPlanProposal, reopenRun } from '../db.js';
 import { emit } from '../bus.js';
 import { answerLimit, chat, isTransient, toolArgs } from '../ollama.js';
 import { CUT_SHORT, capFor, memoryOf, thinkingPace, watchTokens } from '../core/pace.js';
@@ -20,10 +19,7 @@ import { buildDiff, makeTools, toolSchemasFor } from '../tools/index.js';
 import { headCommit } from '../sandbox/worktree.js';
 import { verifyFiles } from '../sandbox/verifier.js';
 import { llmText } from '../iteration/llm.js';
-import { fleetContextBlurb } from '../context/contextAgent.js';
-import { scanNotes } from '../context/scanNotes.js';
-import { DATA_RULE, toolAnswer } from '../core/untrusted.js';
-import { memoryBlurb } from '../memory/memoryDb.js';
+import { toolAnswer } from '../core/untrusted.js';
 import { log } from '../logger.js';
 
 /**
@@ -109,27 +105,9 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
     },
   });
 
-  // Reflection: fold in what this agent has learned from past rejections/failures,
-  // and the patterns that have actually landed (playbooks).
-  const lessons = getAgentLessons(agent.id);
-  const playbooks = getAgentPlaybooks(agent.id);
-  const lessonBlock =
-    (playbooks.length
-      ? `\n\nWHAT HAS WORKED (changes of yours that were approved — lean into these patterns):\n${playbooks.map((p) => `- ${p}`).join('\n')}`
-      : '') +
-    (lessons.length
-      ? `\n\nRECENT LESSONS (from your past rejections/failures — do not repeat these mistakes):\n${lessons.map((l) => `- ${l}`).join('\n')}`
-      : '');
-
-  const ctxBlurb = fleetContextBlurb();
-  const memBlurb = memoryBlurb({ agentId: agent.id, about: `${instruction || agent.objective} ${agent.scope?.include?.slice(0, 6).join(' ') || ''}` });
-  const surety = calibrationNote(agent.id);
-  const inWords = languageRule();
-  const found = agent.id === 'security' ? scanNotes() : '';
+  // What it learned from past rejections, what landed, the project, its memory: see `ownPass`.
   const messages = [
-    { role: 'system', content: `${agent.systemPrompt}
-
-${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? `\n\n${memBlurb}` : '') + (surety ? `\n\n${surety}` : '') + (found ? `\n\n${found}` : '') + (inWords ? `\n\n${inWords}` : '') },
+    { role: 'system', content: asText(ownPass(agent, instruction)) },
     {
       role: 'user',
       content: [

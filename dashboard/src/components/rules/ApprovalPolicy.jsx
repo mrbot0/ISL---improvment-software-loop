@@ -7,7 +7,7 @@ import { Empty, Spinner, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { useAction } from './hooks.js';
 import { Check, Field, Note, Panel, SaveButton, State } from './parts.jsx';
-import { CONDITION_TYPES, asList, emptyValue, gapOf, newRule, toDocument, toDraft, typeOf } from './policyDraft.js';
+import { CONDITION_TYPES, READY_RULES, asList, emptyValue, gapOf, newRule, toDocument, toDraft, typeOf } from './policyDraft.js';
 
 const OUTCOMES = {
   allow: ['Change nothing', 'ISL decides as it does today.'],
@@ -43,7 +43,7 @@ export default function ApprovalPolicy({ toast, canWrite = true }) {
 }
 
 function Editor({ data, toast, canWrite, onSaved }) {
-  const { policy, outcomes, conditions } = data;
+  const { policy, outcomes, conditions, known } = data;
   const [draft, setDraft] = useState(() => toDraft(policy));
   const [busy, act] = useAction(toast);
   const body = toDocument(draft);
@@ -69,13 +69,22 @@ function Editor({ data, toast, canWrite, onSaved }) {
             gap={gapOf(r.rule, draft.rules)}
             outcomes={outcomes}
             conditions={conditions}
+            known={known}
             disabled={!canWrite}
             onChange={(rule) => setRule(r.key, rule)}
             onRemove={() => setDraft({ ...draft, rules: draft.rules.filter((x) => x.key !== r.key) })}
           />
         ))}
       </ul>
-      {canWrite && <button type="button" className="btn-ghost" onClick={() => setDraft({ ...draft, rules: [...draft.rules, newRule(draft.rules)] })}><Icon name="plus" /> {tr('Add a rule')}</button>}
+      {canWrite && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-ghost" onClick={() => setDraft({ ...draft, rules: [...draft.rules, newRule(draft.rules)] })}><Icon name="plus" /> {tr('Add a rule')}</button>
+          <select className="input sm:w-72" aria-label={tr('Add a ready-made rule')} value="" onChange={(e) => setDraft({ ...draft, rules: [...draft.rules, newRule(draft.rules, READY_RULES.find((r) => r.id === e.target.value))] })}>
+            <option value="" disabled>{tr('Add a ready-made rule')}</option>
+            {READY_RULES.map((r) => <option key={r.id} value={r.id}>{tr(r.label)}</option>)}
+          </select>
+        </div>
+      )}
 
       {draft.rules.length > 0 && complete && <Trial trial={trial} rules={body.rules} />}
 
@@ -144,7 +153,7 @@ function Trial({ trial, rules }) {
   );
 }
 
-function Rule({ rule, gap, outcomes, conditions, disabled, onChange, onRemove }) {
+function Rule({ rule, gap, outcomes, conditions, known, disabled, onChange, onRemove }) {
   const when = rule.when || {};
   const used = Object.keys(when);
   const free = Object.keys(conditions).filter((c) => !used.includes(c));
@@ -173,7 +182,7 @@ function Rule({ rule, gap, outcomes, conditions, disabled, onChange, onRemove })
         <div className="text-[11px] font-medium text-slate-400">{used.length > 1 ? tr('When all of these are true') : tr('When')}</div>
         {used.map((c) => (
           <div key={c} className="flex items-start gap-2">
-            <div className="min-w-0 flex-1"><Condition id={c} label={labelOf(c)} fallback={conditions[c]} value={when[c]} disabled={disabled} onChange={(v) => setCondition(c, v)} /></div>
+            <div className="min-w-0 flex-1"><Condition id={c} label={labelOf(c)} fallback={conditions[c]} names={known?.[c]} value={when[c]} disabled={disabled} onChange={(v) => setCondition(c, v)} /></div>
             {!disabled && <button type="button" className="btn-ghost mt-5" onClick={() => removeCondition(c)} aria-label={tr('Remove the condition {name}', { name: labelOf(c) })}><Icon name="x" /></button>}
           </div>
         ))}
@@ -201,7 +210,7 @@ function Rule({ rule, gap, outcomes, conditions, disabled, onChange, onRemove })
   );
 }
 
-function Condition({ id, label, fallback, value, disabled, onChange }) {
+function Condition({ id, label, fallback, names, value, disabled, onChange }) {
   const known = CONDITION_TYPES[id];
   const name = useId();
   if (typeOf(id) === 'many') {
@@ -232,15 +241,24 @@ function Condition({ id, label, fallback, value, disabled, onChange }) {
   if (typeOf(id) === 'number') {
     return <Field label={label}><input type="number" min="1" className="input w-32" value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} /></Field>;
   }
-  return <Words label={label} hint={known ? tr(known.hint) : fallback} value={asList(value)} disabled={disabled} onChange={onChange} />;
+  return <Words label={label} hint={known ? tr(known.hint) : fallback} names={names} value={asList(value)} disabled={disabled} onChange={onChange} />;
 }
 
 /** Keeps the text as it is typed: rebuilding it from the list would eat the comma just written. */
-function Words({ label, hint, value, disabled, onChange }) {
+function Words({ label, hint, names = [], value, disabled, onChange }) {
   const [text, setText] = useState(() => value.join(', '));
+  const left = names.filter((n) => !value.includes(n));
+  const add = (name) => { setText([...value, name].join(', ')); onChange([...value, name]); };
   return (
+    <>
     <Field label={label} hint={hint}>
       <input className="input font-mono" value={text} disabled={disabled} spellCheck={false} onChange={(e) => { setText(e.target.value); onChange(e.target.value.split(',').map((s) => s.trim()).filter(Boolean)); }} />
     </Field>
+    {!disabled && left.length > 0 && (
+      <div role="group" aria-label={tr('Names to add to: {field}', { field: label })} className="mt-1.5 flex flex-wrap gap-1.5">
+        {left.map((n) => <button key={n} type="button" className="rounded-md border border-ink-700 px-2 py-0.5 font-mono text-[11px] text-slate-400 hover:text-slate-200" onClick={() => add(n)}>+ {n}</button>)}
+      </div>
+    )}
+    </>
   );
 }

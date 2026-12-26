@@ -13,6 +13,7 @@ import Overlay from './Overlay.jsx';
 import ScopeEditor from './ScopeEditor.jsx';
 import Sureness from './Sureness.jsx';
 import Switch from './Switch.jsx';
+import WhatItReads from './WhatItReads.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 
@@ -82,6 +83,7 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
 
         <Part title={tr('Instructions')}>
           <Instructions agent={agent} onUpdate={onUpdate} toast={toast} />
+          <WhatItReads agent={agent} />
         </Part>
       </div>
       )}

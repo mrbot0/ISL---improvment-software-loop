@@ -189,6 +189,7 @@ const PREF_SCHEMA = {
   // Which panels the first page shows, and in which order.
   home: (v) => (v && typeof v === 'object' ? { order: ids(v.order), hidden: ids(v.hidden) } : null),
   period: (v) => ([7, 30, 90].includes(v) ? v : null),
+  foldLines: (v) => (typeof v === 'boolean' ? v : null), // in the editor
   // When this person last looked at each project, to tell them what has changed since.
   seen: (v) => (v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter(([k, ts]) => /^[\w-]{1,80}$/.test(k) && Number.isFinite(ts)).sort((a, b) => b[1] - a[1]).slice(0, 50)) : null),

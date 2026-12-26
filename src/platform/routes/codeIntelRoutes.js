@@ -6,6 +6,7 @@ import { runCoverage, lastCoverage, lastCoverageError, coverageIsStale } from '.
 import { snapshotContract, contractDiffAgainst, contractVerdict, diffContracts } from '../../iteration/contractDiff.js';
 import { createSandbox, git, removeWorktree } from '../../sandbox/worktree.js';
 import { impactRanked } from '../../iteration/impactRank.js';
+import { dependencyGraph, projectMap } from '../../iteration/projectMap.js';
 import { blastRadius } from '../../iteration/blastRadius.js';
 import { planRefactor } from '../../iteration/refactorPlan.js';
 import { auditFrontend, seedFrontendBacklog } from '../../iteration/frontendAudit.js';
@@ -116,6 +117,8 @@ export function mountCodeIntelRoutes(app, { wrap }) {
 
   // Unified impact ranking: composite leverage (blast × untested × routes × sensitivity × size).
   app.get('/api/impact', wrap((_req, res) => res.json(impactRanked({ limit: 30 }))));
+  app.get('/api/project-map', wrap(async (_req, res) => res.json(await projectMap())));
+  app.get('/api/dependency-graph', wrap((_req, res) => res.json(dependencyGraph())));
 
   /**
    * PUBLIC-CONTRACT SURFACE + DIFF. `GET /api/contract` is the snapshot (what consumers outside the

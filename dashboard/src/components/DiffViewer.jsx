@@ -6,6 +6,7 @@ import { sideBySide, splitFiles, tokenize } from './code.js';
 import Icon from './Icon.jsx';
 import { LineComment, WriteComment } from './LineComments.jsx';
 import { nFiles } from './runs/words.js';
+import { TOKEN_CLASS } from './tokenClass.js';
 
 /**
  * A change, file by file, with what depends on each file: the question a reviewer has is not only what
@@ -17,13 +18,6 @@ import { nFiles } from './runs/words.js';
 
 /* ---------------------------------- a line --------------------------------- */
 
-const TOKEN_CLASS = {
-  keyword: 'text-violet-300',
-  string: 'text-emerald-300',
-  comment: 'text-slate-500 italic',
-  number: 'text-amber-300',
-  plain: '',
-};
 const ROW_CLASS = { add: 'diff-add', del: 'diff-del', ctx: 'text-slate-400' };
 
 /** The number is drawn by the style sheet: selecting and copying the code must not take it along. */

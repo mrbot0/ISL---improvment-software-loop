@@ -23,11 +23,22 @@ export const typeOf = (condition) => CONDITION_TYPES[condition]?.type || 'words'
 export const toDraft = (policy) => ({ enabled: !!policy?.enabled, rules: (policy?.rules || []).map(keyed) });
 export const toDocument = (draft) => ({ enabled: draft.enabled, rules: draft.rules.map((r) => r.rule) });
 
-export function newRule(rules) {
+/** Rules most teams want, ready to be added and then changed. */
+export const READY_RULES = [
+  { id: 'sensitive-code', label: 'Sign-in, payments and migrations', rule: { when: { sensitive: true }, then: 'review' } },
+  { id: 'large-changes', label: 'Large changes', rule: { when: { minFilesChanged: 10 }, then: 'review' } },
+  { id: 'high-risk', label: 'High risk: two people', rule: { when: { risk: ['high'] }, then: 'review', approvals: 2 } },
+  { id: 'new-agents', label: 'Agents still on probation', rule: { when: { agentTrust: ['probation'] }, then: 'review' } },
+  { id: 'data-and-pipelines', label: 'Database, containers and pipelines', rule: { when: { paths: ['**/migrations/**', '**/*.sql', '**/Dockerfile*', '.github/**', '**/*.tf'] }, then: 'deny' } },
+];
+
+export function newRule(rules, from = null) {
   const taken = new Set(rules.map((r) => r.rule.id));
-  let n = rules.length + 1;
-  while (taken.has(`rule-${n}`)) n++;
-  return keyed({ id: `rule-${n}`, when: {}, then: 'review', reason: '' });
+  const name = from?.id ?? 'rule';
+  let n = from ? 1 : rules.length + 1;
+  const called = () => (from && n === 1 ? name : `${name}-${n}`);
+  while (taken.has(called())) n++;
+  return keyed({ when: {}, then: 'review', reason: '', ...structuredClone(from?.rule ?? {}), id: called() });
 }
 
 export const emptyValue = (condition) => ({ many: [], words: [], flag: true, number: 1 })[typeOf(condition)];

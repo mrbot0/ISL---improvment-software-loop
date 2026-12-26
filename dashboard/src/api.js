@@ -44,6 +44,7 @@ export const api = {
   inbox: () => get('/api/inbox'),
   setIsolation: (body) => put('/api/isolation', body),
   managers: () => get('/api/managers'),
+  managersHistory: (days) => get('/api/managers/history?' + new URLSearchParams({ days })),
   manager: (name) => get(`/api/managers/${encodeURIComponent(name)}`),
   askManager: (name, question) => get(`/api/managers/${encodeURIComponent(name)}/answer?` + new URLSearchParams({ question })),
   managerSettings: () => get('/api/managers/settings'),
@@ -57,12 +58,19 @@ export const api = {
   updateAgent: (id, body) => patch(`/api/agents/${id}`, body),
   // What it is told to be, version by version, and how sure it says it is next to how it went.
   agentPrompts: (id) => get(`/api/agents/${id}/prompts`),
+  agentInstructions: (id) => get(`/api/agents/${id}/instructions`),
   restoreAgentPrompt: (id, version) => post(`/api/agents/${id}/prompts/${version}/restore`, {}),
   calibration: () => get('/api/calibration'),
   // What was said during a run, word for word.
   conversations: (of) => get('/api/conversations?' + new URLSearchParams(of)),
   conversation: (id) => get(`/api/conversations/${id}`),
   writingLanguage: () => get('/api/writing-language'),
+  languages: () => get('/api/languages'),
+  languageWords: (code) => get(`/api/languages/${code}`),
+  saveLanguage: (code, words) => put(`/api/languages/${code}`, words),
+  translateLanguage: (code, sentences) => post(`/api/languages/${code}/translate`, sentences),
+  stopLanguage: (code) => post(`/api/languages/${code}/stop`),
+  removeLanguage: (code) => del(`/api/languages/${code}`),
   setWritingLanguage: (language) => post('/api/writing-language', { language }),
   runAgent: (id, instruction) => post(`/api/agents/${id}/run`, { instruction }),
 
@@ -159,6 +167,7 @@ export const api = {
 
   /* ----------------------------- projects ------------------------------ */
   projects: () => get('/api/projects'),
+  projectsOverview: () => get('/api/projects/overview'),
   switchProject: (id) => post('/api/projects/active', { id }),
   createProject: (body) => post('/api/projects', body),
   updateProject: (id, body) => patch(`/api/projects/${id}`, body),
@@ -226,6 +235,7 @@ export const api = {
   setModelConfig: (body) => post('/api/models/config', body),
   // Which model each agent works with, who decided it, and the operator's own choice.
   modelAssignments: () => get('/api/models/assignments'),
+  compareModels: (days) => get('/api/models/compare?' + new URLSearchParams({ days })),
   setModelAuto: (enabled) => post('/api/models/assignments/auto', { enabled }),
   pinModel: (agent, model) => post(`/api/models/assignments/${agent}`, { model }),
   resetModelConfig: () => post('/api/models/reset', {}),
@@ -264,6 +274,8 @@ export const api = {
   measuredCoverage: () => get('/api/coverage/measured'),
   measureCoverage: () => post('/api/coverage/measure', {}),
   impact: () => get('/api/impact'),
+  projectMap: () => get('/api/project-map'),
+  dependencyGraph: () => get('/api/dependency-graph'),
   backlogDuplicates: () => get('/api/backlog/duplicates'),
   dedupBacklog: () => post('/api/backlog/dedup', {}),
   frontendAudit: () => get('/api/frontend-audit'),

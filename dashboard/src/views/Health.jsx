@@ -4,6 +4,7 @@ import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { AreaChart } from '../components/charts.jsx';
 import Coverage from '../components/metrics/Coverage.jsx';
+import ProjectMap from '../components/metrics/ProjectMap.jsx';
 import { HEALTH_PARTS, Panel, TONE_PILL, TONE_TEXT, num, tone, when } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader, Skeleton } from '../components/ui.jsx';
@@ -41,6 +42,7 @@ export default function Health({ toast }) {
       <Resource {...res} rows={4} isEmpty={(h) => !h?.components}>
         {(h) => <Score h={h} />}
       </Resource>
+      <ProjectMap />
       <Coverage toast={toast} />
       <Split toast={toast} />
       <Leverage />

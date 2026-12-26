@@ -14,7 +14,7 @@ const Text = ({ label, className = '', ...rest }) => (
   </label>
 );
 
-export function CreateProject({ root, onClose, toast }) {
+export function CreateProject({ root, onClose, onCreated, toast }) {
   const [v, setV] = useState({ name: '', codePath: '', baseBranch: '', description: '' });
   const [busy, setBusy] = useState(false);
   const folder = useFolderCheck(v.codePath);
@@ -24,10 +24,10 @@ export function CreateProject({ root, onClose, toast }) {
     e.preventDefault();
     setBusy(true);
     try {
-      await api.createProject({ name: v.name.trim(), codePath: v.codePath.trim(), baseBranch: v.baseBranch.trim() || null, description: v.description.trim() });
+      const project = await api.createProject({ name: v.name.trim(), codePath: v.codePath.trim(), baseBranch: v.baseBranch.trim() || null, description: v.description.trim() });
       invalidateResource('projects');
-      toast?.(tr('Project added. Open it when you want ISL to work on it.'), { type: 'success' });
-      onClose();
+      toast?.(tr('Project added'), { type: 'success' });
+      onCreated(project);
     } catch (err) {
       toast?.(err.message, { type: 'error' });
       setBusy(false);
