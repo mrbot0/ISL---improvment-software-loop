@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { createSandbox, removeWorktree, headCommit, git, overlayWorkingTree } from '../sandbox/worktree.js';
 import { verifyLocalExecution } from '../workbench/workbench.js';
 import { healBoot } from '../workbench/workbenchAgent.js';
@@ -7,7 +5,6 @@ import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { getSetting, setSetting } from '../db.js';
 // A live binding — read at call time, never captured, so switching projects redirects it.
-import { REPO_ROOT } from '../config.js';
 
 /**
  * REPAIR — "is the app actually working, and if not, fix it".

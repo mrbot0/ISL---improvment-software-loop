@@ -16,6 +16,14 @@ export const AGENT_META = {
   infra: { icon: 'rocket', tint: 'text-sky-300' },
   refactor: { icon: 'bricks', tint: 'text-violet-300' },
   ux: { icon: 'spark', tint: 'text-amber-300' },
+  database: { icon: 'database', tint: 'text-cyan-300' },
+  dependencies: { icon: 'box', tint: 'text-violet-300' },
+  observability: { icon: 'pulse', tint: 'text-emerald-300' },
+  i18n: { icon: 'globe', tint: 'text-teal-300' },
+  privacy: { icon: 'lock', tint: 'text-rose-300' },
+  api: { icon: 'code', tint: 'text-sky-300' },
+  upgrade: { icon: 'up', tint: 'text-indigo-300' },
+  debugger: { icon: 'target', tint: 'text-orange-300' },
 };
 
 const SEVERITY_STYLES = {

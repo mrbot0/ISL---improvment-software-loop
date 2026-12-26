@@ -5,12 +5,15 @@ import { useLive } from '../live.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import AgentCard from '../components/AgentCard.jsx';
 import AgentPanel from '../components/fleet/AgentPanel.jsx';
+import NewAgent from '../components/fleet/NewAgent.jsx';
+import Icon from '../components/Icon.jsx';
 import { Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 
 /** The agents: a card each, and a side panel with everything about the one that is opened. */
 export default function Fleet({ agents, orchestrator, metrics, runs, actions, toast }) {
   const [openId, setOpenId] = useState(null);
+  const [adding, setAdding] = useState(false);
   const live = useLive();
   const thinking = (id) => live[`agent:${id}`]?.thinks.slice(-280);
   const close = useCallback(() => setOpenId(null), []);
@@ -37,10 +40,18 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
   const run = (agent, instruction) => attempt(() => actions.runAgent(agent.id, instruction), tr('{name} is in the queue and starts as soon as it can', { name: agent.name }));
   const update = (agent, patch, done) => attempt(() => actions.updateAgent(agent.id, patch), done);
 
+  const remove = (agent) => attempt(async () => {
+    const answer = await api.deleteAgent(agent.id);
+    setOpenId(null);
+    actions.refetch?.();
+    toast?.(tr('Deleted: "{title}"', { title: agent.name }), { type: 'success', undo: answer.undo ? () => api.undo(answer.undo).then(() => actions.refetch?.()) : null });
+  });
+
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <PageHeader title={tr('Agents')} subtitle={tr('The specialists that improve your code. Open one to see how it is doing and what it may touch.')}>
         {agents.length > 0 && <span className="text-[12px] text-slate-400">{tr('{n} of {m} take part in the work', { n: on, m: agents.length })}</span>}
+        <button type="button" className="btn-ghost" onClick={() => setAdding(true)}><Icon name="plus" /> {tr('New agent')}</button>
       </PageHeader>
 
       {!agents.length && <div className="card"><Empty icon="agents" title={tr('No agents in this project')} hint={tr('They are created when the project is opened. Reload the page in a moment.')} /></div>}
@@ -62,6 +73,7 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
         ))}
       </div>
 
+      {adding && <NewAgent toast={toast} onClose={() => setAdding(false)} onCreated={() => { setAdding(false); actions.refetch?.(); }} />}
       {opened && (
         <AgentPanel
           key={opened.id}
@@ -73,6 +85,7 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
           onClose={close}
           onRun={(instruction) => run(opened, instruction)}
           onUpdate={(patch, done) => update(opened, patch, done)}
+          onRemove={opened.custom ? () => remove(opened) : null}
           toast={toast}
         />
       )}

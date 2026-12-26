@@ -6,7 +6,6 @@ import { createSandbox, removeWorktree, headCommit, overlayWorkingTree } from '.
 import { projectCache } from '../core/projectCache.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
-import { REPO_ROOT } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
 import { containerPath } from '../sandbox/container.js';
 import { runSuite } from '../sandbox/runSuite.js';

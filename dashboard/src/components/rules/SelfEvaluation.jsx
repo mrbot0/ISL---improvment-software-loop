@@ -3,7 +3,7 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
-import { Empty, Spinner, ago } from '../ui.jsx';
+import { Spinner, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction, useDraft } from './hooks.js';

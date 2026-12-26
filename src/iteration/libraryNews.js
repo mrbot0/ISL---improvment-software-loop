@@ -103,6 +103,28 @@ async function askOnce(address) {
   return res.text;
 }
 
+/** One library somebody is working on: the last version there is, and what changed since the one in use. */
+export async function notesFor(name, { root = REPO_ROOT, ask = askOnce, online = lookupAllowed() } = {}) {
+  const dep = directDependencies(root).find((d) => d.name === String(name || '').trim());
+  if (!dep) return `This project does not declare a library called "${String(name || '').slice(0, 80)}". Use the name as it is written in the file that declares it.`;
+  const have = dep.version || 'a version that is not written';
+  const copy = installedNotes(root, dep);
+  if (!online || !REGISTRY[dep.ecosystem]) {
+    return `${dep.name}: this project uses ${have}. ${online ? 'Its registry is not one ISL can ask' : 'Asking about newer versions is not allowed by the operator'}, so say in finish() which version a person should check.`
+      + (copy ? `\nFrom the notes of the installed copy:\n${copy}` : '');
+  }
+  try {
+    const r = REGISTRY[dep.ecosystem];
+    const { latest, links } = r.read(parsed(await ask(r.url(dep.name))), dep.name);
+    if (!dep.version || !newer(latest, dep.version)) return `${dep.name}: this project uses ${have}, and the last version is ${latest}. There is nothing to move to.`;
+    const repo = repoOf(links);
+    const notes = repo ? await notesOf(repo, dep.name, dep.version, ask) : '';
+    const said = `${dep.name}: this project uses ${have}, the last version is ${latest}.\n${notes ? `What the newer versions say of themselves:\n${notes}` : 'Its release notes were not found: look for them with read_docs.'}`;
+    inspect(said, repo ? `https://github.com/${repo}` : dep.name);
+    return said;
+  } catch (err) { return `${dep.name}: this project uses ${have}. Its registry could not be asked (${err.message}).${copy ? `\n${copy}` : ''}`; }
+}
+
 /**
  * @returns {Promise<{lines: string[], looked: number, online: boolean}>} `lines` is text written by other people:
  *          it goes to a model only between the marks of untrusted.js.

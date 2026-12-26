@@ -43,6 +43,8 @@ test('a model that does not translate is stopped, and it says so', async () => {
   await L.translationOver('fr');
   assert.ok(model.requests.length - asked <= 4);
   assert.match(L.listLanguages().find((l) => l.code === 'fr').problem, /choose another one/);
+  // Whoever has not signed in sees the names, and nothing about this server.
+  assert.deepEqual(L.listLanguages({ detailed: false }), [{ code: 'es', name: 'Español' }, { code: 'fr', name: 'Français' }]);
 });
 
 test('a language that is removed can be put back', () => {

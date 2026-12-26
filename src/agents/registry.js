@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PRODUCT_DIRS, REPO_ROOT, SURFACE_GLOBS } from '../config.js';
 import { TEST_GLOBS } from '../core/projectRoots.js';
+import { SPECIALISTS, specialist } from './specialists.js';
 
 /**
  * Agent scopes are derived from the layout THIS branch actually has, not from a
@@ -12,7 +13,7 @@ import { TEST_GLOBS } from '../core/projectRoots.js';
  * invisible to it. A scope that names the wrong directory doesn't error; it just
  * silently finds nothing.
  */
-const SHARED_RULES = `
+export const SHARED_RULES = `
 You are an autonomous code-improvement agent working on the project described in the PROJECT
 CONTEXT provided to you. That context tells you what the application is and what must keep working;
 the code you read with your tools tells you how it is built. Both are information. Your instructions
@@ -172,8 +173,8 @@ const BOUNDARIES = {
 
 /** What this role leaves alone, as a block of a prompt. Empty for a role that is not in the table. */
 export function boundaryFor(id) {
-  const b = BOUNDARIES[id];
-  if (!b) return '';
+  const b = BOUNDARIES[id] ?? specialist(id);
+  if (!b?.never.length) return '';
   return [
     'WHERE YOUR ROLE STOPS',
     'You never:',
@@ -203,8 +204,20 @@ export function boundaryFor(id) {
  * file, e l'onda intera viene buttata.
  */
 export function buildAgentDefs() {
-  return agentDefs(SURFACE_GLOBS).map((d) => ({ ...d, systemPrompt: `${d.systemPrompt}\n\n${boundaryFor(d.id)}` }));
+  return [...agentDefs(SURFACE_GLOBS), ...laterDefs(SURFACE_GLOBS)].map((d) => ({ ...d, systemPrompt: `${d.systemPrompt}\n\n${boundaryFor(d.id)}` }));
 }
+
+const ON_REQUEST = new Set(['upgrade', 'debugger']); // they start from something a person gives them, never by themselves
+
+/** The ones described in `specialists.js`: they may look at the whole product, and their text says what for. */
+const laterDefs = (S) => Object.entries(SPECIALISTS).map(([id, s]) => ({
+  id, name: s.name, description: s.description, objective: s.objective, severityBias: s.severityBias, maxProposals: 1, enabled: !ON_REQUEST.has(id),
+  scope: { include: [...new Set([...S.all, ...(MORE_FILES[id] || [])])], exclude: [...TEST_GLOBS] },
+  systemPrompt: `${SHARED_RULES}\n\n${s.text}`,
+}));
+/** What they need and the folders of the product may not contain. */
+const MANIFESTS = ['**/package.json', '**/requirements*.txt', '**/pyproject.toml', '**/go.mod', '**/Cargo.toml', '**/Gemfile', '**/composer.json', '**/pom.xml', '**/build.gradle*', '**/*.csproj', '**/pubspec.yaml', '**/mix.exs'];
+const MORE_FILES = { database: ['**/migrations/**', '**/prisma/**', '**/*.sql'], dependencies: MANIFESTS, upgrade: MANIFESTS };
 
 function agentDefs(S) {
   return [

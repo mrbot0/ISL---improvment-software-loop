@@ -1,3 +1,5 @@
+import { specialist } from '../agents/specialists.js';
+
 /**
  * Conflict-aware, importance-aware wave scheduler.
  *
@@ -125,7 +127,7 @@ export function taskPriority(task) {
   try {
     const declared = Number(task?.priority);
     if (Number.isFinite(declared) && declared > 0) return clamp(declared);
-    const base = AGENT_WEIGHT[String(task?.agent)] ?? DEFAULT_WEIGHT;
+    const base = AGENT_WEIGHT[String(task?.agent)] ?? specialist(String(task?.agent))?.weight ?? DEFAULT_WEIGHT;
     return clamp(base + (KIND_NUDGE[String(task?.kind)] ?? 0));
   } catch {
     return DEFAULT_WEIGHT;

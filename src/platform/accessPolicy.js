@@ -42,7 +42,7 @@ const RULES = [
   [/^\/api\/(scope|goal|kpi|flaky\/(retries|quarantine|release))(\/|$)/, 'scope.write'],
   [/^\/api\/(schedule|writing-language)$/, 'scope.write'],
   [/^\/api\/models\/(config|reset|adopt|assignments|routing)(\/|$)/, 'scope.write'],
-  [/^\/api\/(control\/config|agents\/[^/]+(\/prompts\/.*)?)$/, 'scope.write'],
+  [/^\/api\/(control\/config|agents(\/[^/]+(\/prompts\/.*)?)?)$/, 'scope.write'],
 
   [/^\/api\/(backlog|structural|coverage\/seed|frontend-audit|cross-project|memory|bestpractices)(\/|$)/, 'backlog.write'],
   [/^\/api\/(context|compliance)\/findings\//, 'backlog.write'],

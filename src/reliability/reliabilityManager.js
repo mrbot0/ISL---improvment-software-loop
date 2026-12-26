@@ -1,3 +1,4 @@
+import { loopAgents } from '../agents/specialists.js';
 import { BaseManager } from '../managers/baseManager.js';
 import { updateAgent, getAgent, getSetting } from '../db.js';
 import { listIterations } from '../db_iteration.js';
@@ -381,9 +382,7 @@ export function reliabilityReport() {
 
 export { setSignalStatus };
 
-const AGENT_IDS = ['security', 'tests', 'performance', 'quality', 'frontend', 'services', 'workbench', 'resilience', 'compliance', 'docs', 'infra', 'refactor', 'ux'];
-
-const ADVISOR_SYSTEM = `You are the Reliability Advisor for a fleet of autonomous code-improvement agents.
+const advisorSystem = (agents) => `You are the Reliability Advisor for a fleet of autonomous code-improvement agents.
 Given clusters of recurring errors and per-agent failure statistics, produce concrete, APPLICABLE
 fixes to the agents themselves and the run parameters. Each fix carries a machine-applicable patch.
 Return ONLY JSON:
@@ -392,7 +391,7 @@ Return ONLY JSON:
 - applyTo "control": patch may set {"parallelism":1-4,"improvements":0-6,"features":0-4} to steady the loop.
 - applyTo "manager": patch is {"manager":"ManagerName","enabled":false} to pause a misbehaving manager.
 - applyTo "none": no patch — the fix needs a human (e.g. a recurring root-cause error).
-Valid agent ids: ${AGENT_IDS.join(', ')}. Be specific and grounded. Max 8 signals.`;
+Valid agent ids: ${agents.join(', ')}. Be specific and grounded. Max 8 signals.`;
 
 /** On-demand LLM distillation of applicable improvement signals from the error data. */
 export async function distillImprovements({ signal } = {}) {
@@ -407,15 +406,16 @@ export async function distillImprovements({ signal } = {}) {
   const user = (briefing ? `${briefing}
 
 ` : '') + `ERROR CLUSTERS\n${JSON.stringify(report.clusters.slice(0, 12), null, 2)}\n\nERRORS BY AGENT\n${JSON.stringify(report.byAgent, null, 2)}\n\nOPEN ANOMALIES\n${JSON.stringify(report.anomalies.slice(0, 12), null, 2)}`;
-  const r = await llmJson({ purpose: 'reliability', system: ADVISOR_SYSTEM, user, temperature: 0.3, schema: IMPROVEMENT_SIGNALS, signal });
+  const agents = loopAgents();
+  const r = await llmJson({ purpose: 'reliability', system: advisorSystem(agents), user, temperature: 0.3, schema: IMPROVEMENT_SIGNALS, signal });
   const out = Array.isArray(r.data?.signals) ? r.data.signals.slice(0, 8) : [];
   for (const s of out) {
     const applyTo = ['agent', 'control', 'manager', 'none'].includes(s.applyTo) ? s.applyTo : 'none';
     // Only accept patches for agents that exist.
     const patch = safePatch(applyTo, s.patch);
-    if (applyTo === 'agent' && (!s.agentId || !AGENT_IDS.includes(s.agentId))) continue;
+    if (applyTo === 'agent' && (!s.agentId || !agents.includes(s.agentId))) continue;
     upsertSignal({
-      agentId: s.agentId && AGENT_IDS.includes(s.agentId) ? s.agentId : null,
+      agentId: s.agentId && agents.includes(s.agentId) ? s.agentId : null,
       kind: s.kind || 'reliability',
       recommendation: s.recommendation,
       evidence: s.evidence || null,

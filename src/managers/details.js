@@ -1,4 +1,8 @@
 import { failingChecks, changesMade, costPerChange, backlogForecast, fragileAreas, fragileFiles, passRateBy, qualityCurve, runsBySize } from './measures.js';
+import { budgetOutlook, usageBreakdown, usageOverTime } from '../core/costMeter.js';
+import { listReviewQueue } from '../core/reviewQueue.js';
+import { ACTIVE_PROJECT_ID } from '../config.js';
+import { leftThisMachine } from '../platform/platformDb.js';
 import { bootTimes } from '../workbench/bootTimes.js';
 import { listOutcomes } from '../reliability/outcomes.js';
 import { readContracts } from '../services/contracts.js';
@@ -9,6 +13,8 @@ import { goalProgress } from '../iteration/goal.js';
 import { languageName } from '../languages.js';
 import { historyOf } from './history.js';
 import { threshold } from './policy.js';
+import { lookAtMemory } from './knowledge.js';
+import { called, whoCanDecide } from './reviews.js';
 
 /**
  * WHAT IS BEHIND WHAT A MANAGER SAYS.
@@ -23,6 +29,7 @@ import { threshold } from './policy.js';
 const curve = (title, series, points, { unit = '', marks = [], hint = '' } = {}) => ({ kind: 'curve', title, series, points, unit, marks, hint });
 const table = (title, columns, rows, hint = '') => ({ kind: 'table', title, columns, rows, hint });
 const facts = (title, items, hint = '') => ({ kind: 'facts', title, items: items.filter((i) => i.value !== null && i.value !== undefined), hint });
+const DAY = 86_400_000;
 const percent = (n) => (n == null ? null : `${n}%`);
 const day = (t) => (t ? new Date(t).toISOString().slice(0, 10) : null);
 
@@ -87,6 +94,43 @@ const BLOCKS = {
   Context: () => [
     facts('What it knows', [{ label: 'words explained', value: glossary().length }]),
     table('Words nobody has explained', ['word', 'files'], wordsToExplain().map((w) => [w.word, w.files]), 'Names used all over the code of this project. Explain them on the Context page.'),
+  ],
+  Costs() {
+    const o = budgetOutlook();
+    const { currency, steps } = usageOverTime(new Date().setHours(0, 0, 0, 0) - 29 * DAY, DAY);
+    return [
+      facts('The budget', [
+        { label: 'tokens used', value: o.tokens }, { label: 'usual tokens', value: o.usual }, { label: 'budget used', value: percent(o.pct) },
+        { label: 'hours before it ends', value: o.endsIn == null ? null : Math.round(o.endsIn / 360_000) / 10 }, { label: 'hours before it begins again', value: Math.round(o.renewsIn / 360_000) / 10 },
+      ], 'At the pace of the last hours, not at the average since the budget began.'),
+      curve('Tokens day by day', [{ key: 'tokens', label: 'tokens' }], steps),
+      ...(steps.some((s) => s.priced) ? [curve('Cost day by day', [{ key: 'cost', label: 'cost' }], steps, { unit: currency })] : []),
+      table('Where it goes', ['what for', 'calls', 'tokens', 'cost'], usageBreakdown({ since: Date.now() - 30 * DAY, groupBy: 'purpose' }).map((u) => [u.key, u.calls, u.tokens, u.unpriced === u.calls ? null : u.cost]), 'The last 30 days.'),
+      table('By model', ['model', 'calls', 'tokens', 'cost'], usageBreakdown({ since: Date.now() - 30 * DAY, groupBy: 'model' }).map((u) => [u.key, u.calls, u.tokens, u.unpriced === u.calls ? null : u.cost])),
+    ];
+  },
+  Security: (brief) => [
+    table('Secrets written in the code', ['file', 'line', 'kind', 'severity'], (brief.found?.secrets || []).map((s) => [s.file, s.line, s.kind, s.severity]), 'Where they are, never what they are.'),
+    table('What left this machine', ['who received it', 'allowed', 'times', 'secrets hidden before', 'last time'], leftThisMachine({ days: threshold('judgeDays'), projectId: ACTIVE_PROJECT_ID }).byHost.map((h) => [h.host, h.allowed ? 'yes' : 'no', h.times, h.hidden, day(h.last)])),
+  ],
+  Reviews() {
+    const waiting = listReviewQueue({ status: 'pending', limit: 60 }).reverse();
+    return [table('What waits, from the oldest', ['change', 'days', 'risk', 'who can decide'], waiting.map((r) => [r.title, Math.floor((Date.now() - r.createdAt) / DAY), r.risk, whoCanDecide(r).slice(0, 4).map(called).join(', ') || 'nobody']))];
+  },
+  Knowledge() {
+    const k = lookAtMemory(undefined, { forgottenDays: threshold('forgottenDays') });
+    const pairs = (list) => list.slice(0, 30).map(([a, b]) => [a.title, b.title]);
+    return [
+      table('Two that may say the opposite', ['one', 'the other'], pairs(k.opposite)),
+      table('Said twice', ['the one that stays', 'the one that goes'], pairs(k.doubled)),
+      table('About files that are gone', ['lesson', 'file'], k.lost.slice(0, 30).map((m) => [m.title, m.files.join(', ')])),
+      table('Not needed for a long time', ['lesson', 'last time'], k.forgotten.slice(0, 30).map((m) => [m.title, day(m.updatedAt)])),
+    ];
+  },
+  Data: (brief) => [
+    table('Migrations with the same number', ['folder', 'number', 'names'], (brief.found?.sameNumber || []).map((m) => [m.folder, m.number, m.names.join(', ')])),
+    table('Migrations changed after they were written', ['file'], (brief.found?.rewritten || []).map((f) => [f]), 'The last 90 days.'),
+    table('Where the code and the database differ', ['table', 'missing columns', 'file'], (brief.found?.drift || []).map((d) => [d.table, d.fields.join(', ') || 'the whole table', d.file])),
   ],
   Director() {
     const g = goalProgress();

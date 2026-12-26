@@ -80,6 +80,7 @@ export const API_SHAPES = {
     terraformFindings: [{ id: 1, severity: 'high', message: 'drift in run service', resolved: 0 }],
     plans: { gcp: { strategy: 'rolling' } },
   },
+  libraries: { libraries: [{ name: 'react', version: '18.3.1' }] },
   scope: {
     scope: { focus: { ux: 20, backend: 30 }, exclude: [], caps: { tests: 25 }, enforce: true },
     themes: { ux: { label: 'UX' }, backend: { label: 'Backend' } },

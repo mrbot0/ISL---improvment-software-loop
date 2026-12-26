@@ -170,7 +170,20 @@ const SECRET_PATTERNS = [
 const SECRET_IGNORE = /(\.example|\.sample|\.template|\.md$|test|spec|fixture|mock|__tests__)/i;
 
 /** Scan the whole working tree for committed credentials (not just the current diff). */
-export function scanRepoSecrets({ root = REPO_ROOT, maxFindings = 200 } = {}) {
+export function scanRepoSecrets(options) {
+  const work = lookForSecrets(options);
+  for (;;) { const step = work.next(); if (step.done) return step.value; }
+}
+/** The same, giving way to the requests in between: a large repository is thousands of files. */
+export async function scanRepoSecretsQuietly(options) {
+  const work = lookForSecrets(options);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+    await new Promise((go) => { setImmediate(go); });
+  }
+}
+function* lookForSecrets({ root = REPO_ROOT, maxFindings = 200 } = {}) {
   const files = scanFiles({ root, dirs: PRODUCT_DIRS });
   const findings = [];
   let scanned = 0;
@@ -183,7 +196,7 @@ export function scanRepoSecrets({ root = REPO_ROOT, maxFindings = 200 } = {}) {
       if (fs.statSync(abs).size > 400_000) continue;
       text = fs.readFileSync(abs, 'utf8');
     } catch { continue; }
-    scanned++;
+    if (++scanned % 25 === 0) yield;
     const lines = text.split('\n');
     for (const p of SECRET_PATTERNS) {
       for (let i = 0; i < lines.length; i++) {

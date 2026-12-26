@@ -340,6 +340,20 @@ export function sealEgressSegment({ upToId = null, actor = 'system', note = null
   return r;
 }
 
+/** What went, or tried to go, out of this machine: how many times, and to whom. */
+export function leftThisMachine({ days = 14, projectId = null } = {}) {
+  const rows = pdb.prepare(
+    `SELECT host, decision, COUNT(*) n, MAX(ts) last, SUM(redactions) hidden FROM egress_ledger
+     WHERE destination = 'remote' AND ts >= ? AND (project_id IS ? OR ? IS NULL) GROUP BY host, decision ORDER BY n DESC`,
+  ).all(now() - days * 86_400_000, projectId, projectId);
+  const went = rows.filter((r) => r.decision === 'allow');
+  const count = (list) => list.reduce((a, r) => a + r.n, 0);
+  return {
+    calls: count(went), refused: count(rows) - count(went), hosts: went.map((r) => r.host),
+    byHost: rows.map((r) => ({ host: r.host, allowed: r.decision === 'allow', times: r.n, last: r.last, hidden: r.hidden || 0 })),
+  };
+}
+
 export function listEgress({ limit = 100, decision = null, destination = null } = {}) {
   const where = [];
   const args = [];

@@ -1,3 +1,4 @@
+import { SPECIALISTS, specialist } from '../agents/specialists.js';
 import { REPO_ROOT } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
 import { hasInterface, repoShape } from './projectRoots.js';
@@ -36,6 +37,8 @@ export const THEMES = {
   docs: { label: 'Docs', agents: ['docs'], hint: 'READMEs, API docs, runbooks, inline rationale' },
   infra: { label: 'Infra & deploy', agents: ['infra', 'workbench'], hint: 'build, CI, containers, environments, observability' },
 };
+
+for (const [id, s] of Object.entries(SPECIALISTS)) THEMES[s.theme].agents.push(id);
 
 export const THEME_KEYS = Object.keys(THEMES);
 
@@ -144,7 +147,7 @@ const AGENT_THEME = {
   infra: 'infra',
   workbench: 'infra',
 };
-export const themeForAgent = (agent) => AGENT_THEME[agent] || 'backend';
+export const themeForAgent = (agent) => AGENT_THEME[agent] || specialist(agent)?.theme || 'backend';
 
 /** Is this theme excluded or already at its cap in the current batch? */
 export function themeBlocked(theme, countSoFar, batchSize, scope = getScope()) {

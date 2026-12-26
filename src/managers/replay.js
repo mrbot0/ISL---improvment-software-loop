@@ -44,9 +44,9 @@ function streaks(rows, most) {
   }
   return at;
 }
-const figure = (key, limit) => {
+const figure = (key, limit, { of = 'Operations', above = false } = {}) => {
   const at = new Map();
-  for (const h of historyOf('Operations', { limit: 3000 })) if (h.figures[key] < limit) at.set(Math.floor(h.ts / DAY), h.ts);
+  for (const h of historyOf(of, { limit: 3000 })) if (above ? h.figures[key] >= limit : h.figures[key] < limit) at.set(Math.floor(h.ts / DAY), h.ts);
   return [...at.values()];
 };
 
@@ -64,6 +64,10 @@ const TRY = {
   freeDiskGb: (v) => figure('freeDiskGb', v),
   freeMemoryPct: (v) => figure('freeMemoryPct', v),
   bootSlowdown: (v) => { const all = bootTimes({ limit: 400 }); return all.filter((_, i) => (bootTrend(all.slice(Math.max(0, i - 59), i + 1)).factor ?? 0) >= v).map((b) => b.t); },
+  budgetWarnPct: (v) => figure('budgetPct', v, { of: 'Costs', above: true }),
+  scanDays: (v) => figure('scanAgeDays', v, { of: 'Security', above: true }),
+  reviewDays: (v) => db.prepare("SELECT created_at, COALESCE(decided_at, ?) AS until FROM review_queue WHERE decision = 'review'").all(Date.now()).filter((r) => r.until - r.created_at >= v * DAY).map((r) => r.created_at + v * DAY),
+  forgottenDays: (v) => db.prepare("SELECT updated_at AS t FROM memory WHERE uses <= 1 AND pinned = 0 AND COALESCE(source, '') <> 'operator'").all().map((r) => r.t + v * DAY).filter((t) => t <= Date.now()),
   remindDays: (v) => (v ? db.prepare('SELECT first_seen, COALESCE(ended_at, decided_at, last_seen) AS until FROM manager_advice').all().filter((r) => r.until - r.first_seen > v * DAY).map((r) => r.first_seen + v * DAY) : []),
 };
 
@@ -76,6 +80,6 @@ export function tryThreshold(key, value, { days = 60 } = {}) {
   const since = Date.now() - days * DAY;
   const o = { days, judge: threshold('judgeDays'), least: threshold('minCases') };
   const count = (x) => { const at = TRY[key](x, o).filter((ts) => ts >= since); return { value: x, times: at.length, last: at.length ? Math.max(...at) : null }; };
-  const byDay = ['passRate', 'judgeDays', 'minCases', 'approvalRate', 'effectiveness', 'iterationScore', 'slowRunSeconds', 'freeDiskGb', 'freeMemoryPct'].includes(key);
+  const byDay = ['passRate', 'judgeDays', 'minCases', 'approvalRate', 'effectiveness', 'iterationScore', 'slowRunSeconds', 'freeDiskGb', 'freeMemoryPct', 'budgetWarnPct', 'scanDays'].includes(key);
   return { key, days, unit: byDay ? 'days' : 'times', now: count(threshold(key)), then: count(v) };
 }

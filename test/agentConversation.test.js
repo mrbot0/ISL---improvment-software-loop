@@ -20,7 +20,8 @@ const { stepsFor } = await import('../src/core/modelRouting.js');
 const { seedAgents } = await import('../src/agents/registry.js');
 const { runAgent } = await import('../src/agents/runner.js');
 const { Orchestrator } = await import('../src/orchestrator.js');
-const { runTask, LOOP_AGENTS } = await import('../src/iteration/implementer.js');
+const { runTask } = await import('../src/iteration/implementer.js');
+const { loopAgents } = await import('../src/agents/specialists.js');
 
 let dir;
 const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
@@ -155,7 +156,7 @@ test('an agent asks a colleague, who answers knowing its own task and changes no
   assert.match(promptOf(asked), /SERVICES \/ INTEGRATION[\s\S]*Add the price route[\s\S]*return n \* 3/);
   assert.equal(asked.tools, undefined);
   assert.match(promptOf(model.requests[2]), /The services agent answers[\s\S]*`amount`/);
-  assert.equal(LOOP_AGENTS.length, 13);
+  assert.equal(loopAgents().length, 21);
 });
 
 test('a repair is proved by a test that fails on the code as it was', async () => {

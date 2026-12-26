@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createTwoFilesPatch } from 'diff';
+import { notForThisAgent } from '../agents/specialists.js';
 import { DENY_GLOBS, MAX_READ_BYTES, REPO_ROOT } from '../config.js';
 import { isSecret, offLimits } from '../core/offLimits.js';
 import { GENERATED_DIRS, exampleGlob, repoShape } from '../core/projectRoots.js';
 import { matchesAny } from '../glob.js';
-import { MEASURE_TOOL, sayMissed } from '../iteration/sandboxTools.js';
+import { MEASURE_TOOL, NEWS_TOOL, sayMissed } from '../iteration/sandboxTools.js';
 import { lineHistory, listFiles, outlineOf, referencesTo, replaceTexts, withEndingsOf } from './codeTools.js';
 import { readDocs } from './libraryDocs.js';
+import { notesFor } from '../iteration/libraryNews.js';
 
 /** Repo-relative, forward-slashed. The only path format tools ever speak. */
 const rel = (abs) => path.relative(REPO_ROOT, abs).split(path.sep).join('/');
@@ -303,6 +305,7 @@ export const TOOL_SCHEMAS = [
 export const toolSchemasFor = (agentId, extra = []) => [
   ...TOOL_SCHEMAS.slice(0, -1),
   ...(agentId === 'performance' ? [{ ...MEASURE_TOOL, function: { ...MEASURE_TOOL.function, name: 'measure_change' } }] : []),
+  ...(['dependencies', 'upgrade'].includes(agentId) ? [NEWS_TOOL] : []),
   ...extra,
   TOOL_SCHEMAS.at(-1),
 ];
@@ -377,6 +380,10 @@ export function makeTools(ctx) {
 
     async read_docs(args) {
       return readDocs(REPO_ROOT, args);
+    },
+
+    async release_notes({ package: name }) {
+      return notesFor(name);
     },
 
     async measure_change(args) {
@@ -459,6 +466,8 @@ export function makeTools(ctx) {
         return 'new_content must be the complete, non-empty file content.';
       }
       const { abs, rel: r } = resolveInScope(p, ctx.scope, { write: true });
+      const notMine = ctx.agentId && notForThisAgent(ctx.agentId, r, { isNew: !fs.existsSync(abs) });
+      if (notMine) return `REFUSED: ${r}: ${notMine}.`;
 
       const exists = fs.existsSync(abs);
       const oldContent = exists ? fs.readFileSync(abs, 'utf8') : '';
@@ -498,6 +507,8 @@ export function makeTools(ctx) {
         return `You have reached your limit of ${ctx.maxProposals} proposals for this run. Call finish() now.`;
       }
       const { abs, rel: r } = resolveInScope(p, ctx.scope, { write: true });
+      const notMine = ctx.agentId && notForThisAgent(ctx.agentId, r, { isNew: !fs.existsSync(abs) });
+      if (notMine) return `REFUSED: ${r}: ${notMine}.`;
       if (!fs.existsSync(abs)) return `File does not exist: ${r}. Use propose_change to create a new file.`;
 
       const draft = proposed.get(r);

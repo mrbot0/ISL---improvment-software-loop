@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { notForThisAgent } from '../agents/specialists.js';
 import { PRODUCT_DIRS, PRODUCT_WRITE_GLOBS, MAX_READ_BYTES } from '../config.js';
 import { isSecret, offLimits } from '../core/offLimits.js';
 import { matchesAny } from '../glob.js';
@@ -16,6 +17,7 @@ import { newDuplicateMembers } from './staticAnalysis.js';
 import { lineHistory, listFiles, outlineOf, referencesTo, replaceTexts, visibleFiles, withEndingsOf } from '../tools/codeTools.js';
 import { provesRepair } from './proof.js';
 import { readDocs } from '../tools/libraryDocs.js';
+import { notesFor } from './libraryNews.js';
 import { measure } from '../tools/measure.js';
 
 
@@ -239,8 +241,13 @@ export const MEASURE_TOOL = tool('measure',
     project: text('Folder of the project the script belongs to. Default: the root.'),
   });
 
+export const NEWS_TOOL = tool('release_notes', 'Which version of a library is the last, and what its newer versions say they changed. Only for a library this project declares.',
+  { package: { type: 'string', description: 'Name of the library as the project declares it.' } }, ['package']);
+
+const OF_THE_JOB = { performance: [MEASURE_TOOL], dependencies: [NEWS_TOOL], upgrade: [NEWS_TOOL] };
+
 /** The tools of one task: those of every implementer, and those of the job it has. */
-export const toolsFor = (agent, extra = []) => [...IMPLEMENTER_TOOLS.slice(0, -1), ...(agent === 'performance' ? [MEASURE_TOOL] : []), ...extra, IMPLEMENTER_TOOLS.at(-1)];
+export const toolsFor = (agent, extra = []) => [...IMPLEMENTER_TOOLS.slice(0, -1), ...(OF_THE_JOB[agent] || []), ...extra, IMPLEMENTER_TOOLS.at(-1)];
 
 /**
  * Search the text of a checkout. The query is text, not a pattern, unless `regex` is asked for: read as a
@@ -268,7 +275,7 @@ export async function grepCode(root, query, dirs = [], { regex = false, word = f
  * handlers that need who else is at work (a question to a colleague, a problem left to another agent).
  * @returns {{ handlers, touched: () => string[], created: () => string[], duplicates: () => string[] }}
  */
-export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} } = {}) {
+export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {}, agent = null } = {}) {
   const touched = new Set();
   const created = new Set(); // files this task created from scratch (dead-code risk)
   const original = new Map(); // each touched file as this task found it
@@ -282,6 +289,8 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
           + 'make your change in the files of your task, and say in finish() what is still needed there.',
       );
     }
+    const refused = agent && notForThisAgent(agent, at.rel, { isNew: original.has(at.rel) ? original.get(at.rel) === null : !fs.existsSync(at.abs) });
+    if (refused) throw new ToolError(`${at.rel}: ${refused}.`);
     if (!original.has(at.rel)) original.set(at.rel, fs.existsSync(at.abs) ? fs.readFileSync(at.abs, 'utf8') : null);
     return at;
   };
@@ -322,6 +331,8 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
     line_history: ({ path: p, line, end_line }) => lineHistory(sandboxRoot, resolve(sandboxRoot, p).rel, line, end_line ?? line),
 
     read_docs: (args) => readDocs(sandboxRoot, args),
+
+    release_notes: ({ package: name }) => notesFor(name, { root: sandboxRoot }),
 
     measure: (args) => leavingNothing(sandboxRoot, () => measure(sandboxRoot, new Map([...original].filter(([rel]) => touched.has(rel))), args)),
 

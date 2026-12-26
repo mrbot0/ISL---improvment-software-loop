@@ -119,7 +119,7 @@ export function asData(text, where) {
 export const fenced = (text) => `<<<DATA ${WORD}\n${String(text ?? '').replaceAll(WORD, '')}\n${WORD} DATA>>>`;
 
 /** The tools whose answer is text of the project and not of ISL. */
-const READS = new Set(['read_file', 'search_code', 'find_references', 'outline', 'list_files', 'line_history', 'search_knowledge', 'get_project_context', 'get_proposal', 'get_reliability']);
+const READS = new Set(['release_notes', 'read_file', 'search_code', 'find_references', 'outline', 'list_files', 'line_history', 'search_knowledge', 'get_project_context', 'get_proposal', 'get_reliability']);
 const PLACE = ['path', 'file', 'query', 'symbol', 'name', 'id', 'run_id', 'proposal_id'];
 
 /** @param {boolean} [ours]  the answer is only ISL speaking. The assistant says it of its refusals alone: a command answers with titles and errors too. */

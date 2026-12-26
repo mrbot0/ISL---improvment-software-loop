@@ -1,4 +1,5 @@
 import { REPO_ROOT } from '../config.js';
+import { isSchema, loopAgents, specialistsFor } from '../agents/specialists.js';
 import { db } from '../db.js';
 import { isTestPath, owningProject, repoShape } from './projectRoots.js';
 
@@ -24,17 +25,19 @@ import { isTestPath, owningProject, repoShape } from './projectRoots.js';
  * package or the top-level folder a file is in everywhere else.
  */
 
-const AGENTS = [
-  'security', 'performance', 'tests', 'quality', 'frontend', 'services', 'workbench',
-  'resilience', 'compliance', 'docs', 'infra', 'refactor', 'ux',
-];
-
 /* ----------------------------- static fitness ----------------------------- */
 // The prior: which specialists are even PLAUSIBLE for a file, before we look at history.
 const INFRA = /\.tf(vars)?$|(^|[\s/])(docker(-[\w-]+)?|\.github|helm|k8s)\/|(^|[\s/])(dockerfile[^/\s]*|[^/\s]+\.dockerfile|docker-?compose[^/\s]*|compose[^/\s]*\.ya?ml)(\s|$)/i;
 const INTERFACE = /\.(jsx|tsx|vue|svelte|astro|css|scss|sass|less|html|storyboard|xib|xaml)(\s|$)|(^|[\s/])(components|screens|widgets|pages|ui)\//;
 
-function candidateAgentsFor(files = []) {
+/** The first of the list is the natural owner. The later specialists come after the ones a file already had. */
+function candidateAgentsFor(files = [], hint = null) {
+  if (files.some(isSchema)) return ['database'];
+  const first = firstAgentsFor(files);
+  return first.length === 1 ? first : [...first, ...specialistsFor(files, hint)];
+}
+
+function firstAgentsFor(files) {
   const f = files.join(' ');
   if (/\.(md|mdx|rst|adoc)$|(^|\s)docs\//.test(f)) return ['docs'];
   if (INFRA.test(f)) return ['infra'];
@@ -144,14 +147,15 @@ function landRate(m, agent, area) {
  */
 export function chooseAgent({ files = [], kind = 'improvement', hint = null, m = competenceMatrix() } = {}) {
   const area = inferArea(files);
-  const plausible = candidateAgentsFor(files);
+  const plausible = candidateAgentsFor(files, hint);
   // The LLM's hint is considered, but only if it's plausible for these files.
   const pool = [...new Set([...(hint && plausible.includes(hint) ? [hint] : []), ...plausible])];
 
   const scored = pool.map((agent) => {
     const lr = landRate(m, agent, area);
     // Static prior: first plausible agent is the canonical owner (weight it a bit).
-    const staticFit = agent === plausible[0] ? 1 : 0.55;
+    // Who planned the task read the code: an agent it names is as good a guess as the natural owner, until the results say no.
+    const staticFit = agent === plausible[0] || agent === hint ? 1 : 0.55;
     const hintBonus = agent === hint ? 0.1 : 0;
     const score = 0.45 * staticFit + 0.55 * lr.rate + hintBonus;
     return { agent, score, rate: lr.rate, n: lr.n, level: lr.level };
@@ -229,7 +233,7 @@ export function networkSnapshot() {
     const [agent, area] = key.split(':');
     cells.push({ agent, area, attempts: v.attempts, landed: v.landed, failed: v.failed, landRate: v.attempts ? +(v.landed / v.attempts).toFixed(2) : null });
   }
-  const agents = AGENTS.map((agent) => {
+  const agents = [...new Set([...loopAgents(), ...m.byAgent.keys()])].map((agent) => {
     const a = m.byAgent.get(agent) || { attempts: 0, landed: 0, failed: 0 };
     return { agent, attempts: a.attempts, landed: a.landed, failed: a.failed, landRate: a.attempts ? +(a.landed / a.attempts).toFixed(2) : null };
   }).sort((x, y) => (y.landRate ?? -1) - (x.landRate ?? -1));
@@ -248,5 +252,3 @@ export function networkInsight() {
   if (s.weak[0]) parts.push(`Weakest: ${s.weak[0].agent} in ${s.weak[0].area} (${Math.round(s.weak[0].landRate * 100)}% land) — reroute or retrain.`);
   return parts.join(' ');
 }
-
-export { AGENTS };

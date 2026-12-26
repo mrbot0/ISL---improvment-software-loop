@@ -20,6 +20,11 @@ const STOPS = {
   Deployment: ['After a change, the infrastructure files are no longer compared with the code.', 'Nobody says why a release is held back.'],
   Risk: ['What the security gate blocks is no longer counted or told to the agents. The gate itself goes on working.'],
   Insights: ['Quality and Throughput get no answer when they ask which agents fail, and why.'],
+  Costs: ['Nobody warns you that the budget is about to end. The limit itself goes on working.', 'Nobody says when a day costs much more than usual.'],
+  Security: ['Nobody says that a secret is in the code, that a library is vulnerable, or that a licence binds you.'],
+  Reviews: ['Nobody reminds you of the changes that wait for a review, or says that nobody can decide on them.'],
+  Knowledge: ['Lessons said twice, or that say the opposite of each other, stay in what the agents read.'],
+  Data: ['Nobody notices two migrations with the same number, or code that uses columns the database does not have.'],
   Operations: ['The improvement cycle no longer stops by itself after the failures you chose.', 'Nobody warns you that the disk or the memory is running out.'],
 };
 /** Only while it acts by itself: a manager that proposes leaves these to a person already. */
@@ -42,6 +47,11 @@ export const QUESTIONS = Object.freeze({
   Deployment: { what_is_waiting: 'What is waiting to be released?', how_did_it_go: 'How did the last release go?' },
   Risk: { riskiest_change: 'Which open change is the riskiest?', fragile_areas: 'Where does the work fail most?' },
   Insights: { who_works_best: 'Which agent works best?', agents_failing_verification: 'Which agents fail the checks?', why_no_output: 'Why do the runs find nothing?' },
+  Costs: { how_much_is_left: 'Is the budget enough?', what_costs_most: 'What costs most?' },
+  Security: { what_is_exposed: 'What is exposed?', what_left_this_machine: 'What has left this machine?' },
+  Reviews: { what_waits_longest: 'What has waited longest?', who_can_decide: 'Who can decide on it?' },
+  Knowledge: { what_is_doubled: 'Do the lessons contradict each other?', what_is_out_of_date: 'What is out of date?' },
+  Data: { is_the_schema_aligned: 'Does the database match the code?', are_the_migrations_in_order: 'Are the migrations in order?' },
   Operations: { why_nothing_runs: 'Why is nothing running?', is_the_machine_full: 'Has the computer got room?' },
 });
 export const questionsFor = (name) => Object.entries(QUESTIONS[name] || {}).map(([key, text]) => ({ key, text }));

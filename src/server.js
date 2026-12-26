@@ -68,8 +68,10 @@ import {
 } from './db_iteration.js';
 import { fileDiff, listTree, readFile, status as fileStatus, writeFile } from './files.js';
 import { ownPass } from './agents/instructions.js';
-import { seedAgents } from './agents/registry.js';
-import { LOOP_AGENTS, taskPieces } from './iteration/implementer.js';
+import { taskPieces } from './iteration/implementer.js';
+import { createAgent, removeAgent } from './agents/custom.js';
+import { movable, planUpgrade, repairFromError } from './agents/requests.js';
+import { loopAgents } from './agents/specialists.js';
 import { orchestrator } from './orchestrator.js';
 import { controller } from './core/controller.js';
 import { estimateRun } from './core/runEstimate.js';
@@ -549,6 +551,18 @@ app.post('/api/backlog/features', wrap((req, res) => {
   emit('config.changed', { note: 'feature added to backlog' });
   ok(res, { id });
 }));
+/** An error somebody pasted: the agent that looks for causes starts from it. */
+app.post('/api/backlog/from-error', wrap((req, res) => {
+  const made = repairFromError(req.body ?? {});
+  emit('config.changed', { note: 'an error was added to the backlog' });
+  ok(res, made);
+}));
+app.get('/api/backlog/libraries', wrap((_req, res) => ok(res, { libraries: movable() })));
+app.post('/api/backlog/upgrade', wrap(async (req, res) => {
+  const made = await planUpgrade(req.body ?? {});
+  emit('config.changed', { note: 'a move to a new version was added to the backlog' });
+  ok(res, made);
+}));
 app.patch('/api/backlog/features/:id', wrap((req, res) => {
   const { status, priority, area } = req.body ?? {};
   updateFeatures([req.params.id], { status, priority, area });
@@ -618,12 +632,23 @@ app.get('/api/agents/:id/prompts', wrap((req, res) => ok(res, { versions: listPr
 app.get('/api/agents/:id/instructions', wrap((req, res) => {
   const agent = getAgent(req.params.id);
   if (!agent) throw Object.assign(new Error('Unknown agent'), { status: 404 });
-  ok(res, { alone: ownPass(agent), task: LOOP_AGENTS.includes(agent.id) ? taskPieces(agent.id) : null });
+  ok(res, { alone: ownPass(agent), task: loopAgents().includes(agent.id) ? taskPieces(agent.id) : null });
 }));
 app.post('/api/agents/:id/prompts/:version/restore', wrap((req, res) => {
   const agent = restorePrompt(req.params.id, Number(req.params.version));
   emit('config.changed', { what: 'agents', agentId: agent.id });
   ok(res, agent);
+}));
+
+app.post('/api/agents', wrap((req, res) => {
+  const agent = createAgent(req.body ?? {});
+  emit('config.changed', { what: 'agents', agentId: agent.id, note: 'agent added' });
+  ok(res, agent);
+}));
+app.delete('/api/agents/:id', wrap((req, res) => {
+  const answer = gone(req, removeAgent(req.params.id));
+  emit('config.changed', { what: 'agents', agentId: req.params.id, note: 'agent removed' });
+  ok(res, answer);
 }));
 
 app.patch('/api/agents/:id', wrap((req, res) => {

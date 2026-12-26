@@ -52,7 +52,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   /* ------------------------------ languages ------------------------------ */
 
   // Reading them needs no account: the page to sign in is written in a language too.
-  app.get('/api/languages', wrap((_req, res) => res.json({ languages: listLanguages() })));
+  app.get('/api/languages', wrap((req, res) => res.json({ languages: listLanguages({ detailed: req.user?.role === 'admin' }) })));
   app.get('/api/languages/:code', wrap((req, res) => res.json(languageWords(req.params.code))));
   app.put('/api/languages/:code', requireAdmin, wrap((req, res) => {
     const saved = saveLanguage(req.params.code, req.body ?? {});

@@ -1,5 +1,4 @@
 import { projectRoots } from '../core/projectRoots.js';
-import { git } from '../sandbox/worktree.js';
 import { db } from '../db.js';
 import { reviewRowOf } from '../core/reviewQueue.js';
 import { log } from '../logger.js';

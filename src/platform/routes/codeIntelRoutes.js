@@ -11,7 +11,6 @@ import { blastRadius } from '../../iteration/blastRadius.js';
 import { planRefactor } from '../../iteration/refactorPlan.js';
 import { auditFrontend, seedFrontendBacklog } from '../../iteration/frontendAudit.js';
 import { findDuplicates, dedupBacklog } from '../../iteration/backlogDedup.js';
-import fs from 'node:fs';
 import path from 'node:path';
 import { toolchainFor, SUPPORTED } from '../../iteration/langRunners.js';
 import { REPO_ROOT, PRODUCT_DIRS } from '../../config.js';

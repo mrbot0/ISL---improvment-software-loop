@@ -4,12 +4,17 @@ import { ComplianceManager } from '../bestpractices/complianceManager.js';
 import { DeploymentManager } from '../deploy/deployManager.js';
 import { bus } from '../bus.js';
 import { log } from '../logger.js';
+import { CostsManager } from './costs.js';
+import { DataManager } from './data.js';
 import { DirectorManager } from './director.js';
 import { ImplementationManager } from './implementation.js';
 import { InsightsManager } from './insights.js';
+import { KnowledgeManager } from './knowledge.js';
 import { OperationsManager } from './operations.js';
 import { QualityManager } from './quality.js';
+import { ReviewsManager } from './reviews.js';
 import { RiskManager } from './risk.js';
+import { SecurityManager } from './security.js';
 import { ServicesManager } from './services.js';
 import { ThroughputManager } from './throughput.js';
 import { WorkbenchManager } from './workbench.js';
@@ -64,6 +69,11 @@ function hire() {
     new RiskManager(),
     new InsightsManager(),
     new OperationsManager(),
+    new CostsManager(),
+    new SecurityManager(),
+    new ReviewsManager(),
+    new KnowledgeManager(),
+    new DataManager(),
   ];
   const names = all.map((m) => m.name);
   for (const m of all) {

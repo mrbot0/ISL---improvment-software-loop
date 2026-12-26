@@ -27,7 +27,7 @@ before(async () => {
 });
 
 after(async () => {
-  m.closeProjectDb();
+  m?.closeProjectDb();
   await model.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* held */ }
 });

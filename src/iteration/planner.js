@@ -6,7 +6,8 @@ import { getSetting } from '../db.js';
 // Live bindings — read at call time so switching projects redirects them.
 import { modelFor, REPO_ROOT } from '../config.js';
 import { repoFactsBrief, vetTaskPaths } from './pathGuard.js';
-import { LOOP_AGENTS as AGENTS, findTestFile, testPathFor } from './implementer.js';
+import { loopAgents, whoElse } from '../agents/specialists.js';
+import { findTestFile, testPathFor } from './implementer.js';
 import { testFileCommand } from './langRunners.js';
 import { readForPlan } from './planReading.js';
 import { secondOpinion } from './planReview.js';
@@ -14,8 +15,9 @@ import { isTestPath } from '../core/projectRoots.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
 import { rulesFor } from '../memory/standingRules.js';
 import { attemptLine, briefingFor, pastAttempts } from '../context/fleetBriefing.js';
-import { chooseAgent, prioritise, inferArea, networkInsight, recordedArea } from '../core/decisionNetwork.js';
+import { chooseAgent, prioritise, inferArea, recordedArea } from '../core/decisionNetwork.js';
 import { operatorRulesBrief } from '../core/governance.js';
+import { asData } from '../core/untrusted.js';
 import { getScope, focusShare, themeForAgent, themeBlocked, scopeBrief, THEME_KEYS } from '../core/scope.js';
 
 const THEME_COUNT = THEME_KEYS.length;
@@ -71,7 +73,7 @@ function candidateLine(c) {
     c.ref.startsWith('fn:') ? { functionId: Number(c.ref.slice(3)), limit: 1 }
       : c.ref.startsWith('feat:') ? { featureId: Number(c.ref.slice(5)), limit: 1 } : {},
   );
-  return `- ref=${c.ref} [${c.kind}] ${c.target}${c.file ? ` (${c.file})` : ''} — ${c.why}`
+  return `- ref=${c.ref} [${c.kind}] ${c.target}${c.file ? ` (${c.file})` : ''} — ${c.agent === 'debugger' ? `\n${asData(c.why, 'the error that was reported')}\n` : c.why}`
     + (c.hasTests === true ? ' · ALREADY HAS A TEST FILE — do not propose writing one; improve the code itself'
       : c.hasTests === false ? ' · has no test file yet' : '')
     + (c.askedBy ? ` · handed over by the ${c.askedBy} agent, who saw it and could not do it` : '')
@@ -79,8 +81,6 @@ function candidateLine(c) {
     + (c.stageOf ? ` · STAGE ${c.stage} of "${c.stageOf}": the stages before it are already in the code. Plan this stage only` : '')
     + (last ? `\n    TRIED BEFORE: ${attemptLine(last)}. Plan a different approach, not the same one again.` : '');
 }
-
-const PLAN_SCHEMA = planShape(AGENTS);
 
 /** What a task says it removes on purpose. "none" is how a model fills a list it has nothing for. */
 const breaksOf = (task) => [...new Set([task.breaks].flat()
@@ -289,7 +289,8 @@ For each task you MUST give:
 - "agent":   who should write it — one of: security, performance, tests, quality, frontend, services,
              workbench, resilience (error handling/timeouts/retries), compliance (best-practice fixes),
              docs (documents/comments only), infra (deployment, containers, CI), refactor (structure, no
-             behaviour change), ux (what the user sees). Pick the closest specialist.
+             behaviour change), ux (what the user sees), ${whoElse().join(',\n             ')}.
+             Pick the closest specialist.
 - "files":   EVERY file the change touches. This is load-bearing: tasks that declare no overlapping
              files are executed in PARALLEL, so an under-declared file list causes a collision.
              Be exact and be complete.
@@ -376,10 +377,12 @@ Return ONLY JSON:
       : 'The backlog is empty. Propose ONE small, safe, specific improvement to the code (ref="explore:1").') +
     '\n\nReturn the JSON plan now.';
 
+  const agents = loopAgents();
+  const shape = planShape(agents);
   let data = null;
   let usage = { promptTokens: 0, evalTokens: 0 };
   try {
-    const r = await llmGate.run(() => llmJson({ system, user, model: modelFor('plan'), purpose: 'plan', temperature: 0.35, schema: PLAN_SCHEMA, signal }), signal);
+    const r = await llmGate.run(() => llmJson({ system, user, model: modelFor('plan'), purpose: 'plan', temperature: 0.35, schema: shape, signal }), signal);
     data = r.data;
     usage = r.usage || usage;
   } catch (err) {
@@ -396,7 +399,7 @@ Return ONLY JSON:
     try {
       const retryUser =
         `${context}You MUST return one task per candidate below. Do not return an empty list.\n\n${candidateList}\n\nReturn ONLY the JSON: {"title","theme","tasks":[{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration","defect":false,"stages":[]}]}`;
-      const r2 = await llmGate.run(() => llmJson({ system, user: retryUser, model: modelFor('plan'), purpose: 'plan', temperature: 0.15, schema: PLAN_SCHEMA, signal }), signal);
+      const r2 = await llmGate.run(() => llmJson({ system, user: retryUser, model: modelFor('plan'), purpose: 'plan', temperature: 0.15, schema: shape, signal }), signal);
       if (Array.isArray(r2.data?.tasks) && r2.data.tasks.length) {
         data = r2.data;
         usage = { promptTokens: usage.promptTokens + (r2.usage?.promptTokens || 0), evalTokens: usage.evalTokens + (r2.usage?.evalTokens || 0) };
@@ -425,12 +428,13 @@ Return ONLY JSON:
 
       // Reality-check the paths: repair what we can (wrong root/extension), and learn
       // why the rest can't be done — before an implementer wastes a turn discovering it.
-      const vet = vetTaskPaths({ files: rawFiles, kind });
+      const wanted = agents.includes(cand?.agent) ? cand.agent : agents.includes(t.agent) ? t.agent : null;
+      const vet = vetTaskPaths({ files: rawFiles, kind, agent: wanted });
       const files = vet.files.length ? vet.files : rawFiles;
       // Route through the decision network: the LLM's pick is a HINT, but the network can
       // steer to the specialist with the better track record in this area.
       // Whoever put the item in the backlog may have said who it is for: that is not a hint.
-      const agent = AGENTS.includes(cand?.agent) ? cand.agent : inferAgent(files, AGENTS.includes(t.agent) ? t.agent : null);
+      const agent = agents.includes(cand?.agent) ? cand.agent : inferAgent(files, wanted);
       const stages = kind === 'feature' && cand && !cand.stageOf ? stagesOf(t) : [];
 
       return {
@@ -463,7 +467,7 @@ Return ONLY JSON:
         breaks: breaksOf(t),
         integration: String(t.integration || '').slice(0, 400),
         symbol: cand?.file && cand.target.includes('#') ? cand.target.split('#').pop() : null,
-        ...(t.defect === true && ['improvement', 'feature'].includes(kind) && !['tests', 'docs'].includes(agent) ? { defect: true } : {}),
+        ...((t.defect === true || agent === 'debugger') && ['improvement', 'feature'].includes(kind) && !['tests', 'docs'].includes(agent) ? { defect: true } : {}),
         ...(stages.length ? { stages } : {}),
         // Carried through so the engine can fail it early with a clear message rather
         // than let the implementer flail and report "no summary".

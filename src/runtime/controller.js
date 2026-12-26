@@ -6,7 +6,6 @@ import {
   dockerStatus,
   down,
   followLogs,
-  logsTail,
   services,
   targetDir,
   up,

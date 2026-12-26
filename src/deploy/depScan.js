@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { emit } from '../bus.js';
 import { REPO_ROOT } from '../config.js';
 import { projectCache } from '../core/projectCache.js';
 import { getSetting, setSetting } from '../db.js';
@@ -130,6 +131,7 @@ export async function scanDependencies({ root = REPO_ROOT, auditNpm = npmAudit, 
 
   const scan = { projects: [...byNpm, ...byOsv], totals, lookup: lookupAllowed(), ...(problem ? { problem } : {}), scannedAt: Date.now() };
   if (REPO_ROOT === asked) lastScan.set(scan); // the operator can open another project while this one is being scanned
+  emit('dependencies.checked', { critical: totals.critical, high: totals.high });
   try { announceCriticalVulnerabilities(scan); } catch { /* the scan matters more than its announcement */ }
   return scan;
 }

@@ -8,8 +8,6 @@ import { repoFiles } from '../core/projectRoots.js';
 import { offLimits } from '../core/offLimits.js';
 import { getSetting, setSetting } from '../db.js';
 import { git, revParse } from '../sandbox/worktree.js';
-import { emit } from '../bus.js';
-import { log } from '../logger.js';
 
 /**
  * Runs the target project's app locally via docker compose, for one of two targets:

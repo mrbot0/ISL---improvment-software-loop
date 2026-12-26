@@ -113,7 +113,7 @@ export default function Backlog({ toast }) {
         </Menu>
       </PageHeader>
 
-      {adding && <AddEntry areas={areas} onAdd={add} onClose={() => setAdding(false)} />}
+      {adding && <AddEntry areas={areas} onAdd={add} onDone={refetch} onClose={() => setAdding(false)} toast={toast} />}
       <BacklogGoal areas={areas} toast={toast} />
       <Resource {...res} rows={6}>
         {(d) => (

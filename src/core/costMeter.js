@@ -309,3 +309,35 @@ export function efficiency({ landedChanges = 0, healthDelta = 0 } = {}) {
       : null,
   };
 }
+
+/**
+ * When the money ends, before it does. The pace is the one of the last hours (of the last days, for a monthly budget):
+ * the average since midnight would call a run that has just started slow.
+ * @returns {{ period, tokens, limit, pct, endsIn, endsBefore, renewsIn, usual }} `endsIn` in ms, null when nothing is being used
+ */
+export function budgetOutlook(now = Date.now()) {
+  const s = budgetState();
+  const { hardTokens, hardCost } = s.budget;
+  const month = s.period === 'month';
+  const window = Math.max(30 * 60_000, Math.min(now - s.since, (month ? 72 : 3) * 3_600_000));
+  const rates = getRates();
+  let tokens = 0;
+  let cost = 0;
+  for (const r of rowsSince(Math.max(s.since, now - window))) {
+    tokens += r.prompt_tokens + r.eval_tokens;
+    cost += costOf(r, rates) ?? 0;
+  }
+  const sides = [[hardTokens, s.tokens, tokens], [hardCost, s.cost, cost]].filter(([cap]) => cap != null)
+    .map(([cap, used, lately]) => ({ pct: Math.round((used / cap) * 100), endsIn: used >= cap ? 0 : lately > 0 ? Math.round((cap - used) / (lately / window)) : null }));
+  const first = sides.sort((a, b) => (a.endsIn ?? Infinity) - (b.endsIn ?? Infinity) || b.pct - a.pct)[0];
+  const renewsIn = periodEnd() - now;
+  const past = pdb.prepare(
+    `SELECT SUM(prompt_tokens + eval_tokens) AS n FROM model_usage WHERE ts < ? AND ts >= ? AND (project_id IS ? OR ? IS NULL)
+     GROUP BY strftime(?, ts / 1000, 'unixepoch', 'localtime') ORDER BY n`,
+  ).all(s.since, s.since - (month ? 186 : 14) * 86400_000, ACTIVE_PROJECT_ID ?? null, ACTIVE_PROJECT_ID ?? null, month ? '%Y-%m' : '%Y-%m-%d').map((r) => r.n);
+  return {
+    period: s.period, tokens: s.tokens, limit: !!first, pct: first?.pct ?? null, endsIn: first?.endsIn ?? null,
+    endsBefore: first?.endsIn != null && first.endsIn < renewsIn, renewsIn,
+    usual: past.length >= 3 ? past[Math.floor(past.length / 2)] : null,
+  };
+}

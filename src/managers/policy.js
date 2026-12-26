@@ -7,7 +7,10 @@ import { emit } from '../bus.js';
  * Three things were written in the code, so nobody could change them: the numbers that make a manager raise its
  * voice, how far each one may go by itself, and who is right when two of them want different things.
  */
-export const NAMES = Object.freeze(['Operations', 'Risk', 'Workbench', 'Quality', 'Reliability', 'Director', 'Implementation', 'Throughput', 'Services', 'Deployment', 'Compliance', 'Context', 'Insights']);
+export const NAMES = Object.freeze([
+  'Operations', 'Risk', 'Security', 'Workbench', 'Data', 'Quality', 'Reliability', 'Director', 'Implementation', 'Reviews', 'Throughput', 'Costs', 'Services', 'Deployment',
+  'Compliance', 'Knowledge', 'Context', 'Insights',
+]);
 
 const T = (manager, value, min, max, unit, text) => Object.freeze({ manager, value, min, max, unit, text });
 /** `unit` is one of: days, %, points, seconds, runs, cases, GB, times. */
@@ -24,6 +27,10 @@ export const THRESHOLDS = Object.freeze({
   freeDiskGb: T('Operations', 5, 0, 1000, 'GB', 'Alarm when the disk has less free space than this'),
   freeMemoryPct: T('Operations', 8, 0, 90, '%', 'Alarm when less memory than this is free'),
   bootSlowdown: T('Workbench', 2, 1.1, 20, 'times', 'Say so when the app takes this many times longer to start than it used to'),
+  budgetWarnPct: T('Costs', 80, 10, 100, '%', 'Say so when this much of the budget is used'),
+  scanDays: T('Security', 7, 1, 365, 'days', 'Ask for a new check of the libraries after this long'),
+  reviewDays: T('Reviews', 2, 0, 90, 'days', 'Say so when a change has waited this long for a review'),
+  forgottenDays: T('Knowledge', 120, 14, 1000, 'days', 'Call a lesson forgotten when nobody has needed it for this long'),
   remindDays: T('Director', 3, 0, 90, 'days', 'Remind you of what has waited for you this long. 0 never reminds'),
 });
 

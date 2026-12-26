@@ -21,6 +21,11 @@ export const ABOUT = {
   Deployment: { text: 'Watches the releases and the infrastructure.', page: 'cloud' },
   Risk: { text: 'Watches security and risky changes.', page: 'proposals' },
   Insights: { text: 'Compares the agents and finds where the work gathers.', page: 'decisions' },
+  Costs: { text: 'Watches what the work costs, and warns before the budget ends.', page: 'governance' },
+  Security: { text: 'Watches what is exposed: vulnerable libraries, secrets, licences, data that leaves.', page: 'security' },
+  Reviews: { text: 'Follows the changes that wait for a decision, and who can take it.', page: 'review' },
+  Knowledge: { text: 'Keeps the lessons in order: none said twice, none against another.', page: 'memory' },
+  Data: { text: 'Watches the database of the project: its schema and its migrations.', page: 'explorer' },
   Operations: { text: 'Keeps the improvement cycle running well.', page: 'runs' },
 };
 
@@ -43,6 +48,11 @@ export const FIGURES = {
   serviceCalls: 'calls between services', missingContracts: 'calls nobody answers', brokenContracts: 'calls that failed when tried', bootSeconds: 'seconds to start', usualBootSeconds: 'seconds it used to take',
   elapsedMin: 'minutes since the run started', usualMin: 'minutes a run like this takes', goalPct: 'of the way to the objective (%)', waitingForDays: 'requests waiting for days', onTrial: 'corrections on trial',
   wordsExplained: 'words explained', filesEverChecked: 'files read so far', changesToRelease: 'changes to release', canRelease: 'can be released now', releasesPerWeek: 'releases a week', lastReleaseAt: 'last release',
+  tokensUsed: 'tokens used', spent: 'spent', budgetPct: 'budget used (%)', hoursLeft: 'hours before the budget ends', usualTokens: 'usual tokens', unpricedCalls: 'calls without a price', costsMost: 'what costs most',
+  criticalVulns: 'critical vulnerabilities', highVulns: 'high vulnerabilities', secretsInCode: 'secrets in the code', licencesToCheck: 'licences to look at', requestsOut: 'requests that left this machine', requestsRefused: 'requests refused', scanAgeDays: 'days since the libraries were checked',
+  toDecide: 'changes to decide on', oldestDays: 'days the oldest has waited', waitingTooLong: 'waiting too long', nobodyCanDecide: 'nobody can decide', usualHours: 'hours a decision usually takes', highRisk: 'high risk',
+  lessons: 'lessons', saidTwice: 'said twice', mayDisagree: 'may say the opposite', aboutLostFiles: 'about files that are gone', notNeeded: 'not needed for a long time',
+  migrations: 'migrations', sameNumber: 'migrations with the same number', rewrittenMigrations: 'migrations changed later', tablesChecked: 'tables compared', tablesThatDiffer: 'tables that differ',
   strongestPairing: 'agent and area that work best', weakestPairing: 'agent and area that work worst',
 };
 /** Said better elsewhere on the card. */

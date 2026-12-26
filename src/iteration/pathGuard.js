@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isSchema, notForThisAgent } from '../agents/specialists.js';
 import { PRODUCT_DIRS, REPO_FACTS, REPO_ROOT } from '../config.js';
 import { offLimits } from '../core/offLimits.js';
 import { describeShape, isTestPath, repoShape } from '../core/projectRoots.js';
@@ -130,22 +131,15 @@ function foreignLanguage(p) {
  * Judge a repaired path against the real tree.
  * @returns {{path, ok, reason?, isNew?}}
  */
-function judge(p, { kind }) {
-  // The database schema is a real file but deliberately out of scope: changing it implies a
-  // migration, and the agents are forbidden from touching migrations. Say so precisely rather than
-  // pretending the path is unreal.
-  if (/schema\.prisma$/.test(p) || /(^|\/)(prisma|migrations|db\/migrate)\//.test(p)) {
-    return {
-      path: p,
-      ok: false,
-      reason: 'the database schema and its migrations are out of scope — a schema change needs a migration, which the agents are not allowed to make',
-    };
-  }
+function judge(p, { kind, agent }) {
+  // The database schema is a real file, and one agent may change it: with a new migration, never by editing one that
+  // exists. Say so precisely rather than pretending the path is unreal.
+  const isThere = exists(p);
+  const refused = notForThisAgent(agent, p, { isNew: !isThere });
+  if (refused) return { path: p, ok: false, reason: refused };
   if (offLimits(REPO_ROOT, p)) {
     return { path: p, ok: false, reason: 'is on the list of paths no agent may touch (dependencies, generated output, secrets)' };
   }
-
-  const isThere = exists(p);
 
   // A services/<name>/… path that names a service which doesn't exist.
   const [top, svc, ...rest] = p.split('/');
@@ -172,7 +166,7 @@ function judge(p, { kind }) {
   // Doesn't exist. For an improvement task that's fatal (you can't refactor a file
   // that isn't there). For a feature it may be a legitimately new file — but only if
   // its parent directory is real.
-  if (kind === 'improvement') {
+  if (kind === 'improvement' && !(agent === 'database' && isSchema(p))) {
     return { path: p, ok: false, reason: `target file does not exist (cannot improve what isn't there)` };
   }
   const foreign = foreignLanguage(p);
@@ -222,7 +216,7 @@ export function vetTaskPaths(task) {
 
   for (const r of raw) {
     const { path: repaired, notes } = repairPath(r);
-    const verdict = judge(repaired, { kind: task.kind });
+    const verdict = judge(repaired, { kind: task.kind, agent: task.agent });
     files.push(verdict.path);
     if (!verdict.ok) {
       problems.push(`${r} — ${verdict.reason}`);

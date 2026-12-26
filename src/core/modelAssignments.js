@@ -1,4 +1,5 @@
 import os from 'node:os';
+import { SPECIALISTS, loopAgents, specialist } from '../agents/specialists.js';
 import { db, getSetting, registerSchema, setSetting } from '../db.js';
 import { chosenModelFor, modelFor } from '../config.js';
 import { placeOf } from './modelPlace.js';
@@ -31,9 +32,9 @@ import { routeDecision } from './modelRouting.js';
 const lg = log.for('model-assignments');
 
 /** Manager → the agents it answers for. Every agent has exactly one owner (checked by a test). */
-export const OWNERS = Object.freeze({
+const FIRST = {
   Quality: ['tests', 'quality'],
-  Risk: ['security'],
+  Security: ['security'],
   Throughput: ['performance'],
   Implementation: ['refactor', 'frontend', 'ux'],
   Services: ['services'],
@@ -42,22 +43,33 @@ export const OWNERS = Object.freeze({
   Compliance: ['compliance'],
   Context: ['docs'],
   Deployment: ['infra'],
-});
+  Data: [],
+};
+export const OWNERS = Object.freeze(Object.fromEntries(Object.entries(FIRST).map(([m, agents]) => [m, [...agents, ...Object.keys(SPECIALISTS).filter((id) => SPECIALISTS[id].owner === m)]])));
 const OWNER_OF = Object.freeze(Object.fromEntries(Object.entries(OWNERS).flatMap(([m, agents]) => agents.map((a) => [a, m]))));
-export const ASSIGNABLE_AGENTS = Object.freeze(Object.keys(OWNER_OF));
+/** An agent somebody added says itself which manager looks after it. */
+const ownerOf = (agentId) => OWNER_OF[agentId] ?? (specialist(agentId)?.owner || null);
+export const assignableAgents = () => loopAgents();
+
+/** Who gets an agent somebody adds, by the kind of work it says it does. */
+export const FIRST_THEME_OWNER = Object.freeze({
+  ux: 'Implementation', frontend: 'Implementation', architecture: 'Implementation', backend: 'Services', security: 'Security',
+  performance: 'Throughput', tests: 'Quality', docs: 'Context', infra: 'Deployment',
+});
+export const managerNames = () => Object.keys(OWNERS);
 
 /** Who looks after whom can be changed: a project where security is half of the work may want another arrangement. */
 const MOVED = 'manager.agents';
 const moved = () => { try { return getSetting(MOVED, {}) || {}; } catch { return {}; } }; // no project open: as it comes
-export const managerOf = (agentId) => (OWNER_OF[agentId] ? moved()[agentId] ?? OWNER_OF[agentId] : null);
-export const agentsOf = (manager) => { const now = moved(); return ASSIGNABLE_AGENTS.filter((a) => (now[a] ?? OWNER_OF[a]) === manager); };
+export const managerOf = (agentId) => { const own = ownerOf(agentId); return own && (moved()[agentId] ?? own); };
+export const agentsOf = (manager) => { const now = moved(); return assignableAgents().filter((a) => (now[a] ?? ownerOf(a)) === manager); };
 
 export function setManagerOf(patch = {}, managers = Object.keys(OWNERS)) {
   const next = { ...moved() };
   for (const [agent, manager] of Object.entries(patch)) {
-    if (!Object.hasOwn(OWNER_OF, agent)) throw Object.assign(new Error(`unknown agent "${agent}"`), { status: 400 });
+    if (!assignableAgents().includes(agent)) throw Object.assign(new Error(`unknown agent "${agent}"`), { status: 400 });
     if (!managers.includes(manager)) throw Object.assign(new Error(`there is no manager called "${manager}"`), { status: 400 });
-    if (manager === OWNER_OF[agent]) delete next[agent];
+    if (manager === ownerOf(agent)) delete next[agent];
     else next[agent] = manager;
   }
   setSetting(MOVED, next);
@@ -229,7 +241,7 @@ export function reviewAssignments(manager, { memoryBytes = os.totalmem() } = {})
   const decisions = [];
   // Whether one more model can be in memory together with those the agents already use.
   const sizeOf = (id) => byId(models, id)?.sizeGB ?? 0;
-  const inUse = () => new Set([baselineId, ...ASSIGNABLE_AGENTS.map((a) => state.pins[a] ?? state.agents[a]?.model)].filter(Boolean).map(norm));
+  const inUse = () => new Set([baselineId, ...assignableAgents().map((a) => state.pins[a] ?? state.agents[a]?.model)].filter(Boolean).map(norm));
   const fits = (m) => {
     const used = inUse();
     return used.has(norm(m.id)) || [...used].reduce((sum, id) => sum + sizeOf(id), m.sizeGB ?? 0) <= (memoryBytes / 1e9) * RULES.maxMemoryShare;
@@ -255,7 +267,7 @@ export function reviewAssignments(manager, { memoryBytes = os.totalmem() } = {})
 
 /** The operator's word: `model` pins the agent to it, null gives the choice back to the manager. */
 export function pinModel(agent, model, { by = 'operator' } = {}) {
-  if (!OWNER_OF[agent]) throw new Error(`unknown agent "${agent}"`);
+  if (!assignableAgents().includes(agent)) throw new Error(`unknown agent "${agent}"`);
   const state = read();
   const previous = state.pins[agent] ?? state.agents[agent]?.model ?? null;
   if (model) {
@@ -369,7 +381,7 @@ export function assignmentsSnapshot({ historyLimit = 40 } = {}) {
     configured: modelFor('implement'),
     detectedAt: detected?.detectedAt ?? null,
     models: (detected?.models ?? []).filter((m) => m.chat !== false).map((m) => ({ ...m, usable: usable.has(m.id) })),
-    agents: ASSIGNABLE_AGENTS.map((agent) => {
+    agents: assignableAgents().map((agent) => {
       const r = modelForAgent(agent);
       return {
         agent, manager: managerOf(agent), ...r,

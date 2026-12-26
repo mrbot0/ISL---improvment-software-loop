@@ -46,18 +46,17 @@ export const DATA_DIR = process.env.ISL_DATA_DIR
 /**
  * A test never opens the operator's databases, whoever starts it and however. Merely importing most
  * modules opens the platform DB, so the suite was writing its audit entries into the real one — and
- * so was the loop, when the project it improves is ISL itself. One folder for each test file, emptied
- * at the start; a second run of the same file at the same time gets its own.
+ * so was the loop, when the project it improves is ISL itself. One folder for each run of a test file: two runs
+ * at the same time never meet, and what the earlier ones left behind goes away here.
  */
 function testDataDir() {
   const name = path.basename(process.argv[1] || 'test').replace(/[^\w.-]/g, '_');
-  const dir = path.join(os.tmpdir(), 'isl-test-data', name);
-  try {
-    fsSync.rmSync(dir, { recursive: true, force: true });
-    return dir;
-  } catch {
-    return `${dir}-${process.pid}`;
-  }
+  const home = path.join(os.tmpdir(), 'isl-test-data', name);
+  const running = (pid) => { try { process.kill(pid, 0); return pid !== process.pid; } catch { return false; } };
+  let earlier = [];
+  try { earlier = fsSync.readdirSync(home); } catch { /* the first run */ }
+  for (const run of earlier) if (!running(Number(run))) try { fsSync.rmSync(path.join(home, run), { recursive: true, force: true }); } catch { /* held: next time */ }
+  return path.join(home, String(process.pid));
 }
 /** Platform DB holds projects, users and sessions — one, shared across projects. */
 export const PLATFORM_DB_PATH = path.join(DATA_DIR, 'platform.db');

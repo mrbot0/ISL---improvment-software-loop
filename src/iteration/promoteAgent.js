@@ -1,6 +1,5 @@
 import { AGENT_IDENTITY, iteration as cfg } from '../config.js';
-import { git, revParse, createSandbox, removeWorktree } from '../sandbox/worktree.js';
-import { emit } from '../bus.js';
+import { git, createSandbox, removeWorktree } from '../sandbox/worktree.js';
 import { log } from '../logger.js';
 
 /**

@@ -63,6 +63,7 @@ export const PROJECT_STEPS = [
     const { lastInsertRowid } = db.prepare("INSERT INTO chat_threads (owner, title, created_at, updated_at) VALUES (NULL, 'Everybody', ?, ?)").run(said.first, said.last);
     db.prepare('UPDATE messages SET thread = ?').run(lastInsertRowid);
   }],
+  ['a person can add an agent', (db) => addColumns(db, { agents: { custom: 'TEXT' } })],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

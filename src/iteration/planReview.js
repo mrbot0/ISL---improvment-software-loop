@@ -85,7 +85,7 @@ export async function secondOpinion(tasks, { briefing = '', signal, logger = log
     } else if (o?.verdict === 'fix' && why) {
       const steps = (Array.isArray(o.steps) ? o.steps : []).map((s) => line(s, 600)).filter(Boolean).slice(0, 10);
       const more = (Array.isArray(o.files) ? o.files : []).filter((f) => typeof f === 'string').map((f) => f.replace(/\\/g, '/').replace(/^\.?\//, '')).filter((f) => f && !t.files.includes(f)).slice(0, 4);
-      const vet = more.length ? vetTaskPaths({ files: more, kind: t.kind }) : { files: [], newFiles: [] };
+      const vet = more.length ? vetTaskPaths({ files: more, kind: t.kind, agent: t.agent }) : { files: [], newFiles: [] };
       kept.push({ ...t, steps: steps.length ? steps : t.steps, files: [...t.files, ...vet.files].slice(0, 8), newFiles: [...(t.newFiles || []), ...vet.newFiles], opinion: { verdict: 'fix', why } });
     } else kept.push(t);
   }

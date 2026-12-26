@@ -6,7 +6,7 @@ import { handOverHandler, handOverTool } from '../core/handover.js';
 import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript, unfinished } from '../core/transcript.js';
-import { LOOP_AGENTS } from '../iteration/implementer.js';
+import { loopAgents } from './specialists.js';
 import { asText, ownPass } from './instructions.js';
 import { measureDrafts } from '../tools/measure.js';
 import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
@@ -92,7 +92,7 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
     },
     measure: (drafts, what) => measureDrafts(drafts, what, base),
     more: {
-      hand_over: handOverHandler({ from: agent.id, agents: LOOP_AGENTS, exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
+      hand_over: handOverHandler({ from: agent.id, agents: loopAgents(), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
     },
     onProposal: (path) => emit('agent.proposal_drafted', { runId, agentId: agent.id, path }),
     onVerify: (paths) => log.info(agent.id, `self-verifying ${paths.join(', ')}`, { agentId: agent.id, runId }),
@@ -124,7 +124,7 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
     },
   ];
 
-  const schemas = toolSchemasFor(agent.id, [handOverTool(agent.id, LOOP_AGENTS)]);
+  const schemas = toolSchemasFor(agent.id, [handOverTool(agent.id, loopAgents())]);
   const transcript = before?.transcript ?? openTranscript({ runId, jobId, agentId: agent.id, model: choice.model, base, title: instruction }, messages);
   let turn = []; // what is said in the step being done, as it was said: `messages` gets shorter as it grows
   const say = (m, raw = m) => { messages.push(m); turn.push(raw); };

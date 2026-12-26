@@ -1,8 +1,27 @@
 import { useId, useState } from 'react';
+import Chips from '../runs/Chips.jsx';
+import FromError from './FromError.jsx';
+import UpgradeEntry from './UpgradeEntry.jsx';
 import { t as tr } from '../../i18n.js';
 
+/** Three ways to give the agents work: in words, with an error that happened, or with a version to move to. */
+export default function AddEntry({ areas, onAdd, onDone, onClose, toast }) {
+  const [kind, setKind] = useState('words');
+  return (
+    <section className="card space-y-3 p-4 text-[12px] text-slate-400" aria-label={tr('Add an entry')}>
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="text-[13px] font-medium text-slate-200">{tr('Add an entry')}</h3>
+        <Chips label={tr('What it starts from')} value={kind} onChange={setKind} options={[{ id: 'words', label: tr('Something to do') }, { id: 'error', label: tr('An error that happened') }, { id: 'upgrade', label: tr('A new version of a library') }]} />
+      </div>
+      {kind === 'words' && <InWords areas={areas} onAdd={onAdd} onClose={onClose} />}
+      {kind === 'error' && <FromError onDone={onDone} onClose={onClose} toast={toast} />}
+      {kind === 'upgrade' && <UpgradeEntry onDone={onDone} onClose={onClose} toast={toast} />}
+    </section>
+  );
+}
+
 /** Something the operator wants done. `onAdd` answers whether it was taken, so a refusal keeps the text. */
-export default function AddEntry({ areas, onAdd, onClose }) {
+function InWords({ areas, onAdd, onClose }) {
   const [form, setForm] = useState({ title: '', description: '', area: '', priority: 60 });
   const [busy, setBusy] = useState(false);
   const list = useId();
@@ -17,8 +36,7 @@ export default function AddEntry({ areas, onAdd, onClose }) {
   };
 
   return (
-    <form onSubmit={submit} className="card space-y-3 p-4 text-[12px] text-slate-400">
-      <h3 className="text-[13px] font-medium text-slate-200">{tr('Add an entry')}</h3>
+    <form onSubmit={submit} className="space-y-3">
       <label className="block">
         {tr('What should be done?')}
         <input autoFocus required maxLength={160} className="input mt-1" value={form.title} onChange={set('title')} placeholder={tr('For example: explain what went wrong when saving fails')} />

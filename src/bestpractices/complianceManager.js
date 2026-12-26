@@ -8,7 +8,7 @@ import { log } from '../logger.js';
 import { VIOLATIONS } from '../core/answerShapes.js';
 import { llmJson } from '../iteration/llm.js';
 import { notify } from '../db_iteration.js';
-import { LANGUAGES, languageName } from '../languages.js';
+import { languageName } from '../languages.js';
 import { projectKey } from '../context/contextManager.js';
 import { getCodeStats, refreshCodeStats, sampleFilesByLanguage } from '../context/codeScan.js';
 import { practicesForLanguages } from './bestPracticesDb.js';

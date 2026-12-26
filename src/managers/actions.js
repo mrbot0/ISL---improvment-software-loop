@@ -80,6 +80,22 @@ const ACTIONS = {
       return startComplianceCheck() ? 'Started a check of the good practices.' : 'A check of the good practices is already running.';
     },
   },
+  scan_dependencies: {
+    needs: 'loop.run', alone: true,
+    async run() {
+      const { startDependencyScan } = await import('../deploy/depScan.js');
+      return startDependencyScan() ? 'Started a check of the libraries.' : 'A check of the libraries is already running.';
+    },
+  },
+  join_lessons: {
+    needs: 'backlog.write',
+    async run() {
+      const { joinDoubled } = await import('./knowledge.js');
+      const { joined } = joinDoubled();
+      need(joined, 'no lesson is said twice any more');
+      return `Put together ${joined} lesson(s) that said the same thing.`;
+    },
+  },
   queue_integration: {
     needs: 'backlog.write', alone: true,
     async run() {

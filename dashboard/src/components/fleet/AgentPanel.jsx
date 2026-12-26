@@ -20,7 +20,7 @@ import { say } from '../../serverText.js';
 const RUN_STATUS = { running: 'in progress', done: 'finished', error: 'failed' };
 
 /** Everything about one agent, and everything that can be done to it, next to the list it came from. */
-export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, stats, onClose, onRun, onUpdate, toast }) {
+export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, stats, onClose, onRun, onUpdate, onRemove, toast }) {
   const assignments = useResource('model-assignments', api.modelAssignments, { interval: SAFETY_NET_MS });
   const decisions = useResource('decisions', () => api.decisions(), { interval: SAFETY_NET_MS });
   const row = assignments.data?.agents.find((a) => a.agent === agent.id);
@@ -85,6 +85,11 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
           <Instructions agent={agent} onUpdate={onUpdate} toast={toast} />
           <WhatItReads agent={agent} />
         </Part>
+        {onRemove && (
+          <Part title={tr('This agent was added here')}>
+            <button type="button" className="btn-ghost text-rose-300" onClick={onRemove}><Icon name="trash" /> {tr('Delete it')}</button>
+          </Part>
+        )}
       </div>
       )}
     </Overlay>

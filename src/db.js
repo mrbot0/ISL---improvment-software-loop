@@ -91,7 +91,8 @@ CREATE TABLE IF NOT EXISTS agents (
   max_proposals INTEGER NOT NULL DEFAULT 2,
   updated_at    INTEGER NOT NULL,
   prompt_version INTEGER,                   -- the version of the instructions in use
-  max_tokens    INTEGER                     -- the most it may use in one job; null = worked out from the usual
+  max_tokens    INTEGER,                    -- the most it may use in one job; null = worked out from the usual
+  custom        TEXT                        -- JSON {owner, theme}: added by a person; null = it comes with ISL
 );
 
 CREATE TABLE IF NOT EXISTS runs (
@@ -279,6 +280,7 @@ const rowToAgent = (r) => ({
   enabled: !!r.enabled,
   maxProposals: r.max_proposals,
   maxTokens: r.max_tokens ?? null,
+  custom: P(r.custom, null),
   promptVersion: r.prompt_version ?? null,
   updatedAt: r.updated_at,
 });
@@ -316,6 +318,15 @@ export function listPrompts(agentId) {
     version: p.version, systemPrompt: p.system_prompt, objective: p.objective, by: p.by, note: p.note, createdAt: p.created_at,
     active: p.version === active, runs: p.runs, accepted: p.accepted, rejected: p.rejected,
   }));
+}
+
+/** An agent a person adds. Its instructions are theirs from the first version on. */
+export function addAgent(a, { by = 'operator' } = {}) {
+  db.prepare(
+    `INSERT INTO agents (id, name, description, objective, system_prompt, include_globs, exclude_globs, enabled, max_proposals, updated_at, custom)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+  ).run(a.id, a.name, a.description, a.objective, a.systemPrompt, J(a.scope.include), J(a.scope.exclude), a.maxProposals ?? 1, now(), J(a.custom));
+  usePrompt(a.id, { system_prompt: a.systemPrompt, objective: a.objective, version: addPrompt(a.id, { systemPrompt: a.systemPrompt, objective: a.objective, by }) });
 }
 
 /** Follow an earlier version again. Nothing is deleted: the one left behind can be taken back the same way. */

@@ -54,7 +54,7 @@ test('every improvement agent has exactly one manager', () => {
 
 test('with one model installed nothing changes', async () => {
   await install([{ id: 'base:8b', b: 8 }]);
-  MA.reviewAssignments('Risk');
+  MA.reviewAssignments('Security');
   assert.equal(MA.modelForAgent('security').model, modelFor('implement'));
   assert.equal(MA.assignmentsSnapshot().history.length, 0, 'and no change is logged');
 });
@@ -63,22 +63,22 @@ test('a manager gives a code agent a code model of the same size, but leaves pro
   await install([{ id: 'base:8b', b: 8 }, { id: 'some-coder:8b', b: 8 }]);
   for (const m of Object.keys(MA.OWNERS)) MA.reviewAssignments(m);
   const sec = MA.modelForAgent('security');
-  assert.deepEqual([sec.model, sec.source, sec.by], ['some-coder:8b', 'manager', 'Risk']);
+  assert.deepEqual([sec.model, sec.source, sec.by], ['some-coder:8b', 'manager', 'Security']);
   assert.equal(MA.modelForAgent('docs').model, 'base:8b');
 });
 
 test('two models that cannot be in memory together are not used in turn on a hunch', async () => {
   await install([{ id: 'base:8b', b: 8, gb: 5 }, { id: 'some-coder:8b', b: 8, gb: 5 }]);
-  const [d] = MA.reviewAssignments('Risk', { memoryBytes: 12 * GB });
+  const [d] = MA.reviewAssignments('Security', { memoryBytes: 12 * GB });
   assert.equal(MA.modelForAgent('security').model, 'base:8b');
   assert.match(d.reason, /cannot hold both/);
-  MA.reviewAssignments('Risk', { memoryBytes: 16 * GB });
+  MA.reviewAssignments('Security', { memoryBytes: 16 * GB });
   assert.equal(MA.modelForAgent('security').model, 'some-coder:8b');
 });
 
 test('a smaller code model is not preferred on a hunch', async () => {
   await install([{ id: 'base:8b', b: 8 }, { id: 'tiny-coder:4b', b: 4 }]);
-  MA.reviewAssignments('Risk');
+  MA.reviewAssignments('Security');
   assert.equal(MA.modelForAgent('security').model, 'base:8b');
 });
 
@@ -118,7 +118,7 @@ test('nothing stronger installed: the agent keeps working and the manager asks f
 
 test('an assigned model that disappears is replaced at once, without an error', async () => {
   await install([{ id: 'base:8b', b: 8 }, { id: 'some-coder:8b', b: 8 }]);
-  MA.reviewAssignments('Risk');
+  MA.reviewAssignments('Security');
   await install([{ id: 'base:8b', b: 8 }]);
   assert.equal(MA.modelForAgent('security').model, 'base:8b', 'before any manager has had time to react');
 });
@@ -132,10 +132,10 @@ test('if even the configured model is gone, the strongest usable one is taken', 
 test('the operator pin beats the manager, and survives its reviews', async () => {
   await install([{ id: 'base:8b', b: 8 }, { id: 'some-coder:8b', b: 8 }, { id: 'mid:14b', b: 14 }]);
   MA.pinModel('security', 'mid:14b');
-  MA.reviewAssignments('Risk');
+  MA.reviewAssignments('Security');
   assert.deepEqual([MA.modelForAgent('security').model, MA.modelForAgent('security').by], ['mid:14b', 'operator']);
   MA.pinModel('security', null);
-  assert.equal(MA.modelForAgent('security').by, 'Risk');
+  assert.equal(MA.modelForAgent('security').by, 'Security');
 });
 
 test('a pin on a model that cannot do the job is refused with a reason', async () => {
@@ -147,7 +147,7 @@ test('a pin on a model that cannot do the job is refused with a reason', async (
 
 test('switching automatic choice off returns every agent to the configured model', async () => {
   await install([{ id: 'base:8b', b: 8 }, { id: 'some-coder:8b', b: 8 }]);
-  MA.reviewAssignments('Risk');
+  MA.reviewAssignments('Security');
   MA.setAutoAssign(false);
   assert.equal(MA.modelForAgent('security').model, 'base:8b');
 });
@@ -161,7 +161,7 @@ test('a cloud model listed by the local Ollama is never chosen by itself', async
   await install([{ id: 'base:8b', b: 8 }, { id: 'giant-coder:480b-cloud', b: 480, gb: 0.001, remote: true }]);
   history('tests', 'base:8b', { failed: 6 });
   for (const m of Object.keys(MA.OWNERS)) MA.reviewAssignments(m);
-  for (const a of MA.ASSIGNABLE_AGENTS) assert.equal(MA.modelForAgent(a).model, 'base:8b');
+  for (const a of MA.assignableAgents()) assert.equal(MA.modelForAgent(a).model, 'base:8b');
   assert.equal(MA.escalationFor('tests', 'base:8b'), null);
   await install([{ id: 'small:7b', b: 7 }, { id: 'giant-coder:480b-cloud', b: 480, gb: 0.001, remote: true }]);
   assert.equal(MA.modelForAgent('tests').model, 'small:7b', 'not even as a substitute for a missing one');

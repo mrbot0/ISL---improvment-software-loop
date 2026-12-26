@@ -27,7 +27,7 @@ const NOT_SHOWN = [
   /^(Product directories|Prisma schema|Top-level entries|What it is|Key flows|Watch out): /, /^Your area — /, /^\(no /, /^No project context available/, /^provided change$/, /^no recent code change/,
   /^handler for /, /^shareFinding failed/, /^answering \{0\} on /, /consecutive failures — alerting/, /^seeded /, /^dispatched \{0\} for/, /^could not restart on/,
   /^(check|profile generation|question generation|doc-updater|terraform drift check|auto drift check) failed/, /^checked \{0\} file/, /^documentation (check incomplete|verified)/, /^post-merge doc check/,
-  /^(SELECT|INSERT INTO|UPDATE) /, /^regular look$/, /^could not do what it advised/,
+  /^(SELECT|INSERT INTO|UPDATE) /, /^regular look$/, /^look (at the database|for what is exposed)$/, /^id = /, /^The table \{0\} of the running database has no column/, /^could not do what it advised/,
   // For the agent, in the language of its instructions: the page shows them as they will be given.
   /^(Work mostly on|Leave \{0\} alone: your|Before you propose anything, make sure|Learned from your last)/,
   /^defined \{0\} release strategy/, /^terraform drift check/, /^checking terraform/, /^Unknown (signal|agent|manager)/, /^manager \{0\} (dis|en)abled/, /^Applied fix/, /^applied signal/,
@@ -35,7 +35,7 @@ const NOT_SHOWN = [
 
 /** The files behind the buttons: what they refuse is shown to whoever pressed one. */
 const REFUSERS = [
-  ...list('platform'), ...list('platform/routes'), ...list('core'), ...list('runtime'), 'server.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
+  ...list('platform'), ...list('platform/routes'), ...list('core'), ...list('runtime'), 'server.js', 'agents/custom.js', 'agents/requests.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
   ...['engine', 'parkWork', 'promote', 'promoteAgent', 'promoteRisk', 'refactorPlan'].map((f) => `iteration/${f}.js`), 'bestpractices/bestPracticesDb.js', 'context/contextDb.js', 'context/glossary.js', 'iteration/goal.js', 'reliability/reliabilityManager.js',
 ];
 /** The files whose answers explain themselves: why a release stops, why a measure is missing. */
@@ -79,8 +79,8 @@ describe('what the server writes', () => {
   });
 
   it('knows what every agent does', () => {
-    const descriptions = [...read('agents/registry.js').matchAll(/^\s+description: '((?:[^'\\]|\\.)*)'/gm)].map((m) => m[1]);
-    expect(descriptions.length).toBeGreaterThan(10);
+    const descriptions = ['agents/registry.js', 'agents/specialists.js'].flatMap((f) => [...read(f).matchAll(/\bdescription: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]));
+    expect(descriptions.length).toBeGreaterThan(20);
     expect(descriptions.filter((d) => !(d in IT))).toEqual([]);
   });
 

@@ -45,12 +45,14 @@ function write(code, pack) {
 const working = new Map(); // code → { total, left, stop }
 const sizeOf = (pack) => PARTS.reduce((n, p) => n + Object.keys(pack[p] || {}).length, 0);
 
-export function listLanguages() {
+/** How far each one is, and what went wrong, is for whoever administers: the page to sign in only needs the names. */
+export function listLanguages({ detailed = true } = {}) {
   let files = [];
   try { files = fs.readdirSync(DIR).filter((f) => /^[a-z]{2}\.json$/.test(f)); } catch { /* none yet */ }
   return files.map((f) => {
     const code = f.slice(0, 2);
     const pack = read(code);
+    if (pack && !detailed) return { code, name: pack.name };
     const job = working.get(code);
     return pack && { code, name: pack.name, sentences: sizeOf(pack), updatedAt: pack.updatedAt, working: job ? { total: job.total, left: job.left } : null, problem: pack.problem || null };
   }).filter(Boolean);
