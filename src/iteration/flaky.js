@@ -118,18 +118,19 @@ export function excusedFailures({ project, suite, output, changedPaths = [] }) {
   const { names, complete } = failingTests(suite, output);
   if (!complete) return null;
   const aside = new Map(db.prepare('SELECT id, name FROM flaky_tests WHERE project = ? AND suite = ? AND quarantined_at IS NOT NULL').all(project, suite).map((r) => [r.name, r.id]));
-  if (!names.every((n) => aside.has(n) && !touches(n, project, changedPaths))) return null;
+  if (!names.every((n) => aside.has(n) && !touches(n, suite, project, changedPaths))) return null;
   for (const n of names) db.prepare('UPDATE flaky_tests SET excused = excused + 1, last_seen = ? WHERE id = ?').run(Date.now(), aside.get(n));
   return names;
 }
 
 /**
  * Did a change edit the file of this test? Not every runner says which file a test is in: then any test file
- * of the same project may be the one.
+ * of the same project may be the one. The same when what looks like a file has no folder and no name of a test.
  */
-const touches = (name, project, paths) => {
-  const file = fileOfTest(name);
-  if (file) return paths.some((p) => p === file || p.endsWith(`/${file}`));
+const touches = (name, suite, project, paths) => {
+  const file = fileOfTest(name, suite);
+  if (file && paths.some((p) => p === file || p.endsWith(`/${file}`))) return true;
+  if (file && (file.includes('/') || isTestPath(file))) return false;
   return paths.some((p) => isTestPath(p) && (project === '.' || p.startsWith(`${project}/`)));
 };
 
@@ -141,7 +142,7 @@ export const releaseFlakyTest = (id) => db.prepare('UPDATE flaky_tests SET quara
 
 /** A landed change edited these files: the tests in them are judged again as if new. */
 export function releaseRepaired(paths = []) {
-  const back = db.prepare('SELECT id, project, name FROM flaky_tests WHERE quarantined_at IS NOT NULL').all().filter((r) => touches(r.name, r.project, paths));
+  const back = db.prepare('SELECT id, project, name FROM flaky_tests WHERE quarantined_at IS NOT NULL').all().filter((r) => touches(r.name, r.suite, r.project, paths));
   back.forEach((r) => releaseFlakyTest(r.id));
   return back.map((r) => r.name);
 }

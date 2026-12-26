@@ -28,6 +28,8 @@ test('each runner is read in its own words, and a list with something missing is
   assert.equal(fileOfTest(OPEN), 'src/desk.test.js');
   assert.equal(fileOfTest('tests/test_desk.py::test_open'), 'tests/test_desk.py');
   for (const none of ['desk › opens', 'com.shop.DeskTest.opens', 'DeskTest > opens()', 'Shop.Tests.DeskTest.Opens', 'README.md > x']) assert.equal(fileOfTest(none), null, none);
+  assert.equal(fileOfTest('com.shop.DeskTest.go', 'maven'), null, 'a method called go is not a file written in Go');
+  assert.equal(fileOfTest('web/specs/desk.js > opens', 'vitest'), 'web/specs/desk.js', 'a file is a file wherever it is kept');
 });
 
 test('a test seen unstable twice no longer stops a change, and repairing it goes on the list', () => {

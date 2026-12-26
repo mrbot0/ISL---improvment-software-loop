@@ -1,4 +1,3 @@
-import { isTestPath } from '../core/projectRoots.js';
 import { isCodeLanguage, languageOf } from '../languages.js';
 
 /**
@@ -47,8 +46,12 @@ export function failingTests(runner, output) {
   return { names, complete: names.length > 0 && enough && !r.other?.test(text) };
 }
 
-/** The file a test name begins with, when the runner writes it. `com.shop.DeskTest` is a class, not a file. */
-export function fileOfTest(name) {
+/** Runners whose tests begin with a class or with a sentence: `com.shop.DeskTest.go` is not a file written in Go. */
+const NO_PATHS = new Set(['maven', 'gradle', 'dotnet', 'swift', 'go', 'cargo', 'mix', 'phpunit']);
+
+/** The file a test name begins with, when this runner writes it. */
+export function fileOfTest(name, runner) {
+  if (NO_PATHS.has(runner)) return null;
   const file = /^([\w@.\-/\\]+\.\w+)(?=(?:::|:\d|\s>|\s|$))/.exec(String(name))?.[1].replace(/\\/g, '/').replace(/^\.\//, '');
-  return file && isCodeLanguage(languageOf(file)) && isTestPath(file) ? file : null;
+  return file && isCodeLanguage(languageOf(file)) ? file : null;
 }
