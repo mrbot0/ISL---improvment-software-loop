@@ -1,8 +1,8 @@
 import { extractJson, llmText } from './llm.js';
 import { VERDICT } from '../core/answerShapes.js';
 import { reviewerFor } from '../core/modelAssignments.js';
-import { roomForWhole } from '../core/modelContext.js';
-import { placeOf } from '../core/modelPlace.js';
+import { readsRemotely, roomForWhole, roomIn } from '../core/modelContext.js';
+import { idFor, placeOf } from '../core/modelPlace.js';
 
 /**
  * ONE MARK, FROM A MODEL THAT READ ALL OF THE CHANGE.
@@ -104,7 +104,10 @@ export const MAX_PARTS = 16;
 /** How long a part may be for this model to read it whole, next to what goes with it (the instructions, the notes). */
 export function partFor(model, withIt = 0) {
   const { remote, name } = placeOf(model);
-  return remote ? PART : Math.max(2000, Math.min(PART, roomForWhole(name, withIt + 1500)));
+  const more = withIt + 1500;
+  const reads = remote ? readsRemotely(idFor(name, true)) : null;
+  const room = !remote ? roomForWhole(name, more) : reads ? roomIn(reads, more) : PART;
+  return Math.max(2000, Math.min(PART, room));
 }
 /** A mark this close to the minimum is decided by chance: another model is asked too. */
 export const NEAR = 5;
@@ -132,20 +135,21 @@ export async function judgeDiff(of) {
 
 async function judgeOnce({ role, system, diff, notes = '', writers = [], floor = 0, signal, logger, ask = llmText }) {
   const reader = reviewerFor(role, writers);
-  const parts = splitDiff(diff, partFor(reader.model, system.length + notes.length));
+  const withIt = system.length + notes.length;
+  const parts = splitDiff(diff, partFor(reader.model, withIt));
   const spent = { tokensIn: 0, tokensOut: 0 };
   const base = { model: reader.model, sameAsWriter: reader.sameAsWriter, parts: parts.length, second: null };
   const unread = (why) => ({ ...base, ...spent, score: null, reason: '', unread: why });
   if (parts.length > MAX_PARTS) return { ...unread(`the change is too long to be read whole (${diff.length} characters)`), tooLong: true };
 
   const names = parts.map(filesOf);
-  const question = (i) => (parts.length === 1 ? parts[i]
+  const question = (i, text = parts[i]) => (parts.length === 1 && text === diff ? text
     : `PART ${i + 1} OF ${parts.length} OF ONE CHANGE. Judge this part. The other parts are read separately and touch: `
       + `${[...new Set(names.flatMap((n, j) => (j === i ? [] : n)))].slice(0, 30).join(', ') || 'the same file'}. `
-      + `Do not mark this part down for something that belongs to one of those.\n\n${parts[i]}`) + notes;
+      + `Do not mark this part down for something that belongs to one of those.\n\n${text}`) + notes;
 
-  const once = async (i, model, temperature) => {
-    const messages = { system: `${system}\n\n${VERDICT_FORMAT}`, user: question(i), schema: VERDICT, purpose: role, whole: true, signal };
+  const once = async (i, model, temperature, text) => {
+    const messages = { system: `${system}\n\n${VERDICT_FORMAT}`, user: question(i, text), schema: VERDICT, purpose: role, whole: true, signal };
     for (const attempt of [temperature, 0]) {
       const r = await ask({ ...messages, model, temperature: attempt, ...(attempt === 0 ? { user: `${messages.user}\n\nThe reply must contain the score.` } : {}) });
       spent.tokensIn += r.usage?.promptTokens || 0;
@@ -154,6 +158,17 @@ async function judgeOnce({ role, system, diff, notes = '', writers = [], floor =
       if (v.score != null) return v;
     }
     return null;
+  };
+
+  // It may read less at once than the first one: the part is divided again for it, and its worst mark counts.
+  const opinion = async (i, model) => {
+    let lowest = null;
+    for (const text of splitDiff(parts[i], partFor(model, withIt))) {
+      const v = await once(i, model, 0, text);
+      if (!v) return null;
+      if (!lowest || v.score < lowest.score) lowest = v;
+    }
+    return lowest;
   };
 
   const marks = [];
@@ -175,9 +190,14 @@ async function judgeOnce({ role, system, diff, notes = '', writers = [], floor =
   if (floor && Math.abs(worst.score - floor) <= NEAR) {
     // Another pair of eyes when there is one; the same model asked with no randomness when there is not.
     const other = reviewerFor(role, [...writers, reader.model]);
-    const model = other.sameAsWriter ? reader.model : other.model;
+    let model = other.sameAsWriter ? reader.model : other.model;
     try {
-      const v = await once(worst.i, model, 0);
+      const v = await opinion(worst.i, model).catch((err) => {
+        // What the other one could not do, the first one can: it has read this part already.
+        if (signal?.aborted || model === reader.model) throw err;
+        model = reader.model;
+        return opinion(worst.i, model);
+      });
       if (v) {
         second = { model, score: v.score, first: worst.score };
         worst.score = Math.round((worst.score + v.score) / 2);

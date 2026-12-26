@@ -4,14 +4,15 @@ import http from 'node:http';
 
 /** The one door to every model: where the call goes, how much is read, how long the answer is, and what happens when it goes wrong. */
 
-const ollama = { asked: [], answer: null, info: {} };
+const HERE = { name: 'here:8b', size: 5e9, details: { parameter_size: '8B' } };
+const ollama = { asked: [], answer: null, info: {}, tags: [HERE] };
 const other = { asked: [], answer: null };
 const line = (o) => `${JSON.stringify(o)}\n`;
 const read = async (req) => { let s = ''; for await (const c of req) s += c; return s ? JSON.parse(s) : null; };
 const local = http.createServer(async (req, res) => {
   const body = await read(req);
   if (req.url === '/api/show') return res.end(JSON.stringify(ollama.info[body.model] ?? {}));
-  if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'here:8b', size: 5e9, details: { parameter_size: '8B' } }] }));
+  if (req.url === '/api/tags') return res.end(JSON.stringify({ models: ollama.tags }));
   if (req.url === '/api/ps') return res.end('{"models":[]}');
   ollama.asked.push(body);
   return ollama.answer(res, body, ollama.asked.length);
@@ -24,6 +25,7 @@ const compat = http.createServer(async (req, res) => {
 });
 await Promise.all([local, compat].map((s) => new Promise((r) => { s.keepAliveTimeout = 0; s.listen(0, '127.0.0.1', r); })));
 process.env.OLLAMA_HOST = `http://127.0.0.1:${local.address().port}`;
+process.env.OLLAMA_MODEL = 'here:8b';
 process.env.ISL_LLM_PROVIDER = 'ollama';
 process.env.ISL_LLM_BASE_URL = `http://127.0.0.1:${compat.address().port}/v1`;
 
@@ -161,7 +163,37 @@ test('who judges a change reads all of it: in smaller parts for a small model, o
     assert.ok(ollama.asked.every((r) => r.truncate === false));
     assert.equal((await judgeDiff({ role: 'review', system: 'x'.repeat(12_000), diff })).score, null, 'no room for the change next to the question');
   } finally { resetModelConfig(); }
-  await assert.rejects(chat({ messages: [{ role: 'user', content: 'x'.repeat(90_000) }], model: 'small:3b', whole: true, purpose: 'test' }), { name: 'DoesNotFit' });
+  const long = (n) => [{ role: 'user', content: 'x'.repeat(n) }];
+  await assert.rejects(chat({ messages: long(90_000), model: 'small:3b', whole: true, purpose: 'test' }), { name: 'DoesNotFit' });
+  // The other service: it says how much it reads, or it is found out from what it says it has read.
+  other.answer = sse('{"score": 90}');
+  await assert.rejects(chat({ messages: long(900_000), model: 'remote:there-large', whole: true, purpose: 'test' }), { name: 'DoesNotFit' });
+  other.answer = (res) => { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '90' } }], usage: { prompt_tokens: 4096, completion_tokens: 2 } })}\n\n`); res.end('data: [DONE]\n\n'); };
+  await assert.rejects(chat({ messages: long(90_000), model: 'remote:silent', whole: true, purpose: 'test' }), /read only a part/);
+  assert.equal((await chat({ messages: long(20_000), model: 'remote:silent', whole: true, purpose: 'test' })).content, '90');
+});
+
+test('a second opinion is of the whole part too, or the first model gives it', async () => {
+  const { judgeDiff } = await import('../src/iteration/verdict.js');
+  ollama.tags = [HERE, { ...HERE, name: 'narrow:8b' }];
+  ollama.info['narrow:8b'] = { model_info: { 'x.context_length': 4096 } };
+  await detectModels();
+  try {
+    const diff = `diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1,1 +1,300 @@\n${Array.from({ length: 300 }, (_, i) => `+const value_${i} = compute(${i});`).join('\n')}\n`;
+    const asked = (m) => ollama.asked.filter((r) => r.model === m).map((r) => r.messages.at(-1).content);
+    // The hole is at the end, in what a model that reads less would not have seen.
+    ollama.answer = (res, body) => says(JSON.stringify({ score: body.model === 'narrow:8b' && /value_299 /.test(body.messages.at(-1).content) ? 40 : 72, reason: 'r' }))(res);
+    reset();
+    const v = await judgeDiff({ role: 'review', system: 'Judge it.', diff, floor: 70 });
+    assert.deepEqual([v.second.model, v.second.score, v.score], ['narrow:8b', 40, 56]);
+    assert.equal(asked('here:8b').length, 1);
+    assert.ok(asked('narrow:8b').length > 1);
+
+    ollama.answer = (res, body) => { if (body.model === 'narrow:8b') { res.statusCode = 400; return res.end('no'); } return says(ollama.asked.length === 1 ? '{"score": 71}' : '{"score": 65}')(res); };
+    reset();
+    const w = await judgeDiff({ role: 'review', system: 'Judge it.', diff, floor: 70 });
+    assert.deepEqual([w.second.model, w.second.score, w.score], ['here:8b', 65, 68]);
+  } finally { ollama.tags = [HERE]; await detectModels(); }
 });
 
 test('what a broken answer used is counted, and so is one whose service does not say', async () => {

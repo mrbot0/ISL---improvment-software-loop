@@ -1,8 +1,8 @@
 import { ollama as cfg, llm } from './config.js';
 import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
-import { contextFor, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
-import { placeOf } from './core/modelPlace.js';
+import { contextFor, readsRemotely, roomIn, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
+import { idFor, placeOf } from './core/modelPlace.js';
 import { watchRepetition } from './core/repetition.js';
 import { recordUsage, withinBudget } from './core/costMeter.js';
 import { log } from './logger.js';
@@ -172,10 +172,11 @@ export async function chat({
   const provider = remote ? 'openai-compatible' : 'ollama';
   const answer = answerLimit(maxTokens);
   const tooling = tools?.length ? JSON.stringify(tools).length : 0; // they are read with the rest
-  const numCtx = remote ? null : contextFor(name, messages.reduce((n, m) => n + String(m.content ?? '').length, tooling), answer);
+  const length = messages.reduce((n, m) => n + String(m.content ?? '').length, tooling);
+  const numCtx = remote ? readsRemotely(idFor(name, true)) : contextFor(name, length, answer);
   const readable = remote ? messages : squeeze(messages, numCtx, answer, tooling);
   // Who judges a text must have read it: a part left out could be the one that is wrong.
-  if (whole && readable !== messages) throw new DoesNotFit(`${name} reads ${numCtx} tokens at once, and this is longer`);
+  if (whole && (readable !== messages || (remote && numCtx && roomIn(numCtx, length, answer) < 0))) throw new DoesNotFit(`${name} reads ${numCtx} tokens at once, and this is longer`);
   if (readable !== messages) log.warn('ollama', `a prompt for ${name} was longer than the ${numCtx} tokens it reads: its longest text was shortened`);
   const guarded = guardEgress({
     purpose,
@@ -300,9 +301,12 @@ export async function chat({
     throw err;
   }
 
-  add(usage.promptTokens || usage.evalTokens ? usage : estimate());
+  const read = usage.promptTokens;
+  add(read || usage.evalTokens ? usage : estimate());
   usage = lost;
   meter(usage, false);
+  // Some services shorten what is too long without a word. The number of tokens they read gives it away.
+  if (whole && remote && read && sent > 2000 && read < sent * 0.4) throw new DoesNotFit(`${name} read only a part of it: ${read} tokens of about ${sent}`);
   return { content, thinking, toolCalls, usage, cut };
 
   async function consumeStream(res, check) {

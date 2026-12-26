@@ -116,11 +116,12 @@ async function detectOpenAICompat() {
     const j = await res.json();
     out.ok = true;
     const elsewhere = classifyHost(llm.baseUrl);
+    const reads = (m) => Number(m.context_length || m.context_window || m.max_model_len) || null;
     out.models = (j.data || j.models || []).slice(0, 100).map((m) => ({
       id: idFor(m.id || m.name, true),
       remote: elsewhere.destination === 'remote',
       remoteHost: elsewhere.destination === 'remote' ? elsewhere.host : null,
-      contextLength: Number(m.context_length || m.context_window || m.max_model_len) || null,
+      contextLength: reads(m),
       provider: 'openai-compat',
       sizeGB: null,
       family: m.owned_by || null,
@@ -129,6 +130,7 @@ async function detectOpenAICompat() {
       embedding: EMBED_HINT.test(m.id || m.name || ''),
       chat: !EMBED_HINT.test(m.id || m.name || ''),
     }));
+    for (const m of out.models) if (m.contextLength) noteModel(m.id, { '.context_length': m.contextLength });
   } catch (e) {
     out.error = e.message;
   }

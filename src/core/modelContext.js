@@ -83,10 +83,15 @@ export function roomForTalk(id, fixedChars, answer) {
   return Math.round(Math.min(120_000, Math.max(12_000, chars)));
 }
 
+/** What a model of another service reads at once, when that service says so. */
+export const readsRemotely = (id) => known.get(norm(id))?.max ?? null;
+
 /** Characters of a text it can read whole, next to `fixedChars` of the rest: what it reads when it has grown as far as it may. */
 export function roomForWhole(id, fixedChars = 0, answer = 16_384) {
   const key = norm(id);
-  const reads = Math.max(usualContext(id), chosen[key] ? 0 : largestFor(id) ?? 0);
+  return roomIn(Math.max(usualContext(id), chosen[key] ? 0 : largestFor(id) ?? 0), fixedChars, answer);
+}
+export function roomIn(reads, fixedChars = 0, answer = 16_384) {
   return Math.floor((reads - Math.min(answer, reads / 4) - MARGIN) * CHARS_PER_TOKEN - fixedChars);
 }
 
