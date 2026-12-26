@@ -39,14 +39,24 @@ export function readVerdict(text) {
   return { score: m ? inRange(Number(m[1])) : null, reason: said.replace(/\s+/g, ' ') };
 }
 
+/** One line of a diff in pieces, each with the sign of the line. What is left out is what gets hidden there. */
+function byLength(line, max) {
+  if (line.length <= max) return [line];
+  const sign = /^[+\- ]/.test(line) ? line[0] : '';
+  const room = max - CONTINUED.length - 1;
+  const out = [line.slice(0, room)];
+  for (let at = room; at < line.length; at += room) out.push(`${sign}${CONTINUED}${line.slice(at, at + room)}`);
+  return out;
+}
+const CONTINUED = '[the same line goes on] ';
+
 /** Cut a block of lines so that no piece is longer than `max`. */
 function byLines(text, max) {
   const out = [];
   let now = '';
-  for (const line of text.split('\n')) {
-    const cut = line.length > max ? `${line.slice(0, max - 40)} …[a line of ${line.length} characters]` : line;
-    if (now && now.length + cut.length + 1 > max) { out.push(now); now = ''; }
-    now += (now ? '\n' : '') + cut;
+  for (const piece of text.split('\n').flatMap((line) => byLength(line, max))) {
+    if (now && now.length + piece.length + 1 > max) { out.push(now); now = ''; }
+    now += (now ? '\n' : '') + piece;
   }
   if (now) out.push(now);
   return out;

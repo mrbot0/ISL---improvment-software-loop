@@ -1021,7 +1021,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         enqueueReview({
           iterationId, agent: dominantAgent, area, title: batchPlan.title, commitSha, blast,
           filesChanged: diffInfo.files.length, additions: diffInfo.additions, deletions: diffInfo.deletions,
-          files: committedPaths(commitSha), contract, plannedBreaking: !!regRes?.declared?.length,
+          files: committedPaths(commitSha), contract, plannedBreaking: regRes?.declared ?? [],
         });
       } catch (e) { lg.warn?.(`review-queue enqueue failed: ${e.message}`, { runId: iterationId }); }
 

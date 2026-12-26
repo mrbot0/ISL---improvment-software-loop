@@ -101,3 +101,13 @@ test('what may be missing from an answer is not required by its shape', () => {
   assert.ok(!IMPROVEMENT_SIGNALS.properties.signals.items.required.includes('patch'));
   assert.deepEqual(planShape(['docs']).properties.tasks.items.properties.agent.enum, ['docs']);
 });
+
+test('the end of a very long line is read too', () => {
+  const long = `+const table = "${'x'.repeat(30_000)}"; run(secret);`;
+  const parts = splitDiff(`diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n${long}\n`, 6000);
+  assert.ok(parts.every((p) => p.length <= 6000));
+  assert.ok(parts.at(-1).includes('run(secret);'));
+  assert.ok(parts.slice(1).every((p) => p.includes('\n+[the same line goes on] ')), 'and is still an added line');
+  const all = parts.join('').match(/x/g).length;
+  assert.equal(all, 30_000, 'nothing of it is lost');
+});

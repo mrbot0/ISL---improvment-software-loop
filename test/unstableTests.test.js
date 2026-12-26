@@ -62,3 +62,14 @@ test('a test decides again when somebody says so, when its file is repaired, or 
   assert.equal(excusedFailures({ ...at, output: failed(OPEN) }), null);
   assert.equal(releaseFlakyTest(999), false);
 });
+
+test('a test whose file the runner does not say is judged whenever a test of that project was edited', () => {
+  const web = { project: 'web', suite: 'jest' };
+  const out = '  ● desk › opens\n\n  boom\n\nTests:       1 failed, 3 passed, 4 total\n';
+  setQuarantine(true);
+  for (let i = 0; i < 2; i++) noteFlakyTests({ ...web, names: ['desk › opens'] });
+  assert.deepEqual(excusedFailures({ ...web, output: out, changedPaths: ['web/src/desk.js', 'api/test/x.test.js'] }), ['desk › opens']);
+  assert.equal(excusedFailures({ ...web, output: out, changedPaths: ['web/src/desk.test.js'] }), null, 'it may be this one');
+  assert.deepEqual(releaseRepaired(['api/test/x.test.js']), []);
+  assert.deepEqual(releaseRepaired(['web/src/desk.test.js']), ['desk › opens']);
+});

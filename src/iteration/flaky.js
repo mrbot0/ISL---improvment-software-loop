@@ -4,6 +4,7 @@ import { runSuite } from '../sandbox/runSuite.js';
 import { testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { failingTests, fileOfTest } from './failingTests.js';
 import { addFeature } from '../db_iteration.js';
+import { isTestPath } from '../core/projectRoots.js';
 import { log } from '../logger.js';
 
 /**
@@ -117,14 +118,19 @@ export function excusedFailures({ project, suite, output, changedPaths = [] }) {
   const { names, complete } = failingTests(suite, output);
   if (!complete) return null;
   const aside = new Map(db.prepare('SELECT id, name FROM flaky_tests WHERE project = ? AND suite = ? AND quarantined_at IS NOT NULL').all(project, suite).map((r) => [r.name, r.id]));
-  if (!names.every((n) => aside.has(n) && !touches(n, changedPaths))) return null;
+  if (!names.every((n) => aside.has(n) && !touches(n, project, changedPaths))) return null;
   for (const n of names) db.prepare('UPDATE flaky_tests SET excused = excused + 1, last_seen = ? WHERE id = ?').run(Date.now(), aside.get(n));
   return names;
 }
 
-const touches = (name, paths) => {
+/**
+ * Did a change edit the file of this test? Not every runner says which file a test is in: then any test file
+ * of the same project may be the one.
+ */
+const touches = (name, project, paths) => {
   const file = fileOfTest(name);
-  return !!file && paths.some((p) => p === file || p.endsWith(`/${file}`));
+  if (file) return paths.some((p) => p === file || p.endsWith(`/${file}`));
+  return paths.some((p) => isTestPath(p) && (project === '.' || p.startsWith(`${project}/`)));
 };
 
 export const listFlakyTests = () => db.prepare('SELECT * FROM flaky_tests WHERE times > 0 ORDER BY quarantined_at IS NULL, last_seen DESC LIMIT 100').all()
@@ -135,7 +141,7 @@ export const releaseFlakyTest = (id) => db.prepare('UPDATE flaky_tests SET quara
 
 /** A landed change edited these files: the tests in them are judged again as if new. */
 export function releaseRepaired(paths = []) {
-  const back = db.prepare('SELECT id, name FROM flaky_tests WHERE quarantined_at IS NOT NULL').all().filter((r) => touches(r.name, paths));
+  const back = db.prepare('SELECT id, project, name FROM flaky_tests WHERE quarantined_at IS NOT NULL').all().filter((r) => touches(r.name, r.project, paths));
   back.forEach((r) => releaseFlakyTest(r.id));
   return back.map((r) => r.name);
 }

@@ -64,7 +64,23 @@ export function breakLine(file, line) {
   return null;
 }
 
-const readLines = (root, file) => { try { return fs.readFileSync(path.join(root, file), 'utf8').split('\n'); } catch { return []; } };
+/**
+ * May this file be broken for a moment? Only a file of this copy. A test names what it imports, and
+ * `../../..` or a linked `node_modules` would lead out of the copy, into the code somebody is using.
+ */
+function ownFile(root, file) {
+  if (/(^|\/)(\.\.|node_modules)(\/|$)/.test(file) || path.isAbsolute(file)) return false;
+  try {
+    const abs = path.join(root, file);
+    if (!fs.lstatSync(abs).isFile()) return false;
+    const inside = path.relative(fs.realpathSync(root), fs.realpathSync(abs));
+    return inside.split(path.sep).join('/') === path.posix.normalize(file);
+  } catch {
+    return false;
+  }
+}
+
+const readLines = (root, file) => { try { return ownFile(root, file) ? fs.readFileSync(path.join(root, file), 'utf8').split('\n') : []; } catch { return []; } };
 
 /** The source files a test is about, by what it imports. For a change that only writes tests. */
 function testedBy(root, tests) {
@@ -74,14 +90,14 @@ function testedBy(root, tests) {
     const dir = path.posix.dirname(t);
     for (const m of src.matchAll(/(?:from|import|require)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
       const base = path.posix.normalize(`${dir}/${m[1]}`);
-      const hit = [base, ...['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '/index.js', '/index.ts'].map((e) => base.replace(/\.js$/, '') + e)].find((f) => fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile());
+      const hit = [base, ...['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '/index.js', '/index.ts'].map((e) => base.replace(/\.js$/, '') + e)].find((f) => ownFile(root, f));
       if (hit) out.add(hit);
     }
     for (const m of src.matchAll(/^\s*from\s+([\w.]+)\s+import|^\s*import\s+([\w.]+)/gm)) {
       const rel = `${(m[1] || m[2]).replace(/^\.+/, '').replace(/\./g, '/')}.py`;
       for (const at of ['', `${dir}/`, `${path.posix.dirname(dir)}/`]) {
         const f = path.posix.normalize(at + rel);
-        if (fs.existsSync(path.join(root, f))) { out.add(f); break; }
+        if (ownFile(root, f)) { out.add(f); break; }
       }
     }
   }
@@ -119,6 +135,7 @@ export async function mutationCheck({ root, diff, changed = [], results = [], si
   let why = '';
   for (const b of breaks) {
     if (signal?.aborted) throw new Error('interrupted');
+    if (!ownFile(root, b.file)) { why = 'the change has no line that can be broken in a simple way'; continue; }
     // Every suite that looks at this file; the first that turns red has noticed.
     const suites = projectsTouched(root, [b.file]).filter((d) => green.some((g) => g.project === d)).map((d) => ({ suite: testCommandFor(root, d), ms: green.find((g) => g.project === d).ms }));
     if (!suites.length) { why = 'no suite looks at the changed files'; continue; }

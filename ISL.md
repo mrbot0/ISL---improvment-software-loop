@@ -368,7 +368,8 @@ recorded as `inherited`, reported prominently, fed to the auto-bisect — and **
 score**. Only suites the change actually broke count against it.
 
 A suite that fails and then passes on the same code is not the change's fault either (§22): a test seen unstable twice
-is set aside, always by name, and never when the change edits that test's own file.
+is set aside, always by name, and never when the change edits that test's own file (or, when the runner does not say
+which file a test is in, any test file of the same project).
 
 Before this, a pre-existing failure scored the change 0, which did two kinds of harm: a good change
 graded 83 instead of 98, and — far worse — `test = 0` became the normal state, so a change that
@@ -727,7 +728,8 @@ types — and diffs two commits.
 | **New required column** | Every existing writer fails. Additive only if optional. |
 
 A task can say what it removes on purpose: the plan has a `breaks` list, and the regression gate lets exactly those names
-go. A model wrote that plan, so a declared break still waits for a person before it is released.
+go. A model wrote that plan, so a declared break always waits for a person, whatever the agent has earned, and the
+reviewer sees the names.
 
 Declared breaking changes are **surfaced, not blocked**. Breaking an API deliberately is legitimate;
 doing it silently is not — so the reason says "UNDECLARED" when it was not declared.
@@ -1019,8 +1021,9 @@ month" changes what is proposed, not just what is displayed.
 - **Known risks** — before a release, each commit is compared with what ISL recorded about it: a low score, a broken
   test, a start that failed, a review that was rejected (this one stops the release) or is still waiting (this one is
   named and counted). "No known risk" is said only when there is none.
-- **Held by the rules** — a change a policy denied, or an open critical vulnerability when that gate is on, is listed on
-  the page and needs an explicit confirmation.
+- **Held by the rules** — a change a policy denied is listed on the page and needs an explicit confirmation. So does an
+  open critical vulnerability when that gate is on, and so do dependencies the scan could not check (no answer, no
+  consent to look them up, no exact version) or whose severity nobody stated: what is not known does not pass for clean.
 - **Trust-gated auto-promotion** — only a contiguous prefix of qualifying commits can move (walking
   base→tip and stopping at the first non-qualifying one), so it can never skip an unapproved change
   to ship a later one. Requires human approval or a `proven` agent, low risk, and autonomy not in

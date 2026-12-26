@@ -74,9 +74,13 @@ registerSchema(() => {
 
 /**
  * Decide whether a landed change needs a human, given its risk and the acting agent's trust.
+ *
+ * `plannedBreaking` lists the public items the plan removed on purpose. The regression gate let them through
+ * because the plan said so, and a model wrote the plan: a person always decides, also when the comparison of
+ * the public surface saw nothing or could not be made.
  * @returns {{ decision:'auto'|'review', risk:'low'|'medium'|'high', reasons:string[] }}
  */
-export function classifyChange({ agent, blast = null, filesChanged = 0, additions = 0, deletions = 0, files = [], area = null, contract = null, declaredBreaking = false, plannedBreaking = false } = {}) {
+export function classifyChange({ agent, blast = null, filesChanged = 0, additions = 0, deletions = 0, files = [], area = null, contract = null, declaredBreaking = false, plannedBreaking = [] } = {}) {
   const trust = agentTrust(agent || 'implementer');
   const blastRisk = blast?.risk || 'low';
   const sensitive = !!blast?.sensitive;
@@ -110,11 +114,16 @@ export function classifyChange({ agent, blast = null, filesChanged = 0, addition
   // PUBLIC-CONTRACT GATE: a change that removes a route, an export or a database column breaks
   // consumers OUTSIDE this repo, which no test here can observe. An undeclared breaking change
   // always wants a human, whatever the agent has earned; a declared one is surfaced, not blocked.
-  const contractVerdictResult = contract ? contractVerdict(contract, { declaredBreaking, planned: plannedBreaking }) : null;
+  const contractVerdictResult = contract ? contractVerdict(contract, { declaredBreaking, planned: plannedBreaking.length > 0 }) : null;
   if (contractVerdictResult?.reasons?.length) reasons.push(...contractVerdictResult.reasons);
   if (contractVerdictResult?.needsReview) needsReview = true;
+  if (plannedBreaking.length) {
+    needsReview = true;
+    const more = plannedBreaking.length > 5 ? ', …' : '';
+    reasons.push(`the plan removes public items on purpose (${plannedBreaking.slice(0, 5).join(', ') + more})`);
+  }
 
-  const contractBreaking = contract?.counts?.breaking > 0;
+  const contractBreaking = contract?.counts?.breaking > 0 || plannedBreaking.length > 0;
   const risk = sensitive || blastRisk === 'high' || (contractBreaking && !declaredBreaking)
     ? 'high'
     : blastRisk === 'medium' || big || contract?.counts?.behavioural > 0 ? 'medium' : 'low';
@@ -141,7 +150,7 @@ export function classifyChange({ agent, blast = null, filesChanged = 0, addition
 }
 
 /** Record a landed change in the queue (pending if it needs a human, else auto-approved). */
-export function enqueueReview({ iterationId, agent, area, title, commitSha, blast, filesChanged = 0, additions = 0, deletions = 0, files = [], contract = null, plannedBreaking = false, authoredBy = null } = {}) {
+export function enqueueReview({ iterationId, agent, area, title, commitSha, blast, filesChanged = 0, additions = 0, deletions = 0, files = [], contract = null, plannedBreaking = [], authoredBy = null } = {}) {
   const cls = classifyChange({ agent, blast, filesChanged, additions, deletions, files, area, contract, plannedBreaking });
   const { decision, risk, reasons, trust } = cls;
   const status = decision === 'review' ? 'pending' : 'auto';

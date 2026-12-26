@@ -15,13 +15,15 @@ import {
 } from '../src/core/governance.js';
 import { budgetState, setBudget } from '../src/core/costMeter.js';
 import { setPolicy, validatePolicy } from '../src/core/policy.js';
-import { decideReview, enqueueReview, listReviewQueue, reviewRowOf } from '../src/core/reviewQueue.js';
+import { classifyChange, decideReview, enqueueReview, listReviewQueue, reviewRowOf } from '../src/core/reviewQueue.js';
 import { plan as releasePlan, runAutoPromote } from '../src/deploy/autoPromote.js';
+import { allowLookup, scanDependencies } from '../src/deploy/depScan.js';
 import { startIteration, updateIteration } from '../src/db_iteration.js';
 import { makeImplementerTools } from '../src/iteration/sandboxTools.js';
-import { deployStatus, promoteToMain } from '../src/iteration/promote.js';
+import { deployStatus, promoteToMain, vulnerabilityHold } from '../src/iteration/promote.js';
 import { audit, listAudit, pdb, verifyAuditChain } from '../src/platform/platformDb.js';
 import { mountGovernanceRoutes } from '../src/platform/routes/governanceRoutes.js';
+import { tempDir } from './tempDir.js';
 
 /** The rules an operator saves, one by one: who applies them and what they say. */
 
@@ -198,6 +200,32 @@ test('the vulnerability gate holds a release until the dependencies were looked 
   setQualityGates({ blockOnHighCve: false });
   promoteToMain();
   assert.equal(git('rev-parse', 'main'), git('rev-parse', WORK_BRANCH));
+});
+
+test('the vulnerability gate does not take for clean what it could not check', async () => {
+  const dir = tempDir('unchecked');
+  const scan = async (file, text, more = {}) => {
+    for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
+    fs.writeFileSync(path.join(dir, file), text);
+    await scanDependencies({ root: dir, auditNpm: async () => null, ask: async (sets) => sets.map(() => []), ...more });
+    return vulnerabilityHold();
+  };
+  setQualityGates({ blockOnHighCve: true });
+  assert.match(await scan('requirements.txt', 'flask==2.0.0\n'), /could not be checked \(\.: PyPI\)/, 'nobody agreed to look it up');
+  allowLookup(true);
+  assert.equal(await scan('requirements.txt', 'flask==2.0.0\n'), null);
+  assert.match(await scan('requirements.txt', 'flask==2.0.0\ndjango>=3\n'), /could not be checked/, 'which django?');
+  assert.match(await scan('requirements.txt', 'flask==2.0.0\n', { ask: async () => { throw new Error('offline'); } }), /could not be checked/);
+  assert.match(await scan('requirements.txt', 'flask==2.0.0\n', { ask: async (sets) => sets.map(() => [{ name: 'flask', severity: 'unrated' }]) }), /how serious some vulnerabilities are \(1\)/);
+  allowLookup(false);
+  setQualityGates({ blockOnHighCve: false });
+  assert.equal(vulnerabilityHold(), null);
+});
+
+test('what a plan removes on purpose always waits for a person', () => {
+  const cls = classifyChange({ agent: 'implementer', plannedBreaking: ['src/fees.js#fee'] });
+  assert.deepEqual([cls.decision, cls.risk], ['review', 'high']);
+  assert.ok(cls.reasons.includes('the plan removes public items on purpose (src/fees.js#fee)'));
 });
 
 test('a change to a built-in protected path is never released by itself', () => {

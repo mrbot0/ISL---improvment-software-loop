@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { breakLine, mutationCheck, mutationVeto } from '../src/iteration/mutationCheck.js';
+import { breakLine, chooseBreaks, mutationCheck, mutationVeto } from '../src/iteration/mutationCheck.js';
 import { tempDir } from './tempDir.js';
 
 const SOURCE = 'export function late(days) {\n  return days > 30;\n}\nexport function free(age) {\n  return age < 6 || age > 65;\n}\n';
@@ -61,4 +61,28 @@ test('a run that blows up half way still puts the file back', async () => {
   const diff = change();
   await assert.rejects(mutationCheck({ root, diff, changed: ['fees.js'], results: green, run: async () => { throw new Error('disk full'); } }), /disk full/);
   assert.equal(fs.readFileSync(path.join(root, 'fees.js'), 'utf8'), SOURCE);
+});
+
+test('only a file of this copy is ever broken, whatever a test says it imports', async () => {
+  change();
+  const outside = path.join(path.dirname(root), `${path.basename(root)}-somebody-else.js`);
+  fs.writeFileSync(outside, SOURCE);
+  fs.mkdirSync(path.join(root, 'node_modules/lib'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'node_modules/lib/index.js'), SOURCE);
+  const importing = (from) => {
+    fs.writeFileSync(path.join(root, 'fees.test.js'), `import { late } from '${from}';\n`);
+    return chooseBreaks(root, '', ['fees.test.js']).map((b) => b.file);
+  };
+  try {
+    assert.deepEqual([...new Set(importing('./fees.js'))], ['fees.js']);
+    assert.deepEqual(importing(`../${path.basename(outside)}`), []);
+    assert.deepEqual(importing('./node_modules/lib/index.js'), []);
+    // A link inside the copy that leads out of it.
+    fs.symlinkSync(path.dirname(root), path.join(root, 'linked'), 'junction');
+    assert.deepEqual(importing(`./linked/${path.basename(outside)}`), []);
+    assert.equal(fs.readFileSync(outside, 'utf8'), SOURCE);
+  } finally {
+    fs.rmSync(path.join(root, 'linked'), { force: true, recursive: false });
+    fs.rmSync(outside, { force: true });
+  }
 });

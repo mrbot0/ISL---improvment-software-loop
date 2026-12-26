@@ -44,6 +44,7 @@ describe('why a change waits', () => {
     ['stabilise mode: codebase health is dropping — auto-land suspended', /health of the code is dropping/],
     ['1 declared breaking contract change(s) — route-removed: GET /x', /The plan said so/],
     ['2 behavioural contract change(s) — a; b', /may behave differently/],
+    ['the plan removes public items on purpose (src/fees.js#fee)', /removes on purpose/],
     ['policy no-friday: nothing on Friday', /Your rule "no-friday"/],
     ['low-risk change by a trusted agent', /earned trust/],
   ];
@@ -52,7 +53,7 @@ describe('why a change waits', () => {
   // Read from the server's own source, so a reworded sentence or a new kind fails here and not on the reviewer's screen.
   const server = (f) => readFileSync(join(process.cwd(), '..', 'src', f), 'utf8');
   it('knows every reason the server can write', () => {
-    const written = [...(server('core/reviewQueue.js') + server('iteration/contractDiff.js')).matchAll(/(?:reasons\.push\(|\? |: )(['`])((?:(?!\1).)*(?:sensitive area|blast radius|large diff|on probation|stabilise mode:|low-risk change|contract change)(?:(?!\1).)*)\1/g)]
+    const written = [...(server('core/reviewQueue.js') + server('iteration/contractDiff.js')).matchAll(/(?:reasons\.push\(|\? |: )(['`])((?:(?!\1).)*(?:sensitive area|blast radius|large diff|on probation|stabilise mode:|low-risk change|contract change|removes public items)(?:(?!\1).)*)\1/g)]
       .map((m) => m[2].replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, '3'));
     expect(written.length).toBeGreaterThanOrEqual(10);
     expect(written.filter((r) => explainReason(r).text === r)).toEqual([]);

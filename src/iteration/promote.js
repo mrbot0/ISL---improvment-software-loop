@@ -195,7 +195,12 @@ export function vulnerabilityHold() {
   const scan = getLastDependencyScan();
   if (!scan) return 'quality gate blockOnHighCve = on: the dependencies have not been scanned since ISL started. Scan them on the Security page, then release';
   const n = scan.totals?.critical || 0;
-  return n ? `quality gate blockOnHighCve = on: ${n} critical vulnerabilit${n === 1 ? 'y is' : 'ies are'} open in the dependencies` : null;
+  if (n) return `quality gate blockOnHighCve = on: ${n} critical vulnerabilit${n === 1 ? 'y is' : 'ies are'} open in the dependencies`;
+  const blind = (scan.projects || []).filter((p) => p.status !== 'ok' || p.loose);
+  const which = [...new Set(blind.map((p) => `${p.dir}: ${p.ecosystem}`))].slice(0, 5).join(', ');
+  if (which) return `quality gate blockOnHighCve = on: some dependencies could not be checked (${which}). The Security page says why`;
+  const unrated = scan.totals?.unrated || 0;
+  return unrated ? `quality gate blockOnHighCve = on: nobody has said how serious some vulnerabilities are (${unrated}), so one of them may be critical` : null;
 }
 
 /** The changes on their way to the base that a policy rule denied, or that too few people approved. */

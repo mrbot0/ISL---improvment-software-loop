@@ -65,6 +65,8 @@ export default {
   /* --------------------------------- release -------------------------------- */
   '{0} is denied by policy rule {1}': '{0} è vietato dalla regola {1}', 'quality gate blockOnHighCve = on: {0} critical vulnerability is open in the dependencies': 'c’è {0} vulnerabilità critica nelle dipendenze', 'quality gate blockOnHighCve = on: {0} critical vulnerabilities are open in the dependencies': 'ci sono {0} vulnerabilità critiche nelle dipendenze',
   'quality gate blockOnHighCve = on: the dependencies have not been scanned since ISL started. Scan them on the Security page, then release': 'le dipendenze non sono state controllate da quando ISL è partito: controllale nella pagina Sicurezza, poi rilascia',
+  'quality gate blockOnHighCve = on: some dependencies could not be checked ({0}). The Security page says why': 'alcune dipendenze non si sono potute controllare ({0}): la pagina Sicurezza dice perché',
+  'quality gate blockOnHighCve = on: nobody has said how serious some vulnerabilities are ({0}), so one of them may be critical': 'di alcune vulnerabilità ({0}) nessuno ha detto la gravità: una potrebbe essere critica',
   'nothing to promote': 'niente da promuovere', 'nothing approved to promote': 'niente di approvato da promuovere', 'no commits approved': 'nessun commit approvato', 'sha required': 'serve un commit', 'sha is required': 'serve un commit',
   'Commit not found': 'Commit non trovato', 'Select at least one commit': 'Scegli almeno un commit', 'unknown commit {0}': 'commit sconosciuto: {0}', '{0} is not on {1}': '{0} non è su {1}', '{0} is not among the commits ahead': '{0} non è tra i commit in attesa',
   '{0} is not ahead of {1} (nothing to promote up to it)': '{0} è già in {1}: niente da promuovere fin lì',

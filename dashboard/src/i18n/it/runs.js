@@ -126,6 +126,7 @@ export default {
 
   /* why a change waits */
   'It touches a delicate part of the code: access, payments or database migrations.': 'Tocca una parte delicata del codice: accessi, pagamenti o migrazioni del database.', 'A lot of other code depends on what it changes.': 'Molto altro codice dipende da quello che cambia.',
+  'The plan removes on purpose something other code may use.': 'Il piano toglie apposta qualcosa che altro codice potrebbe usare.',
   '1 other file depends on what it changes.': 'Un altro file dipende da quello che cambia.', '{n} other files depend on what it changes.': 'Altri {n} file dipendono da quello che cambia.', 'Some other files depend on what it changes.': 'Alcuni altri file dipendono da quello che cambia.',
   'It is a big change: {files} files and {lines} new lines.': 'È una modifica grande: {files} file e {lines} righe nuove.', 'The agent is new: it has no history to trust yet.': 'L’agente è nuovo: non ha ancora una storia di cui fidarsi.', 'The agent is still on trial: {rate}% of its {tries} attempts landed.': 'L’agente è ancora in prova: è stato applicato il {rate}% dei suoi {tries} tentativi.',
   'The health of the code is dropping, so every change waits for a person.': 'La salute del codice sta calando, quindi ogni modifica aspetta una persona.', 'It breaks something other software uses, and the plan did not say so.': 'Rompe qualcosa che altri programmi usano, e il piano non lo diceva.',
