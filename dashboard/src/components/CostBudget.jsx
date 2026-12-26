@@ -25,7 +25,7 @@ const FIELDS = [
 ];
 
 export default function CostBudget({ toast, canWrite = true }) {
-  const res = useResource('governance-cost', () => api.costGovernance(), { interval: SAFETY_NET_MS });
+  const res = useResource('governance-cost:now', () => api.costGovernance(), { interval: SAFETY_NET_MS });
   const [editing, setEditing] = useState(null); // 'limits' | 'prices'
   return (
     <Panel

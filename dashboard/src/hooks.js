@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { forgetComments } from './components/lineComments.js';
 import { forgetDrafts } from './components/project/drafts.js';
 import { api } from './api.js';
-import { forgetPrefs, openPrefs, takePrefs } from './prefs.js';
+import { forgetPrefs, openPrefs, takePrefs, usePref } from './prefs.js';
 
 /**
  * Authentication gate. Resolves the current user from the session cookie on
@@ -97,12 +97,31 @@ export function useHashRoute(fallback) {
 
 /** Apply a theme to <html> and persist it. */
 export function useTheme() {
-  const [theme, setTheme] = useLocalStorage('isl.theme', 'dark');
+  const [theme, setTheme] = useLocalStorage('isl.theme', 'system');
+  const light = useMedia('(prefers-color-scheme: light)');
+  const shown = theme === 'system' ? (light ? 'light' : 'dark') : theme;
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
-  const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), [setTheme]);
-  return [theme, toggle, setTheme];
+    document.documentElement.setAttribute('data-theme', shown);
+  }, [shown]);
+  const toggle = useCallback(() => setTheme(shown === 'dark' ? 'light' : 'dark'), [setTheme, shown]);
+  return { theme, shown, toggle, setTheme };
+}
+
+/** What the system says, now and when it changes: the night theme of a computer comes on by itself in the evening. */
+function useMedia(query) {
+  const ask = () => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null);
+  return useSyncExternalStore((tell) => { const m = ask(); m?.addEventListener?.('change', tell); return () => m?.removeEventListener?.('change', tell); }, () => !!ask()?.matches);
+}
+
+/** Contrast and colours. Who never chose a contrast gets the one their system asks for. */
+export function useLook() {
+  const more = useMedia('(prefers-contrast: more)');
+  const [contrast, setContrast] = usePref('contrast', null);
+  const [palette, setPalette] = usePref('palette', 'default');
+  const strong = contrast ?? (more ? 'high' : 'normal');
+  useEffect(() => { document.documentElement.setAttribute('data-contrast', strong); }, [strong]);
+  useEffect(() => { document.documentElement.setAttribute('data-palette', palette); }, [palette]);
+  return { contrast: strong, setContrast, palette, setPalette };
 }
 
 /**

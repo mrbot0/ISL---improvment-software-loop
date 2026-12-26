@@ -211,7 +211,7 @@ export const api = {
   resolveFinding: (id) => post(`/api/context/findings/${id}/resolve`),
   contextSituation: () => get('/api/context/situation'),
   decisions: () => get('/api/decisions'),
-  healthIndex: () => get('/api/health-index'),
+  healthIndex: (days) => get('/api/health-index?' + new URLSearchParams(days ? { days } : {})),
   healthSnapshot: () => post('/api/health-index/snapshot', {}),
   // Models & LLM
   models: () => get('/api/models'),
@@ -278,6 +278,7 @@ export const api = {
   startBisect: (body = {}) => post('/api/regression/bisect', body),
   revertCommit: (sha) => post('/api/regression/revert', { sha }),
   digest: (hours = 24) => get('/api/digest?' + new URLSearchParams({ hours })),
+  digestSince: (since) => get(`/api/digest?since=${since}`),
   changelog: () => get('/api/changelog'),
   reviewQueue: (status = '') => get('/api/review-queue' + (status ? '?' + new URLSearchParams({ status }) : '')),
   decideReview: (id, verdict, note) => post(`/api/review-queue/${id}/decide`, note ? { verdict, note } : { verdict }),
@@ -294,7 +295,7 @@ export const api = {
   // Governance (enterprise controls)
   // Cost governance. The hard cap here is what stops iterations starting, so the screen that
   // shows it is the one an operator reaches from the "iterations stopped" notification.
-  costGovernance: () => get('/api/governance/cost'),
+  costGovernance: (days) => get('/api/governance/cost?' + new URLSearchParams(days ? { days } : {})),
 
   // ── the rules a change has to pass, and how much the fleet may do alone ─────
   coverageGate: () => get('/api/coverage-gate'), // { mode, minPct, modes, defaultMinPct }
@@ -442,17 +443,24 @@ export function connectEvents(onEvent, onStatus) {
   let ws;
   let closed = false;
   let retry = 500;
+  // How far this page has read, so that after a break it gets what it missed and not only what comes next.
+  let read = null; // { boot, seq }
 
   const open = () => {
     if (closed) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws = new WebSocket(`${proto}://${location.host}/ws${read ? `?boot=${read.boot}&after=${read.seq}` : ''}`);
 
     ws.onopen = () => {
       retry = 500;
       onStatus?.('online');
     };
-    ws.onmessage = (e) => onEvent(JSON.parse(e.data));
+    ws.onmessage = (e) => {
+      const event = JSON.parse(e.data);
+      if (event.type === 'hello') read = event.boot ? { boot: event.boot, seq: event.seq } : null;
+      else if (read && event.seq) read.seq = event.seq;
+      onEvent(event);
+    };
     ws.onclose = () => {
       onStatus?.('offline');
       if (closed) return;

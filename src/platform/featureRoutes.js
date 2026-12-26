@@ -230,7 +230,9 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // Digest: a plain-language "what improved" summary over a time window (default 24h).
   app.get('/api/digest', wrap((req, res) => {
     const hours = Math.min(24 * 90, Math.max(1, Number(req.query?.hours) || 24));
-    res.json(buildDigest({ hours }));
+    const from = Number(req.query?.since);
+    const since = Number.isFinite(from) && from > 0 ? Math.max(from, Date.now() - 90 * 86_400_000) : undefined;
+    res.json(buildDigest({ hours: since ? Math.max(1, Math.round((Date.now() - since) / 3_600_000)) : hours, since }));
   }));
 
   // Knowledge index: BM25 retrieval over code symbols + shared memory — grounded search for the

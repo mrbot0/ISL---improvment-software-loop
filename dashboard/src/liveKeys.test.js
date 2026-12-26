@@ -12,7 +12,7 @@ describe('event → resource mapping', () => {
   it('maps the events that change what a view is showing', () => {
     expect(keysForEvent({ type: 'iteration.finished' })).toContain('runs:*');
     expect(keysForEvent({ type: 'iteration.phase' })).toContain('iteration:*');
-    expect(keysForEvent({ type: 'deploy.promoted' })).toContain('dora');
+    expect(keysForEvent({ type: 'deploy.promoted' })).toContain('dora:*');
     expect(keysForEvent({ type: 'runtime.state' })).toContain('runtime');
     expect(keysForEvent({ type: 'survey.finished' })).toContain('backlog');
   });

@@ -261,9 +261,9 @@ export function usageOverTime(since, stepMs) {
 /* --------------------------------- showback -------------------------------- */
 
 /** Usage split by a dimension, newest period first — what a chargeback report is built from. */
-export function usageBreakdown({ period = null, groupBy = 'purpose', limit = 20 } = {}) {
+export function usageBreakdown({ period = null, since = null, groupBy = 'purpose', limit = 20 } = {}) {
   const p = period || getBudget().period;
-  const rows = rowsSince(periodStart(p));
+  const rows = rowsSince(since ?? periodStart(p));
   const rates = getRates();
   const col = { purpose: 'purpose', model: 'model', provider: 'provider' }[groupBy] || 'purpose';
 

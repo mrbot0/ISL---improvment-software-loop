@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS iterations (
   regression_score INTEGER,
   test_score     INTEGER,
   total_score    INTEGER,
+  score_rule     TEXT, -- JSON: the weights and the lowest marks in force when the run was judged
   files_changed  INTEGER NOT NULL DEFAULT 0,
   additions      INTEGER NOT NULL DEFAULT 0,
   deletions      INTEGER NOT NULL DEFAULT 0,
@@ -597,7 +598,7 @@ const rowToIter = (r, { withDiff = false } = {}) => ({
     mutation: summarise(r.mutation_json, (m) => ({ checked: m.checked, tried: m.tried, noticed: m.noticed, mode: m.mode, reason: m.reason })),
   },
   ...(withDiff
-    ? { gateDetail: { behaviour: P(r.behaviour_json), coverage: P(r.coverage_json), mutation: P(r.mutation_json) } }
+    ? { scoreRule: P(r.score_rule), gateDetail: { behaviour: P(r.behaviour_json), coverage: P(r.coverage_json), mutation: P(r.mutation_json) } }
     : {}),
   filesChanged: r.files_changed,
   additions: r.additions,
@@ -645,7 +646,7 @@ export function updateIteration(id, patch) {
   const map = {
     status: 'status', planTitle: 'plan_title', planJson: 'plan_json', researchJson: 'research_json',
     reviewScore: 'review_score', securityScore: 'security_score', regressionScore: 'regression_score',
-    testScore: 'test_score', workbenchScore: 'workbench_score', totalScore: 'total_score',
+    testScore: 'test_score', workbenchScore: 'workbench_score', totalScore: 'total_score', scoreRule: 'score_rule',
     filesChanged: 'files_changed',
     additions: 'additions', deletions: 'deletions', diff: 'diff', improvements: 'improvements',
     featuresDone: 'features_done', commitSha: 'commit_sha', branch: 'branch', rolledBack: 'rolled_back',
@@ -955,5 +956,3 @@ export const listNotifications = (limit = 50) =>
     id: r.id, ts: r.ts, kind: r.kind, severity: r.severity, title: r.title, body: r.body, link: r.link, read: !!r.read,
   }));
 
-export const markNotificationsRead = () => db.prepare('UPDATE notifications SET read = 1 WHERE read = 0').run().changes;
-export const countUnreadNotifications = () => db.prepare('SELECT COUNT(*) n FROM notifications WHERE read = 0').get().n;

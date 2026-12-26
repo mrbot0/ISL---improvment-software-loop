@@ -61,7 +61,7 @@ const v = {
 const full = (node) => <div className="h-full">{node}</div>;
 
 export const TAB_VIEWS = {
-  overview: (c) => <v.Overview orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} events={c.events} codeStats={c.codeStats} onNavigate={c.go} />,
+  overview: (c) => <v.Overview orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} events={c.events} codeStats={c.codeStats} project={c.project} onNavigate={c.go} />,
   today: () => <v.Today />,
   insight: (c) => <v.Insight onNavigate={c.go} />,
   digest: () => <v.Digest />,
@@ -112,7 +112,7 @@ export const TAB_VIEWS = {
   system: (c) => <v.System toast={c.toast} user={c.user} wsStatus={c.wsStatus} onNavigate={c.go} />,
   reliability: (c) => <v.Reliability managers={c.managers} toast={c.toast} />,
   logs: (c) => full(<v.Logs logs={c.logs} />),
-  settings: (c) => <v.Settings orchestrator={c.control} iteration={c.iteration} actions={c.actions} theme={c.theme} toggleTheme={c.toggleTheme} toast={c.toast} />,
+  settings: (c) => <v.Settings orchestrator={c.control} iteration={c.iteration} actions={c.actions} theme={c.theme} setTheme={c.setTheme} toast={c.toast} />,
   admin: (c) => (c.isAdmin
     ? <v.Admin user={c.user} toast={c.toast} onConfigSaved={c.reloadConfig} onNavigate={c.go} />
     : <p className="p-8 text-center text-slate-500">{tr('Administrator access required.')}</p>),

@@ -8,6 +8,7 @@ import WritingLanguage, { LANGUAGES } from '../components/metrics/WritingLanguag
 import { num } from '../components/metrics/parts.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import { LOCALES, t as tr, useLocale } from '../i18n.js';
+import { useLook } from '../hooks.js';
 
 /** The groups, in the order a person sets ISL up. `text` says what the group is for, in one sentence. */
 const GROUPS = [
@@ -24,7 +25,7 @@ const GROUPS = [
  * Everything that can be set, in one column. Each group saves by itself and sends only what was changed
  * in it, so saving one never undoes another, here or in a second window.
  */
-export default function Settings({ orchestrator, iteration, actions, theme, toggleTheme, toast }) {
+export default function Settings({ orchestrator, iteration, actions, theme, setTheme, toast }) {
   const control = iteration?.controller || orchestrator;
   const [unsaved, setUnsaved] = useState({});
   const mark = (id) => (dirty) => setUnsaved((u) => (!!u[id] === dirty ? u : { ...u, [id]: dirty }));
@@ -36,7 +37,7 @@ export default function Settings({ orchestrator, iteration, actions, theme, togg
     score: <ScoreForm kpi={iteration?.kpi} onSave={actions.setKpi} onDirty={mark('score')} />,
     proposals: <Proposals fleet={control?.fleet} onSave={actions.settings} onDirty={mark('proposals')} />,
     words: <WritingLanguage toast={toast} />,
-    look: <Look theme={theme} toggleTheme={toggleTheme} />,
+    look: <Look theme={theme} setTheme={setTheme} />,
   };
 
   return (
@@ -122,13 +123,22 @@ function Proposals({ fleet, onSave, onDirty }) {
   );
 }
 
-function Look({ theme, toggleTheme }) {
+function Look({ theme, setTheme }) {
   const [locale, setLocale] = useLocale();
+  const { contrast, setContrast, palette, setPalette } = useLook();
   return (
     <div className="-mx-2 space-y-3">
       <div>
-        <Segmented label={tr('Theme')} value={theme} onChange={(v) => v !== theme && toggleTheme()} options={[{ value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />
-        <p className="px-2 text-[11px] text-slate-500">{tr('Dark or light background.')}</p>
+        <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[{ value: 'system', label: tr('As the system') }, { value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />
+        <p className="px-2 text-[11px] text-slate-500">{tr('Dark or light background, or the one your computer uses at the moment.')}</p>
+      </div>
+      <div>
+        <Segmented label={tr('Contrast')} value={contrast} onChange={setContrast} options={[{ value: 'normal', label: tr('Normal') }, { value: 'high', label: tr('High') }]} />
+        <p className="px-2 text-[11px] text-slate-500">{tr('With high contrast the words and the borders are stronger.')}</p>
+      </div>
+      <div>
+        <Segmented label={tr('Colours')} value={palette} onChange={setPalette} options={[{ value: 'default', label: tr('Green and red') }, { value: 'colourblind', label: tr('Blue and orange') }]} />
+        <p className="px-2 text-[11px] text-slate-500">{tr('Blue for what is going well and orange for what is not: easier to tell apart for who does not see green and red.')}</p>
       </div>
       <div>
         <Segmented label={tr('Language')} value={locale} onChange={setLocale} options={LOCALES.map((l) => ({ value: l, label: LANGUAGES[l] || l }))} />

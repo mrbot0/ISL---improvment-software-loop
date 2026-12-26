@@ -4,6 +4,10 @@ import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import Older, { joined, pagesOf } from '../components/Older.jsx';
+import Icon from '../components/Icon.jsx';
+import { Spinner } from '../components/ui.jsx';
+import { useToast } from '../components/Toast.jsx';
+import { fileName, saveFile } from '../components/saving.js';
 import { getLocale, t as tr } from '../i18n.js';
 
 const ORDER = { debug: 0, info: 1, warn: 2, error: 3 };
@@ -25,20 +29,24 @@ const clock = (ts) => {
 
 /** The log of the server, as it is written. */
 export default function Logs({ logs: live = [] }) {
+  const toast = useToast();
   const [from, setFrom] = useFilter('level', 0);
   const [source, setSource] = useFilter('source');
   const [query, setQuery] = useFilter('find');
+  const [run, setRun] = useFilter('run', 0);
   const [follow, setFollow] = useState(true);
   const scroller = useRef(null);
 
   // The lines written before this page was opened, asked for with what is being looked for: another search starts again.
-  const looking = `${from}:${source}:${query.trim()}`;
-  const [asked, setAsked] = useState({ looking, pages: 0 });
-  const pages = asked.looking === looking ? asked.pages : 0;
-  const past = useResource(`logs:${looking}:${pages}`, () => pagesOf(async (limit, before) => {
+  const looking = `${from}:${source}:${run}:${query.trim()}`;
+  const [asked, setAsked] = useState({ looking: null, pages: 0 });
+  // The lines of one run are rarely among the last ones, so they are asked for.
+  const pages = asked.looking === looking ? asked.pages : run ? 1 : 0;
+  const ask = async (limit, before) => {
     const text = query.trim();
-    return [...await api.logs({ limit, ...(from && { level: LEVELS[from] }), ...(source && { source }), ...(text && { text }), ...(before && { before }) })].reverse();
-  }, pages, 300), { enabled: pages > 0, interval: SAFETY_NET_MS, keep: true });
+    return [...await api.logs({ limit, ...(from && { level: LEVELS[from] }), ...(source && { source }), ...(run && { run }), ...(text && { text }), ...(before && { before }) })].reverse();
+  };
+  const past = useResource(`logs:${looking}:${pages}`, () => pagesOf(ask, pages, 300), { enabled: pages > 0, interval: SAFETY_NET_MS, keep: true });
   const logs = useMemo(() => (past.data ? joined(live, past.data.rows).reverse() : live), [live, past.data]);
   const was = useRef(null); // the height before older lines were put on top, so that what is being read does not move
   useLayoutEffect(() => {
@@ -50,8 +58,17 @@ export default function Logs({ logs: live = [] }) {
   const sources = useMemo(() => [...new Set(logs.map((l) => l.source))].filter(Boolean).sort(), [logs]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return logs.filter((l) => (ORDER[l.level] ?? 1) >= from && (!source || l.source === source) && (!q || `${l.source} ${l.message}`.toLowerCase().includes(q)));
-  }, [logs, from, source, query]);
+    return logs.filter((l) => (ORDER[l.level] ?? 1) >= from && (!source || l.source === source) && (!run || (l.runId === run && !l.agentId)) && (!q || `${l.source} ${l.message}`.toLowerCase().includes(q)));
+  }, [logs, from, source, run, query]);
+
+  const [saving, setSaving] = useState(false);
+  const download = async () => {
+    setSaving(true);
+    try {
+      const { rows } = await pagesOf(ask, 20, 500);
+      saveFile(fileName(run ? `isl log run ${run}` : 'isl log', 'txt'), rows.reverse().map((l) => [new Date(l.ts).toISOString(), l.level.toUpperCase(), l.runId && !l.agentId ? `#${l.runId}` : '-', l.source, l.message].join('\t')).join('\n'));
+    } catch (e) { toast?.(e.message, { type: 'error' }); } finally { setSaving(false); }
+  };
 
   useEffect(() => {
     if (follow && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
@@ -69,7 +86,9 @@ export default function Logs({ logs: live = [] }) {
           {sources.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={tr('Search in the log')} placeholder={tr('Search in the log')} className="input w-44 py-1 text-[12px]" />
+        {run > 0 && <button type="button" onClick={() => setRun(0)} className="btn-ghost" aria-label={tr('Show the lines of every run')}>{tr('Run #{id}', { id: run })} <Icon name="x" /></button>}
         <div className="flex-1" />
+        <button type="button" onClick={download} disabled={saving} className="btn-ghost" title={tr('The lines that match the filters, up to 10,000')}>{saving ? <Spinner /> : <Icon name="download" />} {tr('Download')}</button>
         <label className="flex items-center gap-1.5 text-[12px] text-slate-400">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="accent-emerald-500" />
           {tr('Follow new lines')}
@@ -104,6 +123,7 @@ export default function Logs({ logs: live = [] }) {
             <span className={`w-14 shrink-0 ${LEVEL_CLS[l.level] || 'text-slate-500'}`}>{tr(LEVEL_NAME[l.level] || l.level)}</span>
             <span className="w-28 shrink-0 truncate text-slate-500" title={l.source}>{l.source}</span>
             <span className="min-w-0 basis-full whitespace-pre-wrap break-words text-slate-300 sm:flex-1 sm:basis-0">{l.message}</span>
+            {l.runId && !l.agentId && <a href={`#/iterations/${l.runId}`} className="shrink-0 text-slate-500 hover:text-sky-300 hover:underline" aria-label={tr('Open run #{id}', { id: l.runId })}>#{l.runId}</a>}
           </div>
         ))}
       </div>

@@ -3,6 +3,7 @@ import { pageOf } from '../pages.js';
 import { Empty, PageHeader, ago } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Chips from '../components/runs/Chips.jsx';
+import NoticeChoice, { grouped, useQuiet } from '../components/runs/NoticeChoice.jsx';
 import { KIND, targetOf } from '../components/runs/noticeTarget.js';
 import { t as tr } from '../i18n.js';
 import { useFilter } from '../filters.js';
@@ -38,7 +39,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
   // leave: it is the one thing a person comes to see.
   const fresh = useRef(new Set());
   for (const n of list) if (!n.read) fresh.current.add(n.id);
-  const isNew = (n) => fresh.current.has(n.id);
+  const isNew = (n) => (n.ids || [n.id]).some((id) => fresh.current.has(id));
   useEffect(() => {
     if (unread > 0) Promise.resolve(actions?.readNotifications?.()).catch(() => { /* the badge stays on, and that says it */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -46,7 +47,8 @@ export default function Notifications({ notifications, actions, onNavigate }) {
 
   const count = (id) => list.filter((n) => severityOf(n) === id).length;
   const kinds = [...new Set(list.map((n) => n.kind))].sort();
-  const shown = list.filter((n) => (severity === 'all' || severityOf(n) === severity) && (kind === 'all' || n.kind === kind) && (!onlyUnread || isNew(n)));
+  const [quiet] = useQuiet();
+  const shown = grouped(list.filter((n) => (severity === 'all' || severityOf(n) === severity) && (kind === 'all' || n.kind === kind) && (!onlyUnread || isNew(n))));
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -71,6 +73,8 @@ export default function Notifications({ notifications, actions, onNavigate }) {
         </div>
       </div>
 
+      <NoticeChoice />
+
       <div className="card">
         {!shown.length ? (
           <Empty
@@ -90,6 +94,8 @@ export default function Notifications({ notifications, actions, onNavigate }) {
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-slate-500"><Icon name={KIND[n.kind]?.icon || 'dot'} /></span>
                       <span className={`min-w-0 flex-1 basis-48 break-words text-[13px] font-medium ${s.text}`}>{say(n.title)}</span>
+                      {n.count > 1 && <span className="pill bg-ink-800 text-slate-300" title={tr('The first one: {when}', { when: ago(n.first) })}>×{n.count}<span className="sr-only"> {tr('{n} equal notifications', { n: n.count })}</span></span>}
+                      {quiet.kinds?.includes(n.kind) && <span className="pill bg-slate-500/15 text-slate-400">{tr('left out')}</span>}
                       {isNew(n) && <span className="pill bg-sky-500/15 text-sky-300">{tr('unread')}</span>}
                       <span className="shrink-0 text-[11px] text-slate-500">{ago(n.ts)}</span>
                     </div>

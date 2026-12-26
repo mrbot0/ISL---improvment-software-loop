@@ -5,6 +5,7 @@ import { AreaChart, BarChart, Kpi } from '../components/charts.jsx';
 import { HEALTH_PARTS, Panel, compact, num, tone, took, when } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader } from '../components/ui.jsx';
+import Period, { lastDays, usePeriod } from '../components/Period.jsx';
 import { t as tr } from '../i18n.js';
 
 const day = (ts) => when(ts, { dateStyle: 'medium' });
@@ -17,12 +18,13 @@ const Line = ({ children }) => <p className="text-[12px] leading-relaxed text-sl
  * is said to be so and is never a zero, and every figure says where it comes from.
  */
 export default function Insight({ onNavigate }) {
-  const res = useResource('health-index', () => api.healthIndex(), { interval: SAFETY_NET_MS });
+  const [days] = usePeriod();
+  const res = useResource(`health-index:${days}`, () => api.healthIndex(days), { interval: SAFETY_NET_MS, keep: true });
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title={tr('Is it helping?')} subtitle={tr('What has changed in the code since ISL started working on it.')} />
+      <PageHeader title={tr('Is it helping?')} subtitle={tr('What has changed in the code while ISL was working on it.')}><Period /></PageHeader>
       <Resource {...res} rows={5} isEmpty={(h) => h?.score == null}>
-        {(h) => <Answer h={h} onNavigate={onNavigate} />}
+        {(h) => <Answer h={h} days={days} onNavigate={onNavigate} />}
       </Resource>
     </div>
   );
@@ -40,12 +42,12 @@ export function verdict(h) {
 
 const EDGE = { emerald: 'border-emerald-700/60', rose: 'border-rose-700/60', slate: '' };
 
-function Answer({ h, onNavigate }) {
-  const { data: month } = useResource('digest:720', () => api.digest(720), { interval: SAFETY_NET_MS });
+function Answer({ h, days, onNavigate }) {
+  const { data: month } = useResource(`digest:${days * 24}`, () => api.digest(days * 24), { interval: SAFETY_NET_MS, keep: true });
   const { data: cov } = useResource('coverage', () => api.coverage(), { interval: 0 });
   const { data: review } = useResource('insight:review', () => api.reviewQueue(), { interval: SAFETY_NET_MS });
   const { data: deps } = useResource('security:deps', () => api.dependencies(), { interval: 0 });
-  const { data: cost } = useResource('governance-cost', () => api.costGovernance(), { interval: SAFETY_NET_MS });
+  const { data: cost } = useResource('governance-cost:now', () => api.costGovernance(), { interval: SAFETY_NET_MS });
 
   const go = (to) => () => onNavigate?.(to);
   const v = verdict(h);
@@ -60,12 +62,12 @@ function Answer({ h, onNavigate }) {
     <>
       <section className={`card p-4 ${EDGE[v.tone]}`} aria-label={tr('Is it helping?')}>
         <p className="text-[13px] font-medium text-white">{v.text}</p>
-        {runs?.total > 0 && <Line>{runs.committed === 1 ? tr('In the last 30 days 1 run kept its changes, out of {m}.', { m: num(runs.total) }) : tr('In the last 30 days {n} runs kept their changes, out of {m}.', { n: num(runs.committed), m: num(runs.total) })}</Line>}
+        {runs?.total > 0 && <Line>{runs.committed === 1 ? tr('In the last {days} days 1 run kept its changes, out of {m}.', { days, m: num(runs.total) }) : tr('In the last {days} days {n} runs kept their changes, out of {m}.', { days, n: num(runs.committed), m: num(runs.total) })}</Line>}
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label={tr('Codebase health')} value={h.score} sub={tr('out of 100')} accent={tone(h.score)} icon="health" />
-        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? `${num(month.landRate)}%` : '—'} sub={runs?.total ? tr('in the last 30 days') : tr('no run yet')} accent={runs?.total ? 'emerald' : 'slate'} icon="check" />
+        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? `${num(month.landRate)}%` : '—'} sub={runs?.total ? lastDays(days) : tr('no run yet')} accent={runs?.total ? 'emerald' : 'slate'} icon="check" />
         <Kpi label={tr('Lines the tests run')} value={measured ? `${num(measured.totals.pct)}%` : '—'} sub={measured ? tr('measured on {date}', { date: day(measured.measuredAt) }) : tr('never measured')} accent={measured ? tone(measured.totals.pct, 60, 30) : 'slate'} icon="ruler" />
         <Kpi label={tr('Changes waiting for you')} value={waiting ?? '—'} sub={review?.stats ? tr('{n} approved, {m} refused so far', { n: num(review.stats.approved), m: num(review.stats.rejected) }) : null} accent={waiting ? 'amber' : 'slate'} icon="square-check" />
       </div>

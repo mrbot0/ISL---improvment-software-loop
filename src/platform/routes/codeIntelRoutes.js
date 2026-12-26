@@ -1,3 +1,4 @@
+import { sinceDays } from '../limits.js';
 import { healthReport, recordHealthSnapshot } from '../../iteration/healthIndex.js';
 import { scanStructure, seedStructuralBacklog } from '../../iteration/structuralScan.js';
 import { scanCoverage, seedCoverageBacklog } from '../../iteration/coverageScan.js';
@@ -62,7 +63,7 @@ async function contractDiffBetween(base, head) {
  */
 export function mountCodeIntelRoutes(app, { wrap }) {
   // Codebase health index + trend — the honest "is ISL improving this?" number over time.
-  app.get('/api/health-index', wrap((_req, res) => res.json(healthReport())));
+  app.get('/api/health-index', wrap((req, res) => { const since = sinceDays(req.query?.days); res.json(healthReport(since ? { since, limit: 500 } : {})); }));
   app.post('/api/health-index/snapshot', wrap((_req, res) => {
     const score = recordHealthSnapshot({ commitSha: 'manual' });
     announceHealthDrop();

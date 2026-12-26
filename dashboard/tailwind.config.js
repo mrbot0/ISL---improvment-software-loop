@@ -63,7 +63,8 @@ export default {
         onbrand: '#ffffff',
       },
       textColor: { ...themed('tint', [200, 300, 400, 500]), brand: { light: v('brand-text') } },
-      backgroundColor: themed('wash', [900, 950]),
+      // `--fill-*` is set only by the palette for who does not tell green from red.
+      backgroundColor: Object.fromEntries(HUES.map((h) => [h, { ...themed('wash', [900, 950])[h], ...themed('fill', [400, 500, 600])[h] }])),
       borderColor: themed('wash', [800, 900]),
       boxShadow: {
         lift: '0 10px 30px -12px rgb(var(--shadow) / 0.45)',

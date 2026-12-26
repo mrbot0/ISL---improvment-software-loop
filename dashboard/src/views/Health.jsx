@@ -8,9 +8,17 @@ import { HEALTH_PARTS, Panel, TONE_PILL, TONE_TEXT, num, tone, when } from '../c
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader, Skeleton } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import Period, { usePeriod } from '../components/Period.jsx';
 import { t as tr } from '../i18n.js';
 
 const BAR = { emerald: 'bg-emerald-500', amber: 'bg-amber-500', rose: 'bg-rose-500', slate: 'bg-slate-500' };
+// How each part is counted, for who asks where the number comes from.
+const HOW = {
+  structure: 'It goes down with the share of the code that is in files over 500 lines',
+  complexity: 'It goes down with the average number of branches in a file',
+  testRatio: 'It goes up with the test files, compared with the source files',
+  sizeSpread: 'It goes down with how many files are over 500 lines',
+};
 const RISK = { high: 'rose', medium: 'amber', low: 'slate' };
 const day = (ts) => when(ts, { dateStyle: 'medium' });
 
@@ -25,10 +33,11 @@ const ACTION = { 'add tests': 'Add tests', 'refactor / split': 'Split it', harde
  * and sharing it once blanked this page.
  */
 export default function Health({ toast }) {
-  const res = useResource('health-index', () => api.healthIndex(), { interval: SAFETY_NET_MS });
+  const [days] = usePeriod();
+  const res = useResource(`health-index:${days}`, () => api.healthIndex(days), { interval: SAFETY_NET_MS, keep: true });
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title={tr('Codebase health')} subtitle={tr('A score out of 100, worked out from the files and not from an opinion.')} />
+      <PageHeader title={tr('Codebase health')} subtitle={tr('A score out of 100, worked out from the files and not from an opinion.')}><Period /></PageHeader>
       <Resource {...res} rows={4} isEmpty={(h) => !h?.components}>
         {(h) => <Score h={h} />}
       </Resource>
@@ -59,6 +68,7 @@ function Score({ h }) {
                 <span className="text-slate-400">{tr(HEALTH_PARTS[k] || k)}</span>
                 <span className={`tabular-nums ${TONE_TEXT[tone(v)]}`}>{v}</span>
               </div>
+              {h.weights?.[k] && <p className="text-[11px] text-slate-500">{tr(HOW[k])} · {tr('{n}% of the score', { n: Math.round(h.weights[k] * 100) })}</p>}
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink-800" aria-hidden="true"><div className={`h-full ${BAR[tone(v)]}`} style={{ width: `${v}%` }} /></div>
             </li>
           ))}

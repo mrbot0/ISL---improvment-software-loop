@@ -59,7 +59,7 @@ export const VIEW_PROPS = {
   onSwitch: vi.fn(),
   onConfigSaved: vi.fn(),
   openInEditor: vi.fn(),
-  toggleTheme: vi.fn(),
+  setTheme: vi.fn(),
   theme: 'dark',
   selectedId: null,
   activeId: 'default',

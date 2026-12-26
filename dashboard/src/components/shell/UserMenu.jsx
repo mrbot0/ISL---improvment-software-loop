@@ -66,7 +66,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
             <div className="mt-0.5 text-[11px] text-slate-500">{role || user.role} · {online ? tr('connected') : tr('disconnected')}</div>
           </div>
           <MenuLine />
-          <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[{ value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />
+          <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[{ value: 'system', label: tr('As the system') }, { value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />
           <Segmented label={tr('Density')} value={density} onChange={setDensity} options={[{ value: 'comfortable', label: tr('Comfortable') }, { value: 'compact', label: tr('Compact') }]} />
           <Segmented label={tr('Language')} value={locale} onChange={setLocale} options={LOCALES.map((l) => ({ value: l, label: LANGUAGES[l] || l }))} />
           <MenuLine />

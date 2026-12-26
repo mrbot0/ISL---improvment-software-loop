@@ -145,9 +145,12 @@ describe('contrast', () => {
     expect(faded).toEqual([]);
   });
 
-  const at = css.indexOf(":root[data-theme='light']");
-  const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+): (\d+) (\d+) (\d+)/g)].map((m) => [m[1], m.slice(2, 5).map(Number)]));
-  const THEMES = { dark: vars(css.slice(0, at)), light: vars(css.slice(at)) };
+  // What a page ends up with, for one combination of the choices a person has: every block that applies, in order.
+  const blocks = [...css.matchAll(/((?::root[^{,]*,?\s*)+)\{([^}]*)\}/g)].map((m) => [m[1].split(',').map((x) => x.trim()), m[2]]);
+  const worn = (choices) => Object.fromEntries(blocks
+    .filter(([selectors]) => selectors.some((sel) => [...sel.matchAll(/\[data-(\w+)='(\w+)'\]/g)].every(([, k, v]) => choices[k] === v)))
+    .flatMap(([, body]) => [...body.matchAll(/--([\w-]+): (\d+) (\d+) (\d+)/g)].map((m) => [m[1], m.slice(2, 5).map(Number)])));
+  const THEMES = Object.fromEntries(['dark', 'light'].flatMap((theme) => ['normal', 'high'].flatMap((contrast) => ['default', 'colourblind'].map((palette) => [`${theme}, ${contrast} contrast, ${palette} colours`, { ...worn({ theme, contrast, palette }), least: contrast === 'high' ? 7 : 4.5 }]))));
   const lum = (c) => {
     const [r, g, b] = c.map((x) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -159,7 +162,7 @@ describe('contrast', () => {
     it(`${name}: every grey used for text can be read on every surface`, () => {
       const weak = ['slate-200', 'slate-300', 'slate-400', 'slate-500', 'slate-600', 'brand-text']
         .flatMap((c) => ['ink-950', 'ink-900', 'ink-850', 'ink-800'].map((s) => [c, s, ratio(t[c], t[s])]))
-        .filter(([, , r]) => r < 4.5).map(([c, s, r]) => `${c} on ${s}: ${r.toFixed(2)}`);
+        .filter(([, , r]) => r < t.least).map(([c, s, r]) => `${c} on ${s}: ${r.toFixed(2)}`);
       expect(weak).toEqual([]);
     });
 
@@ -168,12 +171,21 @@ describe('contrast', () => {
     });
   }
 
-  it('light: status colours can be read, on the page and on their own panel', () => {
-    const t = THEMES.light;
-    const weak = Object.keys(t).filter((k) => k.startsWith('tint-')).flatMap((k) => {
-      const wash = t[k.replace('tint', 'wash')] || t['ink-800'];
-      return [t['ink-900'], t['ink-950'], over(wash, 0.25, t['ink-900'])].map((s) => [k, ratio(t[k], s)]);
-    }).filter(([, r]) => r < 4.5).map(([k, r]) => `${k}: ${r.toFixed(2)}`);
-    expect(weak).toEqual([]);
+  for (const [name, t] of Object.entries(THEMES)) {
+    it(`${name}: status colours can be read, on the page and on their own panel`, () => {
+      const weak = Object.keys(t).filter((k) => k.startsWith('tint-')).flatMap((k) => {
+        const wash = t[k.replace('tint', 'wash')] || t['ink-800'];
+        const fill = t[k.replace('tint', 'fill')];
+        return [t['ink-900'], t['ink-950'], over(wash, 0.25, t['ink-900']), ...(fill ? [over(fill, 0.15, t['ink-900'])] : [])].map((s) => [k, ratio(t[k], s)]);
+      }).filter(([, r]) => r < 4.5).map(([k, r]) => `${k}: ${r.toFixed(2)}`);
+      expect(weak).toEqual([]);
+    });
+  }
+
+  it('for who does not tell green from red, well and broken differ in light and dark too', () => {
+    for (const [name, t] of Object.entries(THEMES).filter(([n]) => n.includes('colourblind'))) {
+      const [well, broken] = [t['fill-emerald'], t['fill-rose']];
+      expect(Math.abs((well[2] - well[0]) - (broken[2] - broken[0])), `${name}: blue against orange`).toBeGreaterThan(150);
+    }
   });
 });

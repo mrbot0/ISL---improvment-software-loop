@@ -6,6 +6,7 @@ import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
 import ModelPicker, { decidedBy, pin, resultNow, whyModel } from './fleet/ModelPicker.jsx';
 import { ago } from './ui.jsx';
+import { SavedTable } from './Saved.jsx';
 import { t as tr } from '../i18n.js';
 
 /**
@@ -47,7 +48,7 @@ export default function ModelAssignments({ toast, agents = [] }) {
             </button>
           </div>
           {!d.models.length && <p className="px-4 pb-3 text-[12px] text-amber-300">{tr('No model server is answering, so there is nothing to choose from.')}</p>}
-          <div className="overflow-x-auto">
+          <SavedTable name={tr('Which model each agent uses')}>
             <table className="w-full min-w-[44rem] text-[12px]">
               <thead className="border-y border-ink-800 text-left text-slate-500">
                 <tr>{['Agent', 'Model', 'Decided by', 'Results', 'Why'].map((h) => <th key={h} scope="col" className="px-4 py-2 font-normal">{tr(h)}</th>)}</tr>
@@ -66,7 +67,7 @@ export default function ModelAssignments({ toast, agents = [] }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </SavedTable>
           <details className="border-t border-ink-800 px-4 py-2.5 text-[12px]">
             <summary className="cursor-pointer text-slate-400">{tr('Recent changes')} <span className="tabular-nums text-slate-500">{d.history.length}</span></summary>
             {d.history.length ? (

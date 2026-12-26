@@ -22,7 +22,7 @@ import { insideHosts, setInsideHosts } from '../../core/outbound.js';
 import { dismissInjection, listInjections } from '../../core/untrusted.js';
 import { remoteByDefault } from '../../core/modelPlace.js';
 import { sealToFile } from '../archive.js';
-import { listLimit } from '../limits.js';
+import { listLimit, sinceDays } from '../limits.js';
 import { requireAdmin } from '../authMiddleware.js';
 
 /** A denominator that fails must not take the whole cost report with it. */
@@ -268,8 +268,10 @@ export function mountGovernanceRoutes(app, { wrap }) {
   /* ---------------------------- cost & capacity governance --------------------------- */
 
   // What ISL has consumed this period, whether a budget threshold is breached, and the forecast.
-  app.get('/api/governance/cost', wrap((_req, res) => {
+  app.get('/api/governance/cost', wrap((req, res) => {
     const state = budgetState();
+    // The limits count from the start of the day or of the month; the charts can look further back.
+    const since = sinceDays(req.query?.days);
     // The two numbers a sponsor asks for. Tokens, changes and health all count from the start of the period.
     const landed = safeCount(() => landedSince(state.since));
     const health = safeCount(() => healthMoveSince(state.since));
@@ -277,8 +279,8 @@ export function mountGovernanceRoutes(app, { wrap }) {
       state,
       rates: getRates(),
       breakdown: {
-        byPurpose: usageBreakdown({ groupBy: 'purpose' }),
-        byModel: usageBreakdown({ groupBy: 'model' }),
+        byPurpose: usageBreakdown({ groupBy: 'purpose', since }),
+        byModel: usageBreakdown({ groupBy: 'model', since }),
       },
       efficiency: efficiency({ landedChanges: landed, healthDelta: health }),
     });

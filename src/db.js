@@ -731,7 +731,8 @@ export function writeLog({ level, source, message, agentId = null, runId = null,
   return Number(r.lastInsertRowid);
 }
 
-export function listLogs({ level, source, text, sinceId = 0, before = NEWEST, limit = 300 } = {}) {
+/** @param {{ run?: number }} q  only the lines of one run of the loop (an agent started by itself has runs of its own) */
+export function listLogs({ level, source, text, run, sinceId = 0, before = NEWEST, limit = 300 } = {}) {
   const where = ['id > ?', 'id < ?'];
   const args = [sinceId, before];
   if (level && level !== 'all') {
@@ -741,6 +742,10 @@ export function listLogs({ level, source, text, sinceId = 0, before = NEWEST, li
     const allowed = Object.entries(order).filter(([, v]) => v >= floor).map(([k]) => k);
     where.push(`level IN (${allowed.map(() => '?').join(',')})`);
     args.push(...allowed);
+  }
+  if (run) {
+    where.push('run_id = ? AND agent_id IS NULL');
+    args.push(run);
   }
   if (source) {
     where.push('source = ?');

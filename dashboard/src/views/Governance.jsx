@@ -34,7 +34,7 @@ const SECTIONS = [
 export default function Governance({ toast, isAdmin }) {
   const [current, setCurrent] = useFilter('show', 'checks');
   const { role, can } = useRights();
-  const { data: cost } = useResource('governance-cost', () => api.costGovernance(), { interval: SAFETY_NET_MS });
+  const { data: cost } = useResource('governance-cost:now', () => api.costGovernance(), { interval: SAFETY_NET_MS });
   const canWrite = can('governance.write');
   const [, , render] = SECTIONS.find(([id]) => id === current);
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Empty } from './ui.jsx';
 import Icon from './Icon.jsx';
+import { fileName, saveFile, toCsv } from './saving.js';
 import { getLocale, t as tr } from '../i18n.js';
 
 /**
@@ -31,6 +32,7 @@ const stored = (key, dflt) => {
 
 export default function DataTable({
   id,
+  name, // what the saved file is called
   rows = [],
   columns = [],
   rowKey = (r, i) => r.id ?? i,
@@ -95,6 +97,7 @@ export default function DataTable({
 
   if (!rows.length) return empty || <Empty icon="circle" title={tr('Nothing here')} />;
 
+  const save = () => saveFile(fileName(name || id, 'csv'), toCsv([visibleCols.map((c) => c.label), ...sorted.map((r) => visibleCols.map((c) => (c.value ? c.value(r) : r[c.key])))]), 'text/csv;charset=utf-8');
   const sortedBy = sort && (columns.find((c) => c.key === sort.key)?.label || sort.key);
   // A row that does something on a click does it from the keyboard too.
   const opens = (row) => (onRowClick ? { role: 'button', tabIndex: 0, onClick: () => onRowClick(row), onKeyDown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onRowClick(row); } } : {});
@@ -109,6 +112,7 @@ export default function DataTable({
           </button>
         )}
         <div className="flex-1" />
+        <button type="button" onClick={save} className="hover:text-slate-400" aria-label={tr('Save "{name}" as CSV', { name: name || id })}><Icon name="download" /> CSV</button>
         <button type="button" onClick={() => setShowCols((v) => !v)} aria-expanded={showCols} className="hover:text-slate-400">{tr('Columns')}</button>
       </div>
 

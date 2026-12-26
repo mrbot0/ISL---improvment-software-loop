@@ -1,8 +1,10 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDashboardStore } from './store.js';
-import { useHashRoute, useKeyboard, useTheme, useDensity, useAuth, useLocalStorage, usePreferences, useResource, invalidateResource } from './hooks.js';
+import { useHashRoute, useKeyboard, useTheme, useLook, useDensity, useAuth, useLocalStorage, usePreferences, useResource, invalidateResource } from './hooks.js';
 import { SAFETY_NET_MS, keysForEvent } from './liveKeys.js';
 import { api } from './api.js';
+import { isSilent } from './quiet.js';
+import { usePref } from './prefs.js';
 import { Spinner } from './components/ui.jsx';
 import { useToast } from './components/Toast.jsx';
 import { useConfirm } from './components/ConfirmDialog.jsx';
@@ -17,6 +19,7 @@ import { MustEnrol } from './components/SecondFactor.jsx';
 import TabbedView from './components/TabbedView.jsx';
 import Sidebar from './components/shell/Sidebar.jsx';
 import Topbar from './components/shell/Topbar.jsx';
+import BottomBar from './components/shell/BottomBar.jsx';
 import { Shortcuts, ShutdownScreen, Splash } from './components/shell/Screens.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { applyDashboardConfig } from './nav.js';
@@ -47,17 +50,20 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
    * Reading the event list instead re-announced old runs at every page load, and then stopped
    * announcing anything: stored events are numbered and the others are not, and the two were compared.
    */
+  const quiet = useRef(null);
+  quiet.current = usePref('quiet', null)[0];
   const store = useDashboardStore({
     onUnauthorized,
     onEvent: (e) => {
       for (const key of keysForEvent(e)) invalidateResource(key);
       const message = toastFor(e);
-      if (message) toast(message.text, { type: message.type, title: message.title });
+      if (message && !isSilent(quiet.current)) toast(message.text, { type: message.type, title: message.title });
     },
   });
   const { control, proposals, managers, events, wsStatus, iteration, notifications, repo, ready, error, activeRun } = store;
   const [view, setView] = useHashRoute('overview');
-  const [theme, toggleTheme, setTheme] = useTheme();
+  const { theme, shown: shownTheme, toggle: toggleTheme, setTheme } = useTheme();
+  useLook();
   const [density, toggleDensity, setDensity] = useDensity();
   const [locale, setLocale] = useLocale(); // re-render on language change
   const [collapsed, setCollapsed] = useLocalStorage('isl.sidebar', false);
@@ -216,12 +222,12 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const context = {
     // `iterations/206`: the part after the tab names one thing inside it.
     item: /^\d+$/.test(view.split('/')[1] || '') ? Number(view.split('/')[1]) : null,
-    ...store, user, isAdmin, theme, toggleTheme, toast, go, switchProject, reloadConfig,
+    ...store, user, isAdmin, theme, setTheme, toast, go, switchProject, reloadConfig,
     activeProject: projects.active, openProposal: setOpenId, openProposalId: openId,
   };
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-dvh overflow-hidden">
       <a href="#main" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>{tr('Skip to content')}</a>
 
       <Sidebar
@@ -292,6 +298,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
             )}
           </ErrorBoundary>
         </main>
+        <BottomBar pages={pages} page={pageId} badges={pageBadges} onGo={go} onMenu={() => setDrawerOpen(true)} />
       </div>
 
       <CommandPalette
@@ -299,7 +306,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         onClose={() => setPaletteOpen(false)}
         nav={pages}
         tabs={Object.fromEntries(pages.flatMap((p) => p.tabs.filter((t) => t.id !== p.id).map((t) => [t.id, t.label])))}
-        actions={paletteActions({ control, actions, guard, theme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true) })}
+        actions={paletteActions({ control, actions, guard, theme: shownTheme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true) })}
         data={{ proposals, iterations: iteration?.recent }}
         onNavigate={go}
         onOpenProposal={(id) => { go('proposals'); setOpenId(id); }}

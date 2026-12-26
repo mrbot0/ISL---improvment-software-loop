@@ -7,6 +7,8 @@ import { runStatus } from '../components/runs/states.js';
 import { Resource } from '../components/Resource.jsx';
 import { AGENT_META, PageHeader } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import Period, { DAY, usePeriod } from '../components/Period.jsx';
+import { SavedTable } from '../components/Saved.jsx';
 import { t as tr } from '../i18n.js';
 
 const LAST = 40;
@@ -37,14 +39,17 @@ export function summarise(list) {
  * It reads the runs of the loop. The proposals of the agents started by hand are another thing, and
  * have a table of their own, shown only when there are any.
  */
+const inside = (list, days) => { const since = Date.now() - days * DAY; return list.filter((i) => (i.finishedAt || i.startedAt || 0) >= since); };
+
 export default function Analytics({ metrics }) {
-  const res = useResource('iterations', () => api.iterations(250), { interval: SAFETY_NET_MS });
+  const [days] = usePeriod();
+  const res = useResource('iterations', () => api.iterations(500), { interval: SAFETY_NET_MS });
   const agents = (metrics?.byAgent || []).filter((a) => a.proposals > 0);
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title={tr('Run analytics')} subtitle={tr('How many runs keep their changes, how they score, and what holds them back.')} />
+      <PageHeader title={tr('Run analytics')} subtitle={tr('How many runs keep their changes, how they score, and what holds them back.')}><Period /></PageHeader>
       <Resource {...res} rows={4} isEmpty={(d) => !Array.isArray(d) || !d.some((i) => i.status !== 'running')} emptyIcon="chart" emptyTitle={tr('No run has finished yet')} emptyHint={tr('After the first runs you will see here how many keep their changes, how they score and how long they take.')}>
-        {(d) => <RunFigures s={summarise(d)} />}
+        {(d) => { const s = summarise(inside(d, days)); return s.done.length ? <RunFigures s={s} /> : <p className="card p-4 text-[12px] text-slate-400">{tr('No run in this period. Choose a longer one.')}</p>; }}
       </Resource>
       {agents.length > 0 && <Agents agents={agents} />}
     </div>
@@ -63,7 +68,7 @@ function RunFigures({ s }) {
         <Kpi label={tr('Weakest check')} value={weakest ? tr(weakest.label) : '—'} sub={weakest ? tr('{n} out of 100 on average', { n: weakest.value }) : null} accent={weakest ? tone(weakest.value) : 'slate'} icon="alert" />
       </div>
       <Panel title={tr('Score, run by run')} note={last > 1 ? tr('the last {n} runs', { n: last }) : null}>
-        <AreaChart data={s.scored.map((i) => ({ score: i.scores.total }))} series={[{ key: 'score', accent: 'sky', label: tr('Score') }]} max={100} height={130} label={tr('Score, run by run')} ends={last ? [`#${s.scored[0].id}`, `#${s.scored.at(-1).id}`] : null} />
+        <AreaChart data={s.scored.map((i) => ({ id: i.id, score: i.scores.total }))} series={[{ key: 'score', accent: 'sky', label: tr('Score') }]} max={100} height={130} label={tr('Score, run by run')} ends={last ? [`#${s.scored[0].id}`, `#${s.scored.at(-1).id}`] : null} />
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={tr('How the runs ended')}>
@@ -80,7 +85,7 @@ function RunFigures({ s }) {
 function Agents({ agents }) {
   return (
     <Panel title={tr('Proposals of the agents started one by one')}>
-      <div className="overflow-x-auto">
+      <SavedTable name={tr('Proposals of the agents started one by one')}>
         <table className="table min-w-[480px]">
           <thead>
             <tr>
@@ -107,7 +112,7 @@ function Agents({ agents }) {
             })}
           </tbody>
         </table>
-      </div>
+      </SavedTable>
     </Panel>
   );
 }

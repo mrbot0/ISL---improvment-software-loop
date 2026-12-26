@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, connectEvents } from './api.js';
+import { mergeFlowEvents } from './components/runs/flowEvents.js';
 
 const MAX_EVENTS = 500;
 const MAX_LOGS = 1000;
+
+/** The stored lines and the ones that arrived since, each once. Both come oldest first. */
+function together(stored = [], live = []) {
+  const key = (l) => l.id ?? `${l.ts}|${l.source}|${l.message}`;
+  const have = new Set(stored.map(key));
+  return [...stored, ...live.filter((l) => !have.has(key(l)))].sort((a, b) => a.ts - b.ts);
+}
 
 /**
  * Single source of truth for the whole dashboard. Does the initial REST snapshot,
@@ -23,13 +31,18 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
   const [thoughts, setThoughts] = useState({});
   const [wsStatus, setWsStatus] = useState('offline');
   const [error, setError] = useState(null);
+  const project = useRef(null);
 
   const refetch = useCallback(async () => {
     try {
       const s = await api.state();
       setSnapshot(s);
-      setEvents(s.events || []);
-      setLogs(s.logs || []);
+      // Joined, not replaced: some events are only told and never stored, and they are part of what happened.
+      // What came from another project is not.
+      const same = project.current == null || project.current === s.project;
+      project.current = s.project;
+      setEvents((had) => mergeFlowEvents(s.events, same ? had : []).slice(-MAX_EVENTS));
+      setLogs((had) => together(s.logs, same ? had : []).slice(-MAX_LOGS));
       setError(null);
     } catch (e) {
       if (e.status === 401) return onUnauthorized?.();
@@ -182,6 +195,7 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
 
   return {
     ready: !!snapshot,
+    project: snapshot?.project,
     error,
     setError,
     wsStatus,

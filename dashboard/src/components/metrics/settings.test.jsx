@@ -18,7 +18,7 @@ const { default: Settings } = await import('../../views/Settings.jsx');
 
 const controller = (over = {}) => ({ intervalSeconds: 60, workBranch: 'agents/auto-improve', todayCount: 1, parallel: { maxTasks: 2 }, batch: { improvements: 3, features: 2 }, fleet: { pending: 0, maxPending: 25 }, ...over });
 const kpi = { 'weight.review': 0.2, 'weight.security': 0.2, 'weight.regression': 0.3, 'weight.test': 0.15, 'weight.workbench': 0.15, rollback_threshold: 60, review_floor: 70, max_parallel_tasks: 2 };
-const page = (over = {}, actions) => <Settings iteration={{ controller: controller(over), kpi }} actions={actions} theme="dark" toggleTheme={() => {}} toast={toast} />;
+const page = (over = {}, actions) => <Settings iteration={{ controller: controller(over), kpi }} actions={actions} theme="dark" setTheme={() => {}} toast={toast} />;
 const group = (name) => screen.getByRole('region', { name });
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 

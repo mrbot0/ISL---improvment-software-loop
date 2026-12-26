@@ -1,4 +1,5 @@
 import Icon from './Icon.jsx';
+import { SaveChart } from './Saved.jsx';
 import { getLocale, t as tr } from '../i18n.js';
 
 /**
@@ -43,7 +44,7 @@ function describe(name, values) {
  * @param max the top of the scale, when it has one (a score out of 100)
  * @param marks the points where something changed: a dashed line stands there
  */
-export function AreaChart({ data, series = [], height = 120, label, ends, max, marks = [], className = '' }) {
+export function AreaChart({ data, series = [], height = 120, label, ends, max, marks = [], className = '', saved = true }) {
   if (!data?.length) return <NoData className={className} style={{ height }} />;
   const w = 600;
   const pad = { top: 8, right: 8, bottom: 6, left: 8 };
@@ -75,17 +76,19 @@ export function AreaChart({ data, series = [], height = 120, label, ends, max, m
         })}
       </svg>
       {ends && <div className="mt-1 flex justify-between gap-2 text-[11px] text-slate-500"><span>{ends[0]}</span>{data.length > 1 && <span>{ends[1]}</span>}</div>}
+      {saved && <SaveChart colourOf={accentRgb} chart={{ kind: 'lines', title: label, rows: data, series, max, ends }} />}
     </div>
   );
 }
 
 /** Horizontal bars, one per row. `max` is the end of the scale, `format` how a figure is written. */
-export function BarChart({ rows = [], label, max, format = shown, className = '' }) {
+export function BarChart({ rows = [], label, max, format = shown, className = '', saved = true }) {
   if (!rows.length) return <NoData className={className} />;
   const top = max ?? Math.max(1, ...rows.map((r) => figure(r.value)));
   const said = (r) => tr('{name}: {value}', { name: r.label, value: format(r.value) });
   return (
-    <div role="img" aria-label={sentences(label, ...rows.map(said))} className={`space-y-2 ${className}`}>
+    <div className={className}>
+    <div role="img" aria-label={sentences(label, ...rows.map(said))} className="space-y-2">
       {rows.map((r) => (
         <div key={r.label} className="flex items-center gap-2 text-[12px]">
           <span className="w-28 shrink-0 truncate text-slate-400 sm:w-40" title={r.label}>{r.label}</span>
@@ -98,6 +101,8 @@ export function BarChart({ rows = [], label, max, format = shown, className = ''
           <span className="min-w-[2.5rem] shrink-0 text-right tabular-nums text-slate-300">{format(r.value)}</span>
         </div>
       ))}
+    </div>
+    {saved && <SaveChart colourOf={accentRgb} chart={{ kind: 'bars', title: label, max, rows: rows.map((r) => ({ ...r, shown: format(r.value) })) }} />}
     </div>
   );
 }

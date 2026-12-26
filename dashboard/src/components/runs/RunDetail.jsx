@@ -40,6 +40,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
           <RunStatus status={it.status} />
           {it.rolledBack && it.status !== 'rolled_back' && <RunStatus status="rolled_back" />}
           {it.restartOf && <span>{tr('restart of #{id}', { id: it.restartOf })}</span>}
+          <a href={`#/logs?run=${it.id}`} className="hover:text-slate-200 hover:underline">{tr('Its lines in the log')}</a>
           <span className="ml-auto">{ago(it.startedAt)}{it.durationMs ? ` · ${elapsed(it.durationMs)}` : ''}</span>
         </div>
         <h2 className="mt-1 text-sm font-semibold text-white">{it.planTitle || tr('Run without a plan')}</h2>
@@ -53,7 +54,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
       {/* Everything below the header scrolls together: with only the diff scrolling, a tall panel above it could not be reached. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <FailureCard it={it} onRestart={onRestart} busy={restarting} />
-        <Scores scores={it.scores} />
+        <Scores scores={it.scores} rule={it.scoreRule} phases={it.phases} />
         <GateRecord gates={it.gates} detail={it.gateDetail} />
         <div className="border-b border-ink-800 px-4 py-2.5"><PhaseStrip phases={it.phases} live={it.status === 'running'} /></div>
         <ParallelTasks waves={it.waves} tasks={it.tasks} savedMs={it.parallelSavedMs} />

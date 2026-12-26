@@ -1,0 +1,99 @@
+import { tempDir } from './tempDir.js';
+import path from 'node:path';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { notify } from '../src/db_iteration.js';
+import { db, openProjectDb } from '../src/db.js';
+import { createUser } from '../src/platform/users.js';
+import { setUserPrefs } from '../src/platform/platformDb.js';
+import { isSilent, noticesFor, readNotices } from '../src/platform/notices.js';
+import { boot, keepEvent, lastSeq, missedSince } from '../src/platform/recentEvents.js';
+import { searchRecords } from '../src/platform/search.js';
+import { insideARun, log, thisRunIs } from '../src/logger.js';
+import { listLogs } from '../src/db.js';
+import { buildDigest } from '../src/iteration/digest.js';
+import { healthReport } from '../src/iteration/healthIndex.js';
+
+openProjectDb(path.join(tempDir('notices'), 'p.db'));
+const ada = createUser({ email: 'ada@test.local' });
+const bob = createUser({ email: 'bob@test.local' });
+
+test('reading a notification marks it for who read it, not for the others', () => {
+  notify({ kind: 'system', title: 'One' });
+  notify({ kind: 'security', severity: 'warn', title: 'Two' });
+  assert.equal(noticesFor(ada).unread, 2);
+  assert.equal(readNotices(ada), 2);
+  assert.equal(noticesFor(ada).unread, 0);
+  assert.ok(noticesFor(ada).list.every((n) => n.read));
+  // Bob has never opened the page: he starts from what somebody had read when he first looked, and keeps his own mark after it.
+  readNotices(bob);
+  notify({ kind: 'security', title: 'Three' });
+  assert.equal(readNotices(ada), 1);
+  assert.equal(noticesFor(bob).unread, 1);
+  assert.deepEqual(noticesFor(bob).list.filter((n) => !n.read).map((n) => n.title), ['Three']);
+});
+
+test('a kind that is muted is in the list and not in the count', () => {
+  setUserPrefs(bob.id, { quiet: { kinds: ['security'], from: null, to: null } });
+  assert.equal(noticesFor(bob).unread, 0);
+  assert.equal(noticesFor(bob).list[0].title, 'Three');
+});
+
+test('the silent hours can go past midnight', () => {
+  const at = (h, m = 0) => new Date(2026, 0, 1, h, m);
+  const night = { from: '22:00', to: '07:30' };
+  assert.deepEqual([at(23), at(3), at(7, 29), at(7, 30), at(12), at(21, 59)].map((d) => isSilent(night, d)), [true, true, true, false, false, false]);
+  assert.equal(isSilent({ from: '09:00', to: '12:00' }, at(10)), true);
+  assert.equal(isSilent({ from: null, to: '12:00' }, at(10)), false);
+  assert.equal(isSilent(undefined), false);
+});
+
+test('a page that comes back gets what it missed, or is told that it must start again', () => {
+  const from = lastSeq();
+  const first = keepEvent({ type: 'iteration.phase', phase: 'plan' });
+  assert.equal(keepEvent({ type: 'impl.token', text: 'x' }).seq, undefined);
+  keepEvent({ type: 'iteration.phase', phase: 'review' });
+  assert.deepEqual(missedSince(boot, first.seq).map((e) => e.phase), ['review']);
+  assert.equal(missedSince(boot, from).length, 2);
+  assert.deepEqual(missedSince(boot, lastSeq()), []);
+  for (const [life, seq] of [['another life', from], [boot, lastSeq() + 1], [boot, 'x'], [boot, -1]]) assert.equal(missedSince(life, seq), null);
+  for (let i = 0; i < 2100; i++) keepEvent({ type: 'log', message: 'm' });
+  assert.equal(missedSince(boot, from), null);
+});
+
+test('a line written during a run says which run, and the log can be asked for that run alone', async () => {
+  await insideARun(async () => {
+    thisRunIs(77);
+    await new Promise((r) => { setTimeout(r, 1); });
+    log.info('verifier', 'the tests passed');
+    log.info('security', 'a line of an agent', { agentId: 'security' });
+  });
+  log.info('verifier', 'outside');
+  assert.deepEqual(listLogs({ run: 77 }).map((l) => l.message), ['the tests passed']);
+});
+
+test('the search finds the words wherever they were written, and the log only for who may read the code', () => {
+  db.prepare("INSERT INTO iterations (id, trigger, status, plan_title, started_at) VALUES (412, 'test', 'committed', 'Retry the zebra upload', 1)").run();
+  log.warn('verifier', 'zebra upload timed out');
+  notify({ kind: 'system', title: 'The zebra is back' });
+  const kinds = (o) => searchRecords('ZEBRA', o).map((r) => r.kind).sort();
+  assert.deepEqual(kinds({ log: true }), ['log', 'notification', 'run']);
+  assert.deepEqual(kinds({}), ['notification', 'run']);
+  assert.equal(searchRecords('#412')[0].title, 'Retry the zebra upload');
+  assert.deepEqual(searchRecords('z'), []);
+});
+
+test('the digest and the health look only at the period they are asked for', () => {
+  db.prepare('DELETE FROM health_snapshots').run();
+  const day = 86_400_000;
+  const add = db.prepare("INSERT INTO health_snapshots (ts, score, components) VALUES (?, ?, '{}')");
+  add.run(Date.now() - 60 * day, 40);
+  add.run(Date.now() - 3 * day, 55);
+  assert.deepEqual(healthReport({ since: Date.now() - 7 * day }).trend.map((t) => t.score), [55]);
+  assert.equal(healthReport().trend.length, 2);
+  const since = Date.now() - 60_000;
+  const d = buildDigest({ since });
+  assert.equal(d.window.since, since);
+  assert.equal(d.counts.total, 0);
+  assert.equal(d.arrived.warnings, 1); // "Two"; the others are information
+});

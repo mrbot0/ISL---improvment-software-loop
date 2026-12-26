@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Empty } from '../ui.jsx';
+import { SavedTable } from '../Saved.jsx';
 import { t as tr } from '../../i18n.js';
 
 const STATUS = { pending: 'to improve', improving: 'In progress', improved: 'improved', deferred: 'Set aside' };
@@ -17,7 +18,7 @@ export default function BacklogHotspots({ functions }) {
         <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('Measured on the code itself. The agents pick from here too: the most complicated and most used parts come first.')}</p>
       </div>
       {!top.length ? <Empty>{tr('The code has not been measured yet. The first run does it.')}</Empty> : (
-        <div className="overflow-x-auto">
+        <SavedTable name={tr('Code worth improving')}>
           <table className="w-full min-w-[34rem] text-[12px]">
             <thead className="border-y border-ink-800 text-left text-slate-500">
               <tr>
@@ -42,7 +43,7 @@ export default function BacklogHotspots({ functions }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </SavedTable>
       )}
       {top.length > shown.length && <div className="border-t border-ink-800 px-4 py-2.5"><button type="button" className="btn-ghost" onClick={() => setAll(true)}>{tr('Show {n} more', { n: top.length - shown.length })}</button></div>}
     </section>

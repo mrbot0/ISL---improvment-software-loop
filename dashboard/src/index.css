@@ -102,6 +102,76 @@
   --elev-3: 0 12px 32px -8px rgb(var(--shadow) / 0.14), 0 4px 8px -4px rgb(var(--shadow) / 0.08);
 }
 
+/*
+ * HIGH CONTRAST. The same surfaces, further apart: the greys that carry words go above 7:1 on every one of them,
+ * and a border can be seen without looking for it.
+ */
+:root[data-contrast='high'],
+:root[data-theme='dark'][data-contrast='high'] {
+  --brand-text: 255 152 164;
+  --ink-950: 0 0 0;
+  --ink-900: 8 9 13;
+  --ink-850: 13 15 20;
+  --ink-800: 26 29 39;
+  --ink-700: 88 97 117;
+  --ink-600: 132 143 166;
+  --slate-200: 255 255 255;
+  --slate-300: 240 244 250;
+  --slate-400: 222 229 240;
+  --slate-500: 204 213 228;
+  --slate-600: 190 200 217;
+}
+:root[data-theme='light'][data-contrast='high'] {
+  --brand-text: 122 6 26;
+  --ink-950: 255 255 255;
+  --ink-900: 255 255 255;
+  --ink-850: 250 250 250;
+  --ink-800: 235 233 228;
+  --ink-700: 142 138 130;
+  --ink-600: 96 92 85;
+  --slate-200: 8 10 18;
+  --slate-300: 18 22 34;
+  --slate-400: 30 37 50;
+  --slate-500: 40 48 62;
+  --slate-600: 50 58 72;
+  --content-strong: 0 0 0;
+}
+
+/*
+ * BLUE AND ORANGE. Green and red are the pair that one man in twelve does not tell apart, and here they mean "it went
+ * well" and "it broke". Same names, other colours: blue for well, orange for broken, yellow for careful. The values
+ * follow the palette of Okabe and Ito, made for this.
+ */
+:root[data-palette='colourblind'],
+:root[data-theme='dark'][data-palette='colourblind'] {
+  --tint-emerald: 86 180 233;
+  --tint-amber: 240 228 66;
+  --tint-rose: 255 138 76;
+  --tint-sky: 204 204 236;
+  --fill-emerald: 46 140 205;
+  --fill-amber: 222 208 56;
+  --fill-rose: 232 108 38;
+  --fill-sky: 160 160 206;
+  --wash-emerald: 12 74 118;
+  --wash-amber: 104 97 14;
+  --wash-rose: 134 60 14;
+  --wash-sky: 62 62 100;
+}
+:root[data-theme='light'][data-palette='colourblind'] {
+  --tint-emerald: 0 78 134;
+  --tint-amber: 92 78 0;
+  --tint-rose: 142 48 0;
+  --tint-sky: 68 68 112;
+  --fill-emerald: 0 114 178;
+  --fill-amber: 214 192 20;
+  --fill-rose: 213 94 0;
+  --fill-sky: 120 120 170;
+  --wash-emerald: 86 180 233;
+  --wash-amber: 226 210 40;
+  --wash-rose: 240 140 70;
+  --wash-sky: 150 150 200;
+}
+
 @layer base {
   body {
     font-feature-settings: 'cv02', 'cv03', 'cv04';

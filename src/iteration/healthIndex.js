@@ -30,6 +30,8 @@ registerSchema(() => {
   `);
 });
 
+/** How much each part counts in the score. */
+const WEIGHTS = { structure: 0.3, complexity: 0.25, testRatio: 0.3, sizeSpread: 0.15 };
 const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
 /** Compute the current health index + its components from the code on disk. */
@@ -52,12 +54,12 @@ export function computeHealth() {
     testRatio: clamp(testRatio * 260), // ~0.38 test/source files → ~100
     sizeSpread: clamp(100 - (godFiles.length / totalFiles) * 700), // how many files are oversized
   };
-  const weights = { structure: 0.3, complexity: 0.25, testRatio: 0.3, sizeSpread: 0.15 };
-  const score = clamp(Object.entries(components).reduce((a, [k, v]) => a + v * weights[k], 0));
+  const score = clamp(Object.entries(components).reduce((a, [k, v]) => a + v * WEIGHTS[k], 0));
 
   return {
     score,
     components,
+    weights: WEIGHTS,
     facts: {
       sourceFiles: source.length,
       testFiles: tests.length,
@@ -85,13 +87,13 @@ export function recordHealthSnapshot({ commitSha = null } = {}) {
 }
 
 /** Current health + the recent trend (for the dashboard). */
-export function healthReport({ limit = 60 } = {}) {
+export function healthReport({ limit = 60, since = 0 } = {}) {
   const current = computeHealth();
   let trend = [];
   try {
     trend = db
-      .prepare('SELECT ts, score, commit_sha FROM health_snapshots ORDER BY id DESC LIMIT ?')
-      .all(limit)
+      .prepare('SELECT ts, score, commit_sha FROM health_snapshots WHERE ts >= ? ORDER BY id DESC LIMIT ?')
+      .all(since, limit)
       .reverse()
       .map((r) => ({ ts: r.ts, score: r.score, commitSha: r.commit_sha }));
   } catch {

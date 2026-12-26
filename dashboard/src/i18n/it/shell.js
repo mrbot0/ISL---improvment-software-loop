@@ -333,4 +333,6 @@ export default {
   'Saved views': 'Viste salvate',
   'A page with the filters you use every day, under a name of yours.': 'Una pagina con i filtri che usi ogni giorno, sotto un nome tuo.',
   'Keep this page as': 'Tieni questa pagina come',
+  'As the system': 'Come il sistema',
+  'Main pages': 'Pagine principali',
 };

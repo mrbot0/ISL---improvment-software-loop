@@ -1,3 +1,4 @@
+import Period, { usePeriod } from '../Period.jsx';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
@@ -22,7 +23,8 @@ const duration = (min) => {
  * nothing could check is never counted as a good one: both exist to be believed.
  */
 export default function ReleaseWatch() {
-  const res = useResource('dora', () => api.dora(30), { interval: SAFETY_NET_MS });
+  const [days] = usePeriod();
+  const res = useResource(`dora:${days}`, () => api.dora(days), { interval: SAFETY_NET_MS, keep: true });
   const [busy, run] = useAction();
   const [confirm, confirmUI] = useConfirm();
   const toast = useToast();
@@ -50,6 +52,7 @@ export default function ReleaseWatch() {
         <h2 className="text-sm font-semibold text-white">{tr('After the release')}</h2>
         {d && <span className="text-[11px] text-slate-500">{d.deployments === 1 ? tr('1 release in {days} days', { days: d.windowDays }) : tr('{n} releases in {days} days', { n: d.deployments, days: d.windowDays })}</span>}
         <div className="flex-1" />
+        <Period />
         <button type="button" onClick={() => change('check', api.doraCheck, () => tr('Releases checked'))} disabled={!!busy || !d} className="btn-ghost">{tr('Check now')}</button>
       </div>
       <p className="mt-1 text-[12px] text-slate-500">{tr('Every release is watched for a while. If errors or anomalies grow, or the health score drops, ISL tells you and proposes to undo it.')}</p>

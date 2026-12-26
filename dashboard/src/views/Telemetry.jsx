@@ -6,6 +6,8 @@ import { Panel, compact, num, took } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { AGENT_META, PageHeader, ago } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import Period, { lastDays, usePeriod } from '../components/Period.jsx';
+import { SavedTable } from '../components/Saved.jsx';
 import { getLocale, t as tr } from '../i18n.js';
 
 /** What a call to a model was made for. The name is the one the server records with the call. */
@@ -31,19 +33,20 @@ function money(amount, currency) {
  * so with only the loop working they said that nothing had been spent.
  */
 export default function Telemetry({ runs = [] }) {
-  const res = useResource('governance-cost', () => api.costGovernance(), { interval: SAFETY_NET_MS });
+  const [days] = usePeriod();
+  const res = useResource(`governance-cost:${days}`, () => api.costGovernance(days), { interval: SAFETY_NET_MS, keep: true });
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title={tr('Cost & tokens')} subtitle={tr('What the models have consumed, and on what.')} />
-      <Resource {...res} rows={4} isEmpty={(d) => !d?.state?.calls} emptyIcon="cost" emptyTitle={tr('No model has been called yet in this period')} emptyHint={tr('Tokens, time and cost appear here as soon as a run starts.')}>
-        {(d) => <Usage d={d} />}
+      <PageHeader title={tr('Cost & tokens')} subtitle={tr('What the models have consumed, and on what.')}><Period /></PageHeader>
+      <Resource {...res} rows={4} isEmpty={(d) => !d?.state?.calls && !d?.breakdown?.byModel?.length} emptyIcon="cost" emptyTitle={tr('No model has been called yet in this period')} emptyHint={tr('Tokens, time and cost appear here as soon as a run starts.')}>
+        {(d) => <Usage d={d} days={days} />}
       </Resource>
       {runs.length > 0 && <AgentRuns runs={runs} />}
     </div>
   );
 }
 
-function Usage({ d }) {
+function Usage({ d, days }) {
   const s = d.state;
   const month = s.period === 'month';
   const priced = s.unpricedCalls < s.calls;
@@ -73,8 +76,8 @@ function Usage({ d }) {
       )}
       {priced && s.unpricedCalls > 0 && <p className="text-[12px] text-amber-300">{tr('{n} of {m} calls went to a model without a price: the cost above does not include them.', { n: num(s.unpricedCalls), m: num(s.calls) })}</p>}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title={tr('Tokens by kind of work')}><BarChart rows={byPurpose} format={compact} label={tr('Tokens by kind of work')} /></Panel>
-        <Panel title={tr('Tokens by model')}><BarChart rows={byModel} format={compact} label={tr('Tokens by model')} /></Panel>
+        <Panel title={tr('Tokens by kind of work')} note={lastDays(days)}><BarChart rows={byPurpose} format={compact} label={tr('Tokens by kind of work')} /></Panel>
+        <Panel title={tr('Tokens by model')} note={lastDays(days)}><BarChart rows={byModel} format={compact} label={tr('Tokens by model')} /></Panel>
       </div>
     </>
   );
@@ -83,7 +86,7 @@ function Usage({ d }) {
 function AgentRuns({ runs }) {
   return (
     <Panel title={tr('Agents started one by one')}>
-      <div className="overflow-x-auto">
+      <SavedTable name={tr('Agents started one by one')}>
         <table className="table min-w-[560px]">
           <thead>
             <tr>
@@ -111,7 +114,7 @@ function AgentRuns({ runs }) {
             })}
           </tbody>
         </table>
-      </div>
+      </SavedTable>
     </Panel>
   );
 }

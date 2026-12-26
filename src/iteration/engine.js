@@ -3,7 +3,7 @@ import path from 'node:path';
 import { isTestPath, projectsTouched } from '../core/projectRoots.js';
 import { iteration as cfg, ollama as ollamaCfg, AGENT_IDENTITY } from '../config.js';
 import { emit } from '../bus.js';
-import { log } from '../logger.js';
+import { log, thisRunIs } from '../logger.js';
 import {
   applyDiff,
   createSandbox,
@@ -275,14 +275,16 @@ export function floorBreaches(scores, kpi = {}) {
   return breaches;
 }
 
+const weightsOf = (kpi = {}) => ({
+  review: kpi['weight.review'] ?? 0.2,
+  security: kpi['weight.security'] ?? 0.2,
+  regression: kpi['weight.regression'] ?? 0.3,
+  test: kpi['weight.test'] ?? 0.15,
+  workbench: kpi['weight.workbench'] ?? 0.15,
+});
+
 function aggregate(scores, kpi) {
-  const w = {
-    review: kpi['weight.review'] ?? 0.2,
-    security: kpi['weight.security'] ?? 0.2,
-    regression: kpi['weight.regression'] ?? 0.3,
-    test: kpi['weight.test'] ?? 0.15,
-    workbench: kpi['weight.workbench'] ?? 0.15,
-  };
+  const w = weightsOf(kpi);
   // Only weigh the dimensions we actually measured, so a skipped phase doesn't
   // silently drag the score toward zero.
   let sum = 0;
@@ -333,6 +335,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
 
   const base = ensureWorkBranch(cfg.workBranch);
   const iterationId = startIteration(trigger, base, resume?.of ?? null);
+  thisRunIs(iterationId);
   // Captured for the idempotency guard: a commit only counts as THIS run's work if it was made
   // after the run began. Read back from the row rather than `Date.now()` so the two agree exactly.
   const startedAt = getIteration(iterationId)?.startedAt ?? Date.now();
@@ -650,6 +653,8 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       testScore: scores.test ?? null,
       workbenchScore: scores.workbench ?? null,
       totalScore: total,
+      // The weights can be changed later, and the total of this run must still be explained.
+      scoreRule: JSON.stringify({ weights: weightsOf(kpi), bar: kpi.rollback_threshold ?? 60, floors: floorsOf(kpi) }),
     });
 
     /* ------------------------------ finalize ------------------------------- */

@@ -43,7 +43,7 @@ export default function Deploy({ deploy, actions }) {
 
   const refresh = () => {
     actions?.refetch?.();
-    ['unlanded', 'auto-promote', 'dora'].forEach(invalidateResource);
+    ['unlanded', 'auto-promote', 'dora:*'].forEach(invalidateResource);
   };
   const during = async (name, fn) => {
     setBusy(name);

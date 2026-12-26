@@ -47,7 +47,7 @@ describe('App', () => {
 
   it('goes to a page from the menu, and to another tab from the bar', async () => {
     await start();
-    fireEvent.click(screen.getByRole('button', { name: /^Runs/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Runs/ })[0]); // the menu; the bar for phones comes after it
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Runs');
     fireEvent.click(screen.getByRole('tab', { name: /Compare/ }));
     await waitFor(() => expect(location.hash).toContain('compare'));

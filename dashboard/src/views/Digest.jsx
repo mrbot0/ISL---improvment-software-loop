@@ -6,36 +6,29 @@ import { Kpi } from '../components/charts.jsx';
 import { Panel, num, tone } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader, ago } from '../components/ui.jsx';
+import Period, { usePeriod } from '../components/Period.jsx';
 import { t as tr } from '../i18n.js';
 
-const WINDOWS = [
-  { hours: 24, label: 'Last 24 hours', none: 'No change landed in the last 24 hours.', one: '1 change landed in the last 24 hours.', many: '{n} changes landed in the last 24 hours.' },
-  { hours: 168, label: 'Last 7 days', none: 'No change landed in the last 7 days.', one: '1 change landed in the last 7 days.', many: '{n} changes landed in the last 7 days.' },
-  { hours: 720, label: 'Last 30 days', none: 'No change landed in the last 30 days.', one: '1 change landed in the last 30 days.', many: '{n} changes landed in the last 30 days.' },
-];
+const landedIn = (n, days) => (days == null
+  ? (n === 0 ? tr('No change landed in the last 24 hours.') : n === 1 ? tr('1 change landed in the last 24 hours.') : tr('{n} changes landed in the last 24 hours.', { n: num(n) }))
+  : (n === 0 ? tr('No change landed in the last {days} days.', { days }) : n === 1 ? tr('1 change landed in the last {days} days.', { days }) : tr('{n} changes landed in the last {days} days.', { n: num(n), days })));
 
-/** What came out of a period, for who was not looking. Every figure is recorded, none is an estimate. */
 export default function Digest() {
-  const [hours, setHours] = useState(24);
-  const period = WINDOWS.find((w) => w.hours === hours);
+  const [today, setToday] = useState(true);
+  const [days] = usePeriod();
+  const hours = today ? 24 : days * 24;
   const res = useResource(`digest:${hours}`, () => api.digest(hours), { interval: SAFETY_NET_MS });
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader title={tr('Digest')} subtitle={tr('What landed in a period, in plain language.')}>
-        <div role="group" aria-label={tr('Period')} className="flex flex-wrap rounded-lg border border-ink-700 p-0.5">
-          {WINDOWS.map((w) => (
-            <button key={w.hours} type="button" aria-pressed={hours === w.hours} onClick={() => setHours(w.hours)} className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${hours === w.hours ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{tr(w.label)}</button>
-          ))}
-        </div>
-      </PageHeader>
+      <PageHeader title={tr('Digest')} subtitle={tr('What landed in a period, in plain language.')}><Period today={today} onToday={setToday} /></PageHeader>
       <Resource {...res} rows={5} isEmpty={(d) => !d?.counts}>
-        {(d) => <Period d={d} period={period} />}
+        {(d) => <InShort d={d} days={today ? null : days} />}
       </Resource>
     </div>
   );
 }
 
-function Period({ d, period }) {
+function InShort({ d, days }) {
   const c = d.counts;
   const landed = d.highlights || [];
   const cves = d.dependencies?.totals;
@@ -43,7 +36,7 @@ function Period({ d, period }) {
   return (
     <>
       <section className="card p-4" aria-label={tr('In short')}>
-        <p className="text-[14px] font-medium text-white">{c.committed === 0 ? tr(period.none) : c.committed === 1 ? tr(period.one) : tr(period.many, { n: num(c.committed) })}</p>
+        <p className="text-[14px] font-medium text-white">{landedIn(c.committed, days)}</p>
         <p className="mt-1 text-[12px] text-slate-400">
           {c.total === 0 ? tr('No run was started.') : c.total === 1 ? tr('1 run was started.') : tr('{n} runs were started.', { n: num(c.total) })}{' '}
           {d.totals?.files > 0 && (d.totals.files === 1 ? tr('1 file was changed.') : tr('{n} files were changed.', { n: num(d.totals.files) }))}

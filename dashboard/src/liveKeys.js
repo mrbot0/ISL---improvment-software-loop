@@ -27,7 +27,7 @@ export const EVENT_KEYS = {
   'impl.task_finished': ['iteration:*', 'conversations:*', 'conversation:*'],
   'iteration.replayed': ['iteration:*', 'runs:*'],
   'iteration.plan': ['iterations*', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
-  'iteration.finished': ['iterations*', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*'],
+  'iteration.finished': ['iterations*', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index:*', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost:*', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*'],
   'review.decided': ['review:*', 'insight:review', 'inbox', 'auto-promote'],
   'impl.answered': ['conversations:*'],
   'backlog.handed_over': ['backlog'],
@@ -50,12 +50,12 @@ export const EVENT_KEYS = {
   'model.pull': ['model-pulls'],
 
   // ── everything else that changes data a view is showing ───────────────────
-  'deploy.promoted': ['dora', 'health-index', 'inbox', 'health', 'unlanded', 'auto-promote', 'files:*', 'services'],
+  'deploy.promoted': ['dora:*', 'health-index:*', 'inbox', 'health', 'unlanded', 'auto-promote', 'files:*', 'services'],
   'deploy.parked': ['inbox', 'health', 'unlanded'],
   'deploy.strategy': ['cloud'],
   'deploy.tf_checked': ['cloud'],
-  'dora.deployed': ['dora'],
-  'dora.breach': ['dora', 'reliability:*', 'inbox'],
+  'dora.deployed': ['dora:*'],
+  'dora.breach': ['dora:*', 'reliability:*', 'inbox'],
   'runtime.state': ['runtime', 'runtime-schema'],
   'runtime.service': ['runtime'],
   'repair.diagnosed': ['repair'],
@@ -88,10 +88,10 @@ export const EVENT_KEYS = {
 export const MANAGER_KEYS = {
   Risk: ['security:risk', 'inbox'],
   Reliability: ['reliability:*', 'inbox'],
-  Deployment: ['dora'],
+  Deployment: ['dora:*'],
   Context: ['context:status', 'context:situation', 'inbox'],
   Operations: ['runtime', 'services'],
-  Insights: ['health-index'],
+  Insights: ['health-index:*'],
 };
 
 /** Whatever a manager says changes its own page, and the page of the day. */

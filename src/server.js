@@ -17,6 +17,8 @@ import { calibration } from './core/calibration.js';
 import { chosenLanguage, readersLanguage, setWritingLanguage, WRITING_LANGUAGES } from './core/language.js';
 import { listConversations, readConversation, reapConversations } from './core/transcript.js';
 import { bus, emit } from './bus.js';
+import { boot, keepEvent, lastSeq, missedSince } from './platform/recentEvents.js';
+import { noticesFor, readNotices } from './platform/notices.js';
 import {
   clearMessages,
   computeMetrics,
@@ -44,14 +46,12 @@ import {
   countFeaturesByStatus,
   countFunctionsByStatus,
   addFeature,
-  countUnreadNotifications,
   deleteFeature,
   getIteration,
   getKpi,
   listFeatures,
   updateFeatures,
   listIterations,
-  listNotifications,
   listPhases,
   listRestartable,
   listProblemRuns,
@@ -60,7 +60,6 @@ import {
   dismissAllProblemRuns,
   listAgainRuns,
   listTasks,
-  markNotificationsRead,
   reapStaleIterations,
   resetBacklog,
   backlogClaims,
@@ -191,6 +190,7 @@ app.put('/api/isolation', wrap((req, res) => {
 
 app.get('/api/state', wrap(async (req, res) => {
   ok(res, {
+    project: ACTIVE_PROJECT_ID,
     control: controller.state(),
     agents: listAgents(),
     proposals: listProposals({ limit: 40 }),
@@ -212,7 +212,7 @@ app.get('/api/state', wrap(async (req, res) => {
       backlog: { functions: countFunctionsByStatus(), features: countFeaturesByStatus() },
       kpi: getKpi(),
     },
-    notifications: { list: listNotifications(30), unread: countUnreadNotifications() },
+    notifications: noticesFor(req.user, 60),
     deploy: deployStatus(),
     baseline: baselineStatus(),
     repo: repoInfo(),
@@ -577,8 +577,7 @@ app.post('/api/kpi', wrap((req, res) => ok(res, setKpi(req.body ?? {}))));
 
 /* ----------------------------- notifications ------------------------------ */
 
-app.get('/api/notifications', wrap((_req, res) => ok(res, listNotifications(60))));
-app.post('/api/notifications/read', wrap((_req, res) => ok(res, { marked: markNotificationsRead() })));
+app.post('/api/notifications/read', wrap((req, res) => ok(res, { marked: readNotices(req.user) })));
 
 /* ---------------------------- user preferences ---------------------------- */
 
@@ -593,6 +592,7 @@ app.get('/api/logs', wrap((req, res) =>
   ok(res, listLogs({
     level: req.query.level,
     source: req.query.source,
+    run: Number(req.query.run) || undefined,
     text: req.query.text ? String(req.query.text).slice(0, 200) : undefined,
     sinceId: Number(req.query.since) || 0,
     before: listBefore(req.query.before),
@@ -742,12 +742,17 @@ wss.on('connection', (ws, req) => {
   ws.on('pong', () => {
     ws.missed = 0;
   });
-  ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: controller.state() }));
-  const onEvent = (event) => {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(eventFor(ws.user, event)));
-  };
-  bus.on('event', onEvent);
-  ws.on('close', () => bus.off('event', onEvent));
+  // A page that comes back says up to where it had read, and gets the rest before anything new.
+  const asked = new URL(req.url, 'http://isl').searchParams;
+  const missed = asked.has('after') ? missedSince(asked.get('boot'), asked.get('after')) : null;
+  ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: controller.state(), boot, seq: lastSeq() - (missed?.length ?? 0), missed: missed?.length ?? null }));
+  missed?.forEach((event) => tell(ws, event));
+});
+
+const tell = (ws, event) => { if (ws.user && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ ...eventFor(ws.user, event), seq: event.seq })); };
+bus.on('event', (raw) => {
+  const event = keepEvent(raw);
+  for (const ws of wss.clients) tell(ws, event);
 });
 
 // Protocol-level keepalive. A browser WebSocket has no idle timeout of its own, so a

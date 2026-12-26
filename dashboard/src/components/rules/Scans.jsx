@@ -82,6 +82,7 @@ function Licences({ toast, canWrite }) {
             {d.flagged?.length > 0 && (
               <DataTable
                 id="licences"
+                name={tr('Licences of the dependencies')}
                 rows={d.flagged}
                 rowKey={(f, i) => `${f.name}@${f.version}:${i}`}
                 maxHeight="42vh"

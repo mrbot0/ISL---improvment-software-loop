@@ -36,9 +36,10 @@ function resourceUsages() {
   const out = [];
   for (const file of files) {
     const src = fs.readFileSync(file, 'utf8');
-    // Only literal keys — a template key like `iteration:${id}` is namespaced by construction.
-    for (const m of src.matchAll(/useResource\(\s*'([^']+)'\s*,\s*([^)]*?)(?:,\s*\{|\))/gs)) {
-      const [, key, fetcher] = m;
+    // In a template key like `iteration:${id}` what changes is written `*`, as liveKeys.js does.
+    for (const m of src.matchAll(/useResource\(\s*(?:'([^']+)'|`([^`]+)`)\s*,\s*([^)]*?)(?:,\s*\{|\))/gs)) {
+      const [, word, template, fetcher] = m;
+      const key = word ?? template.replace(/\$\{[^}]*\}/g, '*');
       // The api method named in the fetcher is what identifies the shape.
       const call = /api\.(\w+)/.exec(fetcher)?.[1] || fetcher.trim().slice(0, 40);
       out.push({ key, call, file: path.relative(SRC, file) });
@@ -78,7 +79,7 @@ describe('useResource cache keys', () => {
     const liveKeys = fs.readFileSync(path.join(SRC, 'liveKeys.js'), 'utf8');
 
     const invalidated = new Set();
-    for (const m of liveKeys.matchAll(/'([a-z][\w:-]*)'/gi)) invalidated.add(m[1]);
+    for (const m of liveKeys.matchAll(/'([a-z][\w:*-]*)'/gi)) invalidated.add(m[1]);
 
     const orphans = [...invalidated].filter((k) => {
       if (k.includes('*') || k.includes('.')) return false; // wildcards and event names, not keys
@@ -89,8 +90,8 @@ describe('useResource cache keys', () => {
     // Reported rather than asserted empty: `liveKeys.js` legitimately holds event names and
     // manager names in the same quotes, and a strict list here would fail on unrelated edits.
     // What matters is that the two keys this test exists for are present and correct.
-    expect(used.has('health-index'), 'the Health view key must be the one events invalidate').toBe(true);
-    expect(invalidated.has('health-index'), 'liveKeys must invalidate health-index, not health').toBe(true);
+    expect(used.has('health-index:*'), 'the Health view key must be the one events invalidate').toBe(true);
+    expect(invalidated.has('health-index:*'), 'liveKeys must invalidate health-index, not health').toBe(true);
     expect(orphans.length, `keys invalidated but never used: ${orphans.join(', ')}`).toBeLessThan(20);
   });
 });

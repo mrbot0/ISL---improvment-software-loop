@@ -1,6 +1,6 @@
 import { iteration as cfg, autonomy } from '../config.js';
 import { emit, bus } from '../bus.js';
-import { log } from '../logger.js';
+import { insideARun, log } from '../logger.js';
 import { getSetting, setSetting, countPending } from '../db.js';
 import { countTodayIterations, getKpi, setKpi, listRestartable, listSalvageable } from '../db_iteration.js';
 import { refuseOverBudget, runIteration, restartIteration } from '../iteration/engine.js';
@@ -293,7 +293,7 @@ class UnifiedController {
 
   /** Run exactly one iteration now. */
   runOnce(trigger = 'manual') {
-    return this._execute((signal) => runIteration({ trigger, signal }), 'iteration');
+    return this._execute((signal) => insideARun(() => runIteration({ trigger, signal })), 'iteration');
   }
 
   /**
@@ -301,7 +301,7 @@ class UnifiedController {
    * The engine decides where to resume based on why it died.
    */
   restart(id) {
-    return this._execute((signal) => restartIteration(id, { signal }), `restart of #${id}`);
+    return this._execute((signal) => insideARun(() => restartIteration(id, { signal })), `restart of #${id}`);
   }
 
   /**

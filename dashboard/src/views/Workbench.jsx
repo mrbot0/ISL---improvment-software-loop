@@ -2,6 +2,7 @@ import { CardHead, Empty } from '../components/ui.jsx';
 import { Sparkline } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
 import { CHECKS, CHECK_STATE, word } from '../components/ship/words.js';
+import { SavedTable } from '../components/Saved.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -98,7 +99,7 @@ export default function Workbench({ iteration, managers, events }) {
       <section className="card">
         <CardHead title={tr('Run by run')} />
         {recent.length ? (
-          <div className="overflow-x-auto">
+          <SavedTable name={tr('Run by run')}>
             <table className="table min-w-[560px]">
               <thead>
                 <tr><th scope="col">{tr('Run')}</th><th scope="col">{tr('Start of the app')}</th><th scope="col">{tr('Outcome')}</th><th scope="col" className="num">{tr('Files changed')}</th><th scope="col">{tr('Plan')}</th></tr>
@@ -115,7 +116,7 @@ export default function Workbench({ iteration, managers, events }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </SavedTable>
         ) : <Empty icon="wrench" title={tr('No run has been checked yet')} hint={tr('Before a run may commit, the app is started in a separate copy to see if it works.')} />}
       </section>
     </div>
