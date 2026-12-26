@@ -85,10 +85,11 @@ test('a file can be deleted or moved, a test cannot be deleted, and the agent is
   for (const to of ['test/price.txt', 'test/price.js']) assert.match(handlers.move_file({ from: 'test/price.test.js', to }), /not a place where tests are looked for/, to);
   // Each suite looks for its own kind of name.
   assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/price.spec.js' }), /not a place where tests are looked for/);
-  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/money/price.test.js' }), /Moved/);
-  assert.match(handlers.delete_file({ path: 'test/money/price.test.js' }), /a test is never deleted/, 'moving a test does not make it anybody\'s to delete');
-  assert.match(handlers.move_file({ from: 'test/money/price.test.js', to: 'price.txt' }), /not a place where tests/);
-  handlers.move_file({ from: 'test/money/price.test.js', to: 'test/price.test.js' });
+  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/money/price.test.js' }), /not a place where tests are looked for/);
+  assert.match(handlers.move_file({ from: 'test/price.test.js', to: 'test/cost.test.js' }), /Moved/);
+  assert.match(handlers.delete_file({ path: 'test/cost.test.js' }), /a test is never deleted/, 'moving a test does not make it anybody\'s to delete');
+  assert.match(handlers.move_file({ from: 'test/cost.test.js', to: 'price.txt' }), /not a place where tests/);
+  handlers.move_file({ from: 'test/cost.test.js', to: 'test/price.test.js' });
   assert.match(handlers.delete_file({ path: 'src/money/price.js' }), /Deleted/);
   assert.ok(touched().includes('src/price.js') && !touched().includes('src/money/price.js'));
   assert.throws(() => handlers.delete_file({ path: '../outside.js' }));
