@@ -83,8 +83,13 @@ export function roomForTalk(id, fixedChars, answer) {
   return Math.round(Math.min(120_000, Math.max(12_000, chars)));
 }
 
-/** What a model of another service reads at once, when that service says so. */
-export const readsRemotely = (id) => known.get(norm(id))?.max ?? null;
+/**
+ * What a model of the other service reads at once, when that is known. Under a name of its own: the same model may be
+ * on both servers, with two different sizes.
+ */
+const there = (name) => `there:${norm(name)}`;
+export const readsRemotely = (name) => known.get(there(name))?.max ?? null;
+export const noteRemote = (name, tokens) => { if (tokens > 0) known.set(there(name), { max: Number(tokens) }); };
 
 /** Characters of a text it can read whole, next to `fixedChars` of the rest: what it reads when it has grown as far as it may. */
 export function roomForWhole(id, fixedChars = 0, answer = 16_384) {

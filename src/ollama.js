@@ -1,8 +1,8 @@
 import { ollama as cfg, llm } from './config.js';
 import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
-import { contextFor, readsRemotely, roomIn, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
-import { idFor, placeOf } from './core/modelPlace.js';
+import { contextFor, noteRemote, readsRemotely, roomIn, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
+import { placeOf } from './core/modelPlace.js';
 import { watchRepetition } from './core/repetition.js';
 import { recordUsage, withinBudget } from './core/costMeter.js';
 import { log } from './logger.js';
@@ -125,6 +125,10 @@ export async function health() {
   }
 }
 
+/** Far fewer tokens than the text is worth, or somewhat fewer and just as many as a small server usually reads. */
+const USUAL_SIZES = [2048, 4096, 8192, 16_384];
+const readLess = (read, sent) => sent > 1500 && (read < sent * 0.4 || (read < sent * 0.85 && USUAL_SIZES.some((n) => read <= n && read > n * 0.95)));
+
 /**
  * Streaming chat with tool support.
  *
@@ -173,7 +177,7 @@ export async function chat({
   const answer = answerLimit(maxTokens);
   const tooling = tools?.length ? JSON.stringify(tools).length : 0; // they are read with the rest
   const length = messages.reduce((n, m) => n + String(m.content ?? '').length, tooling);
-  const numCtx = remote ? readsRemotely(idFor(name, true)) : contextFor(name, length, answer);
+  const numCtx = remote ? readsRemotely(name) : contextFor(name, length, answer);
   const readable = remote ? messages : squeeze(messages, numCtx, answer, tooling);
   // Who judges a text must have read it: a part left out could be the one that is wrong.
   if (whole && (readable !== messages || (remote && numCtx && roomIn(numCtx, length, answer) < 0))) throw new DoesNotFit(`${name} reads ${numCtx} tokens at once, and this is longer`);
@@ -306,7 +310,10 @@ export async function chat({
   usage = lost;
   meter(usage, false);
   // Some services shorten what is too long without a word. The number of tokens they read gives it away.
-  if (whole && remote && read && sent > 2000 && read < sent * 0.4) throw new DoesNotFit(`${name} read only a part of it: ${read} tokens of about ${sent}`);
+  if (whole && remote && read && readLess(read, sent)) {
+    noteRemote(name, read); // the next time its parts are of this size
+    throw new DoesNotFit(`${name} read only a part of it: ${read} tokens of about ${sent}`);
+  }
   return { content, thinking, toolCalls, usage, cut };
 
   async function consumeStream(res, check) {

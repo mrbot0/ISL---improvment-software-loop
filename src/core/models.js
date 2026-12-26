@@ -1,6 +1,6 @@
 import { chat } from '../ollama.js';
 import { classifyHost, noteRemoteModels, remoteHostOf } from './egress.js';
-import { contextInfo, noteModel, setChosenContexts } from './modelContext.js';
+import { contextInfo, noteModel, noteRemote, setChosenContexts } from './modelContext.js';
 import { idFor, placeOf, remoteByDefault } from './modelPlace.js';
 import { emit } from '../bus.js';
 import { getSetting, setSetting } from '../db.js';
@@ -130,7 +130,7 @@ async function detectOpenAICompat() {
       embedding: EMBED_HINT.test(m.id || m.name || ''),
       chat: !EMBED_HINT.test(m.id || m.name || ''),
     }));
-    for (const m of out.models) if (m.contextLength) noteModel(m.id, { '.context_length': m.contextLength });
+    for (const m of out.models) noteRemote(placeOf(m.id).name, m.contextLength);
   } catch (e) {
     out.error = e.message;
   }

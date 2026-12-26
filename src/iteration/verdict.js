@@ -2,7 +2,7 @@ import { extractJson, llmText } from './llm.js';
 import { VERDICT } from '../core/answerShapes.js';
 import { reviewerFor } from '../core/modelAssignments.js';
 import { readsRemotely, roomForWhole, roomIn } from '../core/modelContext.js';
-import { idFor, placeOf } from '../core/modelPlace.js';
+import { placeOf } from '../core/modelPlace.js';
 
 /**
  * ONE MARK, FROM A MODEL THAT READ ALL OF THE CHANGE.
@@ -105,7 +105,7 @@ export const MAX_PARTS = 16;
 export function partFor(model, withIt = 0) {
   const { remote, name } = placeOf(model);
   const more = withIt + 1500;
-  const reads = remote ? readsRemotely(idFor(name, true)) : null;
+  const reads = remote ? readsRemotely(name) : null;
   const room = !remote ? roomForWhole(name, more) : reads ? roomIn(reads, more) : PART;
   return Math.max(2000, Math.min(PART, room));
 }
@@ -162,13 +162,17 @@ async function judgeOnce({ role, system, diff, notes = '', writers = [], floor =
 
   // It may read less at once than the first one: the part is divided again for it, and its worst mark counts.
   const opinion = async (i, model) => {
-    let lowest = null;
+    let v = null;
     for (const text of splitDiff(parts[i], partFor(model, withIt))) {
-      const v = await once(i, model, 0, text);
-      if (!v) return null;
-      if (!lowest || v.score < lowest.score) lowest = v;
+      const mark = await once(i, model, 0, text).catch((err) => {
+        if (signal?.aborted) throw new Error('interrupted');
+        logger?.warn?.(`${role}: ${model} gave no second opinion: ${err.message}`);
+        return null;
+      });
+      if (!mark) return { v, whole: false, model }; // what it found in the pieces before this one still counts
+      if (!v || mark.score < v.score) v = mark;
     }
-    return lowest;
+    return { v, whole: true, model };
   };
 
   const marks = [];
@@ -190,22 +194,17 @@ async function judgeOnce({ role, system, diff, notes = '', writers = [], floor =
   if (floor && Math.abs(worst.score - floor) <= NEAR) {
     // Another pair of eyes when there is one; the same model asked with no randomness when there is not.
     const other = reviewerFor(role, [...writers, reader.model]);
-    let model = other.sameAsWriter ? reader.model : other.model;
-    try {
-      const v = await opinion(worst.i, model).catch((err) => {
-        // What the other one could not do, the first one can: it has read this part already.
-        if (signal?.aborted || model === reader.model) throw err;
-        model = reader.model;
-        return opinion(worst.i, model);
-      });
-      if (v) {
-        second = { model, score: v.score, first: worst.score };
-        worst.score = Math.round((worst.score + v.score) / 2);
-        if (v.score < second.first) worst.reason = v.reason;
-      }
-    } catch (err) {
-      if (signal?.aborted) throw new Error('interrupted');
-      logger?.warn?.(`${role}: no second opinion: ${err.message}`);
+    let said = await opinion(worst.i, other.sameAsWriter ? reader.model : other.model);
+    // What the other one could not finish, the first one can: it has read this part already. The lower mark counts.
+    if (!said.whole && said.model !== reader.model) {
+      const own = await opinion(worst.i, reader.model);
+      if (own.v && (!said.v || own.v.score < said.v.score)) said = own;
+    }
+    const { v, model } = said;
+    if (v) {
+      second = { model, score: v.score, first: worst.score };
+      worst.score = Math.round((worst.score + v.score) / 2);
+      if (v.score < second.first) worst.reason = v.reason;
     }
   }
   const result = marks.reduce((a, b) => (b.score < a.score ? b : a));

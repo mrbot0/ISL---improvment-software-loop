@@ -170,7 +170,9 @@ test('who judges a change reads all of it: in smaller parts for a small model, o
   await assert.rejects(chat({ messages: long(900_000), model: 'remote:there-large', whole: true, purpose: 'test' }), { name: 'DoesNotFit' });
   other.answer = (res) => { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '90' } }], usage: { prompt_tokens: 4096, completion_tokens: 2 } })}\n\n`); res.end('data: [DONE]\n\n'); };
   await assert.rejects(chat({ messages: long(90_000), model: 'remote:silent', whole: true, purpose: 'test' }), /read only a part/);
-  assert.equal((await chat({ messages: long(20_000), model: 'remote:silent', whole: true, purpose: 'test' })).content, '90');
+  assert.equal(partFor('remote:silent') < 8000, true, 'found out, and the next parts are made for it');
+  assert.equal((await chat({ messages: long(9000), model: 'remote:silent', whole: true, purpose: 'test' })).content, '90');
+  await assert.rejects(chat({ messages: long(17_000), model: 'remote:silent-2', whole: true, purpose: 'test' }), /4096 tokens of about 5313/);
 });
 
 test('a second opinion is of the whole part too, or the first model gives it', async () => {
@@ -193,6 +195,17 @@ test('a second opinion is of the whole part too, or the first model gives it', a
     reset();
     const w = await judgeDiff({ role: 'review', system: 'Judge it.', diff, floor: 70 });
     assert.deepEqual([w.second.model, w.second.score, w.score], ['here:8b', 65, 68]);
+
+    // It stops half-way, after it has found something: that is not forgotten.
+    ollama.answer = (res, body) => {
+      if (body.model === 'here:8b') return says('{"score": 71}')(res);
+      if (/value_10 /.test(body.messages.at(-1).content)) return says('{"score": 20, "reason": "a hole"}')(res);
+      res.statusCode = 400;
+      return res.end('no');
+    };
+    reset();
+    const x = await judgeDiff({ role: 'review', system: 'Judge it.', diff, floor: 70 });
+    assert.deepEqual([x.second.model, x.second.score, x.reason], ['narrow:8b', 20, 'a hole']);
   } finally { ollama.tags = [HERE]; await detectModels(); }
 });
 
