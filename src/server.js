@@ -1,4 +1,4 @@
-import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, requireSession, sameOrigin } from './platform/accessPolicy.js';
+import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, rejectOtherProject, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import { can } from './platform/rbac.js';
 import { listBefore, listLimit } from './platform/limits.js';
 import { hasToEnrol } from './platform/secondFactor.js';
@@ -27,6 +27,7 @@ import {
   getAllManagerBriefs,
   getProposal,
   listAgents,
+  eventsOfRun,
   listEvents,
   listLogs,
   listManagerMessages,
@@ -118,6 +119,7 @@ app.use(attachUser);
 // caller's role must allow the operation. The platform routes are mounted right after.
 app.use(requireSession);
 app.use(enforceAccess);
+app.use(rejectOtherProject);
 
 // Managers are created at boot (below); this holder lets the project-switch route
 // re-prime them without a forward reference.
@@ -387,6 +389,12 @@ app.post('/api/backlog/reclaim', wrap((req, res) => {
 /** Run a codebase survey now (grounded backlog refresh), without touching what's there. */
 app.post('/api/backlog/survey', wrap(async (_req, res) => ok(res, await survey({}))));
 
+// The events of one run, to watch it again step by step. The old ones are thrown away: then there are none.
+app.get('/api/iterations/:id/events', wrap((req, res) => {
+  const it = getIteration(Number(req.params.id));
+  if (!it) throw Object.assign(new Error('Not found'), { status: 404 });
+  ok(res, eventsOfRun(it).map((e) => eventFor(req.user, e)));
+}));
 app.get('/api/events', wrap((req, res) => ok(res, listEvents(listLimit(req.query.limit, 200), listBefore(req.query.before)).map((e) => eventFor(req.user, e)))));
 // What an agent was told, asked, read and decided, word for word. It quotes the code: only who may read that sees it.
 app.get('/api/conversations', wrap((req, res) => {

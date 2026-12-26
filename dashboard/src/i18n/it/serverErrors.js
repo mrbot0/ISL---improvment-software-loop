@@ -176,4 +176,5 @@ export default {
   'this memory is no longer there': 'questo ricordo non c\'è più',
   'unknown kind of memory': 'tipo di ricordo sconosciuto',
   'there is already a memory with this title for the same readers': 'c\'è già un ricordo con questo titolo per gli stessi lettori',
+  'Another project was opened meanwhile: nothing was changed. Look again at the page before you repeat it.': 'Nel frattempo è stato aperto un altro progetto: non è cambiato niente. Riguarda la pagina prima di ripeterlo.',
 };

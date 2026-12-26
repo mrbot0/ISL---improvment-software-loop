@@ -669,12 +669,14 @@ export function recordEvent(type, runId, agentId, payload) {
   return Number(r.lastInsertRowid);
 }
 
+const eventRow = (r) => ({ id: r.id, type: r.type, runId: r.run_id, agentId: r.agent_id, ts: r.ts, ...P(r.payload, {}) });
 export const listEvents = (limit = 200, before = NEWEST) =>
-  db
-    .prepare('SELECT * FROM events WHERE id < ? ORDER BY id DESC LIMIT ?')
-    .all(before, limit)
-    .map((r) => ({ id: r.id, type: r.type, runId: r.run_id, agentId: r.agent_id, ts: r.ts, ...P(r.payload, {}) }))
-    .reverse();
+  db.prepare('SELECT * FROM events WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit).map(eventRow).reverse();
+
+/** What is kept of one run of the loop, in order. */
+export const eventsOfRun = ({ id, startedAt, finishedAt }, most = 4000) =>
+  db.prepare("SELECT * FROM events WHERE ts BETWEEN ? AND ? AND json_extract(payload, '$.iterationId') = ? ORDER BY id LIMIT ?")
+    .all(startedAt - 1000, (finishedAt ?? Date.now()) + 5000, id, most).map(eventRow);
 
 /* ---------------------------- manager briefs ------------------------------ */
 

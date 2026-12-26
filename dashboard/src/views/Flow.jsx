@@ -9,6 +9,7 @@ import Stale from '../components/runs/Stale.jsx';
 import Timeline from '../components/runs/Timeline.jsx';
 import { AgentWorking, LastRun, NowRunning, StepTimes } from '../components/runs/NowRunning.jsx';
 import { mergeFlowEvents, phaseTimings, timeline } from '../components/runs/flowEvents.js';
+import Working from '../components/runs/Working.jsx';
 import { t as tr } from '../i18n.js';
 
 export { mergeFlowEvents, phaseTimings };
@@ -24,11 +25,12 @@ export default function Flow({ events, orchestrator, iteration, activeRun }) {
 
   const run = activeRun || (iteration?.controller?.running ? { id: iteration.controller.current ?? null } : null);
   const running = !!run;
+  const busy = running || !!orchestrator?.fleet?.current; // the times shown go on by themselves
   useEffect(() => {
-    if (!running) return undefined;
+    if (!busy) return undefined;
     const timer = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(timer);
-  }, [running]);
+  }, [busy]);
 
   // The list of runs has the title of the plan and the results; the events have the step.
   const recent = iteration?.recent || [];
@@ -47,6 +49,7 @@ export default function Flow({ events, orchestrator, iteration, activeRun }) {
       <div className="grid min-h-0 gap-3 lg:grid-rows-[auto_minmax(0,1fr)]">
         <div className="space-y-3">
           <Stale {...history} />
+          <Working />
           <StepTimes timings={phaseTimings(merged, runId)} runId={runId} live={running} />
         </div>
         <section className="card flex min-h-0 flex-col">

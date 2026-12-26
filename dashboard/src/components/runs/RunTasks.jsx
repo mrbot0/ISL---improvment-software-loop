@@ -70,33 +70,3 @@ export function RunTasks({ tasks, plan, runId }) {
     </section>
   );
 }
-
-/** Which tasks were done at the same time. Not shown when there was only one at a time. */
-export function ParallelTasks({ waves, tasks, savedMs }) {
-  if (!waves?.some((w) => w.tasks.length > 1)) return null;
-  return (
-    <section className="border-b border-ink-800 px-4 py-3">
-      <h3 className="mb-1.5 text-[12px] font-medium text-slate-300">
-        {tr('Done at the same time')}
-        {savedMs > 1000 && <span className="ml-2 font-normal text-emerald-300">{tr('about {n} seconds saved', { n: Math.round(savedMs / 1000) })}</span>}
-      </h3>
-      <ol className="space-y-1">
-        {waves.map((w) => (
-          <li key={w.wave} className="flex items-start gap-2">
-            <span className="w-4 shrink-0 text-[11px] tabular-nums text-slate-500">{w.wave}</span>
-            <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-              {w.tasks.map((i) => {
-                const t = tasks?.[i];
-                return (
-                  <span key={i} className="flex max-w-[240px] items-center gap-1 rounded bg-ink-800 px-2 py-0.5 text-[11px] text-slate-300" title={t?.title}>
-                    <Icon name={AGENT_META[t?.agent]?.icon} /> <span className="truncate">{t?.title || tr('task {n}', { n: i + 1 })}</span>
-                  </span>
-                );
-              })}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}

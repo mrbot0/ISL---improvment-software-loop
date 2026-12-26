@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { escalationFor, modelForAgent, recordAttempt } from '../core/modelAssignments.js';
 import { createSandbox, removeWorktree, changedFiles, copyFiles, git, stageProductAndDiff } from '../sandbox/worktree.js';
-import { planWaves, describeWaves, parallelism } from '../core/scheduler.js';
+import { planWaves, describeWaves, parallelism, whyWaiting } from '../core/scheduler.js';
 import { mapLimit } from '../core/semaphore.js';
 import { runTask, changeNote, readSource } from './implementer.js';
 import { checkScope, scopeGateMode } from './scopeGate.js';
@@ -240,6 +240,7 @@ export async function implementParallel({
 }) {
   const waves = planWaves(tasks, maxParallel);
   const shape = parallelism(waves);
+  const waits = whyWaiting(waves);
   const serialEstimate = tasks.length;
 
   emit('iteration.waves', {
@@ -297,7 +298,7 @@ export async function implementParallel({
 
       const t0 = Date.now();
       onTaskStart?.({ index, task, wave: w + 1 });
-      emit('impl.task_started', { iterationId, index: index + 1, total: tasks.length, title: task.title, kind: task.kind, agent: task.agent, wave: w + 1 });
+      emit('impl.task_started', { iterationId, taskId: taskIds?.[index] ?? null, index: index + 1, total: tasks.length, title: task.title, kind: task.kind, agent: task.agent, wave: w + 1 });
 
       // The peers this task runs beside: every other task in the iteration. The
       // Context Agent turns this into "what the rest of the fleet is doing now".
@@ -375,6 +376,7 @@ export async function implementParallel({
       onTaskFinish?.({ index, task, result: r, wave: w + 1, taskId: taskIds?.[index] });
       emit('impl.task_finished', {
         iterationId,
+        taskId: taskIds?.[index] ?? null,
         index: index + 1,
         title: task.title,
         ok: r.ok,
@@ -464,7 +466,7 @@ export async function implementParallel({
   return {
     results,
     touched: [...touched],
-    waves: waves.map((w, i) => ({ wave: i + 1, tasks: w.map((x) => x.index) })),
+    waves: waves.map((w, i) => ({ wave: i + 1, tasks: w.map((x) => x.index), waits: waits.filter((x) => w.some((y) => y.index === x.index)) })),
     summary:
       `${done}/${tasks.length} task(s) applied · ${touched.size} file(s) changed · ${waves.length} wave(s), ` +
       `~${Math.round(savedMs / 1000)}s saved by running in parallel${blameLine}`,

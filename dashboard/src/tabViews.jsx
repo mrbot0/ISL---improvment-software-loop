@@ -74,7 +74,7 @@ export const TAB_VIEWS = {
   notifications: (c) => <v.Notifications notifications={c.notifications} actions={c.actions} onNavigate={c.go} />,
 
   runs: (c) => <v.Runs control={c.control} toast={c.toast} />,
-  iterations: (c) => full(<v.Iterations openId={c.item} onNavigate={c.go} iteration={c.iteration} control={c.control} actions={c.actions} thoughts={c.thoughts} toast={c.toast} />),
+  iterations: (c) => full(<v.Iterations openId={c.item} onNavigate={c.go} iteration={c.iteration} control={c.control} actions={c.actions} toast={c.toast} />),
   flow: (c) => full(<v.Flow events={c.events} orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} />),
   compare: (c) => <v.Compare onNavigate={c.go} />,
   summary: (c) => <v.Summary toast={c.toast} />,
@@ -83,7 +83,7 @@ export const TAB_VIEWS = {
   plans: (c) => <v.Plans plans={c.plans} />,
   scope: (c) => <v.Scope toast={c.toast} />,
 
-  fleet: (c) => <v.Fleet agents={c.agents} orchestrator={c.control} metrics={c.metrics} thoughts={c.thoughts} runs={c.runs} actions={c.actions} toast={c.toast} onNavigate={c.go} />,
+  fleet: (c) => <v.Fleet agents={c.agents} orchestrator={c.control} metrics={c.metrics} runs={c.runs} actions={c.actions} toast={c.toast} onNavigate={c.go} />,
   managers: (c) => <v.Managers managers={c.managers} isAdmin={c.isAdmin} />,
   models: (c) => <v.Models toast={c.toast} events={c.events} agents={c.agents} />,
   memory: (c) => <v.Memory toast={c.toast} />,

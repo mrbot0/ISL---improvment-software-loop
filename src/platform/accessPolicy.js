@@ -158,6 +158,16 @@ export function eventFor(user, event) {
 /** Extra origins, e.g. the Vite dev server when it does not rewrite the header. Comma-separated. */
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
+/** What these change is told by its number, and the same number is something else in another project. */
+const BY_NUMBER = /^\/api\/(?:proposals|iterations|backlog|memory|review|chat|managers|agents|plans|undo)\b/;
+
+/** The page says which project it was showing. If another one was opened meanwhile, the click was not about this one. */
+export function rejectOtherProject(req, res, next) {
+  const shown = req.headers['x-isl-project'];
+  if (isRead(req.method) || !shown || shown === String(ACTIVE_PROJECT_ID) || !BY_NUMBER.test(normalPath(req.path))) return next();
+  return res.status(409).json({ error: 'Another project was opened meanwhile: nothing was changed. Look again at the page before you repeat it.' });
+}
+
 export function rejectForeignOrigin(req, res, next) {
   // A read has no `Origin`, but the browser says which kind of page asked. Any page can open an address with the
   // operator's session, and a folder of another computer is opened with the credentials of this one.

@@ -192,6 +192,7 @@ export const API_SHAPES = {
     filesChanged: 2, additions: 40, deletions: 10, commitSha: 'abc1234', branch: 'agents/auto-improve',
     scores: { review: 88, security: 90, regression: 80, test: 85, workbench: 78, total: 84 },
     plan: { title: 'Improve x', theme: 'reliability', tasks: [] },
+    waves: [{ wave: 1, tasks: [0], waits: [] }], parallelSavedMs: 0,
     phases: [{ id: 1, phase: 'implement', status: 'ok', score: 90, summary: 'done', startedAt: now, finishedAt: now }],
     tasks: [{ id: 1, kind: 'improvement', title: 'Tighten x', status: 'done', agent: 'implementer', filesChanged: ['src/a.js'], summary: 's' }],
     failure: null, resumable: false, restarts: 0, isolation: null,

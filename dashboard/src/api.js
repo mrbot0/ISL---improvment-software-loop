@@ -15,11 +15,15 @@ const json = async (res) => {
   return body;
 };
 
+/** The project the page is showing: a click on its rows is about that one, whatever was opened meanwhile. */
+let shown = null;
+export const showing = (project) => { shown = project ?? null; };
+
 const get = (url) => fetch(url).then(json);
 const send = (method) => (url, body) =>
   fetch(url, {
     method,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(shown ? { 'x-isl-project': shown } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then(json);
 
@@ -107,6 +111,7 @@ export const api = {
   iterations: (limit, before) => get('/api/iterations' + page({ limit, before })),
   proposals: (of = {}) => get('/api/proposals' + page(of)),
   iteration: (id) => get(`/api/iterations/${id}`),
+  iterationEvents: (id) => get(`/api/iterations/${id}/events`),
   backlog: () => get('/api/backlog'),
   setKpi: (body) => post('/api/kpi', body),
   // Per-user preferences: scoped to the session server-side, never by a user id in the request.

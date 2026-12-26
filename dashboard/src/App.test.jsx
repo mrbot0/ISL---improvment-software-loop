@@ -6,7 +6,7 @@ const socket = { emit: null };
 const shape = {
   control: VIEW_PROPS.control, metrics: VIEW_PROPS.metrics, agents: VIEW_PROPS.agents, proposals: VIEW_PROPS.proposals, managers: VIEW_PROPS.managers,
   logs: [], runs: [], notifications: VIEW_PROPS.notifications, iteration: VIEW_PROPS.iteration, plans: VIEW_PROPS.plans, codeStats: VIEW_PROPS.codeStats,
-  deploy: VIEW_PROPS.deploy, repo: VIEW_PROPS.repo, thoughts: [],
+  deploy: VIEW_PROPS.deploy, repo: VIEW_PROPS.repo,
   // An old run, stored: it must not be announced again at every page load.
   events: [{ id: 5, type: 'iteration.finished', ts: 1, iterationId: 3, status: 'committed', total: 80 }],
 };

@@ -10,6 +10,7 @@ import { t as tr } from '../../i18n.js';
 
 const STATUS = { running: 'in progress', done: 'finished', error: 'stopped with an error', cancelled: 'stopped by a person', left: 'left behind: the code had changed' };
 const LONG = 900;
+const LIVE_MS = 4000; // each step of who is at work, a moment after it is over
 const args = (call) => { const a = call.function?.arguments; if (a && typeof a === 'object') return a; try { return JSON.parse(a); } catch { return a ? { '': a } : {}; } };
 const pretty = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')
   .map(([k, v]) => `${k ? `${k}: ` : ''}${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n');
@@ -41,7 +42,7 @@ export default function Conversation({ run = null, iteration = null, task = null
 }
 
 function Messages({ about }) {
-  const res = useResource(`conversation:${about.id}`, () => api.conversation(about.id), { interval: SAFETY_NET_MS });
+  const res = useResource(`conversation:${about.id}`, () => api.conversation(about.id), { interval: about.status === 'running' ? LIVE_MS : SAFETY_NET_MS });
   return (
     <Resource {...res} rows={6}>
       {(c) => (
@@ -75,9 +76,25 @@ function Message({ m, newStep }) {
           {calls.length > 0 && <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-400"><Icon name="play" className="text-violet-300" /> {tr('It asks for')} {calls.map((c, i) => <code key={i} className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300" title={pretty(args(c)).slice(0, 400)}>{c.function?.name}</code>)}</p>}
         </div>
       )}
+      {m.role === 'tool' && <Edits args={m.args} />}
       {m.role === 'tool' && <Folded title={<><code className="font-mono">{m.tool}</code>{asked && <span className="ml-2 font-normal text-slate-500">{asked.split('\n')[0].slice(0, 90)}</span>}</>} text={`${asked ? `${asked}\n\n` : ''}${m.content ?? ''}`} />}
     </li>
   );
+}
+
+/** What an edit takes away and puts in, as one reads a change. */
+function Edits({ args: a }) {
+  const edits = (Array.isArray(a?.edits) ? a.edits : [a]).filter((e) => typeof e?.new_string === 'string');
+  if (!edits.length) return null;
+  const lines = (text, mark, tint) => String(text ?? '').split('\n').filter((l, i, all) => l || i < all.length - 1).map((l, i) => <span key={`${mark}${i}`} className={`block ${tint}`}>{mark} {l}</span>);
+  return edits.map((e, i) => (
+    <figure key={i} className="mb-1.5 rounded-lg border border-ink-800 bg-ink-950/40">
+      <figcaption className="px-3 py-1.5 font-mono text-[11px] text-slate-400">{e.path || a.path}</figcaption>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-ink-800 px-3 py-2 font-mono text-[11px] leading-relaxed" tabIndex={0}>
+        {lines(e.old_string, '-', 'text-rose-300')}{lines(e.new_string, '+', 'text-emerald-300')}
+      </pre>
+    </figure>
+  ));
 }
 
 const Said = ({ who, text, tint }) => (

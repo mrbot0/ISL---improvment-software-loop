@@ -64,3 +64,11 @@ test('the figures never open the rows that hold the code', () => {
   assert.match(plan('SELECT agent_id, COUNT(*) FROM proposals WHERE updated_at >= ? GROUP BY +agent_id', 0), /COVERING INDEX idx_proposals_figures/);
   assert.match(plan('SELECT title FROM proposals WHERE agent_id = ? AND status = ? ORDER BY id DESC LIMIT 3', 'a', 'b'), /idx_proposals_agent/);
 });
+
+test('the events of one run are those that name it, in order', () => {
+  D.recordEvent('iteration.phase', null, null, { iterationId: 3, phase: 'plan' });
+  D.recordEvent('iteration.phase', null, null, { iterationId: 4, phase: 'plan' });
+  D.recordEvent('impl.tool', null, null, { iterationId: 3, tool: 'read_file' });
+  assert.deepEqual(D.eventsOfRun({ id: 3, startedAt: at, finishedAt: null }).map((e) => e.type), ['iteration.phase', 'impl.tool']);
+  assert.deepEqual(D.eventsOfRun({ id: 3, startedAt: at + 3600_000, finishedAt: at + 3700_000 }), []);
+});

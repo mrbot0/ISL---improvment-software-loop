@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { capabilityFor, enforceAccess, eventFor, hasRule, overrideOf, rejectForeignOrigin, requireSession, sameOrigin } from '../src/platform/accessPolicy.js';
+import { capabilityFor, enforceAccess, eventFor, hasRule, overrideOf, rejectForeignOrigin, rejectOtherProject, requireSession, sameOrigin } from '../src/platform/accessPolicy.js';
 import { ROLE_CAPS } from '../src/platform/rbac.js';
 import { CHAT_TOOLS, TOOL_CAPS } from '../src/chat.js';
 
@@ -110,4 +110,12 @@ test('to release against the rules takes the right to change them, and a name', 
   assert.deepEqual(overrideOf({ user: viewer, body: { stash: true } }), { override: false });
   assert.deepEqual(overrideOf({ user: admin, body: { override: true } }), { override: true, by: 'admin@test' });
   assert.throws(() => overrideOf({ user: member, body: { override: true } }), (err) => err.status === 403);
+});
+
+test('a click on a page that shows another project changes nothing in the open one', () => {
+  const answer = (method, path, project) => { let s = 200; rejectOtherProject({ method, path, headers: project ? { 'x-isl-project': project } : {} }, { status(x) { s = x; return this; }, json() {} }, () => {}); return s; };
+  assert.equal(answer('POST', '/api/proposals/7/approve', 'the-one-before'), 409);
+  assert.equal(answer('GET', '/api/proposals/7', 'the-one-before'), 200);
+  assert.equal(answer('POST', '/api/proposals/7/approve'), 200, 'a script says nothing of a page');
+  assert.equal(answer('POST', '/api/control/shutdown', 'the-one-before'), 200, 'stopping is not about a project');
 });

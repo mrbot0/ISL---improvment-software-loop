@@ -539,3 +539,26 @@ export function parallelism(waves) {
     leadsWithTop: list.length ? list[0].some((x) => priorityOf(x) === top) : true,
   };
 }
+
+/**
+ * Why a task was not among the first ones, for who looks at how the time went.
+ * @returns {Array<{index:number, why:'after'|'file'|'alone'|'places', for:number|null, file?:string}>}
+ *   `after`: the plan puts it after that one; `file`: both change it; `alone`: one of the two does not say what it
+ *   changes, and goes by itself; `places`: as many as allowed were already working.
+ */
+export function whyWaiting(waves) {
+  const all = waves.flatMap((w, wave) => w.map(({ task, index }) => ({ task, index, wave, files: fileSet(task) })));
+  return all.filter((x) => x.wave > 0).map((x) => {
+    const earlier = all.filter((y) => y.wave < x.wave).reverse(); // the nearest first
+    const comesAfter = declaredDeps(x.task);
+    const first = earlier.find((y) => comesAfter.includes(refOf(y.task)));
+    if (first) return { index: x.index, why: 'after', for: first.index };
+    for (const y of earlier) {
+      const file = [...x.files].find((f) => y.files.has(f));
+      if (file) return { index: x.index, why: 'file', for: y.index, file };
+    }
+    if (!x.files.size) return { index: x.index, why: 'alone', for: null };
+    const silent = earlier.find((y) => y.wave === x.wave - 1 && !y.files.size);
+    return silent ? { index: x.index, why: 'alone', for: silent.index } : { index: x.index, why: 'places', for: null };
+  });
+}

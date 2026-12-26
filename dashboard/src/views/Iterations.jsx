@@ -4,6 +4,7 @@ import { useFilter } from '../filters.js';
 import { runsToday } from '../runsToday.js';
 import { RunEstimate } from '../runEstimate.jsx';
 import { useResource } from '../hooks.js';
+import { useLive } from '../live.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Empty, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
@@ -22,7 +23,7 @@ export { filterRuns };
 const NO_FILTER = { status: 'all', query: '' };
 
 /** Every run: the list on one side, the one you open on the other. */
-export default function Iterations({ openId = null, onNavigate, iteration, control, actions, thoughts, toast }) {
+export default function Iterations({ openId = null, onNavigate, iteration, control, actions, toast }) {
   // `/api/state` carries the last 15 runs so the shell can draw at once. Counting and filtering need the
   // history, which only this page fetches.
   const [pages, setPages] = useState(1);
@@ -67,7 +68,7 @@ export default function Iterations({ openId = null, onNavigate, iteration, contr
     <div className="grid h-full gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
       <div className={`min-h-0 flex-col gap-3 overflow-y-auto ${kept ? 'hidden lg:flex' : 'flex'}`}>
         <Stale {...deep} />
-        <Pipeline control={control} actions={actions} thought={thoughts?.__iteration} toast={toast} />
+        <Pipeline control={control} actions={actions} toast={toast} />
         <Restartable runs={control?.restartable || []} busy={restarting || control?.running} onOpen={open} onRestart={restart} />
         <RunHistory runs={runs} shown={shown} filter={filter} onFilter={setFilter} selected={current} onSelect={open} after={<Older end={deep.data?.end ?? true} loading={deep.loading} onMore={() => setPages(pages + 1)} />} />
       </div>
@@ -83,7 +84,8 @@ export default function Iterations({ openId = null, onNavigate, iteration, contr
   );
 }
 
-function Pipeline({ control, actions, thought, toast }) {
+function Pipeline({ control, actions, toast }) {
+  const thought = Object.values(useLive()).findLast((w) => w.iteration != null)?.thinks.slice(-280);
   const press = async (fn) => {
     try {
       await fn();

@@ -120,10 +120,11 @@ export const fenced = (text) => `<<<DATA ${WORD}\n${String(text ?? '').replaceAl
 
 /** The tools whose answer is text of the project and not of ISL. */
 const READS = new Set(['read_file', 'search_code', 'find_references', 'outline', 'list_files', 'line_history', 'search_knowledge', 'get_project_context', 'get_proposal', 'get_reliability']);
-const PLACE = ['path', 'file', 'query', 'symbol', 'name', 'id'];
+const PLACE = ['path', 'file', 'query', 'symbol', 'name', 'id', 'run_id', 'proposal_id'];
 
-export function toolAnswer(name, args, text) {
-  if (!READS.has(name)) return String(text);
+/** @param {boolean} [ours]  the answer is only ISL speaking. The assistant says it of its commands: all the rest it reads is marked. */
+export function toolAnswer(name, args, text, ours = !READS.has(name)) {
+  if (ours) return String(text);
   const place = PLACE.map((k) => args?.[k]).find((v) => typeof v === 'string' || typeof v === 'number');
   return asData(text, place === undefined ? name : `${name}: ${place}`.slice(0, 200));
 }

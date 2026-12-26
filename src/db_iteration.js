@@ -907,7 +907,7 @@ export function finishTask(id, status, summary, filesChanged, error = null, proo
   );
 }
 
-export const markTaskRunning = (id) => db.prepare("UPDATE tasks SET status = 'running' WHERE id = ?").run(id);
+export const markTaskRunning = (id) => db.prepare("UPDATE tasks SET status = 'running', started_at = ? WHERE id = ?").run(now(), id);
 
 export const listTasks = (iterationId) =>
   db.prepare('SELECT * FROM tasks WHERE iteration_id = ? ORDER BY id').all(iterationId).map((r) => ({
@@ -925,6 +925,8 @@ export const listTasks = (iterationId) =>
     filesChanged: P(r.files_changed, []),
     summary: r.summary,
     error: r.error,
+    startedAt: r.started_at,
+    finishedAt: r.finished_at,
   }));
 
 /* ------------------------------ notifications ----------------------------- */

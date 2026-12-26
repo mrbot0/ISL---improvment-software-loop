@@ -100,7 +100,6 @@ export const VIEW_PROPS = {
   events: [{ id: 1, type: 'iteration.started', ts: now, iterationId: 3 }],
   logs: [{ id: 1, ts: now, level: 'info', source: 'engine', message: 'started' }],
   runs: [{ id: 1, agentId: 'implementer', status: 'done', startedAt: now, finishedAt: now, steps: 2 }],
-  thoughts: [],
   plans: {
     list: [{
       id: 1, title: 'Plan', criticality: 'medium', createdAt: now, agentId: 'implementer',

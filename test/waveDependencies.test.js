@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planWaves, describeWaves } from '../src/core/scheduler.js';
+import { planWaves, describeWaves, whyWaiting } from '../src/core/scheduler.js';
 
 /**
  * IL BUCO CHE LA COLLISIONE SUI FILE NON COPRE.
@@ -289,4 +289,13 @@ test('`.notes` è una proprietà sull\'array: la forma del valore di ritorno non
   assert.equal(waves.map((w) => w.length).reduce((n, x) => n + x, 0), 2);
   // Un array serializzato non porta le proprietà non indicizzate: nessun consumatore cambia.
   assert.equal(JSON.parse(JSON.stringify(waves)).length, 2);
+});
+
+test('of every task that was not among the first it is known what it waited for', () => {
+  const why = (tasks, width) => Object.fromEntries(whyWaiting(planWaves(tasks, width)).map(({ index, ...w }) => [tasks[index].ref, w.for == null ? w : { ...w, for: tasks[w.for].ref }]));
+  assert.deepEqual(why([T('a', ['a.js']), T('b', ['b.js'], ['a']), T('c', ['./a.js'])], 3), { b: { why: 'after', for: 'a' }, c: { why: 'file', for: 'a', file: 'a.js' } });
+  assert.deepEqual(why([T('a', ['a.js']), T('b', ['b.js']), T('c', ['c.js'])], 2), { c: { why: 'places', for: null } });
+  assert.deepEqual(why([T('a', []), T('b', ['b.js'])], 2), { b: { why: 'alone', for: 'a' } });
+  assert.deepEqual(why([T('a', ['a.js']), T('b', [])], 2), { b: { why: 'alone', for: null } });
+  assert.deepEqual(whyWaiting([]), []);
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, connectEvents } from './api.js';
+import { api, connectEvents, showing } from './api.js';
+import { startFrom, tell } from './live.js';
 import { mergeFlowEvents } from './components/runs/flowEvents.js';
 
 const MAX_EVENTS = 500;
@@ -28,7 +29,6 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
   // bounded event log, which forgets `iteration.started` long before a run ends.
   const [activeRun, setActiveRun] = useState(null);
   const [logs, setLogs] = useState([]);
-  const [thoughts, setThoughts] = useState({});
   const [wsStatus, setWsStatus] = useState('offline');
   const [error, setError] = useState(null);
   const project = useRef(null);
@@ -40,7 +40,9 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
       // Joined, not replaced: some events are only told and never stored, and they are part of what happened.
       // What came from another project is not.
       const same = project.current == null || project.current === s.project;
+      if (project.current !== s.project) startFrom(s.events);
       project.current = s.project;
+      showing(s.project);
       setEvents((had) => mergeFlowEvents(s.events, same ? had : []).slice(-MAX_EVENTS));
       setLogs((had) => together(s.logs, same ? had : []).slice(-MAX_LOGS));
       setError(null);
@@ -106,27 +108,15 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
         return;
       }
 
-      // Live reasoning trace — kept out of the event log, tail only.
-      if (evt.type === 'agent.token') {
-        if (evt.kind !== 'thinking') return;
-        setThoughts((t) => ({ ...t, [evt.agentId]: ((t[evt.agentId] || '') + evt.text).slice(-280) }));
-        return;
-      }
-      if (evt.type === 'agent.started') setThoughts((t) => ({ ...t, [evt.agentId]: '' }));
+      // What each agent is thinking and doing is kept apart: it changes at every word (live.js).
+      tell(evt);
+      if (/\.token$/.test(evt.type)) return;
 
       // Structured logs stream.
       if (evt.type === 'log') {
         setLogs((l) => [...l, evt].slice(-MAX_LOGS));
         return;
       }
-
-      // Implementer token stream → live thought on the running iteration.
-      if (evt.type === 'impl.token') {
-        if (evt.kind !== 'thinking') return;
-        setThoughts((t) => ({ ...t, __iteration: ((t.__iteration || '') + evt.text).slice(-280) }));
-        return;
-      }
-      if (evt.type === 'iteration.started') setThoughts((t) => ({ ...t, __iteration: '' }));
 
       // Everything else is a semantic event for the activity feed.
       listener.current?.(evt);
@@ -202,7 +192,6 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
     events,
     activeRun,
     logs,
-    thoughts,
     control: snapshot?.control,
     agents: snapshot?.agents || [],
     proposals: snapshot?.proposals || [],

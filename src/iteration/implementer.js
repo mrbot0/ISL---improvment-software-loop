@@ -786,7 +786,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
             tools: schemas,
             think: pace.on,
             signal,
-            onToken: (text, kind) => emit('impl.token', { iterationId, taskTitle: task.title, text, kind }),
+            onToken: (text, kind) => emit('impl.token', { iterationId, taskId, taskTitle: task.title, text, kind }),
           }),
         signal,
         useModel,
@@ -827,7 +827,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
       for (const call of toolCalls) {
         const name = call.function?.name;
         const args = toolArgs(call);
-        emit('impl.tool', { iterationId, taskTitle: task.title, tool: name, path: args?.path });
+        emit('impl.tool', { iterationId, taskId, taskTitle: task.title, tool: name, path: args?.path });
         let obs;
         const fn = handlers[name];
         if (!fn) obs = `Unknown tool: ${name}`;
@@ -853,7 +853,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
           // measured cases were all correct on the first pass.
           if (touched().length === 0 && !alreadySatisfied && finishNudges < 1) {
             finishNudges++;
-            emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'finish_rejected' });
+            emit('impl.tool', { iterationId, taskId, taskTitle: task.title, tool: 'finish_rejected' });
             obs =
               'You are trying to finish without changing any file. That fails the task. ' +
               'Make the smallest concrete useful edit for this task now with edit_file (or write_file), ' +
@@ -866,7 +866,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
           // and the first behaviour is gone.
           if (!dupNudged && duplicates().length) {
             dupNudged = true;
-            emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'duplicate_rejected' });
+            emit('impl.tool', { iterationId, taskId, taskTitle: task.title, tool: 'duplicate_rejected' });
             obs = `${duplicates().join('\n')}\nFix it with edit_file, then run_tests and finish.`;
             answered(name, args, obs);
             continue;
@@ -878,7 +878,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
             const orphans = await unusedCreatedFiles(sandboxRoot, created());
             if (orphans.length) {
               deadNudged = true;
-              emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'deadcode_rejected' });
+              emit('impl.tool', { iterationId, taskId, taskTitle: task.title, tool: 'deadcode_rejected' });
               obs =
                 `DEAD CODE: you created ${orphans.join(', ')} but nothing imports it. An unused new file is ` +
                 'not an improvement and will be rejected. Either (a) wire it in — import and actually USE it from ' +
@@ -894,7 +894,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
             proof = await prove();
             if (!proofNudged && !['proved', 'not_run'].includes(proof.status)) {
               proofNudged = true;
-              emit('impl.tool', { iterationId, taskTitle: task.title, tool: 'proof_rejected' });
+              emit('impl.tool', { iterationId, taskId, taskTitle: task.title, tool: 'proof_rejected' });
               answered(name, args, `The defect is not shown yet: ${proof.why}. Write or correct the test so that it fails on the code as it was and passes on yours, run it alone with run_tests, then finish.`);
               continue;
             }

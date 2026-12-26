@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
@@ -13,7 +14,9 @@ import ContractImpact from './ContractImpact.jsx';
 import FailureCard from './FailureCard.jsx';
 import PhaseStrip from './PhaseStrip.jsx';
 import SimilarChanges from './SimilarChanges.jsx';
-import { ParallelTasks, RunTasks } from './RunTasks.jsx';
+import { RunTasks } from './RunTasks.jsx';
+import Replay from './Replay.jsx';
+import TaskTimeline from './TaskTimeline.jsx';
 import { RunStatus } from './pills.jsx';
 import { Scores } from './ScoreRing.jsx';
 import { elapsed } from './words.js';
@@ -26,6 +29,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
   const res = useResource(`iteration:${id}`, () => api.iteration(id), { interval: SAFETY_NET_MS });
   const it = res.data;
   const comments = useLineComments(`run:${id}`);
+  const [replaying, setReplaying] = useState(false);
   const back = <button type="button" onClick={onBack} className="btn-ghost lg:hidden"><Icon name="chevron-right" className="rotate-180" /> {tr('All runs')}</button>;
 
   if (!it) return <div className="space-y-3 p-4">{back}<Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id })} /></div>;
@@ -40,6 +44,9 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
           <RunStatus status={it.status} />
           {it.rolledBack && it.status !== 'rolled_back' && <RunStatus status="rolled_back" />}
           {it.restartOf && <span>{tr('restart of #{id}', { id: it.restartOf })}</span>}
+          {it.status === 'running'
+            ? <a href="#/flow" className="hover:text-slate-200 hover:underline">{tr('Follow it live')}</a>
+            : <button type="button" className="hover:text-slate-200 hover:underline" onClick={() => setReplaying(true)}>{tr('Watch it again')}</button>}
           <a href={`#/logs?run=${it.id}`} className="hover:text-slate-200 hover:underline">{tr('Its lines in the log')}</a>
           <span className="ml-auto">{ago(it.startedAt)}{it.durationMs ? ` · ${elapsed(it.durationMs)}` : ''}</span>
         </div>
@@ -57,7 +64,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
         <Scores scores={it.scores} rule={it.scoreRule} phases={it.phases} />
         <GateRecord gates={it.gates} detail={it.gateDetail} />
         <div className="border-b border-ink-800 px-4 py-2.5"><PhaseStrip phases={it.phases} live={it.status === 'running'} /></div>
-        <ParallelTasks waves={it.waves} tasks={it.tasks} savedMs={it.parallelSavedMs} />
+        <TaskTimeline waves={it.waves} tasks={it.tasks} savedMs={it.parallelSavedMs} />
         <RunTasks tasks={it.tasks} plan={it.plan} runId={it.id} />
         {it.planTitle && <SimilarChanges key={it.planTitle} title={it.planTitle} runId={it.id} runs={runs} onOpen={onOpen} />}
         {landed && (it.commitSha || it.baseCommit) && <ContractImpact base={it.baseCommit} commit={it.commitSha} />}
@@ -68,6 +75,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
           )}
         </div>
       </div>
+      {replaying && <Replay it={it} onClose={() => setReplaying(false)} />}
       <SendComments comments={comments} about={it.planTitle || `Run #${it.id}`} />
     </div>
   );

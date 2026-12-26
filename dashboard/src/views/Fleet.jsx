@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
+import { useLive } from '../live.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import AgentCard from '../components/AgentCard.jsx';
 import AgentPanel from '../components/fleet/AgentPanel.jsx';
@@ -8,8 +9,10 @@ import { Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 
 /** The agents: a card each, and a side panel with everything about the one that is opened. */
-export default function Fleet({ agents, orchestrator, metrics, thoughts, runs, actions, toast }) {
+export default function Fleet({ agents, orchestrator, metrics, runs, actions, toast }) {
   const [openId, setOpenId] = useState(null);
+  const live = useLive();
+  const thinking = (id) => live[`agent:${id}`]?.thinks.slice(-280);
   const close = useCallback(() => setOpenId(null), []);
   // Extras on the cards. If they cannot be read the cards still stand, and the panel says why.
   const { data: assignments } = useResource('model-assignments', api.modelAssignments, { interval: SAFETY_NET_MS });
@@ -47,7 +50,7 @@ export default function Fleet({ agents, orchestrator, metrics, thoughts, runs, a
             key={a.id}
             agent={a}
             {...stateOf(a.id)}
-            liveThought={thoughts[a.id]}
+            liveThought={thinking(a.id)}
             model={assignments?.agents.find((m) => m.agent === a.id)?.model}
             record={network?.agents.find((n) => n.agent === a.id)}
             toReview={metrics?.byAgent?.find((m) => m.agentId === a.id)?.pending}
@@ -64,7 +67,7 @@ export default function Fleet({ agents, orchestrator, metrics, thoughts, runs, a
           key={opened.id}
           agent={opened}
           {...stateOf(opened.id)}
-          thought={thoughts[opened.id]}
+          thought={thinking(opened.id)}
           runs={(runs || []).filter((r) => r.agentId === opened.id)}
           stats={metrics?.byAgent?.find((m) => m.agentId === opened.id)}
           onClose={close}

@@ -674,8 +674,9 @@ export function lookingAt(view) {
   const [run] = cardsOf(view.run ? [{ kind: 'run', id: Number(view.run) }] : []);
   const [proposal] = cardsOf(view.proposal ? [{ kind: 'proposal', id: Number(view.proposal) }] : []);
   if (page) lines.push(`the page "${page}" of the dashboard`);
-  if (run) lines.push(`run #${run.id}, "${run.title || 'without a plan'}" (${run.status}${run.score != null ? `, score ${run.score}` : ''}): get_run has the rest`);
-  if (proposal) lines.push(`proposal #${proposal.id}, "${proposal.title}" (${proposal.status}): get_proposal has the rest`);
+  // Not the titles: a model wrote them, and here they would be read as something ISL says.
+  if (run) lines.push(`run #${run.id} (${run.status}${run.score != null ? `, score ${run.score}` : ''}): get_run says what it is`);
+  if (proposal) lines.push(`proposal #${proposal.id} (${proposal.status}): get_proposal says what it is`);
   return lines.length ? `WHAT THE OPERATOR HAS OPEN NOW: ${lines.join('; ')}.` : null;
 }
 
@@ -714,13 +715,15 @@ export async function handleChatTurn(userText, { thread, view = null, images = [
   }
 
   const usedTools = [];
-  const seen = earlier.slice(-6).flatMap((m) => m.meta.refs || []);
-  if (view?.run) seen.push({ kind: 'run', id: Number(view.run) });
-  if (view?.proposal) seen.push({ kind: 'proposal', id: Number(view.proposal) });
+  // The same number is something else in another project: each thing is remembered with the project it was read in.
+  const seen = [];
+  const noted = (list, where = project) => { for (const { kind, id } of list) seen.push({ kind, id: Number(id), project: where }); };
+  noted(earlier.slice(-6).flatMap((m) => m.meta.refs || []));
+  noted([...(view?.run ? [{ kind: 'run', id: view.run }] : []), ...(view?.proposal ? [{ kind: 'proposal', id: view.proposal }] : [])]);
   const finish = (content) => {
     // The project changed on the way: its database is another one, and the conversation goes on there.
     if (ACTIVE_PROJECT_ID !== project) { talk = openThread(user, null, userText); addToThread(talk, 'user', userText); }
-    const refs = namedIn(content, seen);
+    const refs = namedIn(content, seen.filter((x) => x.project === ACTIVE_PROJECT_ID));
     const id = addToThread(talk, 'assistant', content, { tools: usedTools, ...(refs.length ? { refs } : {}) });
     return { id, thread: talk, content, tools: usedTools, cards: cardsOf(refs) };
   };
@@ -754,17 +757,18 @@ export async function handleChatTurn(userText, { thread, view = null, images = [
 
       let result;
       try {
+        const where = ACTIVE_PROJECT_ID;
         const needs = TOOL_CAPS[name];
         if (needs && !can(ACTIVE_PROJECT_ID, user, needs)) {
           result = `Refused: the signed-in user's role does not allow this (${needs}). Tell them, and do not try another way.`;
         } else {
           result = Object.hasOwn(HANDLERS, name) ? await HANDLERS[name](args, { user }) : `Unknown tool: ${name}`;
-          for (const [kind, id] of SEEN[name]?.(args, result) ?? []) if (Number.isInteger(Number(id))) seen.push({ kind, id: Number(id) });
+          noted((SEEN[name]?.(args, result) ?? []).map(([kind, id]) => ({ kind, id })).filter((x) => Number.isInteger(Number(x.id))), where);
         }
       } catch (err) {
         result = `Error: ${err.message}`;
       }
-      messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, result) });
+      messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, result, Object.hasOwn(TOOL_CAPS, name)) });
     }
   }
   return finish('I hit the tool-call limit for this turn. Ask me again, more narrowly.');
