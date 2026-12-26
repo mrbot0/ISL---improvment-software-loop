@@ -8,7 +8,7 @@ import { scanFiles } from '../iteration/structuralScan.js';
 import { extractSymbols } from '../iteration/refactorPlan.js';
 import { listMemory } from '../memory/memoryDb.js';
 import { landedCommits } from '../summary.js';
-import { guardEgress } from '../core/egress.js';
+import { guardEgress, locateModel } from '../core/egress.js';
 import { log } from '../logger.js';
 
 /**
@@ -67,6 +67,15 @@ export async function embed(text, timeoutMs = 30_000) {
   // pass the same firewall as chat. A denial is not swallowed by the catch below: `guardEgress`
   // throws before the request is built, and the build/query above must see that the boundary
   // refused rather than silently produce an index with holes in it.
+  try {
+    await locateModel(ollama.embedModel, async (body) => {
+      const res = await fetch(`${ollama.host}/api/show`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res;
+    });
+  } catch {
+    return null; // Ollama is not answering: no embeddings, and nothing was sent
+  }
   const guarded = guardEgress({
     purpose: 'embed',
     provider: 'ollama',

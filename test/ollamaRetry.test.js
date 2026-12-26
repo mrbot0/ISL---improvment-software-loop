@@ -25,6 +25,7 @@ const line = (o) => `${JSON.stringify(o)}\n`;
 
 before(async () => {
   server = http.createServer((req, res) => {
+    if (req.url === '/api/show') return res.end('{}'); // where the model runs: here
     attempts++;
     res.writeHead(200, { 'content-type': 'application/x-ndjson' });
     if (attempts === 1) {

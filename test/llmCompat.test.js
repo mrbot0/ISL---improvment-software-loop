@@ -14,7 +14,8 @@ after(() => { globalThis.fetch = realFetch; });
 
 test('a model without a reasoning mode still answers, and is asked for it only once', async () => {
   const asked = [];
-  globalThis.fetch = async (_u, init) => {
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/api/show')) return { ok: true, json: async () => ({}) };
     const body = JSON.parse(init.body); asked.push(body.think);
     if (body.think) return { ok: false, status: 400, text: async () => '{"error":"\\"plain:8b\\" does not support thinking"}' };
     return { ok: true, body: (async function* () { yield new TextEncoder().encode('{"message":{"content":"hi"},"done":true}\n'); })() };

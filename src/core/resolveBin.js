@@ -1,4 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 /**
@@ -38,6 +40,24 @@ export function resolveBin(name, { env = process.env, scripts = false } = {}) {
     }
   }
   return null; // not cached: the operator may install it while ISL is running
+}
+
+/**
+ * Is this one of the empty aliases Windows puts on the PATH (`python.exe` that opens the Store)?
+ *
+ * A real program installed from the Store sits in the same folder, so the only way to know is to ask
+ * for its version — once, from a neutral folder, so that no project code is involved. The answer is
+ * settled before the real command starts: the exit code of a test suite must never be able to say
+ * "I was not installed".
+ */
+const placeholders = new Map();
+export function isPlaceholder(bin) {
+  if (process.platform !== 'win32' || !/\\Microsoft\\WindowsApps\\/i.test(bin)) return false;
+  if (!placeholders.has(bin)) {
+    const probe = spawnSync(bin, ['--version'], { cwd: os.tmpdir(), timeout: 10_000, windowsHide: true, stdio: 'ignore' });
+    placeholders.set(bin, probe.status === 9009 || !!probe.error);
+  }
+  return placeholders.get(bin);
 }
 
 /** `git`, resolved. Falls back to a name that cannot be found in a working folder by accident. */

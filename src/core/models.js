@@ -162,7 +162,7 @@ export async function detectModels() {
     chatModels: models.filter((m) => m.chat).map((m) => m.id),
     embedModels: models.filter((m) => m.embedding).map((m) => m.id),
   };
-  noteRemoteModels(models);
+  if (ollamaRes.ok) noteRemoteModels(ollamaRes.models);
   emit('models.detected', { chat: _cache.chatModels.length, embed: _cache.embedModels.length });
   lg.info(`detected ${models.length} model(s) — ${_cache.chatModels.length} chat, ${_cache.embedModels.length} embedding`);
   return _cache;

@@ -3,14 +3,25 @@ import react from '@vitejs/plugin-react';
 
 const API = process.env.AGENTS_API || 'http://localhost:7878';
 
+/**
+ * ISL refuses writes that come from another site. A request from THIS dev server's own pages is
+ * presented as the API's; any other Origin travels unchanged, and is refused there as it should be.
+ */
+const ownOrigin = (proxy) => {
+  const rewrite = (out, req) => {
+    if (req.headers.origin === `http://${req.headers.host}`) out.setHeader('origin', new URL(API).origin);
+  };
+  proxy.on('proxyReq', rewrite);
+  proxy.on('proxyReqWs', rewrite);
+};
+
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 5273,
     proxy: {
-      // The Origin header is rewritten to the API's own: ISL refuses writes coming from other sites.
-      '/api': { target: API, changeOrigin: true, headers: { origin: API } },
-      '/ws': { target: API.replace('http', 'ws'), ws: true, headers: { origin: API } },
+      '/api': { target: API, changeOrigin: true, configure: ownOrigin },
+      '/ws': { target: API.replace('http', 'ws'), ws: true, changeOrigin: true, configure: ownOrigin },
     },
   },
   build: { outDir: 'dist', emptyOutDir: true },

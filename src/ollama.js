@@ -1,6 +1,6 @@
 import { ollama as cfg, llm } from './config.js';
 import { openaiChat, providerActive } from './openaiProvider.js';
-import { guardEgress } from './core/egress.js';
+import { guardEgress, locateModel } from './core/egress.js';
 import { recordUsage } from './core/costMeter.js';
 import { log } from './logger.js';
 
@@ -138,6 +138,7 @@ export async function chat({
   // (EgressDenied) — deliberately, because a data-boundary violation must fail the call rather than
   // be handled into a silent fallback. The returned messages are the redacted ones actually sent.
   const remote = providerActive();
+  if (!remote) await locateModel(model, (body) => post('/api/show', body, signal));
   const guarded = guardEgress({
     purpose,
     provider: remote ? 'openai-compatible' : 'ollama',

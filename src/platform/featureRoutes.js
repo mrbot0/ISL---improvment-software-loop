@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { assignmentsSnapshot, pinModel, setAutoAssign } from '../core/modelAssignments.js';
 import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
 import { log } from '../logger.js';
@@ -185,8 +186,12 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.get('/api/regression/commits', wrap((_req, res) => res.json({ commits: fleetCommits({ limit: 25 }) })));
   app.get('/api/regression/bisect', wrap((_req, res) => res.json({ result: getLastBisect(), running: isBisectRunning() })));
   app.post('/api/regression/bisect', wrap((req, res) => {
-    const { command, args, projectDir, limit } = req.body || {};
-    const verify = command ? { command: String(command), args: Array.isArray(args) ? args : String(args || '').split(' ').filter(Boolean), projectDir: projectDir || '.' } : { projectDir: projectDir || '.' };
+    // The suite the project declares, and nothing else: a command taken from the request would let
+    // anybody who may press "find the culprit" run any program on this machine.
+    const projectDir = String(req.body?.projectDir || '.').replace(/\\/g, '/');
+    if (path.isAbsolute(projectDir) || projectDir.split('/').includes('..')) return res.status(400).json({ error: 'projectDir must be inside the repository' });
+    const verify = { projectDir };
+    const limit = req.body?.limit;
     const started = startBisect({ verify, limit: Math.min(30, Math.max(4, Number(limit) || 25)) });
     res.json({ started, running: true });
   }));

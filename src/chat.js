@@ -495,8 +495,9 @@ const HANDLERS = {
       projects: listProjects({ includeArchived: false }).map((p) => ({ id: p.id, name: p.name, path: p.codePath, contextReady: p.contextReady })),
     }),
 
-  switch_project: ({ project_id }) => {
+  switch_project: ({ project_id }, { user } = {}) => {
     if (!getProject(project_id)) return `Unknown project: ${project_id}`;
+    if (!can(project_id, user, 'loop.run')) return 'Refused: the signed-in user may not open that project for the fleet.';
     if (controller.state().running) return 'An iteration is running — cancel it before switching projects.';
     const wasRunning = controller.desiredRunning === true || controller.state().looping;
     controller.stop({ persist: false }); // incidental stop for the DB swap, not an operator stop
@@ -585,7 +586,7 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
         if (needs && !can(ACTIVE_PROJECT_ID, user, needs)) {
           result = `Refused: the signed-in user's role does not allow this (${needs}). Tell them, and do not try another way.`;
         } else {
-          result = HANDLERS[name] ? await HANDLERS[name](args) : `Unknown tool: ${name}`;
+          result = HANDLERS[name] ? await HANDLERS[name](args, { user }) : `Unknown tool: ${name}`;
         }
       } catch (err) {
         result = `Error: ${err.message}`;

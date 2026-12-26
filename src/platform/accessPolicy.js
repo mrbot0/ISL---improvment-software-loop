@@ -20,7 +20,8 @@ const RULES = [
   [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|eval\/compare)$/, SELF],
   // Guarded by `requireAdmin` on the route itself.
   [/^\/api\/(admin|control\/shutdown)(\/|$)/, SELF],
-  [/^\/api\/projects\/active$/, 'loop.run'], // switching re-points the whole fleet
+  // Switching re-points the whole fleet. The handler also asks for this in the project being OPENED.
+  [/^\/api\/projects\/active$/, 'loop.run'],
   [/^\/api\/projects(\/|$)/, SELF],
 
   [/^\/api\/governance\/roles(\/|$)/, 'roles.write'],
@@ -44,23 +45,54 @@ const RULES = [
   [/^\/api\/(control|iteration|iterations|orchestrator|agents|runs|repair|runtime|research|reliability|chat|files|schedule|models|proposals|context|compliance|knowledge|health-index|summary|dora|coverage|dependencies|flaky|regression|deploy)(\/|$)/, 'loop.run'],
 ];
 
-/** Reads that return source code or a diff: not for a role that sees the record but never the code. */
-const CODE_READS = /^\/api\/(files|knowledge|similar-changes|refactor|blast-radius|deploy\/recovery-patch|contract\/diff|iterations\/[^/]+|proposals\/[^/]+|summary\/commits\/[^/]+)(\/|$)/;
+/**
+ * Reads that show the RECORD — states, scores, decisions, policies — and no source code. Everything
+ * else needs `code.read`, so a new endpoint that returns a diff is closed to an auditor from the day
+ * it is written, not from the day somebody notices.
+ */
+const RECORD_READS = new RegExp('^/api/(' + [
+  'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
+  'governance(/.*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
+  'agents', 'managers', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
+  'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
+  'compliance', 'bestpractices', 'dependencies(/.*)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
+  'deploy(/cloud)?', 'dora', 'services', 'logs', 'events',
+].join('|') + ')$');
 
 const isRead = (method) => method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
 
+/**
+ * The path as the ROUTER understands it. Express ignores case and a trailing slash when it matches a
+ * route; a guard that compares the raw string does not, and the difference is a way in:
+ * `POST /API/control/stop` used to reach its handler without a session. Every check below goes
+ * through here, and the app is also told to be case-sensitive.
+ */
+export const normalPath = (p) => (String(p || '').toLowerCase().replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/');
+const isApi = (path) => path === '/api' || path.startsWith('/api/');
+
 /** The capability a request needs, or null when being signed in is enough. */
-export function capabilityFor(method, path) {
-  if (isRead(method)) return CODE_READS.test(path) ? 'code.read' : null;
+export function capabilityFor(method, rawPath) {
+  const path = normalPath(rawPath);
+  if (isRead(method)) return RECORD_READS.test(path) ? null : 'code.read';
   const rule = RULES.find(([re]) => re.test(path));
   return rule ? rule[1] : 'governance.write';
 }
 
 /** Is there an explicit rule for this mutating path? (For the test that keeps the table complete.) */
-export const hasRule = (path) => RULES.some(([re]) => re.test(path));
+export const hasRule = (path) => RULES.some(([re]) => re.test(normalPath(path)));
+
+/** Reachable without a session: signing in, and the liveness probe. */
+const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/health']);
+
+export function requireSession(req, res, next) {
+  const path = normalPath(req.path);
+  if (!isApi(path) || PUBLIC_API.has(path) || req.user) return next();
+  return res.status(401).json({ error: 'Not authenticated' });
+}
 
 export function enforceAccess(req, res, next) {
-  if (!req.path.startsWith('/api/') || !req.user) return next();
+  const path = normalPath(req.path);
+  if (!isApi(path) || PUBLIC_API.has(path)) return next();
   const cap = capabilityFor(req.method, req.path);
   if (!cap || can(ACTIVE_PROJECT_ID, req.user, cap)) return next();
   const role = roleFor(ACTIVE_PROJECT_ID, req.user);
@@ -87,10 +119,21 @@ export function sameOrigin(headers = {}) {
   }
 }
 
+/**
+ * What a live event may carry to this user. Events hold tool arguments and drafts — source code — so a
+ * role without `code.read` is told THAT something happened and refreshes its own views; it does not
+ * receive the content through a side door.
+ */
+export function eventFor(user, event) {
+  if (can(ACTIVE_PROJECT_ID, user, 'code.read')) return event;
+  const { id, type, ts, iterationId, agentId, proposalId, status, phase } = event;
+  return { id, type, ts, iterationId, agentId, proposalId, status, phase };
+}
+
 /** Extra origins, e.g. the Vite dev server when it does not rewrite the header. Comma-separated. */
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
 export function rejectForeignOrigin(req, res, next) {
-  if (isRead(req.method) || !req.path.startsWith('/api/') || sameOrigin(req.headers)) return next();
+  if (isRead(req.method) || !isApi(normalPath(req.path)) || sameOrigin(req.headers)) return next();
   return res.status(403).json({ error: `request refused: it came from another site (${req.headers.origin})` });
 }

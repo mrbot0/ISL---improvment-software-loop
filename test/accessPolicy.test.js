@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { capabilityFor, enforceAccess, hasRule, rejectForeignOrigin, sameOrigin } from '../src/platform/accessPolicy.js';
+import express from 'express';
+import { capabilityFor, enforceAccess, eventFor, hasRule, rejectForeignOrigin, requireSession, sameOrigin } from '../src/platform/accessPolicy.js';
 import { ROLE_CAPS } from '../src/platform/rbac.js';
 import { CHAT_TOOLS, TOOL_CAPS } from '../src/chat.js';
 
@@ -68,4 +69,38 @@ test('Alfred declares the permission of every tool that changes something', () =
   const READS = /^(get_|list_|search_|recent_)/;
   const missing = CHAT_TOOLS.map((t) => t.function.name).filter((n) => !READS.test(n) && !TOOL_CAPS[n]);
   assert.deepEqual(missing, []);
+});
+
+test('the guards and the router read the same path: no case, slash or doubling gets past them', async () => {
+  const build = (user) => {
+    const app = express(); // default routing on purpose: the guards must hold without the app setting
+    app.use((req, _res, next) => { req.user = user; next(); });
+    app.use(rejectForeignOrigin, requireSession, enforceAccess);
+    app.all('*', (_req, res) => res.send('REACHED'));
+    return app;
+  };
+  const ask = async (user, urls, headers) => {
+    const server = build(user).listen(0);
+    try {
+      const at = `http://127.0.0.1:${server.address().port}`;
+      return await Promise.all(urls.map(async (u) => (await fetch(at + u, { method: 'POST', headers })).status));
+    } finally { server.close(); }
+  };
+  const variants = (p) => [p, `${p}/`, p.toUpperCase(), p.replace('/api/', '/Api/'), p.replace('/api/', '/api//')];
+  assert.deepEqual(new Set(await ask(null, variants('/api/control/stop'))), new Set([401]), 'no session');
+  assert.deepEqual(new Set(await ask(member, [...variants('/api/deploy/promote'), ...variants('/api/proposals/3/approve')])), new Set([403]), 'an operator still cannot approve');
+  assert.deepEqual(new Set(await ask(admin, variants('/api/control/stop'), { origin: 'http://localhost:5173' })), new Set([403]), 'another site');
+  assert.deepEqual(await ask(null, ['/api/auth/login', '/api/auth/login/']), [200, 200]);
+});
+
+test('a read that nobody declared harmless needs code.read', () => {
+  for (const p of ['/api/runtime/schema', '/api/context/documents', '/api/deploy/unlanded', '/api/contract/diff', '/api/chat/messages', '/api/something/new']) {
+    assert.equal(capabilityFor('GET', p), 'code.read', p);
+  }
+});
+
+test('live events reach an auditor without their content', () => {
+  const event = { id: 1, type: 'impl.tool', ts: 5, agentId: 'tests', args: { content: 'const secret = 1' } };
+  assert.equal(eventFor(member, event), event);
+  assert.ok(!('args' in eventFor(null, event)));
 });

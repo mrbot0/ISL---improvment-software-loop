@@ -1,4 +1,4 @@
-import { enforceAccess, rejectForeignOrigin, sameOrigin } from './platform/accessPolicy.js';
+import { enforceAccess, eventFor, rejectForeignOrigin, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -90,21 +90,15 @@ import { getCodeStats } from './context/codeScan.js';
 import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 
 const app = express();
+app.enable('case sensitive routing'); // before the first middleware: the router is built then
 // No CORS header on purpose: the dashboard is served from here, and nobody else needs to read us.
 app.use(rejectForeignOrigin);
 app.use(express.json({ limit: '4mb' }));
 app.use(attachUser);
 
-// Everything under /api requires a session, except the auth handshake and the
-// health probe. The platform routes (login, projects, admin) are mounted right
-// after so the login endpoint is reachable while unauthenticated.
-const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/health']);
-app.use((req, res, next) => {
-  if (!req.path.startsWith('/api/')) return next();
-  if (PUBLIC_API.has(req.path)) return next();
-  if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-  next();
-});
+// Everything under /api requires a session, except the auth handshake and the health probe; then the
+// caller's role must allow the operation. The platform routes are mounted right after.
+app.use(requireSession);
 app.use(enforceAccess);
 
 // Managers are created at boot (below); this holder lets the project-switch route
@@ -681,7 +675,7 @@ wss.on('connection', (ws, req) => {
   });
   ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: controller.state() }));
   const onEvent = (event) => {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(event));
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(eventFor(user, event)));
   };
   bus.on('event', onEvent);
   ws.on('close', () => bus.off('event', onEvent));

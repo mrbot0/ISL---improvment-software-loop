@@ -1,4 +1,4 @@
-import { gitBin, resolveBin } from '../core/resolveBin.js';
+import { gitBin, isPlaceholder, resolveBin } from '../core/resolveBin.js';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -285,7 +285,7 @@ export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
     // nothing else: words in the output can be printed by the very code being checked.
     const notStarted = (why) => resolve({ exitCode: -1, spawnError: true, output: why, ms: Date.now() - started });
     const bin = resolveBin(command, { scripts: true });
-    if (!bin) return notStarted(`${command} is not installed on this machine`);
+    if (!bin || isPlaceholder(bin)) return notStarted(`${command} is not installed on this machine`);
     let child;
     try {
       const env = { ...process.env, CI: 'true', FORCE_COLOR: '0' };
@@ -323,12 +323,12 @@ export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
 
     child.on('error', (err) => {
       clearTimeout(timer);
-      resolve({ exitCode: -1, spawnError: true, output: `${captured()}\n${err.message}`, ms: Date.now() - started });
+      // 'error' also fires when a running process could not be killed: only one without a pid never ran.
+      resolve({ exitCode: -1, ...(child.pid ? {} : { spawnError: true }), output: `${captured()}\n${err.message}`, ms: Date.now() - started });
     });
     child.on('close', (exitCode) => {
       clearTimeout(timer);
-      // 9009 is what Windows answers for a program that is only a placeholder (python from the Store).
-      resolve({ exitCode: exitCode ?? -1, ...(exitCode === 9009 ? { spawnError: true } : {}), output: captured().trim(), ms: Date.now() - started });
+      resolve({ exitCode: exitCode ?? -1, output: captured().trim(), ms: Date.now() - started });
     });
   });
 }

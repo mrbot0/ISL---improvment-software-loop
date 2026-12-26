@@ -89,14 +89,37 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', '[::1]'
  * that was never listed. Filled in by the model detection, read here on every call.
  */
 const CLOUD_TAG = /[:-]cloud$/i;
-const _remoteModels = new Map();
+const _locations = new Map(); // model id → remote host, or null when it is known to run here
+const locationOf = (id) => (_locations.has(id) ? _locations.get(id) : _locations.get(`${id}:latest`));
+/** Replaces what is known. Call it only with a list Ollama really returned: "no answer" is not "none". */
 export function noteRemoteModels(models = []) {
-  _remoteModels.clear();
-  for (const m of models) if (m?.remote) _remoteModels.set(String(m.id).toLowerCase(), m.remoteHost || 'ollama.com');
+  _locations.clear();
+  for (const m of models) _locations.set(String(m.id).toLowerCase(), m.remote ? m.remoteHost || 'ollama.com' : null);
 }
 export function remoteHostOf(model) {
   const id = String(model || '').toLowerCase();
-  return _remoteModels.get(id) || _remoteModels.get(`${id}:latest`) || (CLOUD_TAG.test(id) ? 'ollama.com' : null);
+  return locationOf(id) || (CLOUD_TAG.test(id) ? 'ollama.com' : null);
+}
+
+/**
+ * Find out where a model runs before the first prompt goes to it — ISL may be asked for a model that
+ * was never listed, or before the first detection. If Ollama cannot say, the call does not happen:
+ * the alternative is finding out after the source code has left.
+ *
+ * @param {string} model
+ * @param {(body:object) => Promise<Response>} ask  posts to `/api/show`; retrying is the caller's business
+ */
+export async function locateModel(model, ask) {
+  const id = String(model || '').toLowerCase();
+  if (!id || locationOf(id) !== undefined || CLOUD_TAG.test(id)) return;
+  let info;
+  try {
+    info = await (await ask({ model })).json();
+  } catch (err) {
+    if (/\b404\b/.test(err.message)) return; // not installed: the call itself will say so, and nothing is sent
+    throw new Error(`fetch failed: Ollama did not say where ${model} runs (${err.message})`);
+  }
+  _locations.set(id, info.remote_host || (info.remote_model ? 'ollama.com' : null));
 }
 
 /** Classify a URL as local or remote by its RESOLVED host, not by the provider's name. */
@@ -228,7 +251,7 @@ function announceDenial(reason, destination, host) {
       kind: 'governance',
       severity: 'warn',
       title: `Model call refused by the egress policy (${host})`,
-      body: `${reason}. Destination classified as ${destination}. Change the policy or the provider in ⚖ Governance → Data egress.`,
+      body: `${reason}. Destination classified as ${destination}. Change the policy or the provider in Governance → Data egress.`,
       link: 'governance',
     });
   } catch { /* the control matters, the announcement does not */ }

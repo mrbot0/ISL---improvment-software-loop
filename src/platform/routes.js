@@ -1,3 +1,4 @@
+import { can } from './rbac.js';
 import fs from 'node:fs';
 import { authCfg, resolveProjectConfig } from '../config.js';
 import { log } from '../logger.js';
@@ -113,6 +114,10 @@ export function mountPlatformRoutes(app, ctx = {}) {
     wrap((req, res) => {
       const { id } = req.body ?? {};
       if (!getProject(id)) return res.status(404).json({ error: `Unknown project: ${id}` });
+      if (!can(id, req.user, 'loop.run')) {
+        audit('access.denied', { actor: req.user.email, target: `open project ${id}`, detail: { needs: 'loop.run' } });
+        return res.status(403).json({ error: 'your role in that project does not allow opening it for the fleet' });
+      }
       if (controller?.state?.().running) {
         return res.status(409).json({ error: 'An iteration is running — cancel it before switching projects.' });
       }

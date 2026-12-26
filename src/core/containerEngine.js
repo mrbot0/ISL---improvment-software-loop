@@ -85,5 +85,9 @@ export function createEngineProbe({ run = runInfo, resolve = resolveBin, ttlMs =
 const shared = createEngineProbe();
 /** The last known answer, immediately. */
 export const engineSnapshot = () => shared.snapshot();
+let _fixed = null;
+/** Tests describe an engine instead of needing one. */
+export const setEngineForTests = (engine) => { _fixed = engine; };
+
 /** A current answer. Await this before starting anything that needs the engine. */
-export const currentEngine = () => shared.current();
+export const currentEngine = async () => _fixed ?? shared.current();

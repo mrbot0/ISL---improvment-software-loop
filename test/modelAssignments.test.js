@@ -8,7 +8,7 @@ import { finishTask, startIteration, startTask, updateIteration } from '../src/d
 import { buildAgentDefs } from '../src/agents/registry.js';
 import { modelFor, setModelOverrides } from '../src/config.js';
 import { detectModels } from '../src/core/models.js';
-import { guardEgress } from '../src/core/egress.js';
+import { guardEgress, locateModel } from '../src/core/egress.js';
 import * as MA from '../src/core/modelAssignments.js';
 import { agentModelStats } from '../src/core/modelOutcomes.js';
 import { runWithEscalation } from '../src/iteration/parallelImplementer.js';
@@ -166,6 +166,20 @@ test('a prompt to a cloud model is treated as leaving the machine, although the 
     assert.throws(() => guardEgress({ provider: 'ollama', model, url: 'http://127.0.0.1:11434', parts: ['source'] }), /ollama\.com/, model);
   }
   assert.equal(guardEgress({ provider: 'ollama', model: 'base:8b', url: 'http://127.0.0.1:11434', parts: ['x'] }).destination, 'local');
+});
+
+test('where a model runs is asked before the first prompt, and survives a failed detection', async () => {
+  await install([{ id: 'relayed:120b', b: 120, gb: 0.001, remote: true }]);
+  const answer = globalThis.fetch;
+  try {
+    const offline = async () => { throw new Error('offline'); };
+    globalThis.fetch = offline;
+    await detectModels();
+    assert.throws(() => guardEgress({ provider: 'ollama', model: 'relayed:120b', url: 'http://127.0.0.1:11434', parts: ['x'] }), /ollama\.com/, 'silence is not proof that it is local');
+    await assert.rejects(locateModel('never-seen:7b', offline), /did not say where/);
+    await locateModel('innocent-name:7b', async () => ({ json: async () => ({ remote_model: 'x', remote_host: 'https://elsewhere.example' }) }));
+    assert.throws(() => guardEgress({ provider: 'ollama', model: 'innocent-name:7b', url: 'http://127.0.0.1:11434', parts: ['x'] }), /elsewhere/);
+  } finally { globalThis.fetch = answer; }
 });
 
 /* ------------------------------ second attempt ----------------------------- */

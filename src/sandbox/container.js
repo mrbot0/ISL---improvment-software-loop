@@ -1,5 +1,6 @@
 import { currentEngine, engineSnapshot } from '../core/containerEngine.js';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { REPO_FACTS } from '../config.js';
@@ -193,6 +194,16 @@ export function buildRunArgs(spec) {
   return out;
 }
 
+const _commandInImage = new Map();
+async function commandInImage(engine, image, command, hostRun) {
+  const key = `${image}\0${command}`;
+  if (!_commandInImage.has(key)) {
+    const probe = await hostRun(engine, ['run', '--rm', '--network', 'none', '--entrypoint', 'sh', image, '-c', 'command -v "$1"', 'sh', command], { timeoutMs: 60_000 });
+    _commandInImage.set(key, probe.exitCode === 0);
+  }
+  return _commandInImage.get(key);
+}
+
 /**
  * Run one verification step, hermetically when possible and honestly when not.
  *
@@ -238,26 +249,36 @@ export async function runVerification(spec, hostRun) {
     language,
   });
 
-  const r = await hostRun(rt.bin, runArgs, { cwd: worktree, timeoutMs });
-  // The engine itself failed to start: that says nothing about the code, so it must not be read as a
-  // missing test tool or a failed suite. Verify on the host, and report that it was not isolated.
-  if (r.spawnError) {
-    const host = await hostRun(command, args, { cwd, timeoutMs });
-    return { ...host, isolated: false, isolationReason: `${rt.runtime} could not be started` };
+  // The engine writes this file when it has CREATED the container. It is how "the engine never got
+  // that far" is told apart from "the suite ended badly": the exit code and the output both belong to
+  // the code being checked, which could answer 127 or print "Unable to find image" precisely to be
+  // run again on the host, outside the sandbox.
+  const cidDir = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-cid-'));
+  const cidFile = path.join(cidDir, 'id');
+  let r;
+  let created;
+  try {
+    r = await hostRun(rt.bin, [runArgs[0], '--cidfile', cidFile, ...runArgs.slice(1)], { cwd: worktree, timeoutMs });
+    created = fs.existsSync(cidFile);
+  } finally {
+    fs.rmSync(cidDir, { recursive: true, force: true });
   }
-  // 125–127 are the engine's own codes: the daemon refused, or the command does not exist in the image.
-  // Neither is a verdict on the code — and since the suite can exit with 127 too, it is not a reason to
-  // skip either. The host decides.
-  if (r.exitCode >= 125 && r.exitCode <= 127) {
+  if (!created) {
+    const isolationReason = r.spawnError ? `${rt.runtime} could not be started` : `${rt.runtime} could not create a container from ${img.image}`;
+    lg.warn(`${isolationReason} — verifying on the host`);
     const host = await hostRun(command, args, { cwd, timeoutMs });
-    return { ...host, isolated: false, isolationReason: `${command} could not be run inside ${img.image}` };
+    return { ...host, isolated: false, isolationReason };
   }
-  // An image that is not present locally fails before the step ever runs. Falling back is right —
-  // refusing to verify at all would be worse — but it must be reported as a non-isolated run.
-  if (r.exitCode !== 0 && /Unable to find image|manifest unknown|pull access denied/i.test(r.output || '')) {
-    lg.warn(`image ${img.image} is not available — falling back to host verification`);
-    const host = await hostRun(command, args, { cwd, timeoutMs });
-    return { ...host, isolated: false, isolationReason: `the image ${img.image} could not be pulled` };
+  // 126/127: the shell's way to say "no such command". Asked again of a FRESH container that never
+  // sees the worktree. When we picked the image from the toolchain, the image is simply the wrong one
+  // and the host decides; when the repository declares its own, that is the project's to fix — a
+  // Dockerfile must not be a way to ask for a run outside the sandbox.
+  if ((r.exitCode === 126 || r.exitCode === 127) && !(await commandInImage(rt.bin, img.image, command, hostRun))) {
+    if (img.source.startsWith('detected toolchain')) {
+      const host = await hostRun(command, args, { cwd, timeoutMs });
+      return { ...host, isolated: false, isolationReason: `${img.image} does not contain ${command}` };
+    }
+    r = { ...r, output: `${command} does not exist in ${img.image}, the image declared by ${img.source}. Add it there, or nothing can be verified.\n${r.output || ''}` };
   }
   return { ...r, isolated: true, runtime: rt.runtime, image: img.image, imageSource: img.source };
 }
