@@ -1,13 +1,15 @@
 import { addTracker, changeTracker, listTrackers, lookAt, outsideItems, removeTracker, takeHeld } from '../../connect/trackers.js';
+import { ACTIVE_PROJECT_ID } from '../../config.js';
 import { audit } from '../platformDb.js';
+import { can } from '../rbac.js';
 import { gone } from '../undo.js';
 
 /** Where reports and remarks come from: GitHub, GitLab and Jira. The token goes in and never comes out. */
 export function mountTrackerRoutes(app, { wrap }) {
   const by = (req) => req.user?.email || 'operator';
-  const told = (t) => ({ kind: t.kind, place: t.place, label: t.label, close: t.close, requests: t.requests, push: t.push, enabled: t.enabled });
+  const told = (t) => ({ kind: t.kind, place: t.place, label: t.label, close: t.close, requests: t.requests, push: t.push, ask: t.ask, enabled: t.enabled });
 
-  app.get('/api/governance/trackers', wrap((_req, res) => res.json({ trackers: listTrackers(), items: outsideItems() })));
+  app.get('/api/governance/trackers', wrap((req, res) => res.json({ trackers: listTrackers(), items: outsideItems({ text: can(ACTIVE_PROJECT_ID, req.user, 'code.read') }) })));
   app.post('/api/governance/trackers', wrap(async (req, res) => {
     const t = await addTracker(req.body || {});
     audit('tracker.added', { actor: by(req), target: String(t.id), detail: told(t) });

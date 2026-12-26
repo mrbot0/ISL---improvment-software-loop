@@ -245,4 +245,5 @@ export default {
   'opened again': 'riaperta',
   'the branch there has commits that ISL did not send: they were left as they are': 'là il ramo ha modifiche che ISL non ha mandato: sono rimaste come sono',
   'the branch could not be sent: check what the token may do': 'non è stato possibile mandare il ramo: controlla che cosa può fare il token',
+  'it speaks to an AI agent, or hides something that does': 'parla a un agente AI, o nasconde qualcosa che lo fa',
 };

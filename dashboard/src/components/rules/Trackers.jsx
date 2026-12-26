@@ -18,7 +18,7 @@ const TOKENS = {
   gitlab: 'GitLab, the settings of the project, Access tokens: role Developer, permission api.',
   jira: 'In the cloud: id.atlassian.com, Security, API tokens. On a server of yours: a personal access token, and no email.',
 };
-const EMPTY = { kind: 'github', site: '', place: '', user: '', token: '', label: 'isl', close: true, requests: false, push: false };
+const EMPTY = { kind: 'github', site: '', place: '', user: '', token: '', label: 'isl', close: true, requests: false, push: false, ask: null };
 
 /** Reports become work and are closed when the change is out; what reviewers write on the pull request becomes a correction. */
 export default function Trackers({ toast, canWrite = true }) {
@@ -42,7 +42,7 @@ export default function Trackers({ toast, canWrite = true }) {
       <Resource {...res} isEmpty={(d) => !d?.trackers}>
         {(d) => (
           <>
-            {!d.trackers.length && editing !== 'new' && <Empty icon="link" title={tr('Nothing connected yet')} hint={tr('Only the reports with the label you choose are taken: on a public project anybody can write one, but only who belongs to it can label it.')} />}
+            {!d.trackers.length && editing !== 'new' && <Empty icon="link" title={tr('Nothing connected yet')} hint={tr('Only the reports with the label you choose are taken. On GitHub and GitLab only who belongs to the project can label one.')} />}
             {d.trackers.length > 0 && (
               <ul className="divide-y divide-ink-800">
                 {d.trackers.map((t) => (
@@ -64,7 +64,7 @@ export default function Trackers({ toast, canWrite = true }) {
 
 function Connection({ tracker: t, busy, canWrite, onLook, onEdit, onRemove, onSwitch }) {
   const name = `${KINDS[t.kind]} ${t.place}`;
-  const does = [t.close && tr('closes them when released'), t.requests && tr('one pull request for the changes'), t.push && tr('sends the branch')].filter(Boolean);
+  const does = [t.ask && tr('each is read by a person first'), t.close && tr('closes them when released'), t.requests && tr('one pull request for the changes'), t.push && tr('sends the branch')].filter(Boolean);
   const button = (icon, label, onClick, more = {}) => <button type="button" className="btn-ghost" disabled={busy} onClick={onClick} aria-label={label} title={label} {...more}><Icon name={icon} /></button>;
   return (
     <div className="flex flex-wrap items-start gap-3 text-[12px]">
@@ -95,10 +95,12 @@ function TrackerForm({ tracker = null, busy, onSave, onCancel }) {
   const set = (patch) => setV({ ...v, ...patch });
   const text = (key, more = {}) => ({ className: 'input', value: v[key], onChange: (e) => set({ [key]: e.target.value }), ...more });
   const github = v.kind === 'github';
+  const asks = v.ask ?? v.kind === 'jira';
   const submit = (e) => {
     e.preventDefault();
     const { kind, site, place, user, token, label, close, requests, push } = v;
-    onSave({ ...(tracker ? {} : { kind }), ...(site.trim() ? { site: site.trim() } : {}), place, user, label, close, ...(github ? { requests, push: requests && push } : {}), ...(token ? { token } : {}) });
+
+    onSave({ ...(tracker ? {} : { kind }), ...(site.trim() ? { site: site.trim() } : {}), place, user, label, close, ask: asks, ...(github ? { requests, push: requests && push } : {}), ...(token ? { token } : {}) });
   };
   return (
     <form className="space-y-3 border-t border-ink-800 pt-3" onSubmit={submit} aria-label={tracker ? tr('Correct {name}', { name: tracker.place }) : tr('Connect a project')}>
@@ -117,6 +119,7 @@ function TrackerForm({ tracker = null, busy, onSave, onCancel }) {
         <Field label={tr('Token')} hint={tracker ? tr('Leave it empty to keep the one there is.') : tr(TOKENS[v.kind])} className="min-w-0 flex-1 basis-72"><input {...text('token', { type: 'password', autoComplete: 'new-password', required: !tracker })} /></Field>
       </div>
       <div className="space-y-2">
+        <Check label={tr('A person reads each report before it becomes work')} hint={v.kind === 'jira' ? tr('In Jira whoever writes a report can also label it: without this, their words reach the agents at once.') : tr('Without it, a report with the label becomes work at once. One that speaks to the agents always waits.')} checked={asks} onChange={(ask) => set({ ask })} />
         <Check label={tr('Answer and close a report when its change is released')} hint={tr('What ISL writes there is seen by whoever sees the project.')} checked={v.close} onChange={(close) => set({ close })} />
         {github && <Check label={tr('Open a pull request with the changes, and follow what is said about it')} hint={tr('A remark on a line, or a comment that starts with /isl, becomes a correction. Only from who belongs to the project.')} checked={v.requests} onChange={(requests) => set({ requests })} />}
         {github && v.requests && <Check label={tr('Send the branch of the agents to GitHub')} hint={tr('Without it, the branch has to be sent by you. ISL never overwrites a commit it did not send.')} checked={v.push} onChange={(push) => set({ push })} />}
@@ -139,12 +142,13 @@ function Items({ items, busy, canWrite, onTake }) {
     <>
       {held.length > 0 && (
         <Note tone="warn">
-          <p>{tr('What is written here speaks to an AI agent, or hides something from who reads. Read it before it becomes work.')}</p>
+          <p>{tr('Somebody wrote these outside. Read them before they become work for the agents.')}</p>
           <ul className="space-y-2">
             {held.map((i) => (
               <li key={i.id}>
                 <Where item={i} />
-                <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-slate-400" tabIndex={0} role="region" aria-label={tr('Text of {name}', { name: i.title })}>{i.text}</p>
+                {i.note && <p className="text-amber-300">{say(i.note)}</p>}
+                {i.text && <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-slate-400" tabIndex={0} role="region" aria-label={tr('Text of {name}', { name: i.title })}>{i.text}</p>}
                 {canWrite && <button type="button" className="btn-ghost" disabled={busy} onClick={() => onTake(i)}>{tr('It is fine: add it to the backlog')}</button>}
               </li>
             ))}

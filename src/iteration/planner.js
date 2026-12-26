@@ -73,13 +73,19 @@ function candidateLine(c) {
     c.ref.startsWith('fn:') ? { functionId: Number(c.ref.slice(3)), limit: 1 }
       : c.ref.startsWith('feat:') ? { featureId: Number(c.ref.slice(5)), limit: 1 } : {},
   );
-  return `- ref=${c.ref} [${c.kind}] ${c.target}${c.file ? ` (${c.file})` : ''} — ${c.agent === 'debugger' ? `\n${asData(c.why, 'the error that was reported')}\n` : c.outside ? `\n${asData(c.why, 'what was asked from outside')}\n` : c.why}`
+  return `- ref=${c.ref} [${c.kind}] ${c.outside ? 'asked from outside' : c.target}${c.file ? ` (${c.file})` : ''} — ${c.agent === 'debugger' ? `\n${asData(c.why, 'the error that was reported')}\n` : c.outside ? `\n${asData(`${c.target}\n${c.why}`, 'what was asked from outside')}\n` : c.why}`
     + (c.hasTests === true ? ' · ALREADY HAS A TEST FILE — do not propose writing one; improve the code itself'
       : c.hasTests === false ? ' · has no test file yet' : '')
     + (c.askedBy ? ` · handed over by the ${c.askedBy} agent, who saw it and could not do it` : '')
     + (c.agent ? ` · meant for: ${c.agent}` : '')
     + (c.stageOf ? ` · STAGE ${c.stage} of "${c.stageOf}": the stages before it are already in the code. Plan this stage only` : '')
     + (last ? `\n    TRIED BEFORE: ${attemptLine(last)}. Plan a different approach, not the same one again.` : '');
+}
+
+/** What a stage is a stage of. The title of an entry that came from outside was not written here, so only its number is said. */
+function stagesFrom(parentId) {
+  const parent = parentId ? getFeature(parentId) : null;
+  return !parent ? null : isFromOutside(parent.source) ? `entry ${parent.id} of the backlog` : parent.title;
 }
 
 /** What a task says it removes on purpose. "none" is how a model fills a list it has nothing for. */
@@ -215,7 +221,7 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
       agent: f.agent,
       askedBy: f.askedBy,
       stage: f.stage,
-      stageOf: f.parentId ? getFeature(f.parentId)?.title ?? null : null,
+      stageOf: stagesFrom(f.parentId),
     })),
   ];
   // The DECISION NETWORK re-ranks the backlog by expected value = impact × the fleet's

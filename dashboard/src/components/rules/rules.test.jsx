@@ -452,7 +452,7 @@ describe('work from outside', () => {
   it('connects a project, and sends only what was filled in', async () => {
     serve({ trackers: { trackers: [], items: [] }, addTracker: { id: 1 } });
     const { container } = render(<Trackers toast={vi.fn()} canWrite />);
-    expect(await screen.findByText(/only who belongs to it can label it/)).toBeInTheDocument();
+    expect(await screen.findByText(/only who belongs to the project can label one/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Connect a project' }));
     fireEvent.change(screen.getByLabelText(/^Project/), { target: { value: 'acme/shop' } });
     fireEvent.change(screen.getByLabelText(/^Token/), { target: { value: 'secret' } });
@@ -461,7 +461,7 @@ describe('work from outside', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Send the branch/ }));
     expect(await axe(container)).toHaveNoViolations();
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    await waitFor(() => expect(H.api.addTracker).toHaveBeenCalledWith({ kind: 'github', place: 'acme/shop', user: '', label: 'isl', close: true, requests: true, push: true, token: 'secret' }));
+    await waitFor(() => expect(H.api.addTracker).toHaveBeenCalledWith({ kind: 'github', place: 'acme/shop', user: '', label: 'isl', close: true, ask: false, requests: true, push: true, token: 'secret' }));
   });
 
   it('shows what was put aside with its text, and takes it only when somebody says so', async () => {
@@ -478,7 +478,7 @@ describe('work from outside', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Correct GitHub acme/shop' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Answer and close/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(H.api.updateTracker).toHaveBeenCalledWith(1, { site: 'https://github.com', place: 'acme/shop', user: '', label: 'isl', close: false, requests: true, push: false }));
+    await waitFor(() => expect(H.api.updateTracker).toHaveBeenCalledWith(1, { site: 'https://github.com', place: 'acme/shop', user: '', label: 'isl', close: false, ask: false, requests: true, push: false }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove GitHub acme/shop' }));
     await waitFor(() => expect(H.api.deleteTracker).toHaveBeenCalledWith(1));
   });
