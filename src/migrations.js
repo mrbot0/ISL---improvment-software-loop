@@ -55,6 +55,14 @@ export const PROJECT_STEPS = [
   })],
   ['a task says how many tokens it used, and an agent has a limit on them', (db) => addColumns(db, { agents: { max_tokens: 'INTEGER' }, tasks: { tokens: 'INTEGER' } })],
   ['a run keeps the rule its score was made with', (db) => addColumns(db, { iterations: { score_rule: 'TEXT' } })],
+  ['a conversation with the assistant belongs to a person', (db) => {
+    addColumns(db, { messages: { thread: 'INTEGER' } });
+    const said = columnsOf(db, 'messages').size ? db.prepare('SELECT MIN(ts) AS first, MAX(ts) AS last FROM messages').get() : {};
+    if (!said.first) return;
+    db.exec('CREATE TABLE IF NOT EXISTS chat_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)');
+    const { lastInsertRowid } = db.prepare("INSERT INTO chat_threads (owner, title, created_at, updated_at) VALUES (NULL, 'Everybody', ?, ?)").run(said.first, said.last);
+    db.prepare('UPDATE messages SET thread = ?').run(lastInsertRowid);
+  }],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

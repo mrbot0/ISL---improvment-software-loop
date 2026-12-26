@@ -161,13 +161,23 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts DESC);
 
+-- The conversations with the assistant (src/chatThreads.js). Without an owner: from when everybody shared one.
+CREATE TABLE IF NOT EXISTS chat_threads (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner      TEXT,
+  title      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS messages (
   id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread   INTEGER,
   role     TEXT NOT NULL,      -- user | assistant | tool
   content  TEXT NOT NULL,
   meta     TEXT NOT NULL DEFAULT '{}',
   ts       INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread, id);
 
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
@@ -665,24 +675,6 @@ export const listEvents = (limit = 200, before = NEWEST) =>
     .all(before, limit)
     .map((r) => ({ id: r.id, type: r.type, runId: r.run_id, agentId: r.agent_id, ts: r.ts, ...P(r.payload, {}) }))
     .reverse();
-
-/* ------------------------------- messages --------------------------------- */
-
-export function addMessage(role, content, meta = {}) {
-  const r = db
-    .prepare('INSERT INTO messages (role, content, meta, ts) VALUES (?, ?, ?, ?)')
-    .run(role, content, J(meta), now());
-  return Number(r.lastInsertRowid);
-}
-
-export const listMessages = (limit = 100) =>
-  db
-    .prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?')
-    .all(limit)
-    .map((r) => ({ id: r.id, role: r.role, content: r.content, meta: P(r.meta, {}), ts: r.ts }))
-    .reverse();
-
-export const clearMessages = () => db.prepare('DELETE FROM messages').run().changes;
 
 /* ---------------------------- manager briefs ------------------------------ */
 

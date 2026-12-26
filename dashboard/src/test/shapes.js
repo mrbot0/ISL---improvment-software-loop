@@ -17,7 +17,7 @@ export const API_SHAPES = {
     ],
     counts: { urgent: 1, soon: 1, whenever: 1 }, unavailable: [],
   },
-  messages: [],
+  chatThreads: [],
   iterations: [
     { id: 4, status: 'rolled_back', planTitle: 'Improve y', startedAt: now, finishedAt: now, scores: { total: 51 }, filesChanged: 1 },
     { id: 3, status: 'committed', planTitle: 'Improve x', startedAt: now, finishedAt: now, scores: { total: 84 }, filesChanged: 2 },

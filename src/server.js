@@ -20,7 +20,6 @@ import { bus, emit } from './bus.js';
 import { boot, keepEvent, lastSeq, missedSince } from './platform/recentEvents.js';
 import { noticesFor, readNotices } from './platform/notices.js';
 import {
-  clearMessages,
   computeMetrics,
   countPlansByCriticality,
   getAgent,
@@ -31,7 +30,6 @@ import {
   listEvents,
   listLogs,
   listManagerMessages,
-  listMessages,
   listProposals,
   listRuns,
   listPrompts,
@@ -90,6 +88,7 @@ import { SHUTDOWN_EXIT_CODE } from './core/shutdownCode.js';
 import { approveProposal, applyProposal, rejectProposal } from './apply.js';
 import { verifyProposal } from './sandbox/verifier.js';
 import { handleChatTurn } from './chat.js';
+import { backTo, deleteThread, listThreads, messagesOf, openThread, renameThread } from './chatThreads.js';
 import { health } from './ollama.js';
 import { currentBranch, headCommit, isDirty, repoState } from './sandbox/worktree.js';
 import { seedAdmin, reapSessions } from './platform/users.js';
@@ -655,14 +654,19 @@ app.post('/api/proposals/:id/reverify', wrap(async (req, res) => {
 
 /* ---------------------------------- chat ----------------------------------- */
 
-app.get('/api/chat/messages', wrap((_req, res) => ok(res, listMessages(100))));
-app.delete('/api/chat/messages', wrap((_req, res) => ok(res, { cleared: clearMessages() })));
+app.get('/api/chat/threads', wrap((req, res) => ok(res, listThreads(req.user, { q: req.query.q }))));
+app.get('/api/chat/threads/:id', wrap((req, res) => ok(res, messagesOf(req.user, req.params.id))));
+app.patch('/api/chat/threads/:id', wrap((req, res) => ok(res, renameThread(req.user, req.params.id, req.body?.title))));
+app.delete('/api/chat/threads/:id', wrap((req, res) => ok(res, gone(req, deleteThread(req.user, req.params.id)))));
 
 /** Streams the assistant reply as NDJSON so the UI can render tokens as they land. */
 app.post('/api/chat', wrap(async (req, res) => {
   const text = String(req.body?.message ?? '').trim();
   const images = Array.isArray(req.body?.images) ? req.body.images.slice(0, 4) : [];
   if (!text && !images.length) throw new Error('message is required');
+  // Before the answer starts, so that somebody else's conversation is refused with an error and not with a stream.
+  const thread = openThread(req.user, req.body?.thread, text || '(image)');
+  if (req.body?.instead) backTo(thread, req.body.instead);
 
   res.writeHead(200, {
     'content-type': 'application/x-ndjson; charset=utf-8',
@@ -680,13 +684,16 @@ app.post('/api/chat', wrap(async (req, res) => {
 
   try {
     const result = await handleChatTurn(text, {
+      thread,
+      view: req.body?.view,
+      onStart: (m) => send({ type: 'start', ...m }),
       user: req.user,
       images,
       signal: ac.signal,
       onToken: (t) => send({ type: 'token', text: t }),
       onTool: (t) => send({ type: 'tool', name: t.name, args: t.args }),
     });
-    send({ type: 'done', content: result.content, tools: result.tools });
+    send({ type: 'done', ...result });
   } catch (err) {
     if (!ac.signal.aborted) send({ type: 'error', error: err.message });
   }

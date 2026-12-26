@@ -19,6 +19,8 @@ export const isStream = (type) => /\.token$/.test(type);
 export function keepEvent(event) {
   if (isStream(event.type)) return event;
   const numbered = { ...event, seq: ++last };
+  // Another project, and maybe other people: what happened in the one before is not told again under the new one.
+  if (event.type === 'project.activated') kept.length = 0;
   kept.push(numbered);
   if (kept.length > MOST) kept.splice(0, kept.length - MOST);
   return numbered;

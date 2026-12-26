@@ -95,8 +95,10 @@ export const api = {
   reject: (id, reason) => post(`/api/proposals/${id}/reject`, { reason }),
   reverify: (id) => post(`/api/proposals/${id}/reverify`),
 
-  messages: () => get('/api/chat/messages'),
-  clearMessages: () => del('/api/chat/messages'),
+  chatThreads: (q = '') => get('/api/chat/threads?' + new URLSearchParams({ q })),
+  chatThread: (id) => get(`/api/chat/threads/${id}`),
+  renameChat: (id, title) => patch(`/api/chat/threads/${id}`, { title }),
+  deleteChat: (id) => del(`/api/chat/threads/${id}`),
 
   // iteration engine
   // The path stays a literal and the query is built beside it: an endpoint hidden inside a
@@ -409,17 +411,19 @@ export const api = {
 };
 
 /**
- * Streams one chat turn. Yields `{type:'token'|'tool'|'done'|'error', ...}`.
+ * Streams one chat turn. Yields `{type:'start'|'token'|'tool'|'done'|'error', ...}`.
+ * `thread`: the conversation, or none for a new one. `instead`: the message this one takes the place of, with what
+ * came after it. `view`: what is open on the page.
  * The server speaks NDJSON so partial lines must be buffered across chunks.
  */
-export async function* chatStream(message, signal, images = []) {
+export async function* chatStream(message, { signal, images = [], thread, instead, view } = {}) {
   const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ message, images }),
+    body: JSON.stringify({ message, images, thread, instead, view }),
     signal,
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `HTTP ${res.status}`);
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

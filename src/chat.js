@@ -4,12 +4,10 @@ import { ACTIVE_PROJECT_ID, REPO_ROOT, ollama } from './config.js';
 import { describeShape, exampleGlob, repoShape } from './core/projectRoots.js';
 import { chat as ollamaChat, toolArgs } from './ollama.js';
 import {
-  addMessage,
   getAgent,
   getAllManagerBriefs,
   getProposal,
   listAgents,
-  listMessages,
   listProposals,
   listRuns,
   updateAgent,
@@ -33,6 +31,9 @@ import { decideAdvice } from './managers/advice.js';
 import { questionsFor } from './managers/duties.js';
 import { runningManagers as managers } from './managers/index.js';
 import { log } from './logger.js';
+import { getIteration, listIterations, listPhases, listTasks } from './db_iteration.js';
+import { roomForTalk, tokensIn, usualContext } from './core/modelContext.js';
+import { addToThread, cardsOf, namedIn, openThread, saidIn } from './chatThreads.js';
 
 const SYSTEM = `
 You are Alfred — the operations assistant for ISL, an autonomous software-improvement platform.
@@ -53,6 +54,8 @@ BEHAVIOUR
 - What the active project is made of is stated at the end of this message, read from its files. Do not
   assume any other language, framework, folder or service.
 - When you change an agent's scope/objective, restate the new value so the operator can catch a mistake.
+- Name a proposal or a run with its number after a hash, as in #12: the operator then gets a card with its buttons.
+- When the message says "this" (this run, this proposal), it is what the operator has open, stated at the end.
 - Be concise. The operator reads you in a sidebar, not a report. Answer in the operator's language.
 `.trim();
 
@@ -203,6 +206,14 @@ const TOOLS = [
         properties: { proposal_id: { type: 'integer' } },
         required: ['proposal_id'],
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_run',
+      description: 'One run of the loop: its plan, what each check said, its score, and why it failed if it did. Without a number: the last runs.',
+      parameters: { type: 'object', properties: { run_id: { type: 'integer' } } },
     },
   },
   {
@@ -447,6 +458,20 @@ const HANDLERS = {
     return `Re-verified #${proposal_id}: ${v.ok ? 'PASS' : 'FAIL'}. ${J(v.checks?.map((c) => ({ [c.name]: c.ok })) ?? [])}`;
   },
 
+  get_run: ({ run_id }) => {
+    if (!run_id) return J(listIterations(8).map((r) => ({ id: r.id, status: r.status, title: r.planTitle, score: r.scores.total, files: r.filesChanged, failure: r.failure?.title })));
+    const r = getIteration(run_id, { withDiff: true });
+    if (!r) return `No such run: ${run_id}`;
+    return J({
+      id: r.id, status: r.status, title: r.planTitle, scores: r.scores, lowest_total: r.scoreRule?.bar,
+      files: r.filesChanged, churn: `+${r.additions}/-${r.deletions}`, commit: r.commitSha,
+      steps: listPhases(r.id).map((p) => ({ step: p.phase, status: p.status, score: p.score, says: p.summary })),
+      tasks: listTasks(r.id).map((t) => ({ title: t.title, agent: t.agent, status: t.status, files: t.files })),
+      failure: r.failure && { title: r.failure.title, explanation: r.failure.explanation, remedy: r.failure.remedy }, error: r.error,
+      diff: r.diff?.length > 6000 ? `${r.diff.slice(0, 6000)}\n…[the rest is in the dashboard]` : r.diff,
+    });
+  },
+
   recent_activity: ({ limit = 8 }) =>
     J(
       listRuns(Math.min(20, limit)).map((r) => ({
@@ -581,10 +606,6 @@ const HANDLERS = {
   },
 };
 
-/**
- * Handle one operator turn. Streams assistant tokens through `onToken` and
- * surfaces each tool call through `onTool` so the UI can show what it did.
- */
 /** Asking Alfred must not be a way around one's own role: same capabilities as the buttons. */
 export const TOOL_CAPS = {
   configure_agent: 'scope.write',
@@ -600,35 +621,114 @@ export const TOOL_CAPS = {
   decide_advice: 'scope.write',
 };
 
-export async function handleChatTurn(userText, { images = [], onToken, onTool, signal, user = null } = {}) {
-  addMessage('user', userText, images.length ? { images: images.length } : {});
+/**
+ * What the assistant is given to work with. The descriptions of all the tools are some three thousand tokens: read
+ * without noticing by a model that reads thirty thousand, and half of what a small one can hold. There it gets the
+ * ones that answer most questions, and one more that hands out the others by subject.
+ */
+const SUBJECTS = {
+  agents: ['configure_agent', 'run_agent', 'recent_activity'],
+  loop: ['control_loop', 'run_research', 'get_shipped_summary', 'get_reliability'],
+  proposals: ['approve_proposal', 'reject_proposal', 'reverify_proposal'],
+  project: ['get_project_context', 'build_context', 'get_code_composition', 'get_compliance', 'run_compliance_check', 'list_projects', 'switch_project'],
+  managers: ['list_managers', 'ask_manager', 'decide_advice'],
+};
+const SHARE_FOR_TOOLS = 0.2;
+const MORE_TOOLS = {
+  type: 'function',
+  function: {
+    name: 'more_tools',
+    description: `Get the tools of a subject. ${Object.entries(SUBJECTS).map(([k, names]) => `${k}: ${names.join(', ')}`).join('; ')}.`,
+    parameters: { type: 'object', properties: { subject: { type: 'string', enum: Object.keys(SUBJECTS) } }, required: ['subject'] },
+  },
+};
+const bySubject = new Set(Object.values(SUBJECTS).flat());
 
-  // Replay a SHORT recent history — enough for continuity, small enough to keep
-  // the prompt (and therefore the first-token latency) low. Alfred is a fast
-  // command surface, not a long conversation.
-  const history = listMessages(10)
-    .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => ({ role: m.role, content: m.content }));
+/** @param {number} reads  how many tokens the model reads at once  @param {string[]} asked  the subjects it asked for */
+export function toolsFor(reads, asked = []) {
+  if (tokensIn(JSON.stringify(TOOLS).length) <= reads * SHARE_FOR_TOOLS) return TOOLS;
+  const wanted = new Set(asked.flatMap((s) => SUBJECTS[s] || []));
+  return [...TOOLS.filter((t) => !bySubject.has(t.function.name) || wanted.has(t.function.name)), MORE_TOOLS];
+}
 
-  const messages = [{ role: 'system', content: systemPrompt() }, ...history];
+const short = (text, most) => (text.length <= most ? text : `${text.slice(0, Math.ceil(most * 0.6))}\n[…]\n${text.slice(-Math.floor(most * 0.4))}`);
 
-  // Attach imported images to the current (last) user message. Ollama expects
-  // raw base64 (no data: prefix). Only vision-capable chat models will use them.
-  if (images.length) {
-    const stripped = images.map((s) => String(s).replace(/^data:[^;]+;base64,/, ''));
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === 'user') {
-        messages[i] = { ...messages[i], images: stripped };
-        break;
-      }
-    }
+/** As much of the conversation as fits, from the end. An old answer that is very long is remembered in short. */
+export function rememberedFrom(said, room) {
+  const out = [];
+  for (const m of [...said].reverse()) {
+    const content = short(m.content, out.length ? 2000 : room);
+    room -= content.length;
+    if (room < 0 && out.length) break;
+    out.unshift({ role: m.role, content });
   }
-  const usedTools = [];
+  while (out.length > 1 && out[0].role !== 'user') out.shift();
+  return out;
+}
 
-  for (let step = 0; step < 6; step++) {
+/** What the operator has open, in words the model can use. The page sends only where it is: the rest is read here. */
+export function lookingAt(view) {
+  if (!view || typeof view !== 'object') return null;
+  const lines = [];
+  const page = /^[a-z][a-z-]{0,40}$/.test(view.page) ? view.page : null;
+  const [run] = cardsOf(view.run ? [{ kind: 'run', id: Number(view.run) }] : []);
+  const [proposal] = cardsOf(view.proposal ? [{ kind: 'proposal', id: Number(view.proposal) }] : []);
+  if (page) lines.push(`the page "${page}" of the dashboard`);
+  if (run) lines.push(`run #${run.id}, "${run.title || 'without a plan'}" (${run.status}${run.score != null ? `, score ${run.score}` : ''}): get_run has the rest`);
+  if (proposal) lines.push(`proposal #${proposal.id}, "${proposal.title}" (${proposal.status}): get_proposal has the rest`);
+  return lines.length ? `WHAT THE OPERATOR HAS OPEN NOW: ${lines.join('; ')}.` : null;
+}
+
+/** The numbered things a tool brought back or was asked about: an answer that names them gets their card. */
+const SEEN = {
+  get_proposal: ({ proposal_id }) => [['proposal', proposal_id]], approve_proposal: ({ proposal_id }) => [['proposal', proposal_id]],
+  reject_proposal: ({ proposal_id }) => [['proposal', proposal_id]], reverify_proposal: ({ proposal_id }) => [['proposal', proposal_id]],
+  list_proposals: (_args, result) => idsIn(result).map((id) => ['proposal', id]),
+  get_run: ({ run_id }, result) => (run_id ? [['run', run_id]] : idsIn(result).map((id) => ['run', id])),
+};
+const idsIn = (json) => { try { return JSON.parse(json).map((x) => x.id); } catch { return []; } };
+
+/**
+ * One turn: what the operator says, the tools the assistant uses, and its answer.
+ * @param {{ thread?: number, view?: object, onStart?: Function, onToken?: Function, onTool?: Function }} opts
+ *   `onToken` gets the answer as it is written, `onTool` each tool as it is used.
+ */
+export async function handleChatTurn(userText, { thread, view = null, images = [], onStart, onToken, onTool, signal, user = null } = {}) {
+  const project = ACTIVE_PROJECT_ID;
+  let talk = thread ?? openThread(user, null, userText);
+  const asked = addToThread(talk, 'user', userText, images.length ? { images: images.length } : {});
+  onStart?.({ thread: talk, message: asked });
+
+  const reads = usualContext(ollama.chatModel);
+  const subjects = [];
+  const system = [systemPrompt(), lookingAt(view)].filter(Boolean).join('\n\n');
+  const fixed = system.length + JSON.stringify(toolsFor(reads)).length;
+  const earlier = saidIn(talk).filter((m) => m.role === 'user' || m.role === 'assistant');
+  // Half of what is left: the other half is for what the tools bring back.
+  const messages = [{ role: 'system', content: system }, ...rememberedFrom(earlier, Math.min(24_000, roomForTalk(ollama.chatModel, fixed, 4000) / 2))];
+
+  // The images go with what was just said, without the "data:" in front. Only a model that sees uses them.
+  if (images.length) {
+    const last = messages.findLastIndex((m) => m.role === 'user');
+    messages[last] = { ...messages[last], images: images.map((s) => String(s).replace(/^data:[^;]+;base64,/, '')) };
+  }
+
+  const usedTools = [];
+  const seen = earlier.slice(-6).flatMap((m) => m.meta.refs || []);
+  if (view?.run) seen.push({ kind: 'run', id: Number(view.run) });
+  if (view?.proposal) seen.push({ kind: 'proposal', id: Number(view.proposal) });
+  const finish = (content) => {
+    // The project changed on the way: its database is another one, and the conversation goes on there.
+    if (ACTIVE_PROJECT_ID !== project) { talk = openThread(user, null, userText); addToThread(talk, 'user', userText); }
+    const refs = namedIn(content, seen);
+    const id = addToThread(talk, 'assistant', content, { tools: usedTools, ...(refs.length ? { refs } : {}) });
+    return { id, thread: talk, content, tools: usedTools, cards: cardsOf(refs) };
+  };
+
+  for (let step = 0; step < 8; step++) {
     const { content, toolCalls } = await ollamaChat({
       messages,
-      tools: TOOLS,
+      tools: toolsFor(reads, subjects),
       model: ollama.chatModel,
       purpose: 'chat',
       think: false, // the operator wants an answer, not a monologue
@@ -638,16 +738,17 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
     });
 
     messages.push({ role: 'assistant', content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
-
-    if (!toolCalls.length) {
-      const answer = content.trim();
-      addMessage('assistant', answer, { tools: usedTools });
-      return { content: answer, tools: usedTools };
-    }
+    if (!toolCalls.length) return finish(content.trim());
 
     for (const call of toolCalls) {
       const name = call.function?.name;
       const args = toolArgs(call);
+      if (name === 'more_tools') { // a matter between the model and ISL: nothing the operator needs to see
+        const known = Object.hasOwn(SUBJECTS, args.subject);
+        if (known) subjects.push(args.subject);
+        messages.push({ role: 'tool', tool_name: name, content: known ? `You can now use: ${SUBJECTS[args.subject].join(', ')}.` : `Subjects: ${Object.keys(SUBJECTS).join(', ')}` });
+        continue;
+      }
       onTool?.({ name, args });
       usedTools.push({ name, args });
 
@@ -657,7 +758,8 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
         if (needs && !can(ACTIVE_PROJECT_ID, user, needs)) {
           result = `Refused: the signed-in user's role does not allow this (${needs}). Tell them, and do not try another way.`;
         } else {
-          result = HANDLERS[name] ? await HANDLERS[name](args, { user }) : `Unknown tool: ${name}`;
+          result = Object.hasOwn(HANDLERS, name) ? await HANDLERS[name](args, { user }) : `Unknown tool: ${name}`;
+          for (const [kind, id] of SEEN[name]?.(args, result) ?? []) if (Number.isInteger(Number(id))) seen.push({ kind, id: Number(id) });
         }
       } catch (err) {
         result = `Error: ${err.message}`;
@@ -665,10 +767,7 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
       messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, result) });
     }
   }
-
-  const fallback = 'I hit the tool-call limit for this turn. Ask me again, more narrowly.';
-  addMessage('assistant', fallback, { tools: usedTools });
-  return { content: fallback, tools: usedTools };
+  return finish('I hit the tool-call limit for this turn. Ask me again, more narrowly.');
 }
 
 export { TOOLS as CHAT_TOOLS };

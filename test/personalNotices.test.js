@@ -57,6 +57,11 @@ test('a page that comes back gets what it missed, or is told that it must start 
   assert.equal(missedSince(boot, from).length, 2);
   assert.deepEqual(missedSince(boot, lastSeq()), []);
   for (const [life, seq] of [['another life', from], [boot, lastSeq() + 1], [boot, 'x'], [boot, -1]]) assert.equal(missedSince(life, seq), null);
+  // Another project may have other people: nothing of the one before is told again.
+  const before = lastSeq();
+  keepEvent({ type: 'project.activated', projectId: 'other' });
+  assert.equal(missedSince(boot, first.seq), null);
+  assert.deepEqual(missedSince(boot, before).map((e) => e.type), ['project.activated']);
   for (let i = 0; i < 2100; i++) keepEvent({ type: 'log', message: 'm' });
   assert.equal(missedSince(boot, from), null);
 });

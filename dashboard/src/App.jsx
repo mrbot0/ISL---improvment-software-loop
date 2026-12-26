@@ -125,6 +125,14 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
 
   /* ── doing things ── */
 
+  // What the assistant is told is open, so that "this run" needs no number.
+  const runOnPage = Number(/^iterations\/(\d+)/.exec(view)?.[1]) || (wanted === 'flow' ? activeRun?.id : null);
+  const onPage = { page: wanted || pageId, ...(runOnPage && { run: runOnPage }), ...(openId != null && { proposal: openId }) };
+  const openCard = ({ kind, id }) => {
+    if (kind === 'proposal') setOpenId(id); else go(`iterations/${id}`);
+    setChatOpen(false); // it covers what was just opened, and is as it was when it opens again
+  };
+
   const guard = async (fn, successMsg) => {
     setBusy(true);
     try {
@@ -315,7 +323,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
       {chatOpen && <div className="fixed inset-0 z-30 bg-black/40" onClick={() => setChatOpen(false)} aria-hidden="true" />}
       {/* Kept mounted so a conversation in progress survives closing the panel, but out of reach while closed. */}
       <div className={`fixed inset-y-0 right-0 z-40 flex w-[420px] max-w-full flex-col border-l border-ink-800 bg-ink-950 transition-transform duration-200 ${chatOpen ? 'translate-x-0' : 'invisible translate-x-full'}`} style={{ boxShadow: chatOpen ? 'var(--elev-3)' : 'none' }}>
-        <Chat onStateChange={actions.refetch} onClose={() => setChatOpen(false)} />
+        <Chat key={store.project} onStateChange={actions.refetch} onClose={() => setChatOpen(false)} view={onPage} onOpen={openCard} />
       </div>
 
       {openId != null && <ProposalDetail id={openId} onClose={() => setOpenId(null)} onChanged={actions.refetch} />}
