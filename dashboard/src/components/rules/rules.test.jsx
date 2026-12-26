@@ -447,7 +447,6 @@ describe('Best practices', () => {
     render(<TeamRules codeStats={stats} toast={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Remove the rule Ours' }));
     expect(screen.queryByRole('button', { name: 'Remove the rule From the catalogue' })).toBeNull();
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(H.api.deletePractice).toHaveBeenCalledWith(2));
   });
 });

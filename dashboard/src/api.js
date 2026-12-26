@@ -135,6 +135,7 @@ export const api = {
   runtimeBrowse: (dir = '') => get('/api/runtime/browse?' + new URLSearchParams({ dir })),
   addFeature: (body) => post('/api/backlog/features', body),
   updateFeature: (id, body) => patch(`/api/backlog/features/${id}`, body),
+  updateFeatures: (ids, body) => patch('/api/backlog/features', { ids, ...body }),
   deleteFeature: (id) => del(`/api/backlog/features/${id}`),
   report: () => get('/api/report'),
 
@@ -387,6 +388,9 @@ export const api = {
   /* --------------------------- shared memory --------------------------- */
   memory: (scope) => get('/api/memory' + (scope ? '?' + new URLSearchParams({ scope }) : '')),
   addMemory: (body) => post('/api/memory', body),
+  editMemory: (id, body) => patch(`/api/memory/${id}`, body),
+  search: (q) => get(`/api/search?q=${encodeURIComponent(q)}`),
+  undo: (token) => post(`/api/undo/${token}`),
   pinMemory: (id, pinned) => post(`/api/memory/${id}/pin`, { pinned }),
   deleteMemory: (id) => del(`/api/memory/${id}`),
 

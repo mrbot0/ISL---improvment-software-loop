@@ -4,6 +4,7 @@ import { useResource } from '../hooks.js';
 import { api } from '../api.js';
 import { AGENT_META, Churn, Spinner, ago } from './ui.jsx';
 import DiffViewer from './DiffViewer.jsx';
+import { asEntry, asInstructions, useLineComments } from './lineComments.js';
 import { accentRgb } from './charts.jsx';
 import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
@@ -27,6 +28,7 @@ function Proposal({ id, onChanged }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [note, setNote] = useState('');
+  const comments = useLineComments(`proposal:${id}`);
   useEffect(() => setChecking(p?.status === 'verifying'), [p?.status]);
 
   const act = async (what, fn) => {
@@ -45,6 +47,16 @@ function Proposal({ id, onChanged }) {
 
   if (!p) return <div className="p-5"><Resource {...res} rows={6} emptyTitle={tr('This proposal was not found')} /></div>;
   const isIdea = p.status === 'idea';
+  const reject = () => act('reject', async () => {
+    await api.reject(p.id, [note.trim(), asInstructions(comments.list)].filter(Boolean).join('\n'));
+    comments.clear();
+  });
+  const approve = () => act('approve', async () => {
+    await api.approve(p.id, note);
+    if (!comments.list.length) return;
+    await api.addFeature(asEntry(comments.list, p.title));
+    comments.clear();
+  });
   const decided = !OPEN.includes(p.status);
 
   return (
@@ -84,7 +96,7 @@ function Proposal({ id, onChanged }) {
           <p className="mx-auto max-w-md p-6 text-center text-[12px] leading-relaxed text-slate-400">
             {tr('This is an idea found online, not code yet. It is in the backlog, and the fleet will work on it when the loop runs.')}
           </p>
-        ) : <DiffViewer diff={p.diff} />}
+        ) : <DiffViewer diff={p.diff} comments={decided ? null : comments} />}
       </div>
 
       <div className="space-y-2 border-t border-ink-800 bg-ink-900/70 px-5 py-3">
@@ -92,10 +104,15 @@ function Proposal({ id, onChanged }) {
         {p.status === 'failed' && (
           <p className="rounded-lg border border-amber-900/50 bg-amber-950/30 px-2.5 py-1.5 text-[12px] text-amber-300">{tr('The checks failed. If you approve it, the code lands anyway.')}</p>
         )}
+        {!decided && comments.list.length > 0 && (
+          <p role="status" className="text-[12px] text-sky-300">
+            {comments.list.length === 1 ? tr('1 comment on the lines.') : tr('{n} comments on the lines.', { n: comments.list.length })} {tr('If you reject the change, the agent reads them as the reason. If you approve it, they become an entry of the backlog.')}
+          </p>
+        )}
         {isIdea ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[12px] text-slate-500">{tr('If it is of no use, take it off the list.')}</span>
-            <button type="button" className="btn-danger" disabled={!!busy} onClick={() => act('reject', () => api.reject(p.id, 'dismissed research idea'))}>{busy === 'reject' && <Spinner />} {tr('Discard the idea')}</button>
+            <button type="button" className="btn-danger" disabled={!!busy} data-review="reject" onClick={() => act('reject', () => api.reject(p.id, 'dismissed research idea'))}>{busy === 'reject' && <Spinner />} {tr('Discard the idea')}</button>
           </div>
         ) : decided ? (
           p.status !== 'applied' && <div className="flex justify-end"><Recheck busy={busy} onClick={() => act('reverify', () => api.reverify(p.id))} /></div>
@@ -103,8 +120,8 @@ function Proposal({ id, onChanged }) {
           <div className="flex flex-wrap items-center gap-2">
             <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr('Note (optional)')} aria-label={tr('Note (optional)')} className="input min-w-0 flex-1 basis-48" />
             <Recheck busy={busy} onClick={() => act('reverify', () => api.reverify(p.id))} />
-            <button type="button" className="btn-danger" disabled={!!busy} onClick={() => act('reject', () => api.reject(p.id, note))}>{busy === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
-            <button type="button" className="btn-primary" disabled={!!busy} onClick={() => act('approve', () => api.approve(p.id, note))}>
+            <button type="button" className="btn-danger" disabled={!!busy} data-review="reject" onClick={reject}>{busy === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
+            <button type="button" className="btn-primary" disabled={!!busy} data-review="approve" onClick={approve}>
               {busy === 'approve' ? <Spinner /> : <Icon name="check" />} {p.verification?.ok ? tr('Approve') : tr('Approve anyway')}
             </button>
           </div>
@@ -159,6 +176,7 @@ function Panel({ children, onClose }) {
     <div className="fixed inset-0 z-30 flex justify-end bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div
         ref={trapRef}
+        data-review=""
         role="dialog"
         aria-modal="true"
         aria-label={tr('Proposal')}

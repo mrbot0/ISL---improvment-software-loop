@@ -4,7 +4,6 @@ import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
-import { useConfirm } from './ConfirmDialog.jsx';
 import Icon from './Icon.jsx';
 import { DraftForm, Field, useDraft } from './metrics/draft.jsx';
 import { num, when } from './metrics/parts.jsx';
@@ -46,7 +45,6 @@ export default function ModelsPanel({ toast, onDirty }) {
 function ModelChoice({ d, draft, toast, onDirty }) {
   const [busy, setBusy] = useState(null);
   const [tested, setTested] = useState({});
-  const [confirm, confirmUI] = useConfirm();
   const found = d.detected;
 
   const act = async (name, fn) => {
@@ -64,10 +62,14 @@ function ModelChoice({ d, draft, toast, onDirty }) {
     invalidateResource('models');
     toast?.(n === 1 ? tr('1 model found') : tr('{n} models found', { n }), { type: n ? 'success' : 'warn' });
   });
-  const reset = async () => {
-    const sure = await confirm({ title: tr('Go back to the default models?'), message: tr('The choices made here are cleared. Models chosen for a single agent stay.'), confirmLabel: tr('Use the defaults') });
-    if (sure) await act('reset', async () => { await api.resetModelConfig(); draft.reset(); invalidateResource('models'); toast?.(tr('Saved'), { type: 'success' }); });
-  };
+  // The choices made here are cleared; the models chosen for a single agent stay.
+  const reset = () => act('reset', async () => {
+    const before = d.config;
+    await api.resetModelConfig();
+    draft.reset();
+    invalidateResource('models');
+    toast?.(tr('Back to the default models'), { type: 'success', undo: () => api.setModelConfig(before).then(() => invalidateResource('models')) });
+  });
   const test = (m) => act(m.id, async () => {
     const r = await api.testModel(m.id, !!m.embedding);
     setTested((t) => ({ ...t, [m.id]: r }));
@@ -101,7 +103,6 @@ function ModelChoice({ d, draft, toast, onDirty }) {
 
   return (
     <div className="space-y-4">
-      {confirmUI}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {found ? provider('Ollama', found.providers?.ollama) : <span className="text-[12px] text-slate-400">{tr('Nobody has looked for models yet.')}</span>}
         {found?.providers?.openaiCompat && provider(tr('Compatible server'), found.providers.openaiCompat)}

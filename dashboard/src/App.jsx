@@ -73,7 +73,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
 
   // Server-persisted preferences. Local values apply instantly (no theme flash on load); the server
   // corrects them once, and every subsequent change is written through so a second machine agrees.
-  const [, savePrefs] = usePreferences(user, { setTheme, setDensity, setLocale });
+  const savePrefs = usePreferences(user, { setTheme, setDensity, setLocale });
   useEffect(() => { savePrefs({ theme }); }, [theme]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { savePrefs({ density }); }, [density]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { savePrefs({ locale }); }, [locale]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -94,7 +94,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
 
   const go = useCallback((to) => {
     // Anything `pages.js` knows is a place, under its old name or its new one. Only a stray id falls back.
-    setView(pageOf(resolveRoute(to).tab) ? to : 'overview');
+    setView(pageOf(resolveRoute(to.split('?')[0]).tab) ? to : 'overview');
     setDrawerOpen(false);
   }, [setView]);
 
@@ -302,6 +302,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         actions={paletteActions({ control, actions, guard, theme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true) })}
         data={{ proposals, iterations: iteration?.recent }}
         onNavigate={go}
+        onOpenProposal={(id) => { go('proposals'); setOpenId(id); }}
       />
 
       {chatOpen && <div className="fixed inset-0 z-30 bg-black/40" onClick={() => setChatOpen(false)} aria-hidden="true" />}

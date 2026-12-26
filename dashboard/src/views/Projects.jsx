@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { useConfirm } from '../components/ConfirmDialog.jsx';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { CreateProject, EditProject } from '../components/project/ProjectForms.jsx';
@@ -19,16 +18,15 @@ export default function Projects({ user, activeId, onSwitch, toast }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [confirm, confirmUI] = useConfirm();
   const isAdmin = user?.role === 'admin';
   const current = activeId ?? res.data?.active?.id;
   const root = res.data?.active?.codePath;
 
-  const run = async (fn, done) => {
+  const run = async (fn, done, undo) => {
     setBusy(true);
     try {
       await fn();
-      toast?.(done, { type: 'success' });
+      toast?.(done, { type: 'success', undo });
     } catch (e) {
       toast?.(tr(e.message), { type: 'error' });
     } finally {
@@ -37,15 +35,8 @@ export default function Projects({ user, activeId, onSwitch, toast }) {
     }
   };
 
-  const archive = async (p) => {
-    const sure = await confirm({
-      title: tr('Archive {name}?', { name: p.name }),
-      message: tr('It leaves this list, and that is all. Nothing is deleted: the code folder, the runs and what ISL has learned about it stay where they are. You can bring it back whenever you want.'),
-      confirmLabel: tr('Archive'),
-      tone: 'primary',
-    });
-    if (sure) await run(() => api.archiveProject(p.id), tr('Project archived'));
-  };
+  // Nothing is deleted: the code, the runs and what ISL has learned stay where they are, and it can come back.
+  const archive = (p) => run(() => api.archiveProject(p.id), tr('Project archived'), () => api.updateProject(p.id, { archived: false }).then(() => invalidateResource('projects')));
 
   return (
     <>
@@ -110,7 +101,6 @@ export default function Projects({ user, activeId, onSwitch, toast }) {
           }}
         </Resource>
       </div>
-      {confirmUI}
     </>
   );
 }

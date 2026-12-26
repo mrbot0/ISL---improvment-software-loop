@@ -1,52 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import { useLocalStorage } from '../hooks.js';
 import { t as tr } from '../i18n.js';
+import { sideBySide, splitFiles, tokenize } from './code.js';
 import Icon from './Icon.jsx';
+import { LineComment, WriteComment } from './LineComments.jsx';
 import { nFiles } from './runs/words.js';
 
 /**
  * A change, file by file, with what depends on each file: the question a reviewer has is not only what
- * changed but what breaks if it is wrong.
+ * changed but what breaks if it is wrong. With `comments`, whoever reads can write next to a line.
  *
  * The highlighter is small and local on purpose, and it cannot lose text: every branch gives back what
  * it consumed, so a language it does not know is shown as plain, correct text.
  */
 
-/* ------------------------------- highlighting ------------------------------- */
-
-const KEYWORDS = new Set([
-  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'switch', 'case', 'break',
-  'continue', 'new', 'class', 'extends', 'import', 'from', 'export', 'default', 'async', 'await',
-  'try', 'catch', 'finally', 'throw', 'typeof', 'instanceof', 'in', 'of', 'this', 'null', 'undefined',
-  'true', 'false', 'def', 'elif', 'None', 'True', 'False', 'self', 'lambda', 'pass', 'raise', 'with',
-  'func', 'package', 'type', 'struct', 'interface', 'nil', 'end', 'do', 'then', 'fn', 'let', 'mut',
-  'pub', 'impl', 'match', 'use', 'public', 'private', 'protected', 'static', 'void', 'select', 'where',
-]);
-
-const LINE_COMMENT = /^\s*(\/\/|#|--)/;
-
-/**
- * Split one line of code into typed tokens. Order matters: strings and comments must win over
- * everything else, or a keyword inside a string would be highlighted as code.
- */
-function tokenize(text) {
-  if (LINE_COMMENT.test(text)) return [{ t: 'comment', v: text }];
-  const out = [];
-  const re = /(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*)|(\b\d[\d_.]*\b)|([A-Za-z_$][\w$]*)/g;
-  let last = 0;
-  let m;
-  while ((m = re.exec(text))) {
-    if (m.index > last) out.push({ t: 'plain', v: text.slice(last, m.index) });
-    if (m[1]) out.push({ t: 'string', v: m[1] });
-    else if (m[2]) out.push({ t: 'comment', v: m[2] });
-    else if (m[3]) out.push({ t: 'number', v: m[3] });
-    else if (m[4]) out.push({ t: KEYWORDS.has(m[4]) ? 'keyword' : 'plain', v: m[4] });
-    last = m.index + m[0].length;
-  }
-  // The tail is always emitted, so the concatenation of tokens equals the input exactly.
-  if (last < text.length) out.push({ t: 'plain', v: text.slice(last) });
-  return out;
-}
+/* ---------------------------------- a line --------------------------------- */
 
 const TOKEN_CLASS = {
   keyword: 'text-violet-300',
@@ -55,67 +24,26 @@ const TOKEN_CLASS = {
   number: 'text-amber-300',
   plain: '',
 };
+const ROW_CLASS = { add: 'diff-add', del: 'diff-del', ctx: 'text-slate-400' };
 
-function DiffLine({ line: { text, kind }, highlight }) {
+/** The number is drawn by the style sheet: selecting and copying the code must not take it along. */
+function DiffLine({ line, highlight, wrap = false, number = line.is ?? line.was, onComment }) {
+  const { text, kind } = line;
   if (kind === 'meta') return <div className="diff-meta -mx-1 px-1">{text || ' '}</div>;
   if (kind === 'hunk') return <div className="diff-hunk -mx-1 px-1">{text}</div>;
   const marked = kind !== 'ctx' || text.startsWith(' ');
   const body = marked ? text.slice(1) : text;
   return (
-    <div className={`${ROW_CLASS[kind]} -mx-1 px-1`}>
+    <div data-n={number ?? ''} className={`diff-line group/line ${ROW_CLASS[kind]} -mx-1 px-1 ${wrap ? 'min-w-0 whitespace-pre-wrap break-all' : ''}`}>
+      {onComment && number != null && (
+        // The mouse has a button on every line; the keyboard has one in the bar above, which asks for the number.
+        <button type="button" tabIndex={-1} aria-label={tr('Comment on line {n}', { n: number })} onClick={() => onComment(line)} className="diff-comment"><Icon name="plus" /></button>
+      )}
       <span className="select-none">{kind === 'ctx' ? ' ' : text[0]}</span>
       {highlight ? tokenize(body).map((tk, i) => <span key={i} className={TOKEN_CLASS[tk.t]}>{tk.v}</span>) : body}
       {!body && ' '}
     </div>
   );
-}
-
-const ROW_CLASS = { add: 'diff-add', del: 'diff-del', ctx: 'text-slate-400' };
-
-/* --------------------------------- parsing --------------------------------- */
-
-/**
- * Splits a diff into files and says what each line is. Inside a hunk the first character decides, for as
- * many lines as the hunk declares: a removed comment that starts with "--" reads "---", exactly like a
- * file header, and must not vanish from the count. After those lines the shape of the text decides.
- */
-export function splitFiles(diff) {
-  const files = [];
-  let cur = null;
-  let before = 0; // lines of the old file this hunk still has
-  let after = 0; // and of the new one
-
-  for (const text of (diff || '').split('\n')) {
-    // No line of a hunk starts with anything else, so a diff cut short cannot swallow the next file.
-    if (!/^([ +\\-]|$)/.test(text)) before = after = 0;
-    const inHunk = before > 0 || after > 0;
-    if (!inHunk && text.startsWith('diff --git')) {
-      cur = { path: text.match(/^diff --git a\/.+? b\/(.+)$/)?.[1] || text.slice(11), lines: [], add: 0, del: 0 };
-      files.push(cur);
-    } else if (!inHunk && !cur && text.startsWith('+++')) {
-      cur = { path: text.match(/^\+\+\+ (?:b\/)?(.+)$/)?.[1] || text, lines: [], add: 0, del: 0 };
-      files.push(cur);
-    }
-    if (!cur) continue;
-
-    let kind = text[0] === '+' ? 'add' : text[0] === '-' ? 'del' : 'ctx';
-    if (inHunk) {
-      // "\ No newline at end of file" belongs to neither side.
-      if (text[0] === '\\') kind = 'meta';
-      if (kind === 'del' || kind === 'ctx') before--;
-      if (kind === 'add' || kind === 'ctx') after--;
-    } else if (text.startsWith('@@')) {
-      const m = text.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
-      before = m ? Number(m[1] ?? 1) : 0;
-      after = m ? Number(m[2] ?? 1) : 0;
-      kind = 'hunk';
-    } else if (/^(diff |index |\+\+\+|---|new file mode|deleted file mode|old mode|new mode|similarity index|rename |copy |Binary files|\\ )/.test(text)) kind = 'meta';
-
-    if (kind === 'add') cur.add++;
-    if (kind === 'del') cur.del++;
-    cur.lines.push({ text, kind });
-  }
-  return files;
 }
 
 /* ------------------------------ blast radius -------------------------------- */
@@ -151,13 +79,20 @@ const reach = (b) => [
 /* ---------------------------------- view ----------------------------------- */
 
 const CALLERS = 6;
+const sideOf = (line) => (line.is == null ? 'old' : 'new');
+const at = (line) => `${sideOf(line)}:${line.is ?? line.was}`;
 
-export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = true }) {
+/**
+ * @param {ReturnType<import('./lineComments.js').useLineComments>} [comments]  with it, every line can be commented
+ */
+export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = true, comments = null }) {
   const files = useMemo(() => splitFiles(diff), [diff]);
   const [collapsed, setCollapsed] = useState({});
   const [whole, setWhole] = useState({});
   const [copied, setCopied] = useState(false);
   const [highlight, setHighlight] = useState(true);
+  const [split, setSplit] = useLocalStorage('isl.diff.split', false);
+  const [writing, setWriting] = useState(null); // { path, line } on a line, or {} from the bar
   const paths = useMemo(() => files.map((f) => f.path), [files]);
   const blast = useBlastRadius(paths, showBlast);
 
@@ -170,8 +105,25 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
       setTimeout(() => setCopied(false), 1500);
     } catch { /* clipboard blocked */ }
   };
+  const save = (comment) => { comments.add(comment); setWriting(null); };
 
   const totals = files.reduce((t, f) => ({ add: t.add + f.add, del: t.del + f.del }), { add: 0, del: 0 });
+  const toggle = 'rounded px-1.5 py-0.5 hover:bg-ink-800 hover:text-slate-300 aria-pressed:text-slate-200';
+
+  /** What is written, or being written, under a line. */
+  const under = (f, line) => {
+    if (!comments || (line.is ?? line.was) == null) return null;
+    const here = comments.list.filter((c) => c.path === f.path && c.side === sideOf(line) && c.line === (line.is ?? line.was));
+    const open = writing?.path === f.path && writing.line && at(writing.line) === at(line);
+    if (!here.length && !open) return null;
+    return (
+      <div className="my-1 max-w-2xl space-y-1 whitespace-normal font-sans">
+        {here.map((c) => <LineComment key={c.id} comment={c} onRemove={() => comments.remove(c.id)} />)}
+        {open && <WriteComment place={{ path: f.path, line: line.is ?? line.was, side: sideOf(line), code: line.text.slice(1).trim() }} onSave={save} onClose={() => setWriting(null)} />}
+      </div>
+    );
+  };
+  const draw = (f, line, more) => <DiffLine line={line} highlight={highlight} onComment={comments ? (l) => setWriting({ path: f.path, line: l }) : null} {...more} />;
 
   return (
     <div className="flex h-full flex-col">
@@ -180,13 +132,22 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
         <span className="font-mono text-emerald-400">+{totals.add}</span>
         <span className="font-mono text-rose-400">−{totals.del}</span>
         <div className="flex-1" />
-        <button type="button" onClick={() => setHighlight((h) => !h)} aria-pressed={highlight} className="rounded px-1.5 py-0.5 hover:bg-ink-800 hover:text-slate-300" title={tr('Colours only help reading: turn them off to see the plain text')}>
+        {comments && (
+          <button type="button" onClick={() => setWriting(writing && !writing.line ? null : {})} aria-expanded={!!writing && !writing.line} className={toggle}>
+            <Icon name="chat" /> {tr('Comment')}
+          </button>
+        )}
+        <button type="button" onClick={() => setSplit(!split)} aria-pressed={split} className={toggle} title={tr('Before on the left, after on the right')}>
+          <Icon name="compare" /> {tr('Side by side')}
+        </button>
+        <button type="button" onClick={() => setHighlight((h) => !h)} aria-pressed={highlight} className={toggle} title={tr('Colours only help reading: turn them off to see the plain text')}>
           <Icon name="code" /> {tr('Colours')}
         </button>
-        <button type="button" onClick={copy} className="rounded px-1.5 py-0.5 hover:bg-ink-800 hover:text-slate-300">
+        <button type="button" onClick={copy} className={toggle}>
           {copied ? <><Icon name="check" /> {tr('Copied')}</> : <><Icon name="clipboard" /> {tr('Copy')}</>}
         </button>
       </div>
+      {comments && writing && !writing.line && <div className="border-b border-ink-800 p-3"><WriteComment files={files} onSave={save} onClose={() => setWriting(null)} /></div>}
       {/* Reachable with the keyboard, or whoever has no mouse could not scroll the change they approve. */}
       <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label={tr('The change')}>
         {files.map((f, fi) => {
@@ -199,7 +160,7 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
                 type="button"
                 onClick={() => setCollapsed((c) => ({ ...c, [fi]: open }))}
                 aria-expanded={open}
-                className="sticky top-0 flex w-full items-center gap-2 bg-ink-900/95 px-3 py-1.5 text-left text-[11px] backdrop-blur hover:bg-ink-800"
+                className="sticky top-0 z-10 flex w-full items-center gap-2 bg-ink-900/95 px-3 py-1.5 text-left text-[11px] backdrop-blur hover:bg-ink-800"
               >
                 <span className="text-slate-500"><Icon name={open ? 'chevron-down' : 'chevron-right'} /></span>
                 <code className="min-w-0 flex-1 truncate font-mono text-slate-300" title={f.path}>{f.path}</code>
@@ -221,9 +182,23 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
                 </div>
               )}
 
-              {open && (
+              {open && !split && (
                 <pre className="w-max min-w-full px-3 pb-2 font-mono text-[11px] leading-relaxed">
-                  {lines.map((l, i) => <DiffLine key={i} line={l} highlight={highlight} />)}
+                  {lines.map((l, i) => <Fragment key={i}>{draw(f, l)}{under(f, l)}</Fragment>)}
+                </pre>
+              )}
+              {open && split && (
+                <pre className="px-3 pb-2 font-mono text-[11px] leading-relaxed">
+                  {sideBySide(lines).map((r, i) => (r.whole ? <Fragment key={i}>{draw(f, r.whole)}</Fragment> : (
+                    <Fragment key={i}>
+                      <div className="grid grid-cols-2 gap-x-4">
+                        {r.left ? draw(f, r.left, { wrap: true, number: r.left.was }) : <div className="diff-none -mx-1" />}
+                        {r.right ? draw(f, r.right, { wrap: true, number: r.right.is }) : <div className="diff-none -mx-1" />}
+                      </div>
+                      {r.left && r.left !== r.right && under(f, r.left)}
+                      {r.right && under(f, r.right)}
+                    </Fragment>
+                  )))}
                 </pre>
               )}
               {open && lines.length < f.lines.length && (

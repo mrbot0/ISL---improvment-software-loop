@@ -16,11 +16,12 @@ export function useRights() {
 /** Runs one request at a time and shows its failure. Resolves to undefined when it failed. */
 export function useAction(toast) {
   const [busy, setBusy] = useState(false);
-  const act = async (request, done) => {
+  /** `undo`, given the answer, returns what puts things back, or nothing when there is no way back. */
+  const act = async (request, done, undo) => {
     setBusy(true);
     try {
       const answer = await request();
-      if (done) toast?.(done, { type: 'success' });
+      if (done) toast?.(done, { type: 'success', undo: undo?.(answer) || null });
       return answer ?? true;
     } catch (e) {
       toast?.(e.message, { type: 'error' });

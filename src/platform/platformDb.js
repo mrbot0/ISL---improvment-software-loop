@@ -169,8 +169,12 @@ export function setPlatformSetting(key, value) {
  * user's stored string become another surface's input. Anything unrecognised is dropped silently —
  * a rejected preference is not worth failing a request over, but it must not be persisted either.
  */
+const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(x)))].slice(0, 60) : []);
+const hour = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
 const PREF_SCHEMA = {
-  theme: (v) => (['dark', 'light'].includes(v) ? v : null),
+  theme: (v) => (['dark', 'light', 'system'].includes(v) ? v : null),
+  contrast: (v) => (['normal', 'high'].includes(v) ? v : null),
+  palette: (v) => (['default', 'colourblind'].includes(v) ? v : null),
   density: (v) => (['comfortable', 'compact'].includes(v) ? v : null),
   locale: (v) => (typeof v === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(v) ? v : null),
   defaultView: (v) => (typeof v === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(v) ? v : null),
@@ -178,6 +182,15 @@ const PREF_SCHEMA = {
   // back on another machine. Only `true` is storable — "un-dismiss" is not a thing the UI offers,
   // and accepting `false` would let a stale client resurrect it.
   tourDismissed: (v) => (v === true ? true : null),
+  // Pages with their filters, under the names the person gave them. They become links, so the shape is strict.
+  views: (v) => (Array.isArray(v) ? v
+    .filter((x) => typeof x?.name === 'string' && x.name.trim() && typeof x.to === 'string' && /^[a-z][a-z0-9-]*(\/[a-z0-9-]+)*(\?[\w.~%+*=&:-]*)?$/i.test(x.to) && x.to.length <= 600)
+    .slice(0, 30).map((x) => ({ name: x.name.trim().slice(0, 60), to: x.to })) : null),
+  // Which panels the first page shows, and in which order.
+  home: (v) => (v && typeof v === 'object' ? { order: ids(v.order), hidden: ids(v.hidden) } : null),
+  period: (v) => ([7, 30, 90].includes(v) ? v : null),
+  // The notifications this person does not want to be told about, and the hours when they want silence.
+  quiet: (v) => (v && typeof v === 'object' ? { kinds: ids(v.kinds), from: hour(v.from), to: hour(v.to) } : null),
 };
 
 export const PREF_KEYS = Object.keys(PREF_SCHEMA);

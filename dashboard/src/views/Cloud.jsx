@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
 import { useResource } from '../hooks.js';
@@ -23,7 +23,7 @@ const str = (x) => {
 
 /** Where the project is released, and whether its infrastructure still fits the code. */
 export default function Cloud({ toast }) {
-  const [tab, setTab] = useState('terraform');
+  const [tab, setTab] = useFilter('show', 'terraform');
   const [busy, run] = useAction();
   const res = useResource('cloud', api.cloudReport, { interval: SAFETY_NET_MS });
 

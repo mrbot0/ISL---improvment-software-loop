@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { runsToday } from '../runsToday.js';
 import { RunEstimate } from '../runEstimate.jsx';
 import { useResource } from '../hooks.js';
@@ -31,7 +32,10 @@ export default function Iterations({ openId = null, onNavigate, iteration, contr
   // `#/iterations/206` is the address of one run: a notification opens it, and it can be sent to somebody.
   useEffect(() => { if (openId != null) setSelected(openId); }, [openId]);
   const [restarting, setRestarting] = useState(false);
-  const [filter, setFilter] = useState(NO_FILTER);
+  const [status, setStatus] = useFilter('status', 'all');
+  const [query, setQuery] = useFilter('find');
+  const filter = { status, query };
+  const setFilter = (f) => { setStatus(f.status); setQuery(f.query); };
 
   const shown = filterRuns(runs, filter);
   // A run the filter hides is closed, or the page would show something the list no longer offers. One that

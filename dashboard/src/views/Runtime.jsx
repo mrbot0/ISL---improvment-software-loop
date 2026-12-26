@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
 import { SAFETY_NET_LIVE_MS } from '../liveKeys.js';
@@ -25,7 +26,7 @@ const WORKING = new Set(['starting', 'healing']);
 export default function Runtime() {
   const [busy, run] = useAction();
   const [browsing, setBrowsing] = useState(false);
-  const [tab, setTab] = useState('containers');
+  const [tab, setTab] = useFilter('show', 'containers');
   const [reading, setReading] = useState(null); // the service whose log is open
   const [working, setWorking] = useState(false);
   const res = useResource('runtime', api.runtime, { interval: working ? 5000 : SAFETY_NET_LIVE_MS });

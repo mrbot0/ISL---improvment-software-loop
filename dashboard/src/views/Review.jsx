@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
@@ -14,7 +15,7 @@ import { t as tr } from '../i18n.js';
 
 /** Where a person approves or rejects the changes that are not let through on trust alone. */
 export default function Review({ toast, user }) {
-  const [tab, setTab] = useState('waiting');
+  const [tab, setTab] = useFilter('show', 'waiting');
   const [draft, setDraft] = useState({}); // limits typed and not saved, kept here across tabs
   // Only the waiting ones: the full list stops at 100 changes of any kind, and an old one still waiting would drop out of it.
   const res = useResource('review:pending', () => api.reviewQueue('pending'), { interval: SAFETY_NET_MS });

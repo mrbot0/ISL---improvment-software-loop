@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { PageHeader } from '../components/ui.jsx';
 import AdminUsers from '../components/ship/AdminUsers.jsx';
@@ -22,7 +22,7 @@ export const TABS = [
 
 /** Everything only an administrator can touch. Every request here is checked again by the server. */
 export default function Admin({ user, onConfigSaved, onNavigate }) {
-  const [tab, setTab] = useState('users');
+  const [tab, setTab] = useFilter('show', 'users');
   const overview = useResource('admin:overview', api.adminOverview);
   const n = overview.data?.users;
 

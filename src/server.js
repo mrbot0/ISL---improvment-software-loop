@@ -49,8 +49,7 @@ import {
   getIteration,
   getKpi,
   listFeatures,
-  setFeaturePriority,
-  setFeatureStatus,
+  updateFeatures,
   listIterations,
   listNotifications,
   listPhases,
@@ -59,6 +58,7 @@ import {
   countProblemRuns,
   dismissRun,
   dismissAllProblemRuns,
+  listAgainRuns,
   listTasks,
   markNotificationsRead,
   reapStaleIterations,
@@ -101,6 +101,7 @@ import { holdByHand, mountManagerRoutes } from './platform/routes/managerRoutes.
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
 import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
+import { gone, keepForUndo } from './platform/undo.js';
 import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 
 const app = express();
@@ -315,8 +316,15 @@ app.post('/api/runs/restart-all', wrap((req, res) => {
 }));
 
 // Clear a run (or all) from the board — stays in history, just hidden here.
-app.post('/api/runs/:id/dismiss', wrap((req, res) => ok(res, { dismissed: dismissRun(Number(req.params.id)) })));
-app.post('/api/runs/dismiss-all', wrap((_req, res) => ok(res, { dismissed: dismissAllProblemRuns() })));
+app.post('/api/runs/:id/dismiss', wrap((req, res) => {
+  const id = Number(req.params.id);
+  const dismissed = dismissRun(id);
+  ok(res, { dismissed, undo: dismissed ? keepForUndo(req.user, () => listAgainRuns([id])) : null });
+}));
+app.post('/api/runs/dismiss-all', wrap((req, res) => {
+  const ids = dismissAllProblemRuns();
+  ok(res, { dismissed: ids.length, undo: ids.length ? keepForUndo(req.user, () => listAgainRuns(ids)) : null });
+}));
 
 app.post('/api/control/config', wrap((req, res) => {
   const { intervalSeconds, parallelism, improvements, features, maxPending, applyMode } = req.body || {};
@@ -520,7 +528,7 @@ app.post('/api/deploy/promote', wrap((req, res) => ok(res, promoteToMain(req.bod
 app.get('/api/backlog', wrap((_req, res) =>
   ok(res, {
     functions: { counts: countFunctionsByStatus(), top: topFunctions(30) },
-    features: { counts: countFeaturesByStatus(), pending: listFeatures({ status: 'pending', limit: 60 }), all: listFeatures({ limit: 120 }) },
+    features: { counts: countFeaturesByStatus(), pending: listFeatures({ status: 'pending', limit: 60 }), all: ['pending', 'in_progress', 'split', 'deferred', 'done'].flatMap((status) => listFeatures({ status, limit: status === 'pending' ? 120 : 60 })) },
   }),
 ));
 
@@ -533,13 +541,19 @@ app.post('/api/backlog/features', wrap((req, res) => {
   ok(res, { id });
 }));
 app.patch('/api/backlog/features/:id', wrap((req, res) => {
-  const id = Number(req.params.id);
-  if (req.body?.status) setFeatureStatus(id, req.body.status);
-  if (req.body?.priority !== undefined) setFeaturePriority(id, Number(req.body.priority));
+  const { status, priority, area } = req.body ?? {};
+  updateFeatures([req.params.id], { status, priority, area });
   emit('config.changed', { note: 'feature updated' });
   ok(res, { ok: true });
 }));
-app.delete('/api/backlog/features/:id', wrap((req, res) => ok(res, { deleted: deleteFeature(Number(req.params.id)) })));
+app.patch('/api/backlog/features', wrap((req, res) => {
+  const { ids, status, priority, area } = req.body ?? {};
+  if (!Array.isArray(ids) || !ids.length || ids.length > 500) throw new Error('choose from 1 to 500 entries');
+  const { changed, putBack } = updateFeatures(ids, { status, priority, area });
+  emit('config.changed', { note: 'features updated' });
+  ok(res, { changed, undo: changed ? keepForUndo(req.user, putBack) : null });
+}));
+app.delete('/api/backlog/features/:id', wrap((req, res) => ok(res, gone(req, deleteFeature(Number(req.params.id))))));
 
 /* --------------------------------- report --------------------------------- */
 

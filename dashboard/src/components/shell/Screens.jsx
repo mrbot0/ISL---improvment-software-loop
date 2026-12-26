@@ -38,6 +38,8 @@ const SHORTCUTS = [
   ['C', 'Alfred, your assistant'],
   ['T', 'Theme'],
   ['← →', 'Move between the tabs of a page'],
+  ['J K', 'Next and previous change to decide'],
+  ['A X', 'Go to the button that approves or rejects'],
   ['?', 'Keyboard shortcuts'],
   ['Esc', 'Close'],
 ];

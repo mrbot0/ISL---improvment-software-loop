@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useFilter } from '../filters.js';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
@@ -32,7 +32,7 @@ const SECTIONS = [
 ];
 
 export default function Governance({ toast, isAdmin }) {
-  const [current, setCurrent] = useState('checks');
+  const [current, setCurrent] = useFilter('show', 'checks');
   const { role, can } = useRights();
   const { data: cost } = useResource('governance-cost', () => api.costGovernance(), { interval: SAFETY_NET_MS });
   const canWrite = can('governance.write');

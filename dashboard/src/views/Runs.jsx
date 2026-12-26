@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
@@ -22,7 +23,7 @@ const FILTERS = [
 
 /** The runs that ended badly, to restart or to take off the list. */
 export default function Runs({ toast }) {
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useFilter('ended');
   const [busy, setBusy] = useState(false);
   const [confirm, confirmUI] = useConfirm();
   const res = useResource(`runs:${filter || 'all'}`, () => api.problemRuns(filter || undefined), { interval: SAFETY_NET_MS });
@@ -33,7 +34,7 @@ export default function Runs({ toast }) {
     try {
       const r = await fn();
       if (r?.busy) toast?.(tr('A run is already going. Try again when it ends.'), { type: 'warn' });
-      else toast?.(done, { type: 'success' });
+      else toast?.(done, { type: 'success', undo: r?.undo ? () => api.undo(r.undo).then(refetch) : null });
       await refetch();
     } catch (e) {
       toast?.(e.message, { type: 'error' });
@@ -58,12 +59,8 @@ export default function Runs({ toast }) {
       act(() => api.restartAllRuns(ids), ids.length === 1 ? tr('1 run is queued to restart') : tr('{n} runs are queued to restart', { n: ids.length }));
     }
   };
-  const clearAll = async () => {
-    const title = total === 1 ? tr('Clear 1 run?') : tr('Clear {n} runs?', { n: total });
-    if (await confirm({ title, message: tr('This empties the whole list, also what the filter hides. The runs stay in the history.'), confirmLabel: tr('Clear the list') })) {
-      act(() => api.dismissAllRuns(), tr('The list is empty'));
-    }
-  };
+  // The whole list, also what the filter hides. The runs stay in the history.
+  const clearAll = () => act(() => api.dismissAllRuns(), total === 1 ? tr('1 run is off the list') : tr('{n} runs are off the list', { n: total }));
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">

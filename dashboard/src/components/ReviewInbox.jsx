@@ -3,6 +3,8 @@ import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { Empty, Spinner, ago } from './ui.jsx';
 import DiffViewer from './DiffViewer.jsx';
+import { asEntry, asInstructions, useLineComments } from './lineComments.js';
+import { useReviewKeys } from './runs/reviewKeys.js';
 import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
 import { RISK, TRUST, Tag } from './runs/pills.jsx';
@@ -43,12 +45,14 @@ export default function ReviewInbox({ items = [], user, toast }) {
   // the one on screen, and the buttons would decide that instead.
   if (selected == null && waiting.length) setSelected(waiting[0].id);
   const current = waiting.find((i) => i.id === selected);
+  useReviewKeys({ ids: waiting.map((i) => i.id), current: selected, onSelect: setSelected });
 
-  const decide = async (item, verdict) => {
+  const decide = async (item, verdict, comments) => {
     setBusy({ id: item.id, verdict });
     setRefused(({ [item.id]: _, ...rest }) => rest);
     try {
-      const note = verdict === 'reject' && notes[item.id]?.trim();
+      const written = comments.list;
+      const note = verdict === 'reject' && [notes[item.id]?.trim(), written.length ? asInstructions(written) : ''].filter(Boolean).join('\n');
       const answer = await (note ? api.decideReview(item.id, verdict, note) : api.decideReview(item.id, verdict));
       if (answer?.status === 'pending') {
         toast?.(answer.approvals.missing === 1 ? tr('Your approval is recorded. One more person has to approve it.') : tr('Your approval is recorded. {n} more people have to approve it.', { n: answer.approvals.missing }), { type: 'success' });
@@ -58,6 +62,9 @@ export default function ReviewInbox({ items = [], user, toast }) {
       const at = waiting.findIndex((i) => i.id === item.id);
       setSelected((waiting[at + 1] || waiting[at - 1])?.id ?? null);
       setDecided((d) => new Set(d).add(item.id));
+      // Approved, but not perfect: what was written next to the lines is work to do, not a reason to refuse.
+      if (verdict === 'approve' && written.length) await api.addFeature(asEntry(written, item.title));
+      comments.clear();
       toast?.(verdict === 'approve' ? tr('Change approved') : tr('Change rejected'), { type: 'success' });
     } catch (e) {
       setRefused((r) => ({ ...r, [item.id]: refusal(e) }));
@@ -106,6 +113,7 @@ export default function ReviewInbox({ items = [], user, toast }) {
 }
 
 function Change({ item, mine, approved, refusal: refused, busy, onDecide, note, onNote }) {
+  const comments = useLineComments(`review:${item.id}`);
   const deciding = busy?.id === item.id ? busy.verdict : null;
   const blocked = !!busy || mine;
   const rules = item.policy?.matched || [];
@@ -150,22 +158,27 @@ function Change({ item, mine, approved, refusal: refused, busy, onDecide, note, 
         </label>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={blocked || approved} onClick={() => onDecide(item, 'approve')} className="btn-primary">{deciding === 'approve' ? <Spinner /> : <Icon name="check" />} {tr('Approve')}</button>
-          <button type="button" disabled={blocked} onClick={() => onDecide(item, 'reject')} className="btn-danger">{deciding === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
+          <button type="button" disabled={blocked || approved} data-review="approve" onClick={() => onDecide(item, 'approve', comments)} className="btn-primary">{deciding === 'approve' ? <Spinner /> : <Icon name="check" />} {tr('Approve')}</button>
+          <button type="button" disabled={blocked} data-review="reject" onClick={() => onDecide(item, 'reject', comments)} className="btn-danger">{deciding === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
         </div>
+        {comments.list.length > 0 && (
+          <p role="status" className="text-[12px] text-sky-300">
+            {comments.list.length === 1 ? tr('1 comment on the lines.') : tr('{n} comments on the lines.', { n: comments.list.length })} {tr('If you reject the change, the agent reads them as the reason. If you approve it, they become an entry of the backlog.')}
+          </p>
+        )}
         <p className="text-[11px] leading-relaxed text-slate-500">
           {tr('The change is already on the work branch. If you reject it, it is not released on its own and the agent learns to avoid it, but the code stays there until you undo it.')}
         </p>
       </div>
       <div className="h-[55vh] min-h-0">
-        {item.iterationId ? <Diff run={item.iterationId} /> : <Empty icon="file" title={tr('No run is linked to this change, so there is no diff to show.')} />}
+        {item.iterationId ? <Diff run={item.iterationId} comments={mine ? null : comments} /> : <Empty icon="file" title={tr('No run is linked to this change, so there is no diff to show.')} />}
       </div>
     </div>
   );
 }
 
 /** A diff that could not be loaded says so: an empty panel would look like a change with nothing in it. */
-function Diff({ run }) {
+function Diff({ run, comments }) {
   const res = useResource(`iteration:${run}`, () => api.iteration(run));
-  return res.data ? <DiffViewer diff={res.data.diff} /> : <div className="p-4"><Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id: run })} /></div>;
+  return res.data ? <DiffViewer diff={res.data.diff} comments={comments} /> : <div className="p-4"><Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id: run })} /></div>;
 }

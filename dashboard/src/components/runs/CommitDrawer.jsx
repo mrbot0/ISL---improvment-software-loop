@@ -2,6 +2,8 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { useFocusTrap } from '../../useFocusTrap.js';
 import DiffViewer from '../DiffViewer.jsx';
+import { useLineComments } from '../lineComments.js';
+import { SendComments } from '../LineComments.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { t as tr } from '../../i18n.js';
@@ -9,6 +11,7 @@ import { t as tr } from '../../i18n.js';
 /** One landed change, over the page: how the agent went about it, and the diff. */
 export default function CommitDrawer({ commit, onClose }) {
   const trapRef = useFocusTrap(true, onClose);
+  const comments = useLineComments(`run:${commit.id}`);
   const res = useResource(`commit:${commit.id}`, () => api.commitDetail(commit.id));
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/60" onClick={onClose}>
@@ -35,7 +38,8 @@ export default function CommitDrawer({ commit, onClose }) {
                   <p className="mt-0.5 text-[12px] leading-relaxed text-slate-300">{d.plan.approach}</p>
                 </div>
               )}
-              <div className="min-h-0 flex-1"><DiffViewer diff={d.diff} /></div>
+              <div className="min-h-0 flex-1"><DiffViewer diff={d.diff} comments={comments} /></div>
+              <SendComments comments={comments} about={commit.title || `Run #${commit.id}`} />
             </>
           )}
         </Resource>

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import CrossProject from '../components/fleet/CrossProject.jsx';
 import { useAgents } from '../components/fleet/useAgents.js';
-import { useConfirm } from '../components/ConfirmDialog.jsx';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { Empty, PageHeader, ago } from '../components/ui.jsx';
@@ -33,31 +33,28 @@ function readers(scope, nameOf) {
 export default function Memory({ toast }) {
   const res = useResource('memory', () => api.memory(), { interval: SAFETY_NET_MS });
   const { agents, nameOf } = useAgents();
-  const [scope, setScope] = useState('');
+  const [scope, setScope] = useFilter('for');
   const [adding, setAdding] = useState(false);
-  const [confirm, confirmUI] = useConfirm();
+  const [editing, setEditing] = useState(null);
 
   const change = async (fn, done) => {
     try {
-      await fn();
+      const answer = await fn();
       invalidateResource('memory');
-      if (done) toast?.(done, { type: 'success' });
+      if (done) toast?.(done, { type: 'success', undo: answer?.undo ? () => api.undo(answer.undo).then(() => invalidateResource('memory')) : null });
       return true;
     } catch (e) {
       toast?.(e.message, { type: 'error' });
       return false;
     }
   };
-  const remove = async (m) => {
-    if (await confirm({ title: tr('Forget this?'), message: tr('"{title}" is deleted and the agents stop reading it. If the problem comes back, they may learn it again.', { title: m.title }), confirmLabel: tr('Forget') })) await change(() => api.deleteMemory(m.id));
-  };
+  const remove = (m) => change(() => api.deleteMemory(m.id), tr('Forgotten: "{title}"', { title: m.title }));
   const scopes = [...new Set((res.data?.list || []).map((m) => m.scope))].sort();
   // The last memory of a reader can go while it is the one on screen.
   const chosen = scopes.includes(scope) ? scope : '';
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      {confirmUI}
       <PageHeader title={tr('Memory')} subtitle={tr('What the fleet has learned from its mistakes and successes. The agents read it before every run.')}>
         <button type="button" className="btn-primary" aria-expanded={adding} onClick={() => setAdding((v) => !v)}><Icon name="plus" /> {tr('Teach something')}</button>
       </PageHeader>
@@ -83,7 +80,9 @@ export default function Memory({ toast }) {
               )}
               {!rows.length && <Empty icon="memory" title={tr('Nothing learned yet')} hint={tr('When a run fails or a change is rejected, the agents write down why, so that it does not happen again.')} />}
               <ul className="divide-y divide-ink-800">
-                {rows.map((m) => <Row key={m.id} memory={m} effect={effect.get(m.source)} who={readers(m.scope, nameOf)} onPin={() => change(() => api.pinMemory(m.id, !m.pinned))} onDelete={() => remove(m)} />)}
+                {rows.map((m) => (editing === m.id ? (
+                  <li key={m.id}><Teach memory={m} agents={agents} scopes={scopes} nameOf={nameOf} onClose={() => setEditing(null)} onAdd={(next) => change(() => api.editMemory(m.id, next), tr('Saved: the agents read it from the next run'))} /></li>
+                ) : <Row key={m.id} memory={m} effect={effect.get(m.source)} who={readers(m.scope, nameOf)} onEdit={() => setEditing(m.id)} onPin={() => change(() => api.pinMemory(m.id, !m.pinned))} onDelete={() => remove(m)} />))}
               </ul>
             </section>
           );
@@ -95,7 +94,7 @@ export default function Memory({ toast }) {
   );
 }
 
-function Row({ memory: m, effect, who, onPin, onDelete }) {
+function Row({ memory: m, effect, who, onEdit, onPin, onDelete }) {
   const kind = KIND[m.kind] || KIND.lesson;
   return (
     <li className="flex flex-wrap items-start gap-3 px-4 py-3 sm:flex-nowrap">
@@ -112,6 +111,7 @@ function Row({ memory: m, effect, who, onPin, onDelete }) {
         {effect && <Effect effect={effect} />}
       </div>
       <div className="flex gap-1.5">
+        <button type="button" onClick={onEdit} className="btn-ghost" aria-label={tr('Correct: {title}', { title: m.title })} title={tr('Correct')}><Icon name="edit" /></button>
         <button type="button" onClick={onPin} className={`btn-ghost ${m.pinned ? 'text-amber-300' : ''}`} aria-pressed={!!m.pinned} aria-label={tr('Always show it to the agents: {title}', { title: m.title })} title={tr('Always show it to the agents')}><Icon name="pin" /></button>
         <button type="button" onClick={onDelete} className="btn-ghost" aria-label={tr('Forget: {title}', { title: m.title })} title={tr('Forget')}><Icon name="trash" /></button>
       </div>
@@ -128,8 +128,9 @@ function Effect({ effect: { verdict, before, after } }) {
   return <p className="mt-1 text-[12px] text-amber-300">{tr('It is not helping: the mistake is still in {after}% of the runs. Try to explain it better.', { after: pct(after) })}</p>;
 }
 
-function Teach({ agents, scopes, nameOf, onAdd, onClose }) {
-  const [form, setForm] = useState({ title: '', content: '', scope: 'global', kind: 'lesson' });
+/** Writing a memory, or correcting one that is there. */
+function Teach({ agents, scopes, nameOf, memory = null, onAdd, onClose }) {
+  const [form, setForm] = useState({ title: memory?.title ?? '', content: memory?.content ?? '', scope: memory?.scope ?? 'global', kind: memory?.kind ?? 'lesson' });
   const [busy, setBusy] = useState(false);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const choices = [...new Set(['global', ...agents.map((a) => `agent:${a.id}`), ...scopes])];
@@ -141,8 +142,9 @@ function Teach({ agents, scopes, nameOf, onAdd, onClose }) {
     if (done) onClose();
   };
   return (
-    <form onSubmit={submit} className="card space-y-3 p-4 text-[12px] text-slate-400">
-      <h3 className="text-[13px] font-medium text-slate-200">{tr('Teach something')}</h3>
+    <form onSubmit={submit} className={`space-y-3 p-4 text-[12px] text-slate-400 ${memory ? '' : 'card'}`}>
+      <h3 className="text-[13px] font-medium text-slate-200">{memory ? tr('Correct this memory') : tr('Teach something')}</h3>
+      {memory && memory.source !== 'operator' && <p>{tr('From now on these are your words: if the same thing happens again, the agents count it and do not rewrite it.')}</p>}
       <label className="block">
         {tr('What should they know?')}
         <input autoFocus required maxLength={200} className="input mt-1" value={form.title} onChange={set('title')} placeholder={tr('For example: dates are always saved in UTC')} />

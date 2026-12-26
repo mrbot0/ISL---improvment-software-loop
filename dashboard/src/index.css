@@ -380,6 +380,20 @@
 .diff-meta {
   @apply text-slate-500;
 }
+.diff-line {
+  @apply relative;
+  padding-left: 3.5rem;
+}
+.diff-line::before {
+  content: attr(data-n);
+  @apply absolute left-0 w-10 select-none text-right text-slate-500;
+}
+.diff-none { @apply bg-ink-800/30; }
+/* Over the number of its line, only while the pointer is there. */
+.diff-comment {
+  @apply absolute left-0 grid h-full w-10 place-items-center rounded bg-sky-600 text-white opacity-0 hover:opacity-100 focus:opacity-100;
+}
+.group\/line:hover > .diff-comment { opacity: 1; }
 :root[data-theme='light'] .diff-add { @apply bg-emerald-500/15 text-emerald-700; }
 :root[data-theme='light'] .diff-del { @apply bg-rose-500/15 text-rose-700; }
 :root[data-theme='light'] .diff-hunk { @apply bg-sky-500/15 text-sky-700; }

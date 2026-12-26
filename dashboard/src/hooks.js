@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { forgetComments } from './components/lineComments.js';
 import { forgetDrafts } from './components/project/drafts.js';
 import { api } from './api.js';
+import { forgetPrefs, openPrefs, takePrefs } from './prefs.js';
 
 /**
  * Authentication gate. Resolves the current user from the session cookie on
@@ -44,6 +46,8 @@ export function useAuth() {
       /* ignore */
     }
     forgetDrafts(); // the next person at this tab must not find them
+    forgetComments();
+    forgetPrefs();
     setUser(null);
   }, []);
 
@@ -75,7 +79,7 @@ export function useLocalStorage(key, initial) {
  * Returns [view, setView].
  */
 export function useHashRoute(fallback) {
-  const read = () => (location.hash.replace(/^#\/?/, '') || fallback);
+  const read = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || fallback); // the filters after it are the page's own
   const [view, setViewState] = useState(read);
   useEffect(() => {
     const onHash = () => setViewState(read());
@@ -84,8 +88,9 @@ export function useHashRoute(fallback) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const setView = useCallback((v) => {
-    if (v !== read()) location.hash = `/${v}`;
-    setViewState(v);
+    const [path, filters] = v.split('?');
+    if (path !== read() || filters) location.hash = `/${v}`;
+    setViewState(path);
   }, []);
   return [view, setView];
 }
@@ -116,8 +121,8 @@ export function useTheme() {
  * @param {object} setters       { setTheme, setDensity, setLocale } — applied when the server differs
  */
 export function usePreferences(user, setters = {}) {
-  const [prefs, setPrefs] = useState(null);
   const applied = useRef(false);
+  if (user) openPrefs(user.id);
 
   useEffect(() => {
     if (!user || applied.current) return;
@@ -126,7 +131,7 @@ export function usePreferences(user, setters = {}) {
       .then((r) => {
         if (cancelled || !r?.prefs) return;
         applied.current = true;
-        setPrefs(r.prefs);
+        takePrefs(r.prefs);
         // Apply only what the server actually holds: an unset preference must not overwrite a local
         // choice with a default the user never made.
         if (r.prefs.theme && setters.setTheme) setters.setTheme(r.prefs.theme);
@@ -138,11 +143,11 @@ export function usePreferences(user, setters = {}) {
   }, [user?.id]);
 
   const save = useCallback((patch) => {
-    setPrefs((p) => ({ ...(p || {}), ...patch }));
+    takePrefs(patch);
     api.savePreferences(patch).catch(() => { /* best-effort: the local value still applies */ });
   }, []);
 
-  return [prefs, save];
+  return save;
 }
 
 /**
@@ -167,6 +172,7 @@ export function useDensity() {
 export function useKeyboard(map, deps = []) {
   useEffect(() => {
     const onKey = (e) => {
+      if (e.altKey) return; // Alt with a letter belongs to the browser and to the system
       const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
       const mod = e.ctrlKey || e.metaKey;
       const combo = `${mod ? 'mod+' : ''}${e.key.toLowerCase()}`;

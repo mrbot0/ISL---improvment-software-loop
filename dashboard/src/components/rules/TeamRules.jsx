@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
+import { useFilter } from '../../filters.js';
 import { invalidateResource, useResource } from '../../hooks.js';
-import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
 import Icon from '../Icon.jsx';
 import { SeverityPill, Spinner } from '../ui.jsx';
@@ -19,18 +19,16 @@ const categoryName = (c) => (CATEGORIES[c] ? tr(CATEGORIES[c]) : c);
 const isTeamRule = (p) => p.source === 'custom';
 
 export default function TeamRules({ codeStats, toast }) {
-  const [language, setLanguage] = useState('');
+  const [language, setLanguage] = useFilter('language');
   const [adding, setAdding] = useState(false);
   const { can } = useRights();
   const canWrite = can('backlog.write');
   const [busy, act] = useAction(toast);
-  const [confirm, confirmUI] = useConfirm();
   const res = useResource(`best-practices:${language || 'all'}`, () => api.bestPractices(language ? { language } : {}));
   const refresh = () => invalidateResource('best-practices:*');
 
   const remove = async (p) => {
-    if (!(await confirm({ title: tr('Remove this rule?'), message: p.title, confirmLabel: tr('Remove') }))) return;
-    if (await act(() => api.deletePractice(p.id), tr('Rule removed'))) refresh();
+    if (await act(() => api.deletePractice(p.id), tr('Rule removed'), (r) => r?.undo && (() => api.undo(r.undo).then(refresh)))) refresh();
   };
 
   return (
@@ -44,7 +42,6 @@ export default function TeamRules({ codeStats, toast }) {
             subtitle={tr('{n} rules for {m} languages. The check asks a model whether the code follows them.', { n: total, m: d.byLanguage.length })}
             action={canWrite && !adding && <button type="button" className="btn-primary" onClick={() => setAdding(true)}><Icon name="plus" /> {tr('Add a team rule')}</button>}
           >
-            {confirmUI}
             {adding && <AddRule languages={languagesOf(d.byLanguage, codeStats)} initial={language} toast={toast} onClose={() => setAdding(false)} onAdded={() => { setAdding(false); refresh(); }} />}
             <label className="flex items-center gap-2 text-[12px] text-slate-400">
               {tr('Programming language')}

@@ -252,12 +252,36 @@ describe('the backlog', () => {
     await waitFor(() => expect(api.updateFeature).toHaveBeenCalledWith(7, { status: 'deferred' }));
   });
 
-  it('asks before deleting', async () => {
+  it('deletes at once, and offers the way back the server gave', async () => {
+    api.deleteFeature = vi.fn(async () => ({ deleted: 1, undo: 'token-1' }));
+    api.undo = vi.fn(async () => ({ ok: true }));
     await show();
     fireEvent.click(screen.getByRole('button', { name: 'Delete: Add coupons' }));
-    expect(api.deleteFeature).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(api.deleteFeature).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(said('success')).toEqual(['Deleted: "Add coupons"']));
+    expect(api.deleteFeature).toHaveBeenCalledWith(7);
+    await toast.mock.calls.at(-1)[1].undo();
+    expect(api.undo).toHaveBeenCalledWith('token-1');
+  });
+
+  it('changes the entries chosen together, and only what was filled in', async () => {
+    api.updateFeatures = vi.fn(async (ids) => ({ changed: ids.length, undo: 't' }));
+    await show();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Choose Add coupons' }));
+    expect(screen.getByRole('button', { name: 'Change them' }).disabled).toBe(true);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Priority' }), { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change them' }));
+    await waitFor(() => expect(api.updateFeatures).toHaveBeenCalledWith([7], { priority: 90 }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Change them' })).toBeNull());
+  });
+
+  it('in columns, an entry can be moved without dragging, but not into the hands of an agent', async () => {
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'In columns' }));
+    expect(location.hash).toContain('columns=1');
+    const to = screen.getByRole('combobox', { name: 'Move "Add coupons" to' });
+    expect([...to.options].map((o) => o.value)).toEqual(['pending', 'deferred', 'done']);
+    fireEvent.change(to, { target: { value: 'done' } });
+    await waitFor(() => expect(api.updateFeature).toHaveBeenCalledWith(7, { status: 'done' }));
   });
 
   it('refuses a title that is already there and keeps what was written', async () => {
@@ -299,7 +323,6 @@ describe('the scope', () => {
     render(<Scope toast={toast} />);
     expect((await screen.findByRole('textbox', { name: /^Directions for the agents/ })).value).toBe('Old direction');
     fireEvent.click(await screen.findByRole('button', { name: 'Balanced mix' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Go back' }));
     await waitFor(() => expect(said('success')).toHaveLength(1));
     expect(screen.getByRole('textbox', { name: /^Directions for the agents/ }).value).toBe('');
     expect(screen.queryByText('You have changes to save')).toBeNull();
@@ -325,14 +348,23 @@ describe('the scope', () => {
 });
 
 describe('the memory', () => {
-  it('says whether a lesson is working, and asks before forgetting one', async () => {
+  it('says whether a lesson is working, and forgets one with a way back', async () => {
     const lesson = { ...API_SHAPES.memory.list[0], title: 'Keep edits small', source: 'lesson:behaviour' };
     answers({ memory: { ...API_SHAPES.memory, list: [lesson], impact: [{ code: 'behaviour', verdict: 'working', before: { rate: 0.4 }, after: { rate: 0.1 } }] } });
     render(<Memory toast={toast} />);
     expect(await screen.findByText('It is working: the mistake went from 40% to 10% of the runs.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Forget: Keep edits small' }));
-    expect(api.deleteMemory).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Forget' }));
-    await waitFor(() => expect(api.deleteMemory).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(said('success')).toEqual(['Forgotten: "Keep edits small"']));
+    expect(api.deleteMemory).toHaveBeenCalledWith(1);
+  });
+
+  it('corrects a lesson where it is', async () => {
+    api.editMemory = vi.fn(async () => ({ ok: true }));
+    answers({ memory: { ...API_SHAPES.memory, list: [{ ...API_SHAPES.memory.list[0], id: 4, title: 'Keep edits small', content: 'old', source: 'lesson:x' }] } });
+    render(<Memory toast={toast} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Correct: Keep edits small' }));
+    fireEvent.change(screen.getByLabelText('Details (optional)'), { target: { value: 'One function at a time.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.editMemory).toHaveBeenCalledWith(4, expect.objectContaining({ title: 'Keep edits small', content: 'One function at a time.' })));
   });
 });

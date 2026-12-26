@@ -151,15 +151,15 @@ describe('the folder of a project', () => {
 });
 
 describe('archiving', () => {
-  it('says that nothing is deleted, and can be undone', async () => {
+  it('happens at once, and can be undone', async () => {
     show();
     expect(await screen.findByRole('button', { name: 'Edit: shop' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Archive: shop' })).toBeNull(); // the open one
     fireEvent.click(screen.getByRole('button', { name: 'Archive: blog' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).toContain('Nothing is deleted');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
-    await waitFor(() => expect(api.archiveProject).toHaveBeenCalledWith('blog'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Project archived', { type: 'success', undo: expect.any(Function) }));
+    expect(api.archiveProject).toHaveBeenCalledWith('blog');
+    await toast.mock.calls[0][1].undo();
+    expect(api.updateProject).toHaveBeenCalledWith('blog', { archived: false });
     fireEvent.click(await screen.findByRole('button', { name: 'Bring back: old' }));
     await waitFor(() => expect(api.updateProject).toHaveBeenCalledWith('old', { archived: false }));
   });

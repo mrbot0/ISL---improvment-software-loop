@@ -3,6 +3,8 @@ import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { Resource } from '../Resource.jsx';
 import DiffViewer from '../DiffViewer.jsx';
+import { useLineComments } from '../lineComments.js';
+import { SendComments } from '../LineComments.jsx';
 import Icon from '../Icon.jsx';
 import { GateRecord } from '../GateRecord.jsx';
 import { ago } from '../ui.jsx';
@@ -23,6 +25,7 @@ import { elapsed } from './words.js';
 export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onBack }) {
   const res = useResource(`iteration:${id}`, () => api.iteration(id), { interval: SAFETY_NET_MS });
   const it = res.data;
+  const comments = useLineComments(`run:${id}`);
   const back = <button type="button" onClick={onBack} className="btn-ghost lg:hidden"><Icon name="chevron-right" className="rotate-180" /> {tr('All runs')}</button>;
 
   if (!it) return <div className="space-y-3 p-4">{back}<Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id })} /></div>;
@@ -59,11 +62,12 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
         {landed && (it.commitSha || it.baseCommit) && <ContractImpact base={it.baseCommit} commit={it.commitSha} />}
         {/* A fixed height: inside a scrolling parent "fill what is left" is nothing, and the diff would vanish. */}
         <div className="h-[70vh] min-h-[320px] overflow-hidden bg-ink-950/60">
-          {it.diff ? <DiffViewer diff={it.diff} /> : (
+          {it.diff ? <DiffViewer diff={it.diff} comments={comments} /> : (
             <div className="grid h-full place-items-center text-[12px] text-slate-500">{it.status === 'running' ? tr('The run is still going') : tr('No files were changed')}</div>
           )}
         </div>
       </div>
+      <SendComments comments={comments} about={it.planTitle || `Run #${it.id}`} />
     </div>
   );
 }

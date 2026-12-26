@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import Icon from '../components/Icon.jsx';
@@ -35,7 +36,7 @@ const LEVELS = {
  */
 export default function Inbox({ toast, onNavigate }) {
   const res = useResource('inbox', api.inbox, { interval: SAFETY_NET_MS });
-  const [kind, setKind] = useState('all');
+  const [kind, setKind] = useFilter('kind', 'all');
   const items = res.data?.items || [];
   const present = Object.keys(KINDS).filter((k) => items.some((i) => i.kind === k));
   // The chosen kind can empty while it is on screen; falling back beats showing an empty list.

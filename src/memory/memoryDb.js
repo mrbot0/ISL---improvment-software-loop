@@ -1,4 +1,5 @@
 import { db, registerSchema } from '../db.js';
+import { takeOut } from '../platform/undo.js';
 import { learnedCodes } from './lessonImpact.js';
 import { likeness, wordsOf } from '../core/similar.js';
 
@@ -106,7 +107,11 @@ const goesAway = (source) => String(source || '').startsWith('alarm:');
 export function remember({ scope = 'global', kind = 'lesson', title, content = '', source = null }) {
   if (!title || !title.trim()) return null;
   const t = title.trim().slice(0, 200);
-  const existing = db.prepare('SELECT id FROM memory WHERE scope = ? AND title = ?').get(scope, t);
+  const existing = db.prepare('SELECT id, source FROM memory WHERE scope = ? AND title = ?').get(scope, t);
+  if (existing?.source === 'operator' && source !== 'operator') {
+    db.prepare('UPDATE memory SET uses = uses + 1, updated_at = ? WHERE id = ?').run(now(), existing.id); // it happened again: the words are the person's
+    return existing.id;
+  }
   if (existing) {
     db.prepare('UPDATE memory SET uses = uses + 1, content = ?, source = ?, updated_at = ? WHERE id = ?').run(
       String(content || '').slice(0, 2000),
@@ -122,7 +127,7 @@ export function remember({ scope = 'global', kind = 'lesson', title, content = '
       .find((m) => !goesAway(m.source) && sayTheSame(mine, sayingOf(m)));
     if (again) {
       // The words stay those of the first, and of whoever pinned it; the longer explanation is the one that helps.
-      const better = !again.pinned && String(content || '').length > again.content.length ? String(content).slice(0, 2000) : again.content;
+      const better = !again.pinned && again.source !== 'operator' && String(content || '').length > again.content.length ? String(content).slice(0, 2000) : again.content;
       db.prepare('UPDATE memory SET uses = uses + 1, content = ?, updated_at = ? WHERE id = ?').run(better, now(), again.id);
       return again.id;
     }
@@ -258,6 +263,27 @@ export function forgetSource(source) {
   return Number(db.prepare('DELETE FROM memory WHERE source = ? AND pinned = 0').run(source).changes);
 }
 
-export function deleteMemory(id) {
-  return Number(db.prepare('DELETE FROM memory WHERE id = ?').run(id).changes) > 0;
+const KINDS = new Set(['lesson', 'pitfall', 'fix', 'pattern', 'insight']);
+
+export const deleteMemory = (id) => takeOut(db, 'memory', 'id = ?', id);
+
+/**
+ * What a person corrects is theirs from then on: the agents' own learning adds to the count of a lesson and
+ * rewrites its text, and would put the mistake back at the next failure of the same kind.
+ */
+export function editMemory(id, { title, content, kind, scope } = {}) {
+  const m = db.prepare('SELECT * FROM memory WHERE id = ?').get(id);
+  if (!m) throw Object.assign(new Error('this memory is no longer there'), { status: 404 });
+  const next = {
+    title: title === undefined ? m.title : String(title).trim().slice(0, 200),
+    content: content === undefined ? m.content : String(content).trim().slice(0, 2000),
+    kind: kind === undefined ? m.kind : String(kind),
+    scope: scope === undefined ? m.scope : String(scope).trim(),
+  };
+  if (!next.title) throw new Error('title is required');
+  if (!KINDS.has(next.kind) || !next.scope) throw new Error('unknown kind of memory');
+  if (db.prepare('SELECT 1 FROM memory WHERE scope = ? AND title = ? AND id <> ?').get(next.scope, next.title, id)) {
+    throw Object.assign(new Error('there is already a memory with this title for the same readers'), { status: 409 });
+  }
+  db.prepare("UPDATE memory SET title = ?, content = ?, kind = ?, scope = ?, source = 'operator', updated_at = ? WHERE id = ?").run(next.title, next.content, next.kind, next.scope, now(), id);
 }

@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { MERGED_ROUTES } from '../merged.js';
+import { useEffect, useRef } from 'react';
 import { pageOf } from '../pages.js';
 import { Empty, PageHeader, ago } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Chips from '../components/runs/Chips.jsx';
+import { KIND, targetOf } from '../components/runs/noticeTarget.js';
 import { t as tr } from '../i18n.js';
+import { useFilter } from '../filters.js';
 import { say } from '../serverText.js';
+
+export { targetOf };
 
 const SEVERITY = {
   critical: { label: 'Critical', dot: 'bg-rose-500', text: 'text-rose-200' },
@@ -15,31 +18,6 @@ const SEVERITY = {
 };
 // One place in the server writes "warning" instead of "warn".
 const severityOf = (n) => (n.severity === 'warning' ? 'warn' : SEVERITY[n.severity] ? n.severity : 'info');
-
-const KIND = {
-  iteration: { label: 'Runs', icon: 'runs', view: 'iterations' },
-  regression: { label: 'Regressions', icon: 'alert', view: 'reliability' },
-  rollback: { label: 'Undone changes', icon: 'undo', view: 'reliability' },
-  promotion: { label: 'Release', icon: 'up', view: 'deploy' },
-  system: { label: 'System', icon: 'sliders', view: 'runs' },
-  governance: { label: 'Policy', icon: 'scale', view: 'governance' },
-  security: { label: 'Security', icon: 'lock', view: 'security' },
-  compliance: { label: 'Best practices', icon: 'clipboard', view: 'compliance' },
-  context: { label: 'Context', icon: 'book', view: 'context' },
-  deploy: { label: 'Cloud', icon: 'cloud', view: 'cloud' },
-};
-const SUBJECT = { iteration: 'iterations' };
-
-/**
- * The tab where something can be done about it. The server writes a tab ("review", "#context") or a
- * subject with its number ("iteration:206"); without a link the kind decides.
- */
-export function targetOf(n) {
-  const [link, number] = String(n.link || '').trim().replace(/^#\/?/, '').split(':');
-  const id = SUBJECT[link] || link;
-  if (MERGED_ROUTES[id]) return id === 'iterations' && /^\d+$/.test(number || '') ? `${id}/${number}` : id;
-  return KIND[n.kind]?.view || null;
-}
 
 const nameOf = (tab) => pageOf(tab).tabs.find((t) => t.id === tab).label;
 const goTo = (target) => {
@@ -52,9 +30,9 @@ const goTo = (target) => {
 export default function Notifications({ notifications, actions, onNavigate }) {
   const list = notifications?.list || [];
   const unread = notifications?.unread || 0;
-  const [severity, setSeverity] = useState('all');
-  const [kind, setKind] = useState('all');
-  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [severity, setSeverity] = useFilter('severity', 'all');
+  const [kind, setKind] = useFilter('about', 'all');
+  const [onlyUnread, setOnlyUnread] = useFilter('unread', false);
 
   // Being here is reading them, so the badge goes out at once. What was new keeps its mark until you
   // leave: it is the one thing a person comes to see.

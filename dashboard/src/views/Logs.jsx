@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import Older, { joined, pagesOf } from '../components/Older.jsx';
@@ -24,9 +25,9 @@ const clock = (ts) => {
 
 /** The log of the server, as it is written. */
 export default function Logs({ logs: live = [] }) {
-  const [from, setFrom] = useState(0);
-  const [source, setSource] = useState('');
-  const [query, setQuery] = useState('');
+  const [from, setFrom] = useFilter('level', 0);
+  const [source, setSource] = useFilter('source');
+  const [query, setQuery] = useFilter('find');
   const [follow, setFollow] = useState(true);
   const scroller = useRef(null);
 

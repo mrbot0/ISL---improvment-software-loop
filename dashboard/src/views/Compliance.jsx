@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
@@ -16,7 +17,7 @@ const TABS = [['report', 'Where the code breaks them'], ['rules', 'The rules'], 
 
 /** The rules good code follows, for every language ISL recognises, and the places where this project does not. */
 export default function Compliance({ codeStats, events, toast }) {
-  const [tab, setTab] = useState('report');
+  const [tab, setTab] = useFilter('show', 'report');
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <PageHeader title={tr('Best practices')} subtitle={tr('The rules good code follows, and where this project breaks them.')} />

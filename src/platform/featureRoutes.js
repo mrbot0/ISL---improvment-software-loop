@@ -25,7 +25,9 @@ import { startComplianceCheck, complianceReport } from '../bestpractices/complia
 import { resolveComplianceFinding } from '../bestpractices/complianceDb.js';
 import { deployReport, defineReleaseStrategy, checkTerraformDrift } from '../deploy/deployManager.js';
 import { resolveTerraformFinding } from '../deploy/deployDb.js';
-import { listMemory, memoryStats, remember, pinMemory, deleteMemory } from '../memory/memoryDb.js';
+import { listMemory, memoryStats, remember, pinMemory, deleteMemory, editMemory } from '../memory/memoryDb.js';
+import { gone, undo } from './undo.js';
+import { searchRecords } from './search.js';
 import { lessonImpact } from '../memory/lessonImpact.js';
 import { situationSnapshot, areaMap } from '../context/contextAgent.js';
 import { networkSnapshot } from '../core/decisionNetwork.js';
@@ -233,6 +235,8 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
 
   // Knowledge index: BM25 retrieval over code symbols + shared memory — grounded search for the
   // agents and Alfred (the symbol-graph + lexical half of RAG; no embedding model required).
+  // The exact words, in everything that was written down. The log quotes code: only who may read code finds it.
+  app.get('/api/search', wrap((req, res) => res.json({ results: searchRecords(req.query?.q, { log: can(ACTIVE_PROJECT_ID, req.user, 'code.read') }) })));
   app.get('/api/knowledge', wrap(async (req, res) => {
     const q = String(req.query?.q || '').trim();
     if (!q) return res.json({ query: '', results: [], stats: await knowledgeStats() });
@@ -645,7 +649,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     if (!language || !title || !rule) throw new Error('language, title and rule are required');
     res.json({ id: addPractice({ language, category: category || 'maintainability', title, rule, severity, rationale }) });
   }));
-  app.delete('/api/bestpractices/:id', wrap((req, res) => res.json({ deleted: deletePractice(Number(req.params.id)) })));
+  app.delete('/api/bestpractices/:id', wrap((req, res) => res.json(gone(req, deletePractice(Number(req.params.id))))));
 
   /* ---------------------------- compliance ------------------------------ */
   app.get('/api/compliance', wrap((_req, res) => res.json(complianceReport())));
@@ -705,9 +709,21 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     res.json({ ok: true });
   }));
   app.delete('/api/memory/:id', wrap((req, res) => {
-    const deleted = deleteMemory(Number(req.params.id));
+    const answer = gone(req, deleteMemory(Number(req.params.id)));
     emit('config.changed', { what: 'memory' });
-    res.json({ deleted });
+    res.json(answer);
+  }));
+  app.patch('/api/memory/:id', wrap((req, res) => {
+    editMemory(Number(req.params.id), req.body ?? {});
+    emit('config.changed', { what: 'memory' });
+    res.json({ ok: true });
+  }));
+  // Whatever the deletions above and in `server.js` took away, for the person who asked for them.
+  app.post('/api/undo/:token', wrap((req, res) => {
+    undo(req.user, req.params.token);
+    refresh();
+    emit('config.changed', { what: 'undo' });
+    res.json({ ok: true });
   }));
 
   /* ------------------------------ research ------------------------------ */

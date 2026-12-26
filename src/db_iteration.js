@@ -4,6 +4,7 @@
  * notifications. Shares the same SQLite handle as db.js.
  */
 import { db, inOneWrite, registerSchema } from './db.js';
+import { takeOut } from './platform/undo.js';
 
 const now = () => Date.now();
 const J = (v) => JSON.stringify(v ?? null);
@@ -403,10 +404,27 @@ export const pickFeatures = (n) =>
 export const setFeatureStatus = (id, status) =>
   db.prepare('UPDATE features SET status = ?, updated_at = ? WHERE id = ?').run(status, now(), id);
 
-export const setFeaturePriority = (id, priority) =>
-  db.prepare('UPDATE features SET priority = ?, updated_at = ? WHERE id = ?').run(Math.min(100, Math.max(1, priority)), now(), id);
+/** An entry and its stages. Gives back how to put them back. */
+export const deleteFeature = (id) => takeOut(db, 'features', 'id = ? OR parent_id = ?', id, id);
 
-export const deleteFeature = (id) => db.prepare('DELETE FROM features WHERE id = ? OR parent_id = ?').run(id, id).changes;
+export const FEATURE_STATES = ['pending', 'in_progress', 'done', 'deferred'];
+
+/** The same change to several entries at once: all of them or none. Gives back how each one was. */
+export function updateFeatures(ids, { status, priority, area } = {}) {
+  if (status !== undefined && !FEATURE_STATES.includes(status)) throw new Error('unknown backlog status');
+  if (priority !== undefined && !Number.isFinite(Number(priority))) throw new Error('the priority is a number from 1 to 100');
+  const read = db.prepare('SELECT id, status, priority, area FROM features WHERE id = ?');
+  const write = db.prepare('UPDATE features SET status = ?, priority = ?, area = ?, updated_at = ? WHERE id = ?');
+  const before = ids.map((id) => read.get(Number(id))).filter(Boolean);
+  const at = now();
+  inOneWrite(() => before.forEach((f) => write.run(
+    status ?? f.status,
+    priority === undefined ? f.priority : Math.min(100, Math.max(1, Math.round(Number(priority)))),
+    area === undefined ? f.area : String(area || '').trim().slice(0, 60) || null,
+    at, f.id,
+  )));
+  return { changed: before.length, putBack: () => inOneWrite(() => before.forEach((f) => write.run(f.status, f.priority, f.area, now(), f.id))) };
+}
 
 export const getFeature = (id) => { const r = db.prepare('SELECT * FROM features WHERE id = ?').get(id); return r ? rowToFeat(r) : null; };
 
@@ -832,12 +850,14 @@ export const countProblemRuns = () =>
 
 /** Clear a run from the board (it stays in history, just hidden from the Runs view). */
 export const dismissRun = (id) => db.prepare('UPDATE iterations SET dismissed = 1 WHERE id = ?').run(id).changes;
+/** Which ones were taken off the list, so that they can be put back on it. */
 export const dismissAllProblemRuns = () =>
   db
     .prepare(
-      "UPDATE iterations SET dismissed = 1 WHERE status IN ('error','interrupted','empty','rolled_back') AND COALESCE(dismissed,0) = 0",
+      "UPDATE iterations SET dismissed = 1 WHERE status IN ('error','interrupted','empty','rolled_back') AND COALESCE(dismissed,0) = 0 RETURNING id",
     )
-    .run().changes;
+    .all().map((r) => r.id);
+export const listAgainRuns = (ids) => { const back = db.prepare('UPDATE iterations SET dismissed = 0 WHERE id = ?'); inOneWrite(() => ids.forEach((id) => back.run(id))); };
 
 /* -------------------------------- phases ---------------------------------- */
 

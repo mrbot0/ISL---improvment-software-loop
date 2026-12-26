@@ -47,9 +47,15 @@ export default function Backlog({ toast }) {
     toast?.(tr('Added to the backlog'), { type: 'success' });
   });
   const update = (id, patch) => attempt(() => api.updateFeature(id, patch));
-  const remove = async (f) => {
-    if (await confirm({ title: tr('Delete this entry?'), message: tr('"{title}" is removed for good. To keep it for later, put it aside instead.', { title: f.title }), confirmLabel: tr('Delete') })) await attempt(() => api.deleteFeature(f.id));
-  };
+  const undoOf = (answer) => (answer?.undo ? () => api.undo(answer.undo).then(refetch) : null);
+  const remove = (f) => attempt(async () => {
+    const answer = await api.deleteFeature(f.id);
+    toast?.(tr('Deleted: "{title}"', { title: f.title }), { type: 'success', undo: undoOf(answer) });
+  });
+  const updateMany = (ids, patch) => attempt(async () => {
+    const answer = await api.updateFeatures(ids, patch);
+    toast?.(answer.changed === 1 ? tr('1 entry changed') : tr('{n} entries changed', { n: answer.changed }), { type: 'success', undo: undoOf(answer) });
+  });
 
   const research = () => long(tr('Looking for ideas online'), async () => {
     const r = await api.research();
@@ -113,7 +119,7 @@ export default function Backlog({ toast }) {
         {(d) => (
           <>
             <BacklogClaims backlog={d} toast={toast} onChanged={refetch} />
-            <BacklogEntries features={d.features} onUpdate={update} onDelete={remove} />
+            <BacklogEntries features={d.features} areas={areas} onUpdate={update} onUpdateMany={updateMany} onDelete={remove} />
             <BacklogHotspots functions={d.functions} />
           </>
         )}

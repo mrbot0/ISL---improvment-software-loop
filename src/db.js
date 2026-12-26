@@ -614,7 +614,7 @@ export function getAgentLessons(agentId, limit = 5) {
   const rejected = db
     .prepare("SELECT title, review_note FROM proposals WHERE agent_id = ? AND status = 'rejected' AND review_note IS NOT NULL AND review_note != '' ORDER BY id DESC LIMIT 3")
     .all(agentId);
-  for (const r of rejected) lessons.push(`A proposal "${r.title}" was rejected: ${String(r.review_note).slice(0, 160)}`);
+  for (const r of rejected) lessons.push(`A proposal "${r.title}" was rejected: ${String(r.review_note).slice(0, 600)}`);
 
   const failed = db
     .prepare("SELECT title, verification FROM proposals WHERE agent_id = ? AND status = 'failed' ORDER BY id DESC LIMIT 3")

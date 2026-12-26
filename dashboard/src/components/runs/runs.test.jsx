@@ -21,7 +21,7 @@ import ProposalDetail from '../ProposalDetail.jsx';
 import ProposalList from '../ProposalList.jsx';
 import { GatePills, GateRecord } from '../GateRecord.jsx';
 import { RunTasks } from './RunTasks.jsx';
-import { splitFiles } from '../DiffViewer.jsx';
+import { splitFiles } from '../code.js';
 
 const now = Date.now();
 const fail = (message, status) => Object.assign(new Error(message), { status });
@@ -46,9 +46,11 @@ describe('the runs that ended badly', () => {
 
   it('says how many runs clearing takes away, hidden ones included', async () => {
     api.problemRuns = vi.fn(async () => board);
-    render(<Runs toast={vi.fn()} />);
+    api.dismissAllRuns = vi.fn(async () => ({ dismissed: 9, undo: 'back' }));
+    const toast = vi.fn();
+    render(<Runs toast={toast} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Clear the list' }));
-    expect(screen.getByRole('dialog', { name: 'Clear 9 runs?' })).toBeTruthy();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('9 runs are off the list', { type: 'success', undo: expect.any(Function) }));
   });
 
   it('shows a refusal', async () => {

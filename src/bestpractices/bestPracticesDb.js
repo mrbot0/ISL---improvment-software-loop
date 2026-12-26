@@ -1,4 +1,5 @@
 import { pdb } from '../platform/platformDb.js';
+import { takeOut } from '../platform/undo.js';
 import { SEED_PRACTICES } from './seed.js';
 import { EXTENDED_PRACTICES } from './seedExtended.js';
 import { DEPTH_PRACTICES } from './seedDepth.js';
@@ -99,6 +100,4 @@ export function addPractice(p) {
   return Number(r.lastInsertRowid);
 }
 
-export function deletePractice(id) {
-  return Number(pdb.prepare('DELETE FROM best_practices WHERE id = ?').run(id).changes) > 0;
-}
+export const deletePractice = (id) => takeOut(pdb, 'best_practices', 'id = ?', id);

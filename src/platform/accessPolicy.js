@@ -18,6 +18,8 @@ const SELF = null; // any signed-in user, acting on their own things or changing
 const RULES = [
   // Their own account, and requests that are POST only because they carry a body.
   [/^\/api\/(auth|preferences|notifications)(\/|$)/, SELF],
+  // Works only with the token given to whoever made the change, so it asks for nothing that change did not.
+  [/^\/api\/undo\/[^/]+$/, SELF],
   [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|eval\/compare)$/, SELF],
   // Guarded by `requireAdmin` on the route itself.
   [/^\/api\/(admin|control\/shutdown)(\/|$)/, SELF],
@@ -61,7 +63,7 @@ const RECORD_READS = new RegExp('^/api/(' + [
   'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
   'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
-  'deploy(/cloud)?', 'dora', 'services', 'events',
+  'deploy(/cloud)?', 'dora', 'services', 'events', 'search',
 ].join('|') + ')$');
 
 /** The folders of the whole machine, not of a project. The route also asks for an administrator. */

@@ -4,6 +4,9 @@ import { useFocusTrap } from '../useFocusTrap.js';
 import { t as tr } from '../i18n.js';
 import { ABSORBED_LABELS, MERGED_ROUTES } from '../merged.js';
 import { pageOf } from '../pages.js';
+import { say } from '../serverText.js';
+import { targetOf } from './runs/noticeTarget.js';
+import { ago } from './ui.jsx';
 import Icon from './Icon.jsx';
 
 const KIND = {
@@ -14,6 +17,10 @@ const KIND = {
   code: { icon: 'file', label: 'Code' },
   lesson: { icon: 'memory', label: 'Lessons' },
   change: { icon: 'branch', label: 'Landed changes' },
+  backlog: { icon: 'list', label: 'Backlog' },
+  notification: { icon: 'bell', label: 'Notifications' },
+  log: { icon: 'terminal', label: 'Logs' },
+  record: { icon: 'scale', label: 'Record' },
 };
 const MAX_SHOWN = 60;
 
@@ -23,10 +30,11 @@ const MAX_SHOWN = 60;
  *
  * `tabs` names the tabs this user can open; without it, every tab that is not a page of its own.
  */
-export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LABELS, actions, data, onNavigate }) {
+export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LABELS, actions, data, onNavigate, onOpenProposal }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const [knowledge, setKnowledge] = useState(null);
+  const [records, setRecords] = useState([]);
   const [searching, setSearching] = useState(false);
   const trapRef = useFocusTrap(open, onClose);
   const listRef = useRef(null);
@@ -37,7 +45,19 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
     setQ('');
     setActive(0);
     setKnowledge(null);
+    setRecords([]);
   }, [open]);
+
+  // The words themselves, in everything ISL wrote down: quick, so it does not wait for the search in the code.
+  useEffect(() => {
+    if (!open || q.trim().length < 2) { setRecords([]); return undefined; }
+    let current = true;
+    const timer = setTimeout(async () => {
+      const found = await api.search(q.trim()).catch(() => null);
+      if (current) setRecords(found?.results || []);
+    }, 150);
+    return () => { current = false; clearTimeout(timer); };
+  }, [q, open]);
 
   // The codebase is far larger than the local lists, so "where is X handled?" is asked to the server.
   useEffect(() => {
@@ -69,9 +89,9 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
     ];
     if (!query) return list;
 
-    for (const p of data.proposals || []) list.push({ kind: 'proposal', label: `#${p.id} ${p.title}`, run: () => onNavigate('proposals') });
+    for (const p of data.proposals || []) list.push({ kind: 'proposal', key: `proposal:${p.id}`, label: `#${p.id} ${p.title}`, run: () => (onOpenProposal ? onOpenProposal(p.id) : onNavigate('proposals')) });
     for (const it of data.iterations || []) {
-      if (it.planTitle) list.push({ kind: 'iteration', label: `#${it.id} ${it.planTitle}`, hint: it.scores?.total != null ? String(it.scores.total) : undefined, run: () => onNavigate('iterations') });
+      if (it.planTitle) list.push({ kind: 'iteration', key: `run:${it.id}`, label: `#${it.id} ${it.planTitle}`, hint: it.scores?.total != null ? String(it.scores.total) : undefined, run: () => onNavigate(`iterations/${it.id}`) });
     }
 
     // Ranked by the visible label, matched on the label plus its keywords.
@@ -90,8 +110,11 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
       r.kind === 'memory' ? { kind: 'lesson', label: r.title, hint: r.snippet, run: () => onNavigate('memory') }
         : r.kind === 'change' ? { kind: 'change', label: r.title, hint: r.sha, run: () => onNavigate('summary') }
           : { kind: 'code', label: r.title, hint: r.symbol ? `${r.symbol} · ${r.line}` : r.symbols?.slice(0, 4).join(' · '), run: () => onNavigate('explorer') }));
-    return [...local, ...found].slice(0, MAX_SHOWN);
-  }, [q, nav, tabs, actions, data, onNavigate, knowledge]);
+    // What the page already had is not shown twice.
+    const there = new Set(local.map((it) => it.key).filter(Boolean));
+    const written = records.map((r) => recordItem(r, onNavigate, onOpenProposal)).filter((it) => !there.has(it.key));
+    return [...local, ...written, ...found].slice(0, MAX_SHOWN);
+  }, [q, nav, tabs, actions, data, onNavigate, onOpenProposal, knowledge, records]);
 
   const at = Math.min(active, Math.max(0, items.length - 1));
   useEffect(() => { listRef.current?.querySelector('[data-active]')?.scrollIntoView?.({ block: 'nearest' }); }, [at, items]);
@@ -155,6 +178,20 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
       </div>
     </div>
   );
+}
+
+/** Where each thing found is opened: at the thing itself, not at the page that lists it. */
+function recordItem(r, onNavigate, onOpenProposal) {
+  const item = { key: `${r.kind}:${r.id}`, hint: ago(r.at) };
+  const find = (page, more = '') => () => onNavigate(`${page}?${more}find=${encodeURIComponent(r.title.slice(0, 80))}`);
+  switch (r.kind) {
+    case 'run': return { ...item, kind: 'iteration', label: `#${r.id} ${r.title || tr('no plan')}`, run: () => onNavigate(`iterations/${r.id}`) };
+    case 'proposal': return { ...item, kind: 'proposal', label: `#${r.id} ${r.title}`, run: () => (onOpenProposal ? onOpenProposal(r.id) : onNavigate('proposals')) };
+    case 'backlog': return { ...item, kind: 'backlog', label: r.title, run: find('backlog', `status=${r.status}&`) };
+    case 'notification': return { ...item, kind: 'notification', label: say(r.title), run: () => onNavigate(targetOf({ link: r.link, kind: r.about }) || 'notifications') };
+    case 'log': return { ...item, kind: 'log', label: r.title, hint: `${r.source} · ${ago(r.at)}`, run: find('logs') };
+    default: return { ...item, kind: 'record', label: [r.title, r.target].filter(Boolean).join(' · '), hint: `${r.actor || ''} · ${ago(r.at)}`, run: () => onNavigate('governance?show=record') };
+  }
 }
 
 function fuzzy(str, q) {

@@ -2,6 +2,7 @@ import Icon from '../Icon.jsx';
 import HealthWidget from '../HealthWidget.jsx';
 import TopBarInfo from '../TopBarInfo.jsx';
 import PipelineControl from './PipelineControl.jsx';
+import SavedViews from './SavedViews.jsx';
 import { t as tr } from '../../i18n.js';
 
 /** Where you are, what the fleet is running on, and the loop's switch. */
@@ -20,6 +21,7 @@ export default function Topbar({ title, icon, access, wsStatus, repo, onMenu, on
         </span>
       )}
       <div className="flex-1" />
+      <SavedViews title={title} />
       <TopBarInfo onNavigate={onNavigate} />
       <HealthWidget wsStatus={wsStatus} repo={repo} onNavigate={onNavigate} />
       <PipelineControl {...pipeline} canRun={canRun} onNavigate={onNavigate} />

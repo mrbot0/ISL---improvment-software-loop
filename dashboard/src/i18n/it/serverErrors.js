@@ -169,4 +169,11 @@ export default {
   'the size of what a model reads goes from 2048 to 1048576 tokens': 'quanto legge un modello va da 2048 a 1048576 token',
   'the limit of an agent is at least 10000 tokens': 'il limite di un agente è almeno 10000 token',
   'Proposal {0} has already landed: it can be undone, not refused': 'La proposta {0} è già stata applicata: si può annullare, non rifiutare',
+  'this can no longer be undone': 'non si può più annullare',
+  'choose from 1 to 500 entries': 'scegli da 1 a 500 voci',
+  'unknown backlog status': 'stato del backlog sconosciuto',
+  'the priority is a number from 1 to 100': 'la priorità è un numero da 1 a 100',
+  'this memory is no longer there': 'questo ricordo non c\'è più',
+  'unknown kind of memory': 'tipo di ricordo sconosciuto',
+  'there is already a memory with this title for the same readers': 'c\'è già un ricordo con questo titolo per gli stessi lettori',
 };

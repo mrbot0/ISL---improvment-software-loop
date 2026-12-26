@@ -4,7 +4,6 @@ import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import ScopeMix from '../components/fleet/ScopeMix.jsx';
 import Switch from '../components/fleet/Switch.jsx';
-import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
@@ -39,7 +38,6 @@ function Editor({ data, toast }) {
   const [saved, setSaved] = useState(() => formOf(data.scope, themes));
   const [form, setForm] = useState(saved);
   const [busy, setBusy] = useState(false);
-  const [confirm, confirmUI] = useConfirm();
   const change = (patch) => setForm((f) => formOf({ ...f, ...patch }, themes));
   const take = (scope) => { const next = formOf(scope, themes); setSaved(next); setForm(next); };
   const dirty = !same(form, saved);
@@ -48,13 +46,13 @@ function Editor({ data, toast }) {
   const incoming = JSON.stringify(formOf(data.scope, themes));
   useEffect(() => { if (!dirty) take(JSON.parse(incoming)); }, [incoming]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const send = async (fn, done) => {
+  const send = async (fn, done, undo = null) => {
     setBusy(true);
     try {
       const { scope } = await fn();
       take(scope);
       invalidateResource('scope');
-      toast?.(done, { type: 'success' });
+      toast?.(done, { type: 'success', undo });
     } catch (e) {
       toast?.(e.message, { type: 'error' });
     } finally {
@@ -66,13 +64,19 @@ function Editor({ data, toast }) {
     const gone = Object.keys(data.scope.caps || {}).filter((k) => themes[k] && form.caps[k] == null);
     return send(() => api.setScope({ ...form, caps: { ...form.caps, ...Object.fromEntries(gone.map((k) => [k, null])) } }), tr('Saved: the next runs follow it'));
   };
-  const reset = async () => {
-    if (await confirm({ title: tr('Go back to the balanced mix?'), message: tr('Weights, limits, directions and research topics go back to how they were at the start.'), confirmLabel: tr('Go back') })) await send(() => api.resetScope(), tr('Back to the balanced mix'));
+  // Weights, limits, directions and research topics go back to how they were at the start, and can come back.
+  const reset = () => {
+    const before = saved;
+    const none = Object.fromEntries(Object.keys(themes).map((k) => [k, null]));
+    return send(() => api.resetScope(), tr('Back to the balanced mix'), async () => {
+      const { scope } = await api.setScope({ ...before, caps: { ...none, ...before.caps } });
+      take(scope);
+      invalidateResource('scope');
+    });
   };
 
   return (
     <>
-      {confirmUI}
       <PageHeader title={tr('Scope')} subtitle={tr('You decide what the agents spend their time on: which kind of work, how much of it, and with which directions.')}>
         {dirty && <span role="status" className="text-[12px] text-amber-300">{tr('You have changes to save')}</span>}
         <button type="button" onClick={reset} disabled={busy} className="btn-ghost">{tr('Balanced mix')}</button>

@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { api } from '../../api.js';
+import { useFilter } from '../../filters.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { Resource } from '../Resource.jsx';
@@ -19,7 +19,7 @@ const FILTERS = [
 
 /** The last decisions, by people and by the system, with who took them and when. */
 export default function ReviewHistory({ stats = {} }) {
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useFilter('decided', 'all');
   const res = useResource('review:queue', () => api.reviewQueue(), { interval: SAFETY_NET_MS });
   return (
     <section className="space-y-3">

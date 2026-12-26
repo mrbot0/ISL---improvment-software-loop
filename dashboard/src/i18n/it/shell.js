@@ -326,4 +326,11 @@ export default {
   'On average': 'In media',
   'Slowest': 'Più lenta',
   'Times': 'Volte',
+  'Everything is back as it was': 'Tutto è tornato com\'era',
+  'It can no longer be undone': 'Non si può più annullare',
+  'Next and previous change to decide': 'Modifica da decidere successiva e precedente',
+  'Go to the button that approves or rejects': 'Vai al pulsante che approva o rifiuta',
+  'Saved views': 'Viste salvate',
+  'A page with the filters you use every day, under a name of yours.': 'Una pagina con i filtri che usi ogni giorno, sotto un nome tuo.',
+  'Keep this page as': 'Tieni questa pagina come',
 };

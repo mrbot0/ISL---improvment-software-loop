@@ -314,7 +314,7 @@ export function decideReview(id, verdict, by = 'operator', { note = '' } = {}) {
   }
 
   const status = verdict === 'approve' ? 'approved' : 'rejected';
-  const why = String(note || '').trim().slice(0, 1000);
+  const why = String(note || '').trim().slice(0, 4000); // room for what was written next to the lines
   const changed = db
     .prepare(`UPDATE review_queue SET status = ?, decided_at = ?, decided_by = ?, decision_note = ? WHERE id = ? AND status = 'pending'`)
     .run(status, Date.now(), decidedBy, why || null, id).changes;
