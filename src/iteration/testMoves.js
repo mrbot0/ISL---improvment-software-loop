@@ -24,8 +24,8 @@ export function testMark(file) {
 const MATERIAL = /^\.|^(?:testdata|fixtures?|mocks?|stubs|snapshots|__(?:fixtures|mocks|snapshots)__|examples?|helpers|support|tmp|temp)$/i;
 const foldersOf = (file) => path.posix.dirname(file).split('/').filter((s) => s !== '.');
 
-/** Go leaves out a file whose name ends with another system or processor: which ones is its business, so no new ending. */
-const goEnding = (name) => /_([^_]+)_test\.go$/.exec(name)?.[1] ?? '';
+/** Go leaves out a file whose name ends with another system, processor or both: which ones is its business, so no new ending. */
+const goEnding = (name) => /_(.+)_test\.go$/.exec(name)?.[1] ?? '';
 const leftOut = (name) => /^[._]/.test(name);
 
 function runs(root, file, how) {

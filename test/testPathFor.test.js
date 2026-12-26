@@ -106,6 +106,8 @@ test('a test goes only where its suite finds it', () => {
   assert.ok(may('tests/test_x.py', 'tests/unit/test_x.py'));
   for (const to of ['windows', 'sparc64', 'zos', 'whatever']) assert.ok(!may('pkg/util_test.go', `pkg/util_${to}_test.go`), to);
   assert.ok(may('pkg/util_test.go', 'pkg/cost_test.go'));
+  assert.ok(may('pkg/asm_amd64_test.go', 'pkg/sum_amd64_test.go'));
+  assert.ok(!may('pkg/asm_amd64_test.go', 'pkg/asm_windows_amd64_test.go'));
   assert.ok(may('test/price.test.js', 'app/pages/price.test.js'));
   // Only the folder says that these are tests, so no other folder is known to be as good.
   assert.ok(may('test/price.js', 'test/cost.js'));
