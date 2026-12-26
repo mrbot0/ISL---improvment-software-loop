@@ -576,7 +576,11 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     audit('models.bench', { actor: req.user?.email, detail: { models: started.models } });
     res.json(started);
   }));
-  app.post('/api/models/bench/stop', wrap((_req, res) => res.json(stopBench())));
+  app.post('/api/models/bench/stop', wrap((req, res) => {
+    const r = stopBench();
+    if (r.stopped) audit('models.bench_stopped', { actor: req.user?.email, detail: { models: r.models } });
+    res.json(r);
+  }));
   // WHO CHOSE WHICH MODEL FOR WHICH AGENT, and the operator's override.
   app.get('/api/models/assignments', wrap((_req, res) => res.json(assignmentsSnapshot())));
   app.post('/api/models/assignments/auto', wrap((req, res) => {

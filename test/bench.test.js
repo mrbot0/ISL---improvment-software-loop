@@ -13,6 +13,7 @@ const { TASKS } = await import('../src/bench/tasks.js');
 const { markOf } = await import('../src/bench/marks.js');
 const { benchBoard, benchNow, startBench, stopBench } = await import('../src/bench/bench.js');
 const { bus } = await import('../src/bus.js');
+const { budgetState, setBudget } = await import('../src/core/costMeter.js');
 const { detectModels } = await import('../src/core/models.js');
 const { listEgress, pdb } = await import('../src/platform/platformDb.js');
 
@@ -79,5 +80,22 @@ test('a model does them in a process of its own: the marks stay, and so does the
   assert.equal(pupil.marks.find((m) => m.task === 'security').mark, 0);
   assert.equal(pupil.average, Math.round(100 / TASKS.length));
   assert.ok(listEgress({ limit: 500 }).some((r) => r.purpose === 'bench' && r.model === 'pupil:8b'));
-  assert.ok(pdb.prepare("SELECT COUNT(*) AS n FROM model_usage WHERE purpose = 'bench'").get().n >= TASKS.length);
+  const asked = () => pdb.prepare("SELECT COUNT(*) AS n FROM model_usage WHERE purpose = 'bench'").get().n;
+  assert.equal(asked(), model.requests.length, 'each call once');
+
+  // The limit holds inside the other process, call by call; and stopping it leaves no call out of the record.
+  const again = () => new Promise((r) => { bus.on('event', (e) => { if (e.type === 'bench.finished') r(e); }); });
+  setBudget({ hardTokens: budgetState().tokens + 3 });
+  const [before, over] = [model.requests.length, again()];
+  startBench({ models: ['pupil:8b'] });
+  assert.match((await over).error, /limit on spending/);
+  assert.equal(model.requests.length - before, 2, 'two calls of two tokens, and no third one');
+  setBudget({ hardTokens: null });
+  const stopped = again();
+  model.answer = () => new Promise(() => {}); // it never answers: the exercise is in the middle
+  startBench({ models: ['pupil:8b'] });
+  for (const end = Date.now() + 20_000; model.requests.length === before + 2 && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+  stopBench();
+  assert.equal((await stopped).stopped, true);
+  assert.equal(listEgress({ limit: 500 }).filter((r) => r.purpose === 'bench').length, model.requests.length, 'also the one that was never answered');
 });

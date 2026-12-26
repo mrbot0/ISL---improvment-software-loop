@@ -6,16 +6,16 @@ import path from 'node:path';
  * The exercises run in a process and a database of their own. An agent that works on them must not know the project ISL is
  * working on, nor leave there what it learned here: with the memory of a project two marks would not be comparable.
  *
- * What may leave this machine is decided by the same policy, and every call goes back with the results: the record of
- * the calls and their cost belong to the installation.
+ * What may leave this machine is decided by the same policy and what may be spent by what is left of the same limits. The
+ * calls are written here and copied by who started this: their record and their cost belong to the installation.
  */
 process.once('message', (job) => { work(job).then(() => process.exit(0), (err) => { process.send({ type: 'error', message: err.message }, () => process.exit(1)); }); });
 
-async function work({ models, exercises, home, policy, isolation, minutes }) {
+async function work({ models, exercises, home, policy, isolation, budget, rates, minutes }) {
   await import('../db_iteration.js');
   const { initCoreSchema, openProjectDb, setSetting } = await import('../db.js');
   const config = await import('../config.js');
-  const { pdb, setPlatformSetting } = await import('../platform/platformDb.js');
+  const { setPlatformSetting } = await import('../platform/platformDb.js');
   await import('../core/costMeter.js');
   const { setEgressPolicy } = await import('../core/egress.js');
   const { detectModels } = await import('../core/models.js');
@@ -25,7 +25,8 @@ async function work({ models, exercises, home, policy, isolation, minutes }) {
   const { TASKS } = await import('./tasks.js');
   const { markOf } = await import('./marks.js');
   setEgressPolicy(policy);
-  setPlatformSetting('cost.budget', null); // whoever started this has looked at the limit
+  setPlatformSetting('cost.budget', budget); // what is left of the limits: past it no call is made
+  setPlatformSetting('cost.rates', rates);
   await detectModels().catch(() => {}); // which models are remote: the policy needs to know
   config.ollama.embedModel = '';
 
@@ -46,8 +47,6 @@ async function work({ models, exercises, home, policy, isolation, minutes }) {
 
     process.send({ type: 'started', model, task: id });
     const from = Date.now();
-    const since = pdb.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM egress_ledger').get().n;
-    const usedSince = pdb.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM model_usage').get().n;
     let result;
     try {
       const r = await runTask(root, exercise.task, { model, iterationId: null, signal: AbortSignal.timeout(minutes * 60_000) });
@@ -57,11 +56,8 @@ async function work({ models, exercises, home, policy, isolation, minutes }) {
       const late = err.name === 'TimeoutError' || /timeout|interrupted/i.test(err.message);
       result = late ? { mark: 0, note: `it did not finish in ${minutes} minutes` } : { mark: null, note: err.message.slice(0, 300) };
     }
-    process.send({
-      type: 'done', model, task: id, ms: Date.now() - from, ...result,
-      calls: pdb.prepare('SELECT * FROM egress_ledger WHERE id > ? ORDER BY id').all(since),
-      usage: pdb.prepare('SELECT * FROM model_usage WHERE id > ? ORDER BY id').all(usedSince),
-    });
+    if (/budget stop/.test(result.note)) throw new Error('the limit on spending is reached');
+    process.send({ type: 'done', model, task: id, ms: Date.now() - from, ...result });
     if (result.mark === null && /egress denied/.test(result.note)) break; // the other exercises would be refused too
   }
 }

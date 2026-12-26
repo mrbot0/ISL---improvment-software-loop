@@ -4,14 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emit } from '../bus.js';
-import { ACTIVE_PROJECT_ID } from '../config.js';
-import { canStartIteration } from '../core/costMeter.js';
+import { ACTIVE_PROJECT_ID, PLATFORM_DB_PATH } from '../config.js';
+import { budgetState, canStartIteration, getRates } from '../core/costMeter.js';
 import { egressPolicy } from '../core/egress.js';
 import { usableModels } from '../core/modelAssignments.js';
 import { getDetected } from '../core/models.js';
 import { getSetting } from '../db.js';
 import { log } from '../logger.js';
 import { appendEgress, pdb } from '../platform/platformDb.js';
+import { openDatabase } from '../sqlite.js';
 import { EDITION, TASKS } from './tasks.js';
 
 /**
@@ -55,7 +56,8 @@ export function startBench({ models, by = 'operator', minutes = MINUTES } = {}) 
 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-bench-'));
   const child = fork(CHILD, [], { env: { ...process.env, ISL_DATA_DIR: path.join(home, 'data') }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], execArgv: process.execArgv.filter((a) => /^--(max-old-space-size|no-warnings)/.test(a)) });
-  const mine = { child, run: Date.now(), models: chosen, model: null, task: null, done: 0, total: chosen.length * TASKS.length, by };
+  const mine = { child, run: Date.now(), models: chosen, model: null, task: null, done: 0, total: chosen.length * TASKS.length, by,
+    projectId: ACTIVE_PROJECT_ID, records: path.join(home, 'data', path.basename(PLATFORM_DB_PATH)), copied: { egress_ledger: 0, model_usage: 0 } };
   now = mine;
   let said = '';
   let problem = null;
@@ -63,17 +65,22 @@ export function startBench({ models, by = 'operator', minutes = MINUTES } = {}) 
   child.on('message', (m) => {
     if (m.type === 'started') Object.assign(mine, { model: m.model, task: m.task });
     else if (m.type === 'error') problem = m.message;
-    else if (m.type === 'done') { keep(mine, m); if (!canStartIteration().allowed) { problem = 'the limit on spending is reached'; child.kill(); } }
+    else if (m.type === 'done') { collect(mine); keep(mine, m); }
     emit('bench.progress', benchNow());
   });
+  // A call is in the record of this installation within moments of being made, and not when the exercise is over.
+  mine.watch = setInterval(() => { if (!collect(mine)) { problem = 'the limit on spending is reached'; child.kill(); } }, 2000);
+  mine.watch.unref();
   child.on('error', (err) => { problem ??= err.message; });
   child.on('exit', (code) => {
+    clearInterval(mine.watch);
+    collect(mine); // also what it had asked when it was stopped
     if (now === mine) now = null;
     fs.rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }, () => {});
     if (code && !mine.stopped) lg.warn(`the exercises stopped: ${problem || said || `code ${code}`}`);
     emit('bench.finished', { run: mine.run, models: mine.models, done: mine.done, total: mine.total, stopped: !!mine.stopped, error: mine.stopped || mine.done === mine.total ? null : problem || 'it ended before the last exercise' });
   });
-  child.send({ models: chosen, exercises: TASKS.map((t) => t.id), home, policy: egressPolicy(), isolation: isolationSettings(), minutes });
+  child.send({ models: chosen, exercises: TASKS.map((t) => t.id), home, policy: egressPolicy(), isolation: isolationSettings(), budget: leftToSpend(), rates: getRates(), minutes });
   lg.info(`${chosen.join(', ')}: ${mine.total} exercises`);
   emit('bench.progress', benchNow());
   return benchNow();
@@ -82,21 +89,51 @@ export function startBench({ models, by = 'operator', minutes = MINUTES } = {}) 
 /** Where the code of an exercise may run is the choice made for this project. */
 const isolationSettings = () => Object.fromEntries(['verification.requireIsolation', 'verification.image'].map((k) => [k, getSetting(k, null)]).filter(([, v]) => v !== null));
 
+/** What the limits still allow, for the process that asks: it refuses a call by itself, before it is made. */
+function leftToSpend() {
+  const { budget, tokens, cost } = budgetState();
+  const left = (limit, spent) => (limit == null ? null : Math.max(1e-9, limit - (spent || 0)));
+  return { period: 'month', hardTokens: left(budget.hardTokens, tokens), hardCost: left(budget.hardCost, cost) };
+}
+
 function keep(mine, m) {
   mine.done++;
   pdb.prepare('INSERT INTO bench_results (run, edition, model, task, mark, note, ms, tokens, steps, ts) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(mine.run, EDITION, m.model, m.task, m.mark, m.note ?? null, m.ms, m.tokens ?? 0, m.steps ?? 0, Date.now());
-  // The calls were made for this installation: its record has them all, and its limits count them.
-  for (const c of m.calls) appendEgress({ projectId: ACTIVE_PROJECT_ID, purpose: 'bench', provider: c.provider, model: c.model, host: c.host, destination: c.destination, decision: c.decision, reason: c.reason, bytes: c.bytes, parts: c.parts, redactions: c.redactions, tripwires: JSON.parse(c.tripwires || '[]'), payloadSha: c.payload_sha, payload: c.payload });
+}
+
+/**
+ * The calls are made for this installation: its record has them all, and its limits count them. They are read where the
+ * other process writes them, so one that is stopped in the middle leaves nothing out.
+ * @returns {boolean} whether there is still something to spend
+ */
+function collect(mine) {
+  if (!fs.existsSync(mine.records)) return true;
+  let theirs;
+  try {
+    theirs = openDatabase(mine.records, { readOnly: true });
+    const fresh = (table) => {
+      if (!theirs.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(table)) return [];
+      const rows = theirs.prepare(`SELECT * FROM ${table} WHERE id > ? ORDER BY id`).all(mine.copied[table]);
+      if (rows.length) mine.copied[table] = rows.at(-1).id;
+      return rows;
+    };
+    copy(mine, fresh('egress_ledger'), fresh('model_usage'));
+  } catch (err) { lg.warn(`could not read the calls of the exercises: ${err.message}`); } finally { theirs?.close(); }
+  return canStartIteration().allowed;
+}
+
+function copy(mine, calls, usage) {
+  for (const c of calls) appendEgress({ projectId: mine.projectId, purpose: 'bench', provider: c.provider, model: c.model, host: c.host, destination: c.destination, decision: c.decision, reason: c.reason, bytes: c.bytes, parts: c.parts, redactions: c.redactions, tripwires: JSON.parse(c.tripwires || '[]'), payloadSha: c.payload_sha, payload: c.payload });
   const use = pdb.prepare('INSERT INTO model_usage (ts, project_id, purpose, provider, model, prompt_tokens, eval_tokens, ms, failed) VALUES (?,?,?,?,?,?,?,?,?)');
-  for (const u of m.usage) use.run(u.ts, ACTIVE_PROJECT_ID, 'bench', u.provider, u.model, u.prompt_tokens, u.eval_tokens, u.ms, u.failed);
+  for (const u of usage) use.run(u.ts, mine.projectId, 'bench', u.provider, u.model, u.prompt_tokens, u.eval_tokens, u.ms, u.failed);
 }
 
 export function stopBench() {
   if (!now) return { stopped: false };
   now.stopped = true;
   now.child.kill();
-  return { stopped: true };
+  return { stopped: true, models: now.models };
 }
 export const benchNow = () => now && { run: now.run, models: now.models, model: now.model, task: now.task, done: now.done, total: now.total };
 
