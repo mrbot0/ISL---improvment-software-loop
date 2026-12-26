@@ -72,6 +72,20 @@ improvements*, and a *priority*.
 
 *Appended every iteration; `✅` = shipped & verified in the running dashboard.*
 
+### Iteration F18 — One frame, fifteen pages, two languages (Pillars 1, 5, 9, 11) ✅ (2026-12-26)
+
+- **Pages.** `pages.js` lists every page once, and the menu, the tabs, the addresses and the command palette read it.
+  Thirty entries became fifteen pages with tabs. An address nobody knows says so, and offers the first page.
+- **Italian.** Every sentence goes through `t()`. What the server writes is translated where it is shown (`say()`):
+  messages in `i18n/it/server.js`, refusals in `serverErrors.js`, explanations in `serverReasons.js`. A test reads the
+  server's source and fails when a sentence has no Italian.
+- **Nothing is lost.** Unsaved text in the Explorer survives a change of page. One release is announced once.
+- **Nothing is guessed.** The answers the tests invent are compared with a real server (`test/dashboardContract.test.js`).
+- **Phone.** Every page and tab was opened at 375 px in Italian, in both themes: no sideways scroll, no text squeezed
+  into a column one word wide, and in the dark theme no text under 4.5:1.
+- **The release page** shows the rules that hold back what you chose, not what you left out.
+- **A check that checked nothing** is shown as a warning, not in green.
+
 ### Iteration F17 — Nothing on screen may read "NaN" (Pillar 6) ✅
 `Compliance` displayed **"Last run NaNd ago"**. `Date.now() - undefined` is NaN, every comparison
 against NaN is false, so `ago()` fell through to its last line and printed a broken number where the

@@ -272,6 +272,11 @@ Two database tiers:
 consumer keeps its import and follows the switch. This is what lets ISL manage several codebases
 from one process without a restart.
 
+**Any layout, any language.** The product folders, the main language, the areas of work and the services are read from
+the repository: a Python `backend/` beside a `mobile/` folder is seen whole, and nothing assumes a web application. A
+library or a daemon has no interface, so the default mix of work gives no share to it. What ISL cannot check it reports
+as not checked, never as healthy.
+
 Switching a project's **source folder** invalidates the analysis: the backlog is reset, the function
 catalogue is dropped, and every derived context is cleared, because a plan built against a different
 codebase is worse than no plan.
@@ -282,7 +287,7 @@ Ten phases, in order. Each is timed, scored, recorded in `phases`, and streamed 
 
 | # | Phase | What it does |
 |---|---|---|
-| 1 | **catalog** | Index the code: functions, files, hotspots, complexity |
+| 1 | **catalog** | Index the code: functions, files, hotspots, complexity, in every main language |
 | 2 | **survey** | Every N runs, re-read the repo and refresh the backlog with grounded items |
 | 3 | **plan** | Choose this batch's work; route each task to a specialist via the Decision Network; attach the blast radius, proven approaches, and memory |
 | 4 | **implement** | Run agents **in parallel** in the sandbox, each with a bounded tool loop |
@@ -297,25 +302,33 @@ Ten phases, in order. Each is timed, scored, recorded in `phases`, and streamed 
 and still leave an app that does not start. `workbench.js` boots it in the sandbox and refuses the
 change if it does not come up.
 
-### The twelve hard vetoes
+### The hard vetoes
 
 Applied in `finalize`, before anything is committed. Each is deterministic, each can be traced to
 the exact line that triggered it, and no score overrides them.
 
 | Veto | Refuses |
 |---|---|
-| **Parse** | A changed file that does not compile |
+| **Protected paths** | A change to a path on the list the operator saved, also when a file is only moved or renamed |
+| **Parse** | A changed file that does not compile. A `.js` module is read as a module even where `package.json` does not say so: there `node --check` answers "fine" to a broken file |
+| **Conflict** | Merge markers left in a file |
+| **Scope** | An identifier that is used and bound nowhere, when the gate is in `enforce` mode |
 | **Security** | A secret in the diff; a critical SAST finding |
 | **Safety** | A change that *weakens* security — TLS verification disabled, an auth check deleted, a table truncated |
 | **Broken tests** | A suite that PASSED at the base commit and fails after the change |
 | **Dead code** | New code nothing calls; a new file nothing imports |
+| **Duplicate member** | A class that defines the same method twice: the second one replaces the first without a word |
 | **Refactor** | A "structural change" that added code and deleted nothing (it duplicated instead of replacing) |
 | **Behaviour** | A refactor whose suite results differ from the base — including *fewer tests collected* |
-| **Contract** | An undeclared breaking change to the public surface (see §20) |
 | **Change size** | A diff beyond the configured budget |
 | **Coverage** | Changed lines below the floor, when the coverage gate is in `enforce` mode |
+| **Boot** | A change after which the application no longer starts, or compiled code no longer compiles |
+| **Required test** | A change with no test file in it, when the operator asked for one |
 | **Intent** *(2026-08)* | A task that committed to adding or fixing `X`, producing a diff where `X` is deleted and never re-added (§17.1) |
 | **Schema** *(2026-08)* | A Prisma model field added with no migration in the same change — a column that will not exist (§17.2) |
+
+An undeclared breaking change to the public surface is not refused: it waits for a person, with the list of what it
+breaks (§20).
 
 Alongside them, one **floor** rather than a veto on the diff: a review score below
 `kpi.review_floor` (default 70) is disqualifying on its own. See §17.1 for why the weighted average
@@ -465,6 +478,9 @@ status (`ok` / `acting` / `alert`) and a recommendation:
 
 The **Director** is the one that matters most to an operator: it names the single critical task
 right now, and the dashboard surfaces it at the top of Overview.
+
+Each one can be **turned off** from its card, by who may change the rules: it then stops checking, answering and
+deciding, and the choice survives a restart.
 
 Analysis is **debounced** — a burst of events collapses into one pass — because a manager that
 recomputes per event turns a busy loop into a CPU fire.
@@ -696,6 +712,18 @@ Trust is earned from land history and **demoted by human rejections**: an agent 
 majority of humans drops to `probation` with zero latitude regardless of how well its work passed
 the machine gates.
 
+**The operator's bar.** Three gates on *Policy → Checks* act on every run: the lowest score that may land (the higher of
+it and the target on *Metrics*), the highest risk that lands without a person, and whether a change needs a test.
+
+**Protected paths come in two kinds.** The list the operator saves is a boundary: the agents' tools refuse to write
+there, and the run is refused if something got through. The built-in list — migrations, `.env` files, secrets, licences,
+infrastructure — applies while nothing is saved: a change that touches it waits for a person and is never released by
+itself.
+
+**Several approvals.** A policy rule can ask for more than one. They have to come from different people, one rejection
+ends it, and the item says who approved and how many are missing. A rejection can carry a reason: it is kept with the
+item, written in the audit record, and quoted in the lesson the agent learns from it.
+
 **Health-gated autonomy.** If the Health Index falls more than N points below a recent peak, ISL
 enters `stabilise` mode and revokes *all* auto-land latitude until it recovers. The loop keeps
 running; it just gets cautious exactly when the trend is wrong.
@@ -791,6 +819,11 @@ address to the capability it needs. A route that changes something and is not in
 and a test reads the source and fails when a route has no line. Before it, three groups of routes checked the role
 and about a hundred did not.
 
+**Sessions.** The database holds a SHA-256 of each session token, never the token. Changing a password signs out the
+person's other devices; suspending an account signs out all of them. A live connection asks for its session again every
+few seconds, so it ends with the session instead of outliving it. The address of a webhook is often a secret in itself:
+only who may change the rules reads all of it.
+
 **Segregation of duties is separate from capabilities.** `review.decide` says you may approve
 changes; it never says you may approve *this* one. Authorship is compared inside `decideReview` — not
 at the route, because that is the only place every path to a decision passes through — so no
@@ -828,6 +861,12 @@ Three decisions carry the weight:
 **Simulation** replays a draft against the real queue and reports what would change, which rules
 matched how often, and — importantly — **which rules never matched**, because a rule matching nothing
 is usually a typo'd glob rather than a rule with nothing to do.
+
+**What `deny` means.** A person has to decide, the change is never released automatically, and releasing it by hand needs
+an explicit confirmation. That confirmation takes the right to change the rules, and is written in the audit record
+with the name of who gave it.
+
+The names of the changed files are kept with each review, so a rule about paths is tried on real past changes.
 
 The matched rule ids and the policy version are persisted on the review item, so an evidence pack
 cites the policy that actually held a change. Ships **empty and disabled**.
@@ -933,6 +972,11 @@ month" changes what is proposed, not just what is displayed.
 
 - **Promotion** — a fast-forward from the work branch to the base branch, refused on a
   non-fast-forward, a dirty tree, or the wrong checkout.
+- **Known risks** — before a release, each commit is compared with what ISL recorded about it: a low score, a broken
+  test, a start that failed, a review that was rejected (this one stops the release) or is still waiting (this one is
+  named and counted). "No known risk" is said only when there is none.
+- **Held by the rules** — a change a policy denied, or an open critical vulnerability when that gate is on, is listed on
+  the page and needs an explicit confirmation.
 - **Trust-gated auto-promotion** — only a contiguous prefix of qualifying commits can move (walking
   base→tip and stopping at the first non-qualifying one), so it can never skip an unapproved change
   to ship a later one. Requires human approval or a `proven` agent, low risk, and autonomy not in
@@ -1007,7 +1051,10 @@ Theme, density and language are kept **per user, on the server**, with `localSto
 
 **Languages.** The English sentence is the key; Italian lives in `src/i18n/it/`, one file per area.
 `untranslated.test.js` parses every component and fails on a sentence that does not go through `t()` or has no
-Italian. What the server or an agent wrote is data and is shown as it is.
+Italian. The server writes English too, and its sentences are translated where they are shown: `serverText.js` finds
+the one that matches in `i18n/it/server.js`, `serverErrors.js` and `serverReasons.js`, whatever was filled in. `serverText.test.js` reads the
+server's source and fails when a sentence of a manager, or the reason of a refusal, has no Italian. What a model wrote
+is data and is shown as it is.
 
 **Colours** are CSS variables, so a component never knows which theme is on. Every grey and every status colour
 used for words is measured against the surfaces it appears on, and has to reach 4.5:1 (`design-system.test.js`).
@@ -1040,6 +1087,10 @@ the server's source and fails on an event nobody emits, or a key nobody shows.
 *Needs you* gathers in one list what used to be found by visiting eight pages: releases that went wrong, changes
 waiting for approval, runs that can be restarted, questions about the project, managers' requests, spending limits,
 work that is not in the main branch, a model server that does not answer. If one of its sources cannot be read, the list says it is incomplete.
+
+**A run has an address.** `#/iterations/206` opens run 206, and a notification about a run leads straight to it.
+
+**Unsaved text is kept.** What was typed in the Explorer survives leaving the page, and is forgotten at sign-out.
 
 **An address never breaks.** Every tab keeps the id it had when it was a page: `#/flow`, `#/telemetry`,
 `#/compliance` and the others still arrive, from a bookmark, a notification or a link inside a view.
@@ -1126,7 +1177,7 @@ Environment (`.env`), all optional:
 |---|---|---|
 | `PORT` | `7878` | HTTP port |
 | `ADMIN_EMAIL` | — | Seed admin; first login claims it |
-| `AUTH_SECRET` | dev value | Session secret — **set this in production** |
+| `ISL_HOST` | all addresses | Which network address answers; `127.0.0.1` keeps ISL on this machine |
 | `SESSION_TTL_HOURS` | `168` | Session lifetime |
 | `DEFAULT_PROJECT_PATH` | — | Folder for the first seeded project — the codebase ISL starts from. No portable default: set it on a fresh install. |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Local model host |
@@ -1173,6 +1224,10 @@ Notable individual endpoints:
 ```
 GET  /api/contract                    the public surface snapshot
 GET  /api/contract/diff?base=<ref>    what this change breaks
+POST /api/deploy/promote              release; { upTo, stash, override } — override needs the right to change the rules
+GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (administrators)
+GET  /api/files/search?q=             the project's files by name
+POST /api/managers/:name/enabled      turn a manager on or off
 POST /api/coverage/measure            start a real coverage run
 GET  /api/coverage/measured           its state and result
 GET  /api/governance/evidence/:id     an evidence pack (?format=html for the auditor's copy)
@@ -1232,13 +1287,14 @@ src/
   core/          controller · scheduler · autonomy · scope · policy · costMeter
                  egress · evalHarness · evidencePack · reviewQueue · trust
                  decisionNetwork · crossProject · improvementWindows · governance
-                 models · failure · semaphore
+                 models · failure · semaphore · offLimits (what no agent or page may open)
   iteration/     engine · planner · parallelImplementer · implementer · graders
                  securityGate · safetyGate · deadCode · contractDiff · changeBudget
                  blastRadius · impactRank · structuralScan · coverageScan · coverageRun
                  healthIndex · refactorPlan · frontendAudit · backlogDedup · bisect
                  flaky · changelog · digest · regression · researcher · websearch
-                 langRunners (53 adapters) · sandboxTools · pathGuard · cataloger
+                 langRunners (53 adapters) · sandboxTools · pathGuard
+                 cataloger · codeUnits (functions and classes, in every main language)
                  surveyor · promote · llm
   platform/      platformDb · hashChain · rbac · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes

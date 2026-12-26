@@ -7,7 +7,7 @@ changing, writes the change in an isolated sandbox, puts it through a battery of
 **only if it passes all of them**. Your main branch and your working tree stay untouched until that
 moment.
 
-Version **2.0.0** · Node ≥ 22.5 · seven production dependencies (`express`, `ws`, `cors`,
+Version **2.0.0** · Node ≥ 22.5 · six production dependencies (`express`, `ws`,
 `dotenv`, `diff`, `pdf-parse`, `mammoth`) · native SQLite, no ORM.
 
 ---
@@ -55,12 +55,14 @@ the change if it no longer boots — the failure every unit test in the world sa
 
 ### The gates
 
-At the end the change meets **eleven deterministic vetoes**. None of them asks a model for an opinion:
+At the end the change meets a set of **deterministic vetoes**. None of them asks a model for an opinion:
 
 `parse` (the file does not compile) · `test` (it broke a suite that used to pass) · `regression` (it
 removed something public) · `security` · `scope` (an identifier that is used and bound nowhere) ·
 `conflict` (unresolved merge markers) · `schema` (a field with no migration) · `intent` (the diff
-does not match the task title) · `behaviour` · `dead-code` · `coverage`.
+does not match the task title) · `behaviour` · `dead-code` · `coverage` · `duplicate-member` (a class that defines a
+method twice) · the application no longer starting · and the operator's own rules: paths no agent may touch, and a test
+with every change if you ask for it.
 
 Next to them, the **per-dimension floors**. A weighted average answers *"how good is this overall"*;
 committing is a different question: *"is there anything that disqualifies it on its own"*. An average
@@ -220,7 +222,7 @@ says so. *Only isolated runs* refuses the second case. Details and limits: [ISL.
 
 ```bash
 npm install
-cp .env.example .env     # set DEFAULT_PROJECT_PATH and AUTH_SECRET
+cp .env.example .env     # set DEFAULT_PROJECT_PATH
 npm --prefix dashboard install && npm --prefix dashboard run build
 node supervisor.mjs
 ```
@@ -238,9 +240,11 @@ Dashboard changes require `npm --prefix dashboard run build`: it is served out o
 The keys live in `.env.example`, with comments. The two that matter:
 
 - **`DEFAULT_PROJECT_PATH`** — the directory of the code to improve. Without it, ISL starts on itself.
-- **`AUTH_SECRET`** — the default value is a placeholder. On any machine other people can reach, it
-  has to be changed: it is the only thing protecting a control plane that executes code and writes
-  commits.
+- **`ISL_HOST`** — which network address answers. Empty means all of them; `127.0.0.1` keeps ISL on
+  this machine, which is right for a control plane that executes code and writes commits unless
+  other people have to reach it.
+
+The first sign-in with `ADMIN_EMAIL` chooses the administrator's password: do it as soon as ISL starts.
 
 ISL **must not be exposed on a public network**. See [SECURITY.md](SECURITY.md).
 
@@ -263,6 +267,9 @@ without anything failing**:
 - `dashboardContract.test.js` — starts a real server and compares it with the answers the dashboard's tests
   invent, because those tests used to stay green over pages that read fields nobody sent
 - `accessPolicy.test.js` — that every route has a line saying who may use it
+- `parseCheck.test.js` — that a broken `.js` module is caught in a project that does not declare its type, where
+  `node --check` answers that it is fine
+- `serverText.test.js` (dashboard) — that every sentence the server writes for a person exists in both languages
 - `floorBreaches.test.js` — that an **unmeasured** dimension is not mistaken for a failed one: a
   skipped phase must not roll back a run
 
