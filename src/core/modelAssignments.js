@@ -90,6 +90,7 @@ export const RULES = Object.freeze({
   staleMs: 5 * 60_000, //  how old "available right now" may be before it is asked again
 });
 
+const RIVAL_SIZE = 0.6; // much smaller than this, and the second attempt is only a cost
 const CODER = /cod(e|er|estral|ing)|devstral|starcoder/i;
 const norm = (id) => String(id || '').trim().toLowerCase().replace(/:latest$/, '');
 const same = (a, b) => norm(a) === norm(b);
@@ -215,7 +216,7 @@ export function decide({ agentId, models, baselineId, currentId = null, stats = 
 const KEY = 'modelAssignments';
 const read = () => {
   const s = getSetting(KEY, null) || {};
-  return { auto: s.auto !== false, agents: s.agents || {}, pins: s.pins || {} };
+  return { auto: s.auto !== false, duels: s.duels === true, agents: s.agents || {}, pins: s.pins || {} };
 };
 const write = (s) => setSetting(KEY, s);
 
@@ -366,6 +367,20 @@ export function escalationFor(agentId, failedModel, { source = null } = {}) {
   }
 }
 
+/** Whether a critical task is done twice, by two models. Off until somebody asks for it: it takes twice the time. */
+export const duelsOn = () => { try { return read().duels; } catch { return false; } };
+export function setDuels(on) { write({ ...read(), duels: !!on }); return assignmentsSnapshot(); }
+
+/** The other model for a critical task: of a similar size, not one that fails, with the best results on this agent's work. */
+export function rivalOf(agentId, model) {
+  const models = usableModels(undefined, { chosen: [model] });
+  const least = (byId(models, model)?.paramsB ?? 0) * RIVAL_SIZE;
+  const stats = agentModelStats(agentId);
+  const of = (m) => stats.get(norm(m.id));
+  return models.filter((m) => !same(m.id, model) && !failing(of(m)) && (m.paramsB ?? 0) >= least)
+    .sort((a, b) => (of(b)?.successRate ?? 0) - (of(a)?.successRate ?? 0) || (b.paramsB ?? 0) - (a.paramsB ?? 0))[0]?.id ?? null;
+}
+
 /** Record that `model` took on a task: this is the evidence the managers decide on. */
 export function recordAttempt({ taskId, iterationId, model }) {
   return recordModelAttempt({ taskId, iterationId, role: 'implement', model, paramsB: byId(getDetected()?.models ?? [], model)?.paramsB ?? null });
@@ -378,6 +393,7 @@ export function assignmentsSnapshot({ historyLimit = 40 } = {}) {
   const usable = new Set(usableModels().map((m) => m.id));
   return {
     auto: state.auto,
+    duels: state.duels,
     configured: modelFor('implement'),
     detectedAt: detected?.detectedAt ?? null,
     models: (detected?.models ?? []).filter((m) => m.chat !== false).map((m) => ({ ...m, usable: usable.has(m.id) })),

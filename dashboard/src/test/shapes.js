@@ -27,7 +27,7 @@ export const API_SHAPES = {
   adminSystem: { version: '2.0.0', node: 'v24.0.0', uptimeSec: 93784, memoryMB: 180, activeSessions: 1, users: 2, projects: 1 },
   toolchain: { detected: [{ dir: '.', test: { id: 'node-test', cmd: 'node --test' }, build: null, lint: { id: 'eslint' } }], supported: {}, counts: {} },
   modelAssignments: {
-    auto: true, configured: 'qwen3.6', detectedAt: now,
+    auto: true, duels: false, configured: 'qwen3.6', detectedAt: now,
     models: [{ id: 'qwen3.6', usable: true }, { id: 'big:480b-cloud', remote: true, usable: false }],
     agents: [
       { agent: 'implementer', manager: 'Quality', model: 'qwen3.6', source: 'phase', reason: 'the configured model', pinned: null, pinUnavailable: false, assigned: null, record: [{ model: 'qwen3.6', decided: 5, landed: 4, trials: 5 }] },
@@ -35,6 +35,7 @@ export const API_SHAPES = {
     ],
     history: [{ id: 1, ts: now, agent: 'security', decided_by: 'operator', model: 'gone:7b', previous: null, kind: 'pinned', reason: 'pinned by the operator' }],
   },
+  modelsBench: { exercises: [{ id: 'defect', title: 'Find and correct a defect', agent: 'quality' }], models: [], running: null, board: [] },
   // What an agent is told to be, how sure it says it is, and what was said while it worked.
   agentInstructions: { alone: [{ id: 'own', text: 'You write small changes.' }], task: [{ id: 'method', text: 'Read before you write.' }] },
   agentPrompts: { versions: [

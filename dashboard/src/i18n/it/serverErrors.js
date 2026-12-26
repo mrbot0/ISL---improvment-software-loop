@@ -246,4 +246,12 @@ export default {
   'the branch there has commits that ISL did not send: they were left as they are': 'là il ramo ha modifiche che ISL non ha mandato: sono rimaste come sono',
   'the branch could not be sent: check what the token may do': 'non è stato possibile mandare il ramo: controlla che cosa può fare il token',
   'it speaks to an AI agent, or hides something that does': 'parla a un agente AI, o nasconde qualcosa che lo fa',
+  'The exercises are already being done.': 'Gli esercizi sono già in corso.',
+  'Choose at least one of the models that can be used now.': 'Scegli almeno uno dei modelli utilizzabili adesso.',
+  'At most {0} models at a time.': 'Al massimo {0} modelli alla volta.',
+  'Not started: {0}': 'Non avviato: {0}',
+  'Write instructions that are different from those in use.': 'Scrivi istruzioni diverse da quelle in uso.',
+  'One is being tried already: end that first.': 'Ce n\'è già una in prova: chiudi prima quella.',
+  'Nothing is being tried.': 'Non c\'è niente in prova.',
+  'Say which one stays: new or old.': 'Indica quali restano: new o old.',
 };

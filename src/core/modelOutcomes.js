@@ -140,6 +140,18 @@ export function recordModelAttempt({
   }
 }
 
+/**
+ * Two models did the same task and one change was kept. Of two attempts on a task the earlier counts as failed: that is
+ * true of the other one only when it was worse, and not when it was simply not chosen.
+ */
+export function settleDuel({ taskId, iterationId, winner, loser, loserFailed }) {
+  try {
+    const sizes = new Map(db.prepare("SELECT model, params_b FROM model_attempts WHERE task_id = ? AND role = 'implement'").all(taskId).map((r) => [r.model, r.params_b]));
+    db.prepare("DELETE FROM model_attempts WHERE task_id = ? AND role = 'implement' AND model IN (?, ?)").run(taskId, winner, loser);
+    for (const model of loserFailed ? [loser, winner] : [winner]) recordModelAttempt({ taskId, iterationId, role: 'implement', model, paramsB: sizes.get(model) ?? null });
+  } catch (e) { lg.warn(`could not record two attempts: ${e.message}`); }
+}
+
 /* --------------------------------- esiti ---------------------------------- */
 
 /**

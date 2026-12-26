@@ -68,6 +68,7 @@ import {
 } from './db_iteration.js';
 import { fileDiff, listTree, readFile, status as fileStatus, writeFile } from './files.js';
 import { ownPass } from './agents/instructions.js';
+import { beginTrial, closeTrial, trialOf, wireTrials } from './agents/trials.js';
 import { taskPieces } from './iteration/implementer.js';
 import { createAgent, removeAgent } from './agents/custom.js';
 import { movable, planUpgrade, repairFromError } from './agents/requests.js';
@@ -629,7 +630,7 @@ app.get('/api/logs', wrap((req, res) =>
 
 app.get('/api/agents', wrap((_req, res) => ok(res, listAgents())));
 app.get('/api/calibration', wrap((_req, res) => ok(res, calibration())));
-app.get('/api/agents/:id/prompts', wrap((req, res) => ok(res, { versions: listPrompts(req.params.id) })));
+app.get('/api/agents/:id/prompts', wrap((req, res) => ok(res, { versions: listPrompts(req.params.id), trial: trialOf(req.params.id) })));
 /** Everything it is told before it starts, in the two ways it works: on its own, and on a task of the cycle. */
 app.get('/api/agents/:id/instructions', wrap((req, res) => {
   const agent = getAgent(req.params.id);
@@ -638,6 +639,18 @@ app.get('/api/agents/:id/instructions', wrap((req, res) => {
 }));
 app.post('/api/agents/:id/prompts/:version/restore', wrap((req, res) => {
   const agent = restorePrompt(req.params.id, Number(req.params.version));
+  emit('config.changed', { what: 'agents', agentId: agent.id });
+  ok(res, agent);
+}));
+
+/** New instructions on half of the passes, and the end of it: by itself when both were judged enough, or by a person. */
+app.post('/api/agents/:id/prompts/trial', wrap((req, res) => {
+  const trial = beginTrial(req.params.id, { systemPrompt: req.body?.systemPrompt, by: req.user?.email || 'operator' });
+  emit('config.changed', { what: 'agents', agentId: req.params.id, note: 'new instructions are being tried' });
+  ok(res, trial);
+}));
+app.post('/api/agents/:id/prompts/trial/end', wrap((req, res) => {
+  const agent = closeTrial(req.params.id, req.body?.keep);
   emit('config.changed', { what: 'agents', agentId: agent.id });
   ok(res, agent);
 }));
@@ -897,6 +910,7 @@ detectModels().catch(() => {});
 // Who is told when something happens, and the summary that is sent at a chosen hour.
 wireWebhooks();
 wireTrackers();
+wireTrials();
 startDigestSending();
 
 // MEMORY WATCHDOG. A long autonomous run slowly accretes heap (LLM buffers, diffs, the

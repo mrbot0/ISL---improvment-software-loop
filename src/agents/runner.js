@@ -11,7 +11,7 @@ import { asText, ownPass } from './instructions.js';
 import { measureDrafts } from '../tools/measure.js';
 import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
 import { MAX_PARTS, partFor, splitDiff } from '../iteration/verdict.js';
-import { createPlan, createProposal, createRun, finishRun, linkPlanProposal, reopenRun } from '../db.js';
+import { createPlan, createProposal, createRun, finishRun, linkPlanProposal, promptOfRun, reopenRun } from '../db.js';
 import { emit } from '../bus.js';
 import { answerLimit, chat, isTransient, toolArgs } from '../ollama.js';
 import { CUT_SHORT, capFor, memoryOf, thinkingPace, watchTokens } from '../core/pace.js';
@@ -31,12 +31,14 @@ import { log } from '../logger.js';
  *
  * @returns {Promise<{runId:number, summary:string, proposalIds:number[], steps:number}>}
  */
-export async function runAgent(agent, { trigger = 'loop', instruction = null, signal, jobId = null, lastAttempt = true } = {}) {
+export async function runAgent(whole, { trigger = 'loop', instruction = null, signal, jobId = null, lastAttempt = true } = {}) {
+  let agent = whole;
   const base = headCommit();
   // A pass that was cut short goes on from its last complete step, with the drafts it had. Only on the same code.
   const before = unfinished(jobId, base);
   if (before) reopenRun(before.runId);
   const runId = before?.runId ?? createRun(agent.id, trigger, instruction);
+  agent = { ...agent, ...promptOfRun(runId) }; // half of the passes follow the instructions that are being tried
   emit('agent.started', { runId, agentId: agent.id, agentName: agent.name, trigger, instruction, resumed: before?.steps ?? null });
   log.info(agent.id, `run #${runId} ${before ? `goes on from step ${before.steps}` : 'started'} (${trigger})${instruction ? `: ${instruction}` : ''}`, { agentId: agent.id, runId });
 

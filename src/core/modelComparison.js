@@ -11,7 +11,7 @@ import { modelOutcomeLedger } from './modelOutcomes.js';
  * other kinds of work there are times and costs, and `quality` is null: it is not a zero.
  */
 const DAY = 86_400_000;
-const NOT_WORK = "'embed', 'test'";
+const NOT_WORK = "'embed', 'test', 'bench'";
 
 const share = (list) => {
   const landed = list.reduce((n, s) => n + s.landed, 0);

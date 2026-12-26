@@ -3,6 +3,7 @@ import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import ModelAssignments from '../components/ModelAssignments.jsx';
 import ModelLibrary from '../components/fleet/ModelLibrary.jsx';
+import Bench from '../components/fleet/Bench.jsx';
 import ModelCompare from '../components/fleet/ModelCompare.jsx';
 import RoutingCard from '../components/fleet/RoutingCard.jsx';
 import { PageHeader } from '../components/ui.jsx';
@@ -19,6 +20,7 @@ export default function Models({ toast, events, agents }) {
       <PageHeader title={tr('Models')} subtitle={tr('Which model each agent works with, and the ones you can choose from.')} />
       <ModelAssignments toast={toast} agents={agents} />
       <ModelCompare />
+      <Bench toast={toast} />
       <RoutingCard toast={toast} agents={workers} models={data?.models} />
       <ModelLibrary toast={toast} events={events} />
     </div>

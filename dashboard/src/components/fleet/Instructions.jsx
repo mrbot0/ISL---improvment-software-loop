@@ -23,14 +23,17 @@ export default function Instructions({ agent, onUpdate, toast }) {
     e.preventDefault();
     during(async () => { if (await onUpdate({ systemPrompt: text }, tr('Saved as a new version'))) setText(null); });
   };
+  const tryIt = () => during(async () => { await api.tryAgentPrompt(agent.id, text); setText(null); toast?.(tr('Half of the runs follow the new instructions from now on'), { type: 'success' }); });
+  const end = (keep) => during(async () => { await api.endAgentTrial(agent.id, keep); toast?.(keep === 'new' ? tr('The new instructions are in use') : tr('The old instructions stay'), { type: 'success' }); });
   const restore = (v) => during(async () => { await api.restoreAgentPrompt(agent.id, v.version); toast?.(tr('Version {n} is in use again', { n: v.version }), { type: 'success' }); });
 
   return (
     <Resource {...res} rows={2} isEmpty={(d) => !d.versions.length} emptyTitle={tr('No version yet')}>
-      {({ versions }) => {
+      {({ versions, trial }) => {
         const active = versions.find((v) => v.active) ?? versions[0];
         return (
           <div className="space-y-3">
+            {trial && <Trial trial={trial} busy={busy} onEnd={end} />}
             {text === null ? (
               <button type="button" className="btn-ghost" onClick={() => setText(active.systemPrompt)}>{tr('Rewrite the instructions')}</button>
             ) : (
@@ -40,8 +43,10 @@ export default function Instructions({ agent, onUpdate, toast }) {
                   <textarea rows={12} value={text} onChange={(e) => setText(e.target.value)} className="input resize-y font-mono text-[11px] leading-relaxed" spellCheck={false} />
                 </label>
                 <p className="text-[11px] text-slate-500">{tr('The rules every agent follows, and the names of its tools, are added by ISL. The version in use now stays in the list.')}</p>
-                <div className="flex gap-2">
+                {!trial && <p className="text-[11px] text-slate-500">{tr('To know whether they are better, try them on half of the runs: the ones with more accepted proposals stay.')}</p>}
+                <div className="flex flex-wrap gap-2">
                   <button type="submit" className="btn-primary" disabled={busy || !text.trim() || text === active.systemPrompt}>{tr('Save')}</button>
+                  {!trial && <button type="button" className="btn-ghost" disabled={busy || !text.trim() || text === active.systemPrompt} onClick={tryIt}>{tr('Try them on half of the runs')}</button>}
                   <button type="button" className="btn-ghost" disabled={busy} onClick={() => setText(null)}>{tr('Discard')}</button>
                 </div>
               </form>
@@ -52,6 +57,7 @@ export default function Instructions({ agent, onUpdate, toast }) {
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <span className="text-slate-200">{tr('Version {n}', { n: v.version })}</span>
                     {v.active && <span className="text-emerald-300">{tr('in use')}</span>}
+                    {trial?.after.version === v.version && <span className="text-sky-300">{tr('being tried')}</span>}
                     <span className="text-slate-500">{v.by === 'isl' ? tr('comes with ISL') : tr('written here')} · {ago(v.createdAt)}</span>
                     <span className="ml-auto flex gap-1.5">
                       <button type="button" className="btn-ghost" aria-expanded={read === v.version} onClick={() => setRead((r) => (r === v.version ? null : v.version))} aria-label={tr('Read version {n}', { n: v.version })}>{tr('Read')}</button>
@@ -67,5 +73,26 @@ export default function Instructions({ agent, onUpdate, toast }) {
         );
       }}
     </Resource>
+  );
+}
+
+/** Two texts at work at the same time, and what people decided on each. */
+function Trial({ trial, busy, onEnd }) {
+  const side = (name, s) => (
+    <div className="min-w-0 flex-1 basis-40">
+      <dt className="text-slate-400">{name}</dt>
+      <dd className="tabular-nums text-slate-200">{tr('Accepted {accepted}, refused {rejected}, in {runs} runs', s)}</dd>
+    </div>
+  );
+  return (
+    <section className="space-y-2 rounded-lg border border-sky-500/30 px-3 py-2 text-[12px]" aria-label={tr('Instructions being tried')}>
+      <p className="text-slate-300">{tr('New instructions are being tried since {when}: half of the runs follow them.', { when: ago(trial.since) })}</p>
+      <dl className="flex flex-wrap gap-3">{side(tr('New ones'), trial.after)}{side(tr('Those in use'), trial.before)}</dl>
+      <p className="text-[11px] text-slate-500">{tr('With {n} decisions on each side, the ones with more accepted proposals stay by themselves.', { n: trial.needed })}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-ghost" disabled={busy} onClick={() => onEnd('new')}>{tr('Keep the new ones')}</button>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={() => onEnd('old')}>{tr('Go back to the old ones')}</button>
+      </div>
+    </section>
   );
 }

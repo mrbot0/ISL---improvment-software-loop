@@ -5,6 +5,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
 import ModelPicker, { decidedBy, pin, resultNow, whyModel } from './fleet/ModelPicker.jsx';
+import { Check } from './rules/parts.jsx';
 import { ago } from './ui.jsx';
 import { SavedTable } from './Saved.jsx';
 import { t as tr } from '../i18n.js';
@@ -29,8 +30,8 @@ export default function ModelAssignments({ toast, agents = [] }) {
       setBusy(null);
     }
   };
-  const setAuto = (on) => change('auto', async () => {
-    await api.setModelAuto(on);
+  const turn = (key, call) => change(key, async () => {
+    await call();
     invalidateResource('model-assignments');
   });
 
@@ -43,9 +44,13 @@ export default function ModelAssignments({ toast, agents = [] }) {
               <h3 className="text-[13px] font-medium text-slate-200">{tr('Which model each agent uses')}</h3>
               <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('Each manager picks the model for its agents among those installed now, from how their changes went. A model you pin stays pinned.')}</p>
             </div>
-            <button type="button" className="btn-ghost" aria-pressed={d.auto} disabled={busy === 'auto'} onClick={() => setAuto(!d.auto)}>
+            <button type="button" className="btn-ghost" aria-pressed={d.auto} disabled={busy === 'auto'} onClick={() => turn('auto', () => api.setModelAuto(!d.auto))}>
               <Icon name={d.auto ? 'managers' : 'pause'} /> {d.auto ? tr('Managers choose') : tr('Automatic choice is off')}
             </button>
+          </div>
+          <div className="border-t border-ink-800 px-4 py-3">
+            <Check label={tr('Two models on critical tasks')} checked={d.duels} disabled={busy === 'duels'} onChange={(on) => turn('duels', () => api.setModelDuels(on))}
+              hint={d.models.filter((m) => m.usable).length > 1 ? tr('Where many files depend on what changes, or it is about access or money, a second model does the same task and the tests choose. It takes twice the time.') : tr('It needs a second model of a similar size, and only one is usable now.')} />
           </div>
           {!d.models.length && <p className="px-4 pb-3 text-[12px] text-amber-300">{tr('No model server is answering, so there is nothing to choose from.')}</p>}
           <SavedTable name={tr('Which model each agent uses')}>

@@ -1,7 +1,8 @@
 import { overrideOf } from './accessPolicy.js';
 import { emit } from '../bus.js';
 import path from 'node:path';
-import { assignmentsSnapshot, pinModel, setAutoAssign } from '../core/modelAssignments.js';
+import { benchBoard, startBench, stopBench } from '../bench/bench.js';
+import { assignmentsSnapshot, pinModel, setAutoAssign, setDuels } from '../core/modelAssignments.js';
 import { compareModels } from '../core/modelComparison.js';
 import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
 import { log } from '../logger.js';
@@ -568,11 +569,24 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     const days = Math.min(365, Math.max(1, Math.floor(Number(req.query?.days)) || 30));
     res.json(compareModels({ days }));
   }));
+  // The same exercises for every model, with a mark.
+  app.get('/api/models/bench', wrap((_req, res) => res.json(benchBoard())));
+  app.post('/api/models/bench', wrap((req, res) => {
+    const started = startBench({ models: req.body?.models, by: req.user?.email });
+    audit('models.bench', { actor: req.user?.email, detail: { models: started.models } });
+    res.json(started);
+  }));
+  app.post('/api/models/bench/stop', wrap((_req, res) => res.json(stopBench())));
   // WHO CHOSE WHICH MODEL FOR WHICH AGENT, and the operator's override.
   app.get('/api/models/assignments', wrap((_req, res) => res.json(assignmentsSnapshot())));
   app.post('/api/models/assignments/auto', wrap((req, res) => {
     const snapshot = setAutoAssign(!!req.body?.enabled);
     audit('models.auto_assign', { actor: req.user?.email, detail: { enabled: snapshot.auto } });
+    res.json(snapshot);
+  }));
+  app.post('/api/models/assignments/duels', wrap((req, res) => {
+    const snapshot = setDuels(!!req.body?.enabled);
+    audit('models.duels', { actor: req.user?.email, detail: { enabled: snapshot.duels } });
     res.json(snapshot);
   }));
   app.post('/api/models/assignments/:agent', wrap((req, res) => {

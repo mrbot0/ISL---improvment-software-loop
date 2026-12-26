@@ -59,6 +59,8 @@ export const api = {
   // What it is told to be, version by version, and how sure it says it is next to how it went.
   agentPrompts: (id) => get(`/api/agents/${id}/prompts`),
   agentInstructions: (id) => get(`/api/agents/${id}/instructions`),
+  tryAgentPrompt: (id, systemPrompt) => post(`/api/agents/${id}/prompts/trial`, { systemPrompt }),
+  endAgentTrial: (id, keep) => post(`/api/agents/${id}/prompts/trial/end`, { keep }),
   restoreAgentPrompt: (id, version) => post(`/api/agents/${id}/prompts/${version}/restore`, {}),
   calibration: () => get('/api/calibration'),
   // What was said during a run, word for word.
@@ -244,7 +246,11 @@ export const api = {
   setModelConfig: (body) => post('/api/models/config', body),
   // Which model each agent works with, who decided it, and the operator's own choice.
   modelAssignments: () => get('/api/models/assignments'),
+  modelsBench: () => get('/api/models/bench'),
+  startBench: (models) => post('/api/models/bench', { models }),
+  stopBench: () => post('/api/models/bench/stop'),
   compareModels: (days) => get('/api/models/compare?' + new URLSearchParams({ days })),
+  setModelDuels: (enabled) => post('/api/models/assignments/duels', { enabled }),
   setModelAuto: (enabled) => post('/api/models/assignments/auto', { enabled }),
   pinModel: (agent, model) => post(`/api/models/assignments/${agent}`, { model }),
   resetModelConfig: () => post('/api/models/reset', {}),

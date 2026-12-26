@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { setLocale } from './i18n.js';
 import { invalidateResource } from './hooks.js';
 import { API_SHAPES } from './test/shapes.js';
@@ -7,6 +7,8 @@ import { API_SHAPES } from './test/shapes.js';
 const api = vi.hoisted(() => ({}));
 vi.mock('./api.js', () => ({ api }));
 
+import Bench from './components/fleet/Bench.jsx';
+import Instructions from './components/fleet/Instructions.jsx';
 import ModelCompare from './components/fleet/ModelCompare.jsx';
 import OverTime from './components/managers/OverTime.jsx';
 import ProjectMap from './components/metrics/ProjectMap.jsx';
@@ -90,6 +92,40 @@ describe('ModelCompare', () => {
     expect(await row('lucky')).not.toMatch(/best/);
     expect((await row('good')).match(/best/g)).toHaveLength(2);
     expect(await row('poor')).not.toMatch(/best/);
+  });
+});
+
+describe('the same exercises for every model', () => {
+  const exercises = [{ id: 'defect', title: 'Find and correct a defect', agent: 'quality' }, { id: 'tests', title: 'Write tests that notice errors', agent: 'tests' }];
+  it('shows the marks, asks four models at most, and says how far it is', async () => {
+    api.modelsBench = vi.fn().mockResolvedValue({ exercises, models: ['a', 'b', 'c', 'd', 'e'], running: null, board: [
+      { model: 'a', installed: true, at: 1, average: 50, before: 40, runs: 2, ms: 61000, tokens: 1200, marks: [{ task: 'defect', mark: 100, note: '6 of 6 tests pass', ms: 1 }, { task: 'tests', mark: null, note: 'it wrote no test', ms: 1 }] }] });
+    api.startBench = vi.fn().mockResolvedValue({});
+    const { unmount } = render(<Bench />);
+    const row = (await screen.findByRole('rowheader', { name: /^a/ })).closest('tr').textContent;
+    expect(row).toMatch(/50it was 40.*1006 of 6 tests pass.*not judged/);
+    const go = screen.getByRole('button', { name: 'Give them the exercises' });
+    expect(go.disabled).toBe(true);
+    for (const m of ['a', 'b', 'c', 'd']) fireEvent.click(screen.getByLabelText(m));
+    expect(screen.getByLabelText('e').disabled).toBe(true);
+    fireEvent.click(go);
+    await waitFor(() => expect(api.startBench).toHaveBeenCalledWith(['a', 'b', 'c', 'd']));
+    unmount();
+    api.modelsBench = vi.fn().mockResolvedValue({ exercises, models: ['a'], running: { run: 1, models: ['a'], model: 'a', task: 'tests', done: 1, total: 2 }, board: [] });
+    invalidateResource('models-bench');
+    render(<Bench />);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/a is doing: Write tests that notice errors · 1 of 2/));
+  });
+
+  it('two texts can be tried side by side, and a person can end it', async () => {
+    const version = (v, more) => ({ version: v, systemPrompt: `text ${v}`, objective: 'o', by: 'isl', note: null, createdAt: 1, active: false, runs: 0, accepted: 0, rejected: 0, ...more });
+    api.agentPrompts = vi.fn().mockResolvedValue({ versions: [version(2), version(1, { active: true })], trial: { since: 1, needed: 6, verdict: null, before: { version: 1, runs: 3, accepted: 1, rejected: 1 }, after: { version: 2, runs: 4, accepted: 2, rejected: 0 } } });
+    api.endAgentTrial = vi.fn().mockResolvedValue({});
+    render(<Instructions agent={{ id: 'ux', name: 'UX' }} />);
+    const trial = await screen.findByRole('region', { name: 'Instructions being tried' });
+    expect(trial.textContent).toMatch(/Accepted 2, refused 0, in 4 runs.*Accepted 1, refused 1, in 3 runs/);
+    fireEvent.click(within(trial).getByRole('button', { name: 'Keep the new ones' }));
+    await waitFor(() => expect(api.endAgentTrial).toHaveBeenCalledWith('ux', 'new'));
   });
 });
 

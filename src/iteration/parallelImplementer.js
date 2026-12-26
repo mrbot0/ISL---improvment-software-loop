@@ -4,6 +4,7 @@ import { escalationFor, modelForAgent, recordAttempt } from '../core/modelAssign
 import { createSandbox, removeWorktree, changedFiles, copyFiles, git, stageProductAndDiff } from '../sandbox/worktree.js';
 import { planWaves, describeWaves, parallelism, whyWaiting } from '../core/scheduler.js';
 import { mapLimit } from '../core/semaphore.js';
+import { closeDuel, openDuel, settle } from './duel.js';
 import { runTask, changeNote, readSource } from './implementer.js';
 import { checkScope, scopeGateMode } from './scopeGate.js';
 import { checkConflictMarkers } from './conflictGate.js';
@@ -312,11 +313,12 @@ export async function implementParallel({
       const before = new Map();
       for (const rel of new Set([...(task.files || []), ...(task.newFiles || [])])) before.set(rel, readSource(root, rel));
 
+      let duel = null;
       try {
-        const r = await runWithEscalation({
-          task, iterationId, taskId: taskIds?.[index], signal, logger,
-          attempt: (extra) => wholeOrNothing(root, () => runTask(root, task, { iterationId, taskId: taskIds?.[index], signal, iterationBrief, siblings, colleagues: tasks.filter((_, j) => j !== index), handoff: { ...learned, beside }, ...extra })),
-        });
+        duel = await openDuel({ task, base, root });
+        const attempt = (where, extra) => wholeOrNothing(where, () => runTask(where, task, { iterationId, taskId: taskIds?.[index], signal, iterationBrief, siblings, colleagues: tasks.filter((_, j) => j !== index), handoff: { ...learned, beside }, ...extra }));
+        let r = await runWithEscalation({ task, iterationId, taskId: taskIds?.[index], signal, logger, attempt: (extra) => attempt(root, extra) });
+        if (duel) r = await settle(duel, { first: r, root, task, taskId: taskIds?.[index], iterationId, signal, attempt });
         r.ms = Date.now() - t0;
 
         /*
@@ -348,6 +350,7 @@ export async function implementParallel({
 
         return r;
       } finally {
+        await closeDuel(duel);
         if (!solo) await removeWorktree(root);
       }
     });

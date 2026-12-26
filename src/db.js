@@ -92,7 +92,8 @@ CREATE TABLE IF NOT EXISTS agents (
   updated_at    INTEGER NOT NULL,
   prompt_version INTEGER,                   -- the version of the instructions in use
   max_tokens    INTEGER,                    -- the most it may use in one job; null = worked out from the usual
-  custom        TEXT                        -- JSON {owner, theme}: added by a person; null = it comes with ISL
+  custom        TEXT,                       -- JSON {owner, theme}: added by a person; null = it comes with ISL
+  trial         TEXT                        -- JSON {version, since}: instructions being tried on half of the passes
 );
 
 CREATE TABLE IF NOT EXISTS runs (
@@ -298,7 +299,8 @@ function addPrompt(agentId, { systemPrompt, objective, by, note = null }) {
 }
 
 function usePrompt(agentId, p) {
-  db.prepare('UPDATE agents SET system_prompt = ?, objective = ?, prompt_version = ?, updated_at = ? WHERE id = ?').run(p.system_prompt, p.objective, p.version, now(), agentId);
+  // Other instructions in use: what was being tried was tried against the ones before.
+  db.prepare('UPDATE agents SET system_prompt = ?, objective = ?, prompt_version = ?, updated_at = ?, trial = NULL WHERE id = ?').run(p.system_prompt, p.objective, p.version, now(), agentId);
 }
 
 /**
@@ -318,6 +320,45 @@ export function listPrompts(agentId) {
     version: p.version, systemPrompt: p.system_prompt, objective: p.objective, by: p.by, note: p.note, createdAt: p.created_at,
     active: p.version === active, runs: p.runs, accepted: p.accepted, rejected: p.rejected,
   }));
+}
+
+const trialRow = (agentId) => {
+  const a = db.prepare('SELECT trial, prompt_version FROM agents WHERE id = ?').get(agentId);
+  const t = P(a?.trial, null);
+  return t && a.prompt_version ? { ...t, against: a.prompt_version } : null;
+};
+/** Two versions of the instructions share the passes from now on: the one in use, and this one. */
+export function startTrial(agentId, { systemPrompt, by }) {
+  const version = addPrompt(agentId, { systemPrompt, objective: getAgent(agentId).objective, by });
+  db.prepare('UPDATE agents SET trial = ?, updated_at = ? WHERE id = ?').run(J({ version, since: now() }), now(), agentId);
+}
+export function endTrial(agentId, keepNew) {
+  const t = trialRow(agentId);
+  if (t && keepNew) restorePrompt(agentId, t.version);
+  else db.prepare('UPDATE agents SET trial = NULL, updated_at = ? WHERE id = ?').run(now(), agentId);
+}
+/** The two sides of a trial since it began: how many passes, and what people decided on their proposals. */
+export function currentTrial(agentId) {
+  const t = trialRow(agentId);
+  if (!t) return null;
+  const side = (version) => ({
+    version,
+    ...db.prepare(
+      `SELECT COUNT(DISTINCT r.id) AS runs, COUNT(CASE WHEN p.status IN ('approved', 'applied') THEN 1 END) AS accepted, COUNT(CASE WHEN p.status = 'rejected' THEN 1 END) AS rejected
+         FROM runs r LEFT JOIN proposals p ON p.run_id = r.id WHERE r.agent_id = ? AND r.prompt_version = ? AND r.started_at >= ?`,
+    ).get(agentId, version, t.since),
+  });
+  return { since: t.since, before: side(t.against), after: side(t.version) };
+}
+/** Which version the next pass follows: during a trial, the one that has had fewer. */
+function versionForNextRun(agentId) {
+  const t = currentTrial(agentId);
+  return t ? (t.after.runs <= t.before.runs ? t.after : t.before).version : db.prepare('SELECT prompt_version v FROM agents WHERE id = ?').get(agentId)?.v ?? null;
+}
+/** The instructions a pass follows. Null when they are those of its agent, as almost always. */
+export function promptOfRun(runId) {
+  const p = db.prepare('SELECT p.system_prompt, p.objective FROM runs r JOIN agents a ON a.id = r.agent_id JOIN agent_prompts p ON p.agent_id = r.agent_id AND p.version = r.prompt_version WHERE r.id = ? AND r.prompt_version IS NOT a.prompt_version').get(runId);
+  return p ? { systemPrompt: p.system_prompt, objective: p.objective } : null;
 }
 
 /** An agent a person adds. Its instructions are theirs from the first version on. */
@@ -425,7 +466,7 @@ export function updateAgent(id, patch, { by = 'operator', note = null } = {}) {
 export function createRun(agentId, trigger, instruction = null) {
   const r = db
     .prepare('INSERT INTO runs (agent_id, status, trigger, instruction, started_at, prompt_version) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(agentId, 'running', trigger, instruction, now(), db.prepare('SELECT prompt_version v FROM agents WHERE id = ?').get(agentId)?.v ?? null);
+    .run(agentId, 'running', trigger, instruction, now(), versionForNextRun(agentId));
   return Number(r.lastInsertRowid);
 }
 

@@ -34,6 +34,7 @@ export const EVENT_KEYS = {
   'backlog.taken_in': ['backlog', 'governance-trackers'],
   'agent.started': ['conversations:*'],
   'agent.finished': ['conversations:*', 'conversation:*', 'prompts:*', 'agent-reads:*'],
+  'impl.duel': ['iteration:*', 'model-assignments'],
   'survey.finished': ['backlog', 'scope'],
   'research.finished': ['backlog', 'inbox'],
 
@@ -50,6 +51,8 @@ export const EVENT_KEYS = {
   'models.detected': ['models', 'models-installed', 'model-assignments', 'health'],
   'model.adopted': ['models', 'models-installed', 'model-assignments', 'model-pulls', 'health'],
   'model.pull': ['model-pulls'],
+  'bench.progress': ['models-bench'],
+  'bench.finished': ['models-bench'],
 
   // ── everything else that changes data a view is showing ───────────────────
   'deploy.promoted': ['dora:*', 'health-index:*', 'inbox', 'health', 'unlanded', 'auto-promote', 'files:*', 'services'],
@@ -72,9 +75,9 @@ export const EVENT_KEYS = {
   'reliability.applied': ['reliability:*', 'inbox'],
   'file.saved': ['files:*', 'services', 'health'],
   'proposal.created': ['proposals:*', 'inbox'],
-  'proposal.approved': ['proposals:*', 'calibration', 'decisions', 'inbox', 'proposal:*'],
-  'proposal.rejected': ['proposals:*', 'calibration', 'decisions', 'inbox', 'proposal:*'],
-  'proposal.applied': ['proposals:*', 'health', 'proposal:*'],
+  'proposal.approved': ['prompts:*', 'proposals:*', 'calibration', 'decisions', 'inbox', 'proposal:*'],
+  'proposal.rejected': ['prompts:*', 'proposals:*', 'calibration', 'decisions', 'inbox', 'proposal:*'],
+  'proposal.applied': ['prompts:*', 'proposals:*', 'health', 'proposal:*'],
   'proposal.apply_failed': ['proposals:*', 'inbox', 'proposal:*'],
   'verify.finished': ['proposals:*', 'proposal:*', 'inbox'],
   // A different codebase, or the same one from another folder: nothing cached is about it any more.
