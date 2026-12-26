@@ -1,11 +1,12 @@
 import { enforceAccess, eventFor, rejectForeignOrigin, requireSession, sameOrigin } from './platform/accessPolicy.js';
+import { can } from './platform/rbac.js';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 
-import { AGENTS_ROOT, REPO_ROOT, autonomy, iteration as iterationCfg, server as serverCfg } from './config.js';
+import { ACTIVE_PROJECT_ID, AGENTS_ROOT, REPO_ROOT, autonomy, iteration as iterationCfg, server as serverCfg } from './config.js';
 import { bus, emit } from './bus.js';
 import {
   clearMessages,
@@ -150,7 +151,7 @@ app.get('/api/health', wrap(async (_req, res) => {
   });
 }));
 
-app.get('/api/state', wrap(async (_req, res) => {
+app.get('/api/state', wrap(async (req, res) => {
   ok(res, {
     // One control plane. `orchestrator` is kept as an alias so nothing that still
     // reads the old shape breaks mid-upgrade; it is the same single loop.
@@ -163,11 +164,12 @@ app.get('/api/state', wrap(async (_req, res) => {
     // so /api/state only needs a modest seed for a cold load — not the whole tail on
     // every refetch. This is the single biggest slice of a payload that was fetched
     // several times a second during an iteration.
-    events: listEvents(60),
+    events: listEvents(60).map((e) => eventFor(req.user, e)),
     metrics: computeMetrics(),
     managers: { briefs: getAllManagerBriefs(), messages: listManagerMessages(30) },
     plans: { list: listPlans(20), byCriticality: countPlansByCriticality() },
-    logs: listLogs({ limit: 60 }),
+    // A log line can quote the code that failed to parse.
+    logs: can(ACTIVE_PROJECT_ID, req.user, 'code.read') ? listLogs({ limit: 60 }) : [],
     iteration: {
       controller: controller.state(),
       recent: listIterations(15),
@@ -338,7 +340,7 @@ app.post('/api/backlog/reclaim', wrap((req, res) => {
 /** Run a codebase survey now (grounded backlog refresh), without touching what's there. */
 app.post('/api/backlog/survey', wrap(async (_req, res) => ok(res, await survey({}))));
 
-app.get('/api/events', wrap((req, res) => ok(res, listEvents(Number(req.query.limit) || 200))));
+app.get('/api/events', wrap((req, res) => ok(res, listEvents(Number(req.query.limit) || 200).map((e) => eventFor(req.user, e)))));
 app.get('/api/runs', wrap((req, res) => ok(res, listRuns(Number(req.query.limit) || 50))));
 app.get('/api/plans', wrap((req, res) => ok(res, { list: listPlans(Number(req.query.limit) || 50), byCriticality: countPlansByCriticality() })));
 

@@ -55,8 +55,8 @@ const RECORD_READS = new RegExp('^/api/(' + [
   'governance(/.*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
   'agents', 'managers', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
   'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
-  'compliance', 'bestpractices', 'dependencies(/.*)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
-  'deploy(/cloud)?', 'dora', 'services', 'logs', 'events',
+  'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
+  'deploy(/cloud)?', 'dora', 'services', 'events',
 ].join('|') + ')$');
 
 const isRead = (method) => method === 'GET' || method === 'HEAD' || method === 'OPTIONS';

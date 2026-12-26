@@ -1,7 +1,8 @@
+import { projectRoots } from '../core/projectRoots.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, ACTIVE_PROJECT_ID, PRODUCT_DIRS } from '../config.js';
-import { createSandbox, removeWorktree, run, headCommit, git } from '../sandbox/worktree.js';
+import { DATA_DIR, ACTIVE_PROJECT_ID } from '../config.js';
+import { createSandbox, removeWorktree, run, headCommit, overlayWorkingTree } from '../sandbox/worktree.js';
 import { projectCache } from '../core/projectCache.js';
 import { REPO_ROOT } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
@@ -277,63 +278,8 @@ export function coverageBlockers(sandboxRoot, dirs) {
 
 /* ──────────────────────────────── the run ─────────────────────────────────── */
 
-/**
- * Mirror the working tree's uncommitted changes into the sandbox.
- *
- * The sandbox is created at HEAD, which is reproducible but is NOT what the operator is looking at:
- * with a dirty checkout — say, a batch of test fixes not yet committed — a HEAD-only run would
- * measure a codebase nobody has, and report it as the truth. Tracked modifications, additions and
- * deletions are replayed here so the number describes the code as it actually is; `dirty` is
- * recorded in the result so the provenance is never ambiguous.
- *
- * Untracked files are deliberately excluded: `git status --untracked-files=no` avoids walking every
- * node_modules in the repo (tens of thousands of files), and a brand-new uncommitted source file
- * changing a coverage percentage is not worth that cost.
- */
-function overlayWorkingTree(sandbox) {
-  let entries;
-  try { entries = git(['status', '--porcelain', '--untracked-files=no']).split('\n').filter(Boolean); }
-  catch { return { dirty: false, applied: 0 }; }
-
-  let applied = 0;
-  for (const line of entries) {
-    const status = line.slice(0, 2);
-    // Renames report "old -> new"; only the destination matters for the file contents.
-    const rel = line.slice(3).replace(/^"|"$/g, '').split(' -> ').pop();
-    if (!rel) continue;
-    const target = path.join(sandbox, rel);
-    try {
-      if (status.includes('D')) {
-        fs.rmSync(target, { force: true });
-      } else {
-        const src = path.join(REPO_ROOT, rel);
-        if (!fs.existsSync(src)) continue;
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.copyFileSync(src, target);
-      }
-      applied++;
-    } catch { /* one unreadable path must not abort the whole measurement */ }
-  }
-  return { dirty: applied > 0, applied };
-}
-
-/** Directories worth measuring: the product dirs' nearest project roots, deduped. */
-function candidateDirs(sandboxRoot, explicit) {
-  if (explicit?.length) return explicit;
-  const dirs = new Set(['.']);
-  for (const d of PRODUCT_DIRS) {
-    // Walk up from a source dir (backend/server) to the nearest dir holding a manifest.
-    let cur = d;
-    while (cur && cur !== '.') {
-      if (has(path.join(sandboxRoot, cur), 'package.json', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'setup.cfg')) {
-        dirs.add(cur);
-        break;
-      }
-      cur = path.posix.dirname(toPosix(cur));
-    }
-  }
-  return [...dirs];
-}
+/** The projects to measure: the ones asked for, or every one in the repository. */
+const candidateDirs = (sandboxRoot, explicit) => (explicit?.length ? explicit : [...new Set(['.', ...projectRoots(sandboxRoot)])]);
 
 /**
  * Measure per-line coverage by running the target's suite in a sandbox at HEAD, with the working

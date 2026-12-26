@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { run } from '../sandbox/worktree.js';
+import { projectRoots } from '../core/projectRoots.js';
+import { projectEnv } from '../core/projectEnv.js';
+import { createSandbox, removeWorktree, run } from '../sandbox/worktree.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 
@@ -53,42 +55,48 @@ async function waitForHttp(url, { timeoutMs = 30_000, intervalMs = 400 } = {}) {
   return { ok: false, error: lastErr };
 }
 
+/** Folders whose name says "this is the server", tried before the others. */
+const SERVER_NAMES = /^(backend|server|api|\.)$/;
+
+/**
+ * The Node server of a repository and the file that starts it.
+ *
+ * package.json is asked first: it is the only authoritative answer to "how does this thing start?".
+ * Only a project that looks like a server is started — a library has an entry point too, and running it
+ * proves nothing — and one that starts other processes (`npm run dev`, a bundler) is left alone.
+ */
+export function findServer(sandboxRoot) {
+  const roots = projectRoots(sandboxRoot).sort((a, b) => SERVER_NAMES.test(b) - SERVER_NAMES.test(a) || a.length - b.length);
+  for (const rel of roots) {
+    if (rel.startsWith('services/')) continue; // checked one by one in checkServices
+    const dir = path.join(sandboxRoot, rel);
+    let pkg;
+    try { pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch { continue; }
+    const start = pkg.scripts?.start || '';
+    const named = /(?:^|\s)node\s+(?:-\S+\s+)*([\w./-]+\.[cm]?js)\b/.exec(start)?.[1];
+    const serves = named || SERVER_NAMES.test(rel) && rel !== '.' || Object.keys(pkg.dependencies || {}).some((d) => /^(express|fastify|koa|@hapi\/hapi|@nestjs\/core|hono|restify)$/.test(d));
+    if (!serves) continue;
+    const entry = [named, pkg.main, 'server/index.js', 'src/server.js', 'src/index.js', 'server.js', 'index.js']
+      .filter((p) => p && /\.[cm]?js$/.test(p)).map((p) => path.join(dir, p)).find((p) => fs.existsSync(p));
+    if (entry) return { dir, entry };
+  }
+  return null;
+}
+
 /**
  * Boot the backend in the sandbox and see whether it serves.
  * Always kills the child — a leaked node process holding a port would poison
  * every subsequent iteration.
  */
 async function bootBackend(sandboxRoot, { signal } = {}) {
-  // Ask package.json first — it is the only authoritative answer to "how does this
-  // thing start?", and it differs between branches (`server/index.js` here, not
-  // `src/server.js`). Guessing the path is how you end up "skipping" the boot check
-  // on every run and never noticing.
-  const candidates = [];
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(sandboxRoot, 'backend', 'package.json'), 'utf8'));
-    const start = pkg.scripts?.start || pkg.main;
-    const m = String(start || '').match(/([\w./-]+\.js)/);
-    if (m) candidates.push(m[1]);
-  } catch {
-    /* no manifest — fall through to the conventional locations */
-  }
-  candidates.push('server/index.js', 'src/server.js', 'src/index.js', 'server.js', 'index.js');
-
-  const entry = candidates.map((p) => path.join(sandboxRoot, 'backend', p)).find((p) => fs.existsSync(p));
-
-  if (!entry) return { ok: false, skipped: true, detail: 'no backend entrypoint found in the sandbox' };
+  const { dir, entry } = findServer(sandboxRoot) ?? {};
+  if (!entry) return { ok: false, skipped: true, detail: 'no server that ISL knows how to start was found' };
 
   const port = await freePort();
   const child = spawn(process.execPath, [entry], {
-    cwd: path.join(sandboxRoot, 'backend'),
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      PORT: String(port),
-      // Boot must not depend on real infrastructure being up.
-      SKIP_DB_CONNECT: 'true',
-      CI: 'true',
-    },
+    cwd: dir,
+    // Boot must not depend on real infrastructure being up.
+    env: projectEnv({ NODE_ENV: 'test', PORT: String(port), SKIP_DB_CONNECT: 'true' }),
   });
 
   let output = '';
@@ -139,17 +147,29 @@ async function bootBackend(sandboxRoot, { signal } = {}) {
   }
 }
 
+async function bootsAt(commit, opts) {
+  let dir;
+  try {
+    dir = createSandbox([], commit);
+    return (await bootBackend(dir, opts)).ok;
+  } catch {
+    if (opts.signal?.aborted) throw new Error('interrupted');
+    return true; // could not compare: the failure stands
+  } finally {
+    if (dir) removeWorktree(dir);
+  }
+}
+
 /** Does the frontend still build? A broken import only shows up here. */
 async function buildFrontend(sandboxRoot) {
-  const dir = path.join(sandboxRoot, 'frontend');
-  if (!fs.existsSync(path.join(dir, 'package.json'))) return { ok: true, skipped: true, detail: 'no frontend' };
-  const vite = path.join(dir, 'node_modules', 'vite', 'bin', 'vite.js');
-  if (!fs.existsSync(vite)) return { ok: true, skipped: true, detail: 'vite not installed in sandbox' };
-
-  const r = await run(process.execPath, [vite, 'build', '--logLevel', 'error'], { cwd: dir, timeoutMs: 240_000 });
-  return r.exitCode === 0
-    ? { ok: true, detail: 'frontend builds' }
-    : { ok: false, detail: 'the frontend build fails', output: r.output.slice(-2000) };
+  const apps = projectRoots(sandboxRoot).filter((d) => fs.existsSync(path.join(sandboxRoot, d, 'node_modules', 'vite', 'bin', 'vite.js')) && fs.existsSync(path.join(sandboxRoot, d, 'index.html')));
+  if (!apps.length) return { ok: true, skipped: true, detail: 'no frontend that ISL knows how to build' };
+  for (const app of apps) {
+    const dir = path.join(sandboxRoot, app);
+    const r = await run(process.execPath, [path.join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], { cwd: dir, timeoutMs: 240_000 });
+    if (r.exitCode !== 0) return { ok: false, detail: `the build of ${app} fails`, output: r.output.slice(-2000) };
+  }
+  return { ok: true, detail: `${apps.join(', ')} build${apps.length === 1 ? 's' : ''}` };
 }
 
 /**
@@ -194,12 +214,17 @@ async function checkServices(sandboxRoot) {
  *
  * @returns {{score, ok, summary, checks}}
  */
-export async function verifyLocalExecution({ sandboxRoot, iterationId, signal } = {}) {
+export async function verifyLocalExecution({ sandboxRoot, iterationId, signal, baseCommit = null } = {}) {
   emit('workbench.started', { iterationId });
   lg.info(`booting the app in the sandbox…`, { runId: iterationId });
 
   const checks = {};
   checks.backend = await bootBackend(sandboxRoot, { signal });
+  // An app that does not start from the commit this change was built on either (it wants a real
+  // database, or a port of its own) says nothing about the change. Same rule the test grader follows.
+  if (!checks.backend.ok && !checks.backend.skipped && baseCommit && !(await bootsAt(baseCommit, { signal }))) {
+    checks.backend = { ...checks.backend, skipped: true, preExisting: true, detail: `${checks.backend.detail}. It does not start from the commit before this change either, so the change is not judged on it` };
+  }
   emit('workbench.check', { iterationId, name: 'backend', ...checks.backend });
 
   checks.services = await checkServices(sandboxRoot);
@@ -224,7 +249,9 @@ export async function verifyLocalExecution({ sandboxRoot, iterationId, signal } 
   const normalised = possible ? Math.round((score / possible) * 100) : 100;
   const ok = failures.length === 0;
 
-  const summary = ok
+  const summary = !possible
+    ? 'Nothing here that ISL knows how to start or build, so the boot check proved nothing.'
+    : ok
     ? `The app runs locally — ${Object.entries(checks)
         .filter(([, c]) => c.ok && !c.skipped)
         .map(([n]) => n)

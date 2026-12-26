@@ -1,6 +1,7 @@
 import { db, registerSchema, getSetting, setSetting } from '../db.js';
-import { createSandbox, removeWorktree, run } from '../sandbox/worktree.js';
-import { testCommandFor } from './langRunners.js';
+import { createSandbox, removeWorktree } from '../sandbox/worktree.js';
+import { runSuite } from '../sandbox/runSuite.js';
+import { testCommandFor, toolMissing } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -72,9 +73,9 @@ export function flakyStats() {
  * Re-run a suite that just failed, up to `retries` times, to see if it passes non-deterministically.
  * @returns {Promise<{flaky:boolean, attempts:number}>}
  */
-export async function confirmFlaky(suite, retries = getFlakyRetries()) {
+export async function confirmFlaky(worktree, suite, retries = getFlakyRetries()) {
   for (let i = 1; i <= retries; i++) {
-    const { exitCode } = await run(suite.bin, suite.args, { cwd: suite.cwd, timeoutMs: 300_000 }).catch(() => ({ exitCode: 1 }));
+    const { exitCode } = await runSuite(worktree, suite);
     if (exitCode === 0) return { flaky: true, attempts: i };
   }
   return { flaky: false, attempts: retries };
@@ -88,24 +89,19 @@ export const getLastFlakyScan = () => _lastScan;
 export const isFlakyScanRunning = () => _scanning;
 
 /**
- * Run `command` (or an auto-detected suite for `projectDir`) `runs` times in an isolated worktree
- * at HEAD; a mix of pass and fail means it's flaky.
+ * Run a project's suite `runs` times in an isolated worktree at HEAD; a mix of pass and fail means
+ * it's flaky.
  */
-export async function detectFlaky({ projectDir = '.', command, args, runs = 4, commit = 'HEAD' } = {}) {
+export async function detectFlaky({ projectDir = '.', runs = 4, commit = 'HEAD' } = {}) {
   const dir = createSandbox([], commit);
   try {
-    let bin = command;
-    let cmdArgs = args;
-    let cwd = dir;
-    if (!bin) {
-      const detected = testCommandFor(dir, projectDir);
-      if (!detected) return { ran: 0, flaky: false, reason: 'no test suite detected' };
-      bin = detected.bin; cmdArgs = detected.args; cwd = detected.cwd;
-    }
+    const suite = testCommandFor(dir, projectDir);
+    if (!suite) return { ran: 0, flaky: false, reason: 'no test suite detected' };
     const codes = [];
     for (let i = 0; i < runs; i++) {
-      const { exitCode } = await run(bin, cmdArgs, { cwd, timeoutMs: 300_000 }).catch(() => ({ exitCode: 1 }));
-      codes.push(exitCode);
+      const res = await runSuite(dir, suite);
+      if (toolMissing(res)) return { ran: 0, flaky: false, reason: `${suite.id} is not installed on this machine` };
+      codes.push(res.exitCode);
     }
     const passes = codes.filter((c) => c === 0).length;
     const flaky = passes > 0 && passes < codes.length;

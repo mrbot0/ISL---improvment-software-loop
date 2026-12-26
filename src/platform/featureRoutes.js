@@ -81,6 +81,12 @@ function background(key, fn, label) {
   return { started: true };
 }
 
+/** A project folder named in a request: relative and inside the repository, or null. */
+const projectDirFrom = (value) => {
+  const dir = String(value || '.').replace(/\\/g, '/');
+  return path.isAbsolute(dir) || dir.split('/').includes('..') ? null : dir;
+};
+
 export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // Code-intelligence endpoints live in their own module (health, structure, coverage, impact,
   // blast radius, refactor preview, a11y audit, dedup, toolchain capability).
@@ -188,8 +194,8 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.post('/api/regression/bisect', wrap((req, res) => {
     // The suite the project declares, and nothing else: a command taken from the request would let
     // anybody who may press "find the culprit" run any program on this machine.
-    const projectDir = String(req.body?.projectDir || '.').replace(/\\/g, '/');
-    if (path.isAbsolute(projectDir) || projectDir.split('/').includes('..')) return res.status(400).json({ error: 'projectDir must be inside the repository' });
+    const projectDir = projectDirFrom(req.body?.projectDir);
+    if (!projectDir) return res.status(400).json({ error: 'projectDir must be inside the repository' });
     const verify = { projectDir };
     const limit = req.body?.limit;
     const started = startBisect({ verify, limit: Math.min(30, Math.max(4, Number(limit) || 25)) });
@@ -436,8 +442,10 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   }));
 
   app.post('/api/flaky/scan', wrap((req, res) => {
-    const { projectDir, runs } = req.body || {};
-    const started = startFlakyScan({ projectDir: projectDir || '.', runs: Math.min(8, Math.max(2, Number(runs) || 4)) });
+    const { runs } = req.body || {};
+    const projectDir = projectDirFrom(req.body?.projectDir);
+    if (!projectDir) return res.status(400).json({ error: 'projectDir must be inside the repository' });
+    const started = startFlakyScan({ projectDir, runs: Math.min(8, Math.max(2, Number(runs) || 4)) });
     res.json({ started, running: true });
   }));
 

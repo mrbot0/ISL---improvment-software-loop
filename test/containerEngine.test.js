@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEngineProbe as realProbe } from '../src/core/containerEngine.js';
-import { isolationStatus } from '../src/sandbox/container.js';
 
 // The names are resolved to absolute paths first; these tests are about what happens after that.
 const createEngineProbe = (o) => realProbe({ resolve: (bin) => bin, ...o });
@@ -72,13 +71,4 @@ test('podman is used only when docker is absent', async () => {
   const s = await createEngineProbe({ run: async (bin) => { seen.push(bin); if (bin !== 'podman') throw enoent(); return '5.0'; } }).refresh();
   assert.equal(s.runtime, 'podman');
   assert.equal(seen.at(-1), 'podman');
-});
-
-test('isolation is never claimed while verification runs on the host', () => {
-  // `runVerification()` has no caller: every test and syntax check runs on this machine. The status
-  // used to say "verification runs in a docker container ... network off" as soon as Docker was up.
-  const s = isolationStatus({ installed: true, running: true, runtime: 'docker', version: '29.0.0' });
-  assert.equal(s.isolated, false);
-  assert.equal(s.engineAvailable, true);
-  assert.match(s.detail, /NOT isolated/);
 });

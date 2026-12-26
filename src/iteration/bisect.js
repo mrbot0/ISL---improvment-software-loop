@@ -1,7 +1,7 @@
-import path from 'node:path';
-import { WORK_BRANCH, PRODUCT_DIRS, AGENT_IDENTITY } from '../config.js';
-import { git, createSandbox, removeWorktree, moveBranch, run } from '../sandbox/worktree.js';
-import { testCommandFor } from './langRunners.js';
+import { WORK_BRANCH, AGENT_IDENTITY } from '../config.js';
+import { git, createSandbox, removeWorktree, moveBranch } from '../sandbox/worktree.js';
+import { runSuite } from '../sandbox/runSuite.js';
+import { testCommandFor, toolMissing } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -37,23 +37,19 @@ export function fleetCommits({ branch = WORK_BRANCH, limit = 25 } = {}) {
 }
 
 /**
- * Run the verify command inside a worktree checked out at `sha`.
- * @returns {Promise<{ok:boolean, exitCode:number, output:string}>}  ok = exit code 0
+ * Run the project's suite as it was at `sha`.
+ *
+ * `ok` is true, false, or NULL when nothing could be measured there: no suite, or its tool is not
+ * installed. Those used to count as "good" and "bad" respectively, and a bisect that counts what it
+ * could not measure accuses a commit at random.
  */
-async function verifyAt(sha, { projectDir = '.', command, args, timeoutMs = 240_000 } = {}) {
-  const dir = createSandbox([], sha); // detached worktree at sha, node_modules linked
+async function verifyAt(sha, { projectDir = '.', timeoutMs = 240_000 } = {}) {
+  const dir = createSandbox([], sha);
   try {
-    let bin = command;
-    let cmdArgs = args;
-    let cwd = path.join(dir, projectDir);
-    if (!bin) {
-      const detected = testCommandFor(dir, projectDir);
-      if (!detected) return { ok: true, exitCode: 0, output: '(no test suite detected — treated as good)' };
-      bin = detected.bin;
-      cmdArgs = detected.args;
-      cwd = detected.cwd;
-    }
-    const res = await run(bin, cmdArgs, { cwd, timeoutMs });
+    const suite = testCommandFor(dir, projectDir);
+    if (!suite) return { ok: null, why: 'no test suite' };
+    const res = await runSuite(dir, suite, { timeoutMs });
+    if (toolMissing(res)) return { ok: null, why: `${suite.id} is not installed on this machine` };
     return { ok: res.exitCode === 0, exitCode: res.exitCode, output: (res.output || '').slice(-1500) };
   } finally {
     removeWorktree(dir);
@@ -66,7 +62,7 @@ async function verifyAt(sha, { projectDir = '.', command, args, timeoutMs = 240_
  * common case; the boundary it returns is the first commit at which verify fails.
  *
  * @param {{branch?:string, verify?:object, limit?:number, onStep?:function}} opts
- *   verify: { projectDir, command, args, timeoutMs } passed to verifyAt (omit → auto test suite)
+ *   verify: { projectDir, timeoutMs } passed to verifyAt
  * @returns {Promise<{culprit, checked, steps, commits}>}
  */
 export async function bisectRegression({ branch = WORK_BRANCH, verify = {}, limit = 25, onStep } = {}) {
@@ -90,7 +86,10 @@ export async function bisectRegression({ branch = WORK_BRANCH, verify = {}, limi
     try {
       res = await verifyAt(c.sha, verify);
     } catch (e) {
-      res = { ok: true, exitCode: -1, output: `verify errored (${e.message}) — treated as good` };
+      res = { ok: null, why: e.message };
+    }
+    if (res.ok === null) {
+      return { culprit: null, checked, steps, commits: newestFirst, reason: `could not be measured at ${c.shortSha}: ${res.why}` };
     }
     checked.push({ sha: c.shortSha, iterationId: c.iterationId, ok: res.ok, exitCode: res.exitCode });
     if (res.ok) {
@@ -137,8 +136,8 @@ export async function failsAtBase({ projectDir = '.', baseCommit } = {}) {
   try {
     const detected = testCommandFor(dir, projectDir);
     if (!detected) return false;
-    const { exitCode } = await run(detected.bin, detected.args, { cwd: detected.cwd, timeoutMs: 300_000 });
-    return exitCode !== 0;
+    const res = await runSuite(dir, detected);
+    return !toolMissing(res) && res.exitCode !== 0;
   } catch {
     return false;
   } finally {

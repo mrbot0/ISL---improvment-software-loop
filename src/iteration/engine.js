@@ -1,3 +1,4 @@
+import { projectsTouched } from '../core/projectRoots.js';
 import { iteration as cfg, ollama as ollamaCfg, AGENT_IDENTITY } from '../config.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
@@ -240,7 +241,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         kind: 'governance',
         severity: 'warn',
         title: 'Iterations stopped: budget reached',
-        body: `${budget.reason}. Raise or clear the budget in ⚖ Governance → Cost, or wait for the next period.`,
+        body: `${budget.reason}. Raise or clear the budget in Governance → Cost, or wait for the next period.`,
         link: 'governance',
       });
       throw new Error(`budget stop: ${budget.reason}`);
@@ -495,7 +496,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     // Does the application still actually run? If not, the workbench agent gets two
     // shots at repairing what the iteration broke before we call it a failure.
     const wbRes = await phase('workbench', async () => {
-      let wb = await verifyLocalExecution({ sandboxRoot: sandbox, iterationId, signal });
+      let wb = await verifyLocalExecution({ sandboxRoot: sandbox, iterationId, signal, baseCommit: base });
       if (!wb.ok) {
         const healed = await healBoot({
           sandboxRoot: sandbox,
@@ -703,7 +704,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         const behaviour = await checkBehaviourPreserved({
           sandboxRoot: sandbox,
           baseCommit: base,
-          projectDirs: [...new Set(diffInfo.files.map((f) => f.split('/')[0]).filter(Boolean))].slice(0, 4),
+          projectDirs: projectsTouched(sandbox, diffInfo.files).slice(0, 4),
           logger: lg,
         });
         // Written here, before the veto below can throw. This result used to live only in a local

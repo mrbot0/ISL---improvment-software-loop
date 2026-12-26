@@ -2,6 +2,8 @@ import { gitBin, isPlaceholder, resolveBin } from '../core/resolveBin.js';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { projectRoots } from '../core/projectRoots.js';
+import { projectEnv } from '../core/projectEnv.js';
 import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } from '../config.js';
 
 export function git(args, cwd = REPO_ROOT) {
@@ -46,15 +48,34 @@ export const isDirty = () => {
  * Windows junctions work without elevation; everything else gets a symlink.
  */
 function linkNodeModules(worktreePath) {
-  for (const project of ['backend', 'frontend']) {
+  for (const project of projectRoots(REPO_ROOT)) {
     const src = path.join(REPO_ROOT, project, 'node_modules');
     const dst = path.join(worktreePath, project, 'node_modules');
     if (!fs.existsSync(src) || fs.existsSync(dst)) continue;
-    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    // A project that exists only in the checkout, not in this commit, gets no folder of its own here.
+    if (!fs.existsSync(path.dirname(dst))) continue;
     try {
       fs.symlinkSync(src, dst, process.platform === 'win32' ? 'junction' : 'dir');
     } catch (err) {
       throw new Error(`Could not link ${project}/node_modules into the sandbox: ${err.message}`);
+    }
+  }
+}
+
+/**
+ * Remove the links, by looking for them in the worktree itself. They point at the operator's real
+ * dependencies, and `git worktree remove` walks into them: one that is missed is a node_modules deleted
+ * from the project. A list of names, or the active project's folders, can be out of date; this cannot.
+ */
+function unlinkNodeModules(dir, depth = 0) {
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (fs.lstatSync(p).isSymbolicLink()) {
+      if (e.name === 'node_modules') fs.unlinkSync(p);
+    } else if (e.isDirectory() && e.name !== 'node_modules' && e.name !== '.git' && depth < 6) {
+      unlinkNodeModules(p, depth + 1);
     }
   }
 }
@@ -85,19 +106,9 @@ export function createSandbox(files, commit = 'HEAD') {
 }
 
 export function removeWorktree(dir) {
-  try {
-    // The junctions must go first, or `git worktree remove` walks into node_modules.
-    for (const project of ['backend', 'frontend']) {
-      const link = path.join(dir, project, 'node_modules');
-      try {
-        if (fs.lstatSync(link).isSymbolicLink() || fs.lstatSync(link).isDirectory()) fs.unlinkSync(link);
-      } catch {
-        /* not linked */
-      }
-    }
-  } catch {
-    /* ignore */
-  }
+  // If a link cannot be removed the folder stays: a leftover worktree costs disk, the other mistake
+  // costs somebody their dependencies.
+  try { unlinkNodeModules(dir); } catch { return; }
   try {
     git(['worktree', 'remove', '--force', dir]);
   } catch {
@@ -178,7 +189,9 @@ export function stageProductAndDiff(dir) {
   // The product dirs this branch actually has (detected at boot), filtered again
   // against the sandbox — a missing pathspec aborts `git add` outright.
   const specs = PRODUCT_DIRS.filter((p) => fs.existsSync(path.join(dir, p)));
-  git(['add', '-A', '--', ...specs], dir);
+  // The dependency links are not part of anybody's change. A `node_modules/` line in .gitignore matches
+  // folders only, and a link is not one.
+  git(['add', '-A', '--', ...specs, ':(exclude,glob)**/node_modules', ':(exclude,glob)**/node_modules/**'], dir);
   const diff = git(['diff', '--cached'], dir);
   const nameOnly = git(['diff', '--cached', '--name-only'], dir);
   const files = nameOnly ? nameOnly.split('\n').filter(Boolean) : [];
@@ -192,18 +205,41 @@ export function stageProductAndDiff(dir) {
 }
 
 /**
+ * What `git status` says, as `{ code, path }`.
+ *
+ * Six places used to parse the text themselves, and five of them got the first file wrong. `git()`
+ * trims its output, and the line of a modified file STARTS with a space (` M src/a.js`): with that space
+ * gone, cutting the three-character prefix also cut the first letter of the name. The file `rc/a.js`
+ * does not exist, so it was skipped: a parallel task lost one of its files when the wave was merged,
+ * coverage and repair ignored one local change, and a promotion did not see one conflict.
+ *
+ * `-z` also gives the names as they are, with no quoting for spaces or accents.
+ */
+export function statusEntries({ cwd = REPO_ROOT, untracked = false } = {}) {
+  const out = execFileSync(gitBin(), ['status', '--porcelain', '-z', '--no-renames', `--untracked-files=${untracked ? 'all' : 'no'}`], {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
+  });
+  return out.split('\0').filter(Boolean).map((e) => ({ code: e.slice(0, 2), path: e.slice(3) }));
+}
+
+/**
  * Every file a worktree has modified relative to its checkout, added or not.
  * This is how a parallel wave knows what to carry between sandboxes.
  */
-export function changedFiles(dir) {
-  const out = git(['status', '--porcelain', '--untracked-files=all'], dir);
-  if (!out) return [];
-  return out
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => line.slice(3).trim()) // strip the XY status prefix
-    .map((p) => p.replace(/^"(.*)"$/, '$1')) // git quotes paths with odd characters
-    .filter((p) => !p.includes('node_modules/'));
+export const changedFiles = (dir) =>
+  statusEntries({ cwd: dir, untracked: true }).map((e) => e.path).filter((p) => !/(^|\/)node_modules(\/|$)/.test(p));
+
+/**
+ * Mirror the checkout's uncommitted changes into a sandbox.
+ *
+ * The sandbox is created at a commit, which is reproducible but not what the operator is looking at.
+ * Untracked files stay out: finding them means walking every node_modules in the repository.
+ */
+export function overlayWorkingTree(sandbox) {
+  let entries;
+  try { entries = statusEntries(); } catch { return { dirty: false, applied: 0 }; }
+  const applied = copyFiles(REPO_ROOT, sandbox, entries.map((e) => e.path)).length;
+  return { dirty: applied > 0, applied };
 }
 
 /**
@@ -288,7 +324,7 @@ export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
     if (!bin || isPlaceholder(bin)) return notStarted(`${command} is not installed on this machine`);
     let child;
     try {
-      const env = { ...process.env, CI: 'true', FORCE_COLOR: '0' };
+      const env = projectEnv({ FORCE_COLOR: '0' });
       if (/\.(cmd|bat)$/i.test(bin)) {
         // Windows runs these only through cmd.exe (gradlew.bat, mvnw.cmd, npm.cmd). Its quoting is not
         // argv's, so anything beyond a plain flag or path is refused rather than guessed at.
@@ -331,21 +367,4 @@ export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
       resolve({ exitCode: exitCode ?? -1, output: captured().trim(), ms: Date.now() - started });
     });
   });
-}
-
-/**
- * Run a VERIFICATION step — hermetically in a container when one is available, on this host when it
- * is not, and honest about which of the two actually happened.
- *
- * Separate from `run()` on purpose. `run()` is also used for git plumbing and for driving the
- * runtime itself; routing those through a container would be circular. This is the entry point for
- * the steps that execute the *target project's* code — tests, builds, lint, coverage — which are
- * precisely the ones that can have side effects on the operator's machine.
- *
- * The import is dynamic so `container.js` (which shells out to probe for a daemon) is only loaded
- * when a verification step actually runs, not on every module that touches the worktree.
- */
-export async function runVerified(spec) {
-  const { runVerification } = await import('./container.js');
-  return runVerification(spec, run);
 }

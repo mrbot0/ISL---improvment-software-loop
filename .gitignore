@@ -48,3 +48,7 @@ _t*.mjs
 # il catalogo di stringhe UI in quattro lingue. Non appartiene a un ISL generico.
 # Resta sul disco, fuori dal versionamento.
 tools/i18nLister.mjs
+
+# SQLite sidecars of a database opened from this folder
+/*-shm
+/*-wal

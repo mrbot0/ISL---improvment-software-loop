@@ -12,28 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { toolchainFor, SUPPORTED } from '../../iteration/langRunners.js';
 import { REPO_ROOT, PRODUCT_DIRS } from '../../config.js';
-
-/** Any manifest that marks a directory as a buildable/testable project, in any ecosystem. */
-const MANIFESTS = [
-  'package.json', 'pyproject.toml', 'setup.py', 'requirements.txt', 'go.mod', 'Cargo.toml',
-  'pom.xml', 'build.gradle', 'build.gradle.kts', 'composer.json', 'Gemfile', 'mix.exs',
-  'build.sbt', 'stack.yaml', 'pubspec.yaml', 'Package.swift', 'CMakeLists.txt', '*.sln', '*.csproj',
-];
-const IGNORE_DIR = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.data', '.next', 'vendor', 'target', '.terraform']);
-
-/** Shallow-walk for directories that hold a project manifest (any language). */
-function projectRoots(root, depth = 0, out = []) {
-  if (depth > 3 || out.length >= 20) return out;
-  let entries;
-  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return out; }
-  const files = entries.filter((e) => e.isFile()).map((e) => e.name);
-  const hit = MANIFESTS.some((m) => (m.startsWith('*') ? files.some((f) => f.endsWith(m.slice(1))) : files.includes(m)));
-  if (hit) out.push(path.relative(REPO_ROOT, root).split(path.sep).join('/') || '.');
-  for (const e of entries) {
-    if (e.isDirectory() && !IGNORE_DIR.has(e.name) && !e.name.startsWith('.')) projectRoots(path.join(root, e.name), depth + 1, out);
-  }
-  return out;
-}
+import { projectRoots } from '../../core/projectRoots.js';
 
 /**
  * CODE-INTELLIGENCE ROUTES — everything that reads the target codebase and tells the operator

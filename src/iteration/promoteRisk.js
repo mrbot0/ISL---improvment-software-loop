@@ -1,3 +1,4 @@
+import { projectRoots } from '../core/projectRoots.js';
 import { git } from '../sandbox/worktree.js';
 import { db } from '../db.js';
 import { log } from '../logger.js';
@@ -238,9 +239,8 @@ export function assessPromotion({ commits = [], conflicts = {} } = {}) {
  * Runs entirely in a detached worktree; the operator's checkout is not touched.
  */
 export async function verifyAtCommit(sha, { signal } = {}) {
-  // `runVerified` lives in worktree.js, not container.js — importing it from the wrong module gave
-  // "runVerified is not a function" at the moment the operator pressed verify.
-  const { createSandbox, removeWorktree, runVerified } = await import('../sandbox/worktree.js');
+  const { createSandbox, removeWorktree } = await import('../sandbox/worktree.js');
+  const { runSuite } = await import('../sandbox/runSuite.js');
   const { verifyLocalExecution } = await import('../workbench/workbench.js');
   const { testCommandFor, toolMissing } = await import('./langRunners.js');
 
@@ -254,20 +254,12 @@ export async function verifyAtCommit(sha, { signal } = {}) {
 
   try {
     const suites = [];
-    // The same directories the pipeline tests: the repo root plus each top-level project.
-    const dirs = new Set(['.']);
-    try {
-      for (const line of git(['ls-tree', '--name-only', sha]).split('\n')) {
-        const d = line.trim();
-        if (d && !d.includes('.')) dirs.add(d);
-      }
-    } catch { /* fall back to the root alone */ }
-
+    const dirs = projectRoots(sandbox);
+    if (!dirs.includes('.')) dirs.unshift('.');
     for (const dir of dirs) {
       const suite = testCommandFor(sandbox, dir);
       if (!suite) continue;
-      const res = await runVerified({ worktree: sandbox, projectDir: dir, command: suite.bin, args: suite.args, timeoutMs: 300_000 })
-        .catch((e) => ({ exitCode: 127, output: String(e.message) }));
+      const res = await runSuite(sandbox, suite);
       if (toolMissing(res)) { suites.push({ dir, id: suite.id, skipped: true, reason: `${suite.id} not installed` }); continue; }
       suites.push({ dir, id: suite.id, ok: res.exitCode === 0, exitCode: res.exitCode, output: res.exitCode === 0 ? undefined : String(res.output || '').slice(-2000) });
     }

@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DENY_GLOBS, PRODUCT_DIRS, PRODUCT_WRITE_GLOBS, SECRET_GLOBS, MAX_READ_BYTES } from '../config.js';
 import { matchesAny } from '../glob.js';
-import { run, git } from '../sandbox/worktree.js';
+import { git } from '../sandbox/worktree.js';
+import { runSuite } from '../sandbox/runSuite.js';
+import { projectRoots, projectsTouched } from '../core/projectRoots.js';
+import { parseCheckAll, testCommandFor, toolMissing } from './langRunners.js';
 import { queryIndex } from '../context/knowledgeIndex.js';
 
-const NODE = process.execPath;
 
 /**
  * File tools for the implementer. Unlike the proposal agents (which only *draft*
@@ -127,7 +129,7 @@ export const IMPLEMENTER_TOOLS = [
         'if it fails, fix the code and run again.',
       parameters: {
         type: 'object',
-        properties: { project: { type: 'string', enum: ['backend', 'frontend'], description: 'Which suite to run. Defaults to backend.' } },
+        properties: { project: { type: 'string', description: 'Folder of the project to test, e.g. "services/payments". Defaults to the projects of the files you changed.' } },
       },
     },
   },
@@ -377,20 +379,33 @@ export function makeImplementerTools(sandboxRoot) {
       return `Edited ${rel}.`;
     },
 
-    async run_tests({ project = 'backend' } = {}) {
-      const proj = project === 'frontend' ? 'frontend' : 'backend';
-      const cwd = path.join(sandboxRoot, proj);
-      // Parse-check the touched files of this project first (fast, catches syntax errors).
-      for (const rel of touched) {
-        if (!rel.startsWith(proj + '/') || !/\.(js|mjs|cjs)$/.test(rel)) continue;
-        const { exitCode, output } = await run(NODE, ['--check', path.join(sandboxRoot, rel)], { cwd: sandboxRoot, timeoutMs: 15000 });
-        if (exitCode !== 0) return `✕ PARSE ERROR in ${rel}:\n${output.split('\n').slice(0, 4).join('\n')}\nFix it before running tests.`;
+    async run_tests({ project } = {}) {
+      // Parse-check the touched files first: fast, and it says which line is wrong.
+      const { issues } = await parseCheckAll(sandboxRoot, [...touched]);
+      if (issues.length) return `✕ PARSE ERROR:\n${issues.slice(0, 4).join('\n')}\nFix it before running tests.`;
+
+      let dirs = projectsTouched(sandboxRoot, [...touched]);
+      if (project) {
+        const asked = String(project).replace(/\\/g, '/').replace(/\/+$/, '') || '.';
+        const known = projectRoots(sandboxRoot);
+        if (asked !== '.' && !known.includes(asked)) return `There is no project in "${asked}". Projects: ${known.join(', ') || '(none)'}.`;
+        dirs = [asked];
       }
-      const vitest = path.join(cwd, 'node_modules/vitest/vitest.mjs');
-      if (!fs.existsSync(vitest)) return `The ${proj} project has no vitest installed — parse check passed, but no test suite to run.`;
-      const { exitCode, output, ms } = await run(NODE, [vitest, 'run'], { cwd, timeoutMs: 300000 });
-      if (exitCode === 0) return `✓ ${proj} tests PASS (${ms}ms). Your change is verified — call finish().`;
-      return `✕ ${proj} tests FAIL (exit ${exitCode}). Fix the code and run_tests again.\n\n--- output (tail) ---\n${(output || '').slice(-2500)}`;
+      const ran = [];
+      const seen = new Set();
+      for (const dir of dirs) {
+        const suite = testCommandFor(sandboxRoot, dir);
+        if (!suite || seen.has(suite.cwd)) continue;
+        seen.add(suite.cwd);
+        const res = await runSuite(sandboxRoot, suite);
+        if (toolMissing(res)) continue;
+        if (res.exitCode !== 0) {
+          return `✕ tests FAIL in ${dir} (${suite.id}, exit ${res.exitCode}). Fix the code and run_tests again.\n\n--- output (tail) ---\n${(res.output || '').slice(-2500)}`;
+        }
+        ran.push(`${dir} (${suite.id}, ${res.ms}ms)`);
+      }
+      if (!ran.length) return 'The files parse, but no runnable test suite covers them.';
+      return `✓ tests PASS: ${ran.join(', ')}. Your change is verified — call finish().`;
     },
 
     finish({ summary, alreadySatisfied }) {

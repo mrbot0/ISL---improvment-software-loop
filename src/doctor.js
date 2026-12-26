@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, ollama as ollamaCfg } from './config.js';
 import { health } from './ollama.js';
-import { createSandbox, currentBranch, headCommit, removeWorktree, run } from './sandbox/worktree.js';
+import { createSandbox, currentBranch, headCommit, removeWorktree } from './sandbox/worktree.js';
+import { runSuite } from './sandbox/runSuite.js';
+import { projectRoots } from './core/projectRoots.js';
+import { testCommandFor, toolMissing } from './iteration/langRunners.js';
 
 const checks = [];
 const record = (name, ok, detail) => {
@@ -21,9 +24,14 @@ record('node >= 22.5 (node:sqlite)', major >= 22, `v${process.versions.node}`);
 record('repo is a git checkout', fs.existsSync(path.join(REPO_ROOT, '.git')), REPO_ROOT);
 record('on a branch', !!currentBranch(), `${currentBranch()} @ ${headCommit().slice(0, 8)}`);
 
-// 3. node_modules present (the sandbox links, it does not install)
-for (const p of ['backend', 'frontend']) {
-  record(`${p}/node_modules installed`, fs.existsSync(path.join(REPO_ROOT, p, 'node_modules')), `run: npm --prefix ${p} install`);
+// 3. What ISL will be able to check here. The sandbox links dependencies, it does not install them.
+const roots = projectRoots(REPO_ROOT);
+record('projects found', roots.length > 0, roots.join(', ') || 'no package.json, pyproject.toml, go.mod, Cargo.toml… in this repository');
+for (const p of roots.filter((r) => fs.existsSync(path.join(REPO_ROOT, r, 'package.json')))) {
+  const { dependencies = {}, devDependencies = {} } = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, p, 'package.json'), 'utf8'));
+  if (Object.keys({ ...dependencies, ...devDependencies }).length) {
+    record(`${p}: dependencies installed`, fs.existsSync(path.join(REPO_ROOT, p, 'node_modules')), `if not: npm --prefix ${p} install`);
+  }
 }
 
 // 4. Ollama
@@ -37,18 +45,14 @@ if (h.ok) {
 let sandbox;
 try {
   sandbox = createSandbox([], 'HEAD');
-  const linked = fs.existsSync(path.join(sandbox, 'backend', 'node_modules'));
   record('git worktree sandbox', true, sandbox);
-  record('node_modules linked into sandbox', linked, linked ? '' : 'symlink/junction failed');
-
-  if (linked) {
-    const cwd = path.join(sandbox, 'backend');
-    const { exitCode, ms, output } = await run(process.execPath, [path.join(cwd, 'node_modules/vitest/vitest.mjs'), 'run'], {
-      cwd,
-      timeoutMs: 300_000,
-    });
-    record('backend test suite green at HEAD', exitCode === 0, `exit ${exitCode} in ${ms}ms`);
-    if (exitCode !== 0) console.log(output.slice(-800));
+  for (const p of roots) {
+    const suite = testCommandFor(sandbox, p);
+    if (!suite) continue;
+    const res = await runSuite(sandbox, suite);
+    if (toolMissing(res)) { record(`${p}: ${suite.id}`, false, `${suite.id} is not installed on this machine`); continue; }
+    record(`${p}: ${suite.id} suite green at HEAD`, res.exitCode === 0, `exit ${res.exitCode} in ${res.ms}ms, ${res.isolated ? `in ${res.image}` : `on this machine (${res.isolationReason})`}`);
+    if (res.exitCode !== 0) console.log(res.output.slice(-800));
   }
 } catch (err) {
   record('git worktree sandbox', false, err.message);

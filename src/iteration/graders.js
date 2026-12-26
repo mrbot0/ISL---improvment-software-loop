@@ -1,4 +1,5 @@
-import { run, runVerified } from '../sandbox/worktree.js';
+import { runSuite } from '../sandbox/runSuite.js';
+import { projectsTouched } from '../core/projectRoots.js';
 import { llmText } from './llm.js';
 import { findDeadCode } from './deadCode.js';
 import { scanDiff, scorePenalty } from './securityGate.js';
@@ -164,14 +165,9 @@ export async function security({ diff, signal, logger = log.for('security-grade'
 /* ---------------------------------- test ---------------------------------- */
 
 export async function test({ sandboxRoot, changedPaths = [], iterationId = null, baseCommit = null, logger = log.for('tester') }) {
-  // POLYGLOT: derive candidate project dirs from the changed files (their top folder) plus
-  // the repo root, and run whatever test suite each one actually has — vitest, pytest,
-  // go test, cargo — not just Node. A missing toolchain is skipped, never failed.
-  const dirs = new Set(['.']);
-  for (const p of changedPaths) {
-    const top = p.split('/')[0];
-    if (top && !top.includes('.')) dirs.add(top);
-  }
+  // Whatever suite each touched project has — vitest, pytest, go test, cargo. A missing toolchain is
+  // skipped, never failed.
+  const dirs = projectsTouched(sandboxRoot, changedPaths);
 
   const results = [];
   const seenSuites = new Set();
@@ -184,17 +180,7 @@ export async function test({ sandboxRoot, changedPaths = [], iterationId = null,
     const key = `${suite.id}:${suite.cwd}`;
     if (seenSuites.has(key)) continue;
     seenSuites.add(key);
-    // The test suite executes the TARGET project's code — the one step most able to touch the
-    // operator's machine — so it goes through the hermetic runner. With a container runtime present
-    // it runs isolated with the network off; without one it behaves exactly as before and reports
-    // `isolated: false` with the reason, which is what reaches the run record.
-    const res = await runVerified({
-      worktree: sandboxRoot,
-      projectDir: dir,
-      command: suite.bin,
-      args: suite.args,
-      timeoutMs: 300000,
-    }).catch((e) => ({ exitCode: 127, output: String(e.message), ms: 0, isolated: false, isolationReason: e.message }));
+    const res = await runSuite(sandboxRoot, suite);
     const { exitCode, output, ms, isolated, isolationReason } = res;
     if (isolated === false && isolationReason) lastIsolation = { isolated: false, reason: isolationReason };
     else if (isolated) lastIsolation = { isolated: true, reason: null };
@@ -210,7 +196,7 @@ export async function test({ sandboxRoot, changedPaths = [], iterationId = null,
     if (!ok) {
       const retries = getFlakyRetries();
       if (retries > 0) {
-        const conf = await confirmFlaky(suite, retries).catch(() => ({ flaky: false, attempts: 0 }));
+        const conf = await confirmFlaky(sandboxRoot, suite, retries).catch(() => ({ flaky: false, attempts: 0 }));
         if (conf.flaky) {
           ok = true;
           flaky = true;

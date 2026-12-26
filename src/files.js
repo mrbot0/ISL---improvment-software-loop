@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DENY_GLOBS, REPO_ROOT, SECRET_GLOBS, iteration as iterCfg } from './config.js';
 import { matchesAny } from './glob.js';
-import { git } from './sandbox/worktree.js';
+import { git, statusEntries } from './sandbox/worktree.js';
 import { emit } from './bus.js';
 import { log } from './logger.js';
 
@@ -114,16 +114,14 @@ export function writeFile(relInput, content) {
 
 /** Working-tree modifications (tracked changes) + branch context for the Home page. */
 export function status() {
-  let porcelain = '';
+  let entries = [];
   try {
-    porcelain = git(['status', '--porcelain', '--untracked-files=no']);
+    entries = statusEntries();
   } catch {
     /* not a repo */
   }
-  const modified = porcelain
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => ({ code: line.slice(0, 2).trim(), path: line.slice(3).trim() }))
+  const modified = entries
+    .map((e) => ({ code: e.code.trim(), path: e.path }))
     .filter((f) => !matchesAny(f.path, DENY_GLOBS) && !matchesAny(f.path, SECRET_GLOBS));
 
   let ahead = [];

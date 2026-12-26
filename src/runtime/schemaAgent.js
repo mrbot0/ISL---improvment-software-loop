@@ -25,9 +25,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { REPO_ROOT } from '../config.js';
+import { resolveBin } from '../core/resolveBin.js';
 import { log } from '../logger.js';
 
-const DOCKER = process.env.DOCKER_BIN || 'docker';
+// Always an absolute path: a bare name is looked up in the working directory first on Windows, and
+// that is a repository ISL does not own.
+const dockerBin = () => resolveBin(process.env.DOCKER_BIN || 'docker');
 
 /** Prisma's scalar types. Anything else in type position is a relation to another model. */
 const SCALAR = /^(String|Int|BigInt|Float|Decimal|Boolean|DateTime|Json|Bytes|Unsupported)$/;
@@ -100,7 +103,9 @@ export function parsePrismaModels(src = '') {
 
 const run = (args, timeoutMs = 15_000) =>
   new Promise((resolve) => {
-    execFile(DOCKER, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout) => {
+    const bin = dockerBin();
+    if (!bin) return resolve({ ok: false, out: '' });
+    execFile(bin, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout) => {
       resolve({ ok: !err, out: String(stdout || '').trim() });
     });
   });

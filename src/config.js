@@ -231,12 +231,11 @@ export function resolveProjectConfig({ id = 'default', codePath, baseBranch: bas
   const root = path.resolve(codePath || DEFAULT_PROJECT.codePath);
   const detectedDirs = CANDIDATE_DIRS.filter((d) => exists(root, d));
 
-  // Polyglot / non-standard fallback: if none of the known product directories
-  // exist (an ABAP repo, a Python service, a Go monolith, anything without a
-  // backend/ or frontend/ layout), treat the WHOLE repository as the product
-  // surface so the agents still run on the real code — in any language — rather
-  // than on nothing. This is what lets ISL improve every kind of codebase.
-  const wholeRepo = detectedDirs.length === 0;
+  // Any other layout (a Python service, a Go monolith, a single package): the WHOLE repository is the
+  // product surface. What tells the two apart is a backend/ or a frontend/. `docs` and `services` do
+  // not: a repository with `src/` and `docs/` used to have its documentation as its only product, and
+  // no agent ever saw the code.
+  const wholeRepo = !detectedDirs.some((d) => d.startsWith('backend/') || d.startsWith('frontend/'));
   const productDirs = wholeRepo ? ['.'] : detectedDirs;
   const codeDirs = productDirs.filter((d) => d !== 'docs' && !d.includes('tests'));
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createSandbox, removeWorktree, headCommit, git } from '../sandbox/worktree.js';
+import { createSandbox, removeWorktree, headCommit, git, overlayWorkingTree } from '../sandbox/worktree.js';
 import { verifyLocalExecution } from '../workbench/workbench.js';
 import { healBoot } from '../workbench/workbenchAgent.js';
 import { emit } from '../bus.js';
@@ -29,31 +29,6 @@ import { REPO_ROOT } from '../config.js';
 
 const lg = log.for('repair');
 const LAST_KEY = 'repair.last';
-
-/** Mirror uncommitted tracked changes into the sandbox, so the diagnosis describes what exists. */
-function overlayWorkingTree(sandbox) {
-  let entries;
-  try { entries = git(['status', '--porcelain', '--untracked-files=no']).split('\n').filter(Boolean); }
-  catch { return { dirty: false, applied: 0 }; }
-
-  let applied = 0;
-  for (const line of entries) {
-    const status = line.slice(0, 2);
-    const rel = line.slice(3).split(' -> ').pop().trim().replace(/^"|"$/g, '');
-    if (!rel) continue;
-    const dest = path.join(sandbox, rel);
-    try {
-      if (status.includes('D')) {
-        fs.rmSync(dest, { force: true });
-      } else {
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.copyFileSync(path.join(REPO_ROOT, rel), dest);
-      }
-      applied++;
-    } catch { /* a file we cannot read is simply not overlaid */ }
-  }
-  return { dirty: applied > 0, applied };
-}
 
 /**
  * A check result reduced to what a person needs to act on it.

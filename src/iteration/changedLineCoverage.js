@@ -1,3 +1,4 @@
+import { projectsTouched } from '../core/projectRoots.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, ACTIVE_PROJECT_ID } from '../config.js';
@@ -90,11 +91,7 @@ export async function changedLineCoverage({
 
   // Same derivation the test grader uses, so the gate measures the suites that actually cover the
   // changed areas rather than the whole monorepo.
-  const dirs = new Set(['.']);
-  for (const p of changedPaths) {
-    const top = String(p).split('/')[0];
-    if (top && !top.includes('.')) dirs.add(top);
-  }
+  const dirs = projectsTouched(sandboxRoot, changedPaths);
 
   /** file → Map<line, hits>, merged across every suite that measured it. */
   const perLine = new Map();

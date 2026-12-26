@@ -1,5 +1,5 @@
 import { iteration as cfg } from '../config.js';
-import { git, revParse, branchExists } from '../sandbox/worktree.js';
+import { git, revParse, branchExists, statusEntries } from '../sandbox/worktree.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { notify } from '../db_iteration.js';
@@ -112,12 +112,7 @@ function canFastForward() {
 /** Tracked files with local modifications, as repo-relative paths. */
 function dirtyFiles() {
   try {
-    return git(['status', '--porcelain', '--untracked-files=no'])
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => l.slice(3).trim().replace(/^"(.*)"$/, '$1'))
-      // A rename shows as "old -> new"; the destination is the one a merge would write.
-      .map((p) => (p.includes(' -> ') ? p.split(' -> ')[1] : p));
+    return statusEntries().map((e) => e.path);
   } catch {
     return [];
   }
