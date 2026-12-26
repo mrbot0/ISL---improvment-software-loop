@@ -115,9 +115,10 @@ describe('the second factor', () => {
     await screen.findByText(/An administrator requires it/);
     expect(screen.queryByRole('button', { name: 'Turn it off' })).toBeNull();
     press('New recovery codes');
-    fill('Your password', 'a long password');
+    fill('Your password', 'a long password'); fill('Code shown by the app', '123456');
     press('Make new codes');
     expect(await screen.findByText('cccc-3333')).toBeTruthy();
+    expect(api.renewRecoveryCodes).toHaveBeenCalledWith('a long password', '123456');
   });
 
   it('comes before everything else for who has to have it, with a way out', async () => {

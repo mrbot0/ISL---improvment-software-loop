@@ -19,6 +19,17 @@ function tooMany(wait) {
   return { ok: false, status: 429, error: `Too many attempts. Try again in ${seconds} seconds.`, retryAfter: seconds };
 }
 
+const WRONG_CODE = 'That code is not right, or it was already used';
+/** Every code somebody sends goes through here, whatever it is for: the wrong ones of one account are counted together. */
+function tryCode(uid, code) {
+  const key = `code:${uid}`;
+  const wait = attempt([key]);
+  if (wait) return { wait, right: false };
+  const right = useCode(uid, code);
+  if (right) succeeded([key]);
+  return { wait: 0, right };
+}
+
 /**
  * @param {{code?:string, inviteCode?:string, ip?:string}} more  `inviteCode`: the first time, with the password chosen now
  * @returns {Promise<{ok:boolean, claimed?:boolean, user?:object, error?:string, status?:number, needsCode?:boolean, retryAfter?:number}>}
@@ -54,11 +65,9 @@ export async function authenticate(email, password, { code, inviteCode, ip = 'lo
       succeeded(keys); // the password was right: asking for the code is not a wrong attempt
       return no('Enter the code of your authenticator app', { needsCode: true });
     }
-    const codes = `code:${raw.id}`;
-    const pause = attempt([codes]);
+    const { wait: pause, right: good } = tryCode(raw.id, code);
     if (pause) return tooMany(pause);
-    if (!useCode(raw.id, code)) return wrong('That code is not right, or it was already used', { needsCode: true });
-    succeeded([codes]);
+    if (!good) return wrong(WRONG_CODE, { needsCode: true });
   }
   succeeded(keys);
   pdb.prepare('UPDATE users SET last_login = ? WHERE id = ?').run(Date.now(), raw.id);
@@ -76,6 +85,14 @@ export async function confirmPassword(uid, password, message = 'Current password
   if (!(await verifyPassword(password, raw.pass_hash))) throw Object.assign(new Error(message), { status: 400 });
   succeeded([key]);
   return raw;
+}
+
+/** The password and a code: what touches the second factor needs both, or the password alone would be enough to get past it. */
+export async function confirmBoth(uid, password, code) {
+  await confirmPassword(uid, password);
+  const { wait, right } = tryCode(uid, code);
+  if (wait) throw Object.assign(new Error(tooMany(wait).error), { status: 429 });
+  if (!right) throw Object.assign(new Error(WRONG_CODE), { status: 400 });
 }
 
 /** Let a signed-in user change their own password (requires current one). Their other sessions end. */

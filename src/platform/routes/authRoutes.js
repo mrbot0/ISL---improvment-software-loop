@@ -2,9 +2,9 @@ import { authCfg } from '../../config.js';
 import { audit } from '../platformDb.js';
 import { clearSessionCookie, requireAdmin, requireAuth, setSessionCookie } from '../authMiddleware.js';
 import {
-  hasToEnrol, renewRecoveryCodes, secondFactorOf, setWhoNeedsIt, startSecondFactor, turnOffSecondFactor, turnOnSecondFactor, useCode, whoNeedsIt,
+  hasToEnrol, renewRecoveryCodes, secondFactorOf, setWhoNeedsIt, startSecondFactor, turnOffSecondFactor, turnOnSecondFactor, whoNeedsIt,
 } from '../secondFactor.js';
-import { authenticate, changePassword, confirmPassword } from '../signIn.js';
+import { authenticate, changePassword, confirmBoth, confirmPassword } from '../signIn.js';
 import { createSession, destroySession, destroyUserSessions, getUser, renewInvite } from '../users.js';
 
 /** What somebody is told about themselves. `mustEnrol`: nothing else works until the second factor is on. */
@@ -51,12 +51,11 @@ export function mountAuthRoutes(app, { wrap }) {
   app.post('/api/auth/second-factor/on', requireAuth, wrap((req, res) => res.json({ codes: turnOnSecondFactor(req.user.id, req.body?.code) })));
   app.post('/api/auth/second-factor/codes', requireAuth, wrap(async (req, res) => {
     if (!req.user.secondFactor) return res.status(409).json({ error: 'The second factor is not on' });
-    await confirmPassword(req.user.id, req.body?.password);
+    await confirmBoth(req.user.id, req.body?.password, req.body?.code);
     return res.json({ codes: renewRecoveryCodes(req.user.id) });
   }));
   app.post('/api/auth/second-factor/off', requireAuth, wrap(async (req, res) => {
-    await confirmPassword(req.user.id, req.body?.password);
-    if (!useCode(req.user.id, req.body?.code)) return res.status(400).json({ error: 'That code is not right, or it was already used' });
+    await confirmBoth(req.user.id, req.body?.password, req.body?.code);
     turnOffSecondFactor(req.user.id, req.user.email);
     return res.json(secondFactorOf(req.user.id));
   }));

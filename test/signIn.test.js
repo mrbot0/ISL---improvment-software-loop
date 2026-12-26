@@ -122,6 +122,15 @@ test('guessing the code is stopped for the account, wherever it comes from', asy
   assert.deepEqual([seen.slice(0, 8).every((s) => s === 401), seen[8]], [true, 429]);
 });
 
+test('and it is the same count from inside the account', async () => {
+  const p = await withSecondFactor();
+  const guess = (what) => call('POST', `/api/auth/second-factor/${what}`, { password: p.password, code: '000000' }, p).then((r) => r.status);
+  const seen = [];
+  for (let i = 0; i < 9; i++) seen.push(await guess(i % 2 ? 'off' : 'codes'));
+  assert.deepEqual([seen.slice(0, 8).every((s) => s === 400), seen[8]], [true, 429]);
+  assert.equal((await login({ ...p, code: codeAt(p.key, stepNow() + 1) })).status, 429);
+});
+
 test('turning it on asks the password again, and turning it off a code too', async () => {
   const p = await withSecondFactor();
   const other = person();
@@ -129,7 +138,8 @@ test('turning it on asks the password again, and turning it off a code too', asy
   assert.equal((await call('POST', '/api/auth/second-factor/start', { password: 'not this one' }, { cookie })).status, 400);
   assert.equal((await call('POST', '/api/auth/second-factor/off', { password: p.password, code: '000000' }, p)).status, 400);
   assert.equal((await call('POST', '/api/auth/second-factor/codes', { password: 'not this one' }, p)).status, 400);
-  const { body: { codes } } = await call('POST', '/api/auth/second-factor/codes', { password: p.password }, p);
+  assert.equal((await call('POST', '/api/auth/second-factor/codes', { password: p.password }, p)).status, 400, 'the password alone would get past the second factor');
+  const { body: { codes } } = await call('POST', '/api/auth/second-factor/codes', { password: p.password, code: p.codes[0] }, p);
   assert.equal((await call('POST', '/api/auth/second-factor/off', { password: p.password, code: p.codes[1] }, p)).status, 400, 'the old codes are gone');
   assert.equal((await call('POST', '/api/auth/second-factor/off', { password: p.password, code: codes[1] }, p)).status, 200);
   assert.equal((await login(p)).status, 200);

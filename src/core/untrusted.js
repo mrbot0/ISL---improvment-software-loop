@@ -79,7 +79,7 @@ function report(where, findings) {
     lg.warn(`text written for an agent in ${where}: ${findings.map((f) => f.kind).join(', ')}`);
     notifyOnce({
       windowMs: 6 * 3600_000, kind: 'security', severity: 'warning', link: '#/security',
-      title: 'Something the agents read tries to give them orders', body: `${where}: ${findings[0].excerpt}`.slice(0, 400),
+      title: 'Something the agents read tries to give them orders', body: where.slice(0, 400), // the sentence itself is text of the project: it stays on the page of who may read the code
     });
   } catch (err) { lg.debug?.(`not recorded: ${err.message}`); }
 }

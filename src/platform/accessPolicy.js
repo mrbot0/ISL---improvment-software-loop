@@ -54,7 +54,7 @@ const RULES = [
  */
 const RECORD_READS = new RegExp('^/api/(' + [
   'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
-  'governance(/.*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
+  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
   'agents', 'managers', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics', 'impact', 'decisions',
   'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',

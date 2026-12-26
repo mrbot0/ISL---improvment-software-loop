@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { get, kindOfAddress, mayCall, post, setInsideHosts } from '../src/core/outbound.js';
 import { addWebhook, dispatchWebhook, listWebhooks } from '../src/core/governance.js';
-import { readPage } from '../src/iteration/websearch.js';
+import { pageText, readPage } from '../src/iteration/websearch.js';
 import { db, openProjectDb } from '../src/db.js';
 import { tempDir } from './tempDir.js';
 
@@ -53,12 +53,14 @@ test('a redirect does not lead inside, and a page that is too long is cut', asyn
   });
   t.after(() => { inner.close(); outer.close(); setInsideHosts([]); });
   setInsideHosts([outer.host]);
-  await assert.rejects(get(`http://${outer.host}/away`), /inside this network/);
+  await assert.rejects(get(`http://${outer.host}/`), /inside this network/, 'a host is named to be told something: nobody reads its pages');
+  const listed = { listed: true };
+  await assert.rejects(get(`http://${outer.host}/away`, listed), /inside this network/);
   assert.equal(inner.seen.length, 0);
-  await assert.rejects(get(`http://${outer.host}/loop`), /redirects/);
-  assert.equal((await get(`http://${outer.host}/`, { maxBytes: 100 })).text.length, 100);
-  assert.equal(await readPage(`http://${outer.host}/away`), '');
-  assert.match(await readPage(`http://${outer.host}/`), /^word word/);
+  await assert.rejects(get(`http://${outer.host}/loop`, listed), /redirects/);
+  assert.equal((await get(`http://${outer.host}/`, { ...listed, maxBytes: 100 })).text.length, 100);
+  assert.equal(await readPage(`http://${outer.host}/`), '');
+  assert.equal(pageText('<html><head><title>x</title></head><body><script>1 < 2</script><p>word &amp;  word</p></body>'), 'word & word');
 });
 
 test('a webhook is signed, and its address and key are not readable in the database', async (t) => {

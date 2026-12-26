@@ -823,11 +823,13 @@ question is in the egress ledger. Until then those projects are listed as *not c
 **A webhook cannot reach inside.** Whoever may add one could otherwise make ISL call the router, another service of
 the machine, or the address where a cloud keeps its credentials. The name is resolved first, the call goes to the
 address that was checked, a redirect is not followed, and nothing of the answer is shown. An administrator can list
-the computers of the network that may be called. The pages the researcher opens on the web go through the same check.
+the computers of the network that may be called. The pages the researcher opens on the web go through the same check,
+and that list does not count for them: a listed computer can be told something, and nobody reads its pages.
 
 **What the agents read is not an order.** A file, a document or a web page can hold a sentence written for a model.
 `core/untrusted.js` puts everything of that kind between marks, tells the model that it is data, and takes out the
-characters that cannot be seen. What looks like an order is listed on *Security*, with the place where it is. It does
+characters that cannot be seen. What looks like an order is listed on *Security*, with the place where it is, for who
+may read the code: the list quotes the files. It does
 not stop the work: a guess about a sentence must not be able to block a project.
 
 ## 24. Tamper-evident audit & evidence packs
@@ -886,7 +888,9 @@ known one.
 
 **Second factor.** Each person can add a code from an authenticator app (TOTP, RFC 6238), with ten recovery codes for
 a lost phone. An administrator can require it of administrators or of everybody: who has none is asked to set it up
-before anything else. The QR code is drawn by the page itself, so the key is never sent to a service that draws one.
+before anything else. Turning it off, or making new recovery codes, takes the password and a code, and every wrong code
+counts for the same limit as at sign-in. The QR code is drawn by the page itself, so the key is never sent to a service
+that draws one.
 
 **Sessions.** The database holds a SHA-256 of each session token, never the token. Changing a password signs out the
 person's other devices; suspending an account signs out all of them. A live connection asks for its session again every

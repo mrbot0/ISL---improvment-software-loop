@@ -52,6 +52,7 @@ test('an auditor reads the record and never the code', () => {
   assert.ok(!ROLE_CAPS.auditor.includes('code.read'));
   for (const p of ['/api/files/read', '/api/iterations/4', '/api/knowledge']) assert.equal(capabilityFor('GET', p), 'code.read');
   assert.equal(capabilityFor('GET', '/api/governance/audit'), null);
+  assert.equal(capabilityFor('GET', '/api/governance/injections'), 'code.read', 'it quotes the files');
 });
 
 test('a write from another site is refused, also when that site is another port of localhost', () => {

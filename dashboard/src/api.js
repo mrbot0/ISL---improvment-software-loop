@@ -124,7 +124,7 @@ export const api = {
   secondFactor: () => get('/api/auth/second-factor'),
   startSecondFactor: (password) => post('/api/auth/second-factor/start', { password }),
   turnOnSecondFactor: (code) => post('/api/auth/second-factor/on', { code }),
-  renewRecoveryCodes: (password) => post('/api/auth/second-factor/codes', { password }),
+  renewRecoveryCodes: (password, code) => post('/api/auth/second-factor/codes', { password, code }),
   turnOffSecondFactor: (password, code) => post('/api/auth/second-factor/off', { password, code }),
 
   /* ----------------------------- projects ------------------------------ */

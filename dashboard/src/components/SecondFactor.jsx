@@ -109,7 +109,7 @@ export function SecondFactorDialog({ onClose, onChanged }) {
         <Resource {...res} rows={2}>
           {(d) => {
             if (!d.on) return <TurnOn askPassword onCancel={onClose} onCodes={() => setOnce(true)} onDone={() => { onChanged?.(); onClose(); }} />;
-            if (doing === 'codes') return <Ask key="codes" fields={[PASSWORD()]} label={tr('Make new codes')} onCancel={() => setDoing(null)} onSend={async ({ password }) => { setCodes((await api.renewRecoveryCodes(password)).codes); res.refetch(); }} />;
+            if (doing === 'codes') return <Ask key="codes" fields={[PASSWORD(), CODE()]} label={tr('Make new codes')} onCancel={() => setDoing(null)} onSend={async ({ password, code }) => { setCodes((await api.renewRecoveryCodes(password, code)).codes); res.refetch(); }} />;
             if (doing === 'off') {
               return (
                 <Ask key="off" fields={[PASSWORD(), CODE()]} label={tr('Turn it off')} tone="btn-danger" onCancel={() => setDoing(null)} onSend={async ({ password, code }) => { await api.turnOffSecondFactor(password, code); changed(tr('The second factor is off')); }}>

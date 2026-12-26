@@ -9,8 +9,8 @@ import { getPlatformSetting, setPlatformSetting } from '../platform/platformDb.j
  *
  * ISL runs inside a network, often on the machine that holds the most. Whoever may add an address to be called
  * could otherwise make ISL knock at the doors behind the firewall: the router, a database without a password, the
- * service where a cloud keeps the keys of the machine. So a call goes only to public addresses, and to the
- * internal hosts an administrator named one by one.
+ * service where a cloud keeps the keys of the machine. So a call goes only to public addresses. An administrator can
+ * name internal hosts one by one: ISL may send them a notice, and never reads a page from them.
  *
  * The check is on the address the connection is really made to, not on the name: a name can answer something else
  * the second time it is asked. Where a redirect leads is checked in the same way, and a POST does not follow one.
@@ -62,9 +62,10 @@ const isListed = (url) => { const hosts = insideHosts(); return hosts.includes(u
 
 const refused = (host) => Object.assign(new Error(`The address leads inside this network (${host}). An administrator can allow it.`), { status: 400, refused: true });
 
-function check(url, addresses) {
+/** `listed`: the hosts an administrator named count. They were named to be told something, not to be read. */
+function check(url, addresses, { listed = false } = {}) {
   const kinds = addresses.map(kindOfAddress);
-  if (kinds.includes('never') || (kinds.includes('inside') && !isListed(url))) throw refused(url.hostname);
+  if (kinds.includes('never') || (kinds.includes('inside') && !(listed && isListed(url)))) throw refused(url.hostname);
 }
 
 const literal = (url) => { const h = url.hostname.replace(/^\[|\]$/g, ''); return net.isIP(h) ? h : null; };
@@ -81,17 +82,17 @@ export async function mayCall(text) {
   const url = parseAddress(text);
   const at = literal(url);
   const found = at ? [at] : await dns.promises.lookup(url.hostname, { all: true }).then((l) => l.map((x) => x.address), () => []);
-  check(url, found);
+  check(url, found, { listed: true });
   return url;
 }
 
 /** One request, to an address checked when the connection is made. The answer is not read here. */
-function open(method, url, { headers = {}, body = null, timeoutMs }) {
+function open(method, url, { headers = {}, body = null, timeoutMs, listed = false }) {
   const at = literal(url);
-  if (at) check(url, [at]);
+  if (at) check(url, [at], { listed });
   const lookup = (host, options, done) => dns.lookup(host, { ...options, all: true }, (err, list) => {
     if (err) return done(err);
-    try { check(url, list.map((x) => x.address)); } catch (e) { return done(e); }
+    try { check(url, list.map((x) => x.address), { listed }); } catch (e) { return done(e); }
     return options.all ? done(null, list) : done(null, list[0].address, list[0].family);
   });
   return new Promise((resolve, reject) => {
@@ -105,7 +106,7 @@ function open(method, url, { headers = {}, body = null, timeoutMs }) {
 
 /** POST, and the status of the answer. Nothing of the answer is read. */
 export async function post(address, { headers = {}, body = '', timeoutMs = 8000 } = {}) {
-  const res = await open('POST', parseAddress(address), { headers, body, timeoutMs });
+  const res = await open('POST', parseAddress(address), { headers, body, timeoutMs, listed: true });
   res.on('error', () => {});
   res.destroy();
   return { status: res.statusCode };
@@ -113,12 +114,13 @@ export async function post(address, { headers = {}, body = '', timeoutMs = 8000 
 
 /**
  * GET, and the first `maxBytes` of the answer. A redirect is followed a few times, and each address it leads to is
- * checked like the first: a page of the web may send whoever reads it to a service of this network.
+ * checked like the first: a page of the web may send whoever reads it to a service of this network. `listed` is for a
+ * caller whose address was typed by an administrator; what an agent or a page of the web gives never passes it.
  */
-export async function get(address, { headers = {}, timeoutMs = 10_000, maxBytes = 2_000_000, redirects = 4 } = {}) {
+export async function get(address, { headers = {}, timeoutMs = 10_000, maxBytes = 2_000_000, redirects = 4, listed = false } = {}) {
   let url = parseAddress(address);
   for (let left = redirects; ; left--) {
-    const res = await open('GET', url, { headers: { ...headers, 'accept-encoding': 'identity' }, timeoutMs });
+    const res = await open('GET', url, { headers: { ...headers, 'accept-encoding': 'identity' }, timeoutMs, listed });
     res.on('error', () => {});
     const next = res.statusCode >= 300 && res.statusCode < 400 && res.headers.location;
     if (next) {

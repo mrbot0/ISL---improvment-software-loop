@@ -108,21 +108,14 @@ export async function readPage(url, { maxChars = 4000, timeoutMs = 10000 } = {})
     // Solo HTML: un PDF o un'immagine letti come testo producono rumore che sembra contenuto.
     if (!/text\/html|application\/xhtml/i.test(res.type)) return '';
 
-    const html = res.text;
-    const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? html;
-    return body
-      .replace(NON_TESTO, ' ')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#x27;|&#39;/g, "'")
-      .replace(/&nbsp;/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, maxChars);
+    return pageText(res.text).slice(0, maxChars);
   } catch {
     return '';
   }
+}
+
+/** What a page says, without its code. */
+export function pageText(html) {
+  const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? html;
+  return decode(body.replace(NON_TESTO, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
