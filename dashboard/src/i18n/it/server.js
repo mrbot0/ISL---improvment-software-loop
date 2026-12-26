@@ -22,11 +22,8 @@ export default {
   'Frontend polish: usability, consistency, loading/empty states, visual quality.': 'Rifinisce l’interfaccia: usabilità, coerenza, stati vuoti e di caricamento, cura visiva.',
 
   /* -------------------------------- isolation ------------------------------- */
-  'Only isolated runs are allowed: a suite that cannot run in a container is not run, and neither are the linter and the boot check.': 'Sono permesse solo esecuzioni isolate: i test che non possono girare in un container non vengono eseguiti, e nemmeno il linter e la prova di avvio.',
   'Only isolated runs are allowed and there is no container engine ({0}), so no test runs at all.': 'Sono permesse solo esecuzioni isolate e non c’è un motore di container ({0}): non gira nessun test.',
   'NOT isolated: {0}. Tests run directly on this machine, so one with a side effect can reach it.': 'NON isolato: {0}. I test girano direttamente su questa macchina: uno con effetti collaterali può toccarla.',
-  'Test suites run in {0} with the network off, unless their dependencies are installed on this machine. Syntax checks and the boot check run on this machine.': 'I test girano in {0} senza rete, a meno che le loro dipendenze siano installate su questa macchina. I controlli di sintassi e la prova di avvio girano su questa macchina.',
-  'Partly isolated: Go, Rust and dependency-free Node suites run in a container with the network off. Every other suite, the syntax checks and the boot check run on this machine.': 'Isolato in parte: i test Go, Rust e Node senza dipendenze girano in un container senza rete. Tutti gli altri, i controlli di sintassi e la prova di avvio girano su questa macchina.',
 
   /* --------------------------- every manager says --------------------------- */
   '{0} is disabled.': '{0} è spento.',
@@ -742,4 +739,7 @@ export default {
   'A critical vulnerability was found': 'È stata trovata una vulnerabilità critica',
   'The health of the code fell': 'La salute del codice è scesa',
   'Something was released': 'È stato rilasciato qualcosa',
+  'Only isolated runs are allowed: a suite, a build or a server that cannot run in a container is not run, and neither is the linter.': 'Sono permesse solo esecuzioni isolate: test, build o server che non possono girare in un container non vengono eseguiti, e nemmeno il linter.',
+  'Test suites, builds and the boot check run in {0} with the network off, unless their dependencies are installed on this machine. Syntax checks run on this machine.': 'Test, build e prova di avvio girano in {0} senza rete, a meno che le loro dipendenze siano installate su questa macchina. I controlli di sintassi girano su questa macchina.',
+  'Partly isolated: suites, builds and servers in Go, Rust and dependency-free Node run in a container with the network off. Everything else, the syntax checks included, runs on this machine.': 'Isolato in parte: test, build e server in Go, Rust e Node senza dipendenze girano in un container senza rete. Tutto il resto, controlli di sintassi compresi, gira su questa macchina.',
 };

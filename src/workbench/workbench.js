@@ -5,10 +5,11 @@ import { spawn } from 'node:child_process';
 import { BASE_BRANCH, REPO_ROOT } from '../config.js';
 import { projectRoots } from '../core/projectRoots.js';
 import { projectEnv } from '../core/projectEnv.js';
-import { buildCommandFor, parseCheckAll, toolMissing } from '../iteration/langRunners.js';
+import { buildCommandFor, parseCheckAll, toolMissing, whyNotRun } from '../iteration/langRunners.js';
 import { discoverComposeFiles } from '../runtime/compose.js';
 import { createSandbox, git, removeWorktree, revParse, run } from '../sandbox/worktree.js';
-import { isolationRequired } from '../sandbox/container.js';
+import { languageOfSuite, runVerification } from '../sandbox/container.js';
+import { INSIDE_PORT, bootInside } from './bootInside.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 
@@ -219,20 +220,14 @@ function pythonOf(dir) {
   return null;
 }
 
-/** What to start, or why nothing is. */
-function serverIn(root, port) {
+/** What there is to start: the Node server, or the first Python one, those with an environment on this machine first. */
+function serverIn(root) {
   const node = findServer(root);
-  if (node) return { cwd: node.dir, bin: process.execPath, args: [node.entry], known: true };
-  let why = null;
-  for (const dir of serverRoots(root)) {
-    const start = pythonStart(root, dir, port);
-    if (!start) continue;
-    const bin = pythonOf(dir);
-    if (bin) return { cwd: path.join(root, dir), bin, args: start.args };
-    why ??= `the server of ${dir === '.' ? 'this project' : dir} was not started: there is no virtual environment for it on this machine`;
-  }
-  return { why: why || 'no server that ISL knows how to start was found' };
+  if (node) return { language: 'javascript', dir: slashes(path.relative(root, node.dir)) || '.', args: [slashes(path.relative(node.dir, node.entry))], bin: process.execPath, known: true };
+  const found = serverRoots(root).filter((dir) => pythonStart(root, dir, INSIDE_PORT)).map((dir) => ({ language: 'python', dir, args: pythonStart(root, dir, INSIDE_PORT).args, bin: pythonOf(dir) }));
+  return found.find((s) => s.bin) || found[0] || null;
 }
+const slashes = (p) => p.split(path.sep).join('/');
 
 /** Wait for the server, then find the path that knows about its health. Any answer means it is up. */
 async function askHealth(base, paths) {
@@ -245,22 +240,39 @@ async function askHealth(base, paths) {
   return first;
 }
 
+/** Boot must not depend on real infrastructure being up. */
+const BOOT_ENV = { NODE_ENV: 'test', SKIP_DB_CONNECT: 'true', PYTHONDONTWRITEBYTECODE: '1' };
+
 /**
- * Boot the server in the sandbox and see whether it serves.
- * Always kills the child — a leaked process holding a port would poison every subsequent iteration.
+ * Boot the server and see whether it serves: in a container when there is one that can, otherwise on this machine,
+ * unless the project only allows isolated runs.
  */
 async function bootServer(sandboxRoot, { signal } = {}) {
-  const port = await freePort();
-  const server = serverIn(sandboxRoot, port);
-  if (server.why) return { ok: false, skipped: true, detail: server.why };
+  const server = serverIn(sandboxRoot);
+  if (!server) return { ok: false, skipped: true, detail: 'no server that ISL knows how to start was found' };
+  const paths = healthPaths(sandboxRoot, server.dir);
+  const health = await bootInside(sandboxRoot, server, { paths, env: BOOT_ENV }, () => bootHere(sandboxRoot, server, paths));
+  if (signal?.aborted) throw new Error('interrupted');
+  if (health.refused) return { ok: false, skipped: true, detail: whyNotRun(health, 'the server') };
+  if (health.skipped) return health;
 
-  const child = spawn(server.bin, server.args, {
-    cwd: server.cwd,
-    // Boot must not depend on real infrastructure being up.
-    env: projectEnv({ NODE_ENV: 'test', PORT: String(port), SKIP_DB_CONNECT: 'true', PYTHONDONTWRITEBYTECODE: '1' }),
+  const verdict = (ok, detail) => ({ ok, detail, known: !!server.known, isolated: health.isolated, ...(ok ? { ms: health.ms, port: health.port } : { output: health.output }) });
+  if (health.crashed) return verdict(false, `the server exited on boot (code ${health.exitCode})`);
+  // It didn't crash, but it never answered either — hung on boot.
+  if (!health.ok) return verdict(false, `the server started but never answered ${health.path} (${health.error})`);
+  // Answering with a 5xx is still a boot failure in spirit.
+  if (health.status >= 500) return verdict(false, `${health.path} returned ${health.status}`);
+  return verdict(true, `the server started and answered ${health.path} (${health.status})`);
+}
+
+/** The same on this machine. Always kills the child: a leaked process holding a port would poison every later run. */
+async function bootHere(sandboxRoot, server, paths) {
+  if (!server.bin) return { ok: false, skipped: true, detail: `the server of ${server.dir === '.' ? 'this project' : server.dir} was not started: there is no virtual environment for it on this machine` };
+  const port = await freePort();
+  const child = spawn(server.bin, server.language === 'python' ? pythonStart(sandboxRoot, server.dir, port).args : server.args, {
+    cwd: path.join(sandboxRoot, server.dir),
+    env: projectEnv({ ...BOOT_ENV, PORT: String(port) }),
   });
-  const dir = path.relative(sandboxRoot, server.cwd).split(path.sep).join('/') || '.';
-  const verdict = (ok, detail, more = {}) => ({ ok, detail, known: !!server.known, ...more });
 
   let output = '';
   const cap = (b) => {
@@ -281,20 +293,12 @@ async function bootServer(sandboxRoot, { signal } = {}) {
   try {
     // Whichever comes first: it answers, or it dies on boot.
     const health = await Promise.race([
-      askHealth(`http://127.0.0.1:${port}`, healthPaths(sandboxRoot, dir)),
+      askHealth(`http://127.0.0.1:${port}`, paths),
       died.then((code) => ({ ok: false, crashed: true, exitCode: code })),
     ]);
-    const said = { output: output.slice(-2000) };
-
-    if (health.crashed) return verdict(false, `the server exited on boot (code ${health.exitCode})`, said);
-    // It didn't crash, but it never answered either — hung on boot.
-    if (!health.ok) return verdict(false, `the server started but never answered ${health.path} (${health.error})`, said);
-    // Answering with a 5xx is still a boot failure in spirit.
-    if (health.status >= 500) return verdict(false, `${health.path} returned ${health.status}`, said);
-    return verdict(true, `the server started and answered ${health.path} (${health.status})`, { port, ms: Date.now() - startedAt });
+    return { ...health, port, ms: Date.now() - startedAt, output: output.slice(-2000) };
   } finally {
     if (!child.killed) child.kill('SIGKILL');
-    if (signal?.aborted) throw new Error('interrupted');
   }
 }
 
@@ -335,12 +339,14 @@ const COMPILERS = new Set(['go', 'cargo', 'maven', 'gradle', 'dotnet', 'swift'])
 async function compileProjects(sandboxRoot) {
   const done = [];
   const missing = new Set();
+  let refused = null;
   for (const dir of projectRoots(sandboxRoot)) {
     const cmd = buildCommandFor(sandboxRoot, dir);
     if (!cmd || !COMPILERS.has(cmd.id)) continue;
     // The parent's command already covers a module inside it. A Go module is always on its own.
     if (cmd.id !== 'go' && done.some((d) => d.id === cmd.id && (d.dir === '.' || dir.startsWith(`${d.dir}/`)))) continue;
-    const r = await run(cmd.bin, cmd.args, { cwd: cmd.cwd, timeoutMs: 300_000 });
+    const r = await runVerification({ worktree: sandboxRoot, projectDir: dir, command: cmd.bin, args: cmd.args, language: languageOfSuite(cmd.id) }, run);
+    if (r.refused) { refused ??= whyNotRun(r, cmd.id); continue; }
     if (toolMissing(r)) { missing.add(cmd.id); continue; }
     if (cmd.id === 'gradle' && /Task '[^']+' not found/.test(r.output)) continue; // no Java in it
     const name = dir === '.' ? 'the project' : dir;
@@ -348,7 +354,7 @@ async function compileProjects(sandboxRoot) {
     done.push({ dir, id: cmd.id, name });
   }
   if (done.length) return { ok: true, detail: `compiled: ${done.map((d) => `${d.name} (${d.id})`).join(', ')}` };
-  return { ok: true, skipped: true, detail: missing.size ? `not compiled: ${[...missing].join(', ')} not installed on this machine` : 'nothing here that has to be compiled' };
+  return { ok: true, skipped: true, detail: refused || missing.size ? refused || `not compiled: ${[...missing].join(', ')} not installed on this machine` : 'nothing here that has to be compiled' };
 }
 
 /** Does the interface still build? A broken import only shows up here. */
@@ -357,7 +363,8 @@ async function buildFrontend(sandboxRoot) {
   if (!apps.length) return { ok: true, skipped: true, detail: 'no interface that ISL knows how to build' };
   for (const app of apps) {
     const dir = path.join(sandboxRoot, app);
-    const r = await run(process.execPath, [path.join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], { cwd: dir, timeoutMs: 240_000 });
+    const r = await runVerification({ worktree: sandboxRoot, projectDir: app, command: process.execPath, args: [path.join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], language: 'javascript', timeoutMs: 240_000 }, run);
+    if (r.refused) return { ok: true, skipped: true, detail: whyNotRun(r, 'the build of the interface') };
     if (r.exitCode !== 0) return { ok: false, detail: `the build of ${app} fails`, output: r.output.slice(-2000) };
   }
   return { ok: true, detail: `${apps.join(', ')} build${apps.length === 1 ? 's' : ''}` };
@@ -414,13 +421,6 @@ function untracked(dir) {
 export async function verifyLocalExecution({ sandboxRoot, iterationId, signal, baseCommit = null } = {}) {
   emit('workbench.started', { iterationId });
   lg.info(`booting the app in the sandbox…`, { runId: iterationId });
-
-  // The boot check starts the app on this machine: there is no isolated way of doing it yet.
-  if (isolationRequired()) {
-    const summary = 'Not started: this project only allows isolated runs, and the boot check runs on this machine.';
-    emit('workbench.finished', { iterationId, score: null, ok: true, checked: false, summary });
-    return { score: null, ok: true, checked: false, skipped: true, summary, checks: {}, failures: [] };
-  }
 
   const checks = {};
   const record = (name, c) => {

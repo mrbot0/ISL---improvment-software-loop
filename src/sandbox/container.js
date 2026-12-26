@@ -87,7 +87,7 @@ export function isolationStatus(engine = engineSnapshot(), chosen = verification
       ...base,
       isolated: !!engine.running,
       detail: engine.running
-        ? 'Only isolated runs are allowed: a suite that cannot run in a container is not run, and neither are the linter and the boot check.'
+        ? 'Only isolated runs are allowed: a suite, a build or a server that cannot run in a container is not run, and neither is the linter.'
         : `Only isolated runs are allowed and there is no container engine (${engine.reason}), so no test runs at all.`,
     };
   }
@@ -95,8 +95,8 @@ export function isolationStatus(engine = engineSnapshot(), chosen = verification
   return {
     ...base,
     detail: chosen
-      ? `Test suites run in ${chosen} with the network off, unless their dependencies are installed on this machine. Syntax checks and the boot check run on this machine.`
-      : 'Partly isolated: Go, Rust and dependency-free Node suites run in a container with the network off. Every other suite, the syntax checks and the boot check run on this machine.',
+      ? `Test suites, builds and the boot check run in ${chosen} with the network off, unless their dependencies are installed on this machine. Syntax checks run on this machine.`
+      : 'Partly isolated: suites, builds and servers in Go, Rust and dependency-free Node run in a container with the network off. Everything else, the syntax checks included, runs on this machine.',
   };
 }
 
@@ -159,6 +159,11 @@ export function insideContainer(worktree, command, args = [], out = null) {
   };
   const cmd = command === process.execPath ? 'node' : path.isAbsolute(command) ? map(command) : command;
   if (!cmd) return null;
+  // `mvnw.cmd` and `gradlew.bat` are how Windows starts them. In there it is the script beside them, without the ending.
+  if (cmd.startsWith('/work/') && /\.(cmd|bat)$/i.test(cmd)) {
+    if (!fs.existsSync(command.replace(/\.(cmd|bat)$/i, ''))) return null;
+    return { command: 'sh', args: [cmd.replace(/\.(cmd|bat)$/i, ''), ...args.map((x) => map(x) ?? String(x))] };
+  }
   return { command: cmd, args: args.map((x) => report(x) ?? map(x) ?? String(x)) };
 }
 
@@ -255,14 +260,15 @@ const _fetched = new Set();
  * `requireIsolation` on, a step that cannot be isolated comes back `refused` and nothing was executed.
  *
  * @param {{worktree:string, projectDir?:string, command:string, args?:string[], timeoutMs?:number, language?:string|null, out?:string|null}} spec
- *   `out`: an empty folder of this machine that receives the files the step writes for ISL
+ *   `out`: an empty folder of this machine that receives the files the step writes for ISL;
+ *   `here`: what to do on this machine instead of the command, for a step that is more than one
  * @param {(cmd:string, args:string[], opts:object) => Promise<{exitCode:number,output:string,ms:number}>} hostRun
  */
 export async function runVerification(spec, hostRun) {
-  const { worktree, projectDir = '.', command, args = [], timeoutMs = 300_000, language = null, out = null } = spec;
+  const { worktree, projectDir = '.', command, args = [], timeoutMs = 300_000, language = null, out = null, here = null } = spec;
   const onHost = async (isolationReason) => (isolationRequired()
     ? { exitCode: -1, spawnError: true, refused: true, output: `not run: ${isolationReason}`, ms: 0, isolated: false, isolationReason }
-    : { ...(await hostRun(command, args, { cwd: path.join(worktree, projectDir), timeoutMs })), isolated: false, isolationReason });
+    : { ...(await (here ? here() : hostRun(command, args, { cwd: path.join(worktree, projectDir), timeoutMs }))), isolated: false, isolationReason });
 
   const rt = await currentEngine();
   if (!rt.running) return onHost(rt.reason);

@@ -13,6 +13,9 @@ process.env.ISL_DATA_DIR = path.join(tmp, 'data');
 const { resolveProjectConfig, setActiveProjectConfig } = await import('../src/config.js');
 const { closeProjectDb, initCoreSchema, openProjectDb } = await import('../src/db.js');
 const wb = await import('../src/workbench/workbench.js');
+const { DRIVE_PYTHON } = await import('../src/workbench/bootInside.js');
+const { setEngineForTests } = await import('../src/core/containerEngine.js');
+const { setIsolationRequired } = await import('../src/sandbox/container.js');
 const { runtimeController, whereItAnswers } = await import('../src/runtime/controller.js');
 
 openProjectDb(path.join(tmp, 'p.sqlite'));
@@ -124,4 +127,82 @@ test('a check leaves nothing behind that a later commit would pick up', async ()
   const r = await verify(root);
   assert.ok(r.checks.build.ok && !r.checks.build.skipped, r.checks.build.detail);
   assert.deepEqual([fs.existsSync(path.join(root, 'target/app.jar')), fs.existsSync(path.join(root, 'new.txt')), fs.existsSync(path.join(root, 'of-the-agent.txt'))], [false, false, true]);
+});
+
+/* ------------------------------------------------------------ in a container */
+
+/** What the engine does, as a program of its own. */
+function playEngine(home, load) {
+  const files = load('node:fs');
+  const work = `${home.split('\\').join('/')}/work`;
+  const act = load('node:path').basename(process.argv[1], '.js');
+  const args = process.argv.slice(2);
+  files.appendFileSync(`${home}/log`, `${JSON.stringify([act, ...args])}\n`);
+  if (act === 'create') { files.writeFileSync(`${home}/made`, JSON.stringify(args)); console.log('a'.repeat(64)); }
+  if (act === 'cp') files.cpSync(args[0], work, { recursive: true });
+  if (act !== 'start') return;
+  const made = JSON.parse(files.readFileSync(`${home}/made`, 'utf8'));
+  const cmd = made.slice(made.indexOf('node:22-slim') + 2).map((a) => a.split('/work').join(work)); // after the image and `node`
+  const r = load('node:child_process').spawnSync(process.execPath, cmd, { encoding: 'utf8', cwd: work });
+  process.stdout.write((r.stdout || '') + (r.stderr || ''));
+  process.exitCode = r.status;
+}
+
+/**
+ * An engine that keeps its promises without being one: what is copied goes to a folder of its own, and what is started
+ * runs there. ISL calls it as `<bin> create …`, and the bin is Node, which looks for a file of that name in the folder of this process.
+ */
+function fakeEngine(root) {
+  const home = path.join(tmp, `engine-${path.basename(root)}`);
+  fs.mkdirSync(path.join(home, 'work'), { recursive: true });
+  const engine = path.join(home, 'engine.js');
+  fs.writeFileSync(engine, `(${playEngine})(${JSON.stringify(home)}, require);`);
+  for (const act of ['run', 'create', 'cp', 'start', 'rm']) fs.writeFileSync(path.join(root, `${act}.js`), `require(${JSON.stringify(engine)});`);
+  process.chdir(root);
+  setEngineForTests({ running: true, runtime: 'docker', bin: process.execPath });
+  return () => fs.readFileSync(path.join(home, 'log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+}
+
+test('a server that needs nothing of this machine starts in a container, with the network off', async (t) => {
+  const here = process.cwd();
+  t.after(() => { process.chdir(here); setEngineForTests(null); setIsolationRequired(false); });
+  const pkg = { 'api/package.json': '{"scripts":{"start":"node main.js"}}' };
+  setIsolationRequired(true);
+  const good = project('boxed', { ...pkg, 'api/main.js': server({ '/health': 200 }) });
+  const calls = fakeEngine(good);
+  const r = await verify(good);
+  assert.deepEqual([r.ok, r.checks.backend.ok, r.checks.backend.isolated], [true, true, true], JSON.stringify(r.checks.backend));
+  assert.match(r.checks.backend.detail, /answered \/health \(200\)/, 'the usual paths are asked one after the other');
+  const created = calls().find((c) => c[0] === 'create');
+  assert.equal(created[created.indexOf('--network') + 1], 'none');
+  assert.equal(calls().at(-1)[0], 'rm');
+
+  const bad = project('boxed-bad', { ...pkg, 'api/main.js': 'console.error("no database"); process.exit(3);' });
+  fakeEngine(bad);
+  const broken = await verify(bad);
+  assert.match(broken.checks.backend.detail, /exited on boot \(code 3\)/);
+  assert.match(broken.checks.backend.output, /no database/);
+});
+
+test('with only isolated runs, what cannot go in a container is not started, and says why', async (t) => {
+  t.after(() => { setEngineForTests(null); setIsolationRequired(false); });
+  setIsolationRequired(true);
+  setEngineForTests({ running: false, reason: 'no engine here' });
+  const marker = path.join(tmp, 'it-ran');
+  const root = project('refused', { 'api/package.json': '{"scripts":{"start":"node main.js"}}', 'api/main.js': `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '');`, 'core/pom.xml': '', 'core/mvnw': mvnw(0).mvnw, 'core/mvnw.cmd': mvnw(0)['mvnw.cmd'] });
+  const r = await verify(root);
+  assert.deepEqual([r.ok, r.checked, r.score, fs.existsSync(marker)], [true, false, null, false]);
+  for (const c of [r.checks.backend, r.checks.build]) assert.match(c.detail, /only allows isolated runs, and no engine here/);
+});
+
+test('who asks the server for its health in there says the same in Python', async (t) => {
+  const python = ['python3', 'python'].find((p) => { try { return /^Python 3/.test(execFileSync(p, ['--version'], { encoding: 'utf8' })); } catch { return false; } });
+  if (!python) return t.skip('no Python on this machine');
+  const root = project('py', { 'main.py': 'import os\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\nclass H(BaseHTTPRequestHandler):\n  def do_GET(self):\n    self.send_response(200 if self.path == "/ready" else 404)\n    self.end_headers()\nHTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()\n', 'bad.py': 'raise SystemExit("no database")\n' });
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const ask = (file) => JSON.parse(execFileSync(python, ['-c', DRIVE_PYTHON, JSON.stringify({ cwd: root, args: [file], base: `http://127.0.0.1:${port}`, paths: ['/none', '/ready'], env: { PORT: String(port) } })], { encoding: 'utf8' }).trim().split('\n').at(-1));
+  assert.deepEqual([ask('main.py').status, ask('main.py').path], [200, '/ready']);
+  const bad = ask('bad.py');
+  assert.deepEqual([bad.exited, bad.output.trim()], [1, 'no database']);
+  return undefined;
 });

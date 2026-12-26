@@ -205,7 +205,6 @@ export default {
   'No public surface to compare in this change.': 'In questa modifica non c’è niente di pubblico da confrontare.',
   'No safety issues found.': 'Nessun problema di sicurezza.',
   'No usable target file.': 'Nessun file su cui lavorare.',
-  'Not started: this project only allows isolated runs, and the boot check runs on this machine.': 'Non avviata: questo progetto accetta solo esecuzioni isolate, e la prova di avvio gira su questa macchina.',
   'Public surface intact (+{0} new). No regressions. {1} changed file(s) in languages whose exports ISL does not read were not compared.': 'Quello che è pubblico è intatto (novità: {0}). Nessuna regressione. File modificati in linguaggi che ISL non sa confrontare: {1}.',
   'Public surface intact (+{0} new). No regressions.': 'Quello che è pubblico è intatto (novità: {0}). Nessuna regressione.',
   'The app does NOT run locally — {0}': 'L’app NON parte: {0}',
@@ -308,4 +307,6 @@ export default {
   '{0} is doing fine ({1})': '{0} sta lavorando bene ({1})',
   '{0} is the configured model and there is no result yet that says otherwise': '{0} è il modello delle Impostazioni, e nessun risultato dice ancora il contrario',
   '{0} of {1} landed': '{0} su {1} applicate',
+  'the server': 'il server',
+  'the build of the interface': 'la costruzione dell\'interfaccia',
 };
