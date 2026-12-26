@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { openProjectDb } from '../src/db.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * LA COMUNICAZIONE FRA MANAGER ERA A SENSO UNICO.
@@ -19,7 +18,7 @@ import { openProjectDb } from '../src/db.js';
  * cosa stanno segnalando gli altri.
  */
 
-const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-comms-')), 'p.sqlite');
+const tmp = path.join(tempDir('comms'), 'p.sqlite');
 openProjectDb(tmp);
 
 const { BaseManager } = await import('../src/managers/baseManager.js');

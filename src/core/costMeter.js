@@ -175,7 +175,7 @@ export function budgetState() {
     reason: hardBreached
       ? `hard budget reached for this ${budget.period} (${tokens.toLocaleString()} tokens${cost ? `, ${cost.toFixed(2)} ${rates.currency}` : ''})`
       : softBreached
-        ? `soft budget reached — degrading to cheaper models for the rest of this ${budget.period}`
+        ? `warning level of the budget reached for this ${budget.period}. Nothing is stopped or changed: runs go on with the same models until the hard limit`
         : null,
   };
 }

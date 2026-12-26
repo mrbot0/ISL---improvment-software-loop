@@ -59,7 +59,6 @@ export function initCoreSchema() {
 CREATE TABLE IF NOT EXISTS agents (
   id            TEXT PRIMARY KEY,
   name          TEXT NOT NULL,
-  emoji         TEXT NOT NULL DEFAULT '',
   description   TEXT NOT NULL DEFAULT '',
   objective     TEXT NOT NULL DEFAULT '',
   system_prompt TEXT NOT NULL DEFAULT '',
@@ -236,7 +235,6 @@ export function setSetting(key, value) {
 const rowToAgent = (r) => ({
   id: r.id,
   name: r.name,
-  emoji: r.emoji,
   description: r.description,
   objective: r.objective,
   systemPrompt: r.system_prompt,
@@ -248,19 +246,17 @@ const rowToAgent = (r) => ({
 
 export function upsertAgent(a) {
   db.prepare(
-    `INSERT INTO agents (id, name, emoji, description, objective, system_prompt,
+    `INSERT INTO agents (id, name, description, objective, system_prompt,
                          include_globs, exclude_globs, enabled, max_proposals, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
-       emoji = excluded.emoji,
        description = excluded.description,
        system_prompt = excluded.system_prompt,
        updated_at = excluded.updated_at`,
   ).run(
     a.id,
     a.name,
-    a.emoji ?? '',
     a.description ?? '',
     a.objective ?? '',
     a.systemPrompt ?? '',
@@ -593,11 +589,6 @@ export function publishManagerBrief(name, brief) {
 }
 
 const rowToBrief = (r) => ({ ...P(r.brief, {}), name: r.name, updatedAt: r.updated_at });
-
-export const getManagerBrief = (name) => {
-  const r = db.prepare('SELECT * FROM manager_briefs WHERE name = ?').get(name);
-  return r ? rowToBrief(r) : null;
-};
 
 export const getAllManagerBriefs = () =>
   db.prepare('SELECT * FROM manager_briefs ORDER BY name').all().map(rowToBrief);

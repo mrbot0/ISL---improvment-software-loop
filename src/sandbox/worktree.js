@@ -7,7 +7,31 @@ import { projectEnv } from '../core/projectEnv.js';
 import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } from '../config.js';
 
 export function git(args, cwd = REPO_ROOT) {
-  return execFileSync(gitBin(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return once([cwd, ...args], () => execFileSync(gitBin(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim());
+}
+
+/*
+ * Starting git takes about a tenth of a second on Windows, and the whole server waits for it. The state of a
+ * release asked it the same few things over and over: more than thirty starts, four seconds in which no page
+ * answered. Everything a view asks is asked in one go, so nothing can change between two equal questions.
+ */
+let answers = null;
+function once(question, ask) {
+  if (!answers) return ask();
+  const key = question.join('\0');
+  if (!answers.has(key)) {
+    try { answers.set(key, { value: ask() }); } catch (error) { answers.set(key, { error }); }
+  }
+  const known = answers.get(key);
+  if (known.error) throw known.error;
+  return known.value;
+}
+
+/** Works out a view asking git each thing once. Only for what reads: after a write, git has to be asked again. */
+export function askingGitOnce(view) {
+  if (answers) return view();
+  answers = new Map();
+  try { return view(); } finally { answers = null; }
 }
 
 export const headCommit = () => {
@@ -87,6 +111,7 @@ function unlinkNodeModules(dir, depth = 0) {
  * @param {Array<{path:string,newContent:string}>} files
  */
 export function createSandbox(files, commit = 'HEAD') {
+  if (String(commit).startsWith('-')) throw new Error(`"${commit}" is not a commit`); // git would read an option
   fs.mkdirSync(WORKTREE_DIR, { recursive: true });
   const dir = path.join(WORKTREE_DIR, `wt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
@@ -192,9 +217,12 @@ export function stageProductAndDiff(dir) {
   // The dependency links are not part of anybody's change. A `node_modules/` line in .gitignore matches
   // folders only, and a link is not one.
   git(['add', '-A', '--', ...specs, ':(exclude,glob)**/node_modules', ':(exclude,glob)**/node_modules/**'], dir);
-  const diff = git(['diff', '--cached'], dir);
-  const nameOnly = git(['diff', '--cached', '--name-only'], dir);
-  const files = nameOnly ? nameOnly.split('\n').filter(Boolean) : [];
+  // Not through `git()`. It trims, and a patch that ends with an empty line of context does not apply once
+  // it has lost it; it stops at 1 MB, and a big change died there. `-z` gives the names as they are: an
+  // accented one came back quoted, and every check that looked for that file did not find it.
+  const read = (...args) => execFileSync(gitBin(), ['diff', '--cached', ...args], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 512 * 1024 * 1024 });
+  const diff = read();
+  const files = read('--name-only', '-z').split('\0').filter(Boolean);
   let additions = 0;
   let deletions = 0;
   for (const line of diff.split('\n')) {
@@ -216,9 +244,8 @@ export function stageProductAndDiff(dir) {
  * `-z` also gives the names as they are, with no quoting for spaces or accents.
  */
 export function statusEntries({ cwd = REPO_ROOT, untracked = false } = {}) {
-  const out = execFileSync(gitBin(), ['status', '--porcelain', '-z', '--no-renames', `--untracked-files=${untracked ? 'all' : 'no'}`], {
-    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
-  });
+  const args = ['status', '--porcelain', '-z', '--no-renames', `--untracked-files=${untracked ? 'all' : 'no'}`];
+  const out = once([cwd, ...args], () => execFileSync(gitBin(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }));
   return out.split('\0').filter(Boolean).map((e) => ({ code: e.slice(0, 2), path: e.slice(3) }));
 }
 
@@ -286,12 +313,19 @@ export function applyDiff(dir, diff) {
     git(['apply', '--3way', '--whitespace=nowarn', patch], dir);
     return { applied: true };
   } catch (err) {
+    // Fall back to a tolerant apply — better a partial replay than none. The first try may have left files
+    // with conflict marks in them, so it starts again from the commit. `--reject` fails when a piece did not
+    // fit, which is the very case it is here for: what counts is whether something did.
+    const reason = err.message.split('\n')[0];
     try {
-      // Fall back to a tolerant apply — better a partial replay than none.
-      git(['apply', '--reject', '--whitespace=nowarn', patch], dir);
-      return { applied: true, partial: true };
+      git(['reset', '--hard', '--quiet', 'HEAD'], dir);
+      try { git(['apply', '--reject', '--whitespace=nowarn', patch], dir); } catch { /* some pieces did not fit */ }
+      const changes = statusEntries({ cwd: dir, untracked: true }).filter((e) => e.path !== path.basename(patch));
+      const leftovers = changes.filter((e) => e.code === '??' && e.path.endsWith('.rej'));
+      for (const e of leftovers) fs.rmSync(path.join(dir, e.path), { force: true });
+      return changes.some((e) => !leftovers.includes(e) && !/(^|\/)node_modules(\/|$)/.test(e.path)) ? { applied: true, partial: true } : { applied: false, reason };
     } catch {
-      return { applied: false, reason: err.message.split('\n')[0] };
+      return { applied: false, reason };
     }
   } finally {
     fs.rmSync(patch, { force: true });

@@ -1,12 +1,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb, initCoreSchema, closeProjectDb } from '../src/db.js';
 import { startIteration, updateIteration, getIteration, listIterations } from '../src/db_iteration.js';
 import { compactCoverage, coverageVerdict } from '../src/iteration/changedLineCoverage.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * A gate verdict has to survive being written and read back.
@@ -20,7 +20,7 @@ import { compactCoverage, coverageVerdict } from '../src/iteration/changedLineCo
 let dbFile;
 
 before(() => {
-  dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-gates-')), 'p.sqlite');
+  dbFile = path.join(tempDir('gates'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 });

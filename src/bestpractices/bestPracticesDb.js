@@ -90,10 +90,12 @@ export function practicesByLanguage() {
   return rows.map((r) => ({ language: r.language, count: r.n }));
 }
 
+/** @throws an error with status 409 when the language already has a practice with this title */
 export function addPractice(p) {
   const r = pdb
     .prepare('INSERT OR IGNORE INTO best_practices (language, category, title, rule, severity, rationale, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(p.language, p.category, p.title, p.rule, p.severity || 'medium', p.rationale || null, p.source || 'custom');
+  if (!r.changes) throw Object.assign(new Error(`there is already a practice called "${p.title}" for ${p.language}`), { status: 409 });
   return Number(r.lastInsertRowid);
 }
 

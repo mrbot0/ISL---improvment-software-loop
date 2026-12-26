@@ -1,8 +1,9 @@
 import { healthReport, recordHealthSnapshot } from '../../iteration/healthIndex.js';
 import { scanStructure, seedStructuralBacklog } from '../../iteration/structuralScan.js';
 import { scanCoverage, seedCoverageBacklog } from '../../iteration/coverageScan.js';
-import { runCoverage, lastCoverage, coverageIsStale } from '../../iteration/coverageRun.js';
-import { snapshotContract, contractDiffAgainst, contractVerdict } from '../../iteration/contractDiff.js';
+import { runCoverage, lastCoverage, lastCoverageError, coverageIsStale } from '../../iteration/coverageRun.js';
+import { snapshotContract, contractDiffAgainst, contractVerdict, diffContracts } from '../../iteration/contractDiff.js';
+import { createSandbox, git, removeWorktree } from '../../sandbox/worktree.js';
 import { impactRanked } from '../../iteration/impactRank.js';
 import { blastRadius } from '../../iteration/blastRadius.js';
 import { planRefactor } from '../../iteration/refactorPlan.js';
@@ -12,7 +13,44 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { toolchainFor, SUPPORTED } from '../../iteration/langRunners.js';
 import { REPO_ROOT, PRODUCT_DIRS } from '../../config.js';
+import { announceHealthDrop } from '../../core/governance.js';
 import { projectRoots } from '../../core/projectRoots.js';
+
+/**
+ * The full id of the commit a request names, or null. Git reads whatever starts with a dash as an
+ * option, so such a name is refused here and only the id goes any further.
+ */
+function commitId(ref) {
+  if (!/^[^-^\s][^\s\0]*$/.test(ref)) return null; // and `^x` means "not x"
+  try { return git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]) || null; } catch { return null; }
+}
+
+/** Is the file a request names in the project? The right to read this code is not one to read the rest of the disk. */
+function inProject(file) {
+  const rel = path.relative(REPO_ROOT, path.resolve(REPO_ROOT, file));
+  return !path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..';
+}
+
+/** What one commit changed in the contract, compared with another: neither side is the files on disk. */
+function contractDiffBetween(base, head) {
+  const dirs = [];
+  const read = (commit) => {
+    dirs.push(createSandbox([], commit));
+    return snapshotContract(dirs.at(-1));
+  };
+  const empty = (s) => ![s.routes, s.exports, s.db.models, s.graphql].some((part) => Object.keys(part).length);
+  try {
+    const before = read(base);
+    const after = read(head);
+    // Nothing read on the base side is not "nothing breaks": everything would look new.
+    if (empty(before)) return { ok: false, reason: `nothing that other software can use was found at commit ${base.slice(0, 8)}, so there is nothing to compare` };
+    return { ok: true, base, head, diff: diffContracts(before, after) };
+  } catch (err) {
+    return { ok: false, reason: `could not read the two commits: ${err.message}` };
+  } finally {
+    dirs.forEach(removeWorktree);
+  }
+}
 
 /**
  * CODE-INTELLIGENCE ROUTES — everything that reads the target codebase and tells the operator
@@ -25,7 +63,11 @@ import { projectRoots } from '../../core/projectRoots.js';
 export function mountCodeIntelRoutes(app, { wrap }) {
   // Codebase health index + trend — the honest "is ISL improving this?" number over time.
   app.get('/api/health-index', wrap((_req, res) => res.json(healthReport())));
-  app.post('/api/health-index/snapshot', wrap((_req, res) => res.json({ score: recordHealthSnapshot({ commitSha: 'manual' }) })));
+  app.post('/api/health-index/snapshot', wrap((_req, res) => {
+    const score = recordHealthSnapshot({ commitSha: 'manual' });
+    announceHealthDrop();
+    res.json({ score });
+  }));
 
   // Structural backlog: god-files / over-complex files as refactor recipes, each enriched with its
   // blast radius so risky refactors are visible up front.
@@ -59,6 +101,7 @@ export function mountCodeIntelRoutes(app, { wrap }) {
     res.json({
       running: !!coverageRunInFlight,
       stale: cov ? coverageIsStale() : true,
+      error: lastCoverageError(), // { message, at } when the last run broke half way
       // The per-file map can hold thousands of entries; the dashboard reads files via /api/coverage.
       // A failed attempt is reported too — its `reason` and `blockers` are what unblock the operator.
       last: cov ? { ...cov, files: undefined, fileCount: Object.keys(cov.files || {}).length } : null,
@@ -66,9 +109,7 @@ export function mountCodeIntelRoutes(app, { wrap }) {
   }));
   app.post('/api/coverage/measure', wrap((_req, res) => {
     if (coverageRunInFlight) return res.json({ started: false, running: true, reason: 'a coverage run is already in progress' });
-    coverageRunInFlight = runCoverage()
-      .catch((err) => ({ available: false, reason: err.message }))
-      .finally(() => { coverageRunInFlight = null; });
+    coverageRunInFlight = runCoverage().finally(() => { coverageRunInFlight = null; });
     res.json({ started: true, running: true });
   }));
 
@@ -78,7 +119,8 @@ export function mountCodeIntelRoutes(app, { wrap }) {
   /**
    * PUBLIC-CONTRACT SURFACE + DIFF. `GET /api/contract` is the snapshot (what consumers outside the
    * repo depend on); `GET /api/contract/diff?base=<ref>` compares it against a commit, reading the
-   * base side from a sandbox worktree so nothing touches the operator's checkout.
+   * base side from a sandbox worktree so nothing touches the operator's checkout. With `&head=<ref>`
+   * it compares the two commits instead, which is how the effect of ONE run is shown.
    */
   app.get('/api/contract', wrap((_req, res) => {
     const s = snapshotContract();
@@ -98,9 +140,14 @@ export function mountCodeIntelRoutes(app, { wrap }) {
   }));
 
   app.get('/api/contract/diff', wrap((req, res) => {
-    const base = String(req.query?.base || 'HEAD').trim();
-    const r = contractDiffAgainst(base);
-    if (!r.ok) return res.status(400).json(r);
+    const refuse = (reason) => res.status(400).json({ ok: false, error: reason, reason });
+    const named = { base: String(req.query?.base || 'HEAD').trim(), head: String(req.query?.head || '').trim() };
+    const base = commitId(named.base);
+    const head = named.head && commitId(named.head);
+    if (!base) return refuse(`"${named.base}" is not a commit of this project`);
+    if (named.head && !head) return refuse(`"${named.head}" is not a commit of this project`);
+    const r = head ? contractDiffBetween(base, head) : contractDiffAgainst(base);
+    if (!r.ok) return refuse(r.reason);
     res.json({ ...r, verdict: contractVerdict(r.diff, { declaredBreaking: req.query?.declared === '1' }) });
   }));
 
@@ -108,6 +155,7 @@ export function mountCodeIntelRoutes(app, { wrap }) {
   app.get('/api/blast-radius', wrap((req, res) => {
     const file = String(req.query?.file || '').trim();
     if (!file) return res.status(400).json({ error: 'file query param required' });
+    if (!inProject(file)) return res.status(400).json({ error: `path escapes the repository: ${file}` });
     res.json(blastRadius(file));
   }));
 
@@ -115,6 +163,7 @@ export function mountCodeIntelRoutes(app, { wrap }) {
   app.get('/api/refactor/plan', wrap((req, res) => {
     const file = String(req.query?.file || '').trim();
     if (!file) return res.status(400).json({ error: 'file query param required' });
+    if (!inProject(file)) return res.status(400).json({ error: `path escapes the repository: ${file}` });
     res.json(planRefactor(file));
   }));
 

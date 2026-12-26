@@ -1,7 +1,6 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb } from '../src/db.js';
@@ -9,6 +8,7 @@ import { setActiveProjectConfig } from '../src/config.js';
 import { extractText, classify, DOC_EXTENSIONS } from '../src/context/extract.js';
 import { ingestDocuments } from '../src/context/ingest.js';
 import { getDocumentByPath, documentHashes, documentStats } from '../src/context/contextDb.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * EVERY PDF THE CONTEXT MANAGER EVER READ CAME BACK EMPTY.
@@ -57,7 +57,7 @@ function tinyPdf(message = 'ISL context extraction works') {
   return Buffer.from(pdf, 'latin1');
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-extract-'));
+const tmp = tempDir('extract');
 const write = (name, data) => {
   const p = path.join(tmp, name);
   fs.writeFileSync(p, data);
@@ -128,10 +128,10 @@ test('classification and the ingest filter agree on what a document is', () => {
  * through a large parse, a service blip — each is cached as a permanent verdict. The skip is an
  * optimisation for work already done, so it must require that the work actually succeeded.
  */
-const project = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-ingest-'));
+const project = tempDir('ingest');
 
 before(() => {
-  openProjectDb(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-ingest-db-')), 'p.sqlite'));
+  openProjectDb(path.join(tempDir('ingest-db'), 'p.sqlite'));
   setActiveProjectConfig({ repoRoot: project });
 });
 

@@ -580,10 +580,9 @@ export class Orchestrator {
   /**
    * Proiezione SOLA LETTURA della coda durevole, limitata a questo kind.
    *
-   * Le transizioni di stato passano tutte dall'API di workQueue.js — qui si legge, e
-   * si legge con un filtro su `kind` e su `status` perché `listJobs()` restituisce
-   * le ultime N righe di OGNI kind e di ogni stato: con settimane di lavori conclusi
-   * in tabella, le righe `ready` non ci sarebbero più dentro.
+   * State changes all go through workQueue.js; this only reads. It filters by `kind` and
+   * `status` because "the last N rows" of a table with weeks of finished jobs in it would
+   * no longer contain the ones that are waiting.
    *
    * Memoizzata per VIEW_TTL_MS: `state()` sta sul percorso caldo (ogni tick del
    * controller, ogni /api/state), e tre query per chiamata non si giustificano.

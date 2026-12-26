@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ACTIVE_PROJECT_ID, REPO_ROOT, iteration as iterCfg } from '../config.js';
 import { repoFiles } from '../core/projectRoots.js';
+import { offLimits } from '../core/offLimits.js';
 import { getSetting, setSetting } from '../db.js';
 import { git, revParse } from '../sandbox/worktree.js';
 import { emit } from '../bus.js';
@@ -84,7 +85,15 @@ export function getComposeFile() {
 }
 
 export function setComposeFile(rel) {
-  setSetting('composeFile', rel ? String(rel).replace(/\\/g, '/') : null);
+  const file = rel ? path.posix.normalize(String(rel).replace(/\\/g, '/')) : null;
+  if (file) {
+    // It goes to `docker compose -f`: another folder of the machine is not this project, and `--x` is not a file.
+    if (file.startsWith('-') || offLimits(REPO_ROOT, file)) throw Object.assign(new Error('Path is outside the project'), { status: 400 });
+    let there = false;
+    try { there = fs.statSync(path.join(REPO_ROOT, file)).isFile(); } catch { /* it is not there */ }
+    if (!there || !/\.ya?ml$/i.test(file)) throw Object.assign(new Error(`${file} is not a compose file of this project`), { status: 400 });
+  }
+  setSetting('composeFile', file);
   return getComposeFile();
 }
 

@@ -1,10 +1,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb, initCoreSchema, closeProjectDb } from '../src/db.js';
+import { setActiveProjectConfig } from '../src/config.js';
 import { startIteration, updateIteration, startTask, finishTask } from '../src/db_iteration.js';
 import {
   recordModelAttempt,
@@ -15,6 +15,7 @@ import {
   GENRE_NONE,
   THRESHOLDS,
 } from '../src/core/modelOutcomes.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * QUELLO CHE DEVE RESTARE VERO DI UNA MEMORIA CHE DECIDE DOVE SPENDERE.
@@ -37,7 +38,12 @@ import {
 let dbFile;
 
 before(() => {
-  dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-models-')), 'p.sqlite');
+  // The area of these attempts is `backend`, so the project they were made on has one.
+  const repoRoot = tempDir('models');
+  fs.mkdirSync(path.join(repoRoot, 'backend'));
+  fs.writeFileSync(path.join(repoRoot, 'backend', 'x.js'), '');
+  setActiveProjectConfig({ repoRoot });
+  dbFile = path.join(repoRoot, 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 });

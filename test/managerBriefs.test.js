@@ -13,12 +13,13 @@ import path from 'node:path';
  */
 process.env.OLLAMA_HOST = 'http://127.0.0.1:9'; // no model server: choosing models must not reach a real one
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-briefs-'));
-const { openProjectDb, closeProjectDb, upsertAgent, createRun, finishRun, createProposal, setProposalStatus, getManagerBrief, listManagerMessages, updateAgent } = await import('../src/db.js');
+const { openProjectDb, closeProjectDb, upsertAgent, createRun, finishRun, createProposal, setProposalStatus, getAllManagerBriefs, listManagerMessages, updateAgent } = await import('../src/db.js');
 const { bus, emit } = await import('../src/bus.js');
 const { BaseManager } = await import('../src/managers/baseManager.js');
 const { startManagers, stopManagers, setManagerEnabled } = await import('../src/managers/index.js');
 const { controller } = await import('../src/core/controller.js');
 const { listMemory } = await import('../src/memory/memoryDb.js');
+const getManagerBrief = (name) => getAllManagerBriefs().find((b) => b.name === name) ?? null;
 
 let mgrs;
 let sent; // agents the Director sent to work

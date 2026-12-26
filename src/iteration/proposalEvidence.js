@@ -1,25 +1,20 @@
 /**
- * COSA È GIÀ STATO PROVATO QUI, E COM'È ANDATA.
+ * WHAT HAS ALREADY BEEN TRIED HERE, AND HOW IT WENT.
  *
- * Chi pensa il backlog scriveva proposte guardando solo il codice: file reali, righe reali, lacune
- * reali. Grounding sul PRESENTE, e cieco sul passato. Il risultato è il difetto che l'operatore ha
- * descritto per primo — "se lo stesso pezzo va in errore, sprecare n tentativi per avere lo stesso
- * risultato non ha senso" — perché nulla impediva di riproporre per la quarta volta una modifica
- * che era stata annullata tre volte.
+ * Whoever writes the backlog used to look at the code alone: real files, real lines, real gaps, and nothing
+ * of the past. So nothing stopped it from proposing for the fourth time a change that had been undone three
+ * times. This module answers what an engineer would ask before opening a ticket:
  *
- * Questo modulo risponde a tre domande che un ingegnere si farebbe prima di aprire un ticket:
+ *   where have we already hit a wall    files on which the attempts end undone
+ *   which kind of work gets through     which sources of proposals reach a commit and which do not
+ *   what has been put aside             deferred entries, not to be proposed again as new
  *
- *   dove ci siamo già rotti la testa   file su cui i tentativi finiscono in rollback
- *   che genere di lavoro attecchisce   quali tipi di proposta arrivano al commit e quali no
- *   cosa è stato messo da parte        elementi differiti, che non vanno riproposti come nuovi
- *
- * Sono numeri presi dal database delle iterazioni, non impressioni. Un modello a cui si dice
- * "evita i file fragili" ignora l'istruzione; uno a cui si dice "auth.js: 4 tentativi, 4 annullati"
- * ha un fatto su cui ragionare.
+ * They are numbers from the database of the iterations, not impressions: a model told to "avoid fragile
+ * files" ignores it, one told "4 attempts, 4 undone" has a fact to reason on.
  */
 import { db } from '../db.js';
 
-/** Righe di una query, con un ripiego silenzioso: mancare questo contesto non deve fermare una run. */
+/** The rows of a query, or none: missing this context must not stop a run. */
 function rows(sql, params = []) {
   try {
     return db.prepare(sql).all(...params);
@@ -29,21 +24,14 @@ function rows(sql, params = []) {
 }
 
 /**
- * File che hanno visto più tentativi finire male che bene.
+ * Files on which at least two attempts ended badly.
  *
- * Non è una lista di divieti: un file fragile può contenere il difetto più importante del prodotto.
- * È un'informazione sul COSTO — se un file ha respinto quattro tentativi, il quinto va proposto in
- * modo diverso dai precedenti, o non va proposto affatto.
+ * Not a list of prohibitions: a fragile file may hold the most important defect of the product. It is
+ * information on the COST: if a file refused four attempts, the fifth has to be different, or not made.
  */
 export function fragileFiles({ limit = 12, scan = 800 } = {}) {
-  /*
-   * I file di un task stanno in `tasks.files` come TESTO JSON, non in una tabella a sé. La prima
-   * versione di questa query interrogava un `iteration_files` che non esiste: SQLite falliva, il
-   * ripiego restituiva l'elenco vuoto, e il proponente continuava a lavorare esattamente come
-   * prima — senza che nulla segnalasse che il contesto nuovo non stava arrivando. Un guasto che
-   * non si vede è peggio di uno che si vede, quindi l'aggregazione si fa qui, su dati che ci sono.
-   */
-  const righe = rows(
+  // The files of a task are JSON text in `tasks.files`, not a table of their own, so they are counted here.
+  const tasks = rows(
     `SELECT t.files AS files, i.status AS status
        FROM tasks t
        JOIN iterations i ON i.id = t.iteration_id
@@ -54,22 +42,22 @@ export function fragileFiles({ limit = 12, scan = 800 } = {}) {
   );
 
   const per = new Map();
-  for (const r of righe) {
-    let elenco = [];
+  for (const t of tasks) {
+    let files = [];
     try {
-      const p = JSON.parse(r.files);
-      elenco = Array.isArray(p) ? p : [];
+      const p = JSON.parse(t.files);
+      files = Array.isArray(p) ? p : [];
     } catch {
-      // Alcune righe più vecchie hanno un elenco separato da virgole invece che JSON.
-      elenco = String(r.files).split(',').map((s) => s.trim()).filter(Boolean);
+      // Some older rows hold a list separated by commas instead of JSON.
+      files = String(t.files).split(',').map((s) => s.trim()).filter(Boolean);
     }
-    const andataMale = r.status === 'rolled_back' || r.status === 'error';
-    for (const f of elenco.slice(0, 20)) {
+    const failed = t.status === 'rolled_back' || t.status === 'error';
+    for (const f of files.slice(0, 20)) {
       const k = String(f).replace(/\\/g, '/');
       if (!k || k.length > 200) continue;
       const v = per.get(k) || { path: k, attempts: 0, failed: 0 };
       v.attempts++;
-      if (andataMale) v.failed++;
+      if (failed) v.failed++;
       per.set(k, v);
     }
   }
@@ -81,13 +69,7 @@ export function fragileFiles({ limit = 12, scan = 800 } = {}) {
     .slice(0, limit);
 }
 
-/**
- * Quali GENERI di proposta arrivano davvero in fondo.
- *
- * Serve a spostare il backlog verso ciò che funziona invece di verso ciò che suona bene. Se i
- * "refactor" vengono annullati due volte su tre e i "test" atterrano quasi sempre, il proponente
- * deve saperlo — è la differenza fra un backlog pieno di buone intenzioni e uno che avanza.
- */
+/** Which sources of proposals really get to the end, to move the backlog towards what works. */
 export function kindOutcomes() {
   const r = rows(
     `SELECT COALESCE(NULLIF(f.source,''),'unknown') AS kind,
@@ -101,7 +83,7 @@ export function kindOutcomes() {
   return r.map((x) => ({ ...x, landedPct: x.total ? Math.round((100 * x.landed) / x.total) : 0 }));
 }
 
-/** Elementi messi da parte: riproporli come nuovi è il modo più rapido di sprecare un'iterazione. */
+/** Entries put aside: proposing them again as new is the quickest way to waste an iteration. */
 export function deferredTitles({ limit = 25 } = {}) {
   return rows(
     "SELECT title, COALESCE(failures,0) AS failures FROM features WHERE status = 'deferred' ORDER BY id DESC LIMIT ?",
@@ -109,45 +91,42 @@ export function deferredTitles({ limit = 25 } = {}) {
   );
 }
 
-/**
- * Il blocco pronto da mettere nel prompt. Vuoto se non c'è storia: a un progetto appena aperto non
- * si raccontano statistiche inesistenti, si lascia semplicemente guardare il codice.
- */
+/** The block ready for the prompt. Empty without a history: a new project is not told made-up statistics. */
 export function evidenceFromHistory() {
-  const fragili = fragileFiles();
-  const generi = kindOutcomes();
-  const differiti = deferredTitles();
-  if (!fragili.length && !generi.length && !differiti.length) return '';
+  const fragile = fragileFiles();
+  const kinds = kindOutcomes();
+  const deferred = deferredTitles();
+  if (!fragile.length && !kinds.length && !deferred.length) return '';
 
-  const parti = ['STORIA DI QUESTO PROGETTO — fatti misurati, non impressioni.'];
+  const parts = ['HISTORY OF THIS PROJECT — measured facts, not impressions.'];
 
-  if (fragili.length) {
-    parti.push(
+  if (fragile.length) {
+    parts.push(
       '',
-      'FILE CHE HANNO GIÀ RESPINTO DEI TENTATIVI (tentativi/annullati):',
-      ...fragili.map((f) => `  ${f.path} — ${f.attempts} tentativi, ${f.failed} annullati (${f.rate}%)`),
-      'Non sono vietati. Ma riproporre su di essi la stessa modifica già annullata è il modo più',
-      'sicuro di sprecare un\'iterazione: o cambi approccio, o scegli altro lavoro.',
+      'FILES THAT HAVE ALREADY REFUSED ATTEMPTS:',
+      ...fragile.map((f) => `  ${f.path}: ${f.attempts} attempts, ${f.failed} undone (${f.rate}%)`),
+      'They are not forbidden. But proposing on them the same change that was undone is the surest way',
+      'to waste an iteration: either change the approach, or choose other work.',
     );
   }
 
-  if (generi.length) {
-    parti.push(
+  if (kinds.length) {
+    parts.push(
       '',
-      'CHE GENERE DI LAVORO ARRIVA IN FONDO:',
-      ...generi.map((k) => `  ${k.kind}: ${k.landed} su ${k.total} completati (${k.landedPct}%)`),
-      'Sposta il peso verso ciò che atterra. Un backlog di proposte che vengono annullate non',
-      'migliora il prodotto, consuma soltanto tempo di calcolo.',
+      'WHICH KIND OF WORK GETS TO THE END, by where the idea came from:',
+      ...kinds.map((k) => `  ${k.kind}: ${k.landed} of ${k.total} completed (${k.landedPct}%)`),
+      'Move the weight towards what gets through. A backlog of proposals that are undone does not',
+      'improve the product, it only uses up computing time.',
     );
   }
 
-  if (differiti.length) {
-    parti.push(
+  if (deferred.length) {
+    parts.push(
       '',
-      'GIÀ MESSI DA PARTE — non riproporli con altre parole:',
-      ...differiti.slice(0, 15).map((d) => `  ${d.title}${d.failures ? ` (${d.failures} fallimenti)` : ''}`),
+      'ALREADY PUT ASIDE — do not propose them again in other words:',
+      ...deferred.slice(0, 15).map((d) => `  ${d.title}${d.failures ? ` (${d.failures === 1 ? '1 failure' : `${d.failures} failures`})` : ''}`),
     );
   }
 
-  return parti.join('\n');
+  return parts.join('\n');
 }

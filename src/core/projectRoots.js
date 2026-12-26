@@ -143,6 +143,11 @@ export function repoShape(root) {
   return shape;
 }
 
+const INTERFACE = /\.(jsx|tsx|vue|svelte|astro|html?|css|scss|sass|less|storyboard|xib|xaml|qml|razor|cshtml|erb|dart)$|(^|\/)(components|screens|widgets|pages|layouts|templates|ui)\//;
+
+/** Whether people look at this project: a library or a daemon has no interface to improve. */
+export const hasInterface = (shape) => shape.files.some((f) => INTERFACE.test(f) && !/^docs?\//.test(f));
+
 const few = (list, max) => list.slice(0, max).join(', ') + (list.length > max ? `, +${list.length - max} more` : '');
 
 /** The shape in a few lines, for a prompt. */

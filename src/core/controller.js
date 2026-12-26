@@ -58,6 +58,7 @@ class UnifiedController {
 
   state() {
     const kpi = getKpi();
+    const fleet = orchestrator.state();
     return {
       looping: this.looping,
       running: this.running,
@@ -98,8 +99,9 @@ class UnifiedController {
       fleet: {
         pending: countPending(),
         maxPending: this.maxPending,
-        current: orchestrator.state().current,
-        queued: orchestrator.state().queued,
+        applyMode: fleet.applyMode,
+        current: fleet.current,
+        queued: fleet.queued,
       },
     };
   }

@@ -1,12 +1,11 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb, initCoreSchema, db } from '../src/db.js';
 import { finishTask, getKpi, startIteration, startTask } from '../src/db_iteration.js';
 import { Semaphore } from '../src/core/semaphore.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * TWO DEFECTS THAT MADE THE LOOP LOOK WORSE THAN IT WAS.
@@ -29,7 +28,7 @@ import { Semaphore } from '../src/core/semaphore.js';
  */
 
 before(() => {
-  const dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-stab-')), 'p.sqlite');
+  const dbFile = path.join(tempDir('stab'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 });

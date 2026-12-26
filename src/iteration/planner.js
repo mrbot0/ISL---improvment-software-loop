@@ -9,7 +9,8 @@ import { findTestFile } from './implementer.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
 import { rulesFor } from '../memory/standingRules.js';
 import { attemptLine, briefingFor, pastAttempts } from '../context/fleetBriefing.js';
-import { chooseAgent, prioritise, inferArea, networkInsight } from '../core/decisionNetwork.js';
+import { chooseAgent, prioritise, inferArea, networkInsight, recordedArea } from '../core/decisionNetwork.js';
+import { operatorRulesBrief } from '../core/governance.js';
 import { getScope, focusShare, themeForAgent, themeBlocked, scopeBrief, THEME_KEYS } from '../core/scope.js';
 
 const THEME_COUNT = THEME_KEYS.length;
@@ -92,7 +93,7 @@ const depsOf = (task) => [...new Set([task.dependsOn].flat()
  * @param {Array} tasks                       the tasks that will run; changed in place
  * @param {Map<string, {title, why}>} absent  ref → what it was, and why it is not here
  */
-function settleDependencies(tasks, absent) {
+export function settleDependencies(tasks, absent) {
   const here = new Set(tasks.map((t) => t.ref).filter(Boolean));
   for (const t of tasks) {
     const deps = depsOf(t);
@@ -108,6 +109,9 @@ function settleDependencies(tasks, absent) {
   }
   return tasks;
 }
+
+/** Whether a piece of work is in the area an objective names: by its file, or by the entry it comes from. */
+export const inGoalArea = (c, area) => !!area && (c.area === area || c.backlogArea === area || !!c.file?.startsWith(`${area}/`));
 
 export async function plan({ logger = log.for('planner'), signal, iterationId = null } = {}) {
   const kpi = getKpi();
@@ -165,6 +169,7 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
        */
       priority: f.priority,
       why: f.description || f.area || '',
+      backlogArea: f.area ? recordedArea(f.area, null) : null,
     })),
   ];
   // The DECISION NETWORK re-ranks the backlog by expected value = impact × the fleet's
@@ -180,7 +185,7 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
     candidates = candidates
       .map((c) => {
         const hay = `${c.file || ''} ${c.why || ''} ${c.target || ''} ${c.area || ''}`.toLowerCase();
-        const matches = (goal.area && c.area === goal.area) || words.some((w) => hay.includes(w));
+        const matches = inGoalArea(c, goal.area) || words.some((w) => hay.includes(w));
         return matches ? { ...c, ev: (c.ev || 0) + 0.5, forGoal: true } : c;
       })
       .sort((a, b) => (b.ev || 0) - (a.ev || 0));
@@ -298,7 +303,8 @@ Return ONLY JSON:
   // (which, left alone, produce another batch of unit tests).
   const scopeLine = `${scopeBrief(scope)}\n\n`;
   const goalLine = goal?.text ? `OPERATOR OBJECTIVE — prioritise work that advances this goal: "${goal.text}"${goal.area ? ` (focus area: ${goal.area})` : ''}.\n\n` : '';
-  const context = scopeLine + goalLine + (briefing ? `${briefing}\n\n` : '');
+  const rules = operatorRulesBrief();
+  const context = scopeLine + goalLine + (rules ? `${rules}\n\n` : '') + (briefing ? `${briefing}\n\n` : '');
   const candidateList = candidates.map(candidateLine).join('\n');
   const user =
     context +

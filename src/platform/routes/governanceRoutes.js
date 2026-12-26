@@ -1,12 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   getQualityGates, setQualityGates,
-  getProtectedPaths, setProtectedPaths, protectedViolations,
+  getProtectedPaths, setProtectedPaths, protectedPathsSaved, protectedViolations,
   scanRepoSecrets, licenceInventory,
   listWebhooks, addWebhook, deleteWebhook, WEBHOOK_EVENTS,
 } from '../../core/governance.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
 import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
-  listAudit, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
+  listAudit, verifyAuditChain, sealAuditSegment, audit, pdb } from '../platformDb.js';
 import { evidenceable, buildEvidencePack, renderEvidenceHtml, verifyEvidencePack } from '../../core/evidencePack.js';
 import { ROLES, ROLE_CAPS, roleFor, can, grantRole, revokeRole, listProjectRoles } from '../rbac.js';
 import { getPolicy, setPolicy, validatePolicy, simulate, OUTCOMES, CONDITIONS } from '../../core/policy.js';
@@ -15,10 +17,62 @@ import { buildGoldenSet, getGoldenSet, scoreConfig, compareConfigs } from '../..
 import { getChangeBudget } from '../../iteration/changeBudget.js';
 import { healthReport } from '../../iteration/healthIndex.js';
 import { listReviewQueue } from '../../core/reviewQueue.js';
-import { ACTIVE_PROJECT_ID } from '../../config.js';
+import { ACTIVE_PROJECT_ID, DATA_DIR } from '../../config.js';
+import { db } from '../../db.js';
+import { emit } from '../../bus.js';
 
 /** A denominator that fails must not take the whole cost report with it. */
 const safeCount = (fn) => { try { return fn() || 0; } catch { return 0; } };
+
+const landedSince = (since) =>
+  db.prepare("SELECT COUNT(*) AS n FROM iterations WHERE status = 'committed' AND COALESCE(finished_at, started_at) >= ?").get(since).n;
+
+/** How much the health score moved since then: from the last snapshot before it, or the first one after. */
+function healthMoveSince(since) {
+  const from = db.prepare('SELECT score FROM health_snapshots WHERE ts < ? ORDER BY id DESC LIMIT 1').get(since)
+    || db.prepare('SELECT score FROM health_snapshots WHERE ts >= ? ORDER BY id LIMIT 1').get(since);
+  return from ? healthReport({ limit: 1 }).score - from.score : 0;
+}
+
+/** The row a seal stops at. Null is the newest one, so a value that is not a row must not become null. */
+function sealUpTo({ upToId = null } = {}) {
+  if (upToId === null || (Number.isInteger(upToId) && upToId > 0)) return upToId;
+  throw Object.assign(new Error('upToId must be a positive number or null'), { status: 400 });
+}
+
+const actorOf = (req) => req.user?.email || req.user?.id || 'system';
+
+/**
+ * Seal a ledger, and keep what sealing deletes: the rows go to a file of the data directory first, one JSON
+ * object per line with its hashes, so the old history can still be read and checked. If the file cannot be
+ * written nothing is sealed.
+ */
+function sealToFile(table, seal, { upToId, actor, note }) {
+  const range = pdb.prepare(`SELECT MIN(id) AS first, MAX(CASE WHEN row_hash IS NOT NULL THEN id END) AS last FROM ${table} WHERE id <= ?`)
+    .get(upToId || Number.MAX_SAFE_INTEGER);
+  if (range.last == null) return seal({ upToId, actor, note });
+
+  const dir = path.join(DATA_DIR, 'archive');
+  fs.mkdirSync(dir, { recursive: true });
+  const name = `${table}-${range.first}-${range.last}`;
+  let file = path.join(dir, `${name}.jsonl`);
+  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${name}-${n}.jsonl`);
+  try {
+    const out = fs.openSync(file, 'wx', 0o600);
+    try {
+      for (const row of pdb.prepare(`SELECT * FROM ${table} WHERE id <= ? ORDER BY id`).iterate(range.last)) fs.writeFileSync(out, `${JSON.stringify(row)}\n`); // writeSync may write a part of it
+      fs.fsyncSync(out);
+    } finally { fs.closeSync(out); }
+    const r = seal({ upToId: range.last, actor, note: [note, `rows kept in ${path.basename(file)}`].filter(Boolean).join(' · ') });
+    if (r.sealed) return { ...r, file };
+    fs.rmSync(file, { force: true });
+    return r;
+  } catch (err) {
+    // Only remove the copy while the rows are certainly still in the table.
+    if (pdb.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(range.last)) fs.rmSync(file, { force: true });
+    throw err;
+  }
+}
 import { ollama, llm } from '../../config.js';
 import { providerActive } from '../../openaiProvider.js';
 
@@ -32,16 +86,44 @@ import { providerActive } from '../../openaiProvider.js';
 let secretCache = null;
 let licenceCache = null;
 
+const RULE_ADDRESS = /^\/api\/(governance\/(gates|protected|webhooks|egress|policy|roles|cost\/(budget|rates))|autonomy|coverage-gate|scope-gate|change-budget)(\/[\w@.-]+)?$/;
+const ONLY_ASKS = /\/(check|seal|preview|simulate)$/;
+
+/** A rule that changes is announced: the other open pages show it, and what was worked out with the old one is dropped. */
+export function announceRuleChanges(req, res, next) {
+  if (req.method !== 'GET' && RULE_ADDRESS.test(req.path) && !ONLY_ASKS.test(req.path)) {
+    // Before the answer leaves: whoever made the change asks again as soon as it arrives.
+    const send = res.json.bind(res);
+    res.json = (body) => { if (res.statusCode < 400) emit('config.changed', { what: 'rules' }); return send(body); };
+  }
+  next();
+}
+
+/** The address of a webhook is often a secret in itself, so only who can change it reads all of it. */
+const hooksFor = (user) => (can(ACTIVE_PROJECT_ID, user, 'governance.write') ? listWebhooks()
+  : listWebhooks().map((h) => ({ ...h, url: h.url.replace(/^(https?:\/\/)(?:[^/@]*@)?([^/?#]+).*$/i, '$1$2/…') })));
+
 export function mountGovernanceRoutes(app, { wrap }) {
   // Quality gates — the organisation's bar for a change, independent of any model's opinion.
   app.get('/api/governance/gates', wrap((_req, res) => res.json(getQualityGates())));
-  app.post('/api/governance/gates', wrap((req, res) => res.json(setQualityGates(req.body || {}))));
+  app.post('/api/governance/gates', wrap((req, res) => {
+    const gates = setQualityGates(req.body || {});
+    audit('governance.gates_changed', { actor: actorOf(req), detail: gates });
+    res.json(gates);
+  }));
 
-  // Protected paths — globs the fleet may never touch autonomously.
-  app.get('/api/governance/protected', wrap((_req, res) => res.json({ paths: getProtectedPaths() })));
-  app.post('/api/governance/protected', wrap((req, res) => res.json({ paths: setProtectedPaths(req.body?.paths) })));
+  // Protected paths — globs the fleet may never touch autonomously. `saved` tells which of the two it is: the
+  // list of the operator, which refuses a change, or the built-in one, which makes it wait for a person.
+  app.get('/api/governance/protected', wrap((_req, res) => res.json({ paths: getProtectedPaths(), saved: protectedPathsSaved() })));
+  app.post('/api/governance/protected', wrap((req, res) => {
+    const { paths } = req.body || {};
+    if (paths !== null && !Array.isArray(paths)) return res.status(400).json({ error: 'paths must be a list, or null to go back to the built-in one' });
+    const now = { paths: setProtectedPaths(paths), saved: protectedPathsSaved() };
+    audit('governance.protected_paths_changed', { actor: actorOf(req), detail: now });
+    res.json(now);
+  }));
   app.post('/api/governance/protected/check', wrap((req, res) => {
-    res.json({ violations: protectedViolations(Array.isArray(req.body?.files) ? req.body.files : []) });
+    res.json({ violations: protectedViolations(Array.isArray(req.body?.files) ? req.body.files : []), saved: protectedPathsSaved() });
   }));
 
   // Repo-wide secret scan — credentials committed BEFORE ISL arrived, not just in the current diff.
@@ -59,7 +141,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   }));
 
   // Webhooks — let ISL notify the existing ops stack instead of demanding a watched dashboard.
-  app.get('/api/governance/webhooks', wrap((_req, res) => res.json({ hooks: listWebhooks(), events: WEBHOOK_EVENTS })));
+  app.get('/api/governance/webhooks', wrap((req, res) => res.json({ hooks: hooksFor(req.user), events: WEBHOOK_EVENTS })));
   app.post('/api/governance/webhooks', wrap((req, res) => res.json(addWebhook(req.body || {}))));
   app.delete('/api/governance/webhooks/:id', wrap((req, res) => res.json({ removed: deleteWebhook(req.params.id) })));
 
@@ -110,8 +192,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   // never be truncated — is not operable, and deleting rows outright would break verification
   // permanently. Sealing keeps continuity provable across the gap.
   app.post('/api/governance/egress/seal', wrap((req, res) => {
-    const actor = req.user?.email || req.user?.id || 'system';
-    res.json(sealEgressSegment({ upToId: Number(req.body?.upToId) || null, actor, note: req.body?.note || null }));
+    res.json(sealToFile('egress_ledger', sealEgressSegment, { upToId: sealUpTo(req.body), actor: actorOf(req), note: req.body?.note || null }));
   }));
 
   // Redaction preview — paste a prompt, see exactly what would leave. The only honest way for an
@@ -134,8 +215,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   }));
 
   app.post('/api/governance/audit/seal', wrap((req, res) => {
-    const actor = req.user?.email || req.user?.id || 'system';
-    res.json(sealAuditSegment({ upToId: Number(req.body?.upToId) || null, actor, note: req.body?.note || null }));
+    res.json(sealToFile('audit', sealAuditSegment, { upToId: sealUpTo(req.body), actor: actorOf(req), note: req.body?.note || null }));
   }));
 
   // Which landed changes can be evidenced.
@@ -202,9 +282,9 @@ export function mountGovernanceRoutes(app, { wrap }) {
   // What ISL has consumed this period, whether a budget threshold is breached, and the forecast.
   app.get('/api/governance/cost', wrap((_req, res) => {
     const state = budgetState();
-    // The two numbers a sponsor asks for, against real denominators from this project.
-    const landed = safeCount(() => listReviewQueue({ limit: 500 }).filter((i) => i.status === 'approved' || i.status === 'auto').length);
-    const health = safeCount(() => healthReport()?.delta ?? 0);
+    // The two numbers a sponsor asks for. Tokens, changes and health all count from the start of the period.
+    const landed = safeCount(() => landedSince(state.since));
+    const health = safeCount(() => healthMoveSince(state.since));
     res.json({
       state,
       rates: getRates(),
@@ -256,7 +336,8 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.post('/api/governance/policy/simulate', wrap((req, res) => {
     const draft = req.body?.policy || req.body;
     // Replay against the real queue: each past item carries the facts the evaluator needs.
-    const past = listReviewQueue({ limit: Math.min(500, Number(req.body?.limit) || 200) }).map((i) => ({
+    const queue = listReviewQueue({ limit: Math.min(500, Number(req.body?.limit) || 200) });
+    const past = queue.map((i) => ({
       id: i.id,
       title: i.title,
       status: i.status,
@@ -268,11 +349,12 @@ export function mountGovernanceRoutes(app, { wrap }) {
       agentTrust: i.trustLevel,
       filesChanged: i.filesChanged,
       additions: i.additions,
-      // The queue does not store the file list, so path rules cannot be simulated from history —
-      // stated in the response rather than silently reporting "no matches".
-      files: [],
+      files: i.files || [],
     }));
-    res.json({ ...simulate(draft, past), pathRulesSimulatable: false });
+    // The changes from before the queue kept the file names: a path rule cannot match those, and the answer
+    // says how many they are instead of reporting "no matches".
+    const withoutFiles = queue.filter((i) => !i.files).length;
+    res.json({ ...simulate(draft, past), withoutFiles, pathRulesSimulatable: withoutFiles < queue.length });
   }));
 
   /* -------------------------- roles & separation of duties -------------------------- */

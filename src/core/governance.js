@@ -3,8 +3,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, registerSchema, getSetting, setSetting } from '../db.js';
 import { REPO_ROOT, PRODUCT_DIRS } from '../config.js';
+import { matches } from '../glob.js';
 import { scanFiles } from '../iteration/structuralScan.js';
-import { bus } from '../bus.js';
+import { getHealthGuard } from './autonomy.js';
+import { bus, emit } from '../bus.js';
 import { log } from '../logger.js';
 
 /**
@@ -14,7 +16,8 @@ import { log } from '../logger.js';
  *   1. QUALITY GATES      — per-project thresholds (min score, max risk, required checks) that a
  *                           change must clear. The organisation's bar, not the model's opinion.
  *   2. PROTECTED PATHS    — globs the fleet may never touch autonomously (payments, migrations,
- *                           infra, licences). A hard boundary, independent of any LLM.
+ *                           infra, licences). A list the operator saved is a hard boundary, whatever any
+ *                           model says; the built-in one holds the change for a person.
  *   3. REPO SECRET SCAN   — the whole working tree, not just the diff: finds credentials that were
  *                           already committed before ISL arrived.
  *   4. LICENCE INVENTORY  — every dependency licence, flagged by policy (copyleft/unknown), so a
@@ -49,19 +52,39 @@ const DEFAULT_GATES = {
   blockOnHighCve: false, // refuse to promote while a critical CVE is open
 };
 
-export function getQualityGates() {
-  const s = getSetting('qualityGates', null) || {};
+const RISK_RANK = { low: 0, medium: 1, high: 2 };
+
+function readGates(s) {
+  const score = s.minScore == null || s.minScore === '' ? NaN : Number(s.minScore);
   return {
-    minScore: Number.isFinite(Number(s.minScore)) ? Number(s.minScore) : DEFAULT_GATES.minScore,
-    maxRisk: ['low', 'medium', 'high'].includes(s.maxRisk) ? s.maxRisk : DEFAULT_GATES.maxRisk,
+    minScore: Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : DEFAULT_GATES.minScore,
+    maxRisk: s.maxRisk in RISK_RANK ? s.maxRisk : DEFAULT_GATES.maxRisk,
     requireTests: s.requireTests != null ? !!s.requireTests : DEFAULT_GATES.requireTests,
     requireGreenBuild: s.requireGreenBuild != null ? !!s.requireGreenBuild : DEFAULT_GATES.requireGreenBuild,
     blockOnHighCve: s.blockOnHighCve != null ? !!s.blockOnHighCve : DEFAULT_GATES.blockOnHighCve,
   };
 }
+
+export const getQualityGates = () => readGates(getSetting('qualityGates', null) || {});
+
 export function setQualityGates(patch = {}) {
-  setSetting('qualityGates', { ...getQualityGates(), ...patch });
+  setSetting('qualityGates', readGates({ ...getQualityGates(), ...patch }));
   return getQualityGates();
+}
+
+/**
+ * The score a run must reach: the target of the project, or the gate when it asks for more. The gate counts
+ * only once it was saved, so its suggested value cannot raise a target somebody lowered on purpose.
+ */
+export function scoreBar(target) {
+  const gate = getSetting('qualityGates', null) ? getQualityGates().minScore : 0;
+  return gate > target ? { min: gate, because: ` (quality gate minScore = ${gate})` } : { min: target, because: '' };
+}
+
+/** Why a change of this risk may not land without a person, or null. */
+export function riskAboveGate(risk) {
+  const { maxRisk } = getQualityGates();
+  return RISK_RANK[risk] > RISK_RANK[maxRisk] ? `quality gate maxRisk = ${maxRisk}: this change is ${risk} risk` : null;
 }
 
 /* ──────────────────────────── 2. protected paths ──────────────────────────── */
@@ -70,36 +93,58 @@ const DEFAULT_PROTECTED = [
   '**/migrations/**', '**/*.env*', '**/secrets/**', 'LICENSE', 'LICENSE.*', '**/terraform/**',
 ];
 
-export function getProtectedPaths() {
-  const s = getSetting('protectedPaths', null);
-  return Array.isArray(s) ? s : DEFAULT_PROTECTED;
-}
+/**
+ * True once the operator saved a list, even an empty one. A saved list is a hard boundary: the agents cannot
+ * write there and a change that does it anyway is refused. The built-in list only makes the change wait for a
+ * person and keeps it out of the automatic release: as a hard boundary it would stop every change to a
+ * database schema, which needs a migration.
+ */
+export const protectedPathsSaved = () => Array.isArray(getSetting('protectedPaths', null));
+
+export const getProtectedPaths = () => (protectedPathsSaved() ? getSetting('protectedPaths') : DEFAULT_PROTECTED);
+
+/** Save the list of the operator. `null` forgets it and goes back to the built-in one. */
 export function setProtectedPaths(list) {
-  const clean = (Array.isArray(list) ? list : []).map((p) => String(p).trim()).filter(Boolean).slice(0, 200);
+  const clean = Array.isArray(list) ? list.map((p) => String(p).trim()).filter(Boolean).slice(0, 200) : null;
   setSetting('protectedPaths', clean);
-  return clean;
+  return getProtectedPaths();
 }
 
-/** Turn a glob into a RegExp (supports **, * and ?) — no dependency needed. */
-function globToRe(glob) {
-  const esc = glob.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  // One pass, so no sentinel character is needed. The previous version used a literal NUL byte to
-  // park `**` between passes — functionally fine, but an invisible control character in source that
-  // made the whole file read as binary to grep and every other text tool.
-  const re = esc.replace(/\*\*|\*|\?/g, (m) => (m === '**' ? '.*' : m === '*' ? '[^/]*' : '.'));
-  return new RegExp(`^${re}$`, 'i');
+const fromRoot = (p) => String(p).trim().replace(/\\/g, '/').replace(/^\.?\/+/, '').toLowerCase();
+
+/**
+ * Whether a rule covers a file. Case does not count, because LICENSE and license are one file on some systems.
+ * A rule that names a folder (`payments`, `payments/`) covers what is inside: a rule that never matches is
+ * worse than no rule.
+ */
+export function covers(rule, file) {
+  const rel = fromRoot(file);
+  const glob = fromRoot(rule).replace(/\/+$/, '');
+  if (!glob) return false;
+  return matches(rel, glob) || (!/[*?{]/.test(glob.split('/').at(-1)) && matches(rel, `${glob}/**`));
 }
 
-/** Which of these files are protected (and by which rule). Empty = the change is allowed. */
+/** Which of these files are protected, and by which rule. */
 export function protectedViolations(files = []) {
-  const rules = getProtectedPaths().map((g) => ({ glob: g, re: globToRe(g) }));
-  const hits = [];
-  for (const f of files) {
-    const rel = String(f).replace(/\\/g, '/');
-    const rule = rules.find((r) => r.re.test(rel));
-    if (rule) hits.push({ file: rel, rule: rule.glob });
+  const rules = getProtectedPaths();
+  return files.flatMap((f) => {
+    const rule = rules.find((r) => covers(r, f));
+    return rule ? [{ file: String(f).replace(/\\/g, '/'), rule }] : [];
+  });
+}
+
+/** The same, for a hard boundary: empty while the operator has saved no list. */
+export const forbiddenPaths = (files = []) => (protectedPathsSaved() ? protectedViolations(files) : []);
+
+/** The rules a planner or an implementer has to know before it starts. Empty when there are none. */
+export function operatorRulesBrief() {
+  const lines = [];
+  const closed = protectedPathsSaved() ? getProtectedPaths() : [];
+  if (closed.length) {
+    lines.push(`PROTECTED PATHS, set by the operator: ${closed.join(', ')}. No task may create, edit, move or delete a file that matches one of them: such a change is refused. Plan other work instead.`);
   }
-  return hits;
+  if (getQualityGates().requireTests) lines.push('A TEST IS REQUIRED, set by the operator: a batch that adds or edits no test file is refused. Plan the test in the same task as the code it covers.');
+  return lines.join('\n');
 }
 
 /* ─────────────────────────── 3. repo-wide secret scan ─────────────────────── */
@@ -237,6 +282,31 @@ export function addWebhook({ url, events = [], secret = '' }) {
 
 export function deleteWebhook(id) {
   return db.prepare('DELETE FROM webhooks WHERE id = ?').run(Number(id)).changes;
+}
+
+let announced = null; // the snapshot the last announcement was about
+
+/**
+ * Say that the health of the code fell, when the last snapshot is the one that went past the guard of the
+ * operator. Call it after a snapshot is written; a second call for the same snapshot says nothing.
+ */
+export function announceHealthDrop() {
+  const rows = db.prepare('SELECT id, score FROM health_snapshots ORDER BY id DESC LIMIT 11').all();
+  const guard = getHealthGuard();
+  const dropAt = (i) => (rows[i] ? Math.max(...rows.slice(i, i + 10).map((r) => r.score)) - rows[i].score : 0);
+  if (!rows.length || announced === rows[0].id || dropAt(0) < guard || dropAt(1) >= guard) return false;
+  announced = rows[0].id;
+  emit('health.dropped', { health: rows[0].score, peak: rows[0].score + dropAt(0), drop: dropAt(0), guard });
+  return true;
+}
+
+/** Say that a finished dependency scan found critical vulnerabilities. Call it with the result of the scan. */
+export function announceCriticalVulnerabilities(scan) {
+  const critical = scan?.totals?.critical || 0;
+  if (!critical) return false;
+  const packages = (scan.projects || []).flatMap((p) => (p.top || []).filter((t) => t.severity === 'critical').map((t) => t.name));
+  emit('cve.critical', { critical, packages: [...new Set(packages)], scannedAt: scan.scannedAt ?? null });
+  return true;
 }
 
 /**

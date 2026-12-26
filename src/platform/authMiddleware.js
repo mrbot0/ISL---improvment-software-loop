@@ -10,7 +10,10 @@ export function parseCookies(header = '') {
     if (i < 0) continue;
     const k = part.slice(0, i).trim();
     const v = part.slice(i + 1).trim();
-    if (k) out[k] = decodeURIComponent(v);
+    if (!k) continue;
+    // Any other program on localhost shares its cookies with this one. One that is not written like ours is
+    // not a session, and it must not stop the request.
+    try { out[k] = decodeURIComponent(v); } catch { /* somebody else's */ }
   }
   return out;
 }

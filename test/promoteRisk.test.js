@@ -1,11 +1,12 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb, initCoreSchema, closeProjectDb, db } from '../src/db.js';
 import { assessPromotion, RISKS } from '../src/iteration/promoteRisk.js';
+import { reviewRowOf } from '../src/core/reviewQueue.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * Which commits are safe to promote, and — the part that is dangerous to get wrong — how far.
@@ -19,7 +20,7 @@ import { assessPromotion, RISKS } from '../src/iteration/promoteRisk.js';
 let dbFile;
 
 before(() => {
-  dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-promote-')), 'p.sqlite');
+  dbFile = path.join(tempDir('promote'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 });
@@ -139,11 +140,11 @@ test('a conflict with the operator\'s own edits is reported, not a wall', () => 
   assert.equal(RISKS.conflict.blocks, false);
 });
 
-test('only a security finding blocks, and the table says why', () => {
+test('only a security finding and the no of a person block, and the table says why', () => {
   // The blocking set is deliberately tiny. Everything else is either superseded by verifying the
-  // tip, or resolvable — and a secret that entered history is neither.
+  // tip, or resolvable — and a secret that entered history is neither. Nor is a refusal.
   const blocking = Object.entries(RISKS).filter(([, r]) => r.blocks).map(([code]) => code);
-  assert.deepEqual(blocking, ['security-finding']);
+  assert.deepEqual(blocking.sort(), ['review-rejected', 'security-finding']);
   assert.match(RISKS['security-finding'].why, /not undone by a later commit/);
 });
 
@@ -185,4 +186,22 @@ test('every risk declares whether it blocks and whether it can be repaired', () 
     assert.equal(typeof r.fixable, 'boolean', `${code}.fixable`);
     assert.ok(r.label && r.why, `${code} must explain itself`);
   }
+});
+
+test('a change a person rejected ends the safe part, and one nobody read yet is a warning', () => {
+  run(1); run(2); run(3);
+  const queued = db.prepare("INSERT INTO review_queue (iteration_id, commit_sha, title, risk, decision, status, created_at) VALUES (?, ?, 't', 'high', 'review', ?, ?)");
+  queued.run(1, 'sha1', 'pending', Date.now());
+  queued.run(3, 'another-sha-after-a-replay', 'rejected', Date.now());
+  const r = assessPromotion({ commits: log(3, 2, 1) });
+  assert.equal(r.safeUpTo, 'sha2');
+  assert.equal(r.blockedAt.sha, 'sha3');
+  assert.deepEqual(r.commits.map((c) => c.risks.map((x) => x.code)), [['review-rejected'], [], ['review-pending']]);
+
+  // Git shortens the names it lists, and a commit of somebody else names no run.
+  queued.run(null, 'feedface00112233', 'pending', Date.now());
+  const [short, none] = assessPromotion({ commits: ['feedfac Something by hand', 'cafecaf Something else'] }).commits;
+  assert.deepEqual([short, none].map((c) => c.risks.map((x) => x.code)), [['review-pending', 'unknown-origin'], ['unknown-origin']]);
+  assert.equal(reviewRowOf(''), null);
+  db.prepare('DELETE FROM review_queue').run();
 });

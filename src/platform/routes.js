@@ -21,8 +21,8 @@ import {
 } from './users.js';
 import { ollama } from '../config.js';
 import { countPractices } from '../bestpractices/bestPracticesDb.js';
-import { listProjects, getProject, createProject, updateProject, archiveProject } from './projects.js';
-import { activateProject, getActiveProject } from './activeProject.js';
+import { listProjects, getProject, createProject, updateProject, archiveProject, browseFolders } from './projects.js';
+import { activateProject, findFiles, getActiveProject } from './activeProject.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { listDatabases, listTables, readTable, runQuery } from './dbExplorer.js';
 import {
@@ -89,7 +89,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
     requireAuth,
     wrap((req, res) => {
       const { currentPassword, newPassword } = req.body ?? {};
-      res.json(changePassword(req.user.id, currentPassword, newPassword));
+      res.json(changePassword(req.user.id, currentPassword, newPassword, { keepToken: req.sessionToken }));
     }),
   );
 
@@ -117,7 +117,9 @@ export function mountPlatformRoutes(app, ctx = {}) {
     requireAuth,
     wrap((req, res) => {
       const { id } = req.body ?? {};
-      if (!getProject(id)) return res.status(404).json({ error: `Unknown project: ${id}` });
+      const project = getProject(id);
+      if (!project) return res.status(404).json({ error: `Unknown project: ${id}` });
+      if (project.archived) return res.status(409).json({ error: 'This project is archived: bring it back before you open it' });
       if (!can(id, req.user, 'loop.run')) {
         audit('access.denied', { actor: req.user.email, target: `open project ${id}`, detail: { needs: 'loop.run' } });
         return res.status(403).json({ error: 'your role in that project does not allow opening it for the fleet' });
@@ -201,6 +203,11 @@ export function mountPlatformRoutes(app, ctx = {}) {
     }),
   );
 
+  // Choosing that folder without typing it: the folders of this machine, one at a time.
+  app.get('/api/projects/browse', requireAdmin, wrap(async (req, res) => res.json(await browseFolders(req.query.dir))));
+
+  app.get('/api/files/search', requireAuth, wrap(async (req, res) => res.json(await findFiles(req.query.q, req.query.ref))));
+
   // Inspect a candidate folder for the create form: does it exist, and what
   // layout does ISL detect there? Lets the admin see what they'll get.
   app.post(
@@ -243,16 +250,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.patch(
     '/api/admin/users/:id',
     requireAdmin,
-    wrap((req, res) => {
-      const target = getUser(req.params.id);
-      if (!target) return res.status(404).json({ error: 'Unknown user' });
-      // Don't let an admin lock themselves out by demoting/disabling the last admin.
-      if (target.role === 'admin' && (req.body?.role === 'user' || req.body?.status === 'disabled')) {
-        const admins = listUsers().filter((u) => u.role === 'admin' && u.status !== 'disabled');
-        if (admins.length <= 1) return res.status(400).json({ error: 'Cannot demote or disable the last active administrator' });
-      }
-      res.json(updateUser(req.params.id, req.body ?? {}, req.user.email));
-    }),
+    wrap((req, res) => res.json(updateUser(req.params.id, req.body ?? {}, req.user.email, { keepToken: req.sessionToken }))),
   );
 
   app.delete(
@@ -262,10 +260,6 @@ export function mountPlatformRoutes(app, ctx = {}) {
       const target = getUser(req.params.id);
       if (!target) return res.status(404).json({ error: 'Unknown user' });
       if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account' });
-      if (target.role === 'admin') {
-        const admins = listUsers().filter((u) => u.role === 'admin' && u.status !== 'disabled');
-        if (admins.length <= 1) return res.status(400).json({ error: 'Cannot delete the last administrator' });
-      }
       res.json({ deleted: deleteUser(req.params.id, req.user.email) });
     }),
   );

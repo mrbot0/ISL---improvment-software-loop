@@ -1,10 +1,11 @@
+import { overrideOf } from './accessPolicy.js';
 import { emit } from '../bus.js';
 import path from 'node:path';
 import { assignmentsSnapshot, pinModel, setAutoAssign } from '../core/modelAssignments.js';
 import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
 import { log } from '../logger.js';
 import { mountCodeIntelRoutes } from './routes/codeIntelRoutes.js';
-import { mountGovernanceRoutes } from './routes/governanceRoutes.js';
+import { announceRuleChanges, mountGovernanceRoutes } from './routes/governanceRoutes.js';
 import {
   onboardingStatus,
   buildContext,
@@ -24,7 +25,7 @@ import { deployReport, defineReleaseStrategy, checkTerraformDrift } from '../dep
 import { resolveTerraformFinding } from '../deploy/deployDb.js';
 import { listMemory, memoryStats, remember, pinMemory, deleteMemory } from '../memory/memoryDb.js';
 import { lessonImpact } from '../memory/lessonImpact.js';
-import { situationSnapshot, areaMap } from '../context/contextAgent.js';
+import { situationSnapshot, areaMap, projectAreas } from '../context/contextAgent.js';
 import { networkSnapshot } from '../core/decisionNetwork.js';
 import { getLastDependencyScan, startDependencyScan, isDependencyScanRunning } from '../deploy/depScan.js';
 import { startRemediation, getLastRemediation, isRemediationRunning } from '../deploy/cveRemediate.js';
@@ -82,6 +83,9 @@ function background(key, fn, label) {
   return { started: true };
 }
 
+/** What a request may give as the id of a commit. Git would take `--force` as an option and check something else. */
+const COMMIT_ID = /^[0-9a-f]{4,64}$/i;
+
 /** A project folder named in a request: relative and inside the repository, or null. */
 const projectDirFrom = (value) => {
   const dir = String(value || '.').replace(/\\/g, '/');
@@ -93,6 +97,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // blast radius, refactor preview, a11y audit, dedup, toolchain capability).
   mountCodeIntelRoutes(app, { wrap });
   // Enterprise governance: quality gates, protected paths, secret scan, licences, webhooks.
+  app.use(announceRuleChanges);
   mountGovernanceRoutes(app, { wrap });
 
   const refresh = () => reanalyzeManagers?.();
@@ -205,8 +210,9 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.post('/api/regression/revert', wrap((req, res) => {
     const sha = String(req.body?.sha || '').trim();
     if (!sha) return res.status(400).json({ error: 'sha required' });
+    if (!COMMIT_ID.test(sha)) return res.status(400).json({ error: `unknown commit ${sha}` });
     const r = revertCommit({ sha });
-    if (!r.ok) return res.status(409).json(r);
+    if (!r.ok) return res.status(409).json({ ...r, error: r.error || r.reason });
     res.json(r);
   }));
 
@@ -233,12 +239,12 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   }));
   app.get('/api/similar-changes', wrap(async (req, res) => {
     const q = String(req.query?.q || '').trim();
-    res.json(q ? await similarChanges(q, { k: 6 }) : { query: '', changes: [] });
+    res.json(q ? await similarChanges(q, { k: 6, attempts: true }) : { query: '', changes: [] });
   }));
 
   // Scheduled improvement windows: heavier passes (CVE scan, seeds, health, transfer) in quiet hours.
   app.get('/api/schedule', wrap((_req, res) => res.json(scheduleStatus())));
-  app.post('/api/schedule', wrap((req, res) => { setSchedule(req.body || {}); res.json(scheduleStatus()); }));
+  app.post('/api/schedule', wrap((req, res) => { setSchedule(req.body || {}); emit('config.changed', { what: 'schedule' }); res.json(scheduleStatus()); }));
   app.post('/api/schedule/run-now', wrap((_req, res) => res.json(runWindowNow())));
 
   // Cross-project learning transfer: promote proven patterns from one project to stack-compatible
@@ -284,7 +290,11 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // produces a diff to review, applied through the same path as any other change.
   app.get('/api/repair', wrap((_req, res) => res.json({ last: lastDiagnosis() })));
   app.post('/api/repair/diagnose', wrap(async (_req, res) => res.json(await diagnose())));
-  app.post('/api/repair/run', wrap(async (req, res) => res.json(await repair({ commit: req.body?.commit || 'HEAD' }))));
+  app.post('/api/repair/run', wrap(async (req, res) => {
+    const commit = String(req.body?.commit || 'HEAD');
+    if (commit !== 'HEAD' && !COMMIT_ID.test(commit)) return res.status(400).json({ error: `unknown commit ${commit}` });
+    res.json(await repair({ commit }));
+  }));
 
   /*
    * Auto-fix a commit that is blocking a promotion.
@@ -337,13 +347,14 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     try {
       // `from` names the assembled branch: the approved commits live there, cut from the base, not
       // on the work branch. The fast-forward itself is unchanged.
-      const promoted = promoteToMain(built.tip, { stash: !!req.body?.stash, from: built.branch });
-      dropPromotionBranch(built.branch);
+      const promoted = promoteToMain(built.tip, { stash: !!req.body?.stash, from: built.branch, ...overrideOf(req) });
       res.json({ ...promoted, plan: { applied: built.applied, shas: built.shas } });
     } catch (err) {
-      // The branch is left in place deliberately: it holds the assembled work, and discarding it
-      // because the fast-forward was refused would throw away the only copy.
-      res.json({ ok: false, error: err.message, branch: built.branch, hint: `the assembled commits are on ${built.branch}` });
+      res.json({ ok: false, error: err.message });
+    } finally {
+      // Refused or not. What it holds are copies of commits that are still on the work branch, and the next
+      // attempt assembles them again: every refusal used to leave one more branch behind.
+      dropPromotionBranch(built.branch);
     }
   }));
 
@@ -363,6 +374,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.post('/api/deploy/verify', wrap(async (req, res) => {
     const sha = String(req.body?.sha || '').trim();
     if (!sha) return res.status(400).json({ error: 'sha is required' });
+    if (!COMMIT_ID.test(sha)) return res.status(400).json({ error: `unknown commit ${sha}` });
     res.json(await verifyAtCommit(sha));
   }));
 
@@ -438,7 +450,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.get('/api/tree/clean', wrap((_req, res) => res.json(analyseTree())));
   app.post('/api/tree/clean', wrap((req, res) => {
     const paths = Array.isArray(req.body?.paths) ? req.body.paths : [];
-    if (!paths.length) return res.status(400).json({ error: 'indica quali percorsi ripulire' });
+    if (!paths.length) return res.status(400).json({ error: 'say which paths to clean up' });
     res.json(applyCleanup(paths, { dryRun: !!req.body?.dryRun }));
   }));
 
@@ -495,7 +507,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
       return res.status(403).json({ error: 'your role in this project cannot decide reviews', role: roleFor(ACTIVE_PROJECT_ID, req.user) });
     }
     try {
-      const item = decideReview(Number(req.params.id), verdict, by);
+      const item = decideReview(Number(req.params.id), verdict, by, { note: req.body?.note });
       if (!item) return res.status(404).json({ error: 'not found or already decided' });
       emit('review.decided', { reviewId: item.id, status: item.status });
       res.json(item);
@@ -516,11 +528,13 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.post('/api/models/config', wrap((req, res) => {
     const config = setModelConfig(req.body || {});
     audit('models.config_changed', { actor: req.user?.email, detail: req.body || {} });
+    emit('config.changed', { what: 'models' });
     res.json({ config, effective: effectiveModels() });
   }));
   app.post('/api/models/reset', wrap((req, res) => {
     const config = resetModelConfig();
     audit('models.config_reset', { actor: req.user?.email });
+    emit('config.changed', { what: 'models' });
     res.json({ config, effective: effectiveModels() });
   }));
   // WHO CHOSE WHICH MODEL FOR WHICH AGENT, and the operator's override.
@@ -540,6 +554,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.post('/api/models/routing', wrap((req, res) => {
     const config = req.body?.reset ? resetRoutingConfig() : setRoutingConfig(req.body || {});
     audit('models.routing_changed', { actor: req.user?.email, detail: config });
+    emit('config.changed', { what: 'model-routing' });
     res.json({ config });
   }));
   app.post('/api/models/test', wrap(async (req, res) => {
@@ -575,17 +590,21 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
       brief: scopeBrief(scope),
     });
   }));
-  app.post('/api/scope', wrap((req, res) => res.json({ scope: setScope(req.body || {}), brief: scopeBrief() })));
-  app.post('/api/scope/reset', wrap((_req, res) => res.json({ scope: resetScope(), brief: scopeBrief() })));
+  const scopeAnswer = (res, scope) => { emit('config.changed', { what: 'scope' }); res.json({ scope, brief: scopeBrief() }); };
+  app.post('/api/scope', wrap((req, res) => scopeAnswer(res, setScope(req.body || {}))));
+  app.post('/api/scope/reset', wrap((_req, res) => scopeAnswer(res, resetScope())));
 
   // Goal-setting: the operator's current objective the fleet plans toward.
-  app.get('/api/goal', wrap((_req, res) => res.json(getSetting('projectGoal', null) || { text: '', area: '' })));
+  const goalAnswer = (goal) => ({ ...(goal || { text: '', area: '' }), areas: projectAreas() });
+  app.get('/api/goal', wrap((_req, res) => res.json(goalAnswer(getSetting('projectGoal', null)))));
   app.post('/api/goal', wrap((req, res) => {
     const text = String(req.body?.text || '').slice(0, 400).trim();
-    const area = ['backend', 'frontend', 'services', 'infra', ''].includes(req.body?.area) ? req.body.area : '';
+    const asked = String(req.body?.area || '');
+    const area = [...projectAreas(), getSetting('projectGoal', null)?.area].includes(asked) ? asked : '';
     const goal = text ? { text, area, setAt: Date.now() } : null;
     setSetting('projectGoal', goal);
-    res.json(goal || { text: '', area: '' });
+    emit('config.changed', { what: 'goal' });
+    res.json(goalAnswer(goal));
   }));
   app.post('/api/context/findings/:id/resolve', wrap((req, res) => {
     resolveFinding(Number(req.params.id));
@@ -672,13 +691,19 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     if (!title?.trim()) throw new Error('title is required');
     const id = remember({ scope: scope || 'global', kind: kind || 'lesson', title, content, source: 'operator' });
     refresh();
+    emit('config.changed', { what: 'memory' });
     res.json({ id });
   }));
   app.post('/api/memory/:id/pin', wrap((req, res) => {
     pinMemory(Number(req.params.id), req.body?.pinned !== false);
+    emit('config.changed', { what: 'memory' });
     res.json({ ok: true });
   }));
-  app.delete('/api/memory/:id', wrap((req, res) => res.json({ deleted: deleteMemory(Number(req.params.id)) })));
+  app.delete('/api/memory/:id', wrap((req, res) => {
+    const deleted = deleteMemory(Number(req.params.id));
+    emit('config.changed', { what: 'memory' });
+    res.json({ deleted });
+  }));
 
   /* ------------------------------ research ------------------------------ */
   // On-demand: search the web for the best features for this project's stack and

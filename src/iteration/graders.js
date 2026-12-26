@@ -219,6 +219,11 @@ export async function test({ sandboxRoot, changedPaths = [], iterationId = null,
   }
 
   if (!results.length) return { score: 100, summary: 'No test suite detected for the changed areas.', results };
+  // There are tests and not one could be run. That is not a pass, and it is not the change's fault either:
+  // no mark, and the reason in words. It used to be 100 with "All test suites pass", written in the commit.
+  if (results.every((r) => r.skipped)) {
+    return { score: null, summary: `Tests not run: ${[...new Set(results.map((r) => r.summary))].join('; ')}`, results, broke: [], preExisting: false, ...(lastIsolation ? { isolation: lastIsolation } : {}) };
+  }
 
   const failed = results.filter((r) => !r.ok && !r.skipped);
   const suites = [...new Set(results.map((r) => r.id))].join('/');

@@ -19,9 +19,7 @@ const ENVELOPE = new Set(['type', 'ts', 'id']); // added by bus.emit() itself
  * Promises the interface makes and nothing keeps yet. An entry here is a debt with an owner, not an
  * exemption: delete it when the event is emitted (or when the listener goes).
  */
-const OWED = {
-  'src/core/governance.js': ['health.dropped', 'cve.critical'],
-};
+const OWED = {};
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
   d.isDirectory() ? walk(path.join(dir, d.name)) : /\.m?js$/.test(d.name) ? [path.join(dir, d.name)] : []);
@@ -210,4 +208,10 @@ test('every field a listener reads is in the event it listens for', () => {
 test('the dashboard refreshes on events that exist', async () => {
   const { EVENT_KEYS } = await import('../dashboard/src/liveKeys.js');
   assert.deepEqual(Object.keys(EVENT_KEYS).filter((e) => !out.has(e)), []);
+});
+
+test('the dashboard is told when a coverage measurement ends, and which setting changed', () => {
+  // Nothing on the server listens for these two: the pages do.
+  assert.deepEqual([...out.get('coverage.measured').fields].sort(), ['available', 'error', 'pct', 'reason']);
+  assert.ok(out.get('config.changed').fields.has('what'));
 });

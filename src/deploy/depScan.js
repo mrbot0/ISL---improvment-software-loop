@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { REPO_ROOT } from '../config.js';
+import { announceCriticalVulnerabilities } from '../core/governance.js';
 
 /**
  * DEPENDENCY & CVE SCAN (ISL_IMPROVE "New high-value functions").
@@ -104,6 +105,7 @@ export async function scanDependencies({ root = REPO_ROOT } = {}) {
     projects.push({ dir: rel, status: 'ok', vulnerabilities: res.vulnerabilities, top: res.top });
   }
   _lastScan = { projects, totals, scannedAt: Date.now() };
+  try { announceCriticalVulnerabilities(_lastScan); } catch { /* the scan matters more than its announcement */ }
   return _lastScan;
 }
 

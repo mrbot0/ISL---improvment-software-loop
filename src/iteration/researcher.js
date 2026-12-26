@@ -6,8 +6,11 @@ import { addFeature, countFeaturesByStatus, listFeatures } from '../db_iteration
 import { createRun, finishRun, createProposal, setProposalStatus } from '../db.js';
 import { getProfile } from '../context/contextDb.js';
 import { projectContextBlurb } from '../context/contextManager.js';
+import { projectAreas } from '../context/contextAgent.js';
+import { inferArea } from '../core/decisionNetwork.js';
+import { hasInterface, repoShape } from '../core/projectRoots.js';
 // Live bindings — read at call time so switching projects redirects them.
-import { REPO_FACTS, REPO_ROOT, modelFor } from '../config.js';
+import { REPO_ROOT, modelFor } from '../config.js';
 import { researchFocus, scopeBrief } from '../core/scope.js';
 import { evidenceFromHistory } from './proposalEvidence.js';
 import { rulesFor } from '../memory/standingRules.js';
@@ -18,8 +21,7 @@ import { log } from '../logger.js';
  * Research: searches the web for the best features to add to THIS project — both
  * by matching its stack/domain and by looking at what similar/competitor apps
  * offer — then turns the findings into concrete, buildable ideas. Ideas span the
- * whole app: backend, services, AND the frontend (making it more beautiful and
- * usable), not just the API.
+ * whole project, whatever its parts are, and its interface when it has one.
  *
  * Ideas land in the backlog (for the iteration engine) and, for on-demand runs,
  * also as "idea" proposals so the Proposals page fills with reviewable suggestions.
@@ -43,30 +45,35 @@ export function chooseTopics(all, n, keep = 0) {
   return [...pinned, ...rest].slice(0, Math.max(n, pinned.length));
 }
 
-function topicsFor(profile, { similarApps = true, frontend = true } = {}) {
+/** What the project is, in a few words: as its profile says, or by the language it is written in. */
+function kindOf(profile) {
+  const said = (profile?.whatItIs || '').split(/[.,]/)[0].trim().slice(0, 80);
+  return said || `${repoShape(REPO_ROOT).languages[0]?.name ?? 'software'} project`;
+}
+
+export function topicsFor(profile, { similarApps = true } = {}) {
   const stack = (profile?.stack || []).slice(0, 4).join(' ');
   const what = profile?.whatItIs || '';
-  const kind = (what.split(/[.,]/)[0] || 'web application').trim().slice(0, 80);
-  const lang = REPO_FACTS.language || 'web';
+  const kind = kindOf(profile);
 
   const topics = [
     what && `best features to add to a ${kind} ${YEAR}`,
     stack && `${stack} production best practices ${YEAR}`,
-    kind && `${kind} security and reliability best practices`,
+    `${kind} security and reliability best practices`,
   ].filter(Boolean);
 
   if (similarApps) {
     topics.push(
-      kind && `apps similar to ${kind} feature comparison`,
-      kind && `${kind} competitors must-have features ${YEAR}`,
-      kind && `what features do top ${kind} apps have`,
+      `products similar to ${kind} feature comparison`,
+      `${kind} competitors must-have features ${YEAR}`,
+      `what features does the best ${kind} have`,
     );
   }
-  if (frontend) {
+  if (hasInterface(repoShape(REPO_ROOT))) {
     topics.push(
-      `${kind} UX improvements that increase engagement`,
-      `modern web app UI design trends ${YEAR}`,
-      `${lang} frontend accessibility and usability best practices`,
+      `${kind} UX improvements that make it easier to use`,
+      `${kind} UI design examples ${YEAR}`,
+      `${kind} accessibility and usability best practices`,
     );
   }
 
@@ -123,19 +130,14 @@ async function refineSearch({ topics, snippets, kind, signal, max = 3 }) {
     });
     const queries = (Array.isArray(data) ? data : data?.queries || []).filter((q) => typeof q === 'string' && q.trim()).slice(0, max);
     /*
-     * QUESTO GIRO LEGGE LE PAGINE, non i frammenti.
+     * THIS ROUND READS THE PAGES, not the snippets.
      *
-     * Misurato su una ricerca reale: i frammenti di DuckDuckGo sono 145-290 caratteri — didascalie.
-     * Lo schema di output di questo agente gli chiede pero' `competitorEvidence`, "quale prodotto
-     * fa questa cosa e cosa fa esattamente": una precisione che una didascalia non contiene. A un
-     * modello a cui si chiede un dettaglio che non ha resta solo inventarlo, ed e' il motivo per
-     * cui le proposte nate dalla ricerca restavano generiche.
+     * Measured on a real search: a snippet is 145-290 characters, a caption. The answer this agent has to
+     * give includes `competitorEvidence`, "which product does this and what exactly it does": a precision a
+     * caption does not hold, and a model asked for a detail it does not have can only make it up.
      *
-     * Il primo giro resta a frammenti: serve ad ampiezza, a capire cosa valga la pena cercare. E'
-     * questo secondo giro — gia' mirato — che deve portare sostanza, e ora apre davvero le fonti.
-     *
-     * Solo le prime due per query: scaricare pagine costa tempo di rete e spazio nel prompt, e la
-     * terza fonte su una query mirata aggiunge molto meno della prima sulla query successiva.
+     * The first round stays on snippets, because its job is breadth. Two pages per query: opening pages costs
+     * time and prompt space, and a third source on one query adds much less than the first on the next.
      */
     const found = [];
     for (const q of queries) {
@@ -144,10 +146,9 @@ async function refineSearch({ topics, snippets, kind, signal, max = 3 }) {
 
       for (const h of hits.filter((x) => x.url).slice(0, 2)) {
         const text = await readPage(h.url, { maxChars: 2500 });
-        // Una pagina che non si apre, o che e' quasi tutta navigazione, non vale una riga nel
-        // prompt: lo spazio tolto qui e' spazio tolto a una fonte che invece dice qualcosa.
+        // A page that does not open, or is mostly navigation, only takes space from a source that says something.
         if (text.length < 400) continue;
-        found.push(`- [FONTE ${h.url}] ${text}`);
+        found.push(`- [SOURCE ${h.url}] ${text}`);
       }
     }
     return { queries, snippets: found };
@@ -156,7 +157,63 @@ async function refineSearch({ topics, snippets, kind, signal, max = 3 }) {
   }
 }
 
-async function gatherIdeas({ signal, count = 6, similarApps = true, frontend = true } = {}) {
+/** What the model is asked: for the parts this project really has, and an interface only if there is one. */
+export function ideaPrompt({ count, profile = null, existing = [], snippets = [] }) {
+  const ctx = projectContextBlurb();
+  const own = projectAreas();
+  const screens = hasInterface(repoShape(REPO_ROOT));
+  // The area map tells research WHERE in this codebase a feature would live, so ideas
+  // are grounded in real directories instead of generic advice.
+  const described = Array.isArray(profile?.areas) ? profile.areas : [];
+  const areas = described.length
+    ? described.map((a) => `- ${a.name}${a.path ? ` (${a.path})` : ''}: ${a.responsibility || ''}`)
+    : own.map((a) => `- ${a}/`);
+  const names = [...(own.length ? own.slice(0, 40) : ['project']), 'docs'].map((a) => JSON.stringify(a)).join('|');
+
+  const system =
+    `${scopeBrief()}\n\n` +
+    `You are a senior product engineer${screens ? ' and designer' : ''} improving the project in the PROJECT CONTEXT. ` +
+    'Using the web research (which includes features of SIMILAR/COMPETING products) plus that context, ' +
+    'propose improvements that give a REAL, COMPLETE benefit to THIS project — not vague advice. ' +
+    'Each idea must be a fully buildable unit of work: it is only "complete" if it is wired end-to-end, ' +
+    'with every part of the project it needs in the same plan. Do not propose half a feature. ' +
+    'Prefer improvements that whoever uses the project would actually notice.\n' +
+    'Think like a product team, not a linter: what would make someone choose this project, finish a ' +
+    'task faster, or trust it more?' +
+    (screens ? ' Include at least one improvement to the interface and at least one to what is behind it.' : '') + '\n' +
+    'Return ONLY JSON: {"ideas":[{ "title", "description", "area", "priority", "impact", "inspiration", ' +
+    '"userValue", "files":[relative paths or dirs it would touch], "steps":[concrete build steps end to end], ' +
+    '"acceptance":"how we would verify it works", "severalAreas":true|false, ' +
+    '"effort":"S"|"M"|"L", "risk":"low"|"medium"|"high", "successMetric":"the number that should move, and how to read it", ' +
+    '"competitorEvidence":"which product does this and what specifically it does (or empty if none)"' +
+    (screens ? ', "uxNotes":"the interaction/visual detail that makes it feel right (empty when nothing visible changes)"' : '') + ' }]} ' +
+    `where area is ${names}, priority is 1-100. Ground "files" in the AREAS below. Set severalAreas:true when ` +
+    'the idea needs coordinated work in more than one area, and then "steps" MUST cover each of them. ' +
+    'An idea without a successMetric is not a proposal, it is a wish.';
+
+  const user = [
+    ctx || 'No project context available; infer from the research.',
+    areas.length ? `\nCODEBASE AREAS (put each idea's "files" in the right one):\n${areas.join('\n')}` : '',
+    // How its earlier ideas ended: without it, research kept proposing in the directions that had been refused.
+    evidenceFromHistory(),
+    // An idea that breaks a standing rule would only be refused further on.
+    rulesFor('planner'),
+    snippets.length ? `\nWeb research (incl. similar products):\n${snippets.join('\n')}` : '\nNo web results (offline); use your domain knowledge for this stack.',
+    existing.length ? `\nAlready in the backlog (do NOT repeat):\n${existing.slice(0, 40).join('\n')}` : '',
+    // Over-request. Ideas without build steps, without acceptance criteria, or naming files that do
+    // not exist are rejected before they reach the planner, and asking for the exact number needed
+    // meant every rejection came straight off the total.
+    `\nPropose ${count + 3} NEW improvements that each deliver a real, complete benefit${screens ? ' — a MIX of the interface and what is behind it' : ''}. ` +
+      'When an idea needs more than one area, list steps for EACH. Be concrete and specific.\n' +
+      'Every "files" entry must be a path that plausibly exists in the AREAS above — a new file is fine, ' +
+      'but its DIRECTORY must be one of the real ones listed. An invented path is worse than no path: it ' +
+      'looks specific, survives review, and fails when an agent tries to open it.\n' +
+      'At least two build steps and a concrete acceptance check per idea, or the idea is discarded.',
+  ].join('\n');
+  return { system, user };
+}
+
+async function gatherIdeas({ signal, count = 6, similarApps = true } = {}) {
   const profile = (() => {
     try {
       return getProfile();
@@ -164,7 +221,7 @@ async function gatherIdeas({ signal, count = 6, similarApps = true, frontend = t
       return null;
     }
   })();
-  const all = topicsFor(profile, { similarApps, frontend });
+  const all = topicsFor(profile, { similarApps });
   const topics = chooseTopics(all, 5, all.pinned || 0);
   const lg = log.for('researcher');
   lg.info?.(`researching (${all.pinned || 0} pinned by scope): ${topics.join(' · ')}`);
@@ -176,69 +233,14 @@ async function gatherIdeas({ signal, count = 6, similarApps = true, frontend = t
   }
 
   // Second pass, aimed at what the first pass found. This is where the specifics come from.
-  const kind = (profile?.whatItIs || 'web application').split(/[.,]/)[0].trim().slice(0, 80);
-  const refined = await refineSearch({ topics, snippets, kind, signal });
+  const refined = await refineSearch({ topics, snippets, kind: kindOf(profile), signal });
   if (refined.snippets.length) {
     lg.info?.(`follow-up searches: ${refined.queries.join(' · ')} (+${refined.snippets.length} result(s))`);
     snippets.push(...refined.snippets);
   }
 
   const existing = listFeatures({ limit: 60 }).map((f) => f.title);
-  const ctx = projectContextBlurb();
-  // The area map tells research WHERE in this codebase a feature would live, so ideas
-  // are grounded in real directories instead of generic advice.
-  const areas = Array.isArray(profile?.areas) && profile.areas.length
-    ? profile.areas.map((a) => `- ${a.name}${a.path ? ` (${a.path})` : ''}: ${a.responsibility || ''}`).join('\n')
-    : '';
-
-  const system =
-    `${scopeBrief()}\n\n` +
-    'You are a senior product engineer and designer improving the project in the PROJECT CONTEXT. ' +
-    'Using the web research (which includes features of SIMILAR/COMPETITOR apps) plus that context, ' +
-    'propose improvements that give a REAL, COMPLETE benefit to THIS app — not vague advice. ' +
-    'Each idea must be a fully buildable unit of work: it is only "complete" if it is wired end-to-end ' +
-    '(e.g. a feature that needs UI must include both the backend/service change AND the frontend change; ' +
-    'do not propose a half-feature). Prefer improvements that a user would actually notice.\n' +
-    'Think like a product team, not a linter: what would make a user choose this product, finish a ' +
-    'task faster, or trust it more? Include at least one UX/design improvement and one architectural ' +
-    'or backend capability among your ideas.\n' +
-    'Return ONLY JSON: {"ideas":[{ "title", "description", "area", "priority", "impact", "inspiration", ' +
-    '"userValue", "files":[relative paths or dirs it would touch], "steps":[concrete build steps end to end], ' +
-    '"acceptance":"how we would verify it works", "fullStack":true|false, ' +
-    '"effort":"S"|"M"|"L", "risk":"low"|"medium"|"high", "successMetric":"the number that should move, and how to read it", ' +
-    '"competitorEvidence":"which app does this and what specifically they do (or empty if none)", ' +
-    '"uxNotes":"the interaction/visual detail that makes it feel right (empty for pure backend work)" }]} ' +
-    'where area is "backend"|"frontend"|"services"|"ux"|"docs", priority is 1-100. Ground "files" in the ' +
-    'AREAS below. Set fullStack:true when the idea needs coordinated backend+frontend work, and then ' +
-    '"steps" MUST cover both. An idea without a successMetric is not a proposal, it is a wish.';
-
-  const user = [
-    ctx || 'No project context available; infer from the research.',
-    areas ? `\nCODEBASE AREAS (put each idea's "files" in the right one):\n${areas}` : '',
-    /*
-     * Anche il ricercatore deve sapere com'è andata finora.
-     *
-     * Guardava il web e il contesto del progetto, mai l'esito delle proprie proposte precedenti. Sui
-     * dati veri di questo progetto le idee nate dalla ricerca arrivano in fondo la metà delle volte,
-     * contro quasi nove su dieci di quelle nate dall'esame del codice — e tre erano già state messe
-     * da parte. Senza questo blocco continuava a proporre nella stessa direzione, e a proporre lavoro
-     * su file che avevano già respinto dieci tentativi.
-     */
-    evidenceFromHistory(),
-    // Un'idea che viola una regola permanente nasce già destinata a essere respinta a valle.
-    rulesFor('planner'),
-    snippets.length ? `\nWeb research (incl. similar apps):\n${snippets.join('\n')}` : '\nNo web results (offline); use your domain knowledge for this stack.',
-    existing.length ? `\nAlready in the backlog (do NOT repeat):\n${existing.slice(0, 40).join('\n')}` : '',
-    // Over-request. Ideas without build steps, without acceptance criteria, or naming files that do
-    // not exist are rejected before they reach the planner, and asking for the exact number needed
-    // meant every rejection came straight off the total.
-    `\nPropose ${count + 3} NEW improvements that each deliver a real, complete benefit — a MIX of backend/services and frontend/UX. ` +
-      'For anything user-facing, make it full-stack and list steps for BOTH ends. Be concrete and specific.\n' +
-      'Every "files" entry must be a path that plausibly exists in the AREAS above — a new file is fine, ' +
-      'but its DIRECTORY must be one of the real ones listed. An invented path is worse than no path: it ' +
-      'looks specific, survives review, and fails when an agent tries to open it.\n' +
-      'At least two build steps and a concrete acceptance check per idea, or the idea is discarded.',
-  ].join('\n');
+  const { system, user } = ideaPrompt({ count, profile, existing, snippets });
 
   let raw = [];
   let usage = { promptTokens: 0, evalTokens: 0 };
@@ -286,7 +288,12 @@ async function gatherIdeas({ signal, count = 6, similarApps = true, frontend = t
   return { ideas: kept, rejected, snippets: snippets.length, topics, refinedQueries: refined.queries, usage };
 }
 
-const AREAS = ['backend', 'frontend', 'services', 'ux', 'docs'];
+/** The area an idea is filed under: the one it names if the project has it, else the one of its files. */
+export function ideaArea(idea) {
+  if (idea.area === 'docs' || projectAreas().includes(idea.area)) return idea.area;
+  return inferArea((Array.isArray(idea.files) ? idea.files : []).filter((f) => typeof f === 'string'));
+}
+
 const sevFor = (p) => (p >= 80 ? 'high' : p >= 50 ? 'medium' : 'low');
 
 /**
@@ -364,7 +371,7 @@ function richDescription(idea) {
     String(idea.description || '').slice(0, 600),
     idea.userValue ? `\nUser value: ${idea.userValue}` : '',
     idea.impact ? `\nImpact: ${idea.impact}` : '',
-    idea.fullStack ? '\nScope: FULL-STACK — implement backend/service AND frontend so the feature is complete.' : '',
+    idea.severalAreas ? '\nScope: SEVERAL AREAS — change every area it needs, or the feature is not complete.' : '',
     files.length ? `\nTarget files/areas: ${files.join(', ')}` : '',
     steps.length ? `\nBuild steps:\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : '',
     idea.acceptance ? `\nAcceptance: ${idea.acceptance}` : '',
@@ -386,7 +393,7 @@ export async function research({ logger = log.for('researcher'), signal, maxNew 
     const id = addFeature({
       title: String(idea.title).slice(0, 160),
       description: richDescription(idea),
-      area: AREAS.includes(idea.area) ? (idea.area === 'ux' ? 'frontend' : idea.area) : null,
+      area: ideaArea(idea),
       source: 'research',
       priority: Math.min(100, Math.max(1, Number(idea.priority) || 50)),
     });
@@ -399,11 +406,11 @@ export async function research({ logger = log.for('researcher'), signal, maxNew 
 }
 
 /**
- * On-demand rich research: searches similar apps + frontend/UX and creates
+ * On-demand rich research: searches similar products and creates
  * reviewable "idea" proposals (so the Proposals page fills) AND backlog items.
  */
 export async function researchProposals({ signal, count = 8 } = {}) {
-  const { ideas, snippets, topics } = await gatherIdeas({ signal, count, similarApps: true, frontend: true });
+  const { ideas, snippets, topics } = await gatherIdeas({ signal, count, similarApps: true });
   if (!ideas.length) {
     emit('research.finished', { proposals: 0, snippets });
     return { created: 0, snippets };
@@ -413,7 +420,7 @@ export async function researchProposals({ signal, count = 8 } = {}) {
   let created = 0;
   for (const idea of ideas) {
     if (!idea?.title) continue;
-    const area = AREAS.includes(idea.area) ? idea.area : 'backend';
+    const area = ideaArea(idea);
     const priority = Math.min(100, Math.max(1, Number(idea.priority) || 50));
     const rationale = [
       richDescription(idea),
@@ -446,7 +453,7 @@ export async function researchProposals({ signal, count = 8 } = {}) {
     addFeature({
       title: String(idea.title).slice(0, 160),
       description: richDescription(idea),
-      area: area === 'ux' ? 'frontend' : area,
+      area,
       source: 'research',
       priority,
     });

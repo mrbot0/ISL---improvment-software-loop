@@ -1,11 +1,10 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb, initCoreSchema, db } from '../src/db.js';
 import { addFeature, backlogClaims, pickFeatures, releaseStuckClaims, setFeatureStatus } from '../src/db_iteration.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * LEAKED CLAIMS STARVE THE PLANNER.
@@ -22,7 +21,7 @@ import { addFeature, backlogClaims, pickFeatures, releaseStuckClaims, setFeature
  */
 
 before(() => {
-  const dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-claims-')), 'p.sqlite');
+  const dbFile = path.join(tempDir('claims'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 });

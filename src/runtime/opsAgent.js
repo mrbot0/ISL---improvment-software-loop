@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { llmJson } from '../iteration/llm.js';
-import { DENY_GLOBS, PRODUCT_WRITE_GLOBS, SECRET_GLOBS } from '../config.js';
+import { PRODUCT_WRITE_GLOBS } from '../config.js';
+import { offLimits } from '../core/offLimits.js';
 import { repoFiles } from '../core/projectRoots.js';
 import { NO_COMPOSE, getComposeFile } from './compose.js';
 import { matchesAny } from '../glob.js';
@@ -30,9 +31,9 @@ const LOCKFILES = [
   '**/*.lock', '**/*.lockb', '**/*-lock.json', '**/*-lock.yaml', '**/npm-shrinkwrap.json', '**/go.sum', '**/packages.lock.json',
   '**/Package.resolved', '**/gradle.lockfile',
 ];
-const mayWrite = (rel) => !rel.startsWith('..')
+const mayWrite = (root, rel) => !offLimits(root, rel)
   && matchesAny(rel, [...PRODUCT_WRITE_GLOBS, ...INFRA_GLOBS])
-  && ![DENY_GLOBS, SECRET_GLOBS, LOCKFILES].some((globs) => matchesAny(rel, globs));
+  && !matchesAny(rel, LOCKFILES);
 
 const lg = log.for('ops-agent');
 
@@ -73,7 +74,7 @@ export function filesFromLogs(logs, root) {
 }
 
 function readIfSafe(root, rel) {
-  if (matchesAny(rel, DENY_GLOBS) || matchesAny(rel, SECRET_GLOBS)) return null;
+  if (offLimits(root, rel)) return null;
   try {
     const src = fs.readFileSync(path.join(root, rel), 'utf8');
     return src.length < 14000 ? src : src.slice(0, 14000) + '\n…[truncated]';
@@ -134,7 +135,7 @@ export async function diagnoseAndFix({ target, targetRoot, logs, signal }) {
   }
 
   const rel = String(data.path).replace(/\\/g, '/').replace(/^\.?\//, '');
-  if (!mayWrite(rel)) {
+  if (!mayWrite(targetRoot, rel)) {
     lg.warn(`refused fix outside editable scope: ${rel}`);
     return { diagnosis: data.diagnosis, path: null };
   }
@@ -145,7 +146,7 @@ export async function diagnoseAndFix({ target, targetRoot, logs, signal }) {
 export function applyFix(targetRoot, fix) {
   const abs = path.join(targetRoot, fix.path);
   const norm = path.relative(targetRoot, abs).split(path.sep).join('/');
-  if (!mayWrite(norm)) {
+  if (!mayWrite(targetRoot, norm)) {
     throw new Error(`refusing to write ${norm}`);
   }
   const before = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';

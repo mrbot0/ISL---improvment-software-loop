@@ -1,4 +1,6 @@
+import { REPO_ROOT } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
+import { hasInterface, repoShape } from './projectRoots.js';
 
 /**
  * IMPROVEMENT SCOPE — the human's steering wheel.
@@ -50,15 +52,22 @@ const DEFAULT_SCOPE = {
   enforce: true, // when false the scope is advisory only (guidance text, no batch shaping)
 };
 
+/** A library or a daemon has no screens: until somebody says otherwise, its share goes to the rest. */
+const defaultFocus = () => {
+  const { files } = repoShape(REPO_ROOT);
+  return files.length && !hasInterface({ files }) ? { ...DEFAULT_SCOPE.focus, ux: 0, frontend: 0 } : { ...DEFAULT_SCOPE.focus };
+};
+
 export function getScope() {
   const saved = getSetting('improvementScope', null) || {};
-  const focus = { ...DEFAULT_SCOPE.focus };
+  const focus = defaultFocus();
   for (const k of THEME_KEYS) {
     const v = Number(saved.focus?.[k]);
     if (Number.isFinite(v) && v >= 0) focus[k] = v;
   }
   const caps = { ...DEFAULT_SCOPE.caps };
   for (const k of THEME_KEYS) {
+    if (saved.caps?.[k] === null) { delete caps[k]; continue; } // somebody took this limit away
     const v = Number(saved.caps?.[k]);
     if (Number.isFinite(v) && v > 0 && v <= 100) caps[k] = v;
   }
@@ -72,11 +81,22 @@ export function getScope() {
   };
 }
 
+/** Change the parts that are given. A limit given as null is taken away: no limit for that theme. */
 export function setScope(patch = {}) {
   const cur = getScope();
+  const caps = { ...cur.caps, ...(patch.caps || {}) };
+  for (const k of THEME_KEYS) {
+    // "No limit" is written down. A theme that is only left out gets its default limit back at the next read.
+    caps[k] ??= null;
+    if (caps[k] === null) continue;
+    // Written as it is, 0 would be dropped at the next read: the default limit comes back, or there is none.
+    const name = `caps.${k}`;
+    if (!(Number(caps[k]) > 0)) throw Object.assign(new Error(`${name} must be a positive number or null`), { status: 400 });
+    caps[k] = Math.min(100, Number(caps[k]));
+  }
   const next = {
     focus: { ...cur.focus, ...(patch.focus || {}) },
-    caps: { ...cur.caps, ...(patch.caps || {}) },
+    caps,
     directives: patch.directives != null ? String(patch.directives).slice(0, 2000) : cur.directives,
     exclude: Array.isArray(patch.exclude) ? patch.exclude.filter((t) => THEME_KEYS.includes(t)) : cur.exclude,
     research: patch.research != null ? String(patch.research).slice(0, 1000) : cur.research,

@@ -8,6 +8,7 @@ import { scanFiles } from '../iteration/structuralScan.js';
 import { extractSymbols } from '../iteration/refactorPlan.js';
 import { listMemory } from '../memory/memoryDb.js';
 import { landedCommits } from '../summary.js';
+import { listIterations } from '../db_iteration.js';
 import { guardEgress, locateModel } from '../core/egress.js';
 import { log } from '../logger.js';
 
@@ -120,6 +121,8 @@ function loadVectors() {
   return map;
 }
 
+const NOT_LANDED = new Set(['rolled_back', 'rejected', 'error', 'interrupted', 'empty']);
+
 function buildIndex() {
   const docs = [];
   for (const f of scanFiles({ root: REPO_ROOT, dirs: PRODUCT_DIRS })) {
@@ -147,7 +150,13 @@ function buildIndex() {
   try {
     for (const c of landedCommits({ limit: 150 }).commits) {
       const text = `${c.title} ${(c.filesChanged || 0)} files`;
-      docs.push({ id: `change:${c.id}`, kind: 'change', title: c.title, text, sha: c.sha, score: c.score, files: c.filesChanged, hash: hashOf(text + (c.sha || '')) });
+      docs.push({ id: `change:${c.id}`, kind: 'change', title: c.title, text, sha: c.sha, score: c.score, files: c.filesChanged, status: c.status, hash: hashOf(text + (c.sha || '')) });
+    }
+    // The ATTEMPTS that did not land. A kind of their own: the agents read a `change` as an approach that worked.
+    for (const i of listIterations(150)) {
+      if (!i.planTitle || !NOT_LANDED.has(i.status)) continue;
+      const text = `${i.planTitle} ${i.filesChanged || 0} files`;
+      docs.push({ id: `attempt:${i.id}`, kind: 'attempt', title: i.planTitle, text, score: i.scores?.total ?? null, files: i.filesChanged, status: i.status, why: i.failure?.title || i.error || null, hash: hashOf(text) });
     }
   } catch { /* history not ready */ }
 
@@ -187,7 +196,8 @@ function bm25(p, qTokens, idx) {
 }
 
 /**
- * Hybrid BM25 + vector query over the code+memory corpus.
+ * Hybrid BM25 + vector query over the code+memory corpus. Attempts that did not land are left out
+ * unless `kinds` names them.
  * @returns {{ query, results, corpus, mode }}
  */
 export async function queryIndex(query, { k = 8, kinds = null } = {}) {
@@ -198,7 +208,7 @@ export async function queryIndex(query, { k = 8, kinds = null } = {}) {
   // Optionally restrict to certain document kinds (e.g. only past changes) so they rank among
   // themselves rather than being crowded out by the far larger code corpus.
   const kindSet = kinds ? new Set(kinds) : null;
-  const postings = kindSet ? idx.postings.filter((p) => kindSet.has(p.doc.kind)) : idx.postings;
+  const postings = idx.postings.filter((p) => (kindSet ? kindSet.has(p.doc.kind) : p.doc.kind !== 'attempt'));
 
   // Lexical pass over the (optionally filtered) corpus.
   const lex = [];
@@ -241,7 +251,7 @@ export async function queryIndex(query, { k = 8, kinds = null } = {}) {
     lexical: Math.round(lexical * 100) / 100,
     cosine: cos != null ? Math.round(cos * 1000) / 1000 : null,
     symbols: p.doc.symbols?.slice(0, 8), scope: p.doc.scope, memKind: p.doc.memKind,
-    sha: p.doc.sha, changeScore: p.doc.score, files: p.doc.files,
+    sha: p.doc.sha, changeScore: p.doc.score, files: p.doc.files, status: p.doc.status, why: p.doc.why,
     snippet: snippetFor(p.doc, qTokens),
   }));
   return { query, results, corpus: idx.N, mode };
@@ -249,13 +259,14 @@ export async function queryIndex(query, { k = 8, kinds = null } = {}) {
 
 /**
  * Retrieve the most similar PAST landed changes for a task description — the implementer's "you've
- * solved this shape of problem before" lookup. Filters the hybrid results to landed changes.
+ * solved this shape of problem before" lookup. Filters the hybrid results to landed changes; with
+ * `attempts` it adds the runs that did not land, each with how it ended (`status`) and `why`.
  */
-export async function similarChanges(query, { k = 5 } = {}) {
-  const { results, mode } = await queryIndex(query, { k, kinds: ['change'] });
+export async function similarChanges(query, { k = 5, attempts = false } = {}) {
+  const { results, mode } = await queryIndex(query, { k, kinds: attempts ? ['change', 'attempt'] : ['change'] });
   const changes = results
     .slice(0, k)
-    .map((r) => ({ id: r.id.replace('change:', ''), title: r.title, sha: r.sha, score: r.changeScore, files: r.files, similarity: r.score }));
+    .map((r) => ({ id: r.id.replace(/^\w+:/, ''), title: r.title, sha: r.sha ?? null, status: r.status, why: r.why ?? null, score: r.changeScore, files: r.files, similarity: r.score }));
   return { query, mode, changes };
 }
 

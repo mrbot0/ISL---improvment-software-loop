@@ -1,5 +1,6 @@
 import { db, registerSchema } from '../db.js';
 import { log } from '../logger.js';
+import { recordedArea } from './decisionNetwork.js';
 
 /**
  * MEMORIA DEGLI ESITI PER MODELLO — la base su cui il routing puo' correggersi.
@@ -55,7 +56,7 @@ registerSchema(() => {
     model        TEXT NOT NULL,
     params_b     REAL,             -- la taglia al momento del tentativo (models.js -> paramsB)
     kind         TEXT,             -- improvement | feature
-    area         TEXT,             -- backend | frontend | services | infra
+    area         TEXT,             -- la cartella del progetto su cui verte il task
     ts           INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_model_attempts_task ON model_attempts(task_id);
@@ -85,19 +86,17 @@ export const GENRE_NONE = '*';
  *
  * Due dimensioni sono anche il massimo che si possa permettere: ogni dimensione in piu' divide i
  * campioni, e un verdetto senza campioni e' solo un'opinione.
+ *
+ * `backend` used to be recorded for every file of a project without a backend/: that word is read again
+ * from the files of the task, so an old attempt and a new one on the same folder have the same genre.
  */
 export function genreOf(task = {}) {
   const kind = String(task?.kind ?? '').trim();
-  const area = String(task?.area ?? '').trim();
+  let area = String(task?.area ?? '').trim();
+  if (area === 'backend') area = recordedArea(area, typeof task.files === 'string' ? task.files : JSON.stringify(task.files ?? []));
   if (!kind && !area) return GENRE_NONE;
   return `${kind || 'task'}/${area || 'general'}`;
 }
-
-// La stessa espressione, in SQL. Deve restare d'accordo con genreOf(): e' l'unica cosa che lega
-// quello che si scrive a quello che si interroga.
-const GENRE_SQL =
-  "CASE WHEN COALESCE(a.kind,'') = '' AND COALESCE(a.area,'') = '' THEN '" + GENRE_NONE + "'" +
-  " ELSE COALESCE(NULLIF(a.kind,''),'task') || '/' || COALESCE(NULLIF(a.area,''),'general') END";
 
 /* ------------------------------- registrazione ---------------------------- */
 
@@ -163,7 +162,9 @@ const SETTLED_SQL = `
   SELECT a.model AS model,
          t.agent AS agent,
          a.role AS role,
-         ${GENRE_SQL} AS genre,
+         a.kind AS kind,
+         a.area AS area,
+         CASE WHEN a.area = 'backend' THEN t.files END AS files,
          a.params_b AS params_b,
          a.ts AS ts,
          CASE
@@ -188,6 +189,27 @@ const COUNTS = `COUNT(*) AS trials,
        SUM(CASE WHEN outcome = 'lost' THEN 1 ELSE 0 END) AS lost,
        MAX(params_b) AS params_b,
        MAX(ts) AS last_ts`;
+
+/** The settled attempts that match, summed by model, role and genre. */
+function byGenre(where, args) {
+  const rows = db
+    .prepare(
+      `WITH settled AS (${SETTLED_SQL}) SELECT model, role, kind, area, files, ${COUNTS} FROM settled ` +
+        `WHERE ${["outcome <> 'open'", ...where].join(' AND ')} GROUP BY model, role, kind, area, files`,
+    )
+    .all(...args);
+  const out = new Map();
+  for (const r of rows) {
+    const genre = genreOf(r);
+    const key = [r.model, r.role, genre].join('\n');
+    const sum = out.get(key);
+    if (!sum) { out.set(key, { ...r, genre }); continue; }
+    for (const k of ['trials', 'landed', 'failed', 'lost']) sum[k] += r[k];
+    sum.params_b = Math.max(sum.params_b ?? 0, r.params_b ?? 0) || null;
+    sum.last_ts = Math.max(sum.last_ts, r.last_ts);
+  }
+  return [...out.values()];
+}
 
 const r3 = (x) => Math.round(x * 1000) / 1000;
 
@@ -233,15 +255,11 @@ const ZERO = (model, role, genre) => statOf(null, { model, role, genre });
 export function outcomeFor(model, role, genre = null) {
   try {
     if (!model || !role) return ZERO(model ?? null, role ?? null, genre);
-    const where = ["outcome <> 'open'", 'model = ?', 'role = ?'];
+    const where = ['model = ?', 'role = ?'];
     const args = [model, role];
-    if (genre != null) {
-      where.push('genre = ?');
-      args.push(genre);
-    }
-    const row = db
-      .prepare(`WITH settled AS (${SETTLED_SQL}) SELECT ${COUNTS} FROM settled WHERE ${where.join(' AND ')}`)
-      .get(...args);
+    const row = genre == null
+      ? db.prepare(`WITH settled AS (${SETTLED_SQL}) SELECT ${COUNTS} FROM settled WHERE outcome <> 'open' AND ${where.join(' AND ')}`).get(...args)
+      : byGenre(where, args).find((r) => r.genre === genre);
     return statOf(row, { model, role, genre });
   } catch (e) {
     lg.warn(`could not read model outcomes: ${e.message}`);
@@ -272,7 +290,7 @@ export function agentModelStats(agent, { role = 'implement' } = {}) {
  */
 export function modelOutcomeLedger({ role = null, model = null, limit = 200 } = {}) {
   try {
-    const where = ["outcome <> 'open'"];
+    const where = [];
     const args = [];
     if (model) {
       where.push('model = ?');
@@ -282,12 +300,9 @@ export function modelOutcomeLedger({ role = null, model = null, limit = 200 } = 
       where.push('role = ?');
       args.push(role);
     }
-    return db
-      .prepare(
-        `WITH settled AS (${SETTLED_SQL}) SELECT model, role, genre, ${COUNTS} FROM settled ` +
-          `WHERE ${where.join(' AND ')} GROUP BY model, role, genre ORDER BY trials DESC, model LIMIT ?`,
-      )
-      .all(...args, limit)
+    return byGenre(where, args)
+      .sort((a, b) => b.trials - a.trials || (a.model < b.model ? -1 : 1))
+      .slice(0, limit)
       .map((r) => statOf(r));
   } catch (e) {
     lg.warn(`could not read the model ledger: ${e.message}`);

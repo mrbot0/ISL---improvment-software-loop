@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { CODE_EXTENSIONS, codeGlobsUnder } from './languages.js';
+import { CODE_EXTENSIONS, LANGUAGES, codeGlobsUnder, isCodeLanguage, languageOf } from './languages.js';
+import { GENERATED_DIRS, isTestPath } from './core/projectRoots.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -124,6 +125,8 @@ export const llm = {
 
 export const server = {
   port: int(process.env.PORT, 7878),
+  // Empty: every network interface. 127.0.0.1: only this machine can reach ISL.
+  host: (process.env.ISL_HOST || '').trim() || undefined,
 };
 
 export const authCfg = {
@@ -131,7 +134,6 @@ export const authCfg = {
   // the first person to log in with this email sets the password (owner claim).
   seedAdminEmail: (process.env.ADMIN_EMAIL || 'admin@example.com').toLowerCase(),
   sessionTtlMs: int(process.env.SESSION_TTL_HOURS, 24 * 7) * 3600_000,
-  secret: process.env.AUTH_SECRET || 'isl-dev-secret-change-me',
 };
 
 export const autonomy = {
@@ -175,15 +177,84 @@ const exists = (root, rel) => {
   }
 };
 
-const CANDIDATE_DIRS = [
-  'backend/server',
-  'backend/src',
-  'backend/tests',
-  'frontend/app',
-  'frontend/src',
-  'services',
-  'docs',
-];
+/** The two sides of the best known layout, with the folders each one is known to keep its code in. */
+const SIDES = {
+  backend: ['backend/server', 'backend/src', 'backend/tests'],
+  frontend: ['frontend/app', 'frontend/src'],
+};
+/** What each side was always read for, also before a file of it exists. */
+const SIDE_EXTENSIONS = { backend: ['.js'], frontend: ['.jsx', '.js'] };
+
+/** Folders that help to build, show or document a product. They hold code and are not the product. */
+const HELPERS = /^(_.*|scripts?|tools?|docs?|examples?|samples?|demos?|bench(marks?)?|e2e|cypress|playwright|fixtures?|mocks?|public|static|assets|migrations?)$/i;
+/** Languages of tooling and of the database: they never make a folder a product folder, or a project "a shell project". */
+const isTooling = (key) => LANGUAGES[key].family === 'ops' || ['sql', 'plsql', 'tsql', 'prisma'].includes(key);
+
+const subfolders = (root, rel) => {
+  try {
+    return fsSync.readdirSync(path.join(root, rel), { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !GENERATED_DIRS.has(e.name))
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * The code files under a folder, nearest first, tests left out. It gives up after `maxDirs` folders: it
+ * runs at every start, and the repository may be of any size.
+ */
+function* codeUnder(root, rel, maxDirs) {
+  const queue = [rel === '.' ? '' : `${rel}/`];
+  for (let i = 0; i < queue.length && i < maxDirs; i++) {
+    let entries;
+    try { entries = fsSync.readdirSync(path.join(root, queue[i]), { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      const file = queue[i] + e.name;
+      if (e.isDirectory()) {
+        if (!e.name.startsWith('.') && !GENERATED_DIRS.has(e.name)) queue.push(`${file}/`);
+      } else if (e.isFile()) {
+        const key = languageOf(e.name);
+        if (key && isCodeLanguage(key) && !isTestPath(file)) yield { key, ext: path.extname(e.name).toLowerCase() };
+      }
+    }
+  }
+}
+const holdsProduct = (root, rel) => codeUnder(root, rel, 1000).some((f) => !isTooling(f.key));
+
+/** The folders git is told to ignore: reports, exports, a local copy of something. */
+function ignoredByGit(root, dirs) {
+  if (!dirs.length) return new Set();
+  try {
+    const out = execFileSync(gitBin(), ['check-ignore', ...dirs.map((d) => `${d}/`)], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return new Set(out.split('\n').map((l) => l.trim().replace(/\/$/, '')).filter(Boolean));
+  } catch {
+    return new Set(); // none is ignored, or this is not a git repository
+  }
+}
+
+/**
+ * The folders the product is in. `['.']` unless the repository has the backend/frontend layout: there the
+ * known folders come first, in the order they always had, then whatever else holds product code. Naming
+ * only the known ones left a Python `backend/app` or a `mobile/` beside them out of every agent's sight.
+ */
+function detectProductDirs(root) {
+  const known = Object.values(SIDES).flat().filter((d) => exists(root, d));
+  if (!known.length) return ['.'];
+
+  const beside = (dirs) => dirs.filter((d) => !HELPERS.test(path.posix.basename(d)) && holdsProduct(root, d));
+  const sides = Object.entries(SIDES).map(([side, names]) => {
+    const here = names.filter((d) => known.includes(d));
+    // Only tests in the usual places, or nothing at all: the whole side is one project.
+    if (!here.some((d) => d !== 'backend/tests')) return holdsProduct(root, side) ? [side] : here;
+    return [...here, ...beside(subfolders(root, side).map((n) => `${side}/${n}`).filter((d) => !names.includes(d)))];
+  });
+  const others = beside(subfolders(root, '.').filter((d) => !SIDES[d] && d !== 'services' && d !== 'docs'));
+  const found = [...sides.flat(), ...['services', 'docs'].filter((d) => exists(root, d)), ...others];
+  const ignored = ignoredByGit(root, found.filter((d) => !known.includes(d) && d !== 'services' && d !== 'docs'));
+  return found.filter((d) => !ignored.has(d));
+}
 
 function detectBaseBranch(root, override) {
   if (override) return override;
@@ -199,42 +270,21 @@ function detectBaseBranch(root, override) {
   }
 }
 
-function detectRepoFacts(root, productDirs) {
-  const listDir = (rel) => {
-    try {
-      return fsSync.readdirSync(path.join(root, rel), { withFileTypes: true });
-    } catch {
-      return [];
-    }
-  };
-  let ts = 0;
-  let js = 0;
-  const sniff = (rel, depth = 0) => {
-    if (depth > 3 || ts > 3) return;
-    for (const e of listDir(rel)) {
-      if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
-      const p = `${rel}/${e.name}`;
-      if (e.isDirectory()) sniff(p, depth + 1);
-      else if (/\.tsx?$/.test(e.name)) ts++;
-      else if (/\.jsx?$/.test(e.name)) js++;
-    }
-  };
-  for (const d of productDirs) sniff(d);
-  const language = ts > js ? 'typescript' : 'javascript';
-  const services = exists(root, 'services')
-    ? listDir('services').filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name)
-    : [];
-  const prismaSchema =
-    ['backend/prisma_new/schema.prisma', 'backend/prisma/schema.prisma', 'prisma/schema.prisma'].find((r) => exists(root, r)) || null;
-  const frontendDir = productDirs.find((d) => d.startsWith('frontend/')) || null;
-  const backendDirs = productDirs.filter((d) => d.startsWith('backend/') && !d.includes('tests'));
+const inSide = (side) => (d) => d === side || d.startsWith(`${side}/`);
+const isTestDir = (d) => d.includes('tests');
+
+function detectRepoFacts(root, productDirs, samples) {
+  const count = new Map();
+  for (const f of samples) count.set(f.key, (count.get(f.key) || 0) + 1);
+  const byUse = [...count.keys()].sort((a, b) => isTooling(a) - isTooling(b) || count.get(b) - count.get(a));
+  const language = byUse[0] ?? null;
   return {
     language,
-    extensions: language === 'typescript' ? ['.ts', '.tsx'] : ['.js', '.jsx'],
-    services,
-    prismaSchema,
-    frontendDir,
-    backendDirs,
+    extensions: language ? LANGUAGES[language].exts : [],
+    services: subfolders(root, 'services'),
+    prismaSchema: ['backend/prisma_new/schema.prisma', 'backend/prisma/schema.prisma', 'prisma/schema.prisma'].find((r) => exists(root, r)) || null,
+    frontendDir: productDirs.find(inSide('frontend')) || null,
+    backendDirs: productDirs.filter((d) => inSide('backend')(d) && !isTestDir(d)),
     productDirs,
   };
 }
@@ -246,15 +296,12 @@ function detectRepoFacts(root, productDirs) {
  */
 export function resolveProjectConfig({ id = 'default', codePath, baseBranch: baseBranchOverride } = {}) {
   const root = path.resolve(codePath || DEFAULT_PROJECT.codePath);
-  const detectedDirs = CANDIDATE_DIRS.filter((d) => exists(root, d));
-
+  const productDirs = detectProductDirs(root);
   // Any other layout (a Python service, a Go monolith, a single package): the WHOLE repository is the
-  // product surface. What tells the two apart is a backend/ or a frontend/. `docs` and `services` do
-  // not: a repository with `src/` and `docs/` used to have its documentation as its only product, and
-  // no agent ever saw the code.
-  const wholeRepo = !detectedDirs.some((d) => d.startsWith('backend/') || d.startsWith('frontend/'));
-  const productDirs = wholeRepo ? ['.'] : detectedDirs;
-  const codeDirs = productDirs.filter((d) => d !== 'docs' && !d.includes('tests'));
+  // product surface.
+  const wholeRepo = productDirs[0] === '.';
+  const codeDirs = productDirs.filter((d) => d !== 'docs' && !isTestDir(d));
+  const samples = new Map(codeDirs.map((d) => [d, [...codeUnder(root, d, 300)]]));
 
   // Every code file, in every known language, under the product surface — the
   // scope that makes an agent language-agnostic.
@@ -262,14 +309,22 @@ export function resolveProjectConfig({ id = 'default', codePath, baseBranch: bas
     ? CODE_EXTENSIONS.map((e) => `**/*${e}`)
     : productDirs.flatMap((d) => codeGlobsUnder(d));
 
+  // The usual extensions of a side, then the ones its files really have.
+  const globsOf = (dirs, usual) => dirs.flatMap((d) => {
+    const found = (samples.get(d) || []).filter((f) => !isTooling(f.key)).map((f) => f.ext);
+    return [...new Set([...usual, ...found])].map((e) => `${d}/**/*${e}`);
+  });
+  const backendDirs = codeDirs.filter(inSide('backend'));
+  const servicesDirs = !wholeRepo && exists(root, 'services') ? ['services'] : [];
   const surface = {
-    backend: detectedDirs.filter((d) => d.startsWith('backend/') && !d.includes('tests')).map((d) => `${d}/**/*.js`),
-    frontend: detectedDirs.filter((d) => d.startsWith('frontend/')).flatMap((d) => [`${d}/**/*.jsx`, `${d}/**/*.js`]),
-    services: exists(root, 'services') ? ['services/**/*.js'] : [],
+    backend: globsOf(backendDirs, SIDE_EXTENSIONS.backend),
+    frontend: globsOf(codeDirs.filter(inSide('frontend')), SIDE_EXTENSIONS.frontend),
+    services: globsOf(servicesDirs, ['.js']),
+    // Empty in a repository that is one product: a test goes where that project keeps its tests.
     tests: [
-      ...detectedDirs.filter((d) => d.includes('tests')).map((d) => `${d}/**`),
-      ...detectedDirs.filter((d) => d.startsWith('backend/') && !d.includes('tests')).map((d) => `${d}/**/__tests__/**`),
-      ...(exists(root, 'services') ? ['services/**/__tests__/**'] : []),
+      ...productDirs.filter(isTestDir).map((d) => `${d}/**`),
+      ...backendDirs.flatMap((d) => (d === 'backend' ? ['__tests__', 'tests', 'test', 'spec'] : ['__tests__']).map((t) => `${d}/**/${t}/**`)),
+      ...servicesDirs.map((d) => `${d}/**/__tests__/**`),
     ],
     all: allCodeGlobs, // all code files, all languages
   };
@@ -283,7 +338,7 @@ export function resolveProjectConfig({ id = 'default', codePath, baseBranch: bas
     codeDirs,
     productWriteGlobs: wholeRepo ? ['**'] : productDirs.map((d) => `${d}/**`),
     surfaceGlobs: surface,
-    repoFacts: detectRepoFacts(root, productDirs),
+    repoFacts: detectRepoFacts(root, productDirs, [...samples.values()].flat()),
     worktreeDir: path.join(os.tmpdir(), 'isl-agent-worktrees', String(id)),
   };
 }
@@ -301,8 +356,8 @@ export let CODE_DIRS = [];
 export let PRODUCT_WRITE_GLOBS = [];
 export let SURFACE_GLOBS = { backend: [], frontend: [], services: [], tests: [], all: [] };
 export let REPO_FACTS = {
-  language: 'javascript',
-  extensions: ['.js', '.jsx'],
+  language: null,
+  extensions: [],
   services: [],
   prismaSchema: null,
   frontendDir: null,
@@ -323,6 +378,7 @@ export function setActiveProjectConfig(resolved) {
   SURFACE_GLOBS = resolved.surfaceGlobs;
   REPO_FACTS = resolved.repoFacts;
   WORKTREE_DIR = resolved.worktreeDir;
+  DENY_GLOBS = denyGlobs();
   return resolved;
 }
 
@@ -350,19 +406,16 @@ export const iteration = {
 
 /* ------------------------------- guardrails ------------------------------- */
 
-export const DENY_GLOBS = [
+/** What no agent may read or write, in any project: dependencies, output, binaries, ISL's own data. */
+const ALWAYS_DENIED = [
   '**/node_modules/**',
   '**/.git/**',
   '**/dist/**',
   '**/build/**',
   '**/coverage/**',
   '**/.data/**',
-  'agents/**',
-  '_archive/**',
-  '.claude/**',
   '**/.claude/**',
-  'graphify-out/**',
-  'logs/**',
+  '**/*.log',
   '**/*.bundle',
   '**/uploads/**',
   '**/package-lock.json',
@@ -375,6 +428,13 @@ export const DENY_GLOBS = [
   '**/*.ico',
   '**/*.woff*',
 ];
+
+/** The list for the active project. ISL can improve itself, and its databases may be anywhere in its folder. */
+function denyGlobs() {
+  const data = path.relative(REPO_ROOT, DATA_DIR).split(path.sep).join('/');
+  return data && !data.startsWith('..') && !path.isAbsolute(data) ? [...ALWAYS_DENIED, `${data}/**`] : ALWAYS_DENIED;
+}
+export let DENY_GLOBS = denyGlobs();
 
 export const SECRET_GLOBS = ['**/.env', '**/.env.*', '**/*.pem', '**/*.key', '**/id_rsa*'];
 

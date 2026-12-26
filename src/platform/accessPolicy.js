@@ -26,6 +26,7 @@ const RULES = [
 
   [/^\/api\/governance\/roles(\/|$)/, 'roles.write'],
   [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|change-budget)(\/|$)/, 'governance.write'],
+  [/^\/api\/managers\/[^/]+\/enabled$/, 'governance.write'],
 
   [/^\/api\/review-queue\/[^/]+\/decide$/, 'review.decide'],
   [/^\/api\/proposals\/[^/]+\/(approve|reject|apply)$/, 'review.decide'],
@@ -59,6 +60,9 @@ const RECORD_READS = new RegExp('^/api/(' + [
   'deploy(/cloud)?', 'dora', 'services', 'events',
 ].join('|') + ')$');
 
+/** The folders of the whole machine, not of a project. The route also asks for an administrator. */
+const MACHINE_READS = /^\/api\/projects\/browse$/;
+
 const isRead = (method) => method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
 
 /**
@@ -73,7 +77,7 @@ const isApi = (path) => path === '/api' || path.startsWith('/api/');
 /** The capability a request needs, or null when being signed in is enough. */
 export function capabilityFor(method, rawPath) {
   const path = normalPath(rawPath);
-  if (isRead(method)) return RECORD_READS.test(path) ? null : 'code.read';
+  if (isRead(method)) return MACHINE_READS.test(path) ? 'governance.write' : RECORD_READS.test(path) ? null : 'code.read';
   const rule = RULES.find(([re]) => re.test(path));
   return rule ? rule[1] : 'governance.write';
 }
@@ -124,6 +128,18 @@ export function sameOrigin(headers = {}) {
  * role without `code.read` is told THAT something happened and refreshes its own views; it does not
  * receive the content through a side door.
  */
+/**
+ * Whether a release goes ahead against the rules of the project, and who says so. Setting a rule aside weighs
+ * as much as changing it, so it takes the same right; the release itself writes it in the audit record.
+ */
+export function overrideOf(req) {
+  if (!req.body?.override) return { override: false };
+  if (!can(ACTIVE_PROJECT_ID, req.user, 'governance.write')) {
+    throw Object.assign(new Error('your role in this project cannot release against its rules'), { status: 403 });
+  }
+  return { override: true, by: req.user?.email || req.user?.id };
+}
+
 export function eventFor(user, event) {
   if (can(ACTIVE_PROJECT_ID, user, 'code.read')) return event;
   const { id, type, ts, iterationId, agentId, proposalId, status, phase } = event;
@@ -134,6 +150,12 @@ export function eventFor(user, event) {
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
 export function rejectForeignOrigin(req, res, next) {
+  // A read has no `Origin`, but the browser says which kind of page asked. Any page can open an address with the
+  // operator's session, and a folder of another computer is opened with the credentials of this one.
+  const site = req.headers['sec-fetch-site'];
+  if (MACHINE_READS.test(normalPath(req.path)) && /^(same|cross)-site$/.test(site)) {
+    return res.status(403).json({ error: `request refused: it came from another site (${site})` });
+  }
   if (isRead(req.method) || !isApi(normalPath(req.path)) || sameOrigin(req.headers)) return next();
   return res.status(403).json({ error: `request refused: it came from another site (${req.headers.origin})` });
 }

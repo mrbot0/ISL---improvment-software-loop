@@ -82,13 +82,17 @@ export class BaseManager {
     }
   }
 
+  _offBrief() {
+    return { status: 'idle', headline: `${this.name} is disabled.`, recommendations: [] };
+  }
+
   setEnabled(on) {
     setSetting(`manager.enabled.${this.name}`, !!on);
     if (!on) {
       this._asks.clear();
       this._requests.clear();
       this._lessons.clear();
-      this.setBrief({ status: 'idle', headline: `${this.name} is disabled.`, recommendations: [] });
+      this.setBrief(this._offBrief());
     } else {
       this.analyze?.();
     }
@@ -503,7 +507,9 @@ export class BaseManager {
     this._stopped = false;
     this._listenForMessages();
     this._forgetAlarm(); // from before a restart: if it is still true it is raised again in a moment
-    this._publish();
+    // It never looks at anything while it is off, so nothing else would replace the words it was born with.
+    if (this.isEnabled()) this._publish();
+    else this.setBrief(this._offBrief());
     this._timer = setInterval(() => this._publish(), this.publishIntervalMs);
     if (this._timer.unref) this._timer.unref();
     if (OWNERS[this.name]) {

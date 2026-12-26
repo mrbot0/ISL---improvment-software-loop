@@ -9,6 +9,10 @@ import { landedCommits } from '../summary.js';
 import { listFindings, getProfile } from './contextDb.js';
 import { projectContextBlurb, areaBrief } from './contextManager.js';
 import { scopeBrief } from '../core/scope.js';
+import { inferArea } from '../core/decisionNetwork.js';
+import { isTestPath, repoShape } from '../core/projectRoots.js';
+import { isCodeLanguage, languageOf } from '../languages.js';
+import { REPO_ROOT } from '../config.js';
 
 /**
  * THE CONTEXT AGENT.
@@ -78,9 +82,9 @@ export function situationSnapshot() {
   } catch { /* no iterations */ }
 
   try {
-    snap.recentlyLanded = landedCommits()
+    snap.recentlyLanded = landedCommits().commits
       .slice(0, 5)
-      .map((c) => ({ sha: c.sha, title: c.title || c.planTitle || c.summary || 'change', score: c.score ?? c.totalScore ?? null }));
+      .map((c) => ({ sha: c.sha, title: c.title, score: c.score }));
   } catch { /* no history */ }
 
   try {
@@ -110,6 +114,17 @@ export function areaMap() {
   } catch {
     return [];
   }
+}
+
+/** The areas of the active project: the packages and folders that hold its code, the largest first. */
+export function projectAreas() {
+  const size = new Map();
+  for (const file of repoShape(REPO_ROOT).files) {
+    if (!file.includes('/') || isTestPath(file) || !isCodeLanguage(languageOf(file.slice(file.lastIndexOf('/') + 1)))) continue;
+    const area = inferArea([file]);
+    size.set(area, (size.get(area) || 0) + 1);
+  }
+  return [...size].sort((a, b) => b[1] - a[1]).map(([name]) => name);
 }
 
 /**

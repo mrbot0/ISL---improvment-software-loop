@@ -1,7 +1,5 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   openProjectDb,
@@ -11,6 +9,7 @@ import {
   createProposal,
   setProposalStatus,
 } from '../src/db.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * I MANAGER AVEVANO DUE CANALI E CONCLUDEVANO COMUNQUE DA SOLI.
@@ -33,7 +32,7 @@ let mgrs;
 let mod;
 
 before(async () => {
-  dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-peerreads-')), 'p.sqlite');
+  dbFile = path.join(tempDir('peerreads'), 'p.sqlite');
   openProjectDb(dbFile);
 
   /*

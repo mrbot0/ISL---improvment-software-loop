@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DENY_GLOBS, PRODUCT_DIRS, PRODUCT_WRITE_GLOBS, SECRET_GLOBS, MAX_READ_BYTES } from '../config.js';
+import { PRODUCT_DIRS, PRODUCT_WRITE_GLOBS, MAX_READ_BYTES } from '../config.js';
+import { offLimits } from '../core/offLimits.js';
 import { matchesAny } from '../glob.js';
-import { git } from '../sandbox/worktree.js';
+import { forbiddenPaths } from '../core/governance.js';
+import { changedFiles, git } from '../sandbox/worktree.js';
 import { runSuite } from '../sandbox/runSuite.js';
 import { projectRoots, projectsTouched } from '../core/projectRoots.js';
 import { parseCheckAll, testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
@@ -34,15 +36,41 @@ export function fileAtBase(root, rel) {
   }
 }
 
+/** Run the tests of the project and take back every file they wrote: it is nobody's change, and it would land as one. */
+async function leavingNothing(root, runTests) {
+  let before = null;
+  try { before = new Set(changedFiles(root)); } catch { /* git cannot say, so nothing is taken back */ }
+  try {
+    return await runTests();
+  } finally {
+    let now = [];
+    try { now = before ? changedFiles(root) : []; } catch { /* the same */ }
+    for (const f of now) {
+      if (before.has(f)) continue;
+      try {
+        if (fileAtBase(root, f) == null) fs.rmSync(path.join(root, f), { force: true });
+        else git(['checkout', '-q', 'HEAD', '--', f], root);
+      } catch { /* still held by a program the tests started */ }
+    }
+  }
+}
+
 function resolve(sandboxRoot, p, { write = false } = {}) {
   if (typeof p !== 'string' || !p.trim()) throw new ToolError('path is required');
   const rel = p.replace(/\\/g, '/').replace(/^\.?\//, '');
   const abs = path.resolve(sandboxRoot, rel);
   const norm = path.relative(sandboxRoot, abs).split(path.sep).join('/');
   if (norm.startsWith('..') || path.isAbsolute(norm)) throw new ToolError(`path escapes the sandbox: ${p}`);
-  if (matchesAny(norm, DENY_GLOBS) || matchesAny(norm, SECRET_GLOBS)) throw new ToolError(`path is not allowed: ${norm}`);
+  if (offLimits(sandboxRoot, norm)) throw new ToolError(`path is not allowed: ${norm}`);
   if (write && !matchesAny(norm, implementerWriteGlobs())) {
     throw new ToolError(`writes are restricted to ${PRODUCT_DIRS.join(', ')} — not ${norm}`);
+  }
+  const [closed] = write ? forbiddenPaths([norm]) : [];
+  if (closed) {
+    throw new ToolError(
+      `${norm} is protected by the operator (rule ${closed.rule}): no agent may change it, and a change that does is refused as a whole. `
+        + 'Do your task without this file. If that is not possible, say in finish() what a person has to change there.',
+    );
   }
   return { abs, rel: norm };
 }
@@ -381,7 +409,7 @@ export function makeImplementerTools(sandboxRoot, { held = new Map() } = {}) {
         const suite = testCommandFor(sandboxRoot, dir);
         if (!suite || seen.has(suite.cwd)) continue;
         seen.add(suite.cwd);
-        const res = await runSuite(sandboxRoot, suite);
+        const res = await leavingNothing(sandboxRoot, () => runSuite(sandboxRoot, suite));
         if (toolMissing(res)) { notRun.push(whyNotRun(res, suite.id)); continue; }
         if (res.exitCode !== 0) {
           return `✕ tests FAIL in ${dir} (${suite.id}, exit ${res.exitCode}). Fix the code and run_tests again.\n\n--- output (tail) ---\n${(res.output || '').slice(-2500)}`;

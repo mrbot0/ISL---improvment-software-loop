@@ -4,6 +4,7 @@ import { startDependencyScan } from '../deploy/depScan.js';
 import { seedCoverageBacklog } from '../iteration/coverageScan.js';
 import { seedStructuralBacklog } from '../iteration/structuralScan.js';
 import { recordHealthSnapshot } from '../iteration/healthIndex.js';
+import { announceHealthDrop } from './governance.js';
 import { crossProjectPlan, applyCrossProjectTransfer } from './crossProject.js';
 import { startEmbeddingBuild } from '../context/knowledgeIndex.js';
 
@@ -27,10 +28,17 @@ const DEFAULTS = {
   tasks: { deps: true, coverage: true, structural: true, health: true, crossProject: false, embeddings: true },
 };
 
+/** A whole number, also written as text. Number() alone reads nothing at all as 0: midnight, or Sunday. */
+const whole = (v) => (typeof v === 'number' || /^\d+$/.test(v) ? Number(v) : NaN);
+
 function clampHour(v, dflt) {
-  const n = Number(v);
+  const n = whole(v);
   return Number.isInteger(n) && n >= 0 && n <= 23 ? n : dflt;
 }
+
+
+/** The valid days of a list, 0 = Sunday … 6 = Saturday. */
+const weekdays = (list) => (Array.isArray(list) ? [...new Set(list.map(whole))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort() : []);
 
 export function getSchedule() {
   const saved = getSetting('improvementWindows', null) || {};
@@ -38,18 +46,23 @@ export function getSchedule() {
     enabled: !!saved.enabled,
     startHour: clampHour(saved.startHour, DEFAULTS.startHour),
     endHour: clampHour(saved.endHour, DEFAULTS.endHour),
-    days: Array.isArray(saved.days) && saved.days.length ? saved.days.filter((d) => d >= 0 && d <= 6) : DEFAULTS.days,
+    // An empty list can only come from before `setSchedule` refused it, when it always meant every day.
+    days: weekdays(saved.days).length ? weekdays(saved.days) : DEFAULTS.days,
     tasks: { ...DEFAULTS.tasks, ...(saved.tasks || {}) },
   };
 }
 
 export function setSchedule(patch = {}) {
   const cur = getSchedule();
+  const days = Array.isArray(patch.days) ? weekdays(patch.days) : cur.days;
+  if (!days.length) {
+    throw Object.assign(new Error('Choose at least one day (0 is Sunday, 6 is Saturday). To stop the scheduled work, turn it off instead.'), { status: 400 });
+  }
   const next = {
     enabled: patch.enabled != null ? !!patch.enabled : cur.enabled,
     startHour: patch.startHour != null ? clampHour(patch.startHour, cur.startHour) : cur.startHour,
     endHour: patch.endHour != null ? clampHour(patch.endHour, cur.endHour) : cur.endHour,
-    days: Array.isArray(patch.days) ? patch.days.filter((d) => d >= 0 && d <= 6) : cur.days,
+    days,
     tasks: { ...cur.tasks, ...(patch.tasks || {}) },
   };
   setSetting('improvementWindows', next);
@@ -75,7 +88,7 @@ const TASK_RUNNERS = {
   deps: () => { startDependencyScan(); return 'dependency scan started'; },
   coverage: () => { const r = seedCoverageBacklog({ max: 3 }); return `seeded ${r.added} coverage task(s)`; },
   structural: () => { const r = seedStructuralBacklog({ max: 2 }); return `seeded ${r.added} structural task(s)`; },
-  health: () => { const s = recordHealthSnapshot({ commitSha: 'scheduled' }); return `health snapshot ${s ?? 'skipped'}`; },
+  health: () => { const s = recordHealthSnapshot({ commitSha: 'scheduled' }); announceHealthDrop(); return `health snapshot ${s ?? 'skipped'}`; },
   crossProject: () => {
     let moved = 0;
     for (const pair of crossProjectPlan().pairs) moved += applyCrossProjectTransfer({ from: pair.from, to: pair.to, max: 5 }).transferred;

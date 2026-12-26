@@ -40,13 +40,17 @@ const hasGlob = (root, dir, re) => {
  * verification tool that rejects valid code because of its own installation path is worse than one
  * that is missing. Found end-to-end: the checker worked perfectly when invoked by hand.
  */
-const TS_SYNTAX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'checkers', 'tsSyntax.mjs');
+const checkerScript = (name) => path.join(path.dirname(fileURLToPath(import.meta.url)), 'checkers', name);
+const TS_SYNTAX = checkerScript('tsSyntax.mjs');
+const JS_SYNTAX = checkerScript('jsSyntax.mjs');
+
+const PYTHON_CHECK = 'import sys\ncompile(open(sys.argv[1],"rb").read(),sys.argv[1],"exec",dont_inherit=True)';
 
 /** Python without PyYAML is a missing tool, not a broken YAML file: it says so with its own exit code. */
 const YAML_CHECK = 'import sys\ntry:\n import yaml\nexcept ImportError:\n sys.exit(86)\n# parse only: custom tags (!Ref, !vault) are valid YAML and safe_load refuses them\nlist(yaml.parse(open(sys.argv[1],encoding="utf-8")))';
 
 const CHECKERS = [
-  { id: 'node', ext: /\.(js|mjs|cjs)$/, cmd: (abs) => [NODE, ['--check', abs]] },
+  { id: 'node', ext: /\.(js|mjs|cjs)$/, cmd: (abs, root) => [NODE, [JS_SYNTAX, root, abs]], skipExit: 3 },
   /*
    * TypeScript, TSX and JSX had NO checker at all — `node --check` does not accept them, so a `.tsx`
    * with an unclosed element and a `.ts` that does not parse went through the gate untouched. On a
@@ -55,7 +59,8 @@ const CHECKERS = [
    * caught; the `.jsx` and `.ts` both passed silently.
    */
   { id: 'typescript', ext: /\.(ts|tsx|jsx|mts|cts)$/, cmd: (abs, root) => [NODE, [TS_SYNTAX, root, abs]], skipExit: 3 },
-  { id: 'python', ext: /\.py$/, cmd: (abs) => ['python', ['-m', 'py_compile', abs]], alt: 'python3' },
+  // Not `py_compile`: it writes a __pycache__ beside the file, and the change would carry it.
+  { id: 'python', ext: /\.py$/, cmd: (abs) => ['python', ['-c', PYTHON_CHECK, abs]], alt: 'python3' },
   { id: 'ruby', ext: /\.rb$/, cmd: (abs) => ['ruby', ['-c', abs]] },
   { id: 'php', ext: /\.php$/, cmd: (abs) => ['php', ['-l', abs]] },
   { id: 'go', ext: /\.go$/, cmd: (abs) => ['gofmt', ['-e', abs]] },

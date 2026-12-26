@@ -646,7 +646,8 @@ class ServicesManager extends BaseManager {
 
     const implemented = services.filter((s) => s.state === 'implemented');
     const scaffolds = services.filter((s) => s.state !== 'implemented');
-    const worst = [...implemented].sort((a, b) => a.health - b.health)[0];
+    const scored = implemented.filter((s) => s.health != null); // the others are in a language nobody could check
+    const worst = [...scored].sort((a, b) => a.health - b.health)[0];
 
     const stats = {
       services: totals.services,
@@ -662,7 +663,9 @@ class ServicesManager extends BaseManager {
     };
 
     let status = 'watching';
-    let headline = `${totals.services} services · integration health ${health}/100 · ${totals.findings} finding(s).`;
+    let headline = health == null
+      ? `${totals.services} services. ISL cannot check how they call each other: it does not know their language well enough.`
+      : `${totals.services} services · integration health ${health}/100 · ${totals.findings} finding(s).`;
     const recommendations = [];
     if (this.changed('unsafe_retry', totals.unsafeRetry)) {
       this.broadcast('alert', { reason: 'unsafe_retry', count: totals.unsafeRetry }, {
@@ -691,9 +694,11 @@ class ServicesManager extends BaseManager {
     } else if (worst && worst.health < 60) {
       status = 'watching';
       headline = `${worst.name} is the weakest seam (${worst.health}/100). ${totals.findings} integration finding(s) overall.`;
-    } else if (totals.findings === 0) {
+    } else if (totals.findings === 0 && scored.length) {
       status = 'idle';
-      headline = `${totals.implemented} implemented service(s), no integration defects detected.`;
+      headline = scored.length < implemented.length
+        ? `No integration defects in the ${scored.length} of ${implemented.length} services ISL can check.`
+        : `${totals.implemented} implemented service(s), no integration defects detected.`;
     }
 
     // Active: feed the worst seams into the backlog so the planner actually fixes
@@ -760,7 +765,8 @@ class WorkbenchManager extends BaseManager {
     const brokeBoot = iters.filter((i) => i.scores.workbench != null && i.scores.workbench < 100).length;
 
     const stats = {
-      lastBootOk: this.lastBoot ? !!this.lastBoot.ok : null,
+      lastBootOk: this.lastBoot?.checked ? !!this.lastBoot.ok : null,
+      lastBootChecked: this.lastBoot ? !!this.lastBoot.checked : null, // false: there was nothing to start
       lastBootScore: this.lastBoot?.score ?? null,
       avgBootScore: avgBoot,
       bootFailures: this.bootFailures,
@@ -771,7 +777,9 @@ class WorkbenchManager extends BaseManager {
     let status = 'watching';
     const average = avgBoot != null ? ` Boot health ${avgBoot}/100 across recent iterations.` : '';
     // Its own summary, not "the app boots": the check also passes when there was nothing to start.
-    let headline = this.lastBoot
+    let headline = this.lastBoot && !this.lastBoot.checked
+      ? this.lastBoot.summary
+      : this.lastBoot
       ? this.lastBoot.ok
         ? `Last start check passed. ${this.lastBoot.summary || ''}${average}`
         : `The app does NOT boot — ${this.lastBoot.summary}`

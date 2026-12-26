@@ -1,5 +1,6 @@
 import { scanFiles } from './structuralScan.js';
 import { blastRadius } from './blastRadius.js';
+import { inferArea } from '../core/decisionNetwork.js';
 import { addFeature } from '../db_iteration.js';
 import { lastCoverage, coverageForFile } from './coverageRun.js';
 
@@ -36,10 +37,6 @@ function criticality(b) {
   s += Math.min(20, b.routeCount * 4); // feeds user-facing routes
   if (b.sensitive) s += 25; // auth / payment / migration
   return Math.min(100, s);
-}
-
-function areaOf(file) {
-  return /frontend/.test(file) ? 'frontend' : /services/.test(file) ? 'services' : 'backend';
 }
 
 /**
@@ -131,14 +128,14 @@ export function seedCoverageBacklog({ max = 5 } = {}) {
       `COVERAGE GAP — ${g.file} is critical (${context}) and ${evidence}.`,
       kind === 'thin'
         ? `Extend coverage to the unexercised branches — error paths, guard clauses and edge cases are what a thin suite misses. Do not change the source: this is about proving current behaviour, not altering it.`
-        : `Write characterization tests in the nearest __tests__ convention that capture its CURRENT behaviour (do not change the source). Cover the main exported functions and their edge cases.`,
+        : `Write characterization tests that capture its CURRENT behaviour (do not change the source), where the project keeps its tests and in the style of the ones it has. Cover the main public functions and their edge cases.`,
       `Target file: ${g.file}`,
       kind === 'thin'
         ? `Acceptance: measured line coverage for this file rises meaningfully above ${g.linePct}% and the whole suite stays green.`
         : `Acceptance: new tests pass against current behaviour and meaningfully exercise the file's public API.`,
     ].join('\n');
     // Priority scales with criticality so the most-depended-on untested files go first.
-    const id = addFeature({ title, description, area: areaOf(g.file), source: 'coverage', priority: Math.min(85, 45 + Math.round(g.criticality / 4)) });
+    const id = addFeature({ title, description, area: inferArea([g.file]), source: 'coverage', priority: Math.min(85, 45 + Math.round(g.criticality / 4)) });
     if (id) added++;
   }
   return { added, candidates: gaps.length };

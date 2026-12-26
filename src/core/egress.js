@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { REPO_ROOT, SECRET_GLOBS, ACTIVE_PROJECT_ID } from '../config.js';
-import { matchesAny } from '../glob.js';
+import { isSecret } from './offLimits.js';
 import { SECRET_RULES, highEntropyLiterals } from '../iteration/securityGate.js';
 import { appendEgress, getPlatformSetting, setPlatformSetting, audit } from '../platform/platformDb.js';
 import { notifyOnce } from '../db_iteration.js';
@@ -188,7 +188,7 @@ function tripwireFingerprints() {
         if (!IGNORE_DIR.has(e.name)) walk(path.join(dir, e.name), childRel, depth + 1);
         continue;
       }
-      if (!matchesAny(childRel, globs)) continue;
+      if (!isSecret(childRel, globs)) continue;
       let content = '';
       try {
         if (fs.statSync(path.join(dir, e.name)).size > 256_000) continue; // a huge key file is not a key

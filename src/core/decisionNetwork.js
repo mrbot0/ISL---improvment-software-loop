@@ -55,8 +55,7 @@ export function inferArea(files = []) {
   if (/services\//.test(f)) return 'services';
   if (/frontend\//.test(f)) return 'frontend';
   if (/backend\//.test(f)) return 'backend';
-  const { folders, projects } = repoShape(REPO_ROOT);
-  if (folders.some((d) => d.dir === 'backend')) return 'backend';
+  const { projects } = repoShape(REPO_ROOT);
   const file = String(files[0] || '');
   const owner = owningProject(file, projects.map((p) => p.dir));
   if (owner && owner !== '.') return owner;
@@ -64,12 +63,16 @@ export function inferArea(files = []) {
 }
 
 /**
- * The area of a recorded outcome, in today's terms. `backend` used to be the answer for every file of
- * a project without a `backend/`, so those rows are read again from the files they were about.
+ * The area of a recorded outcome, in today's terms. `backend` used to be the answer for every file
+ * outside `frontend/` and `services/`, so those rows are read again from the files they were about.
  */
 export function recordedArea(area, filesJson) {
   if (area && area !== 'backend') return area;
-  try { return inferArea(JSON.parse(filesJson || '[]')); } catch { return inferArea([]); }
+  let files = [];
+  try { files = JSON.parse(filesJson || '[]') || []; } catch { /* unreadable: as if it named none */ }
+  // Work that names no file has nothing to be read again from: the word holds where that folder exists.
+  if (!files.length && area && repoShape(REPO_ROOT).folders.some((d) => d.dir === 'backend')) return area;
+  return inferArea(files);
 }
 
 /* --------------------------- learned competence --------------------------- */

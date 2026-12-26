@@ -140,7 +140,7 @@ test('an area is a folder the project has', () => {
   assert.equal(inferArea(['setup.py']), 'project');
   assert.equal(inferArea([]), 'project');
   project('bf2', BACKEND_FRONTEND);
-  assert.deepEqual([['backend/server/a.js'], ['frontend/app/a.jsx'], ['services/pay/a.js'], ['scripts/a.js'], []].map((f) => inferArea(f)), ['backend', 'frontend', 'services', 'backend', 'backend']);
+  assert.deepEqual([['backend/server/a.js'], ['frontend/app/a.jsx'], ['services/pay/a.js'], ['scripts/a.js'], []].map((f) => inferArea(f)), ['backend', 'frontend', 'services', 'scripts', 'project']);
 });
 
 test('the specialist fits the file in any layout', () => {
@@ -182,7 +182,7 @@ test('outcomes stored under the old default area count for the folder they were 
   assert.deepEqual(networkSnapshot().areas, ['mylib', 'services']);
 
   project('bf3', BACKEND_FRONTEND);
-  assert.equal(competenceMatrix().byPair.get('quality:backend').attempts, 3, 'a project with a backend/ reads the same rows as before');
+  assert.equal(competenceMatrix().byPair.get('quality:mylib').attempts, 4, 'a backend/ next to it changes nothing: the files say what a row was about');
 });
 
 /* ------------------------------------------------------------ contract gate */

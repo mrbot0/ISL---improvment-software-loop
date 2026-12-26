@@ -155,7 +155,7 @@ export class ReliabilityManager extends BaseManager {
         });
       }
     } else if (failure) {
-      // Interrupted, not judged: the engine logs it as an error all the same.
+      // Interrupted, not judged: it counts neither as a failure nor as a success.
       this._last = failure.title ? { said: failure.title, channel: 'event', at: Date.now() } : null;
     } else if (e.status === 'committed') {
       // A change that landed ends both streaks; nothing else ever closed these, so one bad evening kept

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { capabilityFor, enforceAccess, eventFor, hasRule, rejectForeignOrigin, requireSession, sameOrigin } from '../src/platform/accessPolicy.js';
+import { capabilityFor, enforceAccess, eventFor, hasRule, overrideOf, rejectForeignOrigin, requireSession, sameOrigin } from '../src/platform/accessPolicy.js';
 import { ROLE_CAPS } from '../src/platform/rbac.js';
 import { CHAT_TOOLS, TOOL_CAPS } from '../src/chat.js';
 
@@ -103,4 +103,10 @@ test('live events reach an auditor without their content', () => {
   const event = { id: 1, type: 'impl.tool', ts: 5, agentId: 'tests', args: { content: 'const secret = 1' } };
   assert.equal(eventFor(member, event), event);
   assert.ok(!('args' in eventFor(null, event)));
+});
+
+test('to release against the rules takes the right to change them, and a name', () => {
+  assert.deepEqual(overrideOf({ user: viewer, body: { stash: true } }), { override: false });
+  assert.deepEqual(overrideOf({ user: admin, body: { override: true } }), { override: true, by: 'admin@test' });
+  assert.throws(() => overrideOf({ user: member, body: { override: true } }), (err) => err.status === 403);
 });

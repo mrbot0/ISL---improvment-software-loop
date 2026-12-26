@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { llmJson } from '../iteration/llm.js';
 import { llmGate } from '../core/semaphore.js';
-import { DENY_GLOBS, PRODUCT_WRITE_GLOBS, SECRET_GLOBS } from '../config.js';
+import { PRODUCT_WRITE_GLOBS } from '../config.js';
+import { offLimits } from '../core/offLimits.js';
 import { matchesAny } from '../glob.js';
+import { isCodeLanguage, languageOf } from '../languages.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { verifyLocalExecution } from './workbench.js';
@@ -30,21 +32,29 @@ const editable = () => PRODUCT_WRITE_GLOBS;
 const lg = log.for('workbench-agent');
 
 /** Files the boot output points at — the model needs to see them to fix them. */
-function suspects(checks, diffFiles) {
+export function suspects(checks, diffFiles, root) {
   const text = Object.values(checks)
     .map((c) => `${c.detail || ''}\n${c.output || ''}`)
     .join('\n');
   const found = new Set();
-  const re = /((?:backend|frontend|services)[/\\][A-Za-z0-9_./\\-]+\.(?:js|jsx|mjs|cjs))/g;
-  let m;
-  while ((m = re.exec(text)) && found.size < 4) found.add(m[1].replace(/\\/g, '/'));
+  const posix = (p) => p.replace(/\\/g, '/');
+  const base = `${posix(root).replace(/\/+$/, '')}/`;
+  // Any file of the project, in any language: named from its root, by its full path, or from inside the
+  // folder the command ran in. What is not on disk is not a file: a stack trace is full of look-alikes.
+  for (const [, named] of text.matchAll(/((?:[A-Za-z]:)?[\w@./\\-]+\.\w{1,8})/g)) {
+    if (found.size >= 4) break;
+    const p = posix(named);
+    const rel = (p.toLowerCase().startsWith(base.toLowerCase()) ? p.slice(base.length) : p).replace(/^(\.\/)+/, '');
+    if (rel.includes('..') || path.isAbsolute(rel) || !isCodeLanguage(languageOf(rel)) || !matchesAny(rel, editable())) continue;
+    if (fs.existsSync(path.join(root, rel))) found.add(rel);
+  }
   // The diff is the prime suspect list: the app booted before this iteration touched it.
   for (const f of diffFiles.slice(0, 6)) if (found.size < 6) found.add(f);
   return [...found];
 }
 
 function readSafe(root, rel) {
-  if (matchesAny(rel, DENY_GLOBS) || matchesAny(rel, SECRET_GLOBS)) return null;
+  if (offLimits(root, rel)) return null;
   try {
     const src = fs.readFileSync(path.join(root, rel), 'utf8');
     return src.length < 12000 ? src : `${src.slice(0, 12000)}\n…[truncated]`;
@@ -55,7 +65,7 @@ function readSafe(root, rel) {
 
 /** Ask the model for one concrete file fix. */
 async function proposeFix({ checks, failures, sandboxRoot, diffFiles, diff, signal }) {
-  const files = suspects(checks, diffFiles);
+  const files = suspects(checks, diffFiles, sandboxRoot);
   const context = files
     .map((rel) => {
       const src = readSafe(sandboxRoot, rel);
@@ -134,7 +144,7 @@ export async function healBoot({ sandboxRoot, iterationId, diff, diffFiles = [],
     }
 
     const rel = String(fix.path).replace(/\\/g, '/').replace(/^\.?\//, '');
-    if (!matchesAny(rel, editable()) || matchesAny(rel, SECRET_GLOBS) || matchesAny(rel, DENY_GLOBS)) {
+    if (!matchesAny(rel, editable()) || offLimits(sandboxRoot, rel)) {
       lg.warn(`refused a fix outside the editable surface: ${rel}`, { runId: iterationId });
       break;
     }

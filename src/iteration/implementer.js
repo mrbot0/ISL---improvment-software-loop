@@ -275,24 +275,24 @@ export function exportSurface(src) {
 
 /**
  * Il delta fra due versioni dello stesso file, detto come lo vedrebbe un chiamante. Corto per
- * costruzione: finisce in un prompt, dove le righe sono poche e contate — "rimossa l'export
- * `formatDate`, aggiunta `formatDateTime`" è quanto serve, un diff no.
+ * costruzione: finisce in un prompt, dove le righe sono poche e contate — "removed export
+ * `formatDate`, added `formatDateTime`" è quanto serve, un diff no.
  */
 export function surfaceNotes(beforeSrc, afterSrc) {
   const after = exportSurface(afterSrc);
-  if (!after) return ['file rimosso'];
+  if (!after) return ['file removed'];
   const before = exportSurface(beforeSrc);
   if (!before) {
     const names = [...after.keys()];
-    return [names.length ? `nuovo file, esporta ${nameList(names)}` : 'nuovo file'];
+    return [names.length ? `new file, exports ${nameList(names)}` : 'new file'];
   }
   const gone = [...before.keys()].filter((n) => !after.has(n));
   const added = [...after.keys()].filter((n) => !before.has(n));
   const resigned = [...after.keys()].filter((n) => before.has(n) && before.get(n) !== after.get(n));
   const notes = [];
-  if (gone.length) notes.push(`rimossa l'export ${nameList(gone)}`);
-  if (added.length) notes.push(`aggiunta l'export ${nameList(added)}`);
-  for (const n of resigned.slice(0, 2)) notes.push(`firma cambiata: \`${n}${after.get(n)}\``);
+  if (gone.length) notes.push(`removed export ${nameList(gone)}`);
+  if (added.length) notes.push(`added export ${nameList(added)}`);
+  for (const n of resigned.slice(0, 2)) notes.push(`new signature: \`${n}${after.get(n)}\``);
   return notes;
 }
 
@@ -323,7 +323,7 @@ export function changeNote({ task, files = [], before, after, maxFiles = 4, said
      * superficie pubblica non è cambiata". È la lettura opposta a quella vera, ed è esattamente
      * ciò che questo resoconto esiste per evitare.
      *
-     * Finché l'analisi non copre quelle forme, lo dichiara: "superficie non analizzabile" manda
+     * Finché l'analisi non copre quelle forme, lo dichiara: "its exports could not be read" manda
      * l'agente ad aprire il file, mentre il nome nudo lo convince di non doverlo fare.
      */
     const notes = surfaceNotes(pre, after?.(rel) ?? null);
@@ -332,11 +332,11 @@ export function changeNote({ task, files = [], before, after, maxFiles = 4, said
     } else {
       const analizzabile = /\.(?:js|jsx|mjs|cjs)$/i.test(rel)
         && !/^\s*export\s*\{/m.test(pre || '');
-      parts.push(analizzabile ? rel : `${rel} (cambiato — superficie non analizzabile, apri il file)`);
+      parts.push(analizzabile ? rel : `${rel} (changed — its exports could not be read, open the file)`);
     }
   }
   const rest = files.length - maxFiles;
-  if (rest > 0) parts.push(`+${rest} ${rest === 1 ? 'altro file' : 'altri file'}`);
+  if (rest > 0) parts.push(`+${rest} ${rest === 1 ? 'more file' : 'more files'}`);
   const closing = said ? ` · it says: "${oneLine(said, 140)}"` : '';
   return `- [${task?.agent || 'agent'}] ${task?.title || 'task'} → ${parts.join(' · ')}${closing}`;
 }
@@ -649,6 +649,9 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         `TASK (${task.kind}): ${task.title}`,
         task.rationale && `Rationale: ${task.rationale}`,
         task.area && `Area: ${task.area}`,
+        iterationBrief?.lastFailure &&
+          `\nTHIS WORK WAS REFUSED THE LAST TIME: ${[iterationBrief.lastFailure.title, iterationBrief.lastFailure.explanation].filter(Boolean).join(' — ').slice(0, 1500)}\n` +
+          'What was written then is already in the files. If this task is the cause, fix it; if it is not, do the task and leave the rest alone.\n',
         effectiveTask.files?.length && `Target file(s): ${effectiveTask.files.join(', ')}`,
         effectiveTask.newFiles?.length &&
           `These are NEW files — create them with write_file: ${effectiveTask.newFiles.join(', ')}. The others already exist; edit them with edit_file.`,

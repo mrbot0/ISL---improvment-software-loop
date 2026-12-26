@@ -1,5 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { escalationFor, modelForAgent, recordAttempt } from '../core/modelAssignments.js';
-import { createSandbox, removeWorktree, changedFiles, copyFiles, stageProductAndDiff } from '../sandbox/worktree.js';
+import { createSandbox, removeWorktree, changedFiles, copyFiles, git, stageProductAndDiff } from '../sandbox/worktree.js';
 import { planWaves, describeWaves, parallelism } from '../core/scheduler.js';
 import { mapLimit } from '../core/semaphore.js';
 import { runTask, changeNote, readSource } from './implementer.js';
@@ -37,7 +39,7 @@ import { log } from '../logger.js';
 const defectKey = (d) => `${d.kind}:${d.file}:${d.name}`;
 
 /** Come si nomina il colpevole in un log leggibile da un umano. */
-const blame = (d) => (d.by ? `task ${d.by.index} "${d.by.title}" [${d.by.agent}]` : 'origine non attribuita');
+const blame = (d) => (d.by ? `task ${d.by.index} "${d.by.title}" [${d.by.agent}]` : 'origin unknown');
 
 /**
  * Passa i gate deterministici sull'accumulatore e attribuisce ciò che trova.
@@ -102,7 +104,7 @@ function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
 
     return { checked: scopeChecked, fresh: attributeFindings(found, { wave, owners, ledger }) };
   } catch (err) {
-    logger?.debug?.(`onda ${wave}: controllo saltato (${err.message})`, { runId: iterationId });
+    logger?.debug?.(`wave ${wave}: check skipped (${err.message})`, { runId: iterationId });
     return { checked: false, fresh: [] };
   }
 }
@@ -129,6 +131,27 @@ export function attributeFindings(found, { wave, owners, ledger }) {
     fresh.push(entry);
   }
   return fresh;
+}
+
+/**
+ * Run one attempt; if it is cut short, put the sandbox back as the attempt found it. Its half-made edits are
+ * reported by nobody: alone in a wave they would land inside the work of the others, and a second attempt
+ * would build on a file that is then left behind.
+ */
+async function wholeOrNothing(root, attempt) {
+  const read = (f) => { try { return fs.readFileSync(path.join(root, f)); } catch { return null; } };
+  const was = new Map(changedFiles(root).map((f) => [f, read(f)]));
+  try {
+    return await attempt();
+  } catch (err) {
+    for (const f of new Set([...was.keys(), ...changedFiles(root)])) {
+      const abs = path.join(root, f);
+      if (was.get(f)) fs.writeFileSync(abs, was.get(f));
+      else if (was.has(f) || fileAtBase(root, f) == null) fs.rmSync(abs, { force: true });
+      else git(['checkout', '-q', 'HEAD', '--', f], root);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -286,7 +309,7 @@ export async function implementParallel({
       try {
         const r = await runWithEscalation({
           task, iterationId, taskId: taskIds?.[index], signal, logger,
-          attempt: (extra) => runTask(root, task, { iterationId, signal, iterationBrief, siblings, handoff: { ...learned, beside }, ...extra }),
+          attempt: (extra) => wholeOrNothing(root, () => runTask(root, task, { iterationId, signal, iterationBrief, siblings, handoff: { ...learned, beside }, ...extra })),
         });
         r.ms = Date.now() - t0;
 
@@ -381,10 +404,10 @@ export async function implementParallel({
       });
       // Il log è la copia che sopravvive: l'evento è live per la dashboard, questa riga resta.
       logger.warn?.(
-        `onda ${w + 1}/${waves.length}: ${audit.fresh.length} difetto(i) comparsi — ` +
+        `wave ${w + 1}/${waves.length}: ${audit.fresh.length} new defect(s) — ` +
           audit.fresh.slice(0, 5).map((d) => `${d.kind} ${d.name} (${d.file}) ← ${blame(d)}`).join('; ') +
           (audit.fresh.length > 5 ? ', …' : '') +
-          ' · l\'iterazione continua, può ancora essere riparata da un\'onda successiva',
+          ' · the run goes on, a later wave can still repair it',
         { runId: iterationId },
       );
     }
@@ -420,8 +443,8 @@ export async function implementParallel({
         }))
     : [];
   const blameLine = waveDefects.length
-    ? ` · ${waveDefects.length} difetto(i) deterministici ancora presenti, il primo introdotto nell'onda ` +
-      `${waveDefects[0].wave}${waveDefects[0].task ? ` dal task ${waveDefects[0].index} "${waveDefects[0].task}"` : ''}`
+    ? ` · ${waveDefects.length} defect(s) found by the checks still there, the first introduced in wave ` +
+      `${waveDefects[0].wave}${waveDefects[0].task ? ` by task ${waveDefects[0].index} "${waveDefects[0].task}"` : ''}`
     : '';
 
   logger.info?.(

@@ -68,14 +68,12 @@ const DURABLE = new Set([
   /* the loop itself: starting, stopping, and the reasons it stands still */
   'control.loop',
   'control.tick',
-  'orchestrator.started',
-  'orchestrator.stopped',
-  'orchestrator.tick',
   'config.changed',
 ]);
 
 export function emit(type, payload = {}) {
-  const event = { type, ts: Date.now(), ...payload };
+  // The name comes last: a listener that passes on what it received must not send that event a second time.
+  const event = { ts: Date.now(), ...payload, type };
   if (DURABLE.has(type)) {
     try {
       event.id = recordEvent(type, payload.runId ?? null, payload.agentId ?? null, payload);

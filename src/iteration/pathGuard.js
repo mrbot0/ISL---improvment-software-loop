@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DENY_GLOBS, PRODUCT_DIRS, REPO_FACTS, REPO_ROOT, SECRET_GLOBS } from '../config.js';
+import { PRODUCT_DIRS, REPO_FACTS, REPO_ROOT } from '../config.js';
+import { offLimits } from '../core/offLimits.js';
 import { describeShape, isTestPath, repoShape } from '../core/projectRoots.js';
 import { LANGUAGES, isCodeLanguage, languageOf } from '../languages.js';
-import { matchesAny } from '../glob.js';
 
 /**
  * Path reality check.
@@ -141,7 +141,7 @@ function judge(p, { kind }) {
       reason: 'the database schema and its migrations are out of scope — a schema change needs a migration, which the agents are not allowed to make',
     };
   }
-  if (matchesAny(p, DENY_GLOBS) || matchesAny(p, SECRET_GLOBS)) {
+  if (offLimits(REPO_ROOT, p)) {
     return { path: p, ok: false, reason: 'is on the list of paths no agent may touch (dependencies, generated output, secrets)' };
   }
 

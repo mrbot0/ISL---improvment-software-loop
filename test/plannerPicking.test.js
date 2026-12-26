@@ -1,11 +1,10 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb, initCoreSchema, db } from '../src/db.js';
 import { addFeature, bumpFeatureFailure, pickFeatures, pickFunctionsToImprove } from '../src/db_iteration.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * WHY THE PLANNER KEPT PROPOSING THE SAME FAILING WORK.
@@ -24,7 +23,7 @@ import { addFeature, bumpFeatureFailure, pickFeatures, pickFunctionsToImprove } 
  */
 
 before(() => {
-  const dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-pick-')), 'p.sqlite');
+  const dbFile = path.join(tempDir('pick'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 });

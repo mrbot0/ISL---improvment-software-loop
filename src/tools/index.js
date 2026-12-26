@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createTwoFilesPatch } from 'diff';
-import { DENY_GLOBS, MAX_READ_BYTES, REPO_ROOT, SECRET_GLOBS } from '../config.js';
+import { DENY_GLOBS, MAX_READ_BYTES, REPO_ROOT } from '../config.js';
+import { isSecret, offLimits } from '../core/offLimits.js';
 import { GENERATED_DIRS, exampleGlob, repoShape } from '../core/projectRoots.js';
 import { matchesAny } from '../glob.js';
 
@@ -22,12 +23,14 @@ function resolveInScope(p, scope, { write = false } = {}) {
   if (relPath.startsWith('..') || path.isAbsolute(relPath)) {
     throw new ToolError(`path escapes the repository: ${p}`);
   }
-  if (matchesAny(relPath, DENY_GLOBS)) {
+  const closed = offLimits(REPO_ROOT, relPath);
+  if (closed === 'outside') throw new ToolError(`path escapes the repository: ${p}`);
+  if (closed === 'denied') {
     throw new ToolError(`path is on the global denylist: ${relPath}`);
   }
   // Secrets are unreadable, not merely unwritable: everything an agent reads is fed
   // to the model, echoed into the event stream, and persisted in the run history.
-  if (matchesAny(relPath, SECRET_GLOBS)) {
+  if (closed === 'secret') {
     throw new ToolError(`refusing to ${write ? 'write to' : 'read'} a secret file: ${relPath}`);
   }
   if (scope?.exclude?.length && matchesAny(relPath, scope.exclude)) {
@@ -43,7 +46,7 @@ function resolveInScope(p, scope, { write = false } = {}) {
 }
 
 /** Pruned by name before the glob check — cheaper, and stops us descending into huge trees. */
-const SKIP_DIRS = new Set([...GENERATED_DIRS, '.git', '.claude', '.data', '_archive', 'graphify-out', 'logs', 'uploads']);
+const SKIP_DIRS = new Set([...GENERATED_DIRS, '.git', '.claude', '.data', 'uploads']);
 
 /** Walk the repo once, cheaply, skipping denylisted trees. */
 function walk(dirAbs, out = [], depth = 0) {
@@ -58,7 +61,7 @@ function walk(dirAbs, out = [], depth = 0) {
     const abs = path.join(dirAbs, e.name);
     const r = rel(abs);
     if (matchesAny(r, DENY_GLOBS) || matchesAny(r + '/', DENY_GLOBS)) continue;
-    if (matchesAny(r, SECRET_GLOBS)) continue; // never even name a secret to the model
+    if (isSecret(r)) continue; // never even name a secret to the model
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name)) continue;
       walk(abs, out, depth + 1);

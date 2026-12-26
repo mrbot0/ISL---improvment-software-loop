@@ -316,6 +316,7 @@ export async function applyPlan(shas = [], { verify = null } = {}) {
   }
 
   const branch = `isl-promoted-${Date.now()}`;
+  let kept = false;
   try {
     git(['checkout', '-B', branch, base()], sandbox);
     const applied = [];
@@ -356,11 +357,14 @@ export async function applyPlan(shas = [], { verify = null } = {}) {
         error: `all ${alreadyPresent.length} selected commit(s) are already on ${base()} — their changes arrived by another route, so there is nothing to fast-forward`,
       };
     }
+    kept = true;
     return { ok: true, branch, tip, applied: applied.length, shas: applied, alreadyPresent: alreadyPresent.length };
   } catch (err) {
     return { ok: false, error: err.message };
   } finally {
     if (sandbox) removeWorktree(sandbox);
+    // Only when the worktree is gone: git does not delete a branch that is checked out somewhere.
+    if (!kept) dropPromotionBranch(branch);
   }
 }
 

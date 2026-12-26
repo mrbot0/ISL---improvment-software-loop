@@ -145,14 +145,6 @@ CREATE TABLE IF NOT EXISTS notifications (
   read     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_notif_ts ON notifications(id DESC);
-
--- Golden surface snapshot for regression detection (single-row, id=1).
-CREATE TABLE IF NOT EXISTS golden_surface (
-  id         INTEGER PRIMARY KEY CHECK (id = 1),
-  surface    TEXT NOT NULL,      -- JSON [{file, name}]
-  taken_at   INTEGER NOT NULL,
-  commit_sha TEXT
-);
 `);
 
 /**
@@ -303,6 +295,15 @@ export function upsertFunction(f) {
        complexity = excluded.complexity, fan_in = excluded.fan_in, todos = excluded.todos,
        weight = excluded.weight, updated_at = excluded.updated_at`,
   ).run(f.path, f.name, f.kind || 'function', f.signature || '', f.startLine || 0, f.loc || 0, f.complexity || 0, f.fanIn || 0, f.todos || 0, f.weight || 0, now());
+}
+
+/** Forget the pieces of code that are waiting for a turn and are not in the project any more. `there` is [path, name] pairs. */
+export function forgetGoneFunctions(there) {
+  const known = new Set(there.map(([file, name]) => `${file}\0${name}`));
+  const gone = db.prepare("SELECT id, path, name FROM functions WHERE status IN ('pending', 'deferred')").all().filter((r) => !known.has(`${r.path}\0${r.name}`));
+  const drop = db.prepare('DELETE FROM functions WHERE id = ?');
+  for (const r of gone) drop.run(r.id);
+  return gone.length;
 }
 
 export const countFunctionsByStatus = () => {
@@ -503,6 +504,17 @@ export function chargeFailureToTargets(tasks = [], iteration = null, reason = ''
     if (t?.featureId && !skip.has(`ft:${t.featureId}`)) { bumpFeatureFailure(t.featureId, iteration, reason); charged++; }
   }
   return { charged, deferred: autoDeferFailing() };
+}
+
+/**
+ * Give back to the queue what a failed run had claimed. Only what is still claimed: work the run closed, or
+ * that was retired after too many failures, would otherwise be offered again for ever.
+ */
+export function releaseClaims(tasks = []) {
+  for (const t of tasks) {
+    if (t?.functionId) db.prepare("UPDATE functions SET status = 'pending', updated_at = ? WHERE id = ? AND status = 'improving'").run(now(), t.functionId);
+    if (t?.featureId) db.prepare("UPDATE features SET status = 'pending', updated_at = ? WHERE id = ? AND status = 'in_progress'").run(now(), t.featureId);
+  }
 }
 
 /** After 3 failures an item stops blocking the queue. */
@@ -904,14 +916,3 @@ export const listNotifications = (limit = 50) =>
 
 export const markNotificationsRead = () => db.prepare('UPDATE notifications SET read = 1 WHERE read = 0').run().changes;
 export const countUnreadNotifications = () => db.prepare('SELECT COUNT(*) n FROM notifications WHERE read = 0').get().n;
-
-/* ----------------------------- golden surface ----------------------------- */
-
-export function saveGoldenSurface(surface, commitSha) {
-  db.prepare('INSERT INTO golden_surface (id, surface, taken_at, commit_sha) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET surface = excluded.surface, taken_at = excluded.taken_at, commit_sha = excluded.commit_sha').run(J(surface), now(), commitSha);
-}
-
-export const getGoldenSurface = () => {
-  const r = db.prepare('SELECT * FROM golden_surface WHERE id = 1').get();
-  return r ? { surface: P(r.surface, []), takenAt: r.taken_at, commitSha: r.commit_sha } : null;
-};

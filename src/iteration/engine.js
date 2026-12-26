@@ -1,4 +1,6 @@
-import { projectsTouched } from '../core/projectRoots.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { isTestPath, projectsTouched } from '../core/projectRoots.js';
 import { iteration as cfg, ollama as ollamaCfg, AGENT_IDENTITY } from '../config.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
@@ -6,6 +8,7 @@ import {
   applyDiff,
   createSandbox,
   ensureWorkBranch,
+  git,
   commitStaged,
   moveBranch,
   removeWorktree,
@@ -34,15 +37,17 @@ import {
   setFeatureStatus,
   autoDeferFailing,
   chargeFailureToTargets,
+  releaseClaims,
   notify,
   notifyOnce,
 } from '../db_iteration.js';
 import { classify, KIND } from '../core/failure.js';
+import { announceHealthDrop, forbiddenPaths, getQualityGates, scoreBar } from '../core/governance.js';
 import { assertNotAlreadyCommitted } from './idempotency.js';
 import { checkBehaviourPreserved, isRefactorIntent } from './behaviourGate.js';
 import { changedLineCoverage, coverageVerdict, coverageGateMode, coverageGateFloor, compactCoverage } from './changedLineCoverage.js';
 import { remember } from '../memory/memoryDb.js';
-import { FAILURE_LESSONS } from '../memory/lessons.js';
+import { lessonFor } from '../memory/lessons.js';
 import { publishPullRequest } from '../deploy/prPublisher.js';
 import { recordHealthSnapshot } from './healthIndex.js';
 import { invalidateBlastGraph, blastRadiusForTask } from './blastRadius.js';
@@ -55,10 +60,13 @@ import { checkIntentPreserved } from './intentGate.js';
 import { checkSchemaMigrations } from './schemaGuard.js';
 import { checkScope, scopeGateMode } from './scopeGate.js';
 import { checkConflictMarkers } from './conflictGate.js';
+import { diffContracts, snapshotContract } from './contractDiff.js';
+import { newDuplicateMembers } from './staticAnalysis.js';
+import { fileAtBase } from './sandboxTools.js';
 import { verifyAfterCommit } from '../runtime/schemaAgent.js';
 import { catalog } from './cataloger.js';
 import { survey } from './surveyor.js';
-import { plan } from './planner.js';
+import { plan, settleDependencies } from './planner.js';
 import { implementParallel } from './parallelImplementer.js';
 import { review, security, test } from './graders.js';
 import { check as regressionCheck } from './regression.js';
@@ -105,6 +113,10 @@ const RESUMABLE_FROM = new Set(['implement', 'review', 'security', 'regression',
  * already tolerates a diff that only partly applies, and the authoritative capture after the phase
  * overwrites whatever this wrote.
  */
+/** What a restart can replay: all of it or nothing. A patch that is cut somewhere does not apply at all. */
+const MAX_REPLAY_CHARS = 16_000_000;
+const replayable = (diff) => (diff.length <= MAX_REPLAY_CHARS ? diff : '');
+
 // Exported so a test can drive the real function. Verifying a checkpoint by re-implementing its
 // three lines in the test would prove only that the copy works — and the copy is what drifts.
 export function checkpointDiff(iterationId, sandbox, lg) {
@@ -115,7 +127,7 @@ export function checkpointDiff(iterationId, sandbox, lg) {
       filesChanged: d.files.length,
       additions: d.additions,
       deletions: d.deletions,
-      pendingDiff: d.diff.slice(0, 400_000),
+      pendingDiff: replayable(d.diff),
     });
   } catch (err) {
     lg?.debug?.(`checkpoint skipped: ${err.message}`, { runId: iterationId });
@@ -168,8 +180,73 @@ function blameFor(implResult, findings = []) {
   const files = new Set(findings.map((f) => String(f?.file || '').replace(/\\/g, '/')).filter(Boolean));
   const hit = defects.find((d) => files.has(String(d?.file || '').replace(/\\/g, '/')));
   if (!hit) return '';
-  const chi = hit.task ? ` dal task ${hit.index} "${hit.task}"` : '';
-  return ` — introdotto nell'onda ${hit.wave}${chi}`;
+  const chi = hit.task ? ` by task ${hit.index} "${hit.task}"` : '';
+  return ` — brought in at wave ${hit.wave}${chi}`;
+}
+
+/**
+ * A change refused by a rule. The reason names files and rules, so it is told as it is: `classify` reads a
+ * message by its words, and a file called network.js would turn the refusal into a dropped connection.
+ */
+class Refused extends Error {
+  constructor(title, message) {
+    super(message);
+    this.title = `Implementation error — ${title}`;
+  }
+}
+
+function verdictOf(err, ctx) {
+  if (ctx.aborted) return classify(err, ctx);
+  if (err instanceof Refused) return { ...classify(new Error('rolled back'), ctx), title: err.title, explanation: err.message };
+  const verdict = classify(err, ctx);
+  const judged = ctx.rolledBack || /^no changes produced/.test(err.message);
+  // The same danger in every other veto: what comes before the dash says which one it is.
+  return judged && verdict.kind !== KIND.IMPLEMENTATION ? classify(new Error(err.message.split(' — ')[0]), ctx) : verdict;
+}
+
+/** A task that was cut short and not judged, for example because the model server went away. */
+const cutShort = (r) => !!r && !r.ok && !r.steps && classify(r.error).kind === KIND.INTERRUPTION;
+
+/** Every path the staged change touches. A renamed file counts under both names, and no name is quoted. */
+const stagedPaths = (sandbox) => git(['diff', '--cached', '--name-only', '--no-renames', '-z'], sandbox).split('\0').filter(Boolean);
+
+/** The same, for the commit that landed. */
+const committedPaths = (sha) => git(['diff', '--name-only', '--no-renames', '-z', `${sha}~1`, sha]).split('\0').filter(Boolean);
+
+const nameFiles = (hits) => `${hits.slice(0, 3).map((h) => `${h.file} (${h.rule})`).join(', ')}${hits.length > 3 ? ` and ${hits.length - 3} more` : ''}`;
+
+/** The hard boundary of the operator. The tools of the agents refuse these files; this holds for any other way in. */
+function refuseForbidden(sandbox) {
+  const hits = forbiddenPaths(stagedPaths(sandbox));
+  if (hits.length) throw new Refused('the change touches a protected path', `protected path veto — ${nameFiles(hits)}. The operator does not let agents change these files.`);
+}
+
+/** Work replayed from before a path was protected: take that part back, or no later run could undo it. */
+function dropForbidden(sandbox) {
+  stageProductAndDiff(sandbox);
+  const hits = forbiddenPaths(stagedPaths(sandbox));
+  for (const { file } of hits) {
+    git(['reset', '-q', 'HEAD', '--', file], sandbox);
+    if (fileAtBase(sandbox, file) == null) fs.rmSync(path.join(sandbox, file), { force: true });
+    else git(['checkout', '-q', 'HEAD', '--', file], sandbox);
+  }
+  return hits;
+}
+
+/** Take out of a plan the tasks that name a file nobody but the operator may change. */
+export function setAsideProtected(plan) {
+  const hitOf = (t) => forbiddenPaths(t.files || [])[0];
+  const out = (plan?.tasks || []).filter(hitOf);
+  if (!out.length) return plan;
+  const gone = new Map(out.map((t) => [t.ref, { title: String(t.title), why: `${hitOf(t).file} is protected by the operator` }]));
+  const tasks = settleDependencies(plan.tasks.filter((t) => !out.includes(t)).map((t) => ({ ...t })), gone);
+  const byAgent = {};
+  for (const t of tasks) byAgent[t.agent] = (byAgent[t.agent] || 0) + 1;
+  const refused = out.map((t) => {
+    const { file, rule } = hitOf(t);
+    return { ...t, pathIssue: `${file} is protected by the operator (${rule})` };
+  });
+  return { ...plan, tasks, byAgent, rejected: [...(plan.rejected || []), ...refused] };
 }
 
 export function floorBreaches(scores, kpi = {}) {
@@ -292,8 +369,9 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
 
   // A restart skips every phase before the one it resumes at — the work those
   // phases produced is being replayed, not recomputed.
-  const skipTo = resume?.from && RESUMABLE_FROM.has(resume.from) ? resume.from : null;
+  let skipTo = resume?.from && RESUMABLE_FROM.has(resume.from) ? resume.from : null;
   const shouldRun = (name) => !skipTo || PHASES.indexOf(name) >= PHASES.indexOf(skipTo);
+  const backToWork = () => { if (!shouldRun('implement')) skipTo = 'implement'; };
 
   const phase = async (name, fn) => {
     if (signal?.aborted) throw new Error('interrupted');
@@ -338,6 +416,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     if (shouldRun('plan')) {
       batchPlan = await phase('plan', () => plan({ signal, iterationId }));
     }
+    if (shouldRun('implement')) batchPlan = setAsideProtected(batchPlan);
 
     // Tasks the planner produced but that reference paths this repo doesn't have are
     // recorded — visibly, with the reason — rather than silently dropped, so the
@@ -345,6 +424,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     // backlog item behind a doomed task gets a failure bump, so a fantasy feature the
     // model keeps re-imagining is eventually deferred instead of dropped every run.
     for (const rj of batchPlan?.rejected || []) {
+      if (resume?.plan?.rejected?.includes(rj)) continue; // the run this one restarts already charged it
       const tid = startTask(iterationId, rj);
       finishTask(tid, 'failed', rj.pathIssue, [], rj.pathIssue);
       if (rj.featureId) bumpFeatureFailure(rj.featureId, iterationId, rj.pathIssue);
@@ -354,7 +434,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
 
     if (!batchPlan?.tasks?.length) {
       const why = batchPlan?.rejected?.length
-        ? `every planned task targeted files that don't exist in this repo (e.g. ${batchPlan.rejected[0].pathIssue})`
+        ? `every planned task aimed at files it cannot work on (e.g. ${batchPlan.rejected[0].pathIssue})`
         : 'the planner returned no tasks';
       throw new Error(`no changes produced — ${why}`);
     }
@@ -369,6 +449,9 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
 
     /* ------------------------------- sandbox ------------------------------- */
     sandbox = createSandbox([], base);
+    // What other software can use of this project, before anything changes it.
+    let surface = null;
+    try { surface = snapshotContract(sandbox); } catch (e) { lg.debug?.(`public surface not read: ${e.message}`, { runId: iterationId }); }
 
     // A restart replays the failed run's edits so the implementer picks up its own
     // work rather than starting from an empty tree.
@@ -377,9 +460,15 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       if (applied.applied) {
         lg.info(`#${iterationId} replayed ${resume.diff.length} bytes of the failed run's changes${applied.partial ? ' (partially — the base had drifted)' : ''}`, { runId: iterationId });
         emit('iteration.replayed', { iterationId, of: resume.of, partial: !!applied.partial });
+        const dropped = shouldRun('implement') ? dropForbidden(sandbox) : [];
+        if (dropped.length) lg.warn(`#${iterationId} left out of the replay what the operator protects now: ${nameFiles(dropped)}`, { runId: iterationId });
       } else {
         lg.warn(`#${iterationId} could not replay the previous changes (${applied.reason}) — implementing from scratch`, { runId: iterationId });
       }
+      // The checks after the work judge the whole of it. With a part missing they would let half a change land.
+      if (!applied.applied || applied.partial) backToWork();
+    } else if (skipTo) {
+      backToWork();
     }
 
     /* ----------------------------- implement ------------------------------- */
@@ -391,10 +480,10 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
           tasks: batchPlan.tasks,
           taskIds,
           iterationId,
-          iterationBrief: { title: batchPlan.title, theme: batchPlan.theme },
-          maxParallel,
           // When we're restarting because the change was BROKEN, every task gets the
           // failure in hand so it fixes its own defect instead of re-deriving one.
+          iterationBrief: { title: batchPlan.title, theme: batchPlan.theme, lastFailure: resume?.failure?.kind === 'implementation' ? resume.failure : null },
+          maxParallel,
           onTaskStart: ({ index }) => markTaskRunning(taskIds[index]),
           onTaskFinish: ({ index, result }) => {
             finishTask(taskIds[index], result.ok ? 'done' : 'failed', result.summary, result.filesChanged, result.error);
@@ -418,7 +507,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       // Persist the change as it stands RIGHT NOW: if anything below throws, this is
       // what a restart replays. Saving it here — before the graders can reject it —
       // is what makes a failed run recoverable at all.
-      pendingDiff: diffInfo.diff.slice(0, 400_000),
+      pendingDiff: replayable(diffInfo.diff),
     });
 
     /*
@@ -447,7 +536,15 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         // failed run would be false, and would put the targets back in the queue via the failure path.
         throw new Error(`nothing to do — ${satisfied.length} task(s) were already satisfied by the existing code`);
       }
+      const cut = (implResult?.results || []).filter(cutShort);
+      if (cut.length && cut.length === implResult.results.length) throw new Error(cut[0].error);
       throw new Error('no changes produced — the implementer made no edits');
+    }
+
+    // Two rules that need no grader, so they come before the graders are paid for.
+    refuseForbidden(sandbox);
+    if (getQualityGates().requireTests && !stagedPaths(sandbox).some((f) => isTestPath(f) && fs.existsSync(path.join(sandbox, f)))) {
+      throw new Refused('the change has no test', 'test required — quality gate requireTests = on, and this change adds or edits no test file.');
     }
 
     /* ------------------------------- grade --------------------------------- */
@@ -515,7 +612,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
             additions: diffInfo.additions,
             deletions: diffInfo.deletions,
             diff: diffInfo.diff.slice(0, 200_000),
-            pendingDiff: diffInfo.diff.slice(0, 400_000),
+            pendingDiff: replayable(diffInfo.diff),
           });
         }
       }
@@ -535,7 +632,9 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
 
     /* ------------------------------ finalize ------------------------------- */
     await phase('finalize', async () => {
-      const threshold = kpi.rollback_threshold ?? 60;
+      const bar = scoreBar(kpi.rollback_threshold ?? 60);
+      // Again: repairing the start of the application may have written files since the first look.
+      refuseForbidden(sandbox);
 
       if (regRes?.veto) {
         rolledBack = true;
@@ -606,7 +705,23 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       if (wbRes && !wbRes.ok) {
         rolledBack = true;
         status = 'rolled_back';
-        throw new Error(`the app does not boot — ${wbRes.summary}`);
+        throw new Error(`the app does not boot — ${wbRes.summary}${getQualityGates().requireGreenBuild ? ' (quality gate requireGreenBuild = on)' : ''}`);
+      }
+
+      // Two methods with one name in a class: the file is valid and the second one silently wins. Looked for
+      // in the files as they are now, because a later wave may have repaired what an earlier one broke.
+      const twice = diffInfo.files.flatMap((file) => {
+        let now;
+        try { now = fs.readFileSync(path.join(sandbox, file), 'utf8'); } catch { return []; }
+        return newDuplicateMembers(file, fileAtBase(sandbox, file), now).map((d) => ({ file, name: `${d.cls}.${d.name}` }));
+      });
+      if (twice.length) {
+        rolledBack = true;
+        status = 'rolled_back';
+        throw new Refused(
+          'a class member is defined twice',
+          `duplicate-member veto — ${twice.slice(0, 3).map((d) => `${d.file} defines ${d.name} twice`).join(', ')}; the second definition silently replaces the first${blameFor(implResult, twice)}`,
+        );
       }
 
       /*
@@ -655,7 +770,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
           status = 'rolled_back';
           throw new Error(`scope veto — ${scope.summary}${blameFor(implResult, scope.findings)}`);
         }
-        if (scope.veto) lg.warn(`scope (advisory, non blocca): ${scope.summary}`, { runId: iterationId });
+        if (scope.veto) lg.warn(`scope (advisory, does not block): ${scope.summary}`, { runId: iterationId });
         else if (scope.checked) lg.info(`scope: ${scope.summary}`, { runId: iterationId });
       }
       const intent = checkIntentPreserved(batchPlan, diffInfo.diff);
@@ -691,8 +806,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         status = 'rolled_back';
         const detail = breaches.map((b) => `${b.dim} ${b.score} < ${b.floor}`).join(', ');
         throw new Error(
-          `floor veto — ${detail}. Una dimensione sotto la sua soglia squalifica la modifica `
-          + `anche se il totale e' alto: la media diluisce, la soglia no.`,
+          `floor veto — ${detail}. One score under its own minimum refuses the change, however high the total is.`,
         );
       }
 
@@ -775,10 +889,10 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         }
       }
 
-      if (total != null && total < threshold) {
+      if (total != null && total < bar.min) {
         rolledBack = true;
         status = 'rolled_back';
-        throw new Error(`score ${total} < threshold ${threshold} — rolled back`);
+        throw new Error(`score ${total} < threshold ${bar.min}${bar.because} — rolled back`);
       }
 
       // PROVENANCE (ISL_IMPROVE §1): every commit records exactly what produced it — the
@@ -827,7 +941,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     // Codebase health snapshot on every commit → the trend line shows whether ISL is
     // actually improving the codebase over time (honest, deterministic metric).
     if (landed && commitSha) {
-      try { recordHealthSnapshot({ commitSha }); } catch { /* best-effort */ }
+      try { recordHealthSnapshot({ commitSha }); announceHealthDrop(); } catch { /* best-effort */ }
 
       /*
        * SCHEMA INTEGRITY AFTER THE COMMIT.
@@ -865,9 +979,12 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         const dominantAgent = Object.entries(batchPlan.byAgent || {}).sort((a, b) => b[1] - a[1])[0]?.[0]
           || batchPlan.tasks[0]?.agent || 'implementer';
         const area = batchPlan.tasks.find((t) => t.area)?.area || null;
+        let contract = null;
+        try { if (surface) contract = diffContracts(surface, snapshotContract(sandbox)); } catch (e) { lg.warn(`the public surface could not be compared: ${e.message}`, { runId: iterationId }); }
         enqueueReview({
           iterationId, agent: dominantAgent, area, title: batchPlan.title, commitSha, blast,
           filesChanged: diffInfo.files.length, additions: diffInfo.additions, deletions: diffInfo.deletions,
+          files: committedPaths(commitSha), contract,
         });
       } catch (e) { lg.warn?.(`review-queue enqueue failed: ${e.message}`, { runId: iterationId }); }
 
@@ -894,6 +1011,8 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       } else if (taskLanded && t.featureId) {
         markFeatureDone(t.featureId, iterationId);
         featuresDone++;
+      } else if (cutShort(r)) {
+        releaseClaims([t]);
       } else {
         const reason = rolledBack ? 'iteration rolled back' : r?.summary || 'no change produced';
         if (t.functionId) bumpFunctionFailure(t.functionId, iterationId);
@@ -928,22 +1047,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       }
       if (deadFindings.length) {
         // One durable, universal lesson (deduped) — every agent sees this on its next run.
-        remember({
-          scope: 'global',
-          kind: 'pitfall',
-          title: 'Never leave new code unused (dead code)',
-          content: 'A new file/hook/helper/export that nothing imports or calls is dead code and gets vetoed. Wire it into a real caller in the SAME change (use search_code), or make the change inline. A refactor must REPLACE the original code (show deletions), not add alongside it.',
-          source: 'engine:deadcode',
-        });
-      }
-      if (securityVeto.length) {
-        remember({
-          scope: 'global',
-          kind: 'pitfall',
-          title: 'Never introduce secrets or weaken security',
-          content: `A change was vetoed by the security gate: ${securityVeto[0].message} Never hardcode secrets, disable TLS verification, use Math.random for tokens, or remove an auth/authorization/ownership check. Strengthen security, never weaken it.`,
-          source: 'engine:security',
-        });
+        remember(lessonFor({ kind: KIND.IMPLEMENTATION, code: 'dead-code' }));
       }
 
     } catch (memErr) {
@@ -987,10 +1091,12 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     /* ------------------------------ triage --------------------------------- */
     // The whole point: say WHY it failed — was the run merely stopped, or is the
     // change genuinely broken? — and leave behind everything a restart needs.
-    const verdict = classify(err, {
+    if (err instanceof Refused) rolledBack = true;
+    const verdict = verdictOf(err, {
       phase: currentPhase,
       filesChanged: diffInfo.files.length,
       aborted: !!signal?.aborted,
+      rolledBack,
     });
 
     status =
@@ -1033,7 +1139,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     if (verdict.kind === KIND.IMPLEMENTATION) {
       try {
         const { deferred } = chargeFailureToTargets(
-          batchPlan?.tasks || [],
+          (batchPlan?.tasks || []).filter((_, i) => !cutShort(implResult?.results?.[i])),
           iterationId,
           String(err.message || '').slice(0, 240),
           satisfiedTargets,
@@ -1061,13 +1167,13 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     // to learn from someone restarting the server.
     if (verdict.kind === KIND.IMPLEMENTATION) {
       try {
-        const lesson = FAILURE_LESSONS[verdict.code];
-        if (lesson) {
-          remember({ scope: 'global', kind: 'pitfall', title: lesson.title, content: lesson.content, source: `engine:${verdict.code}` });
-          // Also scoped per acting agent, because these are habits rather than one-off slips.
-          for (const agent of new Set((batchPlan?.tasks || []).map((t) => t.agent).filter(Boolean))) {
-            remember({ scope: `agent:${agent}`, kind: 'pitfall', title: lesson.agentTitle, content: lesson.content, source: `engine:${verdict.code}` });
-          }
+        // The Reliability manager writes the same lesson when it hears of the run. One source for both, or
+        // the last writer would decide under which name its effect is counted.
+        // Also scoped per acting agent, because these are habits rather than one-off slips.
+        const agents = new Set((batchPlan?.tasks || []).map((t) => t.agent).filter(Boolean));
+        for (const agentId of [null, ...agents]) {
+          const lesson = lessonFor(verdict, { agentId });
+          if (lesson) remember(lesson);
         }
       } catch (memErr) {
         lg.warn?.(`failure learning skipped: ${memErr.message}`, { runId: iterationId });
@@ -1089,13 +1195,10 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         : {}),
       finishedAt: Date.now(),
     });
-    recordFailure(iterationId, verdict, diffInfo.diff ? diffInfo.diff.slice(0, 400_000) : null);
+    recordFailure(iterationId, verdict, diffInfo.diff ? replayable(diffInfo.diff) : null);
 
     // Release the backlog items this run had claimed.
-    for (const t of batchPlan?.tasks || []) {
-      if (t.functionId) setFunctionStatus(t.functionId, 'pending');
-      if (t.featureId) setFeatureStatus(t.featureId, 'pending');
-    }
+    releaseClaims(batchPlan?.tasks);
 
     emit('iteration.finished', {
       iterationId,
@@ -1111,7 +1214,8 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       body: verdict.explanation,
       link: `iteration:${iterationId}`,
     });
-    lg.error(`#${iterationId} ${status} — ${verdict.title}: ${verdict.explanation}`, { runId: iterationId });
+    // Being stopped is not an error: it must not count among the errors of the fleet.
+    lg[verdict.kind === KIND.INTERRUPTION ? 'warn' : 'error'](`#${iterationId} ${status} — ${verdict.title}: ${verdict.explanation}`, { runId: iterationId });
 
     return { iterationId, status, error: err.message, failure: verdict, resumable: verdict.resumable };
   } finally {
@@ -1135,7 +1239,7 @@ export async function restartIteration(id, { trigger = 'restart', signal } = {})
   if (!prev) throw new Error(`iteration #${id} not found`);
   if (!prev.failure) throw new Error(`iteration #${id} did not fail — there is nothing to restart`);
 
-  const diff = getPendingDiff(id) || prev.diff || null;
+  const diff = getPendingDiff(id);
   const from = prev.failure.resumeFrom || 'implement';
 
   updateIteration(id, { restarts: (prev.restarts || 0) + 1 });

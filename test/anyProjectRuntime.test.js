@@ -23,7 +23,7 @@ const { setContext } = await import('../src/context/contextDb.js');
 openProjectDb(path.join(tmp, 'p.sqlite'));
 initCoreSchema();
 // The platform database has no close, and Windows does not delete an open file.
-test.after(() => { closeProjectDb(); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the rest is gone */ } });
+test.after(async () => { closeProjectDb(); (await import('../src/platform/platformDb.js')).pdb.close(); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* somebody still holds it */ } });
 
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 function write(root, files) {

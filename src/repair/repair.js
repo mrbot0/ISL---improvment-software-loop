@@ -116,7 +116,7 @@ export async function repair({ signal, commit = 'HEAD', overlay: useOverlay = tr
       // change is a tool that damages working software.
       return {
         ok: true, repaired: false, nothingToDo: true,
-        summary: 'every check already passes — there is nothing to repair',
+        summary: initial.checked === false ? initial.summary : 'every check already passes — there is nothing to repair',
         findings: Object.entries(initial.checks || {}).map(([n, c]) => toFinding(n, c)),
       };
     }

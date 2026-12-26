@@ -1,4 +1,4 @@
-import { enforceAccess, eventFor, rejectForeignOrigin, requireSession, sameOrigin } from './platform/accessPolicy.js';
+import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import { can } from './platform/rbac.js';
 import http from 'node:http';
 import path from 'node:path';
@@ -73,7 +73,7 @@ import { collectInbox } from './platform/inbox.js';
 import { runtimeController } from './runtime/controller.js';
 import { checkSchemaIntegrity, findSchemaFiles, parsePrismaModels } from './runtime/schemaAgent.js';
 import { restartService, rebuildService, serviceLogs, startService, stopService } from './runtime/compose.js';
-import { startManagers } from './managers/index.js';
+import { setManagerEnabled, startManagers, stopManagers } from './managers/index.js';
 import { log } from './logger.js';
 import { requireAdmin } from './platform/authMiddleware.js';
 import { SHUTDOWN_EXIT_CODE } from './core/shutdownCode.js';
@@ -82,7 +82,7 @@ import { verifyProposal } from './sandbox/verifier.js';
 import { handleChatTurn } from './chat.js';
 import { health } from './ollama.js';
 import { currentBranch, headCommit, isDirty } from './sandbox/worktree.js';
-import { seedAdmin, reapSessions } from './platform/users.js';
+import { listUsers, seedAdmin, reapSessions } from './platform/users.js';
 import { bootActiveProject, getActiveProject } from './platform/activeProject.js';
 import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
@@ -238,15 +238,17 @@ app.post('/api/control/restart-loop', wrap((_req, res) => ok(res, controller.res
  * 4. l'uscita, dopo un istante, con il codice concordato con il supervisore.
  */
 app.post('/api/control/shutdown', requireAdmin, wrap((_req, res) => {
-  const state = controller.stop();
+  const wasLooping = controller.looping;
+  controller.stop();
+  stopManagers();
   const cancelled = controller.cancel();
-  log.warn('control', 'arresto completo richiesto — il supervisore non riavviera il server');
+  log.warn('control', 'full stop requested — the supervisor will not start the server again');
   ok(res, {
     stopping: true,
-    loopWasRunning: !!state?.looping,
+    loopWasRunning: !!wasLooping,
     cancelledIteration: cancelled?.cancelled ?? false,
     exitCode: SHUTDOWN_EXIT_CODE,
-    note: 'Il loop resta fermo anche al prossimo avvio. Per riaccendere: node supervisor.mjs',
+    note: 'The loop stays off at the next start too. To turn ISL on again: node supervisor.mjs',
   });
   // Un attimo perche' la risposta lasci il socket e il log venga scritto, poi si chiude.
   setTimeout(() => process.exit(SHUTDOWN_EXIT_CODE), 250);
@@ -371,6 +373,14 @@ app.get('/api/metrics', wrap((_req, res) => ok(res, computeMetrics())));
 app.get('/api/managers', wrap((_req, res) =>
   ok(res, { briefs: getAllManagerBriefs(), messages: listManagerMessages(60) }),
 ));
+app.post('/api/managers/:name/enabled', requireAdmin, wrap((req, res) => {
+  const { name } = req.params;
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: '"enabled" must be true or false' });
+  if (!managersRef?.names.includes(name)) return res.status(404).json({ error: `there is no manager called "${name}"` });
+  const state = setManagerEnabled(name, req.body.enabled);
+  audit('manager.enabled', { actor: req.user.email, target: name, detail: { enabled: state.enabled } });
+  ok(res, state);
+}));
 
 /* ------------------------- iteration engine ------------------------------- */
 
@@ -489,7 +499,7 @@ app.get('/api/deploy', wrap((_req, res) => ok(res, deployStatus())));
 // `stash: true` sets the operator's overlapping edits aside for the fast-forward and restores them
 // afterwards — the manual "commit or stash first" chore, done by the product. Opt-in: it touches the
 // working tree, so it happens only when asked for explicitly.
-app.post('/api/deploy/promote', wrap((req, res) => ok(res, promoteToMain(req.body?.upTo || null, { stash: !!req.body?.stash }))));
+app.post('/api/deploy/promote', wrap((req, res) => ok(res, promoteToMain(req.body?.upTo || null, { stash: !!req.body?.stash, ...overrideOf(req) }))));
 
 /* -------------------------------- backlog --------------------------------- */
 
@@ -669,6 +679,17 @@ if (fs.existsSync(dashboardDist)) {
   app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dashboardDist, 'index.html')));
 }
 
+/**
+ * What Express answers by itself is a page with the stack in it: a body that is not JSON or a `%zz` in the
+ * address showed the folders of this machine, also to somebody who had not signed in.
+ */
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) log.error('server', err.stack || err.message);
+  res.status(status).json({ error: status === 413 ? 'That is too large to send.' : status === 500 ? 'Something went wrong inside ISL. The log says what.' : 'The request could not be read.' });
+});
+
 /* --------------------------------- server ---------------------------------- */
 
 const httpServer = http.createServer(app);
@@ -676,8 +697,10 @@ const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
 wss.on('connection', (ws, req) => {
   // Gate the live socket behind the same session cookie the REST API uses.
-  const user = sameOrigin(req.headers) ? userFromCookieHeader(req.headers?.cookie) : null;
-  if (!user) {
+  ws.cookie = req.headers?.cookie;
+  // An error in here would leave the socket open, and the heartbeat below writes to every open one.
+  try { ws.user = sameOrigin(req.headers) ? userFromCookieHeader(ws.cookie) : null; } catch { ws.user = null; }
+  if (!ws.user) {
     try {
       ws.close(4401, 'Not authenticated');
     } catch {
@@ -695,7 +718,7 @@ wss.on('connection', (ws, req) => {
   });
   ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: controller.state() }));
   const onEvent = (event) => {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(eventFor(user, event)));
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(eventFor(ws.user, event)));
   };
   bus.on('event', onEvent);
   ws.on('close', () => bus.off('event', onEvent));
@@ -727,6 +750,13 @@ setInterval(() => {
 // and cheap so it can go out even between the event loop's busier moments.
 setInterval(() => {
   if (!wss.clients.size) return;
+  // The session is asked for again: it can have ended (signed out, suspended, password changed), or the role
+  // can be another one, while the socket stayed open.
+  for (const ws of wss.clients) {
+    if (!ws.user) continue;
+    try { ws.user = userFromCookieHeader(ws.cookie); } catch { continue; /* the database is busy: ask at the next round */ }
+    if (!ws.user) ws.close(4401, 'Not authenticated');
+  }
   let payload;
   try {
     payload = JSON.stringify({ type: 'state', ts: Date.now(), state: controller.state() });
@@ -789,6 +819,7 @@ setInterval(() => {
     console.error(`[memory-watchdog] RSS ${rssMB}MB ≥ ${MEM_LIMIT_MB}MB — restarting cleanly to reclaim memory`);
     try { log.warn('server', `memory watchdog: RSS ${rssMB}MB ≥ ${MEM_LIMIT_MB}MB — clean restart`); } catch { /* ignore */ }
     controller.stop({ persist: false }); // don't record the blink as an operator stop
+    stopManagers();
     try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best-effort */ }
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 4000).unref();
@@ -806,14 +837,14 @@ httpServer.on('error', (err) => {
   if (err?.code === 'EADDRINUSE' && bindAttempts < 10) {
     bindAttempts++;
     console.error(`[server] port ${serverCfg.port} busy (attempt ${bindAttempts}/10) — retrying in 1s`);
-    setTimeout(() => { try { httpServer.close(); } catch { /* not open */ } httpServer.listen(serverCfg.port); }, 1000);
+    setTimeout(() => { try { httpServer.close(); } catch { /* not open */ } httpServer.listen(serverCfg.port, serverCfg.host); }, 1000);
     return;
   }
   console.error(`[server] listen failed: ${err?.message} — exiting for the supervisor to restart`);
   process.exit(1);
 });
 
-httpServer.listen(serverCfg.port, () => {
+httpServer.listen(serverCfg.port, serverCfg.host, () => {
   console.log(`\n  ISL — Improvement Software Loop`);
   console.log(`  ├─ project    ${getActiveProject()?.project?.name ?? '—'} (${REPO_ROOT})`);
   console.log(`  ├─ api        http://localhost:${serverCfg.port}/api/health`);
@@ -825,6 +856,9 @@ httpServer.listen(serverCfg.port, () => {
   const bl = baselineStatus();
   console.log(`  ├─ baseline   ${bl.baseBranch} (${bl.trackedFiles} tracked files)${bl.aligned ? '' : '  ⚠ NOT the checked-out branch!'}`);
   if (bl.warning) console.log(`  ├─ ⚠ WARNING  ${bl.warning}`);
+  if (!/^(127\.|::1$|localhost$)/.test(serverCfg.host || '') && listUsers().some((u) => u.status === 'pending' && u.role === 'admin')) {
+    console.log('  ├─ ⚠ WARNING  an administrator account has no password yet: the first person who signs in with it, from any machine that reaches this one, chooses it. Sign in now, or set ISL_HOST=127.0.0.1');
+  }
   if (repaired?.length) console.log(`  ├─ repaired   scope of ${repaired.join(', ')} — it pointed at directories this branch does not have`);
   const c = controller.state();
   console.log(`  ├─ pipeline   work branch ${c.workBranch} · ${c.parallel.maxTasks} task(s) in parallel · ${c.batch.improvements} impr + ${c.batch.features} feat per run`);
@@ -848,6 +882,7 @@ const shutdown = () => {
   // A shutdown is not the operator stopping the loop — don't persist it as "off", so
   // the loop re-arms on the next boot.
   controller.stop({ persist: false });
+  stopManagers();
   httpServer.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 };

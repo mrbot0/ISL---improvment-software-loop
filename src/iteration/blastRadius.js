@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { projectCache } from '../core/projectCache.js';
+import { isTestPath } from '../core/projectRoots.js';
 import path from 'node:path';
 import { PRODUCT_DIRS, REPO_ROOT } from '../config.js';
 import { scanFiles } from './structuralScan.js';
@@ -18,7 +19,6 @@ import { scanFiles } from './structuralScan.js';
  * Python `def`/import support; unknown languages simply yield an empty (harmless) radius.
  */
 
-const TEST_RE = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/;
 const IMPORT_RE = /(?:from\s*|require\s*\(\s*|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g;
 // Python: `from x import y` / `import x` — captured separately (dotted module paths).
 const PY_IMPORT_RE = /^\s*(?:from\s+([.\w]+)\s+import|import\s+([.\w]+))/gm;
@@ -108,8 +108,8 @@ export function blastRadius(relFile) {
   let src = null;
   try { src = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'); } catch { /* missing/new file */ }
   const importers = [...(graph().byTarget.get(moduleKey(rel)) || [])].filter((f) => toPosix(f) !== rel);
-  const tests = importers.filter((f) => TEST_RE.test(f));
-  const dependents = importers.filter((f) => !TEST_RE.test(f));
+  const tests = importers.filter(isTestPath);
+  const dependents = importers.filter((f) => !isTestPath(f));
   const routes = dependents.filter((f) => ROUTE_RE.test(f));
   const exportsList = src ? extractSymbols(src) : [];
   const sensitive = SENSITIVE_RE.test(rel);

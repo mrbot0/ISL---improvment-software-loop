@@ -1,6 +1,8 @@
 import { getSetting, setSetting } from '../db.js';
-import { matchesAny } from '../glob.js';
+import { covers } from './governance.js';
 import { audit } from '../platform/platformDb.js';
+
+const MAX_APPROVALS = 10;
 
 /**
  * POLICY-AS-CODE (ISL_IMPROVE "Enterprise wave", P0).
@@ -36,7 +38,7 @@ const ORDER = { allow: 0, review: 1, deny: 2 }; // severity — higher always wi
 export const OUTCOMES = {
   allow: 'No constraint added. The built-in classification decides.',
   review: 'A human must decide, whatever the agent has earned.',
-  deny: 'A human must decide AND the change may never auto-promote.',
+  deny: 'A human must decide, the change is never released automatically, and releasing it by hand asks for an explicit override.',
 };
 
 /** The conditions a rule may match on, and what each means. Surfaced to the UI as documentation. */
@@ -84,6 +86,9 @@ export function validatePolicy(doc) {
     if (!r.id || typeof r.id !== 'string') errors.push(`${at}: needs a string \`id\``);
     else if (ids.has(r.id)) errors.push(`${at}: duplicate id — ids identify a rule in the audit record and must be unique`);
     else ids.add(r.id);
+    if (r.approvals != null && !(Number.isInteger(r.approvals) && r.approvals >= 1 && r.approvals <= MAX_APPROVALS)) {
+      errors.push(`${at}: \`approvals\` must be a whole number from 1 to ${MAX_APPROVALS}`);
+    }
     if (!OUTCOMES[r.then]) errors.push(`${at}: \`then\` must be one of ${Object.keys(OUTCOMES).join(' | ')}`);
     if (r.when != null && typeof r.when !== 'object') errors.push(`${at}: \`when\` must be an object`);
     for (const k of Object.keys(r.when || {})) {
@@ -126,7 +131,7 @@ function ruleMatches(rule, facts) {
   if (rule.matchAll && !Object.keys(w).length) return true;
   if (!Object.keys(w).length) return false; // guarded by validation, belt-and-braces here
 
-  if (w.paths && !(facts.files || []).some((f) => matchesAny(f, asArray(w.paths)))) return false;
+  if (w.paths && !(facts.files || []).some((f) => asArray(w.paths).some((p) => covers(p, f)))) return false;
   if (w.risk && !asArray(w.risk).includes(facts.risk)) return false;
   if (w.sensitive != null && !!facts.sensitive !== !!w.sensitive) return false;
   if (w.area && !asArray(w.area).includes(facts.area)) return false;
@@ -152,7 +157,8 @@ export function evaluatePolicy(facts, policy = getPolicy()) {
     if (!ruleMatches(rule, facts)) continue;
     matched.push({ id: rule.id, then: rule.then, reason: rule.reason || rule.description || rule.id });
     if (ORDER[rule.then] > ORDER[outcome]) outcome = rule.then;
-    if (rule.approvals && rule.approvals > approvals) approvals = rule.approvals;
+    // An `allow` rule adds no constraint, so it cannot ask for approvals either.
+    if (rule.then !== 'allow' && Number(rule.approvals) > approvals) approvals = Math.min(MAX_APPROVALS, Math.floor(Number(rule.approvals)));
   }
   return { outcome, matched, approvals };
 }
@@ -174,7 +180,7 @@ export function applyPolicy(base, facts, policy = getPolicy()) {
   return {
     ...base,
     decision: 'review', // both `review` and `deny` require a human
-    // `deny` additionally bars auto-promotion — recorded so the promoter can honour it.
+    // `deny` also bars the automatic release: see `releaseHold` in reviewQueue.js.
     policyBlocked: verdict.outcome === 'deny',
     requiredApprovals: verdict.approvals,
     reasons,

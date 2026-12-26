@@ -1,9 +1,10 @@
-import { db, getSetting, setSetting } from '../db.js';
-import { git } from '../sandbox/worktree.js';
+import { getSetting, setSetting } from '../db.js';
+import { askingGitOnce, git } from '../sandbox/worktree.js';
 import { WORK_BRANCH, BASE_BRANCH } from '../config.js';
 import { agentTrust } from '../core/trust.js';
 import { autonomyMode } from '../core/autonomy.js';
-import { deployStatus, promoteToMain } from '../iteration/promote.js';
+import { releaseHold, reviewRowOf } from '../core/reviewQueue.js';
+import { deployStatus, promoteToMain, vulnerabilityHold } from '../iteration/promote.js';
 import { log } from '../logger.js';
 
 /**
@@ -17,7 +18,9 @@ import { log } from '../logger.js';
  *   1. a human explicitly APPROVED it in the review queue, or it auto-approved under a `proven`-trust
  *      agent (never a `probation` one, never anything a human rejected or left pending);
  *   2. its recorded risk is low (or medium for an explicitly human-approved change);
- *   3. autonomy is not in stabilise mode (health trending down suspends everything).
+ *   3. no policy rule denied it and it touches no protected path: those are released by a person;
+ *   4. autonomy is not in stabilise mode (health trending down suspends everything), and the gate on
+ *      critical vulnerabilities, when the operator turned it on, has nothing against a release.
  *
  * Because promotion is a fast-forward, only a CONTIGUOUS PREFIX of the work branch can move: we walk
  * base→tip and stop at the first commit that isn't promotable. That is deliberate — it can never
@@ -52,22 +55,15 @@ function commitsAhead() {
   }
 }
 
-/** The review-queue record for a commit, if any. */
-function reviewFor(sha) {
-  try {
-    const r = db.prepare('SELECT agent, risk, status, decided_by FROM review_queue WHERE commit_sha = ? ORDER BY id DESC LIMIT 1').get(sha);
-    return r || null;
-  } catch {
-    return null;
-  }
-}
-
 /** Decide whether one commit may auto-promote. @returns {{ok:boolean, reason:string}} */
-function judge(sha) {
-  const r = reviewFor(sha);
-  if (!r) return { ok: false, reason: 'no review record — never classified' };
+function judge({ sha, title }) {
+  let r = null;
+  try { r = reviewRowOf(sha, title); } catch { /* no queue yet */ }
+  if (!r) return { ok: false, reason: 'nobody has judged how risky it is' };
   if (r.status === 'rejected') return { ok: false, reason: 'a human rejected this change' };
   if (r.status === 'pending') return { ok: false, reason: 'still awaiting human review' };
+  const hold = releaseHold(r);
+  if (hold) return { ok: false, reason: `${hold.reason} — never released automatically, a person has to release it` };
 
   const trust = agentTrust(r.agent || 'implementer');
   if (r.status === 'approved') {
@@ -86,6 +82,10 @@ function judge(sha) {
  * @returns {{ enabled, ahead, promotable, blockedBy, upTo, autonomy, commits }}
  */
 export function plan() {
+  return askingGitOnce(planNow);
+}
+
+function planNow() {
   const autonomy = autonomyMode();
   const ahead = commitsAhead();
   const commits = [];
@@ -93,7 +93,7 @@ export function plan() {
   let blockedBy = null;
 
   for (const c of ahead) {
-    const verdict = judge(c.sha);
+    const verdict = judge(c);
     commits.push({ ...c, ...verdict });
     if (verdict.ok && !blockedBy) upTo = c.sha; // extend the promotable prefix
     else if (!blockedBy) blockedBy = { sha: c.shortSha, title: c.title, reason: verdict.reason };
@@ -103,6 +103,11 @@ export function plan() {
   if (autonomy.mode === 'stabilize') {
     upTo = null;
     blockedBy = blockedBy || { reason: autonomy.reason };
+  }
+  const vulnerable = ahead.length ? vulnerabilityHold() : null;
+  if (vulnerable) {
+    upTo = null;
+    blockedBy = { reason: vulnerable };
   }
 
   const promotable = upTo ? commits.filter((c) => c.ok).length : 0;

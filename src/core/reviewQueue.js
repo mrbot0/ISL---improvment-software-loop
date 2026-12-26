@@ -7,6 +7,7 @@ import { autonomyMode } from './autonomy.js';
 import { sodCheck } from '../platform/rbac.js';
 import { audit } from '../platform/platformDb.js';
 import { applyPolicy, getPolicy } from './policy.js';
+import { protectedViolations, riskAboveGate } from './governance.js';
 import { contractVerdict } from '../iteration/contractDiff.js';
 
 /** Thrown when an approval would violate segregation of duties. */
@@ -64,6 +65,11 @@ registerSchema(() => {
   // Which policy rules held this change, and the policy version that was in force. Without this the
   // evidence pack could say a human approved it but not WHICH organisational rule required them to.
   try { db.exec('ALTER TABLE review_queue ADD COLUMN policy_json TEXT'); } catch { /* already migrated */ }
+  // The changed files; why the change must not be released by itself; who approved so far, when more than one
+  // person has to; what the person who decided wrote. All empty on the rows from before.
+  for (const c of ['files_json', 'manual_release', 'approvals_json', 'decision_note']) {
+    try { db.exec(`ALTER TABLE review_queue ADD COLUMN ${c} TEXT`); } catch { /* already migrated */ }
+  }
 });
 
 /**
@@ -112,6 +118,16 @@ export function classifyChange({ agent, blast = null, filesChanged = 0, addition
   const risk = sensitive || blastRisk === 'high' || (contractBreaking && !declaredBreaking)
     ? 'high'
     : blastRisk === 'medium' || big || contract?.counts?.behavioural > 0 ? 'medium' : 'low';
+
+  // A protected path always waits for a person, and a person releases it. (With a list the operator saved the
+  // change does not get this far: the engine refuses it.)
+  const guarded = protectedViolations(files);
+  const manualRelease = guarded.length
+    ? `touches a protected path (${[...new Set(guarded.map((g) => g.rule))].slice(0, 3).join(', ')}): ${guarded.slice(0, 3).map((g) => g.file).join(', ')}${guarded.length > 3 ? ` and ${guarded.length - 3} more` : ''}`
+    : null;
+  const tooRisky = riskAboveGate(risk);
+  for (const why of [manualRelease, tooRisky]) if (why) { needsReview = true; reasons.push(why); }
+
   const decision = needsReview ? 'review' : 'auto';
   if (!needsReview && !reasons.length) reasons.push(`low-risk change by a ${trust.level} agent`);
 
@@ -119,14 +135,14 @@ export function classifyChange({ agent, blast = null, filesChanged = 0, addition
   // bar promotion, but nothing in a policy document can grant latitude the logic above withheld.
   // A gap in a config file must never become a gap in the guardrails.
   return applyPolicy(
-    { decision, risk, reasons, trust },
+    { decision, risk, reasons, trust, manualRelease },
     { risk, sensitive, files, area, agent: agent || 'implementer', agentTrust: trust.level, filesChanged, additions },
   );
 }
 
 /** Record a landed change in the queue (pending if it needs a human, else auto-approved). */
-export function enqueueReview({ iterationId, agent, area, title, commitSha, blast, filesChanged = 0, additions = 0, deletions = 0, files = [], authoredBy = null } = {}) {
-  const cls = classifyChange({ agent, blast, filesChanged, additions, deletions, files, area });
+export function enqueueReview({ iterationId, agent, area, title, commitSha, blast, filesChanged = 0, additions = 0, deletions = 0, files = [], contract = null, authoredBy = null } = {}) {
+  const cls = classifyChange({ agent, blast, filesChanged, additions, deletions, files, area, contract });
   const { decision, risk, reasons, trust } = cls;
   const status = decision === 'review' ? 'pending' : 'auto';
   const policyRecord = cls.policy?.matched?.length
@@ -136,8 +152,8 @@ export function enqueueReview({ iterationId, agent, area, title, commitSha, blas
     .prepare(
       `INSERT INTO review_queue
        (iteration_id, agent, area, title, commit_sha, risk, sensitive, files_changed, additions, deletions,
-        trust_level, land_rate, decision, reasons, status, created_at, authored_by, policy_json)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        trust_level, land_rate, decision, reasons, status, created_at, authored_by, policy_json, files_json, manual_release)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
       iterationId ?? null, agent ?? null, area ?? null, (title || '').slice(0, 200), commitSha ?? null,
@@ -146,8 +162,53 @@ export function enqueueReview({ iterationId, agent, area, title, commitSha, blas
       // Null = the autonomous loop originated it, so no human can be self-approving.
       authoredBy ? String(authoredBy).slice(0, 120) : null,
       policyRecord ? JSON.stringify(policyRecord) : null,
+      JSON.stringify(files.slice(0, 300)),
+      cls.manualRelease,
     );
   return { id: info.lastInsertRowid, decision, risk, status, reasons, policy: policyRecord };
+}
+
+const parse = (json, fallback) => { try { return JSON.parse(json) ?? fallback; } catch { return fallback; } };
+
+/** Who approved so far, how many people have to, and how many are missing. */
+function approvalsOf(r) {
+  const given = parse(r.approvals_json, []);
+  const required = Math.max(1, Number(parse(r.policy_json, null)?.approvals) || 1);
+  return { required, given, missing: r.status === 'pending' ? Math.max(0, required - given.length) : 0 };
+}
+
+/**
+ * Why a change must not be released by itself, or null. With `override`, not even a person releases it
+ * without saying so: a policy rule denied it.
+ */
+export function releaseHold(r) {
+  const policy = parse(r?.policy_json, null);
+  if (policy?.blocked) {
+    const why = (policy.matched || []).filter((x) => x.then === 'deny').map((x) => (x.reason && x.reason !== x.id ? `${x.id} (${x.reason})` : x.id));
+    return { reason: `denied by policy rule ${why.join(', ') || 'unknown'}`, override: true };
+  }
+  return r?.manual_release ? { reason: r.manual_release, override: false } : null;
+}
+
+/**
+ * What is still owed before a person may release this change alone, or null. Only where a rule asks several
+ * people to approve: otherwise whoever releases it is the person who had to decide.
+ */
+export function approvalsHold(r) {
+  if (!r || r.status === 'approved') return null;
+  const { required, given } = approvalsOf(r);
+  if (required < 2) return null;
+  return r.status === 'rejected'
+    ? `rejected by ${r.decided_by}, and a policy rule asks for ${required} approvals`
+    : `waiting: it has ${given.length} of the ${required} approvals a policy rule asks for`;
+}
+
+/** The review row of a commit, named in full or abbreviated. A commit that was replayed on another branch is found by the run it names. */
+export function reviewRowOf(sha, subject = '') {
+  const run = /^\[ai-iter#(\d+)\]/.exec(subject)?.[1];
+  return db.prepare('SELECT * FROM review_queue WHERE substr(commit_sha, 1, length(?1)) = ?1 ORDER BY id DESC LIMIT 1').get(sha || null)
+    || (run ? db.prepare('SELECT * FROM review_queue WHERE iteration_id = ? ORDER BY id DESC LIMIT 1').get(Number(run)) : null)
+    || null;
 }
 
 function rowToItem(r) {
@@ -176,6 +237,11 @@ function rowToItem(r) {
     authoredBy: r.authored_by ?? null,
     // Which organisational rules held this change, and under which policy version.
     policy: r.policy_json ? JSON.parse(r.policy_json) : null,
+    // Null on the rows from before the files were kept: not known, which is not the same as none.
+    files: parse(r.files_json, null),
+    manualRelease: releaseHold(r)?.reason ?? null,
+    approvals: approvalsOf(r),
+    note: r.decision_note ?? null,
   };
 }
 
@@ -195,10 +261,13 @@ export function listReviewQueue({ status = null, limit = 100 } = {}) {
  * The refusal is thrown, not returned as a soft failure: a self-approval that "didn't work" but
  * returned normally would look like a bug and get retried, when it is a control firing.
  *
- * @throws {SodViolation} when the approver authored the change
+ * When a policy rule asks for several approvals, each one is written down and the item stays pending until
+ * enough different people gave theirs. One rejection ends it.
+ *
+ * @throws {SodViolation} when the approver authored the change, or already approved it
  * @returns {object|null} the updated item, or null if it was not found or no longer pending
  */
-export function decideReview(id, verdict, by = 'operator') {
+export function decideReview(id, verdict, by = 'operator', { note = '' } = {}) {
   const pending = db.prepare("SELECT * FROM review_queue WHERE id = ? AND status = 'pending'").get(id);
   if (!pending) return null;
 
@@ -222,14 +291,33 @@ export function decideReview(id, verdict, by = 'operator') {
     throw new SodViolation(sod.reason);
   }
 
+  const read = () => rowToItem(db.prepare('SELECT * FROM review_queue WHERE id = ?').get(id));
+  let decidedBy = String(by).slice(0, 80);
+  if (verdict === 'approve') {
+    const { required, given } = approvalsOf(pending);
+    const who = String(by).trim().toLowerCase();
+    if (given.some((g) => String(g.by).trim().toLowerCase() === who)) {
+      throw new SodViolation('you already approved this change: the approvals still missing must come from other people');
+    }
+    given.push({ by: String(by).slice(0, 80), at: Date.now() });
+    db.prepare('UPDATE review_queue SET approvals_json = ? WHERE id = ?').run(JSON.stringify(given), id);
+    if (given.length < required) {
+      audit('review.approval_given', { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, given: given.length, required } });
+      return read();
+    }
+    // Everybody who approved: the history and the evidence of a change read this one field.
+    decidedBy = given.map((g) => g.by).join(', ');
+  }
+
   const status = verdict === 'approve' ? 'approved' : 'rejected';
+  const why = String(note || '').trim().slice(0, 1000);
   const changed = db
-    .prepare(`UPDATE review_queue SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'`)
-    .run(status, Date.now(), String(by).slice(0, 80), id).changes;
+    .prepare(`UPDATE review_queue SET status = ?, decided_at = ?, decided_by = ?, decision_note = ? WHERE id = ? AND status = 'pending'`)
+    .run(status, Date.now(), decidedBy, why || null, id).changes;
   if (!changed) return null;
 
-  audit(`review.${status}`, { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, risk: pending.risk } });
-  const item = rowToItem(db.prepare('SELECT * FROM review_queue WHERE id = ?').get(id));
+  audit(`review.${status}`, { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, risk: pending.risk, ...(why ? { note: why } : {}) } });
+  const item = read();
 
   // REJECTION-DRIVEN LEARNING: a human "no" is the strongest signal ISL gets. Turn it into a
   // durable, agent-scoped pitfall so the fleet stops repeating the shape of change that got
@@ -242,7 +330,8 @@ export function decideReview(id, verdict, by = 'operator') {
         kind: 'pitfall',
         title: `Human rejected: ${item.title}`.slice(0, 110),
         content:
-          `A human REJECTED this change (${item.risk} risk${item.reasons?.length ? `; ${item.reasons.join('; ')}` : ''}). ` +
+          (why ? `A human REJECTED this change, and said why: "${why}". ` : 'A human REJECTED this change. ') +
+          `It was ${item.risk} risk${item.reasons?.length ? ` (${item.reasons.join('; ')})` : ''}. ` +
           `Avoid this shape of change${item.area ? ` in ${item.area}` : ''}, or make it smaller/safer and wire it in properly.`,
         source: 'review:rejected',
       });

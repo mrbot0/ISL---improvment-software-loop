@@ -1,7 +1,6 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { openProjectDb, closeProjectDb, initCoreSchema } from '../src/db.js';
 import { modelFor } from '../src/config.js';
@@ -15,6 +14,7 @@ import {
   resetRoutingConfig,
   JUDGEMENT_ROLES,
 } from '../src/core/modelRouting.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * IL ROUTING DEVE POTER SOLO RISPARMIARE, MAI FAR FALLIRE.
@@ -49,11 +49,11 @@ let root;
 let dbFile;
 
 before(() => {
-  dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-routing-')), 'p.sqlite');
+  dbFile = path.join(tempDir('routing'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-routing-root-'));
+  root = tempDir('routing-root');
   fs.mkdirSync(path.join(root, 'src'), { recursive: true });
   // ~200 byte: ben sotto il limite di 24 KB.
   fs.writeFileSync(path.join(root, 'src', 'small.js'), '// '.padEnd(200, 'x') + '\n');
@@ -87,7 +87,7 @@ test('un solo modello installato: non c e nulla da scegliere e il routing si tog
   const d = routeDecision('implement', trivialTask(), { detected: only, root });
   assert.equal(d.model, modelFor('implement'), 'con una scala di un gradino il modello resta quello di oggi');
   assert.equal(d.routed, false);
-  assert.match(d.reason, /nulla da scegliere/);
+  assert.match(d.reason, /nothing to choose from/);
 });
 
 test('nessuna detection ancora passata: il routing non va a cercarla e torna la taglia piena', () => {
@@ -145,7 +145,7 @@ test('un gradino che non risparmia niente non vale il rischio', () => {
   const d = routeDecision('implement', trivialTask(), { detected: tooClose, root });
   assert.equal(d.model, modelFor('implement'));
   assert.equal(d.routed, false);
-  assert.match(d.reason, /risparmio di almeno/);
+  assert.match(d.reason, /smaller than .* by at least/);
 });
 
 /* ------------------------------- task complesso --------------------------------- */
@@ -203,7 +203,7 @@ test('review e security non scendono MAI, nemmeno sul task piu banale del mondo'
     const d = routeDecision(role, trivialTask(), { detected: twoRungs(), root });
     assert.equal(d.model, modelFor(role), `${role} deve usare il modello pieno`);
     assert.equal(d.routed, false, role);
-    assert.match(d.reason, /fase di giudizio/);
+    assert.match(d.reason, /judges the work/);
     assert.equal(modelForTask(role, trivialTask(), { detected: twoRungs(), root }), modelFor(role));
   }
 });
@@ -212,7 +212,7 @@ test('plan non scende: un piano sbagliato spreca ogni fase a valle', () => {
   const d = routeDecision('plan', trivialTask(), { detected: twoRungs(), root });
   assert.equal(d.model, modelFor('plan'));
   assert.equal(d.routed, false);
-  assert.match(d.reason, /fase di giudizio/);
+  assert.match(d.reason, /judges the work/);
 });
 
 test('nemmeno una configurazione permissiva puo far scendere una fase di giudizio', () => {
@@ -227,7 +227,7 @@ test('nemmeno una configurazione permissiva puo far scendere una fase di giudizi
 test('un ruolo non classificato cade in taglia piena', () => {
   const d = routeDecision('ruolo-che-non-esiste', trivialTask(), { detected: twoRungs(), root });
   assert.equal(d.routed, false);
-  assert.match(d.reason, /non classificato/);
+  assert.match(d.reason, /not one that may use a smaller model/);
 });
 
 /* ------------------------------ routing spento ---------------------------------- */
@@ -242,7 +242,7 @@ test('routing spento: restituisce esattamente modelFor(role), per ogni ruolo', (
   }
   const d = routeDecision('implement', trivialTask(), { detected: twoRungs(), root });
   assert.equal(d.routed, false);
-  assert.match(d.reason, /spento/);
+  assert.match(d.reason, /turned off/);
 });
 
 test('lo spegnimento e persistente e riaccendibile senza toccare codice', () => {
@@ -364,4 +364,15 @@ test('cambiare una soglia non riaccende un routing spento', () => {
   setRoutingConfig({ maxFiles: 2 });
   assert.equal(getRoutingConfig().enabled, false, 'toccare una soglia non deve riaccendere il routing');
   resetRoutingConfig();
+});
+
+/* --------------------------------- the words -------------------------------------- */
+
+test('every reason a task keeps the usual model is said in English', () => {
+  // Read from the source, so that a sentence added later is checked too.
+  const src = fs.readFileSync(new URL('../src/core/modelRouting.js', import.meta.url), 'utf8');
+  const said = [...src.matchAll(/(?:blockers\.push\(|(?:\breason|\.reason)\s*[:=]\s*)(['`])((?:\\.|(?!\1).)*)\1/g)].map((m) => m[2]).filter(Boolean);
+  assert.ok(said.length >= 18, `only ${said.length} found`);
+  const italian = /\b(?:non|nessun[oa]?|nulla|della|di|il|un|una|e'|taglia|modello|ruolo|limite|spento|dichiarat[oi]|escluso)\b/i;
+  assert.deepEqual(said.filter((s) => italian.test(s.replace(/\$\{[^}]*\}/g, ''))), []);
 });

@@ -1,13 +1,13 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb, initCoreSchema, db } from '../src/db.js';
 import { answerQuestion, listQuestions, replaceQuestions, setProfile } from '../src/context/contextDb.js';
 import { projectContextBlurb } from '../src/context/contextManager.js';
 import { areasForFiles, briefingFor, pastAttempts } from '../src/context/fleetBriefing.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * THE KNOWLEDGE WAS THERE; IT NEVER REACHED THE DECISION.
@@ -57,7 +57,7 @@ const PROFILE = {
 };
 
 before(() => {
-  const dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-brief-')), 'p.sqlite');
+  const dbFile = path.join(tempDir('brief'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 });

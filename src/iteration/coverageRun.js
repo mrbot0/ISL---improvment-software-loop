@@ -4,6 +4,8 @@ import path from 'node:path';
 import { DATA_DIR, ACTIVE_PROJECT_ID } from '../config.js';
 import { createSandbox, removeWorktree, headCommit, overlayWorkingTree } from '../sandbox/worktree.js';
 import { projectCache } from '../core/projectCache.js';
+import { emit } from '../bus.js';
+import { log } from '../logger.js';
 import { REPO_ROOT } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
 import { containerPath } from '../sandbox/container.js';
@@ -35,6 +37,8 @@ import { toolMissing, whyNotRun } from './langRunners.js';
 
 const NODE = process.execPath;
 const SETTING_KEY = 'coverage.lastRun';
+const ERROR_KEY = 'coverage.lastError';
+const lg = log.for('coverage');
 const toPosix = (p) => p.split(path.sep).join('/');
 
 const outDirFor = (id) => path.join(DATA_DIR, 'coverage', String(ACTIVE_PROJECT_ID ?? 'default'), id);
@@ -304,10 +308,41 @@ const candidateDirs = (sandboxRoot, explicit) => (explicit?.length ? explicit : 
  * Measure per-line coverage by running the target's suite in a sandbox at HEAD, with the working
  * tree's uncommitted changes replayed on top (see `overlayWorkingTree`).
  *
+ * Never throws. A run that breaks half way is kept apart from the last measurement, which is still the
+ * best one there is: see `lastCoverageError`. `coverage.measured` says it is over, however it ended.
+ *
  * @param {{ dirs?: string[], timeoutMs?: number, includeWorkingTree?: boolean }} opts
  * @returns {Promise<{available, reason?, commit, dirty, measuredAt, runners, files, totals}>}
  */
-export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTree = true } = {}) {
+export async function runCoverage(opts = {}) {
+  const job = _run.set({});
+  let result;
+  let error = null;
+  try {
+    result = await measure(opts);
+  } catch (err) {
+    error = err.message || String(err);
+    result = { available: false, reason: error, files: {}, totals: null };
+    lg.error(`the coverage measurement broke: ${error}`);
+  }
+  if (_run.peek() === job) {
+    try { setSetting(ERROR_KEY, error && { message: error, at: Date.now() }); } catch { /* the event below still says it */ }
+  }
+  emit('coverage.measured', { available: result.available, pct: result.totals?.pct ?? null, reason: result.reason ?? null, error });
+  return result;
+}
+
+/** Why the last run broke, or null when the last run got to its end. */
+export const lastCoverageError = () => getSetting(ERROR_KEY, null);
+
+/** A suite takes minutes. If another project was opened meanwhile, `db` is that project's: nothing is saved there. */
+function keep(result) {
+  if (!_run.peek()) return result;
+  setSetting(SETTING_KEY, JSON.stringify(result));
+  return _memo.set(result);
+}
+
+async function measure({ dirs, timeoutMs = 900_000, includeWorkingTree = true } = {}) {
   let sandbox = null;
   const runners = [];
   const merged = new Map(); // repo-relative file → { lines, covered }
@@ -402,9 +437,7 @@ export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTre
       },
       files,
     };
-    setSetting(SETTING_KEY, JSON.stringify(result));
-    _memo.set(result);
-    return result;
+    return keep(result);
   } finally {
     if (sandbox) removeWorktree(sandbox);
   }
@@ -425,8 +458,7 @@ function unavailable(reason, runners = [], blockers = []) {
     files: {},
     totals: null,
   };
-  try { setSetting(SETTING_KEY, JSON.stringify(result)); } catch { /* never fail a run over its own bookkeeping */ }
-  _memo.set(result);
+  try { keep(result); } catch { /* never fail a run over its own bookkeeping */ }
   return result;
 }
 
@@ -435,6 +467,8 @@ function unavailable(reason, runners = [], blockers = []) {
 // Project-STAMPED, so one project's coverage numbers can never be served for another — the setting
 // this reads is per-project, but the memo in front of it was not.
 const _memo = projectCache('coverage');
+/** The run in progress: `peek()` answers null once another project is open. */
+const _run = projectCache('coverage-run');
 
 /** The last measured coverage, or null when none was ever run for this project. */
 export function lastCoverage() {

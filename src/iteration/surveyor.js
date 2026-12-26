@@ -116,7 +116,7 @@ async function gatherEvidence() {
 function evidenceBrief(ev) {
   const block = (title, rows) => (rows.length ? `${title}:\n${rows.join('\n')}` : '');
   return [
-    `Repository: ${ev.sourceCount} source files${ev.seamFindings.length ? ` · integration health ${ev.servicesHealth}/100` : ''}.\n${describeShape(repoShape(REPO_ROOT))}`,
+    `Repository: ${ev.sourceCount} source files${ev.seamFindings.length && ev.servicesHealth != null ? ` · integration health ${ev.servicesHealth}/100` : ''}.\n${describeShape(repoShape(REPO_ROOT))}`,
     block(
       'HOTSPOTS (heaviest real functions — candidates for a focused refactor or a test)',
       ev.hotspots.map((h) => `- ${h.file}#${h.name} — complexity ${h.complexity}, fan-in ${h.fanIn}${h.todos ? `, ${h.todos} TODO` : ''}`),
