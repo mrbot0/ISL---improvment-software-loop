@@ -2,39 +2,33 @@ import { useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
-import { useConfirm } from '../ConfirmDialog.jsx';
+import Overlay from '../fleet/Overlay.jsx';
 import { Resource } from '../Resource.jsx';
 import Icon from '../Icon.jsx';
 import { Empty, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
-import { Check, Field, Panel } from './parts.jsx';
-
-const EVENTS = {
-  'iteration.committed': 'A change was applied',
-  'iteration.rolled_back': 'A change was undone',
-  'review.pending': 'A proposal is waiting for you',
-  'cve.critical': 'A critical vulnerability was found',
-  'health.dropped': 'The health of the code fell',
-  promotion: 'Something was released',
-};
-const HINTS = {
-  'cve.critical': 'After each search in the dependencies that finds one.',
-  'health.dropped': 'Past the drop you allow in Approvals. Once for each fall.',
-};
-const nameOf = (e) => (EVENTS[e] ? tr(EVENTS[e]) : e);
+import { Note, Panel } from './parts.jsx';
+import WebhookForm, { KINDS, nameOf, titleOf } from './WebhookForm.jsx';
+import { DigestTime, Inside, MailServer } from './WebhookExtras.jsx';
 
 export default function Webhooks({ toast, canWrite = true, isAdmin = false }) {
   const res = useResource('governance-webhooks', () => api.webhooks(), { interval: SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
-  const [confirm, confirmUI] = useConfirm();
-  const remove = async (h) => {
-    if (!(await confirm({ title: tr('Remove this address?'), message: h.url || '', confirmLabel: tr('Remove') }))) return;
-    if (await act(() => api.deleteWebhook(h.id), tr('Address removed'))) res.refetch();
+  const [editing, setEditing] = useState(null);
+  const [told, setTold] = useState(null); // the address whose messages are shown
+  /** Do it, say so, and read the list again. */
+  const run = async (request, done, undo) => { const answer = await act(request, done, undo); if (answer) res.refetch(); return !!answer; };
+  const remove = (h) => run(() => api.deleteWebhook(h.id), tr('Address removed'), (a) => (a.undo ? () => api.undo(a.undo).then(res.refetch) : null));
+  const attempt = async (h) => {
+    const answer = await act(() => api.testWebhook(h.id));
+    if (!answer) return;
+    toast?.(answer.status === 'sent' ? tr('It arrived: {answer}', { answer: say(answer.answer) }) : tr('It did not arrive: {answer}', { answer: say(answer.answer) }), { type: answer.status === 'sent' ? 'success' : 'error' });
+    res.refetch();
   };
   return (
-    <Panel title={tr('Notify other tools')} subtitle={tr('ISL calls an address of yours when something happens: a chat, a build server, a ticket system.')}>
-      {confirmUI}
+    <Panel title={tr('Notify other tools')} subtitle={tr('ISL writes to a chat, to an email address, or calls a program of yours when something happens.')}>
       <Resource {...res} isEmpty={(d) => !d?.events}>
         {(d) => (
           <>
@@ -42,69 +36,86 @@ export default function Webhooks({ toast, canWrite = true, isAdmin = false }) {
             {d.hooks.length > 0 && (
               <ul className="divide-y divide-ink-800">
                 {d.hooks.map((h) => (
-                  <li key={h.id} className="flex items-start gap-3 py-2 text-[12px]">
-                    <div className="min-w-0 flex-1">
-                      {h.url
-                        ? <div className="break-all font-mono text-slate-300">{h.url}</div>
-                        : <div className="text-amber-300">{tr('This address cannot be read: the key that encrypts it has changed. Remove it and add it again.')}</div>}
-                      <div className="text-[11px] text-slate-500">{h.events.map(nameOf).join(' · ')}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {h.hasSecret ? tr('signed') : tr('not signed')} · {h.lastStatus ? tr('last answer: {status}, {when}', { status: h.lastStatus, when: ago(h.lastAt) }) : tr('never called yet')}
-                      </div>
-                    </div>
-                    {canWrite && <button type="button" className="btn-ghost" disabled={busy} onClick={() => remove(h)} aria-label={tr('Remove {name}', { name: h.url || h.id })}><Icon name="trash" /></button>}
+                  <li key={h.id} className="py-2">
+                    <Address hook={h} busy={busy} canWrite={canWrite} onTest={() => attempt(h)} onEdit={() => setEditing(editing === h.id ? null : h.id)} onRemove={() => remove(h)} onHistory={() => setTold(h)}
+                      onSwitch={() => run(() => api.updateWebhook(h.id, { enabled: !h.enabled }), h.enabled ? tr('Switched off: nothing is sent there') : tr('Switched on'))} />
+                    {editing === h.id && <WebhookForm hook={h} events={d.events} mailReady={d.mailReady} busy={busy} onCancel={() => setEditing(null)} onSave={async (body) => { const ok = await run(() => api.updateWebhook(h.id, body), tr('Saved')); if (ok) setEditing(null); return ok; }} />}
                   </li>
                 ))}
               </ul>
             )}
-            {isAdmin && <Inside key={d.insideHosts?.join()} hosts={d.insideHosts || []} busy={busy} onSave={async (hosts) => { if (await act(() => api.setInsideHosts(hosts), tr('Saved'))) res.refetch(); }} />}
-            {canWrite && <Add events={d.events} busy={busy} onAdd={async (body) => { const ok = await act(() => api.addWebhook(body), tr('Address added')); if (ok) res.refetch(); return !!ok; }} />}
+            {canWrite && <WebhookForm events={d.events} mailReady={d.mailReady} busy={busy} onSave={(body) => run(() => api.addWebhook(body), tr('Address added'))} />}
+            {d.digest && <DigestTime digest={d.digest} busy={busy} canWrite={canWrite} onSave={(body) => run(() => api.setDigestSending(body), tr('Saved'))} />}
+            {isAdmin && d.mail && <MailServer mail={d.mail} busy={busy} onSave={(body) => run(() => api.setMailServer(body), tr('Saved'))} />}
+            {isAdmin && <Inside key={d.insideHosts?.join()} hosts={d.insideHosts || []} busy={busy} onSave={(hosts) => run(() => api.setInsideHosts(hosts), tr('Saved'))} />}
           </>
         )}
       </Resource>
+      {told && <History hook={told} canWrite={canWrite} toast={toast} onClose={() => { setTold(null); res.refetch(); }} />}
     </Panel>
   );
 }
 
-const INSIDE_EXAMPLE = 'chat.local, 192.168.1.20:8065';
-
-/** Computers of this network that may be called. Everything else inside is refused, whoever asks. */
-function Inside({ hosts, busy, onSave }) {
-  const [text, setText] = useState(hosts.join(', '));
-  const list = text.split(/[\s,]+/).filter(Boolean);
+function Address({ hook: h, busy, canWrite, onTest, onEdit, onRemove, onHistory, onSwitch }) {
+  const name = titleOf(h);
+  const off = h.enabled === false;
+  const button = (icon, label, onClick, more = {}) => <button type="button" className="btn-ghost" disabled={busy} onClick={onClick} aria-label={label} title={label} {...more}><Icon name={icon} /></button>;
   return (
-    <form className="flex flex-wrap items-end gap-3 border-t border-ink-800 pt-3" onSubmit={(e) => { e.preventDefault(); onSave(list); }}>
-      <Field label={tr('Computers of this network that ISL may call')} className="min-w-0 flex-1 basis-56" hint={tr('Without this, an address of this network is refused: otherwise whoever adds one could reach what is behind the firewall. Names or addresses, separated by commas.')}>
-        <input className="input" value={text} placeholder={INSIDE_EXAMPLE} onChange={(e) => setText(e.target.value)} />
-      </Field>
-      <button type="submit" className="btn-ghost" disabled={busy || list.join() === hosts.join()}>{tr('Save')}</button>
-    </form>
+    <div className="flex flex-wrap items-start gap-3 text-[12px]">
+      <div className="min-w-0 flex-1 basis-56">
+        {h.name && <div className="text-slate-200">{h.name}</div>}
+        {h.url
+          ? <div className="break-all font-mono text-slate-300">{h.url}</div>
+          : <div className="text-amber-300">{tr('This address cannot be read: the key that encrypts it has changed. Remove it and add it again.')}</div>}
+        <div className="text-[11px] text-slate-500">{h.events.map(nameOf).join(' · ')}</div>
+        <div className="text-[11px] text-slate-500">
+          {off && <span className="text-amber-300">{tr('switched off')} · </span>}
+          {h.kind && h.kind !== 'webhook' ? tr(KINDS[h.kind]) : h.hasSecret ? tr('signed') : tr('not signed')} · {h.lastStatus ? tr('last answer: {status}, {when}', { status: say(String(h.lastStatus)), when: ago(h.lastAt) }) : tr('never called yet')}
+          {h.waiting > 0 && <span className="text-amber-300"> · {h.waiting === 1 ? tr('1 message to try again') : tr('{n} messages to try again', { n: h.waiting })}</span>}
+        </div>
+      </div>
+      <div className="flex gap-1">
+        {button('list', tr('What was sent to {name}', { name }), onHistory)}
+        {canWrite && button('play', tr('Try {name}', { name }), onTest)}
+        {canWrite && button('power', off ? tr('Switch on {name}', { name }) : tr('Switch off {name}', { name }), onSwitch, { 'aria-pressed': !off })}
+        {canWrite && button('edit', tr('Correct {name}', { name }), onEdit)}
+        {canWrite && button('trash', tr('Remove {name}', { name: h.url || h.id }), onRemove)}
+      </div>
+    </div>
   );
 }
 
-function Add({ events, busy, onAdd }) {
-  const [url, setUrl] = useState('');
-  const [secret, setSecret] = useState('');
-  const [chosen, setChosen] = useState(events);
-  const submit = async (e) => {
-    e.preventDefault();
-    if (await onAdd({ url: url.trim(), secret, events: chosen })) { setUrl(''); setSecret(''); setChosen(events); }
-  };
+const HOW = { sent: ['arrived', 'text-emerald-300'], waiting: ['will be tried again', 'text-amber-300'], failed: ['did not arrive', 'text-rose-300'] };
+
+function History({ hook, canWrite, toast, onClose }) {
+  const res = useResource(`webhook-deliveries:${hook.id}`, () => api.webhookDeliveries(hook.id));
+  const [busy, act] = useAction(toast);
   return (
-    <form className="space-y-3 border-t border-ink-800 pt-3" onSubmit={submit}>
-      <div className="flex flex-wrap gap-3">
-        <Field label={tr('Address')} className="min-w-0 flex-1 basis-56"><input type="url" className="input" value={url} placeholder="https://example.com/isl" onChange={(e) => setUrl(e.target.value)} /></Field>
-        <Field label={tr('Signing key (optional)')} className="min-w-0 flex-1 basis-44" hint={tr('With a key, whoever receives the call can check that it comes from ISL.')}><input type="password" autoComplete="new-password" className="input" value={secret} onChange={(e) => setSecret(e.target.value)} /></Field>
+    <Overlay side label={tr('What was sent to {name}', { name: titleOf(hook) })} onClose={onClose}>
+      <header className="flex items-center gap-2 border-b border-ink-700 p-4">
+        <h2 className="min-w-0 flex-1 text-[14px] font-medium text-white">{tr('What was sent to {name}', { name: titleOf(hook) })}</h2>
+        <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
+      </header>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        <Note>{tr('One that does not arrive is tried again five times in about fifteen hours. The last hundred are kept.')}</Note>
+        <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyTitle={tr('Nothing was sent there yet.')}>
+          {(d) => (
+            <ul className="divide-y divide-ink-800">
+              {d.list.map((m) => (
+                <li key={m.id} className="flex items-start gap-3 py-2 text-[12px]">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-slate-200">{m.title || nameOf(m.event)}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {ago(m.at)} · <span className={HOW[m.status]?.[1]}>{tr(HOW[m.status]?.[0] || m.status)}</span>{m.answer && ` · ${say(m.answer)}`}{m.tries > 1 && ` · ${tr('{n} attempts', { n: m.tries })}`}
+                    </div>
+                  </div>
+                  {canWrite && m.status !== 'sent' && <button type="button" className="btn-ghost" disabled={busy} onClick={async () => { if (await act(() => api.resendDelivery(m.id))) res.refetch(); }}>{tr('Send again')}</button>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Resource>
       </div>
-      <fieldset>
-        <legend className="mb-1 text-[11px] font-medium text-slate-400">{tr('Call it when')}</legend>
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          {events.map((e) => (
-            <Check key={e} label={nameOf(e)} hint={HINTS[e] && tr(HINTS[e])} checked={chosen.includes(e)} onChange={(on) => setChosen(on ? [...chosen, e] : chosen.filter((x) => x !== e))} />
-          ))}
-        </div>
-      </fieldset>
-      <button type="submit" className="btn-primary" disabled={busy || !url.trim() || !chosen.length}>{tr('Add')}</button>
-    </form>
+    </Overlay>
   );
 }

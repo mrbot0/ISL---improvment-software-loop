@@ -1,16 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import { db, registerSchema, getSetting, setSetting } from '../db.js';
+import { db, getSetting, setSetting } from '../db.js';
 import { REPO_ROOT, PRODUCT_DIRS } from '../config.js';
 import { matches } from '../glob.js';
+import { SECRET_RULES } from '../iteration/securityGate.js';
 import { scanFiles } from '../iteration/structuralScan.js';
 import { getHealthGuard } from './autonomy.js';
-import { bus, emit } from '../bus.js';
-import { seal, unseal } from '../platform/secretBox.js';
+import { emit } from '../bus.js';
 import { LOCKFILES } from './lockfiles.js';
-import { mayCall, post } from './outbound.js';
-import { log } from '../logger.js';
 
 /**
  * ENTERPRISE GOVERNANCE — the controls an organisation needs before it lets an autonomous agent
@@ -25,26 +22,10 @@ import { log } from '../logger.js';
  *                           already committed before ISL arrived.
  *   4. LICENCE INVENTORY  — every dependency licence, flagged by policy (copyleft/unknown), so a
  *                           legal review has real data.
- *   5. WEBHOOKS           — outbound notifications so ISL fits an existing ops stack (Slack, CI,
- *                           ticketing) instead of demanding people watch a dashboard. The address and
- *                           the signing key are kept encrypted; outbound.js decides where a call may go.
+ *   5. ANNOUNCEMENTS      — the two facts worth telling other tools about that no single step of a run
+ *                           knows: the health fell, a scan found a critical vulnerability. Who is told,
+ *                           and how, is in src/connect.
  */
-
-const lg = log.for('governance');
-
-registerSchema(() => {
-  db.exec(`
-  CREATE TABLE IF NOT EXISTS webhooks (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    url        TEXT NOT NULL,
-    events     TEXT NOT NULL DEFAULT '[]',
-    secret     TEXT,
-    enabled    INTEGER NOT NULL DEFAULT 1,
-    created_at INTEGER NOT NULL,
-    last_status TEXT,
-    last_at    INTEGER
-  );`);
-});
 
 /* ───────────────────────────── 1. quality gates ───────────────────────────── */
 
@@ -161,6 +142,8 @@ const SECRET_PATTERNS = [
   { id: 'github-token', re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/, severity: 'critical' },
   { id: 'slack-token', re: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/, severity: 'high' },
   { id: 'google-api-key', re: /\bAIza[0-9A-Za-z_-]{35}\b/, severity: 'high' },
+  // The keys the check on a new change knows too, and that have a shape of their own.
+  ...SECRET_RULES.filter((r) => ['anthropic-key', 'openai-key', 'npm-token', 'telegram-bot', 'webhook-address'].includes(r.kind)).map((r) => ({ id: r.kind, re: r.re, severity: 'critical' })),
   { id: 'jwt', re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, severity: 'medium' },
   { id: 'generic-password', re: /\b(password|passwd|pwd|secret|api_?key|token)\s*[=:]\s*['"][^'"\s]{8,}['"]/i, severity: 'medium' },
   { id: 'connection-string', re: /\b(mongodb(\+srv)?|postgres(ql)?|mysql|redis):\/\/[^\s'"]*:[^\s'"@]+@/i, severity: 'high' },
@@ -275,31 +258,7 @@ export function licenceInventory({ root = REPO_ROOT, maxDirs = 8 } = {}) {
   return { projects, byLicence, flagged: flagged.slice(0, 100), flaggedCount: flagged.length, scannedAt: Date.now() };
 }
 
-/* ──────────────────────────────── 5. webhooks ─────────────────────────────── */
-
-export const WEBHOOK_EVENTS = ['iteration.committed', 'iteration.rolled_back', 'review.pending', 'cve.critical', 'health.dropped', 'promotion'];
-
-export function listWebhooks() {
-  try {
-    return db.prepare('SELECT * FROM webhooks ORDER BY id DESC').all().map((r) => ({
-      id: r.id, url: unseal(r.url), events: JSON.parse(r.events || '[]'), enabled: !!r.enabled,
-      hasSecret: !!r.secret, createdAt: r.created_at, lastStatus: r.last_status, lastAt: r.last_at,
-    }));
-  } catch { return []; }
-}
-
-export async function addWebhook({ url, events = [], secret = '' }) {
-  await mayCall(url);
-  const u = String(url).trim();
-  const ev = (Array.isArray(events) ? events : []).filter((e) => WEBHOOK_EVENTS.includes(e));
-  const info = db.prepare('INSERT INTO webhooks (url, events, secret, enabled, created_at) VALUES (?,?,?,1,?)')
-    .run(seal(u), JSON.stringify(ev.length ? ev : WEBHOOK_EVENTS), secret ? seal(String(secret)) : null, Date.now());
-  return { id: Number(info.lastInsertRowid) };
-}
-
-export function deleteWebhook(id) {
-  return db.prepare('DELETE FROM webhooks WHERE id = ?').run(Number(id)).changes;
-}
+/* ───────────────────────────── 5. announcements ───────────────────────────── */
 
 let announced = null; // the snapshot the last announcement was about
 
@@ -325,78 +284,3 @@ export function announceCriticalVulnerabilities(scan) {
   emit('cve.critical', { critical, packages: [...new Set(packages)], scannedAt: scan.scannedAt ?? null });
   return true;
 }
-
-/**
- * Deliver an event to every subscribed webhook. Fire-and-forget and fully guarded: a webhook that
- * is slow or down must never affect the loop. Signed with HMAC-SHA256 when a secret is set.
- */
-/**
- * WIRING THE WEBHOOKS TO THE BUS — the step that was missing entirely.
- *
- * `dispatchWebhook` was complete and correct: it signed the body, recorded the delivery status, and
- * handled failures. It had **zero callers**. So an operator could open Governance → Webhooks, add a
- * URL, choose events, see it saved — and nothing was ever sent. A feature that looks configured and
- * does nothing is worse than one that is absent, because the absence is at least visible.
- *
- * Mapped in ONE place, from the bus, rather than sprinkling `dispatchWebhook(...)` through the
- * emitters. Every one of those call sites would be a chance to forget the next one, which is
- * precisely how this arrived at zero.
- *
- * `iteration.finished` carries the outcome in its status, so it fans out to two different webhook
- * events; the others are one-to-one.
- */
-function webhookEventsFor(e) {
-  switch (e.type) {
-    case 'iteration.finished':
-      if (e.status === 'committed' || e.status === 'promoted') return ['iteration.committed'];
-      if (e.status === 'rolled_back') return ['iteration.rolled_back'];
-      return [];
-    case 'deploy.promoted': return ['promotion'];
-    case 'proposal.created': return ['review.pending'];
-    case 'health.dropped': return ['health.dropped'];
-    case 'cve.critical': return ['cve.critical'];
-    default: return [];
-  }
-}
-
-/** Subscribe once. Safe to call again — a second subscription would double every delivery. */
-let webhooksWired = false;
-export function wireWebhooks() {
-  if (webhooksWired) return false;
-  webhooksWired = true;
-  bus.on('event', (e) => {
-    for (const name of webhookEventsFor(e)) {
-      // Never let a webhook take down the run that triggered it.
-      dispatchWebhook(name, e).catch((err) => lg.warn(`webhook dispatch for ${name} failed: ${err.message}`));
-    }
-  });
-  return true;
-}
-
-export async function dispatchWebhook(event, payload = {}) {
-  const hooks = listWebhooks().filter((h) => h.enabled && h.events.includes(event));
-  if (!hooks.length) return;
-  const body = JSON.stringify({ event, at: Date.now(), payload });
-  await Promise.all(hooks.map(async (h) => {
-    let status;
-    try {
-      status = `HTTP ${(await post(h.url, { headers: signed(h, event, body), body })).status}`;
-    } catch (e) {
-      lg.warn(`webhook ${h.id} failed: ${e.message}`);
-      status = String(e.message).slice(0, 120);
-    }
-    try { db.prepare('UPDATE webhooks SET last_status = ?, last_at = ? WHERE id = ?').run(status, Date.now(), h.id); } catch { /* the project was closed meanwhile */ }
-  }));
-}
-
-/** The headers of a call. One that has to be signed never leaves without its signature. */
-function signed(hook, event, body) {
-  if (!hook.url) throw new Error(LOST_KEY);
-  const headers = { 'content-type': 'application/json', 'x-isl-event': event };
-  const { secret } = db.prepare('SELECT secret FROM webhooks WHERE id = ?').get(hook.id) || {};
-  if (!secret) return headers;
-  const key = unseal(secret);
-  if (key === null) throw new Error(LOST_KEY);
-  return { ...headers, 'x-isl-signature': `sha256=${crypto.createHmac('sha256', key).update(body).digest('hex')}` };
-}
-const LOST_KEY = 'it was encrypted with another key: remove it and add it again';

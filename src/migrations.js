@@ -64,6 +64,7 @@ export const PROJECT_STEPS = [
     db.prepare('UPDATE messages SET thread = ?').run(lastInsertRowid);
   }],
   ['a person can add an agent', (db) => addColumns(db, { agents: { custom: 'TEXT' } })],
+  ['a message can go to a chat or to an email address', (db) => addColumns(db, { webhooks: { kind: "TEXT NOT NULL DEFAULT 'webhook'", name: 'TEXT', settings: 'TEXT' } })],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

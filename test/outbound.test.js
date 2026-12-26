@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import path from 'node:path';
 import { get, kindOfAddress, mayCall, post, setInsideHosts } from '../src/core/outbound.js';
-import { addWebhook, dispatchWebhook, listWebhooks } from '../src/core/governance.js';
+import { addWebhook, dispatchWebhook, listWebhooks } from '../src/connect/webhooks.js';
 import { pageText, readPage } from '../src/iteration/websearch.js';
 import { db, openProjectDb } from '../src/db.js';
 import { tempDir } from './tempDir.js';

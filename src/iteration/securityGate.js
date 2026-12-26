@@ -27,10 +27,15 @@ export const SECRET_RULES = [
   { kind: 'private-key', re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP |DSA )?PRIVATE KEY-----/, msg: 'a private key' },
   { kind: 'aws-key', re: /\bAKIA[0-9A-Z]{16}\b/, msg: 'an AWS access key id' },
   { kind: 'stripe-secret', re: /\bsk_live_[0-9A-Za-z]{16,}\b/, msg: 'a live Stripe secret key' },
-  { kind: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{30,}\b/, msg: 'a GitHub token' },
+  { kind: 'github-token', re: /\b(?:gh[opusr]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{40,})\b/, msg: 'a GitHub token' },
   { kind: 'google-key', re: /\bAIza[0-9A-Za-z_\-]{30,}\b/, msg: 'a Google API key' },
   { kind: 'slack-token', re: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/, msg: 'a Slack token' },
   { kind: 'jwt', re: /\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b/, msg: 'a hardcoded JWT' },
+  { kind: 'anthropic-key', re: /\bsk-ant-[0-9A-Za-z_-]{20,}/, msg: 'an Anthropic key' },
+  { kind: 'openai-key', re: /\bsk-(?:proj-|svcacct-)?[0-9A-Za-z_-]{32,}/, msg: 'an OpenAI key' },
+  { kind: 'npm-token', re: /\bnpm_[0-9A-Za-z]{36}\b/, msg: 'an npm token' },
+  { kind: 'telegram-bot', re: /\b\d{8,12}:AA[0-9A-Za-z_-]{32,}/, msg: 'the key of a Telegram bot' },
+  { kind: 'webhook-address', re: /https:\/\/hooks\.slack\.com\/(?:services|workflows)\/[\w/]{20,}/, msg: 'the address of a Slack webhook' },
   // Generic assignment of a long literal to a secret-looking name.
   { kind: 'hardcoded-secret', re: /\b(?:api[_-]?key|secret|passwd|password|access[_-]?token|client[_-]?secret|private[_-]?key)\b\s*[:=]\s*['"][^'"\s]{12,}['"]/i, msg: 'a hardcoded secret/credential' },
 ];

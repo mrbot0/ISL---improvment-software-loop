@@ -6,7 +6,7 @@ import { parse } from '@babel/parser';
  * What is filled in becomes `{0}`, `{1}`… and a choice between two texts (`${n === 1 ? '' : 's'}`) becomes
  * both sentences, so what comes out is exactly the list of templates a translation has to cover.
  */
-export function sentencesOf(source, { min = 2, errorsOnly = false, reasonsOnly = false } = {}) {
+export function sentencesOf(source, { min = 2, errorsOnly = false, reasonsOnly = false, noticesOnly = false } = {}) {
   const ast = parse(source, { sourceType: 'module' });
   const out = new Set();
   const HOLE = '\u0000';
@@ -64,6 +64,7 @@ export function sentencesOf(source, { min = 2, errorsOnly = false, reasonsOnly =
   };
   if (reasonsOnly) explanations(ast.program, walk);
   else if (errorsOnly) refusals(ast.program, walk);
+  else if (noticesOnly) notices(ast.program, walk);
   else walk(ast.program);
   return [...out];
 }
@@ -75,6 +76,18 @@ function refusals(n, take) {
   if (n.type === 'ObjectProperty' && !n.computed && n.key.name === 'error') take(n.value);
   if (n.type === 'NewExpression' && /Error|Violation|Refused/.test(n.callee.name || '')) n.arguments.forEach((a) => a.type !== 'ObjectExpression' && take(a));
   for (const k of Object.keys(n)) if (k !== 'loc') refusals(n[k], take);
+}
+
+/** Only what a notification says, and what is written in a message that goes out (`SAID`, `digestMessage`). */
+function notices(n, take) {
+  if (!n || typeof n !== 'object') return;
+  if (Array.isArray(n)) { n.forEach((x) => notices(x, take)); return; }
+  if (n.type === 'CallExpression' && /^notify(Once)?$/.test(n.callee.name || '')) {
+    for (const p of n.arguments[0]?.properties || []) if (['title', 'body'].includes(p.key?.name)) take(p.value);
+  }
+  if (n.type === 'VariableDeclarator' && n.id.name === 'SAID') take(n.init);
+  if (n.type === 'FunctionDeclaration' && n.id.name === 'digestMessage') take(n.body);
+  for (const k of Object.keys(n)) if (k !== 'loc') notices(n[k], take);
 }
 
 /** Only what an answer says about itself: why something is so, what was found, what to do. */

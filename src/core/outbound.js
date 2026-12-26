@@ -86,15 +86,26 @@ export async function mayCall(text) {
   return url;
 }
 
+/** Finds the address of a name and asks about it, in the moment the connection is made. `ask` throws to refuse. */
+const lookupThat = (ask) => (host, options, done) => dns.lookup(host, { ...options, all: true }, (err, list) => {
+  if (err) return done(err);
+  try { ask(list.map((x) => x.address)); } catch (e) { return done(e); }
+  return options.all ? done(null, list) : done(null, list[0].address, list[0].family);
+});
+
+/**
+ * For a server that an administrator set up by name, such as the one for the mail: it may be inside this network, as it
+ * usually is. Where the clouds keep the keys of the machine stays closed for it too.
+ */
+const neverThere = (host, addresses) => { if (addresses.some((a) => kindOfAddress(a) === 'never')) throw refused(host); };
+export const lookupOfOurs = (host) => lookupThat((addresses) => neverThere(host, addresses));
+export function refuseNever(host) { const at = String(host).replace(/^\[|\]$/g, ''); if (net.isIP(at)) neverThere(host, [at]); }
+
 /** One request, to an address checked when the connection is made. The answer is not read here. */
 function open(method, url, { headers = {}, body = null, timeoutMs, listed = false }) {
   const at = literal(url);
   if (at) check(url, [at], { listed });
-  const lookup = (host, options, done) => dns.lookup(host, { ...options, all: true }, (err, list) => {
-    if (err) return done(err);
-    try { check(url, list.map((x) => x.address), { listed }); } catch (e) { return done(e); }
-    return options.all ? done(null, list) : done(null, list[0].address, list[0].family);
-  });
+  const lookup = lookupThat((addresses) => check(url, addresses, { listed }));
   return new Promise((resolve, reject) => {
     const req = (url.protocol === 'https:' ? https : http).request(url, {
       method, agent: false, lookup, signal: AbortSignal.timeout(timeoutMs), headers: { ...headers, ...(body === null ? {} : { 'content-length': Buffer.byteLength(body) }) },

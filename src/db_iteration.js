@@ -4,6 +4,7 @@
  * notifications. Shares the same SQLite handle as db.js.
  */
 import { db, inOneWrite, registerSchema } from './db.js';
+import { emit } from './bus.js';
 import { takeOut } from './platform/undo.js';
 
 const now = () => Date.now();
@@ -933,6 +934,7 @@ export const listTasks = (iterationId) =>
 
 export function notify({ kind, severity = 'info', title, body = null, link = null }) {
   const r = db.prepare('INSERT INTO notifications (ts, kind, severity, title, body, link) VALUES (?, ?, ?, ?, ?, ?)').run(now(), kind, severity, title, body, link);
+  emit('notice.added', { kind, severity, title, body, link });
   return Number(r.lastInsertRowid);
 }
 

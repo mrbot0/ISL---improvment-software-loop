@@ -77,7 +77,8 @@ import { controller } from './core/controller.js';
 import { estimateRun } from './core/runEstimate.js';
 import { startImprovementWindows } from './core/improvementWindows.js';
 import { applyModelConfig, detectModels } from './core/models.js';
-import { wireWebhooks } from './core/governance.js';
+import { startDigestSending } from './connect/digestSender.js';
+import { wireWebhooks } from './connect/webhooks.js';
 import { survey } from './iteration/surveyor.js';
 import { baselineStatus, deployStatus, promoteToMain } from './iteration/promote.js';
 import { checkBakeWindows } from './deploy/dora.js';
@@ -892,9 +893,9 @@ startImprovementWindows();
 applyModelConfig();
 detectModels().catch(() => {});
 
-// Outbound webhooks: subscribe the dispatcher to the bus. Without this the Governance → Webhooks
-// tab saves URLs that are never called — the feature looked configured and did nothing.
+// Who is told when something happens, and the summary that is sent at a chosen hour.
 wireWebhooks();
+startDigestSending();
 
 // MEMORY WATCHDOG. A long autonomous run slowly accretes heap (LLM buffers, diffs, the
 // sqlite WAL). An actual OOM crash cannot be caught by the handlers above — the process just

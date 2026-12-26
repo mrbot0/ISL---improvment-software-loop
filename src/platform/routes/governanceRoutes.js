@@ -2,7 +2,6 @@ import {
   getQualityGates, setQualityGates,
   getProtectedPaths, setProtectedPaths, protectedPathsSaved, protectedViolations,
   scanRepoSecrets, licenceInventory,
-  listWebhooks, addWebhook, deleteWebhook, WEBHOOK_EVENTS,
 } from '../../core/governance.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
 import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
@@ -21,6 +20,10 @@ import { ACTIVE_PROJECT_ID, llm, ollama } from '../../config.js';
 import { db } from '../../db.js';
 import { emit } from '../../bus.js';
 import { insideHosts, setInsideHosts } from '../../core/outbound.js';
+import { KINDS, mailServer, setMailServer } from '../../connect/channels.js';
+import { digestSending, setDigestSending } from '../../connect/digestSender.js';
+import { WEBHOOK_EVENTS, addWebhook, changeWebhook, deliveriesOf, removeWebhook, sendAgain, tryWebhook, webhooksFor } from '../../connect/webhooks.js';
+import { gone } from '../undo.js';
 import { dismissInjection, listInjections } from '../../core/untrusted.js';
 import { remoteByDefault } from '../../core/modelPlace.js';
 import { sealToFile } from '../archive.js';
@@ -71,10 +74,6 @@ export function announceRuleChanges(req, res, next) {
   next();
 }
 
-/** The address of a webhook is often a secret in itself, so only who can change it reads all of it. */
-const hooksFor = (user) => (can(ACTIVE_PROJECT_ID, user, 'governance.write') ? listWebhooks()
-  : listWebhooks().map((h) => ({ ...h, url: h.url?.replace(/^(https?:\/\/)(?:[^/@]*@)?([^/?#]+).*$/i, '$1$2/…') })));
-
 export function mountGovernanceRoutes(app, { wrap }) {
   // Quality gates — the organisation's bar for a change, independent of any model's opinion.
   app.get('/api/governance/gates', wrap((_req, res) => res.json(getQualityGates())));
@@ -113,11 +112,24 @@ export function mountGovernanceRoutes(app, { wrap }) {
   }));
 
   // Webhooks — let ISL notify the existing ops stack instead of demanding a watched dashboard.
-  app.get('/api/governance/webhooks', wrap((req, res) => res.json({ hooks: hooksFor(req.user), events: WEBHOOK_EVENTS, insideHosts: insideHosts() })));
+  app.get('/api/governance/webhooks', wrap((req, res) => {
+    const mail = mailServer();
+    res.json({
+      hooks: webhooksFor({ writer: can(ACTIVE_PROJECT_ID, req.user, 'governance.write') }), events: WEBHOOK_EVENTS, kinds: Object.keys(KINDS),
+      insideHosts: insideHosts(), digest: digestSending(), mailReady: !!mail.host, mail: req.user?.role === 'admin' ? mail : null,
+    });
+  }));
   app.post('/api/governance/webhooks', wrap(async (req, res) => {
     const added = await addWebhook(req.body || {});
-    audit('governance.webhook_added', { actor: actorOf(req), target: new URL(req.body.url).host });
+    audit('governance.webhook_added', { actor: actorOf(req), target: String(added.id), detail: { kind: req.body?.kind || 'webhook', name: req.body?.name || null } });
     res.json(added);
+  }));
+  // The server the emails are sent through. It belongs to who runs ISL, like the hosts inside the network.
+  app.put('/api/governance/webhooks/mail', requireAdmin, wrap((req, res) => res.json(setMailServer(req.body || {}, actorOf(req)))));
+  app.put('/api/governance/webhooks/digest', wrap((req, res) => {
+    const next = setDigestSending(req.body || {});
+    audit('governance.digest_changed', { actor: actorOf(req), detail: { every: next.every, hour: next.hour, weekday: next.weekday } });
+    res.json(next);
   }));
   // The computers of this network that may be called. It opens the network of whoever runs ISL, so it is for an administrator.
   app.put('/api/governance/webhooks/inside', requireAdmin, wrap((req, res) => {
@@ -125,11 +137,19 @@ export function mountGovernanceRoutes(app, { wrap }) {
     audit('governance.inside_hosts_changed', { actor: actorOf(req), detail: { hosts } });
     res.json({ insideHosts: hosts });
   }));
-  app.delete('/api/governance/webhooks/:id', wrap((req, res) => {
-    const removed = deleteWebhook(req.params.id);
-    if (removed) audit('governance.webhook_removed', { actor: actorOf(req), target: String(req.params.id) });
-    res.json({ removed });
+  app.put('/api/governance/webhooks/:id', wrap(async (req, res) => {
+    const { id, enabled } = await changeWebhook(req.params.id, req.body || {});
+    audit('governance.webhook_changed', { actor: actorOf(req), target: String(id), detail: { changed: Object.keys(req.body || {}), enabled } });
+    res.json({ id, enabled });
   }));
+  app.delete('/api/governance/webhooks/:id', wrap((req, res) => {
+    const answer = gone(req, removeWebhook(req.params.id));
+    if (answer.deleted) audit('governance.webhook_removed', { actor: actorOf(req), target: String(req.params.id) });
+    res.json(answer);
+  }));
+  app.post('/api/governance/webhooks/:id/test', wrap(async (req, res) => res.json(await tryWebhook(req.params.id))));
+  app.get('/api/governance/webhooks/:id/deliveries', wrap((req, res) => res.json({ list: deliveriesOf(req.params.id) })));
+  app.post('/api/governance/deliveries/:id/again', wrap(async (req, res) => res.json(await sendAgain(req.params.id))));
 
   // What the agents read that was written to give them orders, or hidden from who reads.
   app.get('/api/governance/injections', wrap((_req, res) => res.json({ list: listInjections() })));

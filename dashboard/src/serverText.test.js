@@ -35,7 +35,7 @@ const NOT_SHOWN = [
 
 /** The files behind the buttons: what they refuse is shown to whoever pressed one. */
 const REFUSERS = [
-  ...list('platform'), ...list('platform/routes'), ...list('core'), ...list('runtime'), 'server.js', 'agents/custom.js', 'agents/requests.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
+  ...list('platform'), ...list('platform/routes'), ...list('core'), ...list('runtime'), ...list('connect'), 'server.js', 'agents/custom.js', 'agents/requests.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
   ...['engine', 'parkWork', 'promote', 'promoteAgent', 'promoteRisk', 'refactorPlan'].map((f) => `iteration/${f}.js`), 'bestpractices/bestPracticesDb.js', 'context/contextDb.js', 'context/glossary.js', 'iteration/goal.js', 'reliability/reliabilityManager.js',
 ];
 /** The files whose answers explain themselves: why a release stops, why a measure is missing. */
@@ -47,6 +47,12 @@ const EXPLAINERS = [
 ];
 /** Told to a model or to the log, or shown in the words of `failureWords.js`. */
 const NOT_EXPLAINED = [/^\{0\} hidden, default=/];
+
+/** The files that leave a notification, or write a message that goes out: what is in it, and nothing else of the file. */
+const NOTIFIERS = [
+  'connect/digestSender.js', 'connect/webhooks.js', 'platform/housekeeping.js',
+  ...['egress', 'reviewQueue', 'untrusted'].map((f) => `core/${f}.js`), 'deploy/dora.js', ...['engine', 'parkWork', 'promote'].map((f) => `iteration/${f}.js`),
+];
 
 /** Mistakes of the program or of an agent, never of the person at the page. */
 const NOT_FOR_PEOPLE = [/openProjectDb\(\)/, /^a job needs a kind$/, /^refusing to write/, /^fix looks truncated/];
@@ -70,6 +76,12 @@ describe('what the server writes', () => {
   it.each(EXPLAINERS)('%s: every explanation has its Italian', (file) => {
     const missing = sentencesOf(read(file), { reasonsOnly: true }).filter((s) => !(s in IT) && !NOT_EXPLAINED.some((re) => re.test(s)));
     expect(missing).toEqual([]);
+  });
+
+  it.each(NOTIFIERS)('%s: every notification has its Italian', (file) => {
+    const notices = sentencesOf(read(file), { noticesOnly: true });
+    expect(notices.length).toBeGreaterThan(0);
+    expect(notices.filter((s) => !(s in IT))).toEqual([]);
   });
 
   it('every figure a manager gives has a name', () => {

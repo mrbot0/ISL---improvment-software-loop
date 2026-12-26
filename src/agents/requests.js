@@ -16,7 +16,26 @@ const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const LONGEST = 12_000;
 
 /* Where a trace names a file, in the ways the languages write it: `at f (src/a.js:12:5)`, `File "a.py", line 12`, `a.go:12`, `A.java:12`. */
-const PLACE = /(?:file:\/\/\/?)?((?:[A-Za-z]:)?[\w@.()[\]\\/ +~-]*?[\w@()[\]-]+\.[A-Za-z]\w{0,5})(?:"?,? line |:|\()(\d{1,6})/g;
+const ENDS = /\.[A-Za-z]\w{0,5}(?="?,? line \d|:\d|\(\d)/g;
+const NUMBER = /^(?:"?,? line |:|\()(\d{1,6})/;
+const IN_A_PATH = /[\w@.()[\]\\/ +~-]/;
+/* What was pasted may be anything: each line is looked at up to here, and a path is read backwards from where it ends. */
+const LONGEST_LINE = 2000, LONGEST_PATH = 300;
+function* namedPlaces(text) {
+  for (const whole of String(text).split('\n')) {
+    const line = whole.slice(0, LONGEST_LINE);
+    for (const m of line.matchAll(ENDS)) {
+      const end = m.index + m[0].length;
+      let start = m.index;
+      while (start > 0 && m.index - start < LONGEST_PATH && IN_A_PATH.test(line[start - 1])) start--;
+      if (start < m.index) yield [line.slice(start, end), NUMBER.exec(line.slice(end, end + 20))?.[1]];
+    }
+  }
+}
+
+/** What a person pastes or writes, without the secrets in it. They are looked for before it is cut, or half of one would stay. */
+const said = (text, longest) => redactText(String(text || '').trim().slice(0, 4 * longest)).text.slice(0, longest);
+const NOTE = 1000;
 
 /**
  * The files of this project that a trace goes through, the nearest to the failure first. A trace is written where the
@@ -26,7 +45,7 @@ export function placesIn(text, files = repoFiles(REPO_ROOT)) {
   const byName = new Map();
   for (const f of files) { const name = f.split('/').pop().toLowerCase(); byName.set(name, [...(byName.get(name) || []), f]); }
   const out = [];
-  for (const [, raw, line] of String(text).matchAll(PLACE)) {
+  for (const [raw, line] of namedPlaces(text)) {
     const parts = raw.trim().replace(/\\/g, '/').split(/[/ (]/).filter(Boolean);
     if (/node_modules|site-packages|\/vendor\/|\/usr\/lib/.test(raw.replace(/\\/g, '/'))) continue;
     let found = null;
@@ -50,7 +69,8 @@ export function whatWentWrong(text) {
 }
 
 export function repairFromError({ error, note = '' } = {}) {
-  const text = redactText(String(error || '').trim().slice(0, LONGEST)).text;
+  const text = said(error, LONGEST);
+  const words = said(note, NOTE);
   if (text.length < 15) throw bad('Paste the whole error, with the lines that say where it happened.');
   const places = placesIn(text).filter((p) => !offLimits(REPO_ROOT, p.file));
   const title = `Repair: ${whatWentWrong(text).slice(0, 150)}`;
@@ -59,7 +79,7 @@ export function repairFromError({ error, note = '' } = {}) {
   const id = addFeature({
     title: listFeatures({ limit: 400 }).some((f) => f.title === title) ? `${title} (${new Date().toISOString().slice(0, 16).replace('T', ' ')})` : title,
     description: [
-      String(note).trim() && `What the person who reports it says: ${String(note).trim().slice(0, 1000)}`,
+      words && `What the person who reports it says: ${words}`,
       places.length ? `Files of this project in it: ${places.map((p) => `${p.file}:${p.line}`).join(', ')}` : 'It names no file of this project.',
       `The error:\n${text}`,
     ].filter(Boolean).join('\n\n'),
@@ -88,7 +108,8 @@ export async function planUpgrade({ library, to = '', note = '' } = {}) {
   const { lines } = await grepCode(REPO_ROOT, dep.name, [], { word: true });
   const files = [...new Set(lines.map((l) => l.slice(0, l.indexOf(':'))))].filter((f) => !/\.(md|lock|txt)$|lock\.json$/i.test(f));
   const uses = files.length ? `Files that name it today (${files.length}): ${files.slice(0, 25).join(', ')}${files.length > 25 ? ', …' : ''}` : 'No file of the code names it.';
-  const about = [`This project uses ${dep.name} ${dep.version || '(the version is not written)'}.`, uses, String(note).trim() && `What the person who asks says: ${String(note).trim().slice(0, 1000)}`].filter(Boolean).join('\n');
+  const words = said(note, NOTE);
+  const about = [`This project uses ${dep.name} ${dep.version || '(the version is not written)'}.`, uses, words && `What the person who asks says: ${words}`].filter(Boolean).join('\n');
   const title = `Move to ${where}`;
   if (listFeatures({ limit: 400 }).some((f) => f.title === title && ['pending', 'in_progress', 'split'].includes(f.status))) throw bad('This move is already in the backlog.');
   const id = addFeature({ title, description: about, source: 'operator', priority: 80, agent: 'upgrade' });

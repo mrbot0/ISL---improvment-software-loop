@@ -5,9 +5,13 @@ import { Segmented } from './Menu.jsx';
 import { LANGUAGES } from './metrics/WritingLanguage.jsx';
 
 /** The languages ISL comes with, then the ones an administrator added. */
-export default function LanguageChoice({ value, onChange }) {
+export function useLanguages() {
   const { data } = useResource('languages', api.languages);
-  const options = [...LOCALES.map((l) => ({ value: l, label: LANGUAGES[l] || l })), ...(data?.languages ?? []).map((l) => ({ value: l.code, label: l.name }))];
+  return [...LOCALES.map((l) => ({ value: l, label: LANGUAGES[l] || l })), ...(data?.languages ?? []).map((l) => ({ value: l.code, label: l.name }))];
+}
+
+export default function LanguageChoice({ value, onChange }) {
+  const options = useLanguages();
   if (options.length <= 3) return <Segmented label={tr('Language')} value={value} onChange={onChange} options={options} />;
   return (
     <label className="flex items-center gap-2 px-2 py-1">

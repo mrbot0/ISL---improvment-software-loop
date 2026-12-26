@@ -357,10 +357,10 @@ describe('other tools', () => {
   it('are called for the events chosen', async () => {
     render(<Webhooks toast={vi.fn()} />);
     expect(await screen.findByLabelText(/The health of the code fell/)).toBeChecked();
-    type(screen.getByLabelText('Address'), 'https://example.com/new');
+    type(screen.getByLabelText(/^Address/), 'https://example.com/new');
     fireEvent.click(screen.getByLabelText('A change was undone'));
     click('Add');
-    await waitFor(() => expect(H.api.addWebhook).toHaveBeenCalledWith({ url: 'https://example.com/new', secret: '', events: ['iteration.committed', 'review.pending', 'cve.critical', 'health.dropped', 'promotion'] }));
+    await waitFor(() => expect(H.api.addWebhook).toHaveBeenCalledWith({ kind: 'webhook', name: '', url: 'https://example.com/new', events: ['iteration.committed', 'review.pending', 'cve.critical', 'health.dropped', 'promotion'] }));
   });
 
   it('say why an address could not be removed', async () => {
@@ -368,8 +368,64 @@ describe('other tools', () => {
     const toast = vi.fn();
     render(<Webhooks toast={toast} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Remove https://example.com/hook' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('not allowed', { type: 'error' }));
+  });
+});
+
+describe('the places a message goes to', () => {
+  const mail = { host: '', port: 587, security: 'starttls', user: '', from: '', hasPassword: false };
+  const hook = { id: 1, kind: 'slack', name: 'Team chat', url: 'https://hooks.slack.com/…', events: ['promotion'], enabled: true, settings: { language: 'it' }, waiting: 2, lastStatus: 'HTTP 503', lastAt: at };
+  const answer = { hooks: [hook], events: ['promotion', 'warning', 'digest'], kinds: [], insideHosts: [], mailReady: false, mail, digest: { every: 'never', hour: 8, weekday: 1, sent: null, listeners: 0 } };
+
+  it('is tried, switched off, corrected and shows what it was sent', async () => {
+    serve({ webhooks: answer, testWebhook: { status: 'failed', answer: 'HTTP 503' }, updateWebhook: {}, languages: { languages: [] }, webhookDeliveries: { list: [{ id: 9, at, event: 'promotion', title: 'Shop: released', status: 'failed', tries: 6, answer: 'HTTP 503' }] }, resendDelivery: { status: 'sent' } });
+    const toast = vi.fn();
+    const { container } = render(<Webhooks toast={toast} isAdmin />);
+    expect(await screen.findByText(/2 messages to try again/)).toBeTruthy();
+    click('Try Team chat');
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('It did not arrive: HTTP 503', { type: 'error' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Switch off Team chat' })).toBeEnabled());
+    click('Switch off Team chat');
+    await waitFor(() => expect(H.api.updateWebhook).toHaveBeenCalledWith(1, { enabled: false }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Correct Team chat' })).toBeEnabled());
+    click('Correct Team chat');
+    const form = within(await screen.findByRole('form', { name: 'Correct Team chat' }));
+    fireEvent.click(form.getByLabelText(/A warning or an error/));
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(H.api.updateWebhook).toHaveBeenCalledWith(1, { name: 'Team chat', events: ['promotion', 'warning'], language: 'it' }));
+    expect(await axe(container)).toHaveNoViolations();
+    click('What was sent to Team chat');
+    fireEvent.click(await screen.findByRole('button', { name: 'Send again' }));
+    await waitFor(() => expect(H.api.resendDelivery).toHaveBeenCalledWith(9));
+  });
+
+  it('each kind asks for what it needs', async () => {
+    serve({ webhooks: { ...answer, hooks: [] }, languages: { languages: [] } });
+    render(<Webhooks toast={vi.fn()} />);
+    type(await screen.findByLabelText('Where'), 'telegram');
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+    type(screen.getByLabelText(/Key of the bot/), 'the-key');
+    type(screen.getByLabelText(/^Chat/), '-100');
+    click('Add');
+    await waitFor(() => expect(H.api.addWebhook).toHaveBeenCalledWith({ kind: 'telegram', name: '', token: 'the-key', chat: '-100', events: ['promotion'], language: 'en' }));
+    type(screen.getByLabelText('Where'), 'email');
+    expect(screen.getByText(/which mail server to use/)).toBeTruthy();
+    expect(screen.queryByText('Mail server')).toBeNull();
+  });
+
+  it('the summary has an hour, and the mail server a password that goes in only', async () => {
+    serve({ webhooks: answer, setDigestSending: {}, setMailServer: {}, languages: { languages: [] } });
+    render(<Webhooks toast={vi.fn()} isAdmin />);
+    type(await screen.findByLabelText('Send the summary'), 'week');
+    type(screen.getByLabelText('Hour'), '18');
+    expect(screen.getByText(/No address asks for the summary/)).toBeTruthy();
+    fireEvent.submit(screen.getByLabelText('Hour').closest('form'));
+    await waitFor(() => expect(H.api.setDigestSending).toHaveBeenCalledWith({ every: 'week', hour: 18, weekday: 1 }));
+    type(screen.getByLabelText('Server'), 'smtp.example.com');
+    type(screen.getByLabelText('Sent from'), 'isl@example.com');
+    type(screen.getByLabelText(/^Password/), 'typed');
+    fireEvent.submit(screen.getByLabelText('Server').closest('form'));
+    await waitFor(() => expect(H.api.setMailServer).toHaveBeenCalledWith({ host: 'smtp.example.com', port: 587, security: 'starttls', user: '', from: 'isl@example.com', password: 'typed' }));
   });
 });
 
