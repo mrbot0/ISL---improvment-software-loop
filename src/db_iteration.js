@@ -94,7 +94,25 @@ CREATE TABLE IF NOT EXISTS iterations (
   tokens_in      INTEGER NOT NULL DEFAULT 0,
   tokens_out     INTEGER NOT NULL DEFAULT 0,
   started_at     INTEGER NOT NULL,
-  finished_at    INTEGER
+  finished_at    INTEGER,
+  failure_kind   TEXT,
+  failure_code   TEXT,
+  failure_title  TEXT,
+  failure_explanation TEXT,
+  failure_remedy TEXT,
+  resume_from    TEXT,
+  resumable      INTEGER NOT NULL DEFAULT 0,
+  pending_diff   TEXT,
+  restart_of     INTEGER,
+  restarts       INTEGER NOT NULL DEFAULT 0,
+  isolation      TEXT,               -- which code it ran on: worktree | in-place
+  behaviour_json TEXT,
+  coverage_json  TEXT,
+  mutation_json  TEXT,
+  waves_json     TEXT,
+  workbench_score INTEGER,
+  parallel_saved_ms INTEGER NOT NULL DEFAULT 0,
+  dismissed      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_iter_status ON iterations(status);
 
@@ -125,7 +143,11 @@ CREATE TABLE IF NOT EXISTS tasks (
   files_changed TEXT,
   summary      TEXT,
   started_at   INTEGER,
-  finished_at  INTEGER
+  finished_at  INTEGER,
+  agent        TEXT,
+  wave         INTEGER,
+  error        TEXT,
+  area         TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_task_iter ON tasks(iteration_id);
 
@@ -146,55 +168,6 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS idx_notif_ts ON notifications(id DESC);
 `);
-
-/**
- * Idempotent column migrations (node:sqlite has no ADD COLUMN IF NOT EXISTS).
- * Safe to run on every boot — existing databases pick up the new columns.
- */
-function ensureColumns(table, columns) {
-  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-  for (const [name, decl] of Object.entries(columns)) {
-    if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${decl}`);
-  }
-}
-
-// Failure triage + restart support: a failed run records WHY it failed (was it
-// merely interrupted, or is the change genuinely broken?) and keeps the diff it
-// had produced, so a restart can replay the work instead of starting over.
-ensureColumns('iterations', {
-  failure_kind: 'TEXT', //  interruption | implementation | infrastructure
-  failure_code: 'TEXT', //  tests | syntax | regression | cancelled | …
-  failure_title: 'TEXT',
-  failure_explanation: 'TEXT',
-  failure_remedy: 'TEXT',
-  resume_from: 'TEXT', //  phase a restart should pick up at
-  resumable: 'INTEGER NOT NULL DEFAULT 0',
-  pending_diff: 'TEXT', //  the edits the failed run had produced (replayed on restart)
-  restart_of: 'INTEGER', //  parent iteration this one is a restart of
-  restarts: 'INTEGER NOT NULL DEFAULT 0',
-  isolation: 'TEXT', //  whether verification ran in a container, and if not, why not
-  // What the two gates that produce a JUDGEMENT rather than a score actually found. Both were
-  // computed and then dropped on the floor: the behaviour gate's result was assigned to a variable
-  // nobody read, under a comment claiming it was "recorded on the iteration". A gate whose verdict
-  // survives only as a log line cannot be reviewed after the fact, cannot be charted, and cannot
-  // answer "was this run's coverage low, or did the gate not run?" — the question an operator
-  // actually has when a change turns out to be wrong.
-  behaviour_json: 'TEXT', //  refactor runs: did the suite behave the same before and after?
-  coverage_json: 'TEXT', //  coverage of the lines THIS change added, plus the gate's verdict
-  mutation_json: 'TEXT', //  mistakes put in the code on purpose, and how many the tests noticed
-  waves_json: 'TEXT', //  the parallel execution plan actually used
-  workbench_score: 'INTEGER', //  does the app actually boot and serve?
-  parallel_saved_ms: 'INTEGER NOT NULL DEFAULT 0',
-  dismissed: 'INTEGER NOT NULL DEFAULT 0', //  operator cleared this failed/empty run from the Runs board
-});
-
-// Tasks now know which specialist agent owns them and which parallel wave they ran in.
-ensureColumns('tasks', {
-  agent: 'TEXT',
-  wave: 'INTEGER',
-  error: 'TEXT',
-  area: 'TEXT', //  backend | frontend | services | infra
-});
 
 /* Default KPI weights + thresholds, inserted once. */
 const KPI_DEFAULTS = {

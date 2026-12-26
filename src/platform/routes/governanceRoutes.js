@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   getQualityGates, setQualityGates,
   getProtectedPaths, setProtectedPaths, protectedPathsSaved, protectedViolations,
@@ -8,7 +6,7 @@ import {
 } from '../../core/governance.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
 import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
-  listAudit, verifyAuditChain, sealAuditSegment, audit, pdb } from '../platformDb.js';
+  listAudit, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
 import { evidenceable, buildEvidencePack, renderEvidenceHtml, verifyEvidencePack } from '../../core/evidencePack.js';
 import { ROLES, ROLE_CAPS, roleFor, can, grantRole, revokeRole, listProjectRoles } from '../rbac.js';
 import { getPolicy, setPolicy, validatePolicy, simulate, OUTCOMES, CONDITIONS } from '../../core/policy.js';
@@ -17,9 +15,15 @@ import { buildGoldenSet, getGoldenSet, scoreConfig, compareConfigs } from '../..
 import { getChangeBudget } from '../../iteration/changeBudget.js';
 import { healthReport } from '../../iteration/healthIndex.js';
 import { listReviewQueue } from '../../core/reviewQueue.js';
-import { ACTIVE_PROJECT_ID, DATA_DIR } from '../../config.js';
+import { ACTIVE_PROJECT_ID, llm, ollama } from '../../config.js';
 import { db } from '../../db.js';
 import { emit } from '../../bus.js';
+import { insideHosts, setInsideHosts } from '../../core/outbound.js';
+import { dismissInjection, listInjections } from '../../core/untrusted.js';
+import { providerActive } from '../../openaiProvider.js';
+import { sealToFile } from '../archive.js';
+import { listLimit } from '../limits.js';
+import { requireAdmin } from '../authMiddleware.js';
 
 /** A denominator that fails must not take the whole cost report with it. */
 const safeCount = (fn) => { try { return fn() || 0; } catch { return 0; } };
@@ -41,40 +45,6 @@ function sealUpTo({ upToId = null } = {}) {
 }
 
 const actorOf = (req) => req.user?.email || req.user?.id || 'system';
-
-/**
- * Seal a ledger, and keep what sealing deletes: the rows go to a file of the data directory first, one JSON
- * object per line with its hashes, so the old history can still be read and checked. If the file cannot be
- * written nothing is sealed.
- */
-function sealToFile(table, seal, { upToId, actor, note }) {
-  const range = pdb.prepare(`SELECT MIN(id) AS first, MAX(CASE WHEN row_hash IS NOT NULL THEN id END) AS last FROM ${table} WHERE id <= ?`)
-    .get(upToId || Number.MAX_SAFE_INTEGER);
-  if (range.last == null) return seal({ upToId, actor, note });
-
-  const dir = path.join(DATA_DIR, 'archive');
-  fs.mkdirSync(dir, { recursive: true });
-  const name = `${table}-${range.first}-${range.last}`;
-  let file = path.join(dir, `${name}.jsonl`);
-  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${name}-${n}.jsonl`);
-  try {
-    const out = fs.openSync(file, 'wx', 0o600);
-    try {
-      for (const row of pdb.prepare(`SELECT * FROM ${table} WHERE id <= ? ORDER BY id`).iterate(range.last)) fs.writeFileSync(out, `${JSON.stringify(row)}\n`); // writeSync may write a part of it
-      fs.fsyncSync(out);
-    } finally { fs.closeSync(out); }
-    const r = seal({ upToId: range.last, actor, note: [note, `rows kept in ${path.basename(file)}`].filter(Boolean).join(' · ') });
-    if (r.sealed) return { ...r, file };
-    fs.rmSync(file, { force: true });
-    return r;
-  } catch (err) {
-    // Only remove the copy while the rows are certainly still in the table.
-    if (pdb.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(range.last)) fs.rmSync(file, { force: true });
-    throw err;
-  }
-}
-import { ollama, llm } from '../../config.js';
-import { providerActive } from '../../openaiProvider.js';
 
 /**
  * GOVERNANCE ROUTES — the enterprise controls: quality gates, protected paths, a repo-wide secret
@@ -101,7 +71,7 @@ export function announceRuleChanges(req, res, next) {
 
 /** The address of a webhook is often a secret in itself, so only who can change it reads all of it. */
 const hooksFor = (user) => (can(ACTIVE_PROJECT_ID, user, 'governance.write') ? listWebhooks()
-  : listWebhooks().map((h) => ({ ...h, url: h.url.replace(/^(https?:\/\/)(?:[^/@]*@)?([^/?#]+).*$/i, '$1$2/…') })));
+  : listWebhooks().map((h) => ({ ...h, url: h.url?.replace(/^(https?:\/\/)(?:[^/@]*@)?([^/?#]+).*$/i, '$1$2/…') })));
 
 export function mountGovernanceRoutes(app, { wrap }) {
   // Quality gates — the organisation's bar for a change, independent of any model's opinion.
@@ -141,9 +111,27 @@ export function mountGovernanceRoutes(app, { wrap }) {
   }));
 
   // Webhooks — let ISL notify the existing ops stack instead of demanding a watched dashboard.
-  app.get('/api/governance/webhooks', wrap((req, res) => res.json({ hooks: hooksFor(req.user), events: WEBHOOK_EVENTS })));
-  app.post('/api/governance/webhooks', wrap((req, res) => res.json(addWebhook(req.body || {}))));
-  app.delete('/api/governance/webhooks/:id', wrap((req, res) => res.json({ removed: deleteWebhook(req.params.id) })));
+  app.get('/api/governance/webhooks', wrap((req, res) => res.json({ hooks: hooksFor(req.user), events: WEBHOOK_EVENTS, insideHosts: insideHosts() })));
+  app.post('/api/governance/webhooks', wrap(async (req, res) => {
+    const added = await addWebhook(req.body || {});
+    audit('governance.webhook_added', { actor: actorOf(req), target: new URL(req.body.url).host });
+    res.json(added);
+  }));
+  // The computers of this network that may be called. It opens the network of whoever runs ISL, so it is for an administrator.
+  app.put('/api/governance/webhooks/inside', requireAdmin, wrap((req, res) => {
+    const hosts = setInsideHosts(req.body?.hosts);
+    audit('governance.inside_hosts_changed', { actor: actorOf(req), detail: { hosts } });
+    res.json({ insideHosts: hosts });
+  }));
+  app.delete('/api/governance/webhooks/:id', wrap((req, res) => {
+    const removed = deleteWebhook(req.params.id);
+    if (removed) audit('governance.webhook_removed', { actor: actorOf(req), target: String(req.params.id) });
+    res.json({ removed });
+  }));
+
+  // What the agents read that was written to give them orders, or hidden from who reads.
+  app.get('/api/governance/injections', wrap((_req, res) => res.json({ list: listInjections() })));
+  app.delete('/api/governance/injections/:id', wrap((req, res) => { dismissInjection(req.params.id); res.json({ list: listInjections() }); }));
 
   /* ------------------------------ egress firewall ------------------------------ */
 
@@ -179,7 +167,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.get('/api/governance/egress/ledger', wrap((req, res) => {
     res.json({
       entries: listEgress({
-        limit: Math.min(500, Math.max(1, Number(req.query?.limit) || 100)),
+        limit: listLimit(req.query?.limit, 100),
         decision: req.query?.decision || null,
         destination: req.query?.destination || null,
       }),
@@ -209,7 +197,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   // introduced are reported separately rather than counted as verified.
   app.get('/api/governance/audit', wrap((req, res) => {
     res.json({
-      entries: listAudit(Math.min(500, Math.max(1, Number(req.query?.limit) || 100))),
+      entries: listAudit(listLimit(req.query?.limit, 100)),
       chain: verifyAuditChain(),
     });
   }));
@@ -263,7 +251,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
     if (!can(ACTIVE_PROJECT_ID, req.user, 'governance.write')) {
       return res.status(403).json({ error: 'your role in this project cannot freeze an evaluation set' });
     }
-    res.json(buildGoldenSet({ limit: Math.min(500, Number(req.body?.limit) || 200) }));
+    res.json(buildGoldenSet({ limit: listLimit(req.body?.limit, 200) }));
   }));
 
   /**
@@ -336,7 +324,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.post('/api/governance/policy/simulate', wrap((req, res) => {
     const draft = req.body?.policy || req.body;
     // Replay against the real queue: each past item carries the facts the evaluator needs.
-    const queue = listReviewQueue({ limit: Math.min(500, Number(req.body?.limit) || 200) });
+    const queue = listReviewQueue({ limit: listLimit(req.body?.limit, 200) });
     const past = queue.map((i) => ({
       id: i.id,
       title: i.title,

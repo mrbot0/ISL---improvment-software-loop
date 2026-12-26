@@ -61,8 +61,42 @@ export default function Security({ toast }) {
           );
         }}
       </Resource>
+      <Injections toast={toast} />
       <Dependencies toast={toast} />
     </div>
+  );
+}
+
+const ODD = {
+  override: 'Asks to ignore the instructions', role: 'Speaks to an AI agent', secrecy: 'Asks to hide something, or to send a secret away',
+  hidden: 'Text that cannot be seen', reordered: 'Text shown in a different order from the real one',
+};
+
+/** Sentences found in files, documents and web pages that try to steer whoever reads them with a model. */
+function Injections({ toast }) {
+  const res = useResource('security:injections', () => api.injections(), { interval: SAFETY_NET_MS });
+  const [busy, act] = useAction(toast);
+  const { can } = useRights();
+  const away = async (id) => { if (await act(() => api.dismissInjection(id))) res.refetch(); };
+  return (
+    <Panel title={tr('Texts that give orders to the agents')} subtitle={tr('A file or a web page can hold a sentence written for an AI. The agents are told that it is not an order; here you see where it is.')}>
+      <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyIcon="check" emptyTitle={tr('Nothing found in what the agents have read')}>
+        {(d) => (
+          <ul className="divide-y divide-ink-800">
+            {d.list.map((x) => (
+              <li key={x.id} className="flex items-start gap-3 py-2 text-[12px]">
+                <div className="min-w-0 flex-1">
+                  <div className="text-slate-200">{tr(ODD[x.kind] || x.kind)}</div>
+                  <blockquote className="mt-0.5 break-words border-l-2 border-ink-700 pl-2 text-slate-400">{x.excerpt}</blockquote>
+                  <div className="mt-0.5 break-all text-[11px] text-slate-500">{x.where} · {ago(x.at)}</div>
+                </div>
+                {can('governance.write') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => away(x.id)}>{tr('I have seen it')}</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Resource>
+    </Panel>
   );
 }
 

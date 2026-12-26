@@ -26,8 +26,13 @@ export function useAuth() {
     refresh();
   }, [refresh]);
 
-  const login = useCallback(async (email, password) => {
-    const r = await api.login(email, password);
+  useEffect(() => {
+    window.addEventListener('isl:enrol', refresh);
+    return () => window.removeEventListener('isl:enrol', refresh);
+  }, [refresh]);
+
+  const login = useCallback(async (email, password, more) => {
+    const r = await api.login(email, password, more);
     setUser(r.user);
     return r;
   }, []);

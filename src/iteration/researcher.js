@@ -13,6 +13,7 @@ import { hasInterface, repoShape } from '../core/projectRoots.js';
 // Live bindings — read at call time so switching projects redirects them.
 import { REPO_ROOT, modelFor } from '../config.js';
 import { researchFocus, scopeBrief } from '../core/scope.js';
+import { DATA_RULE, fenced, inspect } from '../core/untrusted.js';
 import { evidenceFromHistory } from './proposalEvidence.js';
 import { rulesFor } from '../memory/standingRules.js';
 import { emit } from '../bus.js';
@@ -120,11 +121,11 @@ async function refineSearch({ topics, snippets, kind, signal, max = 3 }) {
         + 'follow-up queries that would yield CONCRETE, implementable detail — named products, named '
         + 'techniques, named standards — rather than more general advice. '
         + 'Return ONLY JSON: {"queries":["…"]}. No more than ' + max + '. Each must be a search '
-        + 'engine query, not a question to a person.',
+        + `engine query, not a question to a person. ${DATA_RULE}`,
       user: [
         `Project: ${kind}`,
         `First-round queries:\n${topics.join('\n')}`,
-        `What came back:\n${snippets.slice(0, 24).join('\n')}`,
+        `What came back:\n${fenced(snippets.slice(0, 24).join('\n'))}`,
       ].join('\n\n'),
       temperature: 0.3,
       schema: QUERIES,
@@ -144,12 +145,13 @@ async function refineSearch({ topics, snippets, kind, signal, max = 3 }) {
     const found = [];
     for (const q of queries) {
       const hits = await webSearch(q, { max: 5 });
-      for (const h of hits) found.push(`- [${q}] ${h.title ? h.title + ': ' : ''}${h.snippet}`.slice(0, 500));
+      for (const h of hits) { const line = `- [${q}] ${h.title ? h.title + ': ' : ''}${h.snippet}`.slice(0, 500); inspect(line, h.url || q); found.push(line); }
 
       for (const h of hits.filter((x) => x.url).slice(0, 2)) {
         const text = await readPage(h.url, { maxChars: 2500 });
         // A page that does not open, or is mostly navigation, only takes space from a source that says something.
         if (text.length < 400) continue;
+        inspect(text, h.url);
         found.push(`- [SOURCE ${h.url}] ${text}`);
       }
     }
@@ -191,7 +193,7 @@ export function ideaPrompt({ count, profile = null, existing = [], snippets = []
     (screens ? ', "uxNotes":"the interaction/visual detail that makes it feel right (empty when nothing visible changes)"' : '') + ' }]} ' +
     `where area is ${names}, priority is 1-100. Ground "files" in the AREAS below. Set severalAreas:true when ` +
     'the idea needs coordinated work in more than one area, and then "steps" MUST cover each of them. ' +
-    'An idea without a successMetric is not a proposal, it is a wish.';
+    `An idea without a successMetric is not a proposal, it is a wish.\n${DATA_RULE}`;
 
   const user = [
     ctx || 'No project context available; infer from the research.',
@@ -200,7 +202,7 @@ export function ideaPrompt({ count, profile = null, existing = [], snippets = []
     evidenceFromHistory(),
     // An idea that breaks a standing rule would only be refused further on.
     rulesFor('planner'),
-    snippets.length ? `\nWeb research (incl. similar products):\n${snippets.join('\n')}` : '\nNo web results (offline); use your domain knowledge for this stack.',
+    snippets.length ? `\nWeb research (incl. similar products):\n${fenced(snippets.join('\n'))}` : '\nNo web results (offline); use your domain knowledge for this stack.',
     existing.length ? `\nAlready in the backlog (do NOT repeat):\n${existing.slice(0, 40).join('\n')}` : '',
     // Over-request. Ideas without build steps, without acceptance criteria, or naming files that do
     // not exist are rejected before they reach the planner, and asking for the exact number needed
@@ -231,7 +233,7 @@ async function gatherIdeas({ signal, count = 6, similarApps = true } = {}) {
   const snippets = [];
   for (const t of topics) {
     const hits = await webSearch(t, { max: 5 });
-    for (const h of hits) snippets.push(`- ${h.title ? h.title + ': ' : ''}${h.snippet}`.slice(0, 500));
+    for (const h of hits) { const line = `- ${h.title ? h.title + ': ' : ''}${h.snippet}`.slice(0, 500); inspect(line, h.url || t); snippets.push(line); }
   }
 
   // Second pass, aimed at what the first pass found. This is where the specifics come from.

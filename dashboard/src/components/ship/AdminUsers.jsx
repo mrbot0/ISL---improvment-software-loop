@@ -6,10 +6,12 @@ import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
 import { Spinner, ago } from '../ui.jsx';
+import Dialog from '../Dialog.jsx';
+import OnceOnly from '../OnceOnly.jsx';
 import PasswordDialog from './PasswordDialog.jsx';
 import { useAction } from './useAction.js';
 import { ROLE, USER_STATUS, word } from './words.js';
-import { t as tr } from '../../i18n.js';
+import { getLocale, t as tr } from '../../i18n.js';
 
 const STATUS_PILL = { active: 'bg-emerald-500/15 text-emerald-300', pending: 'bg-amber-500/15 text-amber-300', disabled: 'bg-rose-500/15 text-rose-300' };
 
@@ -24,6 +26,7 @@ export default function AdminUsers({ me, onChanged }) {
   const res = useResource('admin:users', api.users);
   const [inviting, setInviting] = useState(false);
   const [resetting, setResetting] = useState(null);
+  const [invited, setInvited] = useState(null); // the person whose code is on the screen
   const [busy, run] = useAction();
   const [confirm, confirmUI] = useConfirm();
   const toast = useToast();
@@ -31,6 +34,18 @@ export default function AdminUsers({ me, onChanged }) {
   const admins = users.filter((u) => u.role === 'admin' && u.status !== 'disabled');
 
   const change = async (u, fn) => { await run(u.id, fn); res.refetch(); onChanged?.(); };
+  const again = async (u) => {
+    const r = await run(u.id, () => api.inviteAgain(u.id));
+    if (r) setInvited(r);
+    res.refetch();
+  };
+  const forgetPhone = async (u) => {
+    if (await confirm({
+      title: tr('Turn off the second factor of {email}?', { email: u.email }),
+      message: tr('For a phone that was lost with its recovery codes. Make sure it is really this person who asks. They are signed out everywhere, and then the password alone is enough.'),
+      confirmLabel: tr('Turn it off'),
+    })) change(u, () => api.resetSecondFactor(u.id));
+  };
   const remove = async (u) => {
     if (await confirm({
       title: tr('Delete {email}?', { email: u.email }),
@@ -42,6 +57,13 @@ export default function AdminUsers({ me, onChanged }) {
   return (
     <div className="space-y-3">
       {confirmUI}
+      {invited && (
+        <Dialog stay title={tr('Invitation for {email}', { email: invited.email })} message={tr('Give this code to {email}. With it, and only once, they choose the password of the account. It is not shown again: if it is lost, make a new one.', { email: invited.email })} onClose={() => setInvited(null)}>
+          <OnceOnly label={tr('Invitation code')} lines={[invited.inviteCode]} />
+          <p className="mt-2 text-[11px] text-slate-500">{tr('It is good until {date}.', { date: new Date(invited.invitedUntil).toLocaleDateString(getLocale(), { dateStyle: 'medium' }) })}</p>
+          <div className="mt-4 flex justify-end"><button type="button" className="btn-primary" onClick={() => setInvited(null)}>{tr('Close')}</button></div>
+        </Dialog>
+      )}
       {resetting && (
         <PasswordDialog
           title={tr('New password for {email}', { email: resetting.email })}
@@ -57,12 +79,13 @@ export default function AdminUsers({ me, onChanged }) {
           }}
         />
       )}
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <WhoNeedsIt onChanged={() => res.refetch()} />
         <button type="button" onClick={() => setInviting((v) => !v)} aria-expanded={inviting} className={inviting ? 'btn-ghost' : 'btn-primary'}>
           <Icon name={inviting ? 'x' : 'plus'} /> {inviting ? tr('Cancel') : tr('Invite someone')}
         </button>
       </div>
-      {inviting && <Invite onDone={() => { setInviting(false); res.refetch(); onChanged?.(); }} />}
+      {inviting && <Invite onDone={(person) => { setInviting(false); setInvited(person); res.refetch(); onChanged?.(); }} />}
 
       <Resource {...res} emptyTitle={tr('No users')}>
         {(list) => (
@@ -98,7 +121,11 @@ export default function AdminUsers({ me, onChanged }) {
                           onChange={(e) => { const role = e.target.value; change(u, () => api.updateUser(u.id, { role })); }}
                         />
                       </td>
-                      <td><span className={`pill ${STATUS_PILL[u.status] || STATUS_PILL.disabled}`}>{word(USER_STATUS, u.status)}</span></td>
+                      <td>
+                        <span className={`pill ${STATUS_PILL[u.status] || STATUS_PILL.disabled}`}>{word(USER_STATUS, u.status)}</span>
+                        {u.secondFactor && <span className="mt-0.5 flex items-center gap-1 text-[11px] text-emerald-300"><Icon name="shield" /> {tr('second factor')}</span>}
+                        {u.status === 'pending' && !(u.invitedUntil > Date.now()) && <span className="block text-[11px] text-amber-300">{tr('the code is no longer good')}</span>}
+                      </td>
                       <td className="text-[11px] text-slate-500">{u.lastLogin ? ago(u.lastLogin) : '—'}</td>
                       <td>
                         <div className="flex justify-end gap-1">
@@ -107,7 +134,10 @@ export default function AdminUsers({ me, onChanged }) {
                             : (
                               <>
                                 {/* Not for a suspended account: a new password alone does not give access back. */}
-                                <button type="button" disabled={off} onClick={() => setResetting(u)} className="btn-ghost">{tr('New password')}</button>
+                                {u.status === 'pending'
+                                  ? <button type="button" disabled={off} onClick={() => again(u)} className="btn-ghost">{tr('New code')}</button>
+                                  : <button type="button" disabled={off} onClick={() => setResetting(u)} className="btn-ghost">{tr('New password')}</button>}
+                                {u.secondFactor && !self && <button type="button" disabled={off} onClick={() => forgetPhone(u)} className="btn-ghost">{tr('Lost phone')}</button>}
                                 <button type="button" disabled={off || self || last} onClick={() => change(u, () => api.updateUser(u.id, { status: 'disabled' }))} className="btn-ghost">{tr('Suspend')}</button>
                               </>
                             )}
@@ -126,17 +156,38 @@ export default function AdminUsers({ me, onChanged }) {
   );
 }
 
+const WHO = [['nobody', 'Whoever wants it'], ['admins', 'Required of administrators'], ['everyone', 'Required of everybody']];
+
+/** Who has to have a second factor. Those who have none yet are asked for it at once, before anything else. */
+function WhoNeedsIt({ onChanged }) {
+  const res = useResource('admin:security', api.adminSecurity);
+  const [busy, run] = useAction();
+  if (!res.data) return <span />;
+  const save = async (e) => {
+    const secondFactor = e.target.value;
+    await run('policy', () => api.setAdminSecurity({ secondFactor }));
+    res.refetch();
+    onChanged();
+  };
+  return (
+    <label className="flex flex-wrap items-center gap-2 text-[12px] text-slate-400">
+      {tr('Second factor')}
+      <select className="input w-auto py-1 text-[12px]" value={res.data.secondFactor} disabled={!!busy} onChange={save}>
+        {WHO.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function Invite({ onDone }) {
   const [values, setValues] = useState({ email: '', name: '', role: 'user' });
   const [busy, run] = useAction();
-  const toast = useToast();
   const set = (k) => (e) => setValues((v) => ({ ...v, [k]: e.target.value }));
   const send = async (e) => {
     e.preventDefault();
     const r = await run('invite', () => api.createUser({ email: values.email.trim(), name: values.name.trim(), role: values.role }));
     if (!r) return;
-    toast(tr('Invited. The password is chosen at the first sign-in.'), { type: 'success' });
-    onDone();
+    onDone(r);
   };
   return (
     <form onSubmit={send} className="card p-4">
@@ -145,7 +196,7 @@ function Invite({ onDone }) {
         <label className="block">{tr('Role')}<RoleSelect className="mt-1" value={values.role} onChange={set('role')} /></label>
         <label className="block sm:col-span-3">{tr('Name (optional)')}<input className="input mt-1" value={values.name} onChange={set('name')} autoComplete="off" /></label>
       </div>
-      <p className="mt-2 text-[11px] text-slate-500">{tr('ISL sends no email. Tell this person to sign in with this address: the password typed the first time becomes theirs.')}</p>
+      <p className="mt-2 text-[11px] text-slate-500">{tr('ISL sends no email. It gives you a code to pass on: with it this person chooses the password.')}</p>
       <div className="mt-3 flex justify-end">
         <button type="submit" disabled={!!busy || !values.email.trim()} className="btn-primary">{busy && <Spinner />} {tr('Invite')}</button>
       </div>

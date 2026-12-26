@@ -20,6 +20,7 @@ import { verifyProposal } from './sandbox/verifier.js';
 import { onboardingStatus, projectContextBlurb, buildContext } from './context/contextManager.js';
 import { getCodeStats } from './context/codeScan.js';
 import { queryIndex } from './context/knowledgeIndex.js';
+import { DATA_RULE, toolAnswer } from './core/untrusted.js';
 import { complianceReport, runComplianceCheck } from './bestpractices/complianceManager.js';
 import { reliabilityReport } from './reliability/reliabilityManager.js';
 import { landedCommits } from './summary.js';
@@ -54,7 +55,7 @@ BEHAVIOUR
 export function systemPrompt() {
   const name = getActiveProject()?.project?.name || path.basename(REPO_ROOT);
   return [
-    SYSTEM,
+    `${SYSTEM}\n${DATA_RULE}`,
     `ACTIVE PROJECT: ${name}\n${describeShape(repoShape(REPO_ROOT))}`,
     projectContextBlurb() || 'This project has no profile yet: what it is for is unknown until build_context has run. Say so instead of guessing.',
   ].join('\n\n');
@@ -602,7 +603,7 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
       } catch (err) {
         result = `Error: ${err.message}`;
       }
-      messages.push({ role: 'tool', tool_name: name, content: String(result) });
+      messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, result) });
     }
   }
 

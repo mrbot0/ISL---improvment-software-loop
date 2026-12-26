@@ -18,13 +18,15 @@ export function parseCookies(header = '') {
   return out;
 }
 
-export function setSessionCookie(res, token, maxAgeMs) {
+/** @param {{secure?:boolean}} options  over https the cookie is never sent on a connection anybody can read */
+export function setSessionCookie(res, token, maxAgeMs, { secure = false } = {}) {
   const attrs = [
     `${SESSION_COOKIE}=${token}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Lax',
     `Max-Age=${Math.floor(maxAgeMs / 1000)}`,
+    ...(secure ? ['Secure'] : []),
   ];
   res.setHeader('Set-Cookie', attrs.join('; '));
 }

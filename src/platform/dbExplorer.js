@@ -1,6 +1,7 @@
 import fs from 'node:fs';
-import { DatabaseSync, constants as SQL } from 'node:sqlite';
+import { constants as SQL } from 'node:sqlite';
 import { PLATFORM_DB_PATH, projectDbPath } from '../config.js';
+import { openDatabase } from '../sqlite.js';
 import { listProjects } from './projects.js';
 
 /**
@@ -17,7 +18,7 @@ import { listProjects } from './projects.js';
 
 const MAX_LIMIT = 500;
 
-const CREDENTIALS = new Set(['users.pass_hash', 'sessions.token', 'webhooks.secret', 'sqlite_stat4.sample']);
+const CREDENTIALS = new Set(['users.pass_hash', 'users.invite_hash', 'users.totp_secret', 'users.recovery_codes', 'sessions.token', 'webhooks.secret', 'sqlite_stat4.sample']);
 /** So that a credential column added tomorrow is hidden before somebody remembers this file. */
 const NAMED_LIKE_ONE = /^(\w+_)?(password|passwd|passphrase|pass_hash|password_hash|secret|token|api_?key|private_key|credentials?)$/i;
 const isCredential = (table, column) => CREDENTIALS.has(`${table}.${column}`.toLowerCase()) || NAMED_LIKE_ONE.test(column);
@@ -65,13 +66,7 @@ function httpError(status, message) {
 function withDb(dbId, fn) {
   const p = pathFor(dbId);
   if (!fs.existsSync(p)) throw httpError(404, 'That database file does not exist yet.');
-  let db;
-  try {
-    db = new DatabaseSync(p, { readOnly: true });
-  } catch {
-    // Older node builds may not accept readOnly — fall back to a normal open (we only ever run SELECTs).
-    db = new DatabaseSync(p);
-  }
+  const db = openDatabase(p, { readOnly: true });
   try {
     return fn(db);
   } finally {

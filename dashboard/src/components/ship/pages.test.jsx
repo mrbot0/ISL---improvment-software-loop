@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import { VIEW_PROPS, mockApi } from '../../test/fixtures.js';
+import { API_SHAPES } from '../../test/shapes.js';
 
 const { api } = vi.hoisted(() => ({ api: {} }));
 vi.mock('../../api.js', () => ({ api }));
@@ -26,6 +27,8 @@ const SHAPES = {
   projects: { list: [{ id: 'a', name: 'Shop', codePath: '/src/shop', baseBranch: 'trunk', contextReady: true, archived: false }], active: { id: 'a' } },
   databases: { databases: [{ id: 'platform', label: 'Platform', path: '/p.db', exists: true, sizeBytes: 4096 }] },
   dbTables: { tables: [{ name: 'users', rows: 1 }] },
+  adminSecurity: { secondFactor: 'nobody' },
+  backups: API_SHAPES.backups,
   adminDashboardConfig: { hidden: [], labels: {}, defaultView: 'overview' },
   adminSessions: [{ userId: 1, email: 'op@example.com', role: 'admin', createdAt: now, expiresAt: now + 86_400_000, ip: '127.0.0.1', agent: 'Browser' }],
   audit: [{ id: 1, ts: now, actor: 'op@example.com', action: 'login', target: null, detail: null }],

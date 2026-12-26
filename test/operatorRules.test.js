@@ -111,6 +111,13 @@ test('the tools of an agent refuse a protected file, and say what to do instead'
   fs.rmSync(path.join(repo, 'src/migrations'), { recursive: true });
 });
 
+test('a lock file of any package manager is never written by an agent, wherever it is', () => {
+  setProtectedPaths(null);
+  const files = ['package-lock.json', 'web/pnpm-lock.yaml', 'yarn.lock', 'bun.lockb', 'api/go.sum', 'Cargo.lock', 'app/poetry.lock', 'x/packages.lock.json', 'npm-shrinkwrap.json', 'ios/Package.resolved', 'gradle.lockfile'];
+  assert.deepEqual(protectedViolations(files).map((v) => v.file), files);
+  assert.deepEqual(protectedViolations(['package.json', 'src/lock.js', 'src/block-list.json', 'go.mod']), []);
+});
+
 test('the page can tell the saved list from the built-in one, and go back to it', async () => {
   assert.equal((await call('protected')).body.saved, false);
   assert.equal((await call('protected', { paths: ['a/**'] })).body.saved, true);

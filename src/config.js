@@ -132,8 +132,8 @@ export const server = {
 };
 
 export const authCfg = {
-  // Seed admin. Password is NOT set here — the account is created "pending" and
-  // the first person to log in with this email sets the password (owner claim).
+  // The first administrator. No password is set here: at the first start ISL writes an invitation code in its
+  // window and in `first-sign-in.txt` next to the databases, and whoever has it chooses the password.
   seedAdminEmail: (process.env.ADMIN_EMAIL || 'admin@example.com').toLowerCase(),
   sessionTtlMs: int(process.env.SESSION_TTL_HOURS, 24 * 7) * 3600_000,
 };

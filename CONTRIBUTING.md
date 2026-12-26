@@ -53,8 +53,8 @@ For backend work:
 npm run dev     # node --watch src/server.js
 ```
 
-On first access: email `ADMIN_EMAIL` (default `admin@example.com`) and any password of at least 8
-characters — the first sign-in *sets* that password and claims the account.
+On first access: choose *I have an invitation code*, then type `ADMIN_EMAIL` (default `admin@example.com`), the
+code that ISL wrote in its window and in `.data/first-sign-in.txt`, and a password of at least 8 characters.
 
 ---
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { ACTIVE_PROJECT_ID, projectDbPath } from '../config.js';
+import { openDatabase } from '../sqlite.js';
 import { listProjects } from '../platform/projects.js';
 import { remember } from '../memory/memoryDb.js';
 import { log } from '../logger.js';
@@ -28,11 +28,7 @@ const SIM_THRESHOLD = 0.34; // language-set Jaccard overlap to call two stacks c
 function openReadOnly(projectId) {
   const p = projectDbPath(projectId);
   if (!fs.existsSync(p)) return null;
-  try {
-    return new DatabaseSync(p, { readOnly: true });
-  } catch {
-    try { return new DatabaseSync(p); } catch { return null; }
-  }
+  try { return openDatabase(p, { readOnly: true }); } catch { return null; }
 }
 
 /** The set of real (code) language keys a project is meaningfully built from. */
@@ -130,7 +126,7 @@ function transferInto(projectId, fromName, mem) {
   if (!fs.existsSync(p)) return false;
   let wdb;
   try {
-    wdb = new DatabaseSync(p);
+    wdb = openDatabase(p);
     // The target may never have had its memory table created (a project ISL hasn't run yet).
     // Mirror the memoryDb schema so a transfer can seed a fresh project's know-how.
     wdb.exec(`CREATE TABLE IF NOT EXISTS memory (

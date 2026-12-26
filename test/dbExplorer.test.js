@@ -21,7 +21,7 @@ test('the table view shows that a credential is there, and not what it is', () =
   const people = safe(readTable('platform', 'users'));
   assert.equal(people.rows[0].email, 'ann@example.test');
   assert.equal(people.rows[0].pass_hash, '(hidden)');
-  assert.deepEqual(people.columns.filter((c) => c.hidden).map((c) => c.name), ['pass_hash']);
+  assert.deepEqual(people.columns.filter((c) => c.hidden).map((c) => c.name), ['pass_hash', 'invite_hash', 'totp_secret', 'recovery_codes']);
   createUser({ email: 'invited@example.test' });
   assert.equal(readTable('platform', 'users').rows.find((r) => r.email.startsWith('invited')).pass_hash, null, 'no password yet is worth seeing');
   assert.equal(safe(readTable('platform', 'sessions')).rows[0].token, '(hidden)');
@@ -57,7 +57,7 @@ test('a hidden column cannot be guessed either', () => {
 });
 
 test('the answer says which columns were hidden', () => {
-  assert.deepEqual(runQuery('platform', 'SELECT * FROM users').hidden, ['users.pass_hash']);
+  assert.deepEqual(runQuery('platform', 'SELECT * FROM users').hidden, ['users.invite_hash', 'users.pass_hash', 'users.recovery_codes', 'users.totp_secret']);
   assert.deepEqual(runQuery('platform', 'SELECT email FROM users').hidden, []);
 });
 

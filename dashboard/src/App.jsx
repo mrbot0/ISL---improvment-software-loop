@@ -12,6 +12,7 @@ import LiveAnnouncer from './components/LiveAnnouncer.jsx';
 import Chat from './components/Chat.jsx';
 import ProposalDetail from './components/ProposalDetail.jsx';
 import Login from './components/Login.jsx';
+import { MustEnrol } from './components/SecondFactor.jsx';
 import TabbedView from './components/TabbedView.jsx';
 import Sidebar from './components/shell/Sidebar.jsx';
 import Topbar from './components/shell/Topbar.jsx';
@@ -31,6 +32,7 @@ export default function App() {
   const auth = useAuth();
   if (!auth.ready) return <Splash>{tr('starting ISL…')}</Splash>;
   if (!auth.user) return <Login onLogin={auth.login} />;
+  if (auth.user.mustEnrol) return <MustEnrol user={auth.user} onDone={auth.refresh} onLogout={auth.logout} />;
   return <Dashboard user={auth.user} onLogout={auth.logout} onUnauthorized={() => auth.setUser(null)} />;
 }
 

@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR, PLATFORM_DB_PATH } from '../config.js';
+import { PLATFORM_STEPS, migrate } from '../migrations.js';
+import { openDatabase } from '../sqlite.js';
+import { applyPendingRestore } from './restore.js';
 import { chainHash, headHash, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
 
 /**
@@ -18,9 +20,11 @@ import { chainHash, headHash, verifyChain, sealChain, checkpointDDL } from './ha
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(path.dirname(PLATFORM_DB_PATH), { recursive: true });
 
-export const pdb = new DatabaseSync(PLATFORM_DB_PATH);
-pdb.exec('PRAGMA journal_mode = WAL');
-pdb.exec('PRAGMA foreign_keys = ON');
+// A backup somebody asked to bring back takes the place of the databases now, before anything opens them.
+export const restoredAtStart = applyPendingRestore();
+
+export const pdb = openDatabase(PLATFORM_DB_PATH);
+migrate(pdb, PLATFORM_STEPS, 'The database of the platform');
 
 pdb.exec(`
 CREATE TABLE IF NOT EXISTS projects (
@@ -46,7 +50,13 @@ CREATE TABLE IF NOT EXISTS users (
   pass_hash    TEXT,                           -- scrypt: salt:hash (hex)
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,
-  last_login   INTEGER
+  last_login   INTEGER,
+  invite_hash    TEXT,                         -- of the one-time code a pending account is claimed with
+  invite_expires INTEGER,
+  totp_secret    TEXT,                         -- sealed (secretBox.js); the key of the authenticator app
+  totp_since     INTEGER,                      -- NULL while the key was given but not confirmed yet
+  totp_step      INTEGER,                      -- the last code used, so that it is not used twice
+  recovery_codes TEXT                          -- JSON: hashes of the codes for a lost phone
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -67,7 +77,9 @@ CREATE TABLE IF NOT EXISTS audit (
   actor    TEXT,                               -- user id / email / 'system'
   action   TEXT NOT NULL,
   target   TEXT,
-  detail   TEXT
+  detail   TEXT,
+  prev_hash TEXT,                              -- the chain; NULL on the rows written before there was one
+  row_hash  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(id DESC);
 
@@ -122,16 +134,6 @@ CREATE INDEX IF NOT EXISTS idx_egress_ts ON egress_ledger(id DESC);
 // not operable. Same shape for every chain, so one verifier handles them all.
 pdb.exec(checkpointDDL('egress_checkpoints'));
 pdb.exec(checkpointDDL('audit_checkpoints'));
-
-/**
- * The audit table predates hash chaining, so its integrity columns are added by migration and are
- * NULL for everything written before this version. Those rows are reported as `unchainedLegacy`
- * rather than counted as verified: "integrity is proven from this date" is honest, "the whole
- * history is intact" would not be.
- */
-for (const col of ['prev_hash', 'row_hash']) {
-  try { pdb.exec(`ALTER TABLE audit ADD COLUMN ${col} TEXT`); } catch { /* already migrated */ }
-}
 
 const now = () => Date.now();
 const J = (v) => JSON.stringify(v ?? null);
@@ -241,7 +243,10 @@ export function listAudit(limit = 100) {
   return pdb.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(limit);
 }
 
-/** Is the platform audit trail intact? Reports rows written before chaining separately. */
+/**
+ * Is the platform audit trail intact? The rows written before there was a chain are reported apart
+ * (`unchainedLegacy`), not counted as verified: "proven from this date" is honest, "all of it" would not be.
+ */
 export function verifyAuditChain() {
   return verifyChain({ db: pdb, table: 'audit', canonical: auditCanonical, seals: 'audit_checkpoints' });
 }

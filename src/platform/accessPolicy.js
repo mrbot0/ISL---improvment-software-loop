@@ -1,6 +1,7 @@
 import { ACTIVE_PROJECT_ID } from '../config.js';
 import { can, roleFor } from './rbac.js';
 import { audit } from './platformDb.js';
+import { hasToEnrol } from './secondFactor.js';
 
 /**
  * WHO MAY DO WHAT, FOR EVERY ROUTE, IN ONE TABLE.
@@ -90,8 +91,11 @@ const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me
 
 export function requireSession(req, res, next) {
   const path = normalPath(req.path);
-  if (!isApi(path) || PUBLIC_API.has(path) || req.user) return next();
-  return res.status(401).json({ error: 'Not authenticated' });
+  if (!isApi(path) || PUBLIC_API.has(path)) return next();
+  if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+  // An administrator requires the second factor: until it is on, the session is good only to turn it on.
+  if (hasToEnrol(req.user) && !/^\/api\/(auth|preferences)(\/|$)/.test(path)) return res.status(403).json({ error: 'Set up the second factor first', mustEnrol: true });
+  return next();
 }
 
 export function enforceAccess(req, res, next) {

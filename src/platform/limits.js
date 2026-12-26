@@ -1,0 +1,8 @@
+/**
+ * How many rows a request may ask for. The number comes from an address, so it can be anything: to SQLite a
+ * negative LIMIT means "all of them", and one request would read a whole table.
+ */
+export function listLimit(value, usual, most = 500) {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, most) : usual;
+}

@@ -21,17 +21,25 @@ The two things to fix before anything else:
    network address of the machine. (Earlier versions told you to change `AUTH_SECRET`: nothing ever used
    it, and it is gone. A session is a random 256-bit token, and the database holds only its SHA-256.)
 
-2. **Claim the administrator account immediately.** The seeded admin (`ADMIN_EMAIL`, default
-   `admin@example.com`) has no password: the **first** sign-in with that email sets the password and
-   claims the account. On an instance that is exposed and not yet claimed, the first stranger who
-   reaches it becomes the administrator. Do that first sign-in before the server is reachable by
-   anyone else.
+2. **Turn on the second factor for administrators** (*Administration → Users → Second factor*). An account that can
+   run code on your machine should not depend on one password.
+
+The first administrator (`ADMIN_EMAIL`) has no password until somebody sets it with the invitation code that ISL
+writes in its window and in `.data/first-sign-in.txt`. Knowing the address is not enough. (In earlier versions it
+was: the first person to sign in became the administrator.) Treat the code as a password until you have used it.
 
 Beyond that:
 
 - With `ISL_HOST=127.0.0.1`, if you need to reach it from outside, put it behind a reverse
   proxy with TLS and its own authentication, or inside a VPN. Do not open port `7878` to the
   Internet; the WebSocket is gated like the `/api/*` routes, but the same reasoning applies.
+- Behind a proxy, set `ISL_TRUST_PROXY`: otherwise all the people behind it count as one when ISL slows down
+  whoever is guessing passwords.
+- `.data/secret.key` opens what is encrypted in the databases: the addresses and keys of webhooks, and the second
+  factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.
+- The agents read files and web pages that other people wrote, and a sentence in there can be addressed to them.
+  They are told that it is data, and *Security* lists what looks like an order. This makes the attack harder, not
+  impossible: the gates, the protected paths and your review are what stands behind it.
 - `.data/` holds the platform and project databases: users, sessions, audit trail, backlog, and the
   indexed content and documents of the target projects. It is in `.gitignore`, and it must not be
   published or copied elsewhere without thinking it through.

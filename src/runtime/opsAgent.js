@@ -8,6 +8,7 @@ import { repoFiles } from '../core/projectRoots.js';
 import { NO_COMPOSE, getComposeFile } from './compose.js';
 import { matchesAny } from '../glob.js';
 import { emit } from '../bus.js';
+import { LOCKFILES } from '../core/lockfiles.js';
 import { log } from '../logger.js';
 
 /**
@@ -26,11 +27,6 @@ import { log } from '../logger.js';
 const INFRA_GLOBS = [
   '**/Dockerfile', '**/Dockerfile.*', '**/*.dockerfile', '**/.dockerignore', 'docker/**',
   '**/docker-compose*.yml', '**/docker-compose*.yaml', '**/compose*.yml', '**/compose*.yaml', '**/prisma*/**',
-];
-/** Written by a package manager, never by hand. */
-const LOCKFILES = [
-  '**/*.lock', '**/*.lockb', '**/*-lock.json', '**/*-lock.yaml', '**/npm-shrinkwrap.json', '**/go.sum', '**/packages.lock.json',
-  '**/Package.resolved', '**/gradle.lockfile',
 ];
 const mayWrite = (root, rel) => !offLimits(root, rel)
   && matchesAny(rel, [...PRODUCT_WRITE_GLOBS, ...INFRA_GLOBS])

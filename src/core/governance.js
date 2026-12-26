@@ -7,6 +7,9 @@ import { matches } from '../glob.js';
 import { scanFiles } from '../iteration/structuralScan.js';
 import { getHealthGuard } from './autonomy.js';
 import { bus, emit } from '../bus.js';
+import { seal, unseal } from '../platform/secretBox.js';
+import { LOCKFILES } from './lockfiles.js';
+import { mayCall, post } from './outbound.js';
 import { log } from '../logger.js';
 
 /**
@@ -23,7 +26,8 @@ import { log } from '../logger.js';
  *   4. LICENCE INVENTORY  — every dependency licence, flagged by policy (copyleft/unknown), so a
  *                           legal review has real data.
  *   5. WEBHOOKS           — outbound notifications so ISL fits an existing ops stack (Slack, CI,
- *                           ticketing) instead of demanding people watch a dashboard.
+ *                           ticketing) instead of demanding people watch a dashboard. The address and
+ *                           the signing key are kept encrypted; outbound.js decides where a call may go.
  */
 
 const lg = log.for('governance');
@@ -90,7 +94,7 @@ export function riskAboveGate(risk) {
 /* ──────────────────────────── 2. protected paths ──────────────────────────── */
 
 const DEFAULT_PROTECTED = [
-  '**/migrations/**', '**/*.env*', '**/secrets/**', 'LICENSE', 'LICENSE.*', '**/terraform/**',
+  '**/migrations/**', '**/*.env*', '**/secrets/**', 'LICENSE', 'LICENSE.*', '**/terraform/**', ...LOCKFILES,
 ];
 
 /**
@@ -265,18 +269,18 @@ export const WEBHOOK_EVENTS = ['iteration.committed', 'iteration.rolled_back', '
 export function listWebhooks() {
   try {
     return db.prepare('SELECT * FROM webhooks ORDER BY id DESC').all().map((r) => ({
-      id: r.id, url: r.url, events: JSON.parse(r.events || '[]'), enabled: !!r.enabled,
+      id: r.id, url: unseal(r.url), events: JSON.parse(r.events || '[]'), enabled: !!r.enabled,
       hasSecret: !!r.secret, createdAt: r.created_at, lastStatus: r.last_status, lastAt: r.last_at,
     }));
   } catch { return []; }
 }
 
-export function addWebhook({ url, events = [], secret = '' }) {
-  const u = String(url || '').trim();
-  if (!/^https?:\/\//i.test(u)) throw new Error('a http(s) URL is required');
+export async function addWebhook({ url, events = [], secret = '' }) {
+  await mayCall(url);
+  const u = String(url).trim();
   const ev = (Array.isArray(events) ? events : []).filter((e) => WEBHOOK_EVENTS.includes(e));
   const info = db.prepare('INSERT INTO webhooks (url, events, secret, enabled, created_at) VALUES (?,?,?,1,?)')
-    .run(u, JSON.stringify(ev.length ? ev : WEBHOOK_EVENTS), String(secret || '') || null, Date.now());
+    .run(seal(u), JSON.stringify(ev.length ? ev : WEBHOOK_EVENTS), secret ? seal(String(secret)) : null, Date.now());
   return { id: Number(info.lastInsertRowid) };
 }
 
@@ -350,28 +354,36 @@ export function wireWebhooks() {
   bus.on('event', (e) => {
     for (const name of webhookEventsFor(e)) {
       // Never let a webhook take down the run that triggered it.
-      try { dispatchWebhook(name, e); } catch (err) { lg.warn(`webhook dispatch for ${name} failed: ${err.message}`); }
+      dispatchWebhook(name, e).catch((err) => lg.warn(`webhook dispatch for ${name} failed: ${err.message}`));
     }
   });
   return true;
 }
 
-export function dispatchWebhook(event, payload = {}) {
-  let hooks;
-  try { hooks = listWebhooks().filter((h) => h.enabled && h.events.includes(event)); } catch { return; }
+export async function dispatchWebhook(event, payload = {}) {
+  const hooks = listWebhooks().filter((h) => h.enabled && h.events.includes(event));
   if (!hooks.length) return;
   const body = JSON.stringify({ event, at: Date.now(), payload });
-  for (const h of hooks) {
-    const headers = { 'content-type': 'application/json', 'x-isl-event': event };
+  await Promise.all(hooks.map(async (h) => {
+    let status;
     try {
-      const row = db.prepare('SELECT secret FROM webhooks WHERE id = ?').get(h.id);
-      if (row?.secret) headers['x-isl-signature'] = `sha256=${crypto.createHmac('sha256', row.secret).update(body).digest('hex')}`;
-    } catch { /* no secret */ }
-    fetch(h.url, { method: 'POST', headers, body, signal: AbortSignal.timeout(8000) })
-      .then((r) => { try { db.prepare('UPDATE webhooks SET last_status = ?, last_at = ? WHERE id = ?').run(`HTTP ${r.status}`, Date.now(), h.id); } catch { /* ignore */ } })
-      .catch((e) => {
-        lg.warn(`webhook ${h.id} failed: ${e.message}`);
-        try { db.prepare('UPDATE webhooks SET last_status = ?, last_at = ? WHERE id = ?').run(String(e.message).slice(0, 80), Date.now(), h.id); } catch { /* ignore */ }
-      });
-  }
+      status = `HTTP ${(await post(h.url, { headers: signed(h, event, body), body })).status}`;
+    } catch (e) {
+      lg.warn(`webhook ${h.id} failed: ${e.message}`);
+      status = String(e.message).slice(0, 120);
+    }
+    try { db.prepare('UPDATE webhooks SET last_status = ?, last_at = ? WHERE id = ?').run(status, Date.now(), h.id); } catch { /* the project was closed meanwhile */ }
+  }));
 }
+
+/** The headers of a call. One that has to be signed never leaves without its signature. */
+function signed(hook, event, body) {
+  if (!hook.url) throw new Error(LOST_KEY);
+  const headers = { 'content-type': 'application/json', 'x-isl-event': event };
+  const { secret } = db.prepare('SELECT secret FROM webhooks WHERE id = ?').get(hook.id) || {};
+  if (!secret) return headers;
+  const key = unseal(secret);
+  if (key === null) throw new Error(LOST_KEY);
+  return { ...headers, 'x-isl-signature': `sha256=${crypto.createHmac('sha256', key).update(body).digest('hex')}` };
+}
+const LOST_KEY = 'it was encrypted with another key: remove it and add it again';

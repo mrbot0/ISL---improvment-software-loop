@@ -820,6 +820,16 @@ looked up on [osv.dev](https://osv.dev). The names and versions of the packages 
 It is off until somebody with the right to change the rules presses *Allow it and search* on *Security*, and every
 question is in the egress ledger. Until then those projects are listed as *not checked yet*, never as clean.
 
+**A webhook cannot reach inside.** Whoever may add one could otherwise make ISL call the router, another service of
+the machine, or the address where a cloud keeps its credentials. The name is resolved first, the call goes to the
+address that was checked, a redirect is not followed, and nothing of the answer is shown. An administrator can list
+the computers of the network that may be called. The pages the researcher opens on the web go through the same check.
+
+**What the agents read is not an order.** A file, a document or a web page can hold a sentence written for a model.
+`core/untrusted.js` puts everything of that kind between marks, tells the model that it is data, and takes out the
+characters that cannot be seen. What looks like an order is listed on *Security*, with the place where it is. It does
+not stop the work: a guess about a sentence must not be able to block a project.
+
 ## 24. Tamper-evident audit & evidence packs
 
 `platform/hashChain.js` is a shared, table-agnostic append-only chain used by **both** the egress
@@ -865,10 +875,24 @@ address to the capability it needs. A route that changes something and is not in
 and a test reads the source and fails when a route has no line. Before it, three groups of routes checked the role
 and about a hundred did not.
 
+**Getting an account.** Whoever is invited gets a code, shown once to the administrator, that works once and for
+seven days; with it they choose their password. Knowing an address is never enough. The first administrator finds
+theirs where ISL was started, and in `first-sign-in.txt` in the data folder. If nobody can sign in any more,
+`npm run account -- invite <email>` on the machine makes a new code, and `reset-2fa <email>` forgets a lost phone.
+
+**Guessing is slow.** After five wrong attempts on an account from one address, whoever is trying waits, and longer
+each time. Another person at another address is not locked out. An unknown address takes as long to refuse as a
+known one.
+
+**Second factor.** Each person can add a code from an authenticator app (TOTP, RFC 6238), with ten recovery codes for
+a lost phone. An administrator can require it of administrators or of everybody: who has none is asked to set it up
+before anything else. The QR code is drawn by the page itself, so the key is never sent to a service that draws one.
+
 **Sessions.** The database holds a SHA-256 of each session token, never the token. Changing a password signs out the
 person's other devices; suspending an account signs out all of them. A live connection asks for its session again every
 few seconds, so it ends with the session instead of outliving it. The address of a webhook is often a secret in itself:
-only who may change the rules reads all of it.
+only who may change the rules reads all of it. In the database that address, its key and the second factors are
+encrypted (AES-256-GCM) with `ISL_SECRET_KEY`, or with a key ISL makes for itself in `secret.key`.
 
 **Segregation of duties is separate from capabilities.** `review.decide` says you may approve
 changes; it never says you may approve *this* one. Authorship is compared inside `decideReview` — not
@@ -1208,8 +1232,8 @@ npm --prefix dashboard test
 ```
 
 `npm run serve` launches the supervisor (raises the heap, auto-restarts on any exit). `npm start`
-runs the server directly with no auto-restart. Default port **7878**. The first login with the
-seeded admin email claims the account and sets its password.
+runs the server directly with no auto-restart. Default port **7878**. At the first
+start ISL writes an invitation code in its window: with it, and the address in `ADMIN_EMAIL`, you set the password.
 
 > **Always launch the supervisor**, not `src/server.js` directly. It restarts within seconds on any
 > exit — crash, OOM, or the clean memory-watchdog blink at `ISL_MEM_LIMIT_MB` (default 1400). This
@@ -1223,8 +1247,10 @@ Environment (`.env`), all optional:
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `7878` | HTTP port |
-| `ADMIN_EMAIL` | — | Seed admin; first login claims it |
+| `ADMIN_EMAIL` | `admin@example.com` | The first administrator, who signs in with the code ISL writes at the first start |
 | `ISL_HOST` | all addresses | Which network address answers; `127.0.0.1` keeps ISL on this machine |
+| `ISL_TRUST_PROXY` | — | Behind a reverse proxy: how many there are, or their addresses |
+| `ISL_SECRET_KEY` | — | Encrypts the secrets in the databases. Empty: a key ISL makes, in `secret.key` in the data folder |
 | `SESSION_TTL_HOURS` | `168` | Session lifetime |
 | `DEFAULT_PROJECT_PATH` | — | Folder for the first seeded project — the codebase ISL starts from. No portable default: set it on a fresh install. |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Local model host |
@@ -1250,21 +1276,22 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-201 endpoints. By area:
+294 endpoints. By area:
 
 | Area | Count | Covers |
 |---|---|---|
-| `governance` | 34 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, webhooks |
-| `runtime` | 10 | boot, stop, logs, status |
-| `control` | 9 | loop start/stop/cancel, run once, restart |
-| `admin` | 9 | users, dashboard config, platform settings |
-| `backlog` | 8 | list, add, update, duplicates, dedup |
-| `proposals` | 6 | list, approve, reject, reverify |
-| `deploy` | 6 | plan, promote, drift |
-| `runs` · `models` · `files` · `context` | 5 each | |
-| `regression` · `orchestrator` · `memory` · `iteration` · `dependencies` · `coverage` | 4 each | |
-| `summary` · `scope` · `schedule` · `iterations` · `flaky` · `compliance` · `chat` · `bestpractices` · `auto-promote` · `agents` | 3 each | |
-| `structural` · `review-queue` · `preferences` · `contract` | 2 each | |
+| `governance` | 37 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, webhooks, texts addressed to the agents |
+| `admin` | 26 | users and invitations, second factor, sessions, backups, retention, databases, menu, system |
+| `runtime` · `models` | 14 each | boot, stop, logs, status · installed models, downloads, assignments |
+| `deploy` | 13 | plan, promote, drift |
+| `context` | 11 | documents, questions, index |
+| `control` · `backlog` | 10 each | loop start/stop/cancel, run once, restart · list, add, update, duplicates |
+| `auth` · `projects` | 9 each | sign-in, password, second factor · create, switch, browse |
+| `proposals` · `files` | 6 each | list, approve, reject, reverify · tree, read, search |
+| `runs` · `dependencies` · `flaky` · `dora` | 5 each | |
+| `iteration` · `orchestrator` · `regression` · `memory` · `coverage` | 4 each | |
+| 11 other areas | 3 each | |
+| 42 other areas | 1 or 2 each | |
 
 Notable individual endpoints:
 
@@ -1286,7 +1313,7 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**43 tables.** Platform (`platform.db`):
+**52 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles`
@@ -1295,15 +1322,30 @@ Per project (`agents.db`):
 
 `agents` · `proposals` · `runs` · `events` · `messages` · `settings` · `kpi` · `logs` ·
 `iterations` · `phases` · `tasks` · `plans` · `features` · `functions` · `notifications` ·
-`golden_surface` · `health_snapshots` · `improvement_signals` · `flaky_events` · `error_events` ·
+`health_snapshots` · `improvement_signals` · `flaky_events` · `error_events` ·
 `anomalies` · `memory` · `documents` · `doc_findings` · `context_kv` · `context_questions` ·
 `knowledge_embeddings` · `manager_briefs` · `manager_messages` · `best_practices` ·
 `compliance_runs` · `compliance_findings` · `deploy_plans` · `terraform_findings` · `webhooks` ·
-`review_queue`
+`review_queue` · `work_queue` · `leadership` · `flaky_tests` · `model_attempts` ·
+`model_assignment_log` · `deployments` · `deployment_commits`
 
-Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. Schema
-migrations are additive `ALTER TABLE … ADD COLUMN` guarded by try/catch, so an existing database
-upgrades in place.
+Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each.
+
+**Migrations have a number.** `src/migrations.js` lists the steps that bring an older database here. Each runs once,
+in a transaction, and the number of the last one is in the file (`PRAGMA user_version`). A step that fails leaves
+the database as it was and says which one it is; a database written by a newer ISL is refused instead of being
+damaged.
+
+**Backups.** Once a day, and whenever you ask (*Administration → Backups*), every database is copied whole into
+`backups/` in the data folder, with a fingerprint for each file. Going back to one checks the fingerprints, saves
+what there is now, and swaps all the files or none while ISL starts. Sessions are not copied, and neither is
+`secret.key`: without it the encrypted secrets in a backup cannot be read, so keep a copy of the key elsewhere.
+
+**Retention.** After the backup, and only if it succeeded, what is too old goes away: the diff and the answers of the
+runs that changed nothing (a year), diaries such as errors, read notifications and messages between managers (a
+year), and the list of the calls to the models (90 days), which is sealed and moved to a compressed file that can
+still be proved. A change that landed keeps everything, and the audit record is never touched. Every period can be
+changed, or set to forever.
 
 ## 41. Events
 
@@ -1328,6 +1370,7 @@ src/
   db_iteration.js        iteration/backlog/notification tables
   ollama.js              THE model choke point (egress firewall + cost meter)
   openaiProvider.js      OpenAI-compatible adapter
+  sqlite.js migrations.js  opening a database, and bringing an older one here
   bus.js logger.js glob.js files.js languages.js  primitives
   orchestrator.js apply.js chat.js summary.js doctor.js tools/index.js
 
@@ -1335,6 +1378,8 @@ src/
                  egress · evalHarness · evidencePack · reviewQueue · trust
                  decisionNetwork · crossProject · improvementWindows · governance
                  models · failure · semaphore · offLimits (what no agent or page may open)
+                 outbound (every call to an address somebody typed) · untrusted (texts from outside)
+                 lockfiles
   iteration/     engine · planner · parallelImplementer · implementer · graders
                  securityGate · safetyGate · deadCode · contractDiff · changeBudget
                  blastRadius · impactRank · structuralScan · coverageScan · coverageRun
@@ -1346,6 +1391,8 @@ src/
   platform/      platformDb · hashChain · rbac · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes
                  routes/governanceRoutes · dbExplorer · accessPolicy · inbox
+                 signIn · passwords · loginGuard · secondFactor · totp · secretBox · securityHeaders
+                 backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/dataRoutes
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex
   agents/        registry · runner
@@ -1382,6 +1429,10 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | Coverage says "not measured" | Install the coverage provider it names — the command is pinned to your runner's version. |
 | Contract diff refuses to run | The base commit yielded an empty surface; the comparison would be meaningless. Check the ref. |
 | The loop stops after hours | You launched `src/server.js` directly. Use `npm run serve`. |
+| Nobody can sign in | `npm run account -- list`, then `invite <email>` for a new code, or `reset-2fa <email>` for a lost phone. |
+| "Too many attempts" | Somebody typed a wrong password too many times. Wait what it says, or restart ISL. |
+| Webhook "leads inside this network" | It is refused on purpose. An administrator can allow that computer in Policy → Other tools. |
+| Webhook address "cannot be read" | `ISL_SECRET_KEY` or `secret.key` changed. Put the old one back, or add the webhook again. |
 | Dashboard changes do not appear | Rebuild: `npm --prefix dashboard run build`. |
 | A feature works on one project, not another | A live binding was captured into a module-level `const`. See §4. |
 | An iteration is stuck | The watchdog aborts it after `ITERATION_MAX_MINUTES`; Runs → Problems offers a restart from the right phase. |

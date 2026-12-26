@@ -94,7 +94,7 @@ export const TAB_VIEWS = {
 
   security: (c) => <v.Security toast={c.toast} />,
   compliance: (c) => <v.Compliance codeStats={c.codeStats} events={c.events} toast={c.toast} />,
-  governance: (c) => <v.Governance toast={c.toast} />,
+  governance: (c) => <v.Governance toast={c.toast} isAdmin={c.isAdmin} />,
 
   health: (c) => <v.Health toast={c.toast} />,
   analytics: (c) => <v.Analytics metrics={c.metrics} iteration={c.iteration} plans={c.plans} />,

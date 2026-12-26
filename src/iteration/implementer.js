@@ -15,6 +15,7 @@ import { memoryBlurb } from '../memory/memoryDb.js';
 import { rulesFor } from '../memory/standingRules.js';
 import { decisionBrief } from '../core/decisionNetwork.js';
 import { llmGate } from '../core/semaphore.js';
+import { DATA_RULE, asData, toolAnswer } from '../core/untrusted.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 
@@ -593,7 +594,8 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
     ...(testFor ? [{ rel: testFor.source, label: 'source under test — READ ONLY' }] : []),
     ...(effectiveTask.files || []),
   ];
-  const preloaded = preloadFiles(sandboxRoot, preloadList, symbols);
+  const current = preloadFiles(sandboxRoot, preloadList, symbols);
+  const preloaded = current && asData(current, preloadList.map((f) => f.rel || f).slice(0, 3).join(', '));
 
   // Blast radius of the change: the callers this edit must not break, computed from the real
   // reverse-dependency graph. For a tests task it describes the source under test, not the
@@ -641,7 +643,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
     : null;
 
   const messages = [
-    { role: 'system', content: [SYSTEM, persona, persona && boundaryFor(task.agent), workingContext, fromOthers, rules, standing, decisionBrief({ agentId: task.agent, area: task.area }), memoryBlurb({ agentId: task.agent, area: task.area })].filter(Boolean).join('\n\n') },
+    { role: 'system', content: [SYSTEM, DATA_RULE, persona, persona && boundaryFor(task.agent), workingContext, fromOthers, rules, standing, decisionBrief({ agentId: task.agent, area: task.area }), memoryBlurb({ agentId: task.agent, area: task.area })].filter(Boolean).join('\n\n') },
     {
       role: 'user',
       content: [
@@ -819,7 +821,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         done = true;
         obs = 'Task complete.';
       }
-      messages.push({ role: 'tool', tool_name: name, content: String(obs) });
+      messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, obs) });
     }
     compact(messages);
     if (done) break;

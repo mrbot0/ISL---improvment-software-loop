@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './config.js';
+import { PROJECT_STEPS, migrate } from './migrations.js';
+import { openDatabase } from './sqlite.js';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -35,11 +36,15 @@ export function registerSchema(fn) {
 export function openProjectDb(dbPath) {
   closeProjectDb();
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  _handle = new DatabaseSync(dbPath);
-  _handle.exec('PRAGMA journal_mode = WAL');
-  _handle.exec('PRAGMA foreign_keys = ON');
-  initCoreSchema();
-  for (const fn of _schemaInits) fn();
+  _handle = openDatabase(dbPath);
+  try {
+    migrate(_handle, PROJECT_STEPS, `The database of this project (${dbPath})`);
+    initCoreSchema();
+    for (const fn of _schemaInits) fn();
+  } catch (err) {
+    closeProjectDb(); // half ready is not open
+    throw err;
+  }
   return _handle;
 }
 
@@ -79,7 +84,10 @@ CREATE TABLE IF NOT EXISTS runs (
   error        TEXT,
   steps        INTEGER NOT NULL DEFAULT 0,
   started_at   INTEGER NOT NULL,
-  finished_at  INTEGER
+  finished_at  INTEGER,
+  tokens_in    INTEGER NOT NULL DEFAULT 0,
+  tokens_out   INTEGER NOT NULL DEFAULT 0,
+  llm_calls    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS proposals (
@@ -100,7 +108,8 @@ CREATE TABLE IF NOT EXISTS proposals (
   applied_ref   TEXT,                       -- branch name or 'working-tree'
   review_note   TEXT,
   created_at    INTEGER NOT NULL,
-  updated_at    INTEGER NOT NULL
+  updated_at    INTEGER NOT NULL,
+  confidence    INTEGER                     -- agent self-rated 0-100, nullable
 );
 CREATE INDEX IF NOT EXISTS idx_proposals_status ON proposals(status);
 
@@ -183,26 +192,6 @@ CREATE TABLE IF NOT EXISTS logs (
 CREATE INDEX IF NOT EXISTS idx_logs_ts ON logs(id DESC);
 CREATE INDEX IF NOT EXISTS idx_logs_level ON logs(level);
 `);
-
-/**
- * Idempotent column migrations. node:sqlite has no "ADD COLUMN IF NOT EXISTS",
- * so we diff against table_info and add what is missing. Safe to run every boot.
- */
-function ensureColumns(table, columns) {
-  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-  for (const [name, decl] of Object.entries(columns)) {
-    if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${decl}`);
-  }
-}
-
-ensureColumns('runs', {
-  tokens_in: 'INTEGER NOT NULL DEFAULT 0',
-  tokens_out: 'INTEGER NOT NULL DEFAULT 0',
-  llm_calls: 'INTEGER NOT NULL DEFAULT 0',
-});
-ensureColumns('proposals', {
-  confidence: 'INTEGER', // agent self-rated 0-100, nullable
-});
 }
 
 const now = () => Date.now();

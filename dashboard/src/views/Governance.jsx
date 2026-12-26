@@ -31,7 +31,7 @@ const SECTIONS = [
   ['webhooks', 'Other tools', (p) => <Webhooks {...p} />],
 ];
 
-export default function Governance({ toast }) {
+export default function Governance({ toast, isAdmin }) {
   const [current, setCurrent] = useState('checks');
   const { role, can } = useRights();
   const { data: cost } = useResource('governance-cost', () => api.costGovernance(), { interval: SAFETY_NET_MS });
@@ -53,7 +53,7 @@ export default function Governance({ toast }) {
           <button key={id} type="button" aria-pressed={current === id} onClick={() => setCurrent(id)} className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${current === id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{tr(label)}</button>
         ))}
       </div>
-      <div className="space-y-3">{render({ toast, canWrite })}</div>
+      <div className="space-y-3">{render({ toast, canWrite, isAdmin })}</div>
     </div>
   );
 }

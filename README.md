@@ -248,7 +248,8 @@ The keys live in `.env.example`, with comments. The two that matter:
   this machine, which is right for a control plane that executes code and writes commits unless
   other people have to reach it.
 
-The first sign-in with `ADMIN_EMAIL` chooses the administrator's password: do it as soon as ISL starts.
+At the first start ISL writes an **invitation code** in its window, and in `.data/first-sign-in.txt`. Open the page,
+choose *I have an invitation code*, and set the password of `ADMIN_EMAIL` with it.
 
 ISL **must not be exposed on a public network**. See [SECURITY.md](SECURITY.md).
 

@@ -24,12 +24,12 @@ const HINTS = {
 };
 const nameOf = (e) => (EVENTS[e] ? tr(EVENTS[e]) : e);
 
-export default function Webhooks({ toast, canWrite = true }) {
+export default function Webhooks({ toast, canWrite = true, isAdmin = false }) {
   const res = useResource('governance-webhooks', () => api.webhooks(), { interval: SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
   const [confirm, confirmUI] = useConfirm();
   const remove = async (h) => {
-    if (!(await confirm({ title: tr('Remove this address?'), message: h.url, confirmLabel: tr('Remove') }))) return;
+    if (!(await confirm({ title: tr('Remove this address?'), message: h.url || '', confirmLabel: tr('Remove') }))) return;
     if (await act(() => api.deleteWebhook(h.id), tr('Address removed'))) res.refetch();
   };
   return (
@@ -44,22 +44,41 @@ export default function Webhooks({ toast, canWrite = true }) {
                 {d.hooks.map((h) => (
                   <li key={h.id} className="flex items-start gap-3 py-2 text-[12px]">
                     <div className="min-w-0 flex-1">
-                      <div className="break-all font-mono text-slate-300">{h.url}</div>
+                      {h.url
+                        ? <div className="break-all font-mono text-slate-300">{h.url}</div>
+                        : <div className="text-amber-300">{tr('This address cannot be read: the key that encrypts it has changed. Remove it and add it again.')}</div>}
                       <div className="text-[11px] text-slate-500">{h.events.map(nameOf).join(' · ')}</div>
                       <div className="text-[11px] text-slate-500">
                         {h.hasSecret ? tr('signed') : tr('not signed')} · {h.lastStatus ? tr('last answer: {status}, {when}', { status: h.lastStatus, when: ago(h.lastAt) }) : tr('never called yet')}
                       </div>
                     </div>
-                    {canWrite && <button type="button" className="btn-ghost" disabled={busy} onClick={() => remove(h)} aria-label={tr('Remove {name}', { name: h.url })}><Icon name="trash" /></button>}
+                    {canWrite && <button type="button" className="btn-ghost" disabled={busy} onClick={() => remove(h)} aria-label={tr('Remove {name}', { name: h.url || h.id })}><Icon name="trash" /></button>}
                   </li>
                 ))}
               </ul>
             )}
+            {isAdmin && <Inside key={d.insideHosts?.join()} hosts={d.insideHosts || []} busy={busy} onSave={async (hosts) => { if (await act(() => api.setInsideHosts(hosts), tr('Saved'))) res.refetch(); }} />}
             {canWrite && <Add events={d.events} busy={busy} onAdd={async (body) => { const ok = await act(() => api.addWebhook(body), tr('Address added')); if (ok) res.refetch(); return !!ok; }} />}
           </>
         )}
       </Resource>
     </Panel>
+  );
+}
+
+const INSIDE_EXAMPLE = 'chat.local, 192.168.1.20:8065';
+
+/** Computers of this network that may be called. Everything else inside is refused, whoever asks. */
+function Inside({ hosts, busy, onSave }) {
+  const [text, setText] = useState(hosts.join(', '));
+  const list = text.split(/[\s,]+/).filter(Boolean);
+  return (
+    <form className="flex flex-wrap items-end gap-3 border-t border-ink-800 pt-3" onSubmit={(e) => { e.preventDefault(); onSave(list); }}>
+      <Field label={tr('Computers of this network that ISL may call')} className="min-w-0 flex-1 basis-56" hint={tr('Without this, an address of this network is refused: otherwise whoever adds one could reach what is behind the firewall. Names or addresses, separated by commas.')}>
+        <input className="input" value={text} placeholder={INSIDE_EXAMPLE} onChange={(e) => setText(e.target.value)} />
+      </Field>
+      <button type="submit" className="btn-ghost" disabled={busy || list.join() === hosts.join()}>{tr('Save')}</button>
+    </form>
   );
 }
 

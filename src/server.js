@@ -1,5 +1,9 @@
 import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import { can } from './platform/rbac.js';
+import { listLimit } from './platform/limits.js';
+import { hasToEnrol } from './platform/secondFactor.js';
+import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
+import { startHousekeeping } from './platform/housekeeping.js';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -82,17 +86,20 @@ import { verifyProposal } from './sandbox/verifier.js';
 import { handleChatTurn } from './chat.js';
 import { health } from './ollama.js';
 import { currentBranch, headCommit, isDirty } from './sandbox/worktree.js';
-import { listUsers, seedAdmin, reapSessions } from './platform/users.js';
+import { seedAdmin, reapSessions } from './platform/users.js';
 import { bootActiveProject, getActiveProject } from './platform/activeProject.js';
 import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
-import { audit, getUserPrefs, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
+import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
 import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 
 const app = express();
 app.enable('case sensitive routing'); // before the first middleware: the router is built then
+app.disable('x-powered-by');
+app.set('trust proxy', trustedProxies());
+app.use(securityHeaders);
 // No CORS header on purpose: the dashboard is served from here, and nobody else needs to read us.
 app.use(rejectForeignOrigin);
 app.use(express.json({ limit: '4mb' }));
@@ -107,7 +114,7 @@ app.use(enforceAccess);
 // re-prime them without a forward reference.
 let managersRef = null;
 const reanalyzeManagers = () => managersRef?.all.forEach((m) => m.analyze?.());
-mountPlatformRoutes(app, { controller, reanalyzeManagers });
+mountPlatformRoutes(app, { controller, reanalyzeManagers, restart: () => restart('a backup is being put back') });
 mountFeatureRoutes(app, { reanalyzeManagers });
 
 /**
@@ -360,9 +367,9 @@ app.post('/api/backlog/reclaim', wrap((req, res) => {
 /** Run a codebase survey now (grounded backlog refresh), without touching what's there. */
 app.post('/api/backlog/survey', wrap(async (_req, res) => ok(res, await survey({}))));
 
-app.get('/api/events', wrap((req, res) => ok(res, listEvents(Number(req.query.limit) || 200).map((e) => eventFor(req.user, e)))));
-app.get('/api/runs', wrap((req, res) => ok(res, listRuns(Number(req.query.limit) || 50))));
-app.get('/api/plans', wrap((req, res) => ok(res, { list: listPlans(Number(req.query.limit) || 50), byCriticality: countPlansByCriticality() })));
+app.get('/api/events', wrap((req, res) => ok(res, listEvents(listLimit(req.query.limit, 200)).map((e) => eventFor(req.user, e)))));
+app.get('/api/runs', wrap((req, res) => ok(res, listRuns(listLimit(req.query.limit, 50)))));
+app.get('/api/plans', wrap((req, res) => ok(res, { list: listPlans(listLimit(req.query.limit, 50)), byCriticality: countPlansByCriticality() })));
 
 /* ------------------------------- metrics ---------------------------------- */
 
@@ -384,7 +391,7 @@ app.post('/api/managers/:name/enabled', requireAdmin, wrap((req, res) => {
 
 /* ------------------------- iteration engine ------------------------------- */
 
-app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(Number(req.query.limit) || 40))));
+app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(listLimit(req.query.limit, 40)))));
 
 app.get('/api/iterations/:id', wrap((req, res) => {
   const it = getIteration(Number(req.params.id), { withDiff: true });
@@ -566,7 +573,7 @@ app.get('/api/logs', wrap((req, res) =>
     level: req.query.level,
     source: req.query.source,
     sinceId: Number(req.query.since) || 0,
-    limit: Number(req.query.limit) || 300,
+    limit: listLimit(req.query.limit, 300),
   })),
 ));
 
@@ -605,7 +612,7 @@ app.post('/api/orchestrator/settings', wrap((req, res) => {
 
 app.get('/api/proposals', wrap((req, res) => {
   const status = req.query.status ? String(req.query.status).split(',') : undefined;
-  ok(res, listProposals({ status, agentId: req.query.agentId, limit: Number(req.query.limit) || 100 }));
+  ok(res, listProposals({ status, agentId: req.query.agentId, limit: listLimit(req.query.limit, 100) }));
 }));
 
 app.get('/api/proposals/:id', wrap((req, res) => {
@@ -695,11 +702,14 @@ app.use((err, _req, res, next) => {
 const httpServer = http.createServer(app);
 const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
+/** Who is behind a socket. A session that still has to set up its second factor is told nothing. */
+const liveUser = (cookie) => { const user = userFromCookieHeader(cookie); return hasToEnrol(user) ? null : user; };
+
 wss.on('connection', (ws, req) => {
   // Gate the live socket behind the same session cookie the REST API uses.
   ws.cookie = req.headers?.cookie;
   // An error in here would leave the socket open, and the heartbeat below writes to every open one.
-  try { ws.user = sameOrigin(req.headers) ? userFromCookieHeader(ws.cookie) : null; } catch { ws.user = null; }
+  try { ws.user = sameOrigin(req.headers) ? liveUser(ws.cookie) : null; } catch { ws.user = null; }
   if (!ws.user) {
     try {
       ws.close(4401, 'Not authenticated');
@@ -754,7 +764,7 @@ setInterval(() => {
   // can be another one, while the socket stayed open.
   for (const ws of wss.clients) {
     if (!ws.user) continue;
-    try { ws.user = userFromCookieHeader(ws.cookie); } catch { continue; /* the database is busy: ask at the next round */ }
+    try { ws.user = liveUser(ws.cookie); } catch { continue; /* the database is busy: ask at the next round */ }
     if (!ws.user) ws.close(4401, 'Not authenticated');
   }
   let payload;
@@ -769,7 +779,7 @@ setInterval(() => {
 // Platform boot MUST run first: it opens the active project's SQLite database
 // (nothing below can touch the DB until a project is active) and seeds the
 // bootstrap admin. seedAgents() now happens inside project activation.
-seedAdmin();
+const firstSignIn = seedAdmin();
 seedBestPractices();
 const activated = bootActiveProject();
 const { seeded, repaired } = activated.seed;
@@ -782,6 +792,15 @@ reapSessions();
 // Keep the logs + events tables bounded and expire dead sessions.
 setInterval(() => { trimLogs(5000); trimEvents(20000); }, 10 * 60_000).unref();
 setInterval(() => reapSessions(), 30 * 60_000).unref();
+
+// A copy of the databases every day, and what is too old goes away.
+startHousekeeping({ busy: () => controller.state().running });
+if (restoredAtStart) {
+  const { ok, backup, by, ids, error } = restoredAtStart;
+  audit(ok ? 'backup.restored' : 'backup.restore_failed', { actor: by, target: backup, detail: { ids, error } });
+  if (ok) log.info('server', `the backup ${backup} was put back`);
+  else log.error('server', `the backup ${backup} was not put back, and nothing was changed: ${error}`);
+}
 
 // POST-DEPLOY GUARDRAIL. Each promotion opens a bake window; this is what actually looks at it.
 // One minute is short relative to the default 30-minute window, so a breach is caught while the
@@ -813,16 +832,22 @@ wireWebhooks();
 // get near the V8 heap ceiling, exit CLEANLY (code 0) — the supervisor restarts us in seconds
 // and the loop auto-resumes (its desired state is persisted). A planned blink, not a crash.
 const MEM_LIMIT_MB = Number(process.env.ISL_MEM_LIMIT_MB) || 1400;
+
+/** Leave cleanly: the supervisor starts ISL again, and the loop goes on if it was going. */
+function restart(why) {
+  log.info('server', `starting again: ${why}`);
+  controller.stop({ persist: false }); // don't record the blink as an operator stop
+  stopManagers();
+  try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best-effort */ }
+  httpServer.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 4000).unref();
+}
 setInterval(() => {
   const rssMB = Math.round(process.memoryUsage().rss / 1048576);
   if (rssMB >= MEM_LIMIT_MB) {
     console.error(`[memory-watchdog] RSS ${rssMB}MB ≥ ${MEM_LIMIT_MB}MB — restarting cleanly to reclaim memory`);
     try { log.warn('server', `memory watchdog: RSS ${rssMB}MB ≥ ${MEM_LIMIT_MB}MB — clean restart`); } catch { /* ignore */ }
-    controller.stop({ persist: false }); // don't record the blink as an operator stop
-    stopManagers();
-    try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best-effort */ }
-    httpServer.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 4000).unref();
+    restart('memory');
   } else if (rssMB >= MEM_LIMIT_MB * 0.8) {
     // Approaching the limit — nudge GC if the process was started with --expose-gc.
     try { global.gc?.(); } catch { /* ignore */ }
@@ -856,9 +881,12 @@ httpServer.listen(serverCfg.port, serverCfg.host, () => {
   const bl = baselineStatus();
   console.log(`  ├─ baseline   ${bl.baseBranch} (${bl.trackedFiles} tracked files)${bl.aligned ? '' : '  ⚠ NOT the checked-out branch!'}`);
   if (bl.warning) console.log(`  ├─ ⚠ WARNING  ${bl.warning}`);
-  if (!/^(127\.|::1$|localhost$)/.test(serverCfg.host || '') && listUsers().some((u) => u.status === 'pending' && u.role === 'admin')) {
-    console.log('  ├─ ⚠ WARNING  an administrator account has no password yet: the first person who signs in with it, from any machine that reaches this one, chooses it. Sign in now, or set ISL_HOST=127.0.0.1');
+  if (firstSignIn) {
+    console.log('  ├─ first sign in  choose "I have an invitation code" and use');
+    console.log(`  │               ${firstSignIn.email}   ${firstSignIn.inviteCode}`);
+    console.log(`  │               (also written in ${firstSignIn.file}, until somebody uses it)`);
   }
+  if (restoredAtStart) console.log(`  ├─ ${restoredAtStart.ok ? 'restored   ' : '⚠ NOT restored '} ${restoredAtStart.backup}${restoredAtStart.error ? `: ${restoredAtStart.error}` : ''}`);
   if (repaired?.length) console.log(`  ├─ repaired   scope of ${repaired.join(', ')} — it pointed at directories this branch does not have`);
   const c = controller.state();
   console.log(`  ├─ pipeline   work branch ${c.workBranch} · ${c.parallel.maxTasks} task(s) in parallel · ${c.batch.improvements} impr + ${c.batch.features} feat per run`);

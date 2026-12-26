@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT } from '../config.js';
+import { inspect } from '../core/untrusted.js';
 import { log } from '../logger.js';
 import { DOC_EXTENSIONS, extractText } from './extract.js';
 import { upsertDocument, pruneDocumentsNotIn, documentHashes, documentStats } from './contextDb.js';
@@ -68,6 +69,7 @@ export async function ingestDocuments({ force = false } = {}) {
       }
       const doc = await extractText(abs);
       upsertDocument({ relPath, ...doc });
+      inspect(doc.text, relPath); // it ends up in the description every agent is given
       if (doc.error) failed++;
       else extracted++;
     } catch (err) {

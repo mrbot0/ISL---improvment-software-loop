@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import Menu, { MenuItem, MenuLine, Segmented } from '../Menu.jsx';
 import { useToast } from '../Toast.jsx';
 import PasswordDialog from '../ship/PasswordDialog.jsx';
+import { SecondFactorDialog } from '../SecondFactor.jsx';
 import { LOCALES, t as tr } from '../../i18n.js';
 
 const LANGUAGES = { en: 'English', it: 'Italiano' };
@@ -19,6 +20,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
   const toast = useToast();
   // The dialog lives outside the menu: the panel is gone as soon as one of its items is chosen.
   const [changing, setChanging] = useState(false);
+  const [factor, setFactor] = useState(false);
   return (
     <>
     {changing && (
@@ -36,6 +38,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
         }}
       />
     )}
+    {factor && <SecondFactorDialog onClose={() => setFactor(false)} />}
     <Menu
       side="top"
       label={tr('Your account')}
@@ -69,6 +72,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
           <MenuLine />
           <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
           <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />
+          <MenuItem icon="shield" label={tr('Second factor')} onClick={() => { close(); setFactor(true); }} />
           <MenuItem icon="logout" label={tr('Sign out')} onClick={() => { close(); onLogout(); }} />
           {onShutdown && (
             <>

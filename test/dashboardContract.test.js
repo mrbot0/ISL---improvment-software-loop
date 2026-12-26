@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
 import { API_SHAPES } from '../dashboard/src/test/shapes.js';
+import { firstCode } from './helpers/firstSignIn.js';
 
 /**
  * The dashboard and the server agree on the answers.
@@ -55,13 +56,13 @@ before(async () => {
     if (i > 150 || child.exitCode !== null) throw new Error(`the server did not start:\n${output.slice(-2000)}`);
     await new Promise((r) => setTimeout(r, 200));
   }
-  const password = randomBytes(12).toString('hex'); // the first login claims the account
+  const password = randomBytes(12).toString('hex'); // chosen with the code the server wrote
   signIn = async (as = { email: 'admin@example.test', password }) => {
     const login = await http(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(as) });
     assert.equal(login.status, 200);
     return login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   };
-  const cookie = await signIn();
+  const cookie = await signIn({ email: 'admin@example.test', password, inviteCode: firstCode(path.join(dir, 'data')) });
   globalThis.location = { origin: base, href: `${base}/`, protocol: 'http:', host: `127.0.0.1:${port}` };
   globalThis.fetch = (url, options = {}) => http(new URL(url, base), { ...options, headers: { ...options.headers, cookie, origin: base } });
   ({ api } = await import(pathToFileURL(path.join(ROOT, 'dashboard/src/api.js')).href));
@@ -163,6 +164,7 @@ test('a rule that changes is announced to the other pages, a question about it i
 
 test('only who can change a webhook reads its whole address', async () => {
   await api.addWebhook({ url: 'https://hooks.example.test/services/T1/very-secret?key=1', events: ['health.dropped'] });
+  await assert.rejects(api.addWebhook({ url: 'http://127.0.0.1:9/hook' }), /inside this network/);
   const viewer = { email: 'viewer@example.test', password: randomBytes(12).toString('hex') };
   await api.createUser({ ...viewer, name: 'V', role: 'viewer' });
   const cookie = await signIn(viewer);

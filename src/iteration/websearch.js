@@ -1,3 +1,5 @@
+import { get } from '../core/outbound.js';
+
 /**
  * Ricerca web senza dipendenze e senza chiavi, raschiando l'endpoint HTML di DuckDuckGo.
  *
@@ -100,17 +102,13 @@ const NON_TESTO = /<(script|style|noscript|svg|head)\b[\s\S]*?<\/\1>/gi;
 export async function readPage(url, { maxChars = 4000, timeoutMs = 10000 } = {}) {
   if (!url || !/^https?:\/\//i.test(url)) return '';
   try {
-    const res = await fetch(url, {
-      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' },
-      signal: AbortSignal.timeout(timeoutMs),
-      redirect: 'follow',
-    });
-    if (!res.ok) return '';
+    // The address comes from the web: it is not allowed to lead to a service of this network.
+    const res = await get(url, { headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml' }, timeoutMs });
+    if (res.status !== 200) return '';
     // Solo HTML: un PDF o un'immagine letti come testo producono rumore che sembra contenuto.
-    const type = res.headers.get('content-type') || '';
-    if (!/text\/html|application\/xhtml/i.test(type)) return '';
+    if (!/text\/html|application\/xhtml/i.test(res.type)) return '';
 
-    const html = await res.text();
+    const html = res.text;
     const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? html;
     return body
       .replace(NON_TESTO, ' ')

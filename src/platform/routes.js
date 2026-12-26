@@ -1,23 +1,17 @@
 import { accessOf, can } from './rbac.js';
 import fs from 'node:fs';
-import { authCfg, resolveProjectConfig } from '../config.js';
+import { resolveProjectConfig } from '../config.js';
 import { log } from '../logger.js';
 import { survey } from '../iteration/surveyor.js';
 import { buildContext } from '../context/contextManager.js';
 import {
-  authenticate,
-  changePassword,
-  createSession,
-  destroySession,
   createUser,
   updateUser,
   deleteUser,
   listUsers,
   getUser,
-  getUserByEmail,
   listSessions,
   countActiveSessions,
-  destroyUserSessions,
 } from './users.js';
 import { ollama } from '../config.js';
 import { countPractices } from '../bestpractices/bestPracticesDb.js';
@@ -25,12 +19,10 @@ import { listProjects, getProject, createProject, updateProject, archiveProject,
 import { activateProject, findFiles, getActiveProject } from './activeProject.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { listDatabases, listTables, readTable, runQuery } from './dbExplorer.js';
-import {
-  requireAuth,
-  requireAdmin,
-  setSessionCookie,
-  clearSessionCookie,
-} from './authMiddleware.js';
+import { requireAuth, requireAdmin } from './authMiddleware.js';
+import { listLimit } from './limits.js';
+import { mountAuthRoutes } from './routes/authRoutes.js';
+import { mountDataRoutes } from './routes/dataRoutes.js';
 
 /** The version that is running, from the one place that states it. */
 const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
@@ -48,50 +40,10 @@ const wrap = (fn) => (req, res) => {
  * before a DB swap) and the managers (re-primed after).
  */
 export function mountPlatformRoutes(app, ctx = {}) {
-  const { controller, reanalyzeManagers } = ctx;
+  const { controller, reanalyzeManagers, restart } = ctx;
 
-  /* ------------------------------- auth --------------------------------- */
-
-  app.post(
-    '/api/auth/login',
-    wrap((req, res) => {
-      const { email, password } = req.body ?? {};
-      const result = authenticate(email, password);
-      if (!result.ok) return res.status(401).json({ error: result.error });
-      const token = createSession(result.user.id, {
-        ip: req.ip,
-        agent: req.headers['user-agent'] || null,
-      });
-      setSessionCookie(res, token, authCfg.sessionTtlMs);
-      res.json({ user: result.user, claimed: !!result.claimed });
-    }),
-  );
-
-  app.post(
-    '/api/auth/logout',
-    wrap((req, res) => {
-      destroySession(req.sessionToken);
-      clearSessionCookie(res);
-      res.json({ ok: true });
-    }),
-  );
-
-  app.get(
-    '/api/auth/me',
-    wrap((req, res) => {
-      if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-      res.json({ user: req.user });
-    }),
-  );
-
-  app.post(
-    '/api/auth/password',
-    requireAuth,
-    wrap((req, res) => {
-      const { currentPassword, newPassword } = req.body ?? {};
-      res.json(changePassword(req.user.id, currentPassword, newPassword, { keepToken: req.sessionToken }));
-    }),
-  );
+  mountAuthRoutes(app, { wrap });
+  mountDataRoutes(app, { wrap, controller, restart });
 
   /* ------------------------------ projects ------------------------------ */
 
@@ -267,17 +219,10 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.get(
     '/api/admin/audit',
     requireAdmin,
-    wrap((req, res) => res.json(listAudit(Number(req.query.limit) || 200))),
+    wrap((req, res) => res.json(listAudit(listLimit(req.query.limit, 200, 1000)))),
   );
 
   app.get('/api/admin/sessions', requireAdmin, wrap((_req, res) => res.json(listSessions())));
-
-  app.post('/api/admin/users/:id/revoke-sessions', requireAdmin, wrap((req, res) => {
-    const target = getUser(req.params.id);
-    if (!target) return res.status(404).json({ error: 'Unknown user' });
-    destroyUserSessions(req.params.id);
-    res.json({ ok: true });
-  }));
 
   app.get('/api/admin/system', requireAdmin, wrap((_req, res) => {
     const users = listUsers();

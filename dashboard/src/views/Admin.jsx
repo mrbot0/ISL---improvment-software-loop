@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { PageHeader } from '../components/ui.jsx';
 import AdminUsers from '../components/ship/AdminUsers.jsx';
+import AdminBackups from '../components/ship/AdminBackups.jsx';
 import AdminData from '../components/ship/AdminData.jsx';
 import AdminMenu from '../components/ship/AdminMenu.jsx';
 import { AdminAudit, AdminProjects, AdminServer, AdminSessions } from '../components/ship/AdminLists.jsx';
@@ -12,6 +13,7 @@ export const TABS = [
   ['users', 'Users'],
   ['projects', 'Projects'],
   ['databases', 'Databases'],
+  ['backups', 'Backups'],
   ['dashboard', 'Menu'],
   ['sessions', 'Open sessions'],
   ['audit', 'Who did what'],
@@ -48,6 +50,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
       {tab === 'users' && <AdminUsers me={user} onChanged={overview.refetch} />}
       {tab === 'projects' && <AdminProjects onNavigate={onNavigate} />}
       {tab === 'databases' && <AdminData />}
+      {tab === 'backups' && <AdminBackups />}
       {tab === 'dashboard' && <AdminMenu onSaved={onConfigSaved} />}
       {tab === 'sessions' && <AdminSessions me={user} />}
       {tab === 'audit' && <AdminAudit />}

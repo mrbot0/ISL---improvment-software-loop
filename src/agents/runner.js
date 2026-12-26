@@ -9,6 +9,7 @@ import { headCommit } from '../sandbox/worktree.js';
 import { verifyFiles } from '../sandbox/verifier.js';
 import { llmText } from '../iteration/llm.js';
 import { fleetContextBlurb } from '../context/contextAgent.js';
+import { DATA_RULE, toolAnswer } from '../core/untrusted.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
 import { log } from '../logger.js';
 
@@ -100,7 +101,9 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
   const ctxBlurb = fleetContextBlurb();
   const memBlurb = memoryBlurb({ agentId: agent.id });
   const messages = [
-    { role: 'system', content: agent.systemPrompt + lessonBlock + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? `\n\n${memBlurb}` : '') },
+    { role: 'system', content: `${agent.systemPrompt}
+
+${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? `\n\n${memBlurb}` : '') },
     {
       role: 'user',
       content: [
@@ -199,7 +202,7 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
         }
 
         emit('agent.tool_result', { runId, agentId: agent.id, tool: name, result: String(observation).slice(0, 600) });
-        messages.push({ role: 'tool', tool_name: name, content: String(observation) });
+        messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, observation) });
       }
       compactHistory(messages);
       if (finished) break;

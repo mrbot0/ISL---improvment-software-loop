@@ -54,22 +54,17 @@ registerSchema(() => {
     status        TEXT NOT NULL,
     created_at    INTEGER NOT NULL,
     decided_at    INTEGER,
-    decided_by    TEXT
+    decided_by    TEXT,
+    -- Empty on the rows written before each of these existed.
+    authored_by    TEXT,   -- who ORIGINATED the change (segregation of duties); NULL = the autonomous loop
+    policy_json    TEXT,   -- which rules held it, and the version of the policy in force
+    files_json     TEXT,
+    manual_release TEXT,   -- why it must not be released by itself
+    approvals_json TEXT,   -- who approved so far, when more than one person has to
+    decision_note  TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_review_status ON review_queue(status, id DESC);
   `);
-  // Segregation of duties needs to know who ORIGINATED the change, not just which agent wrote it.
-  // Added by migration so existing queues keep working; NULL means "the autonomous loop", which is
-  // the honest reading for every item created before this column existed.
-  try { db.exec('ALTER TABLE review_queue ADD COLUMN authored_by TEXT'); } catch { /* already migrated */ }
-  // Which policy rules held this change, and the policy version that was in force. Without this the
-  // evidence pack could say a human approved it but not WHICH organisational rule required them to.
-  try { db.exec('ALTER TABLE review_queue ADD COLUMN policy_json TEXT'); } catch { /* already migrated */ }
-  // The changed files; why the change must not be released by itself; who approved so far, when more than one
-  // person has to; what the person who decided wrote. All empty on the rows from before.
-  for (const c of ['files_json', 'manual_release', 'approvals_json', 'decision_note']) {
-    try { db.exec(`ALTER TABLE review_queue ADD COLUMN ${c} TEXT`); } catch { /* already migrated */ }
-  }
 });
 
 /**

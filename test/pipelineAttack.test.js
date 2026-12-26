@@ -178,7 +178,8 @@ const replay = (diff, from, tasks, more = {}) => m.runIteration({ trigger: 'test
 test('work saved from a failed run comes back whole, however large', async () => {
   const saved = patchOf({ 'src/c.js': `console.log(${JSON.stringify('x'.repeat(1_500_000))});\n` });
   const r = await replay(saved, 'review', [task('big', ['src/c.js'])]);
-  assert.equal(r.status, 'committed', r.error);
+  // Too long for anybody to read, so it does not land: but it was all there, and it still is for the next try.
+  assert.match(r.error, /too long to be read whole \(15001\d\d characters\)/);
   assert.equal(m.getPendingDiff(r.iterationId) === saved, true, 'a patch cut in the middle applies nowhere');
 });
 

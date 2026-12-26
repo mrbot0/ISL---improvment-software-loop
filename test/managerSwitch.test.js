@@ -7,6 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
+import { firstCode } from './helpers/firstSignIn.js';
 
 /** The real server, on a throwaway project, data folder and port. */
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -47,7 +48,7 @@ before(async () => {
     return false;
   };
   if (!(await start()) && !(/EADDRINUSE/.test(output) && await start())) throw new Error(`the server did not start:\n${output.slice(-2000)}`);
-  const login = await call('POST', '/api/auth/login', { email: 'admin@example.test', password: randomBytes(12).toString('hex') });
+  const login = await call('POST', '/api/auth/login', { email: 'admin@example.test', password: randomBytes(12).toString('hex'), inviteCode: firstCode(path.join(dir, 'data')) });
   assert.equal(login.status, 200);
   cookie = login.res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 });
@@ -84,9 +85,11 @@ test('a name nobody has, or a value that is not a choice, changes nothing', asyn
 test('only an administrator can do it', async () => {
   const mine = cookie;
   const account = { email: 'someone@example.test', password: randomBytes(12).toString('hex') };
-  assert.equal((await call('POST', '/api/admin/users', { email: account.email, name: 'Someone', role: 'user' })).status, 200);
+  const invited = await call('POST', '/api/admin/users', { email: account.email, name: 'Someone', role: 'user' });
+  assert.equal(invited.status, 200);
   cookie = null;
-  const login = await call('POST', '/api/auth/login', account);
+  assert.equal((await call('POST', '/api/auth/login', account)).status, 401, 'whoever types the address first does not become its owner');
+  const login = await call('POST', '/api/auth/login', { ...account, inviteCode: invited.body.inviteCode });
   assert.equal(login.status, 200);
   for (const [who, status] of [[null, 401], [login.res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), 403]]) {
     cookie = who;

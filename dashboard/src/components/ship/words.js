@@ -52,6 +52,8 @@ export const FINDING_KIND = { drift: 'out of step', missing: 'missing', security
 export const APPLY_TO = { agent: 'changes an agent', control: 'changes the run limits', manager: 'changes a manager', none: 'advice only' };
 
 export const ROLE = { admin: 'Administrator', user: 'User', viewer: 'View only' };
+/** Why a backup was made. */
+export const BACKUP_KIND = { auto: 'automatic', manual: 'made by hand', restore: 'made before going back to another' };
 export const USER_STATUS = { active: 'Active', pending: 'Invited', disabled: 'Suspended' };
 
 /** The word for a code, or the code itself when the server sends one this page does not know. */

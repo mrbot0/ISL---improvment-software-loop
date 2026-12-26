@@ -25,9 +25,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        // The type system: Bebas for the display voice, Plus Jakarta for UI.
-        display: ['"Bebas Neue"', 'Impact', 'system-ui', 'sans-serif'],
-        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        // Only what the computer already has: the page asks nobody for a font, and works without a network.
+        display: ['"Bahnschrift Condensed"', 'Bahnschrift', '"Avenir Next Condensed"', '"Roboto Condensed"', '"Arial Narrow"', 'system-ui', 'sans-serif'],
+        sans: ['system-ui', '-apple-system', '"Segoe UI"', 'Roboto', '"Noto Sans"', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {

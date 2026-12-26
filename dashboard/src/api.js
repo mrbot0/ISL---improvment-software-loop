@@ -7,6 +7,9 @@ const json = async (res) => {
     err.raw = body.error; // as the server wrote it, for the code that has to recognise it
     err.status = res.status;
     if (Array.isArray(body.errors)) err.errors = body.errors;
+    if (body.needsCode) err.needsCode = true;
+    // The rule changed while the page was open: whoever holds the session shows the way to set it up.
+    if (body.mustEnrol) window.dispatchEvent(new Event('isl:enrol'));
     throw err;
   }
   return body;
@@ -114,10 +117,15 @@ export const api = {
   report: () => get('/api/report'),
 
   /* ------------------------------- auth -------------------------------- */
-  login: (email, password) => post('/api/auth/login', { email, password }),
+  login: (email, password, more = {}) => post('/api/auth/login', { email, password, ...more }),
   logout: () => post('/api/auth/logout'),
   me: () => get('/api/auth/me'),
   changePassword: (currentPassword, newPassword) => post('/api/auth/password', { currentPassword, newPassword }),
+  secondFactor: () => get('/api/auth/second-factor'),
+  startSecondFactor: (password) => post('/api/auth/second-factor/start', { password }),
+  turnOnSecondFactor: (code) => post('/api/auth/second-factor/on', { code }),
+  renewRecoveryCodes: (password) => post('/api/auth/second-factor/codes', { password }),
+  turnOffSecondFactor: (password, code) => post('/api/auth/second-factor/off', { password, code }),
 
   /* ----------------------------- projects ------------------------------ */
   projects: () => get('/api/projects'),
@@ -135,10 +143,23 @@ export const api = {
   createUser: (body) => post('/api/admin/users', body),
   updateUser: (id, body) => patch(`/api/admin/users/${id}`, body),
   deleteUser: (id) => del(`/api/admin/users/${id}`),
+  inviteAgain: (id) => post(`/api/admin/users/${id}/invite`),
+  resetSecondFactor: (id) => del(`/api/admin/users/${id}/second-factor`),
+  adminSecurity: () => get('/api/admin/security'),
+  setAdminSecurity: (body) => put('/api/admin/security', body),
   audit: (limit = 200) => get('/api/admin/audit?' + new URLSearchParams({ limit })),
   adminSessions: () => get('/api/admin/sessions'),
   revokeUserSessions: (id) => post(`/api/admin/users/${id}/revoke-sessions`),
   adminSystem: () => get('/api/admin/system'),
+
+  // Copies of the databases, and how long things are kept
+  backups: () => get('/api/admin/backups'),
+  createBackup: () => post('/api/admin/backups'),
+  setBackupSettings: (body) => put('/api/admin/backups/settings', body),
+  deleteBackup: (name) => del(`/api/admin/backups/${encodeURIComponent(name)}`),
+  restoreBackup: (name) => post(`/api/admin/backups/${encodeURIComponent(name)}/restore`),
+  setRetention: (body) => put('/api/admin/retention', body),
+  cleanNow: () => post('/api/admin/retention/clean'),
 
   // Database explorer (admin, read-only)
   databases: () => get('/api/admin/databases'),
@@ -306,6 +327,9 @@ export const api = {
   webhooks: () => get('/api/governance/webhooks'),
   addWebhook: (body) => post('/api/governance/webhooks', body),
   deleteWebhook: (id) => del(`/api/governance/webhooks/${id}`),
+  setInsideHosts: (hosts) => put('/api/governance/webhooks/inside', { hosts }),
+  injections: () => get('/api/governance/injections'),
+  dismissInjection: (id) => del(`/api/governance/injections/${id}`),
   toolchain: () => get('/api/toolchain'),
   scope: () => get('/api/scope'),
   setScope: (body) => post('/api/scope', body),

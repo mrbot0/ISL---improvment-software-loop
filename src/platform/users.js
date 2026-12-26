@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { pdb, audit } from './platformDb.js';
-import { authCfg } from '../config.js';
+import { DATA_DIR, authCfg } from '../config.js';
+import { hashPassword, passwordProblem } from './passwords.js';
 
 const now = () => Date.now();
 const id = () => crypto.randomBytes(9).toString('hex');
@@ -8,25 +11,6 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 
 /** What somebody is on the platform. What they may do inside one project is in rbac.js. */
 const PLATFORM_ROLES = ['admin', 'user', 'viewer'];
-const MIN_PASSWORD = 8;
-
-/* ------------------------------ password hash ----------------------------- */
-// scrypt via node:crypto — no external dependency. Format: salt:hash (both hex).
-
-export function hashPassword(password) {
-  const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(String(password), salt, 64);
-  return `${salt.toString('hex')}:${hash.toString('hex')}`;
-}
-
-export function verifyPassword(password, stored) {
-  if (!stored || !stored.includes(':')) return false;
-  const [saltHex, hashHex] = stored.split(':');
-  const salt = Buffer.from(saltHex, 'hex');
-  const expected = Buffer.from(hashHex, 'hex');
-  const actual = crypto.scryptSync(String(password), salt, expected.length);
-  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
-}
 
 /* --------------------------------- users ---------------------------------- */
 
@@ -38,6 +22,8 @@ const rowToUser = (r) =>
     role: r.role,
     status: r.status,
     hasPassword: !!r.pass_hash,
+    secondFactor: !!r.totp_since,
+    ...(r.status === 'pending' ? { invitedUntil: r.invite_hash ? r.invite_expires : null } : {}),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     lastLogin: r.last_login,
@@ -48,9 +34,7 @@ export const getUser = (uid) => rowToUser(pdb.prepare('SELECT * FROM users WHERE
 export const getUserByEmail = (email) =>
   rowToUser(pdb.prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').toLowerCase()));
 
-const rawByEmail = (email) => pdb.prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').toLowerCase());
-const rawById = (uid) => pdb.prepare('SELECT * FROM users WHERE id = ?').get(uid);
-
+/** Without a password the account waits for the person: the answer has the code to give them, this time only. */
 export function createUser({ email, name = '', role = 'user', password = null, status, createdBy = 'system' }) {
   const em = String(email || '').trim().toLowerCase();
   if (!em || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw new Error('A valid email is required');
@@ -65,7 +49,8 @@ export function createUser({ email, name = '', role = 'user', password = null, s
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(uid, em, name || '', role, st, passHash, now(), now());
   audit('user.created', { actor: createdBy, target: em, detail: { role, status: st } });
-  return getUser(uid);
+  const inviteCode = st === 'pending' ? newInvite(uid) : null;
+  return { ...getUser(uid), ...(inviteCode ? { inviteCode } : {}) };
 }
 
 function checkRole(role) {
@@ -73,7 +58,8 @@ function checkRole(role) {
 }
 
 function checkPassword(password) {
-  if (String(password).length < MIN_PASSWORD) throw fail(400, `Password must be at least ${MIN_PASSWORD} characters`);
+  const problem = passwordProblem(password);
+  if (problem) throw fail(400, problem);
 }
 
 /** Refuse what would leave nobody able to administer ISL. */
@@ -87,7 +73,7 @@ export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null
   const cur = getUser(uid);
   if (!cur) throw fail(404, 'Unknown user');
   if (patch.role != null) checkRole(patch.role);
-  // 'pending' lets whoever signs in first choose the password: only an invitation may start that way.
+  // 'pending' lets whoever has the invitation choose the password: nobody goes back to it from here.
   if (patch.status != null && patch.status !== cur.status && !['active', 'disabled'].includes(patch.status)) throw fail(400, 'The status must be active or disabled');
   if (patch.password != null) checkPassword(patch.password);
   const next = {
@@ -116,8 +102,8 @@ export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null
  * An invitation becomes active; a suspended account stays suspended.
  * @returns {number} how many sessions were ended
  */
-function setPassword(uid, password, { keepToken = null } = {}) {
-  pdb.prepare("UPDATE users SET pass_hash = ?, status = CASE status WHEN 'pending' THEN 'active' ELSE status END, updated_at = ? WHERE id = ?")
+export function setPassword(uid, password, { keepToken = null } = {}) {
+  pdb.prepare("UPDATE users SET pass_hash = ?, status = CASE status WHEN 'pending' THEN 'active' ELSE status END, invite_hash = NULL, invite_expires = NULL, updated_at = ? WHERE id = ?")
     .run(hashPassword(password), now(), uid);
   return Number(pdb.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(uid, stored(keepToken)).changes);
 }
@@ -131,54 +117,67 @@ export function deleteUser(uid, actor = 'system') {
   return true;
 }
 
+/* ------------------------------- invitations ------------------------------ */
+
+const INVITE_DAYS = 7;
+const inviteHash = (code) => crypto.createHash('sha256').update(String(code).toUpperCase().replace(/[^A-Z0-9]/g, '')).digest('hex');
+
 /**
- * Seed the bootstrap admin from config. Created "pending" (no password) so the
- * first person to log in with that email sets the password and claims it.
+ * A code that lets one person choose the password of an account that has none, once and within a week. Without
+ * it, whoever typed the address first would become its owner. A new code makes the one before useless.
+ */
+function newInvite(uid) {
+  const code = crypto.randomBytes(10).toString('hex').toUpperCase().replace(/(.{5})(?!$)/g, '$1-');
+  pdb.prepare('UPDATE users SET invite_hash = ?, invite_expires = ?, updated_at = ? WHERE id = ?').run(inviteHash(code), now() + INVITE_DAYS * 86_400_000, now(), uid);
+  return code;
+}
+
+export function renewInvite(uid, actor = 'system') {
+  const cur = getUser(uid);
+  if (!cur) throw fail(404, 'Unknown user');
+  if (cur.status !== 'pending') throw fail(409, 'This account already has a password');
+  const inviteCode = newInvite(uid);
+  audit('user.invited', { actor, target: cur.email });
+  return { ...getUser(uid), inviteCode };
+}
+
+/** Back to the invitation: for who lost the password of the only administrator. From the computer ISL runs on. */
+export function reopenAccount(uid, actor = 'system') {
+  pdb.prepare("UPDATE users SET pass_hash = NULL, status = 'pending' WHERE id = ?").run(uid);
+  destroyUserSessions(uid);
+  return renewInvite(uid, actor);
+}
+
+/** The person invited chooses the password. Null when the code is not the one of this account. */
+export function claimAccount(raw, code, password) {
+  const given = Buffer.from(inviteHash(code));
+  const expected = Buffer.from(raw?.invite_hash || inviteHash(crypto.randomBytes(8).toString('hex')));
+  const same = crypto.timingSafeEqual(given, expected);
+  if (!same || raw?.status !== 'pending' || !raw.invite_hash || raw.invite_expires < now()) return null;
+  // Whoever comes second with the same code finds it already used.
+  if (!pdb.prepare('UPDATE users SET invite_hash = NULL, invite_expires = NULL, last_login = ? WHERE id = ? AND invite_hash = ?').run(now(), raw.id, raw.invite_hash).changes) return null;
+  setPassword(raw.id, password);
+  audit('user.claimed', { actor: raw.email, target: raw.email });
+  return getUser(raw.id);
+}
+
+const FIRST_SIGN_IN = path.join(DATA_DIR, 'first-sign-in.txt');
+
+/**
+ * The first administrator, from the configuration. Until somebody claims it, each start gives it a new code,
+ * written where only who can use this computer reads it.
+ * @returns {{email:string, inviteCode:string, file:string}|null}  null when somebody already administers ISL
  */
 export function seedAdmin() {
   const email = authCfg.seedAdminEmail;
-  if (!getUserByEmail(email)) {
-    createUser({ email, name: 'Administrator', role: 'admin', status: 'pending', createdBy: 'system' });
-    return { seeded: email };
-  }
-  return { seeded: null };
-}
-
-/* -------------------------- authentication flow --------------------------- */
-
-/**
- * Authenticate. A `pending` account (the seeded admin, or any admin-invited
- * user) has no password yet: the first login *claims* the account by setting
- * the supplied password. An `active` account verifies normally.
- *
- * @returns {{ok:boolean, claimed?:boolean, user?:object, error?:string}}
- */
-export function authenticate(email, password) {
-  const raw = rawByEmail(email);
-  if (!raw) return { ok: false, error: 'Invalid email or password' };
-  if (raw.status === 'disabled') return { ok: false, error: 'This account is disabled' };
-  if (!password || String(password).length < MIN_PASSWORD) return { ok: false, error: `Password must be at least ${MIN_PASSWORD} characters` };
-
-  if (raw.status === 'pending' || !raw.pass_hash) {
-    setPassword(raw.id, password); // claim
-    audit('user.claimed', { actor: raw.email, target: raw.email });
-    return { ok: true, claimed: true, user: getUser(raw.id) };
-  }
-  if (!verifyPassword(password, raw.pass_hash)) return { ok: false, error: 'Invalid email or password' };
-  pdb.prepare('UPDATE users SET last_login = ? WHERE id = ?').run(now(), raw.id);
-  audit('user.login', { actor: raw.email, target: raw.email });
-  return { ok: true, user: getUser(raw.id) };
-}
-
-/** Let a signed-in user change their own password (requires current one). Their other sessions end. */
-export function changePassword(uid, currentPassword, newPassword, { keepToken = null } = {}) {
-  const raw = rawById(uid);
-  if (!raw) throw new Error('Unknown user');
-  if (raw.pass_hash && !verifyPassword(currentPassword, raw.pass_hash)) throw new Error('Current password is incorrect');
-  if (!newPassword || String(newPassword).length < MIN_PASSWORD) throw new Error(`New password must be at least ${MIN_PASSWORD} characters`);
-  const sessionsEnded = setPassword(uid, newPassword, { keepToken });
-  audit('user.password_changed', { actor: raw.email, target: raw.email, detail: { sessionsEnded } });
-  return { ok: true, sessionsEnded };
+  if (!getUserByEmail(email)) createUser({ email, name: 'Administrator', role: 'admin', createdBy: 'system' });
+  const { id: uid, status } = getUserByEmail(email);
+  const managed = listUsers().some((u) => u.role === 'admin' && u.status === 'active');
+  fs.rmSync(FIRST_SIGN_IN, { force: true });
+  if (status !== 'pending' || managed) return null;
+  const inviteCode = newInvite(uid);
+  fs.writeFileSync(FIRST_SIGN_IN, `Open ISL, choose "I have an invitation code" and sign in with:\n\n  email  ${email}\n  code   ${inviteCode}\n\nThe code works once, for ${INVITE_DAYS} days. ISL writes a new one each time it starts, until it is used.\n`, { mode: 0o600 });
+  return { email, inviteCode, file: FIRST_SIGN_IN };
 }
 
 /* -------------------------------- sessions -------------------------------- */

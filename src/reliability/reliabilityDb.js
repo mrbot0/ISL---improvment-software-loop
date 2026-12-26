@@ -55,11 +55,6 @@ registerSchema(() => {
   );
   CREATE INDEX IF NOT EXISTS idx_sig_status ON improvement_signals(status);
   `);
-  // Idempotent migration for DBs created before patch/apply_to existed.
-  const cols = new Set(db.prepare('PRAGMA table_info(improvement_signals)').all().map((c) => c.name));
-  if (!cols.has('patch')) db.exec('ALTER TABLE improvement_signals ADD COLUMN patch TEXT');
-  if (!cols.has('apply_to')) db.exec("ALTER TABLE improvement_signals ADD COLUMN apply_to TEXT NOT NULL DEFAULT 'none'");
-  if (!cols.has('topic')) db.exec('ALTER TABLE improvement_signals ADD COLUMN topic TEXT');
 });
 
 const now = () => Date.now();
