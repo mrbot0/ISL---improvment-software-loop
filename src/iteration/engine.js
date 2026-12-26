@@ -297,6 +297,23 @@ function aggregate(scores, kpi) {
 }
 
 /**
+ * Nothing starts once the limit on spending is reached, not even the rest of a run: what that one had done is kept, and
+ * goes on when the limit allows it again. Said once, not at every turn of the loop.
+ */
+export function refuseOverBudget() {
+  const budget = canStartIteration();
+  if (budget.allowed) return;
+  notifyOnce({
+    kind: 'governance',
+    severity: 'warn',
+    title: 'Iterations stopped: budget reached',
+    body: `${budget.reason}. Raise or clear the budget in Governance → Cost, or wait for the next period.`,
+    link: 'governance',
+  });
+  throw new Error(`budget stop: ${budget.reason}`);
+}
+
+/**
  * Run one iteration in an isolated sandbox cut from the tip of the work branch.
  * On success the accumulated change is committed and the work branch advances;
  * `main` and your working tree are never touched.
@@ -312,23 +329,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     throw new Error(`daily iteration cap reached (${cfg.maxPerDay})`);
   }
 
-  // BUDGET GOVERNOR. A hard breach stops NEW work only — a resumed run is allowed through, because
-  // abandoning an iteration mid-flight leaves a half-applied change behind, which is a far worse
-  // outcome than one run's worth of overspend. Off unless an operator sets a budget.
-  if (!resume) {
-    const budget = canStartIteration();
-    if (!budget.allowed) {
-      // Deduped: the loop retries on every tick, and an operator needs to be told once, not hourly.
-      notifyOnce({
-        kind: 'governance',
-        severity: 'warn',
-        title: 'Iterations stopped: budget reached',
-        body: `${budget.reason}. Raise or clear the budget in Governance → Cost, or wait for the next period.`,
-        link: 'governance',
-      });
-      throw new Error(`budget stop: ${budget.reason}`);
-    }
-  }
+  refuseOverBudget();
 
   const base = ensureWorkBranch(cfg.workBranch);
   const iterationId = startIteration(trigger, base, resume?.of ?? null);
@@ -492,7 +493,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
           maxParallel,
           onTaskStart: ({ index }) => markTaskRunning(taskIds[index]),
           onTaskFinish: ({ index, result }) => {
-            finishTask(taskIds[index], result.ok ? 'done' : 'failed', result.summary, result.filesChanged, result.error, result.proof);
+            finishTask(taskIds[index], result.ok ? 'done' : 'failed', result.summary, result.filesChanged, result.error, result.proof, (result.tokensIn || 0) + (result.tokensOut || 0));
             checkpointDiff(iterationId, sandbox, lg);
           },
           signal,
@@ -1138,6 +1139,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       phase: currentPhase,
       filesChanged: diffInfo.files.length,
       aborted: !!signal?.aborted,
+      reason: signal?.reason,
       rolledBack,
     });
 
@@ -1280,6 +1282,8 @@ export async function restartIteration(id, { trigger = 'restart', signal } = {})
   const prev = getIteration(id, { withDiff: true });
   if (!prev) throw new Error(`iteration #${id} not found`);
   if (!prev.failure) throw new Error(`iteration #${id} did not fail — there is nothing to restart`);
+
+  refuseOverBudget(); // before it counts as a restart
 
   const diff = getPendingDiff(id);
   const from = prev.failure.resumeFrom || 'implement';

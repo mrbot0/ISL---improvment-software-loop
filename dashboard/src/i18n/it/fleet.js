@@ -510,4 +510,11 @@ export default {
   'now': 'adesso',
   'done': 'fatto',
   'Score': 'Punteggio',
+  'How many tokens it reads at once. More takes more memory, and longer to start.': 'Quanti token legge in una volta. Di più richiede più memoria e più tempo per partire.',
+  'Reads': 'Legge',
+  'Tokens {model} reads at once': 'Token che {model} legge in una volta',
+  '{n}, automatic': '{n}, automatico',
+  'Tokens for one job, at most': 'Token per un lavoro, al massimo',
+  'Empty: four times what it usually needs.': 'Vuoto: quattro volte quello che gli serve di solito.',
+  'worked out': 'calcolato',
 };

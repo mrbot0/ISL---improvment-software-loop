@@ -34,6 +34,7 @@ export class OperationsManager extends BaseManager {
     this.on('control.tick', (e) => {
       if (e.skipped === 'daily_cap') this.standingBy = `the limit of ${e.maxPerDay} run(s) a day is reached, so nothing starts until midnight`;
       else if (e.skipped === 'not_leader') this.standingBy = `another ISL process is driving it (${e.leader})`;
+      else if (e.skipped === 'budget') this.standingBy = 'the limit on spending is reached, so nothing starts until the next period or a higher limit';
       this.analyze();
     });
     this.on('control.loop', (e) => {

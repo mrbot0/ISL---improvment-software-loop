@@ -305,4 +305,12 @@ export default {
   'New recovery codes': 'Nuovi codici di recupero',
   'One more step': 'Ancora un passo',
   'An administrator asks everybody with your role to protect the account with a second factor.': 'Un amministratore chiede a chi ha il tuo ruolo di proteggere l’account con un secondo fattore.',
+  'about {n} minutes': 'circa {n} minuti',
+  '{n} tokens': '{n} token',
+  'From the last {n} runs of this project': 'Dalle ultime {n} esecuzioni di questo progetto',
+  'One run: {what}': 'Un\'esecuzione: {what}',
+  'Start a run that may use a lot?': 'Avviare un\'esecuzione che può consumare molto?',
+  'It will probably take {what}. You asked to be told before a run like this one.': 'Richiederà probabilmente {what}. Hai chiesto di essere avvisato prima di un\'esecuzione come questa.',
+  'Start it': 'Avviala',
+  'The limit on spending is reached': 'Il limite di spesa è raggiunto',
 };

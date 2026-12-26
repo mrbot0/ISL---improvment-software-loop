@@ -23,6 +23,7 @@ function ended(e) {
 /** The loop says why it stands still. The checks that find nothing to say are left out. */
 function tick(e) {
   if (e.skipped === 'daily_cap') return ['clock', wait, tr('The runs allowed for today are finished')];
+  if (e.skipped === 'budget') return ['clock', wait, tr('The limit on spending is reached')];
   if (e.salvaging) return ['restart', news, tr('Run #{id} starts again from where it stopped', { id: e.salvaging })];
   return null;
 }

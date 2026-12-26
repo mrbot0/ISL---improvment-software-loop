@@ -20,7 +20,7 @@ import { db } from '../../db.js';
 import { emit } from '../../bus.js';
 import { insideHosts, setInsideHosts } from '../../core/outbound.js';
 import { dismissInjection, listInjections } from '../../core/untrusted.js';
-import { providerActive } from '../../openaiProvider.js';
+import { remoteByDefault } from '../../core/modelPlace.js';
 import { sealToFile } from '../archive.js';
 import { listLimit } from '../limits.js';
 import { requireAdmin } from '../authMiddleware.js';
@@ -138,7 +138,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   // The data boundary: which models ISL may talk to, and the immutable record of what it sent.
   app.get('/api/governance/egress', wrap((_req, res) => {
     const policy = egressPolicy();
-    const active = providerActive();
+    const active = remoteByDefault();
     const current = classifyHost(active ? llm.baseUrl : ollama.host);
     res.json({
       policy,

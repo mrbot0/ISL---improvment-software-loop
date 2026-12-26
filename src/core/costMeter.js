@@ -1,5 +1,6 @@
 import { pdb, getPlatformSetting, setPlatformSetting, audit } from '../platform/platformDb.js';
 import { ACTIVE_PROJECT_ID } from '../config.js';
+import { emit } from '../bus.js';
 
 /**
  * COST & CAPACITY GOVERNANCE (ISL_IMPROVE "Enterprise wave", P1).
@@ -51,7 +52,22 @@ export function recordUsage({ purpose = 'unknown', provider = 'ollama', model = 
       `INSERT INTO model_usage (ts, project_id, purpose, provider, model, prompt_tokens, eval_tokens, ms, failed)
        VALUES (?,?,?,?,?,?,?,?,?)`,
     ).run(Date.now(), ACTIVE_PROJECT_ID, purpose, provider, model, promptTokens | 0, evalTokens | 0, ms | 0, failed ? 1 : 0);
-  } catch { /* accounting must never break the work */ }
+  } catch { return; /* accounting must never break the work */ }
+  const { allowed, reason } = canStartIteration();
+  if (!allowed) emit('budget.reached', { reason });
+}
+
+/** A model is not asked for more work once the limit is reached. */
+export class BudgetReached extends Error {
+  name = 'BudgetReached';
+}
+
+/** Who asks a question, or tries a model, still gets an answer: it is a person, and they are looking at it. */
+const ALWAYS_ANSWERED = new Set(['chat', 'test']);
+export function withinBudget(purpose) {
+  if (ALWAYS_ANSWERED.has(purpose)) return;
+  const { allowed, reason } = canStartIteration();
+  if (!allowed) throw new BudgetReached(`budget stop: ${reason}`);
 }
 
 /* ---------------------------------- rates ---------------------------------- */
@@ -89,6 +105,9 @@ const DEFAULT_BUDGET = {
   hardTokens: null,
   softCost: null,
   hardCost: null,
+  // Ask before a run that is expected to need more than this.
+  askTokens: null,
+  askCost: null,
 };
 
 export const getBudget = () => ({ ...DEFAULT_BUDGET, ...(getPlatformSetting(BUDGET_KEY, null) || {}) });
@@ -96,7 +115,7 @@ export const getBudget = () => ({ ...DEFAULT_BUDGET, ...(getPlatformSetting(BUDG
 export function setBudget(patch = {}, actor = 'system') {
   const next = { ...getBudget(), ...patch };
   if (!['day', 'month'].includes(next.period)) throw new Error(`unknown period: ${next.period}`);
-  for (const k of ['softTokens', 'hardTokens', 'softCost', 'hardCost']) {
+  for (const k of ['softTokens', 'hardTokens', 'softCost', 'hardCost', 'askTokens', 'askCost']) {
     if (next[k] != null && !(Number(next[k]) > 0)) throw new Error(`${k} must be a positive number or null`);
     if (next[k] != null) next[k] = Number(next[k]);
   }
@@ -134,17 +153,23 @@ export function budgetState() {
   const budget = getBudget();
   const rates = getRates();
   const since = periodStart(budget.period);
-  const rows = rowsSince(since);
+  // Added up by the database: this is asked for at every call to a model.
+  const rows = pdb.prepare(
+    `SELECT model, COUNT(*) AS calls, SUM(prompt_tokens) AS prompt_tokens, SUM(eval_tokens) AS eval_tokens, SUM(ms) AS ms
+     FROM model_usage WHERE ts >= ? AND (project_id IS ? OR ? IS NULL) GROUP BY model`,
+  ).all(since, ACTIVE_PROJECT_ID ?? null, ACTIVE_PROJECT_ID ?? null);
 
   let tokens = 0;
   let ms = 0;
   let cost = 0;
+  let calls = 0;
   let unpricedCalls = 0;
   for (const r of rows) {
-    tokens += (r.prompt_tokens || 0) + (r.eval_tokens || 0);
-    ms += r.ms || 0;
+    tokens += r.prompt_tokens + r.eval_tokens;
+    ms += r.ms;
+    calls += r.calls;
     const c = costOf(r, rates);
-    if (c == null) unpricedCalls++;
+    if (c == null) unpricedCalls += r.calls;
     else cost += c;
   }
 
@@ -161,7 +186,7 @@ export function budgetState() {
   return {
     period: budget.period,
     since,
-    calls: rows.length,
+    calls,
     tokens,
     ms,
     cost: Math.round(cost * 100) / 100,
@@ -186,8 +211,36 @@ export function budgetState() {
  * change behind — a far worse outcome than one iteration's worth of overspend.
  */
 export function canStartIteration() {
+  const { hardTokens, hardCost } = getBudget();
+  if (hardTokens == null && hardCost == null) return { allowed: true }; // nothing to compare with
   const s = budgetState();
   return s.hardBreached ? { allowed: false, reason: s.reason, state: s } : { allowed: true, state: s };
+}
+
+/** When the period being counted ends, and the limit starts again from nothing. */
+export function periodEnd() {
+  const { period } = getBudget();
+  const d = new Date(periodStart(period));
+  if (period === 'month') d.setMonth(d.getMonth() + 1);
+  else d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+/** What a token has cost lately, over the calls to a model that has a price. Null when none has. */
+export function priceOfAToken(days = 30) {
+  const rates = getRates();
+  let tokens = 0;
+  let cost = 0;
+  for (const r of pdb.prepare(
+    `SELECT model, SUM(prompt_tokens) AS prompt_tokens, SUM(eval_tokens) AS eval_tokens
+     FROM model_usage WHERE ts >= ? AND purpose <> 'chat' AND (project_id IS ? OR ? IS NULL) GROUP BY model`,
+  ).all(Date.now() - days * 86400_000, ACTIVE_PROJECT_ID ?? null, ACTIVE_PROJECT_ID ?? null)) {
+    const c = costOf(r, rates);
+    if (c == null) continue;
+    tokens += r.prompt_tokens + r.eval_tokens;
+    cost += c;
+  }
+  return { price: tokens ? cost / tokens : null, currency: rates.currency };
 }
 
 /** What was used in each stretch of `stepMs` since `since`, oldest first: for a cost that is followed over time. */

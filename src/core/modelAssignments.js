@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { db, getSetting, registerSchema, setSetting } from '../db.js';
 import { chosenModelFor, modelFor } from '../config.js';
-import { providerActive } from '../openaiProvider.js';
+import { placeOf } from './modelPlace.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { detectModels, getDetected } from './models.js';
@@ -312,7 +312,7 @@ export function modelForAgent(agentId, task = null, { role = 'implement' } = {})
 export function reviewerFor(role, writers = []) {
   const configured = modelFor(role);
   const wrote = (id) => writers.some((w) => same(w, id));
-  if (chosenModelFor(role) || !wrote(configured) || providerActive()) return { model: configured, sameAsWriter: wrote(configured) };
+  if (chosenModelFor(role) || !wrote(configured) || placeOf(configured).remote) return { model: configured, sameAsWriter: wrote(configured) };
   try {
     refreshIfStale();
     const models = usableModels(undefined, { chosen: [configured] });

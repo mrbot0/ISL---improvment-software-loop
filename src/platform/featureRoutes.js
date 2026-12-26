@@ -63,7 +63,7 @@ import {
   getBakeWindowMinutes, setBakeWindowMinutes, isAutoRevertEnabled, setAutoRevertEnabled,
 } from '../deploy/dora.js';
 import { getScope, setScope, resetScope, scopeBrief, focusShare, THEMES, THEME_KEYS, themeForAgent } from '../core/scope.js';
-import { detectModels, getDetected, getModelConfig, setModelConfig, resetModelConfig, effectiveModels, testModel } from '../core/models.js';
+import { detectModels, detectedWithContext, getDetected, getModelConfig, setModelConfig, resetModelConfig, effectiveModels, testModel } from '../core/models.js';
 import { getSetting, db } from '../db.js';
 
 const wrap = (fn) => (req, res) => {
@@ -535,7 +535,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
 
   // MODELS & LLM — detect what's actually available and let the operator pick per role, live.
   app.get('/api/models', wrap((_req, res) => {
-    res.json({ detected: getDetected(), config: getModelConfig(), effective: effectiveModels() });
+    res.json({ detected: detectedWithContext(), config: getModelConfig(), effective: effectiveModels() });
   }));
   app.post('/api/models/detect', wrap(async (_req, res) => {
     res.json({ detected: await detectModels(), config: getModelConfig(), effective: effectiveModels() });

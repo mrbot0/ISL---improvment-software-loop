@@ -21,6 +21,7 @@ const money = (n, currency = 'EUR') => {
 const FIELDS = [
   ['softCost', 'Warn me at (money)'], ['hardCost', 'Stop at (money)'],
   ['softTokens', 'Warn me at (tokens)'], ['hardTokens', 'Stop at (tokens)'],
+  ['askCost', 'Ask me before a run over (money)'], ['askTokens', 'Ask me before a run over (tokens)'],
 ];
 
 export default function CostBudget({ toast, canWrite = true }) {
@@ -68,7 +69,7 @@ function Figures({ state: s }) {
   ];
   return (
     <>
-      {s.hardBreached && <Note tone="bad" role="alert"><p className="font-medium">{tr('The limit is reached: no new run starts.')}</p><p>{budget.period === 'month' ? tr('Raise the limit, or wait for next month.') : tr('Raise the limit, or wait for tomorrow.')}</p></Note>}
+      {s.hardBreached && <Note tone="bad" role="alert"><p className="font-medium">{tr('The limit is reached: the runs wait.')}</p><p>{budget.period === 'month' ? tr('Raise the limit, or wait for next month.') : tr('Raise the limit, or wait for tomorrow.')}</p></Note>}
       {!s.hardBreached && s.softBreached && <Note tone="warn" role="alert">{tr('The warning level is reached. Runs go on.')}</Note>}
       <div className="grid gap-2 sm:grid-cols-3">
         {tiles.map(([label, value, sub]) => (
@@ -109,7 +110,7 @@ function Limits({ budget, toast, onSaved, onClose }) {
           </Field>
         ))}
       </div>
-      <p className="text-[11px] leading-relaxed text-slate-500">{tr('At the stop level no new run starts, but the one in progress is allowed to finish. Leave a field empty for no limit. A limit in money only counts the models that have a price.')}</p>
+      <p className="text-[11px] leading-relaxed text-slate-500">{tr('At the stop level nothing more starts and the run in progress is stopped: its work is kept, and goes on in the next period. Alfred still answers. Leave a field empty for no limit. A limit in money only counts the models that have a price.')}</p>
       {upsideDown && <p role="alert" className="text-[12px] text-amber-300">{tr('The stop level must be higher than the warning.')}</p>}
       <div className="flex gap-2">
         <button type="submit" className="btn-primary" disabled={busy || upsideDown}>{busy && <Spinner />}{tr('Save the limits')}</button>

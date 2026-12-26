@@ -2,6 +2,7 @@ import Icon from '../Icon.jsx';
 import Menu, { MenuItem, MenuLine } from '../Menu.jsx';
 import { Spinner } from '../ui.jsx';
 import { runsToday } from '../../runsToday.js';
+import { RunEstimate } from '../../runEstimate.jsx';
 import { t as tr } from '../../i18n.js';
 
 /**
@@ -47,7 +48,7 @@ export default function PipelineControl({ control, busy, canRun = true, guard, a
               </div>
               <MenuLine />
               {running && <MenuItem icon="x" label={tr('Cancel this run')} hint={tr('The work done so far is kept')} disabled={!canRun} onClick={run(actions.cancelCurrent)} />}
-              <MenuItem icon="play" label={tr('Run once now')} hint={tr('Only one run, without starting the loop')} disabled={busy || running || !canRun} onClick={run(actions.runIteration, tr('Run started'))} />
+              <MenuItem icon="play" label={tr('Run once now')} hint={<>{tr('Only one run, without starting the loop')}<RunEstimate className="block" /></>} disabled={busy || running || !canRun} onClick={run(actions.runIteration, tr('Run started'))} />
               {looping && <MenuItem icon="restart" label={tr('Restart the loop')} hint={tr('If it looks stuck: cancels the current run and starts again')} disabled={busy || !canRun} onClick={run(actions.restartLoop, tr('Loop restarted'))} />}
               {restartable.length > 0 && <MenuItem icon="undo" label={tr('Runs you can restart ({n})', { n: restartable.length })} onClick={() => { close(); onNavigate('runs'); }} />}
               <MenuLine />

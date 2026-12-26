@@ -8,6 +8,7 @@ import { toolArgs } from '../ollama.js';
  * creates one. Both are counted. The old ones are shortened, never emptied: what remains says what was looked at and
  * what was there, so the agent does not have to look again to know it.
  */
+const DOWN_TO = 0.6; // shortened well below the limit in one go: the steps that follow only add, and the model does not read again what it knows
 const LATEST_ANSWERS = 3; // left whole, whatever they weigh
 const LONG = 400;
 
@@ -67,6 +68,7 @@ export function fit(messages, budget = TOOL_HISTORY_BUDGET) {
   const talk = messages.slice(2);
   let total = talk.reduce((n, m) => n + sizeOf(m), 0);
   if (total <= budget) return total;
+  const enough = budget * DOWN_TO;
 
   const answers = talk.filter((m) => m.role === 'tool');
   const whole = new Set(answers.slice(-LATEST_ANSWERS));
@@ -75,7 +77,7 @@ export function fit(messages, budget = TOOL_HISTORY_BUDGET) {
   for (const m of talk) {
     if (m.role === 'assistant') asked = (m.tool_calls || []).map((c) => ({ name: c.function?.name, args: toolArgs(c) }));
     const call = m.role === 'tool' ? asked.shift() : null;
-    if (total <= budget || m.short || whole.has(m) || m === lastTurn) continue;
+    if (total <= enough || m.short || whole.has(m) || m === lastTurn) continue;
     const was = sizeOf(m);
     if (m.role === 'tool') {
       const said = gist(m.tool_name, call?.args, m.content);

@@ -1,7 +1,8 @@
 import { modelForAgent } from '../core/modelAssignments.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { chat, toolArgs } from '../ollama.js';
+import { answerLimit, chat, toolArgs } from '../ollama.js';
+import { CUT_SHORT, capFor, memoryOf, thinkingPace, watchTokens } from '../core/pace.js';
 import { makeImplementerTools, toolsFor } from './sandboxTools.js';
 import { askColleagueHandler, askColleagueTool } from './colleague.js';
 import { IMPLEMENTER_MAX_STEPS } from '../config.js';
@@ -744,14 +745,18 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   let dupNudged = false;
   // Set when the agent declares, through `finish`, that the codebase already satisfies the task.
   let alreadySatisfied = false;
+  let capped = null; // it used all the tokens it may use
   let midNudged = false;
   let tokensIn = 0;
   let tokensOut = 0;
+  const pace = thinkingPace();
+  const overCap = watchTokens(capFor(task.agent, { task: true }));
+  let last = limit; // the step it has to end at
   // Past this point, exploring further just burns the budget with nothing to show.
   const commitBy = Math.max(4, Math.ceil(limit * 0.5));
 
   try {
-    while (steps < limit) {
+    while (steps < last) {
       if (signal?.aborted) throw new Error('interrupted');
       steps++;
 
@@ -759,6 +764,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
       // model to stop reading and commit the concrete change while it still has steps.
       if (!midNudged && steps >= commitBy && touched().length === 0) {
         midNudged = true;
+        pace.deep();
         say({
           role: 'user',
           content:
@@ -771,14 +777,14 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
       // The model is the one truly serial resource — hold a slot only for the
       // generation itself, and release it while this task runs its tests, so a
       // sibling task in the same wave can think while we wait on the suite.
-      const { content, thinking, toolCalls, usage } = await llmGate.run(
+      const { content, thinking, toolCalls, usage, cut } = await llmGate.run(
         () =>
           chat({
             messages,
             model: useModel,
             purpose: 'implement',
             tools: schemas,
-            think: true,
+            think: pace.on,
             signal,
             onToken: (text, kind) => emit('impl.token', { iterationId, taskTitle: task.title, text, kind }),
           }),
@@ -796,14 +802,15 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         // a plan) as chat text instead of calling write_file/edit_file, and that text is
         // thrown away. Don't accept it as success — push it to use the tool.
         const madeEdit = touched().length > 0;
-        if (content.trim() && madeEdit) {
+        if (content.trim() && madeEdit && !cut) {
           summary = content.trim();
           break;
         }
         if (nudges++ < 3) {
+          pace.deep();
           say({
             role: 'user',
-            content: madeEdit
+            content: cut ? CUT_SHORT : madeEdit
               ? 'If the change is complete, call finish(summary). Otherwise continue with a tool call.'
               : 'You did not call a tool, and pasting code in the chat does NOT create a file — that text is ignored. ' +
                 'Use write_file(path, content) to CREATE the file now (or edit_file for an existing one), then run_tests, then finish. Act now.',
@@ -815,6 +822,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
       }
 
       let done = false;
+      const did = [];
       for (const call of toolCalls) {
         const name = call.function?.name;
         const args = toolArgs(call);
@@ -893,11 +901,21 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
           done = true;
           obs = 'Task complete.';
         }
+        did.push({ name, said: obs });
         answered(name, args, obs, toolAnswer(name, args, obs));
+      }
+      pace.after(did.length === toolCalls.length ? did : []); // an answer that was refused is something to think about
+      if (cut && !done) { say({ role: 'user', content: CUT_SHORT }); pace.deep(); }
+      const over = !done && overCap(tokensIn + tokensOut);
+      if (over) {
+        say({ role: 'user', content: over.say });
+        pace.deep();
+        last = Math.min(last, steps + over.steps);
+        if (summary === null) capped = over.why;
       }
       transcript.step(steps, turn);
       turn = [];
-      fit(messages);
+      fit(messages, memoryOf(useModel, messages, schemas, answerLimit()));
       if (done) break;
     }
   } catch (err) {
@@ -907,6 +925,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   }
   transcript.step(steps, turn); // a last word with no tool call
 
+  summary ??= capped;
   const files = touched();
   /*
    * "NOTHING TO DO" IS A SUCCESS.

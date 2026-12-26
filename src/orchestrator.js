@@ -12,6 +12,7 @@ import {
   renew,
 } from './core/workQueue.js';
 import { runAgent } from './agents/runner.js';
+import { canStartIteration } from './core/costMeter.js';
 import { verifyProposal } from './sandbox/verifier.js';
 import { headCommit, headToShow } from './sandbox/worktree.js';
 import { log } from './logger.js';
@@ -261,6 +262,7 @@ export class Orchestrator {
     let drained = 0;
     try {
       for (;;) {
+        if (!canStartIteration().allowed) return { drained, reason: 'budget' }; // they stay in the queue until the limit allows them
         let job;
         try {
           job = claim({ kinds: [JOB_KIND], leaseMs: LEASE_MS });

@@ -1,24 +1,25 @@
 import { llm } from './config.js';
 
 /**
- * OpenAI-compatible chat provider (ISL_IMPROVE §2 — strong-model support).
- *
- * Speaks the OpenAI `/chat/completions` streaming API, which almost every serious LLM
- * gateway implements: OpenAI, OpenRouter, Groq, Together, vLLM, LM Studio, and Ollama's
- * own `/v1` endpoint. This is how a strong cloud/local model plugs into the phases that
- * decide quality. It returns the SAME shape as the Ollama `chat()` so callers are
- * unchanged: `{ content, thinking, toolCalls, usage }`.
- *
- * Enabled only when ISL_LLM_PROVIDER != 'ollama'; otherwise the local path is used.
+ * A model server that speaks the OpenAI `/chat/completions` protocol, as almost all of them do: OpenAI, OpenRouter,
+ * Groq, Together, vLLM, LM Studio, and Ollama's own `/v1`. It returns the same shape as `chat()` in ollama.js, which is
+ * the only caller: who asks for a model does not have to know where it runs (core/modelPlace.js decides that).
  */
-export function providerActive() {
-  return llm.provider !== 'ollama' && !!llm.baseUrl;
-}
 
 /** Providers and models that refused a JSON Schema for the answer. */
 const cannotFormat = new Set();
+/** Those that want the limit of the answer under its newer name. */
+const newerLimit = new Set();
 
-export async function openaiChat({ messages, tools, model, temperature = 0.3, schema = null, onToken, signal }) {
+/** How long a service asks to wait, in milliseconds. */
+export function retryAfter(res) {
+  const said = res.headers?.get?.('retry-after');
+  if (!said) return null;
+  const ms = Number.isFinite(Number(said)) ? Number(said) * 1000 : Date.parse(said) - Date.now();
+  return ms > 0 ? ms : null;
+}
+
+export async function openaiChat({ messages, tools, model, temperature = 0.3, maxTokens = null, schema = null, onToken, signal, watch = () => {} }) {
   if (!llm.baseUrl) throw new Error('ISL_LLM_BASE_URL is not set for the configured LLM provider');
 
   const formatKey = `${llm.baseUrl} ${model}`;
@@ -35,21 +36,27 @@ export async function openaiChat({ messages, tools, model, temperature = 0.3, sc
       stream: true,
       stream_options: { include_usage: true },
       temperature,
+      ...(maxTokens ? { [newerLimit.has(formatKey) ? 'max_completion_tokens' : 'max_tokens']: maxTokens } : {}),
       ...(tools?.length ? { tools, tool_choice: 'auto' } : {}),
       ...(format ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } } } : {}),
     }),
     signal,
   });
   // Not every gateway knows schemas. The prompt asks for the same shape in words, so go on without.
-  if (format && (res.status === 400 || res.status === 422)) {
+  if (!res.ok) {
     const why = (await res.text()).slice(0, 400);
-    if (!/response_format|json_schema|schema/i.test(why)) throw new Error(`LLM provider ${llm.provider} → ${res.status}: ${why}`);
-    cannotFormat.add(formatKey);
-    return openaiChat({ messages, tools, model, temperature, onToken, signal });
+    const again = (without = {}) => openaiChat({ messages, tools, model, temperature, maxTokens, schema, onToken, signal, watch, ...without });
+    if (res.status === 400 || res.status === 422) {
+      if (format && /response_format|json_schema|schema/i.test(why)) { cannotFormat.add(formatKey); return again(); }
+      if (maxTokens && !newerLimit.has(formatKey) && /max_completion_tokens/i.test(why)) { newerLimit.add(formatKey); return again(); }
+      if (maxTokens && /max_(?:completion_)?tokens/i.test(why)) return again({ maxTokens: null }); // more than this model allows: its own limit will do
+    }
+    throw Object.assign(new Error(`LLM provider ${llm.provider} → ${res.status}: ${why}`), { retryAfterMs: retryAfter(res) });
   }
-  if (!res.ok) throw new Error(`LLM provider ${llm.provider} → ${res.status}: ${(await res.text()).slice(0, 400)}`);
 
   let content = '';
+  let thinking = '';
+  let cut = false;
   const toolAcc = new Map(); // index -> { id, function:{name,arguments} }
   const usage = { promptTokens: 0, evalTokens: 0 };
   let buffer = '';
@@ -70,11 +77,20 @@ export async function openaiChat({ messages, tools, model, temperature = 0.3, sc
         usage.promptTokens = evt.usage.prompt_tokens || usage.promptTokens;
         usage.evalTokens = evt.usage.completion_tokens || usage.evalTokens;
       }
+      if (evt.error) throw new Error(`LLM provider ${llm.provider}: ${evt.error.message || JSON.stringify(evt.error).slice(0, 300)}`);
+      if (evt.choices?.[0]?.finish_reason === 'length') cut = true;
       const delta = evt.choices?.[0]?.delta;
       if (!delta) continue;
+      const reasoning = delta.reasoning_content ?? delta.reasoning;
+      if (typeof reasoning === 'string' && reasoning) {
+        thinking += reasoning;
+        onToken?.(reasoning, 'thinking');
+        watch('thinking', thinking);
+      }
       if (delta.content) {
         content += delta.content;
         onToken?.(delta.content, 'content');
+        watch('content', content);
       }
       // Tool-call deltas arrive by index and accumulate their arguments string.
       for (const tc of delta.tool_calls || []) {
@@ -89,7 +105,7 @@ export async function openaiChat({ messages, tools, model, temperature = 0.3, sc
   }
 
   const toolCalls = [...toolAcc.values()].filter((t) => t.function.name);
-  return { content, thinking: '', toolCalls, usage };
+  return { content, thinking, toolCalls, usage, cut };
 }
 
 // OpenAI expects `tool` messages to carry `tool_call_id`; our internal format uses

@@ -53,6 +53,7 @@ export const PROJECT_STEPS = [
     runs: { prompt_version: 'INTEGER' },
     tasks: { proof: 'TEXT' },
   })],
+  ['a task says how many tokens it used, and an agent has a limit on them', (db) => addColumns(db, { agents: { max_tokens: 'INTEGER' }, tasks: { tokens: 'INTEGER' } })],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

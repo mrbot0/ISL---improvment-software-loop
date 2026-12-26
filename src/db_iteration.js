@@ -152,7 +152,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   wave         INTEGER,
   error        TEXT,
   area         TEXT,
-  proof        TEXT                -- for a repair: does its test fail on the code as it was?
+  proof        TEXT,               -- for a repair: does its test fail on the code as it was?
+  tokens       INTEGER             -- used by the model to do it, reading and writing
 );
 CREATE INDEX IF NOT EXISTS idx_task_iter ON tasks(iteration_id);
 
@@ -763,7 +764,7 @@ export const listSalvageable = (limit = 1) =>
     .prepare(
       `SELECT * FROM iterations i
        WHERE i.status = 'interrupted'
-         AND i.failure_code = 'server_restart'
+         AND i.failure_code IN ('server_restart', 'budget')
          AND i.resumable = 1
          AND i.files_changed > 0
          AND i.restarts < 2
@@ -870,9 +871,9 @@ export function startTask(iterationId, t) {
   return Number(r.lastInsertRowid);
 }
 
-export function finishTask(id, status, summary, filesChanged, error = null, proof = null) {
-  db.prepare('UPDATE tasks SET status = ?, summary = ?, files_changed = ?, error = ?, proof = ?, finished_at = ? WHERE id = ?').run(
-    status, (summary || '').slice(0, 400), J(filesChanged || []), error ? String(error).slice(0, 400) : null, proof ? J(proof) : null, now(), id,
+export function finishTask(id, status, summary, filesChanged, error = null, proof = null, tokens = null) {
+  db.prepare('UPDATE tasks SET status = ?, summary = ?, files_changed = ?, error = ?, proof = ?, tokens = ?, finished_at = ? WHERE id = ?').run(
+    status, (summary || '').slice(0, 400), J(filesChanged || []), error ? String(error).slice(0, 400) : null, proof ? J(proof) : null, tokens || null, now(), id,
   );
 }
 

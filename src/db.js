@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS agents (
   enabled       INTEGER NOT NULL DEFAULT 1,
   max_proposals INTEGER NOT NULL DEFAULT 2,
   updated_at    INTEGER NOT NULL,
-  prompt_version INTEGER                    -- the version of the instructions in use
+  prompt_version INTEGER,                   -- the version of the instructions in use
+  max_tokens    INTEGER                     -- the most it may use in one job; null = worked out from the usual
 );
 
 CREATE TABLE IF NOT EXISTS runs (
@@ -243,6 +244,7 @@ const rowToAgent = (r) => ({
   scope: { include: P(r.include_globs, []), exclude: P(r.exclude_globs, []) },
   enabled: !!r.enabled,
   maxProposals: r.max_proposals,
+  maxTokens: r.max_tokens ?? null,
   promptVersion: r.prompt_version ?? null,
   updatedAt: r.updated_at,
 });
@@ -336,6 +338,13 @@ export function getAgent(id) {
 }
 
 /** Runtime-editable fields — this is what the dashboard and the chatbot mutate. */
+function tokenLimit(v) {
+  if (v === null || v === '' || v === 0) return null; // none chosen
+  const n = Math.round(Number(v));
+  if (!(n >= 10_000)) throw Object.assign(new Error('the limit of an agent is at least 10000 tokens'), { status: 400 });
+  return n;
+}
+
 export function updateAgent(id, patch, { by = 'operator', note = null } = {}) {
   const cur = getAgent(id);
   if (!cur) throw new Error(`Unknown agent: ${id}`);
@@ -347,15 +356,17 @@ export function updateAgent(id, patch, { by = 'operator', note = null } = {}) {
   const next = {
     enabled: patch.enabled ?? cur.enabled,
     maxProposals: patch.maxProposals ?? cur.maxProposals,
+    maxTokens: patch.maxTokens === undefined ? cur.maxTokens : tokenLimit(patch.maxTokens),
     include: patch.scope?.include ?? cur.scope.include,
     exclude: patch.scope?.exclude ?? cur.scope.exclude,
   };
   db.prepare(
-    `UPDATE agents SET enabled = ?, max_proposals = ?,
+    `UPDATE agents SET enabled = ?, max_proposals = ?, max_tokens = ?,
        include_globs = ?, exclude_globs = ?, updated_at = ? WHERE id = ?`,
   ).run(
     next.enabled ? 1 : 0,
     next.maxProposals,
+    next.maxTokens,
     J(next.include),
     J(next.exclude),
     now(),

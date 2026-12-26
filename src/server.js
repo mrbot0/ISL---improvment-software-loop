@@ -70,6 +70,7 @@ import { fileDiff, listTree, readFile, status as fileStatus, writeFile } from '.
 import { seedAgents } from './agents/registry.js';
 import { orchestrator } from './orchestrator.js';
 import { controller } from './core/controller.js';
+import { estimateRun } from './core/runEstimate.js';
 import { startImprovementWindows } from './core/improvementWindows.js';
 import { applyModelConfig, detectModels } from './core/models.js';
 import { wireWebhooks } from './core/governance.js';
@@ -264,6 +265,12 @@ app.post('/api/control/shutdown', requireAdmin, wrap((_req, res) => {
   });
   // Un attimo perche' la risposta lasci il socket e il log venga scritto, poi si chiude.
   setTimeout(() => process.exit(SHUTDOWN_EXIT_CODE), 250);
+}));
+
+// What a run would take, from how the ones before it went.
+app.get('/api/control/estimate', wrap((req, res) => {
+  const n = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(20, Math.max(0, Number(v))));
+  ok(res, estimateRun({ improvements: n(req.query.improvements), features: n(req.query.features) }));
 }));
 
 app.post('/api/control/run', wrap((_req, res) => {

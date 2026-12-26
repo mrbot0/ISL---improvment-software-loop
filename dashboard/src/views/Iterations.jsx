@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { runsToday } from '../runsToday.js';
+import { RunEstimate } from '../runEstimate.jsx';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Empty, Spinner } from '../components/ui.jsx';
@@ -91,6 +92,7 @@ function Pipeline({ control, actions, thought, toast }) {
         <div className="min-w-0 flex-1 basis-40">
           <h2 className="text-[13px] font-medium text-slate-200">{tr('Pipeline')}</h2>
           <p className="text-[11px] text-slate-500">{runsToday(control)}</p>
+          {!control.running && <RunEstimate className="block text-[11px] text-slate-500" />}
         </div>
         {control.running ? (
           <button type="button" onClick={() => press(actions.cancelCurrent)} className="btn-ghost">{tr('Cancel this run')}</button>

@@ -68,6 +68,7 @@ export const api = {
   treeAnalyse: () => get('/api/tree/clean'),
   treeClean: (paths) => post('/api/tree/clean', { paths }),
   controlRun: () => post('/api/control/run'),
+  runEstimate: () => get('/api/control/estimate'),
   controlRestart: (id) => post(`/api/control/restart/${id}`),
   controlConfig: (body) => post('/api/control/config', body),
 

@@ -632,9 +632,6 @@ export async function handleChatTurn(userText, { images = [], onToken, onTool, s
       purpose: 'chat',
       think: false, // the operator wants an answer, not a monologue
       temperature: 0.4,
-      // Alfred's turns are short and tool-driven; a small context window makes
-      // prompt processing markedly faster than the 32k the iteration engine uses.
-      numCtx: 4096,
       signal,
       onToken: (t, kind) => kind === 'content' && onToken?.(t),
     });

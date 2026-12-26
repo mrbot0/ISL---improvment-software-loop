@@ -288,4 +288,8 @@ export default {
   'Its test also passes without the repair: it does not show the defect.': 'Il suo test passa anche senza la riparazione: non mostra il difetto.',
   'Its test fails even with the repair.': 'Il suo test fallisce anche con la riparazione.',
   'Its test could not be run on its own, so nothing shows that the defect is gone.': 'Il suo test non si è potuto eseguire da solo: niente dimostra che il difetto non c\'è più.',
+  'Interrupted — the limit on spending was reached': 'Interrotta — il limite di spesa è stato raggiunto',
+  'Interrupted — nothing was happening any more': 'Interrotta — non succedeva più nulla',
+  'The models used all that this period allows, so the run was stopped where it was. Nothing is known to be wrong with its work: it is kept, and the loop goes on with it when the limit allows it again.': 'I modelli hanno usato tutto quello che questo periodo permette, quindi l\'esecuzione è stata fermata dov\'era. Il suo lavoro non risulta sbagliato: è conservato, e il ciclo lo riprende quando il limite lo permette di nuovo.',
+  'No step moved for a long time, so the run was stopped: a program or the model was probably stuck. The edits it had made are kept.': 'Nessun passo è andato avanti per molto tempo, quindi l\'esecuzione è stata fermata: probabilmente un programma o il modello era bloccato. Le modifiche che aveva fatto sono conservate.',
 };

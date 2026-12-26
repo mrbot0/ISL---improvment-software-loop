@@ -28,12 +28,16 @@ export const KIND = {
  */
 const TITLE = {
   cancelled: 'Interrupted — the run was cancelled',
+  budget: 'Interrupted — the limit on spending was reached',
+  stalled: 'Interrupted — nothing was happening any more',
   interrupted: 'Interrupted — the run was stopped, not rejected',
   infra: 'Infrastructure error — the machine got in the way',
   unknown: 'Failed — cause not recognised',
 };
 const CANCELLED = 'This iteration was stopped on purpose, so nothing is known to be wrong with the work it had done. ';
 const EXPLANATION = {
+  budget: 'The models used all that this period allows, so the run was stopped where it was. Nothing is known to be wrong with its work: it is kept, and the loop goes on with it when the limit allows it again.',
+  stalled: 'No step moved for a long time, so the run was stopped: a program or the model was probably stuck. The edits it had made are kept.',
   cancelledWithWork: `${CANCELLED}The edits it had already made are preserved and can be replayed.`,
   cancelledEmpty: `${CANCELLED}It had not produced any edits yet.`,
   unknown: 'The iteration failed during the {phase} phase with an error we do not have a signature for: "{message}". Treated as an implementation problem, so a restart will re-run the change through the graders rather than blindly trusting it.',
@@ -143,7 +147,7 @@ const INFRASTRUCTURE = [
  * Classify a failure.
  *
  * @param {Error|string} err
- * @param {{phase?: string, filesChanged?: number, aborted?: boolean}} ctx
+ * @param {{phase?: string, filesChanged?: number, aborted?: boolean, reason?: Error}} ctx
  * @returns {{kind, code, title, explanation, resumable, resumeFrom, remedy}}
  */
 export function classify(err, ctx = {}) {
@@ -152,6 +156,10 @@ export function classify(err, ctx = {}) {
   const hasWork = (ctx.filesChanged ?? 0) > 0;
 
   // An explicit abort beats every heuristic — we know we stopped it.
+  if (ctx.aborted && (ctx.reason?.name === 'BudgetReached' || ctx.reason?.name === 'Stalled')) {
+    const code = ctx.reason.name === 'Stalled' ? 'stalled' : 'budget';
+    return build({ kind: KIND.INTERRUPTION, code, title: TITLE[code], explanation: EXPLANATION[code], phase, hasWork });
+  }
   if (ctx.aborted) {
     return build({
       kind: KIND.INTERRUPTION,

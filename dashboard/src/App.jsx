@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { Spinner } from './components/ui.jsx';
 import { useToast } from './components/Toast.jsx';
 import { useConfirm } from './components/ConfirmDialog.jsx';
+import { startRun } from './runEstimate.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import ActivitySpotlight from './components/ActivitySpotlight.jsx';
 import LiveAnnouncer from './components/LiveAnnouncer.jsx';
@@ -54,7 +55,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
       if (message) toast(message.text, { type: message.type, title: message.title });
     },
   });
-  const { control, proposals, managers, events, wsStatus, iteration, notifications, repo, actions, ready, error, activeRun } = store;
+  const { control, proposals, managers, events, wsStatus, iteration, notifications, repo, ready, error, activeRun } = store;
   const [view, setView] = useHashRoute('overview');
   const [theme, toggleTheme, setTheme] = useTheme();
   const [density, toggleDensity, setDensity] = useDensity();
@@ -67,6 +68,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirm, confirmUI] = useConfirm();
+  const actions = { ...store.actions, runIteration: () => startRun({ run: store.actions.runIteration, confirm }) };
   const isAdmin = user.role === 'admin';
 
   // Server-persisted preferences. Local values apply instantly (no theme flash on load); the server
@@ -120,8 +122,8 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const guard = async (fn, successMsg) => {
     setBusy(true);
     try {
-      await fn();
-      if (successMsg) toast(successMsg, { type: 'success' });
+      const done = await fn();
+      if (successMsg && done !== false) toast(successMsg, { type: 'success' });
     } catch (e) {
       toast(e.message, { type: 'error', title: tr('Action failed') });
     } finally {

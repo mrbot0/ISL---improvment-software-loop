@@ -1,10 +1,15 @@
 import { ollama as cfg, llm } from './config.js';
-import { openaiChat, providerActive } from './openaiProvider.js';
+import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
-import { recordUsage } from './core/costMeter.js';
+import { contextFor, roomToAnswer, squeeze } from './core/modelContext.js';
+import { placeOf } from './core/modelPlace.js';
+import { watchRepetition } from './core/repetition.js';
+import { recordUsage, withinBudget } from './core/costMeter.js';
 import { log } from './logger.js';
 
 export class OllamaError extends Error {}
+/** The model went round in circles: another try may go better, the same one again does not. */
+export class RepeatsItself extends OllamaError {}
 
 /**
  * Is this failure worth trying again?
@@ -41,11 +46,11 @@ function errorText(err, depth = 4) {
 /** Would the same call work if it were made again later? The model server went away; nobody is at fault. */
 export function isTransient(err) {
   if (!err) return false;
-  if (err.name === 'AbortError' || err.name === 'EgressDenied') return false;
+  if (err.name === 'AbortError' || err.name === 'EgressDenied' || err instanceof RepeatsItself) return false;
   const msg = errorText(err);
   // A server-side 5xx is transient; a 4xx is our fault and will repeat.
   const status = msg.match(/→\s*(\d{3})/)?.[1];
-  if (status) return status.startsWith('5');
+  if (status) return status.startsWith('5') || status === '408' || (status === '429' && !/insufficient_quota|billing/i.test(msg));
   // `terminated` is undici's word for a response that stopped arriving — the signature of a model
   // server restarting in the middle of a long generation.
   return /fetch failed|terminated|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|network|premature close|other side closed/i.test(msg);
@@ -57,6 +62,19 @@ const cannotThink = new Set();
 const cannotFormat = new Set();
 
 export const RETRY_DELAYS_MS = [500, 2000, 5000]; // three retries, ~7.5s total — a model reload fits inside
+/** "Too many requests" is about time: a service that says how long to wait is believed, up to a minute. */
+const BUSY_DELAYS_MS = [2000, 10_000, 30_000];
+const isBusy = (err) => /→\s*429/.test(errorText(err));
+const waitBefore = (err, attempt) => (isBusy(err) ? Math.min(60_000, err.retryAfterMs ?? BUSY_DELAYS_MS[attempt]) : RETRY_DELAYS_MS[attempt]);
+const pause = (ms, signal) => new Promise((resolve, reject) => {
+  const stop = () => { clearTimeout(t); reject(new OllamaError('aborted')); };
+  const t = setTimeout(() => { signal?.removeEventListener('abort', stop); resolve(); }, ms);
+  signal?.addEventListener('abort', stop, { once: true });
+});
+
+/** The longest answer, reasoning included. Without a limit a model that goes round in circles writes for hours. */
+const MAX_ANSWER_TOKENS = Math.max(256, Number.parseInt(process.env.ISL_MAX_ANSWER_TOKENS, 10) || 16_384);
+export const answerLimit = (asked) => Math.min(MAX_ANSWER_TOKENS, asked ?? MAX_ANSWER_TOKENS);
 
 async function post(pathname, body, signal) {
   let lastErr;
@@ -70,19 +88,15 @@ async function post(pathname, body, signal) {
         signal,
       });
       if (!res.ok) {
-        throw new OllamaError(`Ollama ${pathname} → ${res.status}: ${(await res.text()).slice(0, 500)}`);
+        throw Object.assign(new OllamaError(`Ollama ${pathname} → ${res.status}: ${(await res.text()).slice(0, 500)}`), { retryAfterMs: retryAfter(res) });
       }
       return res;
     } catch (err) {
       lastErr = err;
-      if (attempt === RETRY_DELAYS_MS.length || !isTransient(err)) throw err;
+      if (attempt === RETRY_DELAYS_MS.length || !isTransient(err) || isBusy(err)) throw err; // too many requests: who asked for the turn waits longer
       const wait = RETRY_DELAYS_MS[attempt];
       log.warn('ollama', `${pathname} failed (${String(err.message || err).slice(0, 90)}) — retrying in ${wait}ms (${attempt + 1}/${RETRY_DELAYS_MS.length})`);
-      // A wait that ignores the abort signal would keep a cancelled run alive for seconds.
-      await new Promise((resolve, reject) => {
-        const t = setTimeout(resolve, wait);
-        signal?.addEventListener('abort', () => { clearTimeout(t); reject(new OllamaError('aborted')); }, { once: true });
-      });
+      await pause(wait, signal);
     }
   }
   throw lastErr;
@@ -120,9 +134,10 @@ export async function health() {
  * @param {Array}    [opts.tools]
  * @param {string}   [opts.model]
  * @param {boolean}  [opts.think]      expose the reasoning trace
+ * @param {number}   [opts.maxTokens]  the longest answer, reasoning included
  * @param {function} [opts.onToken]    (text, kind) => void, kind = 'content'|'thinking'
  * @param {AbortSignal} [opts.signal]
- * @returns {Promise<{content: string, thinking: string, toolCalls: Array}>}
+ * @returns {Promise<{content: string, thinking: string, toolCalls: Array, cut: boolean}>} `cut`: the answer reached its limit
  */
 export async function chat({
   messages,
@@ -130,149 +145,142 @@ export async function chat({
   model = cfg.model,
   think = false,
   temperature = 0.3,
-  numCtx = cfg.numCtx,
+  maxTokens = null,
   purpose = 'chat',
   schema = null,
   onToken,
   signal,
 }) {
-  // ── EGRESS FIREWALL ──────────────────────────────────────────────────────────
-  // Every model call in ISL funnels through this function, which is why the guard lives here and
-  // not in each caller: a new phase added later is covered by construction. It may THROW
-  // (EgressDenied) — deliberately, because a data-boundary violation must fail the call rather than
-  // be handled into a silent fallback. The returned messages are the redacted ones actually sent.
-  const remote = providerActive();
-  if (!remote) await locateModel(model, (body) => post('/api/show', body, signal));
+  /*
+   * THE EGRESS CHOKE POINT.
+   *
+   * Every prompt ISL sends to any model passes through this line. The policy decides whether the destination is
+   * permitted, credentials and protected files are stripped, and the call is recorded in a tamper-evident ledger
+   * BEFORE the first byte leaves. A denial throws, so a policy change stops the loop rather than being ignored.
+   *
+   * It sits here, ahead of the choice between the two servers, so that neither can be reached without it.
+   */
+  withinBudget(purpose);
+  const { remote, name } = placeOf(model);
+  if (!remote) await locateModel(name, (body) => post('/api/show', body, signal));
+  const provider = remote ? 'openai-compatible' : 'ollama';
+  const answer = answerLimit(maxTokens);
+  const tooling = tools?.length ? JSON.stringify(tools).length : 0; // they are read with the rest
+  const numCtx = remote ? null : contextFor(name, messages.reduce((n, m) => n + String(m.content ?? '').length, tooling), answer);
+  const readable = remote ? messages : squeeze(messages, numCtx, answer, tooling);
+  if (readable !== messages) log.warn('ollama', `a prompt for ${name} was longer than the ${numCtx} tokens it reads: its longest text was shortened`);
   const guarded = guardEgress({
     purpose,
-    provider: remote ? 'openai-compatible' : 'ollama',
-    model,
+    provider,
+    model: name,
     url: remote ? llm.baseUrl : cfg.host,
-    parts: messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
+    parts: readable.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
   });
-  const safeMessages = messages.map((m, i) => ({ ...m, content: guarded.parts[i] }));
+  const safeMessages = readable.map((m, i) => ({ ...m, content: guarded.parts[i] }));
 
-  // ── COST METER ───────────────────────────────────────────────────────────────
-  // Metered from the same choke point as the firewall, so a phase added later is accounted for by
-  // construction. A FAILED call still consumed tokens upstream and is recorded as such — a meter
-  // that only counts successes under-reports exactly when things are going wrong.
+  // What the call cost, whoever answered: failed ones too, because they are paid all the same.
   const meterStart = Date.now();
   const meter = (u, failed) => recordUsage({
-    purpose,
-    provider: remote ? 'openai-compatible' : 'ollama',
-    model,
-    promptTokens: u?.promptTokens || 0,
-    evalTokens: u?.evalTokens || 0,
-    ms: Date.now() - meterStart,
-    failed,
+    purpose, provider, model: name,
+    promptTokens: u?.promptTokens || 0, evalTokens: u?.evalTokens || 0,
+    ms: Date.now() - meterStart, failed,
   });
-
-  // When a non-Ollama provider is configured, route to the OpenAI-compatible client.
-  // Otherwise this is the unchanged local Ollama path.
-  if (remote) {
-    try {
-      const out = await openaiChat({ messages: safeMessages, tools, model, temperature, schema, onToken, signal });
-      meter(out?.usage, false);
-      return out;
-    } catch (err) {
-      meter(null, true);
-      throw err;
-    }
-  }
 
   /*
    * THE WHOLE TURN IS RETRYABLE, NOT JUST THE HANDSHAKE.
    *
-   * `post()` already retried transient failures — and it protected only the request. The response is
-   * consumed by streaming `res.body`, and a model server that drops MID-GENERATION throws from that
-   * loop, far outside the retry. Which is the failure that actually happens: an implementer turn
-   * runs for minutes, and that is the whole window in which Ollama can restart, run out of VRAM, or
-   * be swapped to another model.
-   *
-   * Measured over 120 runs: **120 of 148 failed tasks were `fetch failed`**, evenly split between
-   * the two busiest agents — while a retry sat in the file, doing nothing for any of them.
-   *
-   * Re-running a turn is safe. Tool calls are returned to the caller only when the turn COMPLETES,
-   * so a stream that dies has applied nothing; there is no half-executed edit to reconcile. The
-   * accumulators reset on each attempt, so a partial response is never mixed with its replacement.
-   * The only visible cost is that thinking text already streamed to the UI appears twice.
+   * `post()` protects only the request. The answer is read as it is written, and a server that drops half-way throws
+   * from there: over 120 runs, 120 of 148 failed tasks were exactly that. Running a turn again is safe: tool calls are
+   * handed over only when the turn COMPLETES, so one that died has applied nothing, and what it had written is thrown
+   * away. The only visible cost is that the reasoning already shown appears twice.
    */
   let content = '';
   let thinking = '';
   let toolCalls = [];
+  let cut = false;
   let usage = { promptTokens: 0, evalTokens: 0 };
 
-  let reason = think && !cannotThink.has(model);
-  let format = schema && !cannotFormat.has(model) ? schema : null;
+  let reason = think && !cannotThink.has(name);
+  let format = schema && !cannotFormat.has(name) ? schema : null;
+  let circles = 0; // times it went round in circles
+  const watch = () => {
+    const kinds = { content: watchRepetition(), thinking: watchRepetition() };
+    return (kind, text) => {
+      const piece = kinds[kind](text);
+      if (piece !== null) throw new RepeatsItself(`${name} kept repeating the same text (${JSON.stringify(piece.slice(0, 40))}…) and was stopped`);
+    };
+  };
+  const warmth = () => Math.min(1, temperature + circles * 0.4); // a little less predictable, to come out of the circle
+
   const attemptTurn = async () => {
+    if (remote) {
+      ({ content, thinking, toolCalls, cut, usage } = await openaiChat({
+        messages: safeMessages, tools, model: name, temperature: warmth(), maxTokens: answer, schema, onToken, signal, watch: watch(),
+      }));
+      return;
+    }
     const res = await post(
       '/api/chat',
       {
-        model,
+        model: name,
         messages: safeMessages,
         stream: true,
         think: reason,
         keep_alive: cfg.keepAlive,
         ...(tools?.length ? { tools } : {}),
         ...(format ? { format } : {}),
-        options: { temperature, num_ctx: numCtx },
+        options: { temperature: warmth(), num_ctx: numCtx, num_predict: roomToAnswer(safeMessages, numCtx, answer, tooling), ...(circles ? { repeat_penalty: 1.2 } : {}) },
       },
       signal,
     );
-
-    // Reset per attempt: a turn that died halfway must not contribute to its own replacement.
+    // Reset per attempt: a half-answer from a dropped stream must not be glued to the next one.
     content = '';
     thinking = '';
     toolCalls = [];
+    cut = false;
     usage = { promptTokens: 0, evalTokens: 0 };
-    await consumeStream(res);
+    await consumeStream(res, watch());
   };
 
   try {
-    let lastErr;
-    for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    for (let attempt = 0; ; attempt++) {
       if (signal?.aborted) throw new OllamaError('aborted');
       try {
         await attemptTurn();
-        lastErr = null;
         break;
       } catch (err) {
-        // Not every model has a reasoning mode, and asking one that lacks it is a hard 400. The agents
-        // always ask, so any model other than the default would have failed its very first call.
+        // The first question to a model tells whether it can reason, or answer in a given shape: then it is not asked again.
         if (reason && /does not support thinking/i.test(String(err?.message))) {
-          cannotThink.add(model);
+          cannotThink.add(name);
           reason = false;
           attempt--;
           continue;
         }
-        // The same for a schema: an older server refuses it, and the prompt already asks for the shape.
-        if (format && /\b(?:format|schema|grammar)\b/i.test(String(err?.message))) {
-          cannotFormat.add(model);
+        if (!remote && format && /\b(?:format|schema|grammar)\b/i.test(String(err?.message))) {
+          cannotFormat.add(name);
           format = null;
           attempt--;
           continue;
         }
-        lastErr = err;
-        if (attempt === RETRY_DELAYS_MS.length || !isTransient(err)) throw err;
-        const wait = RETRY_DELAYS_MS[attempt];
+        if (err instanceof RepeatsItself && !circles++) {
+          log.warn('ollama', `${err.message}: asking once more`);
+          continue;
+        }
+        if (attempt >= RETRY_DELAYS_MS.length || !isTransient(err)) throw err;
+        const wait = waitBefore(err, attempt);
         log.warn('ollama', `generation dropped (${String(err.message || err).slice(0, 90)}) — retrying the whole turn in ${wait}ms (${attempt + 1}/${RETRY_DELAYS_MS.length})`);
-        await new Promise((resolve, reject) => {
-          const t = setTimeout(resolve, wait);
-          signal?.addEventListener('abort', () => { clearTimeout(t); reject(new OllamaError('aborted')); }, { once: true });
-        });
+        await pause(wait, signal);
       }
     }
-    if (lastErr) throw lastErr;
   } catch (err) {
     meter(null, true);
     throw err;
   }
 
   meter(usage, false);
-  return { content, thinking, toolCalls, usage };
+  return { content, thinking, toolCalls, usage, cut };
 
-  /** Read one NDJSON response to completion, filling the accumulators above. */
-  async function consumeStream(res) {
+  async function consumeStream(res, check) {
   let buffer = '';
 
   const decoder = new TextDecoder();
@@ -299,10 +307,12 @@ export async function chat({
       if (msg.thinking) {
         thinking += msg.thinking;
         onToken?.(msg.thinking, 'thinking');
+        check('thinking', thinking);
       }
       if (msg.content) {
         content += msg.content;
         onToken?.(msg.content, 'content');
+        check('content', content);
       }
       if (msg.tool_calls?.length) toolCalls.push(...msg.tool_calls);
 
@@ -310,6 +320,7 @@ export async function chat({
       if (evt.done) {
         usage.promptTokens = evt.prompt_eval_count || 0;
         usage.evalTokens = evt.eval_count || 0;
+        cut = evt.done_reason === 'length';
       }
     }
   }

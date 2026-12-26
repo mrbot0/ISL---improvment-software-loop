@@ -117,7 +117,7 @@ describe('Policy', () => {
     serve({ costGovernance: usage({ hardBreached: true }) });
     render(<Governance toast={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Look at the costs' }));
-    expect(await screen.findByText('The limit is reached: no new run starts.')).toBeInTheDocument();
+    expect(await screen.findByText('The limit is reached: the runs wait.')).toBeInTheDocument();
   });
 });
 
@@ -349,7 +349,7 @@ describe('costs', () => {
     type(screen.getByLabelText('Stop at (money)'), '');
     type(screen.getByLabelText('Count for each'), 'month');
     click('Save the limits');
-    await waitFor(() => expect(H.api.setCostBudget).toHaveBeenCalledWith({ period: 'month', softCost: 1, hardCost: null, softTokens: null, hardTokens: null }));
+    await waitFor(() => expect(H.api.setCostBudget).toHaveBeenCalledWith({ period: 'month', softCost: 1, hardCost: null, softTokens: null, hardTokens: null, askCost: null, askTokens: null }));
   });
 });
 

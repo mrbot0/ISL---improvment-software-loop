@@ -1,0 +1,181 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+
+/** The one door to every model: where the call goes, how much is read, how long the answer is, and what happens when it goes wrong. */
+
+const ollama = { asked: [], answer: null, info: {} };
+const other = { asked: [], answer: null };
+const line = (o) => `${JSON.stringify(o)}\n`;
+const read = async (req) => { let s = ''; for await (const c of req) s += c; return s ? JSON.parse(s) : null; };
+const local = http.createServer(async (req, res) => {
+  const body = await read(req);
+  if (req.url === '/api/show') return res.end(JSON.stringify(ollama.info[body.model] ?? {}));
+  if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'here:8b', size: 5e9, details: { parameter_size: '8B' } }] }));
+  if (req.url === '/api/ps') return res.end('{"models":[]}');
+  ollama.asked.push(body);
+  return ollama.answer(res, body, ollama.asked.length);
+});
+const compat = http.createServer(async (req, res) => {
+  const body = await read(req);
+  if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'there-large', context_length: 200000 }] }));
+  other.asked.push(body);
+  return other.answer(res, body, other.asked.length);
+});
+await Promise.all([local, compat].map((s) => new Promise((r) => { s.keepAliveTimeout = 0; s.listen(0, '127.0.0.1', r); })));
+process.env.OLLAMA_HOST = `http://127.0.0.1:${local.address().port}`;
+process.env.ISL_LLM_PROVIDER = 'ollama';
+process.env.ISL_LLM_BASE_URL = `http://127.0.0.1:${compat.address().port}/v1`;
+
+await import('./tempDir.js');
+const { chat, isTransient, answerLimit } = await import('../src/ollama.js');
+const { placeOf, idFor } = await import('../src/core/modelPlace.js');
+const { repeated } = await import('../src/core/repetition.js');
+const ctx = await import('../src/core/modelContext.js');
+const { detectModels } = await import('../src/core/models.js');
+const { thinkingPace, watchTokens } = await import('../src/core/pace.js');
+const cost = await import('../src/core/costMeter.js');
+
+after(() => { for (const s of [local, compat]) { s.closeAllConnections(); s.close(); } });
+
+const says = (text, extra = {}) => (res) => res.end(line({ message: { content: text }, done: true, prompt_eval_count: 5, eval_count: 5, ...extra }));
+const sse = (text, extra = {}) => (res) => { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, ...extra }] })}\n\n`); res.end('data: [DONE]\n\n'); };
+const hi = [{ role: 'system', content: 'RULES' }, { role: 'user', content: 'hi' }];
+const reset = () => { ollama.asked.length = 0; other.asked.length = 0; };
+
+test('a model says where it lives: two servers can be used at the same time', async () => {
+  assert.deepEqual(placeOf('here:8b'), { remote: false, name: 'here:8b' });
+  assert.deepEqual(placeOf('remote:there-large'), { remote: true, name: 'there-large' });
+  assert.equal(idFor('there-large', true), 'remote:there-large');
+  ollama.answer = says('from here');
+  other.answer = sse('from there');
+  reset();
+  assert.equal((await chat({ messages: hi, model: 'here:8b', purpose: 'test' })).content, 'from here');
+  assert.equal((await chat({ messages: hi, model: 'remote:there-large', purpose: 'test' })).content, 'from there');
+  assert.equal(ollama.asked[0].model, 'here:8b');
+  assert.equal(other.asked[0].model, 'there-large');
+  const found = await detectModels();
+  assert.deepEqual(found.models.map((m) => m.id), ['here:8b', 'remote:there-large']);
+});
+
+test('the other server is asked again too: when it is busy, after the time it says', async () => {
+  reset();
+  other.answer = (res, _b, n) => {
+    if (n === 1) { res.statusCode = 429; res.setHeader('retry-after', '1'); return res.end('slow down'); }
+    if (n === 2) { res.statusCode = 503; return res.end('restarting'); }
+    return sse('at last')(res);
+  };
+  const t = Date.now();
+  assert.equal((await chat({ messages: hi, model: 'remote:there-large', purpose: 'test' })).content, 'at last');
+  assert.equal(other.asked.length, 3);
+  assert.ok(Date.now() - t >= 1000, 'it waited what it was told to wait');
+  assert.ok(!isTransient(new Error('LLM provider x → 429: insufficient_quota')), 'no money left: asking again does not help');
+  assert.ok(!isTransient(new Error('LLM provider x → 401: no')));
+});
+
+test('an answer has a greatest length, and one that reached it says so', async () => {
+  reset();
+  ollama.answer = says('half an ans', { done_reason: 'length' });
+  const a = await chat({ messages: hi, model: 'here:8b', purpose: 'test', maxTokens: 900 });
+  assert.equal(a.cut, true);
+  assert.equal(ollama.asked[0].options.num_predict, 900);
+  assert.equal(answerLimit(), 16384);
+
+  // A service that wants the limit under its newer name, or allows less of it, is still used.
+  other.answer = (res, body, n) => {
+    if (n === 1) { res.statusCode = 400; return res.end("Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead."); }
+    if (n === 2) { res.statusCode = 400; return res.end('max_completion_tokens is too large: 16384'); }
+    return sse('ok', { finish_reason: 'length' })(res);
+  };
+  const b = await chat({ messages: hi, model: 'remote:small-answers', purpose: 'test' });
+  assert.equal(b.cut, true);
+  assert.deepEqual(other.asked.map((r) => [r.max_tokens, r.max_completion_tokens]), [[16384, undefined], [undefined, 16384], [undefined, undefined]]);
+});
+
+test('a model that goes round in circles is stopped, asked once more, then given up', async () => {
+  assert.equal(repeated(`Let me see. ${'I will read it again. '.repeat(200)}`)?.length, 'I will read it again. '.length);
+  assert.ok(repeated(`a normal beginning.${' '.repeat(4000)}`));
+  assert.equal(repeated(Array.from({ length: 900 }, (_, i) => `const v${i} = ${i * 7};`).join('\n')), null, 'code that looks alike is not the same');
+  const round = (res) => {
+    let n = 0;
+    const t = setInterval(() => { if (res.destroyed || n++ > 400) return clearInterval(t); res.write(line({ message: { content: 'the same network words '.repeat(20) } })); }, 1);
+  };
+  reset();
+  ollama.answer = (res, _b, n) => (n === 1 ? round(res) : says('out of it')(res));
+  assert.equal((await chat({ messages: hi, model: 'here:8b', purpose: 'test' })).content, 'out of it');
+  assert.ok(ollama.asked[1].options.temperature > ollama.asked[0].options.temperature);
+  reset();
+  ollama.answer = round;
+  await assert.rejects(chat({ messages: hi, model: 'here:8b', purpose: 'test' }), /kept repeating the same text/);
+  assert.equal(ollama.asked.length, 2);
+});
+
+test('each model reads what it was made for, more only if it fits, and never loses its instructions', async () => {
+  const info = (max, layers = 32) => ({ 'x.context_length': max, 'x.block_count': layers, 'x.attention.head_count': 32, 'x.attention.head_count_kv': 8, 'x.embedding_length': 4096 });
+  ctx.noteModel('small:3b', info(8192), 2e9);
+  ctx.noteModel('wide:8b', info(262144), 5e9);
+  assert.equal(ctx.usualContext('small:3b'), 8192, 'asking for more than it has loses the beginning of the prompt');
+  assert.equal(ctx.usualContext('unknown'), 32768);
+  assert.equal(ctx.contextFor('unknown', 900_000, 1000), 32768, 'nothing is known of it: the usual size');
+  // 32 layers × 8 heads × 128 × 2 × 2 bytes = 131 KB for each token.
+  assert.equal(ctx.largestFor('wide:8b', 16e9), Math.floor((16e9 * 0.7 - 5e9) / 131072));
+
+  ctx.setChosenContexts({ 'wide:8b': 16384 });
+  assert.equal(ctx.contextFor('wide:8b', 900_000, 1000), 16384, 'chosen by a person');
+  ctx.setChosenContexts({});
+  if (ctx.largestFor('wide:8b') >= 65536) {
+    assert.equal(ctx.contextFor('wide:8b', 120_000, 1000), 49152);
+    assert.equal(ctx.contextFor('wide:8b', 100, 1000), 49152, 'it does not shrink back: the model would be loaded again');
+  }
+
+  reset();
+  ollama.answer = says('ok');
+  await chat({ messages: [{ role: 'system', content: 'RULES' }, { role: 'user', content: `START ${'x'.repeat(90_000)} END` }], model: 'small:3b', purpose: 'test' });
+  const [system, user] = ollama.asked[0].messages;
+  assert.equal(ollama.asked[0].options.num_ctx, 8192);
+  assert.equal(system.content, 'RULES');
+  assert.ok(/^START x+\n\[… \d+ characters left out: this is all the model can read at once …\]\nx+ END$/.test(user.content), user.content.replace(/x{20,}/g, 'x…'));
+  assert.ok(user.content.length < 8192 * 3.2);
+  assert.ok(ollama.asked[0].options.num_predict >= 512);
+});
+
+test('it thinks at length to decide, to write and after a failure, not to choose the next file to open', () => {
+  const pace = thinkingPace(false);
+  const read = [{ name: 'read_file', said: 'const a = 1;' }];
+  assert.ok(pace.on, 'the first step');
+  pace.after(read); assert.ok(!pace.on);
+  pace.after(read); assert.ok(!pace.on);
+  pace.after(read); assert.ok(pace.on, 'never more than two in a row without');
+  pace.after(read); assert.ok(!pace.on);
+  pace.after([{ name: 'read_file', said: 'Error: no such file' }]); assert.ok(pace.on);
+  pace.after([...read, { name: 'edit_file', said: 'ok' }]); assert.ok(pace.on);
+  pace.after(read); pace.deep(); assert.ok(pace.on);
+  assert.ok((() => { const always = thinkingPace(true); always.after(read); return always.on; })());
+});
+
+test('a job past its tokens is told once to come to an end', () => {
+  const over = watchTokens({ tokens: 1000 });
+  assert.equal(over(900), null);
+  assert.match(over(1200).say, /2 steps left/);
+  assert.equal(over(1300), null);
+  assert.equal(watchTokens(null)(9e9), null);
+});
+
+test('once the limit on spending is reached no model is asked for work, and Alfred still answers', async () => {
+  ollama.answer = says('ok');
+  cost.setBudget({ hardTokens: 12 });
+  try {
+    const { bus } = await import('../src/bus.js');
+    const heard = [];
+    const on = (e) => { if (e.type === 'budget.reached') heard.push(e.reason); };
+    bus.on('event', on);
+    await chat({ messages: hi, model: 'here:8b', purpose: 'chat' });
+    bus.off('event', on);
+    assert.match(heard[0], /hard budget reached/);
+    await assert.rejects(chat({ messages: hi, model: 'here:8b', purpose: 'implement' }), { name: 'BudgetReached' });
+    assert.equal((await chat({ messages: hi, model: 'here:8b', purpose: 'chat' })).content, 'ok');
+    assert.ok(cost.periodEnd() > Date.now());
+  } finally { cost.setBudget({ hardTokens: null }); }
+  cost.setRates({ currency: 'EUR', models: { 'here:8b': { inPer1k: 1, outPer1k: 1 } } });
+  assert.equal(cost.priceOfAToken().price, 0.001);
+});

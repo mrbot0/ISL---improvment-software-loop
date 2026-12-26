@@ -56,7 +56,7 @@ after(async () => {
 test('a tested model is really given to the work it was tested for, and to nothing else', async () => {
   const r = await adoptModel('big:14b', { roles: ['review', 'plan'] });
   assert.equal(r.adopted, true);
-  assert.deepEqual(getModelConfig(), { default: '', chat: '', embed: '', roles: { implement: '', review: 'big:14b', security: '', plan: 'big:14b', research: '' } });
+  assert.deepEqual(getModelConfig(), { default: '', chat: '', embed: '', roles: { implement: '', review: 'big:14b', security: '', plan: 'big:14b', research: '' }, contexts: {} });
   assert.equal(modelFor('review'), 'big:14b', 'and the next call uses it');
 });
 
@@ -72,7 +72,7 @@ test('only the chat, when nothing else was chosen', async () => {
   resetModelConfig();
   const { body } = await call('POST', '/api/models/adopt', { model: 'big:14b', roles: [], chat: true });
   assert.equal(body.adopted, true, body.error);
-  assert.deepEqual(getModelConfig(), { default: '', chat: 'big:14b', embed: '', roles: { implement: '', review: '', security: '', plan: '', research: '' } });
+  assert.deepEqual(getModelConfig(), { default: '', chat: 'big:14b', embed: '', roles: { implement: '', review: '', security: '', plan: '', research: '' }, contexts: {} });
   assert.equal((await adoptModel('big:14b', { roles: [] })).adopted, false, 'nothing at all is still a mistake');
   assert.equal((await adoptModel('big:14b', { roles: ['nobody'], alsoChat: true })).adopted, false, 'and so is a kind of work that does not exist');
 });

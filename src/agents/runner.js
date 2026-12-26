@@ -14,7 +14,8 @@ import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
 import { MAX_PARTS, splitDiff } from '../iteration/verdict.js';
 import { createPlan, createProposal, createRun, finishRun, getAgentLessons, getAgentPlaybooks, linkPlanProposal, reopenRun } from '../db.js';
 import { emit } from '../bus.js';
-import { chat, isTransient, toolArgs } from '../ollama.js';
+import { answerLimit, chat, isTransient, toolArgs } from '../ollama.js';
+import { CUT_SHORT, capFor, memoryOf, thinkingPace, watchTokens } from '../core/pace.js';
 import { buildDiff, makeTools, toolSchemasFor } from '../tools/index.js';
 import { headCommit } from '../sandbox/worktree.js';
 import { verifyFiles } from '../sandbox/verifier.js';
@@ -155,9 +156,13 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
       else messages.push({ role: m.role, content: m.content, ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}) });
     }
     say({ role: 'user', content: 'ISL was stopped in the middle of this run. Everything above is what you had done, and your drafts are still there. Go on from where you were.' });
-    fit(messages);
+    fit(messages, memoryOf(choice.model, messages, schemas, answerLimit()));
   }
 
+  const remembers = () => memoryOf(choice.model, messages, schemas, answerLimit());
+  const pace = thinkingPace();
+  const overCap = watchTokens(capFor(agent.id));
+  let stopped = null; // why it had to end early
   let steps = before?.steps ?? 0;
   let nudges = 0;
   let summary = null;
@@ -176,12 +181,12 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
         say({ role: 'user', content: `You have ${limit - steps + 1} steps left. Bring what you have to an end: verify it, then call finish. If nothing is worth proposing, say so in finish.` });
       }
 
-      const { content, thinking, toolCalls, usage } = await chat({
+      const { content, thinking, toolCalls, usage, cut } = await chat({
         messages,
         model: choice.model,
         purpose: 'agent',
         tools: schemas,
-        think: true,
+        think: pace.on,
         signal,
         onToken: (text, kind) => emit('agent.token', { runId, agentId: agent.id, text, kind }),
       });
@@ -199,7 +204,7 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
         // as its closing summary. But a thinking-enabled model often ends a turn
         // with reasoning and empty content — ending there would waste the whole
         // run. Nudge it once or twice to commit to finish() or propose_change.
-        if (content.trim()) {
+        if (content.trim() && !cut) {
           summary = content.trim();
           break;
         }
@@ -207,11 +212,12 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
           emit('agent.nudged', { runId, agentId: agent.id, nudge: nudges });
           say({
             role: 'user',
-            content:
+            content: cut ? CUT_SHORT :
               'You did not call a tool. You must now either call propose_change with a concrete ' +
               'improvement, or call finish(summary) describing what you examined and why nothing ' +
               'needs changing. Do not reply in prose — call one of those tools.',
           });
+          pace.deep();
           endStep();
           continue;
         }
@@ -220,6 +226,7 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
       }
 
       let finished = false;
+      const did = [];
       for (const call of toolCalls) {
         const name = call.function?.name;
         const args = toolArgs(call);
@@ -246,18 +253,29 @@ ${DATA_RULE}${lessonBlock}` + (ctxBlurb ? `\n\n${ctxBlurb}` : '') + (memBlurb ? 
           observation = 'Run complete.';
         }
 
+        did.push({ name, said: observation });
         emit('agent.tool_result', { runId, agentId: agent.id, tool: name, result: String(observation).slice(0, 600) });
         say({ role: 'tool', tool_name: name, content: toolAnswer(name, args, observation) }, { role: 'tool', tool: name, args, content: String(observation) });
       }
+      if (finished) { endStep(); break; }
+      pace.after(did);
+      if (cut) { say({ role: 'user', content: CUT_SHORT }); pace.deep(); }
+      const over = overCap(tokensIn + tokensOut);
+      if (over) {
+        say({ role: 'user', content: over.say });
+        pace.deep();
+        limit = Math.min(limit, steps + over.steps);
+        stopped = over.why;
+        log.warn(agent.id, over.why, { agentId: agent.id, runId });
+      }
       endStep();
-      fit(messages);
-      if (finished) break;
+      fit(messages, remembers());
     }
 
-    if (summary === null) summary = `Stopped after reaching the ${limit}-step limit.`;
+    if (summary === null) summary = stopped ?? `Stopped after reaching the ${limit}-step limit.`;
   } catch (err) {
     error = err.message;
-    interrupted = !signal?.aborted && isTransient(err);
+    interrupted = !signal?.aborted && (isTransient(err) || err.name === 'BudgetReached');
     emit('agent.error', { runId, agentId: agent.id, error: err.message });
     log.error(agent.id, `run #${runId} failed: ${err.message}`, { agentId: agent.id, runId });
   }

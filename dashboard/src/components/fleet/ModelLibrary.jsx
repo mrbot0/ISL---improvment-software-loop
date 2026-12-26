@@ -4,6 +4,7 @@ import { invalidateResource, useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
+import { compact } from '../metrics/parts.jsx';
 import { Empty, Spinner, ago } from '../ui.jsx';
 import { sameModel } from './ModelPicker.jsx';
 import UseModel, { WORK } from './UseModel.jsx';
@@ -94,6 +95,7 @@ export default function ModelLibrary({ events, toast }) {
                         </span>
                       </div>
                       {usedFor.length > 0 && <span className="text-[11px] text-emerald-300">{tr('used for: {what}', { what: usedFor.map((id) => (WORK[id] ? tr(WORK[id].label) : id)).join(', ') })}</span>}
+                      {m.context && <Reads model={m} disabled={!!busy} onChange={(n) => attempt(m.id, () => api.setModelConfig({ contexts: { [m.id]: n } }))} />}
                       <button type="button" className="btn-ghost" disabled={!!busy || !pulls.data} onClick={() => setAsking({ model: m.id })} aria-label={tr('Use {model}', { model: m.id })}>
                         {busy === m.id ? <Spinner /> : null} {tr('Use it for…')}
                       </button>
@@ -114,6 +116,26 @@ export default function ModelLibrary({ events, toast }) {
         </Resource>
       </section>
     </>
+  );
+}
+
+const SIZES = [4096, 8192, 16384, 32768, 49152, 65536, 98304, 131072, 262144];
+
+/**
+ * How much a model reads at once. Left to itself ISL starts from the usual size and grows when a prompt needs it, as
+ * far as the model was made for and the memory of the machine allows.
+ */
+function Reads({ model, disabled, onChange }) {
+  const { uses, max, chosen } = model.context;
+  const sizes = [...new Set([...SIZES.filter((n) => !max || n <= max), chosen].filter(Boolean))].sort((a, b) => a - b);
+  return (
+    <label className="flex items-center gap-1.5 text-[11px] text-slate-500" title={tr('How many tokens it reads at once. More takes more memory, and longer to start.')}>
+      {tr('Reads')}
+      <select className="input w-auto py-1 text-[11px]" value={chosen ?? ''} disabled={disabled} aria-label={tr('Tokens {model} reads at once', { model: model.id })} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}>
+        <option value="">{tr('{n}, automatic', { n: compact(uses) })}</option>
+        {sizes.map((n) => <option key={n} value={n}>{compact(n)}</option>)}
+      </select>
+    </label>
   );
 }
 

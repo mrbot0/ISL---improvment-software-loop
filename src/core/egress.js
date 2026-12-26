@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { REPO_ROOT, SECRET_GLOBS, ACTIVE_PROJECT_ID } from '../config.js';
 import { isSecret } from './offLimits.js';
+import { noteModel } from './modelContext.js';
 import { SECRET_RULES, highEntropyLiterals } from '../iteration/securityGate.js';
 import { appendEgress, getPlatformSetting, setPlatformSetting, audit } from '../platform/platformDb.js';
 import { notifyOnce } from '../db_iteration.js';
@@ -124,6 +125,7 @@ export async function locateModel(model, ask) {
     throw new Error(`fetch failed: Ollama did not say where ${model} runs (${err.message})`);
   }
   _locations.set(id, info.remote_host || (info.remote_model ? 'ollama.com' : null));
+  noteModel(id, info.model_info);
 }
 
 /** Classify a URL as local or remote by its RESOLVED host, not by the provider's name. */

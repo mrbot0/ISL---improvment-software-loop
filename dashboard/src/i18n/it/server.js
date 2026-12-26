@@ -544,4 +544,5 @@ export default {
   'checks passed': 'verifiche superate',
   'checks failed': 'verifiche fallite',
   'changes applied': 'modifiche applicate',
+  'the limit on spending is reached, so nothing starts until the next period or a higher limit': 'il limite di spesa è raggiunto, quindi non parte nulla fino al prossimo periodo o a un limite più alto',
 };

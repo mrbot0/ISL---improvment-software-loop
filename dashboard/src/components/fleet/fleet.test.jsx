@@ -92,7 +92,7 @@ describe('the agents', () => {
     rerender(<ScopeEditor agent={{ ...agent, scope: { ...agent.scope } }} onSave={onSave} />);
     expect(screen.getByLabelText('Objective').value).toBe('New aim');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
-    expect(onSave).toHaveBeenCalledWith({ objective: 'New aim', maxProposals: 2, scope: { include: ['src/**'], exclude: [] } });
+    expect(onSave).toHaveBeenCalledWith({ objective: 'New aim', maxProposals: 2, maxTokens: null, scope: { include: ['src/**'], exclude: [] } });
   });
 });
 

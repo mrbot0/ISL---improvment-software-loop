@@ -7,6 +7,7 @@ const formOf = (agent) => ({
   include: agent.scope.include.join('\n'),
   exclude: agent.scope.exclude.join('\n'),
   maxProposals: agent.maxProposals ?? 1,
+  maxTokens: agent.maxTokens ?? '',
 });
 
 /** What an agent is after and which files it may touch. `onSave` answers whether it was saved. */
@@ -27,6 +28,7 @@ export default function ScopeEditor({ agent, onSave }) {
     await onSave({
       objective: form.objective,
       maxProposals: Math.min(5, Math.max(1, Number(form.maxProposals) || 1)),
+      maxTokens: form.maxTokens === '' ? null : Number(form.maxTokens),
       scope: { include: lines(form.include), exclude: lines(form.exclude) },
     });
     setBusy(false);
@@ -48,6 +50,9 @@ export default function ScopeEditor({ agent, onSave }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <Field label={tr('Proposals per run, at most')}>
           <input type="number" min="1" max="5" value={form.maxProposals} onChange={set('maxProposals')} className="input w-24 py-1" />
+        </Field>
+        <Field label={tr('Tokens for one job, at most')} hint={tr('Empty: four times what it usually needs.')}>
+          <input type="number" min="10000" step="1000" value={form.maxTokens} onChange={set('maxTokens')} placeholder={tr('worked out')} className="input w-36 py-1" />
         </Field>
         <button type="submit" className="btn-ghost" disabled={busy || !dirty}>{dirty ? tr('Save') : tr('Saved')}</button>
       </div>
