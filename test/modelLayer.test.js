@@ -27,7 +27,10 @@ process.env.OLLAMA_HOST = `http://127.0.0.1:${local.address().port}`;
 process.env.ISL_LLM_PROVIDER = 'ollama';
 process.env.ISL_LLM_BASE_URL = `http://127.0.0.1:${compat.address().port}/v1`;
 
-await import('./tempDir.js');
+const { tempDir } = await import('./tempDir.js');
+await import('../src/db_iteration.js');
+const { openProjectDb, closeProjectDb } = await import('../src/db.js');
+openProjectDb(`${tempDir('model-layer-db')}/project.db`);
 const { chat, isTransient, answerLimit } = await import('../src/ollama.js');
 const { placeOf, idFor } = await import('../src/core/modelPlace.js');
 const { repeated } = await import('../src/core/repetition.js');
@@ -36,7 +39,7 @@ const { detectModels } = await import('../src/core/models.js');
 const { thinkingPace, watchTokens } = await import('../src/core/pace.js');
 const cost = await import('../src/core/costMeter.js');
 
-after(() => { for (const s of [local, compat]) { s.closeAllConnections(); s.close(); } });
+after(() => { closeProjectDb(); for (const s of [local, compat]) { s.closeAllConnections(); s.close(); } });
 
 const says = (text, extra = {}) => (res) => res.end(line({ message: { content: text }, done: true, prompt_eval_count: 5, eval_count: 5, ...extra }));
 const sse = (text, extra = {}) => (res) => { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, ...extra }] })}\n\n`); res.end('data: [DONE]\n\n'); };
@@ -137,6 +140,47 @@ test('each model reads what it was made for, more only if it fits, and never los
   assert.ok(/^START x+\n\[… \d+ characters left out: this is all the model can read at once …\]\nx+ END$/.test(user.content), user.content.replace(/x{20,}/g, 'x…'));
   assert.ok(user.content.length < 8192 * 3.2);
   assert.ok(ollama.asked[0].options.num_predict >= 512);
+});
+
+test('who judges a change reads all of it: in smaller parts for a small model, or it gives no mark', async () => {
+  const { judgeDiff, partFor } = await import('../src/iteration/verdict.js');
+  const { setModelConfig, resetModelConfig } = await import('../src/core/models.js');
+  setModelConfig({ roles: { review: 'little:3b' } });
+  ollama.info['little:3b'] = { model_info: { 'x.context_length': 4096 } };
+  try {
+    reset();
+    ollama.answer = says('{"score": 88, "reason": "fine"}');
+    const file = (n) => `diff --git a/f${n}.js b/f${n}.js\n--- a/f${n}.js\n+++ b/f${n}.js\n@@ -1,1 +1,40 @@\n${Array.from({ length: 60 }, (_, i) => `+const value${n}_${i} = compute(${i});`).join('\n')}\n`;
+    const diff = Array.from({ length: 8 }, (_, n) => file(n)).join('');
+    const v = await judgeDiff({ role: 'review', system: 'Judge it.', diff });
+    assert.equal(v.score, 88);
+    assert.ok(partFor('little:3b') < 9000 && v.parts > 1);
+    const read = ollama.asked.map((r) => r.messages.at(-1).content).join('\n');
+    for (let n = 0; n < 8; n++) for (const i of [0, 30, 59]) assert.ok(read.includes(`value${n}_${i} `), `value${n}_${i} was read`);
+    assert.ok(!/left out/.test(read));
+    assert.ok(ollama.asked.every((r) => r.truncate === false));
+    assert.equal((await judgeDiff({ role: 'review', system: 'x'.repeat(12_000), diff })).score, null, 'no room for the change next to the question');
+  } finally { resetModelConfig(); }
+  await assert.rejects(chat({ messages: [{ role: 'user', content: 'x'.repeat(90_000) }], model: 'small:3b', whole: true, purpose: 'test' }), { name: 'DoesNotFit' });
+});
+
+test('what a broken answer used is counted, and so is one whose service does not say', async () => {
+  const { pdb } = await import('../src/platform/platformDb.js');
+  const last = () => pdb.prepare('SELECT prompt_tokens p, eval_tokens e, failed f FROM model_usage ORDER BY id DESC LIMIT 1').get();
+  reset();
+  ollama.answer = (res) => { res.write(line({ message: { content: 'y'.repeat(3200) } })); setTimeout(() => res.end(line({ error: 'out of memory' })), 5); };
+  await assert.rejects(chat({ messages: [{ role: 'user', content: 'x'.repeat(6400) }], model: 'here:8b', purpose: 'test' }), /out of memory/);
+  assert.deepEqual({ ...last() }, { p: 2000, e: 1000, f: 1 });
+
+  other.answer = sse('z'.repeat(320)); // no usage in what it sends
+  const { usage } = await chat({ messages: [{ role: 'user', content: 'x'.repeat(640) }], model: 'remote:there-large', purpose: 'test' });
+  assert.deepEqual(usage, { promptTokens: 200, evalTokens: 100 });
+  assert.deepEqual({ ...last() }, { p: 200, e: 100, f: 0 });
+
+  // Refused before it began: nothing was used.
+  ollama.answer = (res) => { res.statusCode = 400; res.end('bad'); };
+  await assert.rejects(chat({ messages: hi, model: 'here:8b', purpose: 'test' }), /400/);
+  assert.deepEqual({ ...last() }, { p: 0, e: 0, f: 1 });
 });
 
 test('it thinks at length to decide, to write and after a failure, not to choose the next file to open', () => {

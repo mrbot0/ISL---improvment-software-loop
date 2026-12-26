@@ -59,8 +59,9 @@ test('a turn that dies mid-stream is retried and returns the complete answer', a
   // The decisive assertion: the caller gets the WHOLE second answer, with no trace of the first.
   assert.equal(out.content, 'complete answer');
   assert.ok(!out.content.includes('par'), 'a partial response must never be mixed into its replacement');
-  assert.equal(out.usage.promptTokens, 11);
-  assert.equal(out.usage.evalTokens, 22);
+  // What the dropped turn had used counts too: one token for "hi", one for "par".
+  assert.equal(out.usage.promptTokens, 11 + 1);
+  assert.equal(out.usage.evalTokens, 22 + 1);
 });
 
 test('the accumulators reset per attempt rather than concatenating', async () => {

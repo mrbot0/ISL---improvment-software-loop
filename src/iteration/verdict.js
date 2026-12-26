@@ -1,6 +1,8 @@
 import { extractJson, llmText } from './llm.js';
 import { VERDICT } from '../core/answerShapes.js';
 import { reviewerFor } from '../core/modelAssignments.js';
+import { roomForWhole } from '../core/modelContext.js';
+import { placeOf } from '../core/modelPlace.js';
 
 /**
  * ONE MARK, FROM A MODEL THAT READ ALL OF THE CHANGE.
@@ -66,7 +68,8 @@ function byLines(text, max) {
  * A diff in pieces that fit in a prompt, cut between files where possible, between hunks where a file
  * is too long, and between lines only inside a hunk that is. Every piece says which file it is about.
  */
-export function splitDiff(diff, max = 20_000) {
+const PART = 20_000;
+export function splitDiff(diff, max = PART) {
   const text = String(diff || '');
   if (!text.trim()) return [];
   if (text.length <= max) return [text];
@@ -97,6 +100,12 @@ const filesOf = (part) => [...new Set([...part.matchAll(/^\+\+\+ b\/(.+?)\t?$|^-
 
 /** Beyond this many parts nobody could follow the change either. The change budget is far below it. */
 export const MAX_PARTS = 16;
+
+/** How long a part may be for this model to read it whole, next to what goes with it (the instructions, the notes). */
+export function partFor(model, withIt = 0) {
+  const { remote, name } = placeOf(model);
+  return remote ? PART : Math.max(2000, Math.min(PART, roomForWhole(name, withIt + 1500)));
+}
 /** A mark this close to the minimum is decided by chance: another model is asked too. */
 export const NEAR = 5;
 
@@ -113,9 +122,17 @@ export const NEAR = 5;
  * @returns {Promise<{score:number|null, reason:string, unread?:string, model:string, sameAsWriter:boolean,
  *   parts:number, second:object|null, tokensIn:number, tokensOut:number}>}
  */
-export async function judgeDiff({ role, system, diff, notes = '', writers = [], floor = 0, signal, logger, ask = llmText }) {
+export async function judgeDiff(of) {
+  const v = await judgeOnce(of);
+  // Nothing was known of the model until it was asked: now its size is, and the parts are made for it.
+  if (!v.notRead) return v;
+  const again = await judgeOnce(of);
+  return { ...again, tokensIn: v.tokensIn + again.tokensIn, tokensOut: v.tokensOut + again.tokensOut };
+}
+
+async function judgeOnce({ role, system, diff, notes = '', writers = [], floor = 0, signal, logger, ask = llmText }) {
   const reader = reviewerFor(role, writers);
-  const parts = splitDiff(diff);
+  const parts = splitDiff(diff, partFor(reader.model, system.length + notes.length));
   const spent = { tokensIn: 0, tokensOut: 0 };
   const base = { model: reader.model, sameAsWriter: reader.sameAsWriter, parts: parts.length, second: null };
   const unread = (why) => ({ ...base, ...spent, score: null, reason: '', unread: why });
@@ -128,7 +145,7 @@ export async function judgeDiff({ role, system, diff, notes = '', writers = [], 
       + `Do not mark this part down for something that belongs to one of those.\n\n${parts[i]}`) + notes;
 
   const once = async (i, model, temperature) => {
-    const messages = { system: `${system}\n\n${VERDICT_FORMAT}`, user: question(i), schema: VERDICT, purpose: role, signal };
+    const messages = { system: `${system}\n\n${VERDICT_FORMAT}`, user: question(i), schema: VERDICT, purpose: role, whole: true, signal };
     for (const attempt of [temperature, 0]) {
       const r = await ask({ ...messages, model, temperature: attempt, ...(attempt === 0 ? { user: `${messages.user}\n\nThe reply must contain the score.` } : {}) });
       spent.tokensIn += r.usage?.promptTokens || 0;
@@ -147,7 +164,7 @@ export async function judgeDiff({ role, system, diff, notes = '', writers = [], 
     } catch (err) {
       if (signal?.aborted) throw new Error('interrupted');
       logger?.warn?.(`${role}: ${reader.model} did not answer: ${err.message}`);
-      return unread(err.message);
+      return { ...unread(err.message), ...(err.name === 'DoesNotFit' && { notRead: true }) };
     }
     if (!v) return unread(`${reader.model} answered without a score`);
     marks.push({ ...v, i });

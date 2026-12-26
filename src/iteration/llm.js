@@ -58,11 +58,11 @@ export async function llmJson({ system, user, model = ollama.model, temperature 
 }
 
 /** Free-text one-shot (e.g. a grader that returns a number we regex out). */
-export async function llmText({ system, user, model = ollama.model, temperature = 0.3, think = false, purpose = 'other', schema = null, signal }) {
+export async function llmText({ system, user, model = ollama.model, temperature = 0.3, think = false, purpose = 'other', schema = null, whole = false, signal }) {
   const messages = [];
   if (system) messages.push({ role: 'system', content: inLanguage(system, purpose) });
   messages.push({ role: 'user', content: user });
-  const { content, usage } = await chat({ messages, model, think, temperature, purpose, schema, signal });
+  const { content, usage } = await chat({ messages, model, think, temperature, purpose, schema, whole, signal });
   return { text: content, usage };
 }
 

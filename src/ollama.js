@@ -1,7 +1,7 @@
 import { ollama as cfg, llm } from './config.js';
 import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
-import { contextFor, roomToAnswer, squeeze } from './core/modelContext.js';
+import { contextFor, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
 import { placeOf } from './core/modelPlace.js';
 import { watchRepetition } from './core/repetition.js';
 import { recordUsage, withinBudget } from './core/costMeter.js';
@@ -10,6 +10,10 @@ import { log } from './logger.js';
 export class OllamaError extends Error {}
 /** The model went round in circles: another try may go better, the same one again does not. */
 export class RepeatsItself extends OllamaError {}
+/** Asked to read the whole of something, and it is more than the model reads at once. */
+export class DoesNotFit extends OllamaError {
+  name = 'DoesNotFit';
+}
 
 /**
  * Is this failure worth trying again?
@@ -135,6 +139,7 @@ export async function health() {
  * @param {string}   [opts.model]
  * @param {boolean}  [opts.think]      expose the reasoning trace
  * @param {number}   [opts.maxTokens]  the longest answer, reasoning included
+ * @param {boolean}  [opts.whole]      refuse (`DoesNotFit`) rather than shorten a prompt that is longer than the model reads
  * @param {function} [opts.onToken]    (text, kind) => void, kind = 'content'|'thinking'
  * @param {AbortSignal} [opts.signal]
  * @returns {Promise<{content: string, thinking: string, toolCalls: Array, cut: boolean}>} `cut`: the answer reached its limit
@@ -148,6 +153,7 @@ export async function chat({
   maxTokens = null,
   purpose = 'chat',
   schema = null,
+  whole = false,
   onToken,
   signal,
 }) {
@@ -168,6 +174,8 @@ export async function chat({
   const tooling = tools?.length ? JSON.stringify(tools).length : 0; // they are read with the rest
   const numCtx = remote ? null : contextFor(name, messages.reduce((n, m) => n + String(m.content ?? '').length, tooling), answer);
   const readable = remote ? messages : squeeze(messages, numCtx, answer, tooling);
+  // Who judges a text must have read it: a part left out could be the one that is wrong.
+  if (whole && readable !== messages) throw new DoesNotFit(`${name} reads ${numCtx} tokens at once, and this is longer`);
   if (readable !== messages) log.warn('ollama', `a prompt for ${name} was longer than the ${numCtx} tokens it reads: its longest text was shortened`);
   const guarded = guardEgress({
     purpose,
@@ -200,6 +208,16 @@ export async function chat({
   let cut = false;
   let usage = { promptTokens: 0, evalTokens: 0 };
 
+  // What was used by the turns that did not end well counts too, and so does an answer whose service does not say how
+  // much it took: both are estimated from the text. A limit on spending that a broken line gets round is not a limit.
+  const lost = { promptTokens: 0, evalTokens: 0 };
+  let taken = false; // the model has taken this turn: from here on it costs
+  let heard = 0; // characters it has written in this turn
+  const sent = tokensIn(safeMessages.reduce((n, m) => n + m.content.length, tooling));
+  const estimate = () => ({ promptTokens: taken ? sent : 0, evalTokens: tokensIn(heard) });
+  const hear = (text, kind) => { taken = true; heard += text.length; onToken?.(text, kind); };
+  const add = (u) => { lost.promptTokens += u.promptTokens; lost.evalTokens += u.evalTokens; };
+
   let reason = think && !cannotThink.has(name);
   let format = schema && !cannotFormat.has(name) ? schema : null;
   let circles = 0; // times it went round in circles
@@ -213,9 +231,12 @@ export async function chat({
   const warmth = () => Math.min(1, temperature + circles * 0.4); // a little less predictable, to come out of the circle
 
   const attemptTurn = async () => {
+    taken = false;
+    heard = 0;
+    usage = { promptTokens: 0, evalTokens: 0 };
     if (remote) {
       ({ content, thinking, toolCalls, cut, usage } = await openaiChat({
-        messages: safeMessages, tools, model: name, temperature: warmth(), maxTokens: answer, schema, onToken, signal, watch: watch(),
+        messages: safeMessages, tools, model: name, temperature: warmth(), maxTokens: answer, schema, onToken: hear, onTaken: () => { taken = true; }, signal, watch: watch(),
       }));
       return;
     }
@@ -229,16 +250,17 @@ export async function chat({
         keep_alive: cfg.keepAlive,
         ...(tools?.length ? { tools } : {}),
         ...(format ? { format } : {}),
+        ...(whole ? { truncate: false } : {}), // longer than it reads after all: an error, not the end of the text alone
         options: { temperature: warmth(), num_ctx: numCtx, num_predict: roomToAnswer(safeMessages, numCtx, answer, tooling), ...(circles ? { repeat_penalty: 1.2 } : {}) },
       },
       signal,
     );
     // Reset per attempt: a half-answer from a dropped stream must not be glued to the next one.
+    taken = true;
     content = '';
     thinking = '';
     toolCalls = [];
     cut = false;
-    usage = { promptTokens: 0, evalTokens: 0 };
     await consumeStream(res, watch());
   };
 
@@ -249,6 +271,7 @@ export async function chat({
         await attemptTurn();
         break;
       } catch (err) {
+        add(estimate());
         // The first question to a model tells whether it can reason, or answer in a given shape: then it is not asked again.
         if (reason && /does not support thinking/i.test(String(err?.message))) {
           cannotThink.add(name);
@@ -273,10 +296,12 @@ export async function chat({
       }
     }
   } catch (err) {
-    meter(null, true);
+    meter(lost, true);
     throw err;
   }
 
+  add(usage.promptTokens || usage.evalTokens ? usage : estimate());
+  usage = lost;
   meter(usage, false);
   return { content, thinking, toolCalls, usage, cut };
 
@@ -306,12 +331,12 @@ export async function chat({
 
       if (msg.thinking) {
         thinking += msg.thinking;
-        onToken?.(msg.thinking, 'thinking');
+        hear(msg.thinking, 'thinking');
         check('thinking', thinking);
       }
       if (msg.content) {
         content += msg.content;
-        onToken?.(msg.content, 'content');
+        hear(msg.content, 'content');
         check('content', content);
       }
       if (msg.tool_calls?.length) toolCalls.push(...msg.tool_calls);

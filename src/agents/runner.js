@@ -11,7 +11,7 @@ import { openTranscript, unfinished } from '../core/transcript.js';
 import { LOOP_AGENTS } from '../iteration/implementer.js';
 import { measureDrafts } from '../tools/measure.js';
 import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
-import { MAX_PARTS, splitDiff } from '../iteration/verdict.js';
+import { MAX_PARTS, partFor, splitDiff } from '../iteration/verdict.js';
 import { createPlan, createProposal, createRun, finishRun, getAgentLessons, getAgentPlaybooks, linkPlanProposal, reopenRun } from '../db.js';
 import { emit } from '../bus.js';
 import { answerLimit, chat, isTransient, toolArgs } from '../ollama.js';
@@ -69,7 +69,7 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
       log.info(agent.id, 'requesting red-team critique of draft', { agentId: agent.id, runId });
       // A critique is a judgement: another model makes it, not the one that wrote the draft.
       const { model } = reviewerFor('review', [choice.model]);
-      const parts = splitDiff(diff);
+      const parts = splitDiff(diff, partFor(model));
       const read = parts.slice(0, MAX_PARTS);
       const said = [];
       for (const [i, part] of read.entries()) {
@@ -86,6 +86,7 @@ export async function runAgent(agent, { trigger = 'loop', instruction = null, si
             'If the change is genuinely sound, say "No blocking concerns." Be terse.',
           user: `Review this diff${read.length > 1 ? ` (part ${i + 1} of ${read.length} of one change)` : ''}:\n\n${part}`,
           temperature: 0.2,
+          whole: true,
           signal,
         });
         said.push(text.trim());

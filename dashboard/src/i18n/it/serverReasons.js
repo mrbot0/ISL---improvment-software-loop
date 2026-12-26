@@ -289,4 +289,5 @@ export default {
   'it answered {0}': 'ha risposto {0}',
   'its answer is not a list of results': 'la sua risposta non è un elenco di risultati',
   'the second reader of the plan found it wrong: {0}': 'chi ha riletto il piano lo ha trovato sbagliato: {0}',
+  '{0} reads {1} tokens at once, and this is longer': '{0} legge {1} token in una volta, e questo è più lungo',
 };

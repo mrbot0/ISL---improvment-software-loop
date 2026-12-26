@@ -19,7 +19,7 @@ export function retryAfter(res) {
   return ms > 0 ? ms : null;
 }
 
-export async function openaiChat({ messages, tools, model, temperature = 0.3, maxTokens = null, schema = null, onToken, signal, watch = () => {} }) {
+export async function openaiChat({ messages, tools, model, temperature = 0.3, maxTokens = null, schema = null, onToken, onTaken, signal, watch = () => {} }) {
   if (!llm.baseUrl) throw new Error('ISL_LLM_BASE_URL is not set for the configured LLM provider');
 
   const formatKey = `${llm.baseUrl} ${model}`;
@@ -45,7 +45,7 @@ export async function openaiChat({ messages, tools, model, temperature = 0.3, ma
   // Not every gateway knows schemas. The prompt asks for the same shape in words, so go on without.
   if (!res.ok) {
     const why = (await res.text()).slice(0, 400);
-    const again = (without = {}) => openaiChat({ messages, tools, model, temperature, maxTokens, schema, onToken, signal, watch, ...without });
+    const again = (without = {}) => openaiChat({ messages, tools, model, temperature, maxTokens, schema, onToken, onTaken, signal, watch, ...without });
     if (res.status === 400 || res.status === 422) {
       if (format && /response_format|json_schema|schema/i.test(why)) { cannotFormat.add(formatKey); return again(); }
       if (maxTokens && !newerLimit.has(formatKey) && /max_completion_tokens/i.test(why)) { newerLimit.add(formatKey); return again(); }
@@ -54,6 +54,7 @@ export async function openaiChat({ messages, tools, model, temperature = 0.3, ma
     throw Object.assign(new Error(`LLM provider ${llm.provider} → ${res.status}: ${why}`), { retryAfterMs: retryAfter(res) });
   }
 
+  onTaken?.();
   let content = '';
   let thinking = '';
   let cut = false;
