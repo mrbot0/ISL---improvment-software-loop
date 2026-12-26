@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { projectRoots } from '../core/projectRoots.js';
 import { runSuite } from '../sandbox/runSuite.js';
-import { createSandbox, removeWorktree } from '../sandbox/worktree.js';
+import { createSandbox, git, removeWorktree } from '../sandbox/worktree.js';
 import { testFileCommand, toolMissing, whyNotRun } from '../iteration/langRunners.js';
 
 /**
@@ -23,6 +23,11 @@ const SCRIPTS = {
   py: { id: 'pytest', bin: 'python', alt: 'python3', ext: 'py' },
 };
 
+/** Is there a file with exactly this name in the commit the copy was made from? When git cannot say, no. */
+function inCommit(root, rel) {
+  try { return git(['ls-tree', '--name-only', '-z', 'HEAD', '--', rel], root).split('\0').includes(rel); } catch { return false; }
+}
+
 const median = (list) => { const s = [...list].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 const lastLine = (out) => String(out || '').trim().split('\n').pop().trim().slice(0, 200);
 
@@ -39,7 +44,7 @@ export function put(root, version) {
  * @param {Map}    before    each changed file as it was before the change, null when it did not exist
  * @param {object} what      { script, language } a small program of the agent, or { test } a test file of the project
  */
-export async function measure(root, before, { script = null, language = 'js', test = null, project = '.' } = {}, { run = runSuite, now = Date.now } = {}) {
+export async function measure(root, before, { script = null, language = 'js', test = null, project = '.' } = {}, { run = runSuite, now = Date.now, tracked = inCommit } = {}) {
   if (!before.size) return 'Nothing has changed yet, so there is no before and after. Make the change first, then measure.';
   let probe;
   let temporary = null;
@@ -50,8 +55,9 @@ export async function measure(root, before, { script = null, language = 'js', te
     const kind = SCRIPTS[String(language).toLowerCase().replace(/^javascript$/, 'js').replace(/^python$/, 'py')];
     if (!kind) return 'A script can be in "js" or "py". For another language give the path of a test file in "test".';
     // A Python script runs outside the container that a JavaScript one gets. It is for who changed Python that was already
-    // there, whose tests run in the same place: a file the agent has just written opens nothing.
-    if (kind.ext === 'py' && ![...before].some(([f, was]) => was !== null && f.endsWith('.py'))) return 'You have not changed any Python file of the project. Write the script in "js", or give the path of a test file in "test".';
+    // there, whose tests run in the same place: a file the agent has just written opens nothing. The commit says what was
+    // there, not what this task remembers, and by its exact name.
+    if (kind.ext === 'py' && ![...before.keys()].some((f) => f.endsWith('.py') && tracked(root, f))) return 'You have not changed any Python file of the project. Write the script in "js", or give the path of a test file in "test".';
     if (typeof script !== 'string' || !script.trim()) return 'Give a small program in "script", or the path of a test file in "test".';
     const dir = String(project).replace(/\\/g, '/').replace(/\/+$/, '') || '.';
     if (dir !== '.' && !projectRoots(root).includes(dir)) return `There is no project in "${dir}".`;

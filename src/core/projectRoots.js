@@ -103,6 +103,8 @@ const TEST_DIR = /(^|\/)(__tests__|tests?|specs?|testdata|androidTest|[\w.]*Test
 const TEST_NAME = /\.(test|spec)\.[^/]+$|(^|\/)(test_[^/]+|conftest)\.py$|_(test|spec)\.\w+$|[a-z0-9]Tests?\.(java|kt|scala|groovy|cs|fs|vb|swift|php)$/;
 
 /** Whether a file is test code, by the conventions of the languages ISL knows. */
+/** Is it the NAME that says it is a test, wherever the file is? */
+export const hasTestName = (file) => TEST_NAME.test(file);
 export const isTestPath = (file) => TEST_DIR.test(file) || TEST_NAME.test(file);
 /** The same, for who works by globs: the scope of an agent. */
 export const TEST_GLOBS = Object.freeze([
