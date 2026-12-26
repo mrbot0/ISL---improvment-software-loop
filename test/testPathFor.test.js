@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findTestFile, isTestPath, testPathFor } from '../src/iteration/implementer.js';
-import { testMark } from '../src/core/projectRoots.js';
+import { mayMoveTest, testMark } from '../src/iteration/testMoves.js';
 
 /**
  * Where a test file lives beside its source.
@@ -82,6 +83,26 @@ test('a test file is recognised in any language, and ordinary names are not', ()
 });
 
 test('the mark of a test is what its suite looks for', () => {
-  const marks = { 'tests/test_x.py': 'test_', 'x.spec.py': '.spec', 'a/conftest.py': 'conftest.py', 'a/x_test.go': '_test', 'a/LoanTest.java': 'Test', 'a/LoanTests.cs': 'Tests', 'a/x.test.ts': '.test', 'src/contest.py': '', 'tests/x.js': '' };
+  const marks = { 'tests/test_x.py': 'test_', 'x.spec.py': '', 'a/conftest.py': 'conftest.py', 'a/x_test.go': '_test', 'a/LoanTest.java': 'Test', 'a/LoanTests.cs': 'Tests', 'a/x.test.ts': '.test', 'src/contest.py': '', 'tests/x.js': '', 'x.test.old.js': '', 'test_x.test.js': '.test', 'pkg/util_test.py': '_test' };
   for (const [file, mark] of Object.entries(marks)) assert.equal(testMark(file), mark, file);
+});
+
+test('a test goes only where its suite finds it', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moves-'));
+  const git = (...a) => execFileSync('git', a, { cwd: root, stdio: 'ignore' });
+  for (const f of ['test/price.test.js', 'src/a.test.js', 'tests/test_x.py', 'pkg/one.js']) {
+    fs.mkdirSync(path.join(root, path.dirname(f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), '');
+  }
+  git('init', '-q'); git('add', '-A');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x');
+  fs.writeFileSync(path.join(root, 'pkg/new.test.js'), ''); // written now: it says nothing about where the suite looks
+  const may = (from, to) => mayMoveTest(root, from, to);
+  for (const to of ['test/cost.test.js', 'test/money/price.test.js', 'src/price.test.js']) assert.ok(may('test/price.test.js', to), to);
+  for (const to of ['test/price.spec.js', 'test/price.test.old.js', 'test/price.js', 'pkg/price.test.js', 'test/fixtures/price.test.js', 'test/node_modules/price.test.js', 'test/.old/price.test.js', 'price.test.ts']) {
+    assert.ok(!may('test/price.test.js', to), to);
+  }
+  for (const to of ['tests/x.spec.py', 'tests/conftest.py', 'tests/x_test.py']) assert.ok(!may('tests/test_x.py', to), to);
+  assert.ok(may('tests/test_x.py', 'tests/unit/test_x.py'));
+  fs.rmSync(root, { recursive: true, force: true });
 });

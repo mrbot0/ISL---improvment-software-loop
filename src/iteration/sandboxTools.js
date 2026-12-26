@@ -6,7 +6,8 @@ import { matchesAny } from '../glob.js';
 import { forbiddenPaths } from '../core/governance.js';
 import { changedFiles, git } from '../sandbox/worktree.js';
 import { runSuite } from '../sandbox/runSuite.js';
-import { isTestPath, projectRoots, projectsTouched, testMark } from '../core/projectRoots.js';
+import { isTestPath, projectRoots, projectsTouched } from '../core/projectRoots.js';
+import { mayMoveTest } from './testMoves.js';
 import { asData } from '../core/untrusted.js';
 import { parseCheckAll, testCommandFor, testFileCommand, toolMissing, whyNotRun } from './langRunners.js';
 import { queryIndex } from '../context/knowledgeIndex.js';
@@ -340,10 +341,8 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {} 
       if (fs.existsSync(b.abs)) return `There is already something at ${b.rel}. Choose another name, or delete it first.`;
       const isNew = created.has(a.rel);
       if (movedTests.has(a.rel) || (original.get(a.rel) !== null && isTestPath(a.rel))) {
-        // Under a name no suite looks for, a test is deleted without saying so.
-        const runs = (rel, how) => { try { return !!testFileCommand(sandboxRoot, rel, how); } catch { return false; } };
-        if (!isTestPath(b.rel) || path.extname(a.rel) !== path.extname(b.rel) || testMark(a.rel) !== testMark(b.rel) || (runs(a.rel) && !runs(b.rel, { planned: true }))) {
-          return `${a.rel} is a test, and ${b.rel} is not a place where tests are looked for. Give it a name that says it is a test.`;
+        if (!mayMoveTest(sandboxRoot, a.rel, b.rel)) {
+          return `${a.rel} is a test, and ${b.rel} is not a place where tests are looked for. Keep the kind of name it has, and its folder or one that already has tests like it.`;
         }
         movedTests.delete(a.rel);
         movedTests.add(b.rel);

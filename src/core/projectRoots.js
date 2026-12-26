@@ -102,15 +102,6 @@ export function repoFiles(root) {
 const TEST_DIR = /(^|\/)(__tests__|tests?|specs?|testdata|androidTest|[\w.]*Tests)\//;
 const TEST_NAME = /\.(test|spec)\.[^/]+$|(^|\/)(test_[^/]+|conftest)\.py$|_(test|spec)\.\w+$|[a-z0-9]Tests?\.(java|kt|scala|groovy|cs|fs|vb|swift|php)$/;
 
-/**
- * The part of a name that says it is a test: `test_` of test_x.py, `.spec` of x.spec.js. Each suite looks for its own,
- * so a test that changes this one is no longer collected. Empty when the name does not say it.
- */
-export function testMark(file) {
-  const name = String(file).split('/').pop();
-  if (!TEST_NAME.test(name)) return '';
-  return /^conftest\.py$|^test_|\.(?:test|spec)(?=\.)|_(?:test|spec)(?=\.)|Tests?(?=\.)/.exec(name)?.[0] ?? '';
-}
 /** Whether a file is test code, by the conventions of the languages ISL knows. */
 export const isTestPath = (file) => TEST_DIR.test(file) || TEST_NAME.test(file);
 /** The same, for who works by globs: the scope of an agent. */
