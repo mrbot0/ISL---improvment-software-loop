@@ -22,7 +22,7 @@ const { BaseManager } = await import('../src/managers/baseManager.js');
 const { startManagers, stopManagers } = await import('../src/managers/index.js');
 const policy = await import('../src/managers/policy.js');
 const advice = await import('../src/managers/advice.js');
-const { doAction, isAction, needsFor } = await import('../src/managers/actions.js');
+const { doAction, isAction, doneAlone, rightsOf } = await import('../src/managers/actions.js');
 const measures = await import('../src/managers/measures.js');
 const { changesOf, historyOf } = await import('../src/managers/history.js');
 const { tryThreshold } = await import('../src/managers/replay.js');
@@ -124,7 +124,7 @@ test('every action a manager proposes is in the closed list, and one that is not
   await assert.rejects(doAction({ do: 'run_agent', agent: 'tests' }), /tests is switched off/);
   assert.match(await doAction({ do: 'set_parallel', value: 3 }), /Up to 3/);
   assert.equal(controller.maxParallel, 3);
-  assert.equal(needsFor({ do: 'agent_off' }), 'scope.write');
+  assert.equal(rightsOf({ do: 'agent_off' }).capability, 'scope.write');
 });
 
 /* ───────────────────────────── who decides ───────────────────────────── */

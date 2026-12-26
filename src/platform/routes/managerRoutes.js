@@ -2,7 +2,7 @@ import { ACTIVE_PROJECT_ID } from '../../config.js';
 import { getAllManagerBriefs, listManagerMessages } from '../../db.js';
 import { agentsOf, setManagerOf } from '../../core/modelAssignments.js';
 import { defineTerm, forgetTerm, glossary, wordsToExplain } from '../../context/glossary.js';
-import { doAction, isAction, needsFor } from '../../managers/actions.js';
+import { doAction, isAction, rightsOf } from '../../managers/actions.js';
 import { adviceRecord, decideAdvice, getAdvice, listAdvice } from '../../managers/advice.js';
 import { blocksOf } from '../../managers/details.js';
 import { questionsFor, stopsWithout } from '../../managers/duties.js';
@@ -18,6 +18,8 @@ import { can } from '../rbac.js';
 
 const fail = (message, status) => { throw Object.assign(new Error(message), { status }); };
 const who = (req) => req.user?.email || req.user?.id || 'operator';
+/** @param {{capability: string, admin?: boolean}} rights */
+export const allowed = (user, { capability, admin }) => can(ACTIVE_PROJECT_ID, user, capability) && (!admin || user?.role === 'admin');
 
 /** Do what the button of an advice does, and remember that somebody did it. Also what the chat uses. */
 export async function followAdvice(id, { user, by }) {
@@ -25,8 +27,8 @@ export async function followAdvice(id, { user, by }) {
   if (!a) fail(`there is no advice #${id}`, 404);
   if (a.endedAt) fail('this advice is no longer true: nothing was done', 409);
   if (!isAction(a.action)) return { advice: decideAdvice(id, { decision: 'follow', by }), said: null };
-  const needs = needsFor(a.action);
-  if (needs && !can(ACTIVE_PROJECT_ID, user, needs)) fail('your role in this project does not allow what this advice asks for', 403);
+  const rights = rightsOf(a.action);
+  if (rights && !allowed(user, rights)) fail('your role in this project does not allow what this advice asks for', 403);
   const said = await doAction(a.action, { by });
   return { advice: decideAdvice(id, { decision: 'follow', by }), said };
 }

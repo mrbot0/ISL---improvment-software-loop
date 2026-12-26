@@ -11,6 +11,8 @@
  *
  * What it uses is loaded when it runs: the managers are part of what these files load.
  */
+import { mayGoAlone, rightsFor } from '../reliability/signalRights.js';
+
 const need = (ok, message) => { if (!ok) throw Object.assign(new Error(message), { status: 409 }); };
 const theLoop = async () => (await import('../core/controller.js')).controller;
 const agents = async (id) => {
@@ -56,7 +58,7 @@ const ACTIONS = {
     },
   },
   apply_signal: {
-    needs: 'loop.run', about: whatever, alone: true,
+    needs: ({ signal }) => rightsFor(signal), about: whatever, alone: ({ signal }) => mayGoAlone(signal),
     async run({ signal }, { by }) {
       const { applySignal } = await import('../reliability/reliabilityManager.js');
       need(!(await applySignal(signal, { by })).alreadyDone, 'this correction has already been dealt with');
@@ -64,7 +66,7 @@ const ACTIONS = {
     },
   },
   undo_signal: {
-    needs: 'loop.run', about: whatever,
+    needs: ({ signal }) => rightsFor(signal, { undo: true }), about: whatever,
     async run({ signal }, { by }) {
       const { undoSignal } = await import('../reliability/reliabilityManager.js');
       await undoSignal(signal, { by });
@@ -102,9 +104,16 @@ const ACTIONS = {
 };
 
 export const isAction = (a) => !!a && Object.hasOwn(ACTIONS, a.do);
-export const needsFor = (a) => ACTIONS[a.do].needs;
+/** What is asked of who follows it: `{ capability, admin }`, or null when anybody may. */
+export function rightsOf(a) {
+  const { needs } = ACTIONS[a.do];
+  return typeof needs === 'function' ? needs(a) : needs && { capability: needs };
+}
 export const aboutOf = (a) => (isAction(a) ? ACTIONS[a.do].about?.(a) ?? null : null);
-export const doneAlone = (a) => isAction(a) && !!ACTIONS[a.do].alone;
+export function doneAlone(a) {
+  const alone = isAction(a) && ACTIONS[a.do].alone;
+  return typeof alone === 'function' ? alone(a) : !!alone;
+}
 
 /** @returns {Promise<string>} what was done, in one sentence */
 export async function doAction(action, { by = 'operator' } = {}) {

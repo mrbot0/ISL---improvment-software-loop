@@ -15,6 +15,8 @@ import {
 import { ingestDocuments } from '../context/ingest.js';
 import { refreshCodeStats } from '../context/codeScan.js';
 import { listDocuments, getDocument, listFindings, resolveFinding } from '../context/contextDb.js';
+import { rightsFor } from '../reliability/signalRights.js';
+import { allowed } from './routes/managerRoutes.js';
 import { reliabilityReport, distillImprovements, setSignalStatus, applySignal, undoSignal } from '../reliability/reliabilityManager.js';
 import { researchProposals } from '../iteration/researcher.js';
 import { landedCommits, describeCommits, commitDetail } from '../summary.js';
@@ -740,6 +742,9 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     wrap(async (req, res) => {
       const action = req.params.action;
       const id = Number(req.params.id);
+      if ((action === 'apply' || action === 'undo') && !allowed(req.user, rightsFor(id, { undo: action === 'undo' }))) {
+        return res.status(403).json({ error: 'your role in this project does not allow what this correction changes' });
+      }
       if (action === 'apply') {
         // Actually apply the fix (update the agent / run params / manager), not just mark it.
         const r = await applySignal(id, { by: req.user?.email });

@@ -13,6 +13,7 @@ import { lessonsNotLanding } from '../memory/lessonImpact.js';
 import { managerOf } from '../core/modelAssignments.js';
 import { recentMetrics } from '../managers/measures.js';
 import { threshold } from '../managers/policy.js';
+import { safePatch } from './signalRights.js';
 import { getOutcome, judgeTrials, listOutcomes, markUndone, putOnTrial } from './outcomes.js';
 import { getProposal } from '../db.js';
 import {
@@ -411,7 +412,7 @@ export async function distillImprovements({ signal } = {}) {
   for (const s of out) {
     const applyTo = ['agent', 'control', 'manager', 'none'].includes(s.applyTo) ? s.applyTo : 'none';
     // Only accept patches for agents that exist.
-    let patch = s.patch && typeof s.patch === 'object' ? s.patch : null;
+    const patch = safePatch(applyTo, s.patch);
     if (applyTo === 'agent' && (!s.agentId || !AGENT_IDS.includes(s.agentId))) continue;
     upsertSignal({
       agentId: s.agentId && AGENT_IDS.includes(s.agentId) ? s.agentId : null,
@@ -420,7 +421,7 @@ export async function distillImprovements({ signal } = {}) {
       evidence: s.evidence || null,
       confidence: s.confidence ?? null,
       applyTo,
-      patch: applyTo === 'none' ? null : patch,
+      patch,
     });
   }
   emit('reliability.distilled', { produced: out.length });
@@ -464,7 +465,7 @@ export async function applySignal(id, { by = 'operator' } = {}) {
   if (!s) throw new Error(`Unknown signal #${id}`);
   if (s.status !== 'open') return { alreadyDone: true, signal: s };
 
-  const done = await change(s, { by: 'reliability', note: String(s.recommendation || '').slice(0, 300) });
+  const done = await change({ ...s, patch: safePatch(s.applyTo, s.patch) }, { by: 'reliability', note: String(s.recommendation || '').slice(0, 300) });
   setSignalStatus(id, 'applied');
   if (done) putOnTrial(s, { ...done, by });
   const applied = done?.applied ?? null;

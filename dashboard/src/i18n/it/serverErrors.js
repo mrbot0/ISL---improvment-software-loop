@@ -165,4 +165,5 @@ export default {
   'no service asks another for something that can be tried without changing anything': 'nessun servizio chiede a un altro qualcosa che si possa provare senza cambiare niente',
   'the services are not running, or none has a port open on this machine. Start them from the Workbench page': 'i servizi non sono accesi, o nessuno ha una porta aperta su questo computer. Avviali dalla pagina Workbench',
   'there is nothing to put back for this correction': 'per questa correzione non c\'è niente da rimettere com\'era',
+  'your role in this project does not allow what this correction changes': 'il tuo ruolo in questo progetto non permette quello che questa correzione cambia',
 };
