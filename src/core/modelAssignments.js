@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { SPECIALISTS, loopAgents, specialist } from '../agents/specialists.js';
+import { SPECIALISTS, everyAgent, specialist } from '../agents/specialists.js';
 import { db, getSetting, registerSchema, setSetting } from '../db.js';
 import { chosenModelFor, modelFor } from '../config.js';
 import { placeOf } from './modelPlace.js';
@@ -49,7 +49,7 @@ export const OWNERS = Object.freeze(Object.fromEntries(Object.entries(FIRST).map
 const OWNER_OF = Object.freeze(Object.fromEntries(Object.entries(OWNERS).flatMap(([m, agents]) => agents.map((a) => [a, m]))));
 /** An agent somebody added says itself which manager looks after it. */
 const ownerOf = (agentId) => OWNER_OF[agentId] ?? (specialist(agentId)?.owner || null);
-export const assignableAgents = () => loopAgents();
+export const assignableAgents = () => everyAgent();
 
 /** Who gets an agent somebody adds, by the kind of work it says it does. */
 export const FIRST_THEME_OWNER = Object.freeze({

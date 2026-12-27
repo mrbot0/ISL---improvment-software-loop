@@ -2,6 +2,7 @@ import { FIRST_THEME_OWNER, managerNames } from '../core/modelAssignments.js';
 import { THEMES } from '../core/scope.js';
 import { addAgent, db, getAgent } from '../db.js';
 import { takeOut } from '../platform/undo.js';
+import { ROLES } from './pluginFolder.js';
 import { BUILT_IN } from './specialists.js';
 
 /**
@@ -10,14 +11,24 @@ import { BUILT_IN } from './specialists.js';
  * It says what it is about; how agents work here — the tools, the limits, the review — is the same for all of them and
  * is not its to change. From then on it is one of them: the planner can give it work, it has a manager, a model, a
  * record of what landed.
+ *
+ * One that comes from a plugin (`plugins.js`) says more: what it does with a change (`role`), when it is called to judge
+ * one (`calledFor`), the guides it can open and the file it was read from.
  */
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const text = (v, most) => String(v ?? '').trim().slice(0, most);
 const globs = (v) => [...new Set((Array.isArray(v) ? v : []).map((g) => text(g, 200).replace(/\\/g, '/').replace(/^\.?\//, '')).filter((g) => g && !g.split('/').includes('..')))].slice(0, 40);
 
-export function createAgent({ name, description, instructions, theme, owner, include, exclude } = {}) {
+export const idOf = (name) => text(name, 120).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+const texts = (v, most) => (Array.isArray(v) ? v : []).map((x) => text(x, 200)).filter(Boolean).slice(0, most);
+const callsOf = (c) => (c && typeof c === 'object' ? { globs: texts(c.globs, 40), words: texts(c.words, 60), facts: texts(c.facts, 5), tags: texts(c.tags, 20) } : null);
+
+/** What an agent does with a change, when it is called and what it may open: the same form, whoever writes it down. */
+export const tradeFrom = ({ role, calledFor, guides }) => ({ role: ROLES.includes(role) ? role : 'writes', calledFor: callsOf(calledFor), guides: texts(guides, 12) });
+
+export function createAgent({ id: wanted, name, description, instructions, theme, owner, include, exclude, role, calledFor, guides, plugin } = {}, origin) {
   const called = text(name, 60);
-  const id = called.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+  const id = wanted ?? idOf(called);
   const about = text(description, 200);
   const said = text(instructions, 20_000);
   if (id.length < 2) throw bad('Give the agent a name.');
@@ -29,8 +40,12 @@ export function createAgent({ name, description, instructions, theme, owner, inc
   addAgent({
     id, name: called, description: about, objective: about, systemPrompt: said, maxProposals: 1,
     scope: { include: files.length ? files : ['**/*'], exclude: globs(exclude) },
-    custom: { theme: kind, owner: managerNames().includes(owner) ? owner : FIRST_THEME_OWNER[kind] },
-  });
+    custom: {
+      theme: kind, owner: managerNames().includes(owner) ? owner : FIRST_THEME_OWNER[kind],
+      ...(role || plugin ? tradeFrom({ role, calledFor, guides }) : {}),
+      ...(plugin ? { plugin } : {}),
+    },
+  }, origin);
   return getAgent(id);
 }
 

@@ -58,7 +58,7 @@ export default function Instructions({ agent, onUpdate, toast }) {
                     <span className="text-slate-200">{tr('Version {n}', { n: v.version })}</span>
                     {v.active && <span className="text-emerald-300">{tr('in use')}</span>}
                     {trial?.after.version === v.version && <span className="text-sky-300">{tr('being tried')}</span>}
-                    <span className="text-slate-500">{v.by === 'isl' ? tr('comes with ISL') : tr('written here')} · {ago(v.createdAt)}</span>
+                    <span className="text-slate-500">{v.by === 'isl' ? tr('comes with ISL') : v.from ? tr('from {name}', { name: v.from }) : tr('written here')} · {ago(v.createdAt)}</span>
                     <span className="ml-auto flex gap-1.5">
                       <button type="button" className="btn-ghost" aria-expanded={read === v.version} onClick={() => setRead((r) => (r === v.version ? null : v.version))} aria-label={tr('Read version {n}', { n: v.version })}>{tr('Read')}</button>
                       {!v.active && <button type="button" className="btn-ghost" disabled={busy} onClick={() => restore(v)} aria-label={tr('Use version {n}', { n: v.version })}>{tr('Use this version')}</button>}

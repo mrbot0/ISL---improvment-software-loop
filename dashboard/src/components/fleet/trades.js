@@ -1,0 +1,32 @@
+import { AGENT_META } from '../ui.jsx';
+
+/** What an agent does with a change. The ones that come with ISL all write. */
+export const TRADES = {
+  writes: { group: 'They write', one: 'Writes changes', says: 'They get work from the plan of each run, like the agents of ISL, and can propose changes on their own.' },
+  reviews: { group: 'They judge', one: 'Judges the changes of others', says: 'Before a change gets its mark, the ones that know what it touches read it and say what is wrong. They write nothing.' },
+  advises: { group: 'They advise', one: 'Answers when asked', says: 'The other agents of the same manager can ask them a question, and you can run them by hand. They write nothing.' },
+};
+export const tradeOf = (agent) => (TRADES[agent.custom?.role] ? agent.custom.role : 'writes');
+
+/* One that was added has the sign of its kind of work. */
+const OF_A_THEME = { backend: 'api', architecture: 'refactor' };
+export const metaOf = (agent) => AGENT_META[agent.id] ?? AGENT_META[OF_A_THEME[agent.custom?.theme] ?? agent.custom?.theme] ?? { icon: 'agents', tint: 'text-slate-300' };
+
+const flat = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** The agents that answer to what was written and chosen. `from` is the name of a plugin, `isl`, or nothing. */
+export function pickAgents(agents, { text = '', trade = 'all', from = '' }) {
+  const words = flat(text).split(/\s+/).filter(Boolean);
+  return agents.filter((a) => (trade === 'all' || tradeOf(a) === trade)
+    && (!from || (from === 'isl' ? !a.custom : a.custom?.plugin?.name === from))
+    && words.every((w) => flat(`${a.name} ${a.id} ${a.description}`).includes(w)));
+}
+
+/** The plugins some of these agents come from, with how many. */
+export function pluginsOf(agents) {
+  const all = new Map();
+  for (const a of agents) {
+    const p = a.custom?.plugin;
+    if (p) all.set(p.name, { ...p, agents: (all.get(p.name)?.agents ?? 0) + 1 });
+  }
+  return [...all.values()];
+}

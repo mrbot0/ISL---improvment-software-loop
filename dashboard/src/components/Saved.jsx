@@ -5,7 +5,7 @@ import { chartImage, fileName, saveFile, tableRows, toCsv, toPng } from './savin
 import { t as tr } from '../i18n.js';
 
 const CSV = 'text/csv;charset=utf-8';
-const LINK = 'inline-flex items-center gap-1 rounded text-[11px] text-slate-500 hover:text-slate-200';
+const LINK = 'inline-flex min-w-6 items-center justify-center gap-1 rounded text-[11px] text-slate-500 hover:text-slate-200';
 
 /** A table that can be taken away as a file. `name` is what the file is called. */
 export function SavedTable({ name, className = '', children, ...rest }) {

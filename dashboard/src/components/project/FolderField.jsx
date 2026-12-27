@@ -106,7 +106,7 @@ function FolderAnswer({ result: r }) {
 }
 
 /** The folders of the machine ISL runs on, one at a time. */
-function FolderBrowser({ start, onPick }) {
+export function FolderBrowser({ start, onPick }) {
   const [dir, setDir] = useState(start);
   const res = useResource(`folders:${dir}`, () => api.browseFolders(dir));
   const at = res.data;

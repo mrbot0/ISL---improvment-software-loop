@@ -282,4 +282,9 @@ export default {
   'This project has a team of its own, already at work: open it from Projects.': 'Questo progetto ha una squadra sua, già al lavoro: aprilo da Progetti.',
   'Its folder is also the one of {0}, which has a team at work there.': 'La sua cartella è anche quella di {0}, che ha già una squadra al lavoro lì.',
   'the record {0} is being written by too many at once': 'il registro {0} è scritto da troppi insieme',
+  'Write the whole path of the folder of the plugin.': 'Scrivi il percorso completo della cartella del plugin.',
+  'This folder is not there.': 'Questa cartella non c\'è.',
+  'There are no agents in this folder: a plugin keeps them in “agents”, one file each.': 'In questa cartella non ci sono agenti: un plugin li tiene in “agents”, un file ciascuno.',
+  'No agent here comes from this plugin.': 'Nessun agente di questo progetto viene da questo plugin.',
+  'the model did not answer with a list of points': 'il modello non ha risposto con un elenco di punti',
 };

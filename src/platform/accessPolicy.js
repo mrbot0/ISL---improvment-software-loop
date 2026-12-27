@@ -44,6 +44,7 @@ const RULES = [
   [/^\/api\/(schedule|writing-language)$/, 'scope.write'],
   [/^\/api\/models\/(config|reset|adopt|assignments|routing)(\/|$)/, 'scope.write'],
   [/^\/api\/looks\/pages$/, 'scope.write'],
+  [/^\/api\/agents\/plugins(\/|$)/, 'scope.write'],
   [/^\/api\/(control\/config|agents(\/[^/]+(\/prompts\/.*)?)?)$/, 'scope.write'],
 
   [/^\/api\/(backlog|structural|coverage\/seed|frontend-audit|cross-project|memory|bestpractices)(\/|$)/, 'backlog.write'],

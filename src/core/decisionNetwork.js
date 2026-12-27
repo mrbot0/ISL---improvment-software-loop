@@ -1,5 +1,5 @@
 import { REPO_ROOT } from '../config.js';
-import { isSchema, loopAgents, specialistsFor } from '../agents/specialists.js';
+import { isSchema, loopAgents, specialist, specialistsFor } from '../agents/specialists.js';
 import { db } from '../db.js';
 import { isTestPath, owningProject, repoShape } from './projectRoots.js';
 
@@ -34,7 +34,9 @@ const INTERFACE = /\.(jsx|tsx|vue|svelte|astro|css|scss|sass|less|html|storyboar
 function candidateAgentsFor(files = [], hint = null) {
   if (files.some(isSchema)) return ['database'];
   const first = firstAgentsFor(files);
-  return first.length === 1 ? first : [...first, ...specialistsFor(files, hint)];
+  if (first.length > 1) return [...first, ...specialistsFor(files, hint)];
+  // Files with one natural owner: only somebody of a plugin who is good at exactly this, and was asked for by name.
+  return specialist(hint)?.plugin ? [...first, ...specialistsFor(files, hint).filter((id) => id === hint)] : first;
 }
 
 function firstAgentsFor(files) {

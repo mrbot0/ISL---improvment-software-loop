@@ -106,6 +106,11 @@ toward strictness.
 | ⬆️ **Upgrade Engineer** | A new major version of a framework, in steps that can be tried |
 | 🐞 **Debugger** | An error you paste: finds the cause, shows it with a test, corrects it |
 
+**You can bring in the team of a Claude Code plugin.** Name its folder on the page of the agents, and all of them come to work
+on the project, each with its own trade: the ones that write get tasks, the ones that judge read the changes about what they
+know before the mark is given, the ones that advise answer the others. The folder is only read, and none of its programs is
+run. More in [ISL.md](ISL.md), section 10.
+
 Each one gets, in its prompt: the project profile, the rules it must not break, the risks already
 recorded for that area, and **the standing rules** — lessons drawn from defects that reached users
 after crossing an entirely green pipeline.

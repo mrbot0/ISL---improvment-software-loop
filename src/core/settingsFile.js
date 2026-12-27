@@ -31,9 +31,11 @@ const FORMAT = 'isl-settings';
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 
+const OF_AN_ADDED_ONE = ['theme', 'owner', 'role', 'calledFor'];
 const agentAsSaved = (a) => ({
   enabled: a.enabled, maxProposals: a.maxProposals, maxTokens: a.maxTokens ?? null, scope: a.scope, objective: a.objective, instructions: a.systemPrompt,
-  ...(a.custom ? { custom: { name: a.name, description: a.description, ...a.custom } } : {}),
+  // Not the folder it was read from: that belongs to this computer.
+  ...(a.custom ? { custom: { name: a.name, description: a.description, ...pick(a.custom, OF_AN_ADDED_ONE) } } : {}),
 });
 
 /** `[part, how it is read, how it is written]`. The order is the one in which they are written. */
@@ -80,7 +82,7 @@ const PARTS = {
         let at = id;
         if (!getAgent(id)) {
           if (!a?.custom) continue; // an agent of another version of ISL
-          at = createAgent({ ...a.custom, instructions: a.instructions, include: a.scope?.include, exclude: a.scope?.exclude }).id;
+          at = createAgent({ ...pick(a.custom, ['name', 'description', ...OF_AN_ADDED_ONE]), instructions: a.instructions, include: a.scope?.include, exclude: a.scope?.exclude }).id;
         }
         updateAgent(at, { ...pick(a, ['enabled', 'maxProposals', 'maxTokens', 'objective']), scope: a.scope, systemPrompt: a.instructions }, { by, note: 'From a settings file' });
       }

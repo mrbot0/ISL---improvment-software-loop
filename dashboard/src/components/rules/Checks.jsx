@@ -118,6 +118,9 @@ export function QualityGates({ toast, canWrite = true }) {
                 </select>
               </Field>
             </div>
+            <Field label={tr('Specialists that read a change')} hint={tr('Only the agents that judge, and only those that know what the change touches. Each one is one more question to the model. With 0 nobody is called.')}>
+              <input type="number" min="0" max="6" className="input w-28" value={form.value.specialists} disabled={!canWrite} onChange={(e) => form.set({ specialists: e.target.value === '' ? '' : Number(e.target.value) })} />
+            </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               {SWITCHES.map(([k, label, hint]) => <Check key={k} label={tr(label)} hint={tr(hint)} checked={form.value[k]} disabled={!canWrite} onChange={(on) => form.set({ [k]: on })} />)}
             </div>

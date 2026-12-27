@@ -2,6 +2,7 @@ import { runSuite } from '../sandbox/runSuite.js';
 import { projectsTouched } from '../core/projectRoots.js';
 import { judgeDiff } from './verdict.js';
 import { findDeadCode } from './deadCode.js';
+import { askSpecialists } from './specialistReview.js';
 import { scanDiff, scorePenalty } from './securityGate.js';
 import { scanSafety } from './safetyGate.js';
 import { parseCheckAll, testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
@@ -46,7 +47,7 @@ const howRead = (v) => [
  * @returns {Promise<{score:number|null, unread?:string, tooLong?:boolean, summary:string}>} `unread` says why nobody
  *   judged it. That is not a mark, good or bad: the caller must not let the change through.
  */
-export async function review({ diff, sandboxRoot, tasks = [], writers = [], floor = 0, signal, logger = log.for('reviewer') }) {
+export async function review({ diff, sandboxRoot, tasks = [], writers = [], floor = 0, iterationId = null, signal, logger = log.for('reviewer') }) {
   // Fast structural gate first — POLYGLOT: syntax-check every changed file in whatever
   // language it is (JS, Python, Ruby, PHP, Go…), skipping languages whose toolchain isn't
   // installed rather than failing them.
@@ -91,13 +92,16 @@ export async function review({ diff, sandboxRoot, tasks = [], writers = [], floo
     (briefing ? `\n\n${briefing}` : '') +
     (memHint ? `\n\n${memHint}` : '');
 
+  // Who knows about what this change touches reads it first, and the reviewer checks what they say.
+  const others = await askSpecialists({ diff, tasks, writers, iterationId, signal, logger });
   const promises = promisesOf(tasks);
   const notes = [
     promises,
+    others.notes,
     dead.length && `STATIC ANALYSIS ALREADY FOUND DEAD CODE in this diff (treat as fact):\n${dead.map((d) => `- ${d.message}`).join('\n')}`,
   ].filter(Boolean).map((n) => `\n\n${n}`).join('');
   const v = await judgeDiff({ role: 'review', system, diff, notes, writers, floor, signal, logger });
-  const spent = { tokensIn: v.tokensIn, tokensOut: v.tokensOut };
+  const spent = { tokensIn: v.tokensIn + others.tokensIn, tokensOut: v.tokensOut + others.tokensOut, specialists: others.read };
   if (v.unread) {
     // Dead code is a fact that needs no model, so it still decides. Nothing else may: no answer is no mark.
     if (dead.length) return { score: 35, summary: `Dead code: ${dead[0].message}`, dead, ...spent };

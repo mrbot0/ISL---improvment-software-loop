@@ -396,4 +396,13 @@ export default {
   'Before': 'Prima',
   'After': 'Dopo',
   'new': 'nuovo',
+  'Specialists who read the change': 'Specialisti che hanno letto la modifica',
+  'the reviewer checks what they say and gives the mark': 'il revisore controlla quello che dicono e dà il voto',
+  'did not answer: {why}': 'non ha risposto: {why}',
+  'saw nothing wrong': 'non ha visto niente che non va',
+  'The change was long: a part of it was not read.': 'La modifica era lunga: una parte non è stata letta.',
+  'What to do: {fix}': 'Cosa fare: {fix}',
+  '{name} could not read the change': '{name} non ha potuto leggere la modifica',
+  '{name} read the change: things wrong {n}': '{name} ha letto la modifica: cose che non vanno {n}',
+  '{name} read the change and saw nothing wrong': '{name} ha letto la modifica e non ha visto niente che non va',
 };

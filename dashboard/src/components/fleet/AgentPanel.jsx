@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { AgentState } from '../AgentCard.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { AGENT_META, ago } from '../ui.jsx';
+import { ago } from '../ui.jsx';
 import ModelPicker, { decidedBy, pin, whyModel } from './ModelPicker.jsx';
 import Conversation from '../runs/Conversation.jsx';
 import Instructions from './Instructions.jsx';
@@ -14,18 +14,21 @@ import ScopeEditor from './ScopeEditor.jsx';
 import Sureness from './Sureness.jsx';
 import Switch from './Switch.jsx';
 import WhatItReads from './WhatItReads.jsx';
+import { TRADES, metaOf, tradeOf } from './trades.js';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 
 const RUN_STATUS = { running: 'in progress', done: 'finished', error: 'failed' };
 
 /** Everything about one agent, and everything that can be done to it, next to the list it came from. */
-export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, stats, onClose, onRun, onUpdate, onRemove, toast }) {
+export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, stats, onClose, onRun, onUpdate, onRemove, onRemoveAll, toast }) {
   const assignments = useResource('model-assignments', api.modelAssignments, { interval: SAFETY_NET_MS });
   const decisions = useResource('decisions', () => api.decisions(), { interval: SAFETY_NET_MS });
   const row = assignments.data?.agents.find((a) => a.agent === agent.id);
   const [reading, setReading] = useState(null); // the run whose conversation is open
-  const meta = AGENT_META[agent.id] ?? { icon: 'agents', tint: 'text-slate-300' };
+  const meta = metaOf(agent);
+  const trade = tradeOf(agent);
+  const from = agent.custom?.plugin;
 
   return (
     <Overlay side wide={!!reading} label={agent.name} onClose={onClose}>
@@ -47,6 +50,7 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
       <div className="min-h-0 flex-1 divide-y divide-ink-800 overflow-y-auto">
         <section className="space-y-3 px-5 py-4">
           <p className="text-[12px] leading-relaxed text-slate-300">{say(agent.description)}</p>
+          {trade !== 'writes' && <p className="text-[12px] leading-relaxed text-slate-400"><span className="text-indigo-300">{tr(TRADES[trade].one)}.</span> {tr(TRADES[trade].says)}</p>}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="btn-primary" onClick={() => onRun()} disabled={isRunning || isQueued || !agent.enabled}><Icon name="play" /> {tr('Run now')}</button>
             <span className="flex items-center gap-2 text-[12px] text-slate-400">
@@ -64,12 +68,19 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
           </Resource>
         </Part>
 
-        <Part title={tr('How its changes went')}>
-          <Resource {...decisions} rows={2}>
-            {(d) => <Results agent={agent.id} network={d} stats={stats} />}
-          </Resource>
-          <Sureness agentId={agent.id} />
-        </Part>
+        {trade === 'writes' && (
+          <Part title={tr('How its changes went')}>
+            <Resource {...decisions} rows={2}>
+              {(d) => <Results agent={agent.id} network={d} stats={stats} />}
+            </Resource>
+            <Sureness agentId={agent.id} />
+          </Part>
+        )}
+        {trade === 'reviews' && (
+          <Part title={tr('Changes it read')}>
+            <Quiet>{agent.custom.called ? tr('It was called on {times} changes and found {points} things wrong. The last time: {when}.', { ...agent.custom.called, when: ago(agent.custom.called.at) }) : tr('No change was about what it knows yet.')}</Quiet>
+          </Part>
+        )}
 
         <Part title={tr('Last runs')}>
           {isRunning && thought && <p className="border-l-2 border-emerald-700/60 pl-2 text-[12px] italic leading-relaxed text-slate-400">{thought}</p>}
@@ -77,7 +88,7 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
           <ul className="space-y-2.5">{runs.slice(0, 6).map((r) => <RunLine key={r.id} run={r} onRead={() => setReading(r.id)} />)}</ul>
         </Part>
 
-        <Part title={tr('Objective and files')}>
+        <Part title={trade === 'writes' ? tr('Objective and files') : tr('Objective')}>
           <ScopeEditor agent={agent} onSave={(patch) => onUpdate(patch, tr('Saved'))} />
         </Part>
 
@@ -87,7 +98,11 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
         </Part>
         {onRemove && (
           <Part title={tr('This agent was added here')}>
-            <button type="button" className="btn-ghost text-rose-300" onClick={onRemove}><Icon name="trash" /> {tr('Delete it')}</button>
+            {from && <Quiet>{from.version ? tr('It comes from {name}, version {n}.', { name: from.title, n: from.version }) : tr('It comes from {name}.', { name: from.title })}</Quiet>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-ghost text-rose-300" onClick={onRemove}><Icon name="trash" /> {tr('Delete it')}</button>
+              {from && onRemoveAll && <button type="button" className="btn-ghost text-rose-300" onClick={() => onRemoveAll(from)}><Icon name="trash" /> {tr('Delete all the agents of {name}', { name: from.title })}</button>}
+            </div>
           </Part>
         )}
       </div>
