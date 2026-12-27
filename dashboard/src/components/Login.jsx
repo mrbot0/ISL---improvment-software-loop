@@ -10,7 +10,7 @@ const EMPTY = { email: '', password: '', repeat: '', code: '', inviteCode: '' };
 /**
  * The way in: with the account of the company, when it is connected, or one question at a time: the password; the code
  * of the second factor, when the account has one; or, the first time, the invitation code together with the password one
- * chooses. Who comes back from the company with a second factor of ISL is asked for its code (`half`).
+ * chooses; an account that has a second factor already is asked for its code then too. Who comes back from the company with a second factor of ISL is asked for its code (`half`).
  */
 export default function Login({ onLogin, onEntered }) {
   useLocale();
@@ -23,7 +23,7 @@ export default function Login({ onLogin, onEntered }) {
   const [withPassword, setWithPassword] = useState(false); // asked for, where the company is the usual way
   useEffect(() => { forgetTheWord(); api.signInOptions().then(setOptions, () => { /* then a password is what there is */ }); }, []);
   const set = (name) => (e) => { const { value } = e.target; setValues((v) => ({ ...v, [name]: value })); };
-  const go = (to) => { setStep(to); setError(null); setValues((v) => ({ ...v, code: '', ...(to === 'code' ? {} : { password: '', repeat: '' }) })); };
+  const go = (to) => { setStep(to); setError(null); setValues((v) => ({ ...v, code: '', ...(to === 'code' ? {} : { password: '', repeat: '', inviteCode: '' }) })); };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -35,9 +35,9 @@ export default function Login({ onLogin, onEntered }) {
         await api.finishSignIn(values.code.trim());
         backWhereOneWas();
         await onEntered();
-      } else await onLogin(values.email.trim(), values.password, { ...(step === 'code' ? { code: values.code.trim() } : {}), ...(step === 'invitation' ? { inviteCode: values.inviteCode.trim() } : {}) });
+      } else await onLogin(values.email.trim(), values.password, { ...(step === 'code' ? { code: values.code.trim() } : {}), ...(values.inviteCode ? { inviteCode: values.inviteCode.trim() } : {}) });
     } catch (err) {
-      if (err.needsCode && step === 'password') go('code');
+      if (err.needsCode && step !== 'code') go('code');
       else {
         if (step === 'half' && err.status === 401) go('password');
         setError(err.message || tr('Sign in failed'));

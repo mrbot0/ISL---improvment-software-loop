@@ -84,6 +84,7 @@ export const PLATFORM_STEPS = [
   ['the company can say who somebody is, and what a password has to be', (db) => addColumns(db, {
     users: { source: 'TEXT', external_id: 'TEXT', pass_set_at: 'INTEGER', pass_before: 'TEXT' }, sessions: { via: 'TEXT' },
   })],
+  ['an account remembers whether the directory of the company suspended it', (db) => addColumns(db, { users: { suspended_by: 'TEXT' } })],
 ];
 
 export const versionOf = (db) => db.prepare('PRAGMA user_version').get().user_version;

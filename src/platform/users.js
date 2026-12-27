@@ -54,9 +54,9 @@ export function createUser({ email, name = '', role = 'user', rights = [], passw
   const passHash = password ? hashPassword(password) : null;
   const st = status || (passHash ? 'active' : 'pending');
   pdb.prepare(
-    `INSERT INTO users (id, email, name, role, rights, status, pass_hash, pass_set_at, source, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(uid, em, name || '', role, JSON.stringify(may), st, passHash, passHash ? now() : null, source, now(), now());
+    `INSERT INTO users (id, email, name, role, rights, status, suspended_by, pass_hash, pass_set_at, source, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(uid, em, name || '', role, JSON.stringify(may), st, st !== 'disabled' ? null : source === 'scim' ? 'scim' : 'here', passHash, passHash ? now() : null, source, now(), now());
   audit('user.created', { actor: createdBy, target: em, detail: { role, ...(may.length ? { rights: may } : {}), status: st, ...(source ? { source } : {}) } });
   const inviteCode = st === 'pending' ? newInvite(uid) : null;
   return { ...getUser(uid), ...(inviteCode ? { inviteCode } : {}) };
@@ -77,6 +77,11 @@ function keepAnAdministrator(user, message) {
   if (!listUsers().some((u) => u.id !== user.id && u.role === 'admin' && u.status !== 'disabled')) throw fail(400, message);
 }
 
+/** How the record calls the directory of the company, which changes accounts with a key and not with a session. */
+export const DIRECTORY = 'company directory';
+/** Suspended by somebody of ISL, and not by the directory: only somebody of ISL gives the access back. */
+export const suspendedHere = (uid) => { const r = pdb.prepare('SELECT status, suspended_by FROM users WHERE id = ?').get(uid); return r?.status === 'disabled' && r.suspended_by !== 'scim'; };
+
 /** @param {{keepToken?: string}} options  the session that asked, which a new password must not end */
 export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null } = {}) {
   const cur = getUser(uid);
@@ -94,11 +99,12 @@ export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null
   };
   if (next.status === 'active' && !cur.hasPassword && !cur.source) next.status = 'pending';
   if (next.role !== 'admin' || next.status === 'disabled') keepAnAdministrator(cur, 'Cannot demote or disable the last active administrator');
-  pdb.prepare('UPDATE users SET name = ?, role = ?, rights = ?, status = ?, updated_at = ? WHERE id = ?').run(
+  pdb.prepare('UPDATE users SET name = ?, role = ?, rights = ?, status = ?, suspended_by = ?, updated_at = ? WHERE id = ?').run(
     next.name,
     next.role,
     JSON.stringify(next.rights),
     next.status,
+    next.status !== 'disabled' ? null : suspendedHere(uid) || (patch.status === 'disabled' && actor !== DIRECTORY) ? 'here' : 'scim',
     now(),
     uid,
   );
@@ -174,12 +180,17 @@ export function reopenAccount(uid, actor = 'system') {
   return renewInvite(uid, actor);
 }
 
-/** The person invited chooses the password. Null when the code is not the one of this account. */
-export function claimAccount(raw, code, password) {
+/** Is this the invitation of this account, not used yet and in time? */
+export function isInvitedWith(raw, code) {
   const given = Buffer.from(inviteHash(code));
   const expected = Buffer.from(raw?.invite_hash || inviteHash(crypto.randomBytes(8).toString('hex')));
   const same = crypto.timingSafeEqual(given, expected);
-  if (!same || raw?.status !== 'pending' || !raw.invite_hash || raw.invite_expires < now()) return null;
+  return same && raw?.status === 'pending' && !!raw.invite_hash && raw.invite_expires >= now();
+}
+
+/** The person invited chooses the password. Null when the code is not the one of this account. */
+export function claimAccount(raw, code, password) {
+  if (!isInvitedWith(raw, code)) return null;
   // Whoever comes second with the same code finds it already used.
   if (!pdb.prepare('UPDATE users SET invite_hash = NULL, invite_expires = NULL, last_login = ? WHERE id = ? AND invite_hash = ?').run(now(), raw.id, raw.invite_hash).changes) return null;
   setPassword(raw.id, password);
@@ -277,9 +288,9 @@ function forgetTheirDevices(uid) {
   pdb.prepare('DELETE FROM push_devices WHERE user_id = ?').run(uid);
 }
 
-/** Out everywhere. */
-export function destroyUserSessions(uid) {
-  pdb.prepare('DELETE FROM sessions WHERE user_id = ?').run(uid);
+/** Out everywhere. @param {{keepToken?: string}} options  the session that asked, when it is one of theirs */
+export function destroyUserSessions(uid, { keepToken = null } = {}) {
+  pdb.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(uid, stored(keepToken));
   forgetTheirDevices(uid);
 }
 

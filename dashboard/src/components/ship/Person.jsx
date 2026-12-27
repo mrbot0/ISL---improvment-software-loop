@@ -106,7 +106,7 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
 
               <Account key={`${u.role}|${u.updatedAt}`} data={d} lastAdmin={lastAdmin} busy={busy} onSave={(patch) => change('account', () => api.updateUser(u.id, patch), tr('Saved'))} />
               <Belongs data={d} busy={off} onUntie={async () => {
-                if (await confirm({ title: tr('Untie {email} from the account of the company?', { email: u.email }), message: tr('The next time, whoever signs in there with this address gets this account.'), confirmLabel: tr('Untie') })) change('untie', () => api.untieCompany(u.id));
+                if (await confirm({ title: tr('Untie {email} from the account of the company?', { email: u.email }), message: tr('They are signed out everywhere, and the keys of their scripts stop working. The next time, whoever signs in there with this address gets this account.'), confirmLabel: tr('Untie') })) change('untie', () => api.untieCompany(u.id));
               }} />
               <Projects data={d} roles={roles.data?.roles || []} busy={off} onGive={(p, role, until) => change(p.id, () => (role ? api.givePersonRole(u.id, p.id, role, until) : api.takePersonRole(u.id, p.id)), role ? tr('Role given') : tr('Role taken away'))} />
 

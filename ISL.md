@@ -1242,7 +1242,8 @@ author cannot bury their own change either. Every refusal is audited and raised 
 closed. The roles of several groups add up; a role given to one person counts more than the ones of their groups, so an
 exception stays an exception. Nobody gives more than they have holds here too, and a change to a group touches many people
 at once: ISL makes it, compares what each of them may do before and after, and takes it back if it was too much for whoever
-asked (`platform/groups.js`). A group is filled by hand or by the company, never by both.
+asked (`platform/groups.js`). What does not show today counts as well: the role a person will be left with when one of
+their own ends, and the projects that are closed or still to come. A group is filled by hand or by the company, never by both.
 
 **Signing in with the company** (Admin, Ways in). OpenID Connect, authorization code with PKCE (`platform/sso.js`): Entra ID,
 Google, Okta, Keycloak and the others that speak it. The answer is believed only when the signature, the author, the
@@ -1255,13 +1256,16 @@ person who tries to get in. What to know before turning it on:
   trusted* only if nobody can choose their own address there.
 - An administrator is never made this way, and an address is not enough to become one of those there are: each administrator
   signs in with their password and connects their own account from *Ways in*.
+- Somebody with a second factor in ISL is tied to their account in the company only once the code is right. Untying an
+  account signs it out everywhere and ends its keys. An invitation replaces the password, never the second factor.
 - *Only administrators can use a password* leaves them that way in on purpose, for the day the service does not answer.
 - With the name of the groups in the answer, the groups tied to one follow the person at every sign-in.
 - **SAML is not there.** Checking a signature over XML by hand is how such sign-ins get broken, and ISL adds no package for it.
 
 **Accounts from the directory** (SCIM 2.0, `platform/scim.js`). The directory makes, suspends and deletes accounts by itself at
 `/scim/v2`, with a key of its own that opens nothing else. It never touches an administrator and never gives a role: what a
-group opens is decided here. When the network list below is in use, the addresses the directory calls from have to be in it.
+group opens is decided here. Whoever was suspended by somebody of ISL stays suspended, whatever the directory says. When the
+network list below is in use, the addresses the directory calls from have to be in it.
 
 **Networks and passwords.** With a list of addresses, ISL does not answer anybody else, not even with the sign-in page; the
 computer it runs on always gets in. Behind a proxy it needs `ISL_TRUST_PROXY`, or everybody would have the address of the

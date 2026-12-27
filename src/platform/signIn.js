@@ -4,7 +4,7 @@ import { passwordProblem, usedBefore } from './passwordRules.js';
 import { verifyPassword } from './passwords.js';
 import { useCode } from './secondFactor.js';
 import { passwordsAreForAdministrators } from './sso.js';
-import { claimAccount, getUser, openedLately, provedLately, setPassword } from './users.js';
+import { claimAccount, getUser, isInvitedWith, openedLately, provedLately, setPassword } from './users.js';
 
 /**
  * SIGNING IN.
@@ -32,6 +32,17 @@ function tryCode(uid, code) {
   return { wait: 0, right };
 }
 
+/** What there is to say about the code of the second factor, or null when it is right. */
+function secondFactor(raw, code, { keys, wrong }) {
+  if (!code) {
+    succeeded(keys); // the first answer was right: asking for the code is not a wrong attempt
+    return no('Enter the code of your authenticator app', { needsCode: true });
+  }
+  const { wait, right } = tryCode(raw.id, code);
+  if (wait) return tooMany(wait);
+  return right ? null : wrong(WRONG_CODE, { needsCode: true });
+}
+
 /**
  * @param {{code?:string, inviteCode?:string, ip?:string}} more  `inviteCode`: the first time, with the password chosen now
  * @returns {Promise<{ok:boolean, claimed?:boolean, user?:object, error?:string, status?:number, needsCode?:boolean, retryAfter?:number}>}
@@ -53,6 +64,12 @@ export async function authenticate(email, password, { code, inviteCode, ip = 'lo
   const raw = rawByEmail(name);
   const notHere = passwordsAreForAdministrators() && raw?.role !== 'admin';
   if (inviteCode && !notHere) {
+    // The account may have a second factor already: known only through the company until now, or with its password forgotten.
+    // The invitation stands for the password, never for both.
+    if (raw?.totp_since && isInvitedWith(raw, inviteCode)) {
+      const refused = secondFactor(raw, code, { keys, wrong });
+      if (refused) return refused;
+    }
     const user = claimAccount(raw, inviteCode, password);
     if (!user) return wrong('This invitation code is not valid any more, or it is for another address. Ask an administrator for a new one.');
     succeeded(keys);
@@ -64,15 +81,8 @@ export async function authenticate(email, password, { code, inviteCode, ip = 'lo
   if (raw.status === 'disabled') return no('This account is disabled');
   if (notHere) return no('Here only administrators sign in with a password: use the account of the company');
 
-  if (raw.totp_since) {
-    if (!code) {
-      succeeded(keys); // the password was right: asking for the code is not a wrong attempt
-      return no('Enter the code of your authenticator app', { needsCode: true });
-    }
-    const { wait: pause, right: good } = tryCode(raw.id, code);
-    if (pause) return tooMany(pause);
-    if (!good) return wrong(WRONG_CODE, { needsCode: true });
-  }
+  const refused = raw.totp_since ? secondFactor(raw, code, { keys, wrong }) : null;
+  if (refused) return refused;
   succeeded(keys);
   pdb.prepare('UPDATE users SET last_login = ? WHERE id = ?').run(Date.now(), raw.id);
   audit('user.login', { actor: raw.email, target: raw.email });

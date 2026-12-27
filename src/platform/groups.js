@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { audit, pdb } from './platformDb.js';
 import { listProjects } from './projects.js';
-import { EVERY_PROJECT, accessOf, can, covers, getRole, lentUntil } from './rbac.js';
-import { getUser } from './users.js';
+import { EVERY_PROJECT, accessOf, beneath, can, covers, getRole, lentUntil } from './rbac.js';
+import { DIRECTORY, getUser } from './users.js';
 
 /**
  * GROUPS OF PEOPLE, WITH ROLES GIVEN TO THE GROUP.
@@ -42,7 +42,7 @@ export const listGroups = () => pdb.prepare('SELECT * FROM people_groups ORDER B
 function asFarAs(actor, people, change) {
   if (!actor || actor.role === 'admin') return change();
   const projects = listProjects({ includeArchived: true }).map((p) => p.id);
-  const seen = () => people.map(getUser).filter(Boolean).flatMap((u) => projects.map((p) => [p, accessOf(p, u).capabilities]));
+  const seen = () => people.map(getUser).filter(Boolean).flatMap((u) => projects.flatMap((p) => [[p, accessOf(p, u).capabilities], [p, beneath(p, u)]]));
   const before = seen();
   let after;
   pdb.exec('BEGIN IMMEDIATE');
@@ -56,13 +56,26 @@ function asFarAs(actor, people, change) {
   try { const result = change(); pdb.exec('COMMIT'); return result; } catch (err) { pdb.exec('ROLLBACK'); throw err; }
 }
 
+/**
+ * All that the group gives, whatever these people have today: a role of their own hides it only until it ends, and a
+ * project that is not there yet has nobody to compare.
+ */
+function mayGiveAllOf(actor, id) {
+  if (!actor || actor.role === 'admin') return;
+  for (const { projectId, role } of rolesOfGroup(id)) {
+    if (projectId === EVERY_PROJECT) throw no('Only an administrator can do this.');
+    const all = getRole(role)?.capabilities ?? [];
+    if (!covers(projectId, actor, all) || lentUntil(projectId, actor, all)) throw no(TOO_MUCH);
+  }
+}
+
 function checkedName(name, id = null) {
   const called = String(name ?? '').trim().slice(0, 120);
   if (!called) throw no('Give the group a name.', 400);
   if (pdb.prepare('SELECT 1 FROM people_groups WHERE name = ? COLLATE NOCASE AND id <> ?').get(called, id ?? '')) throw no('There is already a group with this name.', 409);
   return called;
 }
-const who = (actor) => actor?.email ?? 'company directory';
+const who = (actor) => actor?.email ?? DIRECTORY;
 /** What the directory of the company calls this group. Whoever writes it decides who will be in it. */
 function checkedOutside(actor, externalId) {
   if (actor && actor.role !== 'admin') throw no('Only an administrator can do this.');
@@ -94,6 +107,7 @@ export function updateGroup(actor, id, patch = {}) {
 
 export function deleteGroup(actor, id) {
   const group = known(id);
+  if (membersOf(id).length) mayGiveAllOf(actor, id);
   asFarAs(actor, membersOf(id).map((m) => m.id), () => {
     for (const table of ['group_members', 'group_roles']) pdb.prepare(`DELETE FROM ${table} WHERE group_id = ?`).run(id);
     pdb.prepare('DELETE FROM people_groups WHERE id = ?').run(id);
@@ -108,6 +122,7 @@ export function setMember(actor, id, userId, inside) {
   const person = getUser(userId);
   if (!person) throw no('Unknown user', 404);
   if (actor && group.source !== 'here') throw no(FROM_THE_COMPANY, 409);
+  mayGiveAllOf(actor, id);
   const changed = asFarAs(actor, [userId], () => (inside
     ? pdb.prepare('INSERT OR IGNORE INTO group_members (group_id, user_id, added_at, added_by) VALUES (?, ?, ?, ?)').run(id, userId, Date.now(), who(actor))
     : pdb.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(id, userId)).changes);
@@ -136,15 +151,19 @@ export function setGroupRole(actor, id, projectId, role) {
   return { ...getGroup(id), roles: rolesOfGroup(id) };
 }
 
+const fromTheSignIn = () => pdb.prepare("SELECT * FROM people_groups WHERE source = 'sso'").all().map(rowToGroup);
+/** The groups here that an administrator tied to one of these names. */
+export const groupsCalled = (names) => { const said = new Set([names ?? []].flat().map(String)); return fromTheSignIn().filter((g) => said.has(g.externalId)).map((g) => g.id); };
+
 /**
  * The groups somebody has in the directory of the company, as their sign-in says. Only the groups an administrator tied
  * to a name of the directory move: the ones made here stay as they are.
  */
-export function followTheDirectory(userId, names) {
-  const theirs = new Set((Array.isArray(names) ? names : [names]).filter(Boolean).map(String));
+export function followTheDirectory(userId, ids) {
+  const theirs = new Set(ids);
   const now = new Set(groupsOf(userId).map((g) => g.id));
-  for (const g of pdb.prepare("SELECT * FROM people_groups WHERE source = 'sso'").all().map(rowToGroup)) {
-    const inside = theirs.has(g.externalId);
+  for (const g of fromTheSignIn()) {
+    const inside = theirs.has(g.id);
     if (inside !== now.has(g.id)) setMember(null, g.id, userId, inside);
   }
 }

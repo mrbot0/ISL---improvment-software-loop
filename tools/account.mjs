@@ -20,7 +20,7 @@ if (command === 'list') {
   if (command === 'invite') {
     if (user.status === 'disabled') { console.error('This account is disabled: an administrator has to enable it first'); process.exit(1); }
     const { inviteCode } = reopenAccount(user.id, 'command line');
-    console.log(`Open ISL, choose "I have an invitation code" and sign in with ${user.email} and this code:\n\n  ${inviteCode}\n\nIt works once, for 7 days. The old password no longer works.`);
+    console.log(`Open ISL, choose "I have an invitation code" and sign in with ${user.email} and this code:\n\n  ${inviteCode}\n\nIt works once, for 7 days. The old password no longer works.${user.secondFactor ? ' The code of the second factor is still asked: if the phone is lost too, run reset-2fa.' : ''}`);
   } else {
     const { turnOffSecondFactor } = await import('../src/platform/secondFactor.js');
     turnOffSecondFactor(user.id, 'command line');

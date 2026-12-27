@@ -72,7 +72,7 @@ export default {
 
   // One person
   'In the company': 'In azienda', 'Account of the company': 'Account aziendale', 'signed in with the account of the company': 'è entrata con l\'account aziendale', 'made by the directory of the company': 'creato dall\'elenco aziendale', 'since {date}': 'dal {date}',
-  Untie: 'Scollega l\'account', 'Untie {email} from the account of the company?': 'Scollegare {email} dall\'account aziendale?', 'The next time, whoever signs in there with this address gets this account.': 'La prossima volta riceverà questo account chi accede da lì con questo indirizzo.',
+  Untie: 'Scollega l\'account', 'Untie {email} from the account of the company?': 'Scollegare {email} dall\'account aziendale?', 'They are signed out everywhere, and the keys of their scripts stop working. The next time, whoever signs in there with this address gets this account.': 'Tutti gli accessi aperti si chiudono e le chiavi dei suoi script smettono di funzionare. La prossima volta riceverà questo account chi accede da lì con questo indirizzo.',
   'from their groups: {names}': 'dai suoi gruppi: {names}', 'The one of their groups: {role}': 'Quello dei suoi gruppi: {role}',
   'Personal data': 'Dati personali', 'For who asks what ISL knows about them, or asks to be deleted.': 'Per chi chiede cosa ISL sa di lui, o chiede di essere cancellato.', 'Download a copy': 'Scarica una copia',
   'Delete the person and their name': 'Cancella la persona e il suo nome', 'Deleted, with their name': 'Cancellata, insieme al nome', 'Delete for ever': 'Cancella per sempre', 'Write {email} to confirm': 'Per confermare scrivi {email}',

@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { request } from '../core/outbound.js';
-import { followTheDirectory } from './groups.js';
+import { followTheDirectory, groupsCalled } from './groups.js';
 import { BadToken, headerOf, keyFor, readToken } from './jwt.js';
 import { audit, getPlatformSetting, pdb, setPlatformSetting } from './platformDb.js';
 import { seal, unseal } from './secretBox.js';
-import { createUser, getUser, getUserByEmail, letIn } from './users.js';
+import { createUser, destroyUserSessions, getUser, getUserByEmail, letIn } from './users.js';
 
 /**
  * SIGNING IN WITH THE ACCOUNT OF THE COMPANY (OpenID Connect: Entra ID, Google, Okta, Keycloak and the others that speak it).
@@ -180,10 +180,17 @@ async function exchange(doc, s, code, verifier) {
 const domainOf = (email) => email.slice(email.lastIndexOf('@') + 1);
 const linkedTo = (issuer, subject) => pdb.prepare('SELECT user_id FROM company_identities WHERE issuer = ? AND subject = ?').get(issuer, subject)?.user_id;
 export const identitiesOf = (userId) => pdb.prepare('SELECT issuer, linked_at AS linkedAt FROM company_identities WHERE user_id = ?').all(userId);
-/** The next time they sign in with the company, the account is looked for again by its email. */
-export function forgetIdentities(userId, actor) {
+/**
+ * The next time they sign in with the company, the account is looked for again by its email. Whoever was in is out, keys
+ * included: an account is untied when the wrong person is tied to it.
+ * @param {{keepToken?: string}} options  the session that asked, when somebody unties their own account
+ */
+export function forgetIdentities(userId, actor, { keepToken = null } = {}) {
   const { changes } = pdb.prepare('DELETE FROM company_identities WHERE user_id = ?').run(userId);
-  if (changes) audit('user.sso_unlinked', { actor, target: getUser(userId)?.email });
+  if (changes) {
+    destroyUserSessions(userId, { keepToken });
+    audit('user.sso_unlinked', { actor, target: getUser(userId)?.email });
+  }
   return { removed: Number(changes) };
 }
 
@@ -194,7 +201,7 @@ function tieTo(user, said, actor) {
   audit('user.sso_linked', { actor, target: user.email, detail: { issuer: said.iss } });
 }
 
-/** The account of whoever the token is about, or the word that says why there is none. */
+/** The account of whoever the token is about, or the word that says why there is none. Nothing is written about one that was here already. */
 function accountFor(said, s) {
   const mine = linkedTo(said.iss, said.sub);
   // Entra gives the address a person signs in with, and says of none whether it was checked: that is what `trustEmail` is for.
@@ -211,14 +218,28 @@ function accountFor(said, s) {
   if (user?.role === 'admin') return { no: 'administrator', email };
   if (!user && s.create === 'no') return { no: 'no-account', email };
   user ??= createUser({ email, name: line(said.name, 120), role: s.create, status: 'active', source: 'sso', createdBy: 'company sign-in' });
-  tieTo(user, said, email);
-  return { user: letIn(user.id), email };
+  return { user, email };
+}
+
+/**
+ * They are in: only now is the account theirs. Before the code of the second factor, whoever got an address of the company
+ * could tie it to themselves, and keep out for good the person it belongs to.
+ * @param {{iss: string, sub: string, groups: string[]|null}} said
+ * @returns {object|null}  the account, or null when it became somebody else's while they looked for the phone
+ */
+function enter(user, said) {
+  const whose = linkedTo(said.iss, said.sub);
+  if (whose ? whose !== user.id : hasOneThere(user.id, said.iss)) return null;
+  if (!whose) tieTo(user, said, user.email);
+  if (said.groups) followTheDirectory(user.id, said.groups);
+  return letIn(user.id);
 }
 
 /**
  * The browser is back from the service.
  * @param {string|null} here  the id of who is signed in in this browser, if anybody
- * @returns {Promise<{no: string}|{tied: true}|{user: object, again: boolean, provedAt: number, needsCode: boolean}>}  `no`: a word the page has a sentence for
+ * @returns {Promise<{no: string}|{tied: true}|{user: object, again: boolean, provedAt: number, half?: string}>}  `no`: a word the page has a
+ *   sentence for. `half`: they are not in yet, their account here also wants a code; it is what the browser keeps while they look for the phone
  */
 export async function comeBack(query, kept, here = null) {
   const s = settings();
@@ -241,7 +262,7 @@ export async function comeBack(query, kept, here = null) {
   if (asked.again) {
     if (linkedTo(said.iss, said.sub) !== asked.again) return refuse('not-you', { email: getUser(asked.again)?.email });
     if (provedAt < asked.at - CLOCKS * 1000) return refuse('no-fresh-proof', { email: getUser(asked.again)?.email });
-    return { user: getUser(asked.again), again: true, provedAt: Math.min(provedAt, Date.now()), needsCode: false };
+    return { user: getUser(asked.again), again: true, provedAt: Math.min(provedAt, Date.now()) };
   }
   if (asked.tie) {
     const mine = asked.tie === here ? getUser(here) : null;
@@ -256,19 +277,19 @@ export async function comeBack(query, kept, here = null) {
   const { user, no, email } = accountFor(said, s);
   if (no) return refuse(no, { email });
   if (!user || user.status === 'disabled') return refuse('suspended', { email });
-  if (s.groupsClaim) {
-    // A service that has too many to say sends the address where to ask instead: that counts as none, or somebody would
-    // keep what a group they left gave them.
-    if (said._claim_names?.[s.groupsClaim]) audit('user.sso_groups_missing', { actor: user.email, target: user.email });
-    followTheDirectory(user.id, said[s.groupsClaim] ?? []);
-  }
-  return { user, again: false, provedAt: Math.min(provedAt, Date.now()), needsCode: user.secondFactor && !s.asksSecondFactor };
+  // A service that has too many groups to say sends the address where to ask instead: that counts as none, or somebody
+  // would keep what a group they left gave them.
+  if (s.groupsClaim && said._claim_names?.[s.groupsClaim]) audit('user.sso_groups_missing', { actor: user.email, target: user.email });
+  const theirs = { iss: said.iss, sub: said.sub, groups: s.groupsClaim ? groupsCalled(said[s.groupsClaim]) : null };
+  const at = Math.min(provedAt, Date.now());
+  if (user.secondFactor && !s.asksSecondFactor) return { user, again: false, provedAt: at, half: box({ half: user.id, ...theirs }) };
+  return { user: enter(user, theirs), again: false, provedAt: at };
 }
 
-/** Known, but their account here also wants a code: what the browser keeps while they look for the phone. */
-export const halfWay = (user, provedAt) => box({ half: user.id, provedAt });
 export function whoIsHalfWay(kept) {
   const it = unbox(kept, HALF_LASTS);
   const user = it?.half ? getUser(it.half) : null;
-  return user && user.status !== 'disabled' && settings().on ? { user, provedAt: it.provedAt } : null;
+  return user && user.status !== 'disabled' && settings().on ? user : null;
 }
+/** The code was right. */
+export const comeInAtLast = (kept) => { const user = whoIsHalfWay(kept); return user && enter(user, unbox(kept, HALF_LASTS)); };

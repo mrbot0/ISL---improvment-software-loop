@@ -2,7 +2,7 @@ import { pdb } from './platformDb.js';
 import { groupsOf } from './groups.js';
 import { listKeys } from './keys.js';
 import { listProjects } from './projects.js';
-import { accessOf, covers, can, lentUntil, whyRole } from './rbac.js';
+import { accessOf, beneath, covers, can, lentUntil, whyRole } from './rbac.js';
 import { hasRight, rightsOf } from './rights.js';
 import { identitiesOf } from './sso.js';
 import { createUser, deleteUser, getUser, listSessions, updateUser } from './users.js';
@@ -20,8 +20,8 @@ const TOO_MUCH = 'Nobody can give more than they may do themselves.';
 const MORE_THAN_YOU = 'This person may do more than you: ask an administrator.';
 
 const all = () => listProjects({ includeArchived: true });
-/** Can `actor` do, in every project and with no day on which it ends, all that this person can? */
-const coversAll = (actor, person) => all().every((p) => { const { capabilities } = accessOf(p.id, person); return covers(p.id, actor, capabilities) && !lentUntil(p.id, actor, capabilities); });
+/** Can `actor` do, in every project and with no day on which it ends, all that this person can, or will once a role of theirs ends? */
+const coversAll = (actor, person) => all().every((p) => [accessOf(p.id, person).capabilities, beneath(p.id, person)].every((may) => covers(p.id, actor, may) && !lentUntil(p.id, actor, may)));
 
 export function mayTouch(actor, person, { takesOver = false } = {}) {
   if (!person) throw no('Unknown user', 404);

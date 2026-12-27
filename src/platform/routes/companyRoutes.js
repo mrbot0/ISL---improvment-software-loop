@@ -12,7 +12,7 @@ import {
 import { setWhoNeedsIt, whoNeedsIt } from '../secondFactor.js';
 import { trustedProxies } from '../securityHeaders.js';
 import { confirmCode, noteSignIn } from '../signIn.js';
-import { comeBack, forgetIdentities, goThere, halfWay, isTied, setSso, ssoOffer, ssoSettings, startsFrom, whoIsHalfWay } from '../sso.js';
+import { comeBack, comeInAtLast, forgetIdentities, goThere, isTied, setSso, ssoOffer, ssoSettings, startsFrom, whoIsHalfWay } from '../sso.js';
 import { createSession, getUser, proveSession } from '../users.js';
 
 const GOING = 'isl_sso';
@@ -55,16 +55,20 @@ export function mountCompanyRoutes(app, { wrap }) {
       proveSession(req.sessionToken, r.provedAt);
       return to('proved');
     }
-    if (r.needsCode) { res.append('Set-Cookie', cookie(req, HALF, halfWay(r.user, r.provedAt), 300)); return to('code'); }
+    if (r.half) { res.append('Set-Cookie', cookie(req, HALF, r.half, 300)); return to('code'); }
     signIn(req, res, r.user, r.provedAt);
     return to(null);
   }));
 
   app.post('/api/auth/sso/code', wrap((req, res) => {
-    const it = whoIsHalfWay(parseCookies(req.headers.cookie)[HALF]);
-    if (!it) return res.status(401).json({ error: 'Too much time has passed: sign in again', startAgain: true });
-    confirmCode(it.user.id, req.body?.code);
-    signIn(req, res, it.user, Date.now()); // the code was typed now
+    const kept = parseCookies(req.headers.cookie)[HALF];
+    const again = () => res.status(401).json({ error: 'Too much time has passed: sign in again', startAgain: true });
+    const half = whoIsHalfWay(kept);
+    if (!half) return again();
+    confirmCode(half.id, req.body?.code);
+    const user = comeInAtLast(kept);
+    if (!user) return again();
+    signIn(req, res, user, Date.now()); // the code was typed now
     res.append('Set-Cookie', cookie(req, HALF, '', 0));
     return res.json({ ok: true });
   }));
@@ -81,7 +85,7 @@ export function mountCompanyRoutes(app, { wrap }) {
     res.append('Set-Cookie', cookie(req, GOING, kept, 600));
     return res.json({ location });
   }));
-  app.delete('/api/admin/users/:id/company', requireAdmin, wrap((req, res) => res.json(forgetIdentities(req.params.id, req.user.email))));
+  app.delete('/api/admin/users/:id/company', requireAdmin, wrap((req, res) => res.json(forgetIdentities(req.params.id, req.user.email, { keepToken: req.sessionToken }))));
 
   /* ---------------------------- network and passwords ------------------------ */
 

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { attempt, justStopped, succeeded } from './loginGuard.js';
 import { createGroup, deleteGroup, getGroup, groupsOf, membersOf, setMember, updateGroup } from './groups.js';
 import { audit, getPlatformSetting, pdb, setPlatformSetting } from './platformDb.js';
-import { createUser, deleteUser, getUser, getUserByEmail, updateUser } from './users.js';
+import { DIRECTORY as BY, createUser, deleteUser, getUser, getUserByEmail, suspendedHere, updateUser } from './users.js';
 
 /**
  * THE DIRECTORY OF THE COMPANY LOOKS AFTER THE ACCOUNTS (SCIM 2.0, RFC 7643 and 7644).
@@ -19,7 +19,6 @@ const GROUP = 'urn:ietf:params:scim:schemas:core:2.0:Group';
 const LIST = 'urn:ietf:params:scim:api:messages:2.0:ListResponse';
 const ERROR = 'urn:ietf:params:scim:api:messages:2.0:Error';
 const MOST = 200;
-const BY = 'company directory';
 const no = (status, detail, scimType) => Object.assign(new Error(detail), { status, scimType });
 const stored = (key) => crypto.createHash('sha256').update(String(key)).digest('hex');
 const settings = () => getPlatformSetting(KEY, null) || {};
@@ -95,7 +94,8 @@ function changeUser(id, { userName, active, name, externalId }, base) {
   if (externalId !== undefined) pdb.prepare('UPDATE users SET external_id = ? WHERE id = ?').run(String(externalId ?? '').slice(0, 300) || null, id);
   const patch = {
     ...(typeof name === 'string' && name.trim() !== u.name ? { name } : {}),
-    ...(active === true && u.status === 'disabled' ? { status: 'active' } : {}),
+    // Who was suspended by somebody of ISL stays so: a directory says again every hour that everybody is active.
+    ...(active === true && u.status === 'disabled' && !suspendedHere(id) ? { status: 'active' } : {}),
     ...(active === false && u.status !== 'disabled' ? { status: 'disabled' } : {}),
   };
   if (Object.keys(patch).length) updateUser(id, patch, BY);
@@ -115,7 +115,7 @@ const users = {
     if (b.externalId) pdb.prepare('UPDATE users SET external_id = ? WHERE id = ?').run(String(b.externalId).slice(0, 300), u.id);
     return asUser(person(u.id), base);
   },
-  put: (id, b, base) => changeUser(id, { userName: b.userName, active: b.active === undefined ? true : truth(b.active), name: nameIn(b), externalId: b.externalId }, base),
+  put: (id, b, base) => changeUser(id, { userName: b.userName, active: truth(b.active), name: nameIn(b), externalId: b.externalId }, base),
   patch(id, ops, base) {
     const want = {};
     const take = (path, value) => {
@@ -133,10 +133,13 @@ const users = {
     }
     return changeUser(id, want, base);
   },
-  /** One it made is deleted. One that was here before is only suspended: it has a history that is not the directory's. */
+  /**
+   * One it made is deleted. One that was here before is only suspended: it has a history that is not the directory's. The
+   * same for one somebody of ISL suspended, or it would be enough to make it again.
+   */
   remove(id) {
     ofTheirs(id);
-    if (pdb.prepare('SELECT source FROM users WHERE id = ?').get(id).source === 'scim') deleteUser(id, BY);
+    if (pdb.prepare('SELECT source FROM users WHERE id = ?').get(id).source === 'scim' && !suspendedHere(id)) deleteUser(id, BY);
     else { updateUser(id, { status: 'disabled' }, BY); pdb.prepare('UPDATE users SET external_id = NULL WHERE id = ?').run(id); }
   },
 };

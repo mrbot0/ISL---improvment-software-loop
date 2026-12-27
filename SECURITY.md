@@ -39,7 +39,7 @@ Beyond that:
   administrator, and an administrator keeps a password for the day it does not answer. Say that its addresses can be trusted
   only if nobody can choose their own there: with an address somebody could take the account that has it.
 - **The key of the directory (SCIM)** makes, suspends and deletes ordinary accounts, and fills the groups it brought. Keep it
-  only there. It never touches an administrator and never gives a role.
+  only there. It never touches an administrator, never gives a role, and does not reopen an account that somebody suspended in ISL.
 - **A list of networks** is a second lock, not the first: it does not replace TLS, a VPN or the second factor.
 - `.data/secret.key` opens what is encrypted in the databases: the addresses and keys of webhooks, the secret of the company
   sign-in, the tokens of the trackers, the password of the mail server and the second factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.

@@ -12,7 +12,7 @@ import { createProject } from '../src/platform/projects.js';
 import { accessOf, closeProject, giveRole, grantRole, roleFor } from '../src/platform/rbac.js';
 import { mountPlatformRoutes } from '../src/platform/routes.js';
 import { seal } from '../src/platform/secretBox.js';
-import { forgetTheService } from '../src/platform/sso.js';
+import { forgetTheService, identitiesOf } from '../src/platform/sso.js';
 import { newSecret } from '../src/platform/totp.js';
 import * as users from '../src/platform/users.js';
 import { fakeCompany } from './helpers/fakeCompany.js';
@@ -111,6 +111,33 @@ test('nobody uses a group to give more than they may do, or for longer', async (
   const other = person({ rights: ['users.manage'] });
   assert.equal((await call(other, 'DELETE', `/api/admin/groups/${mine}/members/${friend.id}`)).status, 403);
   assert.throws(() => giveRole(q, other, users.getUser(friend.id), 'viewer', {}), { status: 403 });
+});
+
+test('a role of one’s own, or a closed project, does not hide what a group would give later', async () => {
+  const [a, hr, friend, q, shut] = [boss(), person({ rights: ['users.manage'] }), person({ role: 'viewer' }), project('Mint'), project('Cellar')];
+  const make = async (name) => (await call(a, 'POST', '/api/admin/groups', { name })).body.groups.find((g) => g.name === name).id;
+  const [strong, everywhere] = [await make('Owners of the mint'), await make('Owners of all')];
+  await call(a, 'PUT', `/api/admin/groups/${strong}/roles/${q}`, { role: 'owner' });
+  await call(a, 'PUT', `/api/admin/groups/${everywhere}/roles/*`, { role: 'viewer' });
+  const soon = { until: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) };
+  for (const p of [friend, hr]) grantRole(q, p.id, 'viewer', 'boss', soon);
+  for (const p of [friend, hr]) assert.equal((await call(hr, 'PUT', `/api/admin/groups/${strong}/members/${p.id}`)).status, 403, 'nothing changes today, and in three days it does');
+  assert.equal((await call(hr, 'PUT', `/api/admin/groups/${everywhere}/members/${friend.id}`)).status, 403, 'the projects still to come count too');
+  assert.equal(groupsOf(friend.id).length + groupsOf(hr.id).length, 0);
+
+  // Nor does anybody take the account of who will have it.
+  assert.equal((await call(hr, 'PATCH', `/api/admin/users/${friend.id}`, { password: secretWord() })).status, 200);
+  await call(a, 'PUT', `/api/admin/groups/${strong}/members/${friend.id}`);
+  assert.equal(roleFor(q, friend), 'viewer');
+  assert.equal((await call(hr, 'PATCH', `/api/admin/users/${friend.id}`, { password: secretWord() })).status, 403);
+  assert.equal((await call(hr, 'DELETE', `/api/admin/groups/${strong}/members/${friend.id}`)).status, 403);
+  await call(a, 'DELETE', `/api/admin/groups/${strong}`);
+  await call(a, 'PUT', `/api/admin/groups/${everywhere}/roles/*`, { role: 'owner' });
+  await call(a, 'PUT', `/api/admin/groups/${everywhere}/members/${friend.id}`);
+  grantRole(shut, hr.id, 'viewer', 'boss');
+  closeProject(shut, a, true);
+  assert.equal((await call(hr, 'PATCH', `/api/admin/users/${friend.id}`, { password: secretWord() })).status, 403);
+  await call(a, 'DELETE', `/api/admin/groups/${everywhere}`);
 });
 
 /* ----------------------------------- network -------------------------------- */
@@ -321,6 +348,8 @@ test('the second factor of ISL is asked after the company, unless an administrat
   assert.equal(r.to, '/?signin=code');
   assert.ok(!r.cookie.includes('isl_session='), 'not in yet');
   assert.equal(await me(r.cookie), undefined);
+  assert.equal(identitiesOf(p.id).length, 0, 'nor theirs yet');
+  assert.equal((await goIn({ sub: 'somebody-else', email: p.email })).to, '/?signin=code', 'who has the address but not the phone keeps nobody out');
   assert.equal((await call({ cookie: r.cookie }, 'POST', '/api/auth/sso/code', { code: '000000' })).status, 400);
   assert.equal((await call(null, 'POST', '/api/auth/sso/code', { code: 'AAAAABBBBB' })).status, 401, 'another browser');
   const done = await call({ cookie: r.cookie }, 'POST', '/api/auth/sso/code', { code: 'AAAAABBBBB' });
@@ -329,6 +358,7 @@ test('the second factor of ISL is asked after the company, unless an administrat
   await set(a, { asksSecondFactor: true });
   const direct = await goIn({ sub: 'eva', email: p.email });
   assert.equal(direct.to, '/');
+  assert.equal((await goIn({ sub: 'somebody-else', email: p.email })).to, '/?signin=other-person');
   // Required of everybody: who comes in that way has it already, who types a password does not.
   const q = person();
   await call(a, 'PUT', '/api/admin/security', { secondFactor: 'everyone' });
@@ -402,6 +432,42 @@ test('the groups of the company become groups here, and somebody who leaves one 
   await set(a, { groupsClaim: '' });
 });
 
+test('who is untied from the company is out everywhere, keys included, and an administrator who does it to themselves stays in', async () => {
+  const a = boss();
+  await set(a);
+  const p = person();
+  const { cookie } = await goIn({ sub: 'to-untie', email: p.email });
+  assert.equal((await me(cookie)).id, p.id);
+  pdb.prepare("INSERT INTO api_keys (user_id, name, hash, ends_with, scope, created_at, expires_at) VALUES (?, 'script', 'x', 'x', 'read', 1, ?)").run(p.id, Date.now() + 1e6);
+  assert.equal((await call(a, 'DELETE', `/api/admin/users/${p.id}/company`)).body.removed, 1);
+  assert.equal(await me(cookie), undefined);
+  assert.equal(pdb.prepare('SELECT COUNT(*) n FROM api_keys WHERE user_id = ?').get(p.id).n, 0);
+
+  assert.equal((await tie(a, { sub: 'boss-to-untie', email: a.email })).to, '/?signin=tied');
+  const elsewhere = users.createSession(a.id);
+  assert.equal((await call(a, 'DELETE', `/api/admin/users/${a.id}/company`)).body.removed, 1);
+  assert.equal((await me(a.cookie)).id, a.id);
+  assert.equal(users.resolveSession(elsewhere), null);
+});
+
+test('an invitation stands for the password, never for the second factor too', async () => {
+  const a = boss();
+  await set(a, { create: 'user' });
+  const came = await goIn({ sub: 'invited-later', email: 'invited-later@example.test' });
+  const { id } = await me(came.cookie);
+  pdb.prepare('UPDATE users SET totp_since = 1, totp_secret = ?, recovery_codes = ? WHERE id = ?').run(seal(newSecret()), JSON.stringify([crypto.createHash('sha256').update('CCCCCDDDDD').digest('hex')]), id);
+  const { inviteCode } = (await call(a, 'POST', `/api/admin/users/${id}/invite`)).body;
+  const claim = (more) => call(null, 'POST', '/api/auth/login', { email: 'invited-later@example.test', password, inviteCode, ...more });
+  const password = secretWord();
+  const first = await claim({});
+  assert.deepEqual([first.status, first.body.needsCode], [401, true]);
+  assert.equal((await claim({ code: '000000' })).status, 401);
+  assert.equal((await claim({ inviteCode: 'AAAAA-BBBBB-CCCCC-DDDDD' })).body.needsCode, undefined, 'who has no invitation is not told that there is a second factor');
+  assert.equal(users.getUser(id).hasPassword, false);
+  assert.equal((await claim({ code: 'CCCCCDDDDD' })).body.claimed, true);
+  await set(a, { create: 'no' });
+});
+
 /* ------------------------------ the directory (SCIM) ------------------------ */
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
@@ -436,6 +502,18 @@ test('the directory of the company makes, suspends and deletes accounts, and tou
   assert.equal((await scim('PATCH', `/Users/${id}`, patchOf({ op: 'replace', value: { active: true, displayName: 'Lea N.', title: 'ignored' } }))).body.displayName, 'Lea N.');
   assert.equal(users.getUser(id).status, 'active');
   assert.equal((await scim('PATCH', `/Users/${id}`, patchOf({ op: 'replace', path: 'userName', value: 'boss@example.test' }))).status, 400, 'an address signs approvals');
+
+  // What a request does not say stays as it is; and what somebody of ISL took away, the directory does not give back.
+  const active = async (m, b) => (await scim(m, `/Users/${id}`, b)).body.active;
+  assert.equal(await active('PATCH', patchOf({ op: 'replace', path: 'active', value: false })), false);
+  assert.equal(await active('PUT', { userName: 'lea@example.test', displayName: 'Lea N.' }), false);
+  assert.equal(await active('PUT', { userName: 'lea@example.test', active: true }), true);
+  await call(a, 'PATCH', `/api/admin/users/${id}`, { status: 'disabled' });
+  assert.equal(await active('PUT', { userName: 'lea@example.test', active: true }), false);
+  assert.equal(await active('PATCH', patchOf({ op: 'replace', path: 'active', value: true })), false);
+  assert.equal((await scim('DELETE', `/Users/${id}`)).status, 204);
+  assert.equal(users.getUser(id).status, 'disabled', 'or it would be enough to make it again');
+  assert.equal((await call(a, 'PATCH', `/api/admin/users/${id}`, { status: 'active' })).body.status, 'active');
 
   for (const [m, b] of [['PUT', { userName: a.email, active: false }], ['PATCH', patchOf({ op: 'replace', path: 'active', value: false })], ['DELETE', undefined]]) assert.equal((await scim(m, `/Users/${a.id}`, b)).status, 403, m);
   assert.equal(users.getUser(a.id).status, 'active');

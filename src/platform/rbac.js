@@ -146,6 +146,16 @@ export function accessOf(projectId, user) {
   return { ...named(roles), capabilities: together(roles).filter((c) => can(projectId, user, c)).sort() };
 }
 
+/**
+ * What somebody would have without the role of their own, and in a closed project once it is open: the ones of their
+ * groups, or the usual one. It does not show today, and comes back on the day that role ends: whoever gives it must be
+ * allowed to, like for what shows.
+ */
+export function beneath(projectId, user) {
+  const everywhere = user.id ? pdb.prepare('SELECT gr.role FROM group_members m JOIN group_roles gr ON gr.group_id = m.group_id WHERE m.user_id = ? AND gr.project_id = ?').all(user.id, EVERY_PROJECT).map((r) => r.role) : [];
+  return together([...standing(projectId, user).roles, ...everywhere]);
+}
+
 /** Where the role of somebody comes from, until when, and what they go back to without one of their own. */
 export function whyRole(projectId, user) {
   const { from, until, groups } = held(projectId, user);

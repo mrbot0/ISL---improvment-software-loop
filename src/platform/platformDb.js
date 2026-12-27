@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS users (
   source         TEXT,                         -- who vouches for this account: NULL = a password chosen here, 'sso' | 'scim' = the company
   external_id    TEXT,                         -- what the directory of the company calls them
   pass_set_at    INTEGER,                      -- when the password was chosen
-  pass_before    TEXT                          -- JSON: fingerprints of the ones used before, when the company forbids using them again
+  pass_before    TEXT,                         -- JSON: fingerprints of the ones used before, when the company forbids using them again
+  suspended_by   TEXT                          -- while it is suspended: 'here' | 'scim'. The directory gives back only what it took away
 );
 
 -- Who somebody is for the sign-in of the company. The email can change hands, this pair does not.
