@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { pdb, audit } from './platformDb.js';
+import { pdb, audit, getPlatformSetting } from './platformDb.js';
 import { ACTIVE_PROJECT_ID, DEFAULT_PROJECT, projectDataDir } from '../config.js';
 
 const now = () => Date.now();
@@ -43,6 +43,9 @@ export function listProjects({ includeArchived = false } = {}) {
   return rows.map(rowToProject);
 }
 
+/** The projects that have a team of their own, at work next to the one that is open: see `teams.js`. */
+export const teamsWanted = () => getPlatformSetting('teams', []) || [];
+
 export function getProject(id) {
   return rowToProject(pdb.prepare('SELECT * FROM projects WHERE id = ?').get(id));
 }
@@ -84,6 +87,7 @@ export function updateProject(id, patch = {}) {
     if (!fs.statSync(codePath).isDirectory()) throw fail(400, `Code path is not a directory: ${codePath}`);
   }
   if (patch.archived && !cur.archived && id === ACTIVE_PROJECT_ID) throw fail(409, 'This project is open: open another one before you archive it');
+  if ((patch.archived || codePath !== cur.codePath) && teamsWanted().includes(id)) throw fail(409, 'This project has a team of its own at work: send the team home first.');
   const next = {
     name,
     code_path: codePath,

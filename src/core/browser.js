@@ -142,9 +142,9 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
   page.goto = async (url, { timeoutMs = 15_000 } = {}) => {
     flying.clear(); // an answer the last page never read is not waited for
     const load = new Promise((r) => { loaded = r; });
-    const { errorText } = await say('Page.navigate', { url });
+    const { errorText, loaderId } = await say('Page.navigate', { url });
     if (errorText) throw new Error(`${url}: ${errorText}`);
-    await Promise.race([load, wait(timeoutMs)]);
+    if (loaderId) await Promise.race([load, wait(timeoutMs)]); // only what follows the # changed: nothing is loaded again
     await page.settle();
   };
   /** Something to run in every page before what the page itself runs. */
@@ -156,7 +156,7 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
     if (e) throw new Error(String(e.exception?.description || e.text).split('\n')[0]);
     return result.value;
   };
-  page.until = async (what, { ms = 8000, args = [] } = {}) => {
+  page.until = async (what, { ms = 20_000, args = [] } = {}) => {
     for (const end = Date.now() + ms; ; await wait(50)) {
       const got = await page.evaluate(what, ...args).catch(() => null);
       if (got) return got;

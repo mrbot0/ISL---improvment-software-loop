@@ -4,6 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { ACTIVE_PROJECT_ID } from '../src/config.js';
 import { openProjectDb } from '../src/db.js';
 import { notify } from '../src/db_iteration.js';
 import { addDevice, changeDevice, devicesFor, encrypt, pushFor, pushNotice, pushServices, removeDevice, tryDevice, wirePush } from '../src/connect/push.js';
@@ -73,7 +74,7 @@ test('a warning reaches the browser, signed, and nobody in the middle can read i
   const [{ headers, body }] = got;
   assert.ok(!body.includes('budget'));
   const said = phone.read(body);
-  assert.deepEqual([said.link, said.tag], ['/#/iterations/12', 'The budget is about to end']);
+  assert.deepEqual([said.link, said.tag], ['/#/iterations/12', `${ACTIVE_PROJECT_ID}: The budget is about to end`]);
   assert.notEqual(said.title, 'The budget is about to end', 'in the language of the person');
   assert.equal(headers['content-encoding'], 'aes128gcm');
   assert.equal(headers.urgency, 'high');

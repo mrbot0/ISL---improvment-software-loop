@@ -16,7 +16,7 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const wanted = String(e.notification.data?.link || '');
-  const link = wanted.startsWith('/#/') ? wanted : '/#/notifications';
+  const link = /^\/(\?project=[\w-]+)?#\//.test(wanted) ? wanted : '/#/notifications';
   e.waitUntil((async () => {
     const [open] = await self.clients.matchAll({ type: 'window' });
     if (!open) return self.clients.openWindow(link);

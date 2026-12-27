@@ -118,9 +118,10 @@ test('the other projects are read without opening them, and only by who may see 
   closeProjectDb();
   openProjectDb(path.join(dir, 'p.sqlite'));
 
-  const p = projectsOverview(boss, { working: true }).find((x) => x.id === other.id);
+  const p = projectsOverview(boss, { working: [other.id] }).find((x) => x.id === other.id);
   assert.deepEqual(p.runs, { total: 2, landed: 1, failed: 0 });
-  assert.equal(p.working, false, 'only the open project works');
+  assert.equal(p.working, true, 'it has a team of its own at work');
+  assert.equal(projectsOverview(boss).find((x) => x.id === other.id).working, false);
   assert.equal(p.backlog, 0);
   assert.equal(p.health, null);
   grantRole(other.id, 'u', 'auditor');

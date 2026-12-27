@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { ACTIVE_PROJECT_ID, projectDbPath } from '../config.js';
+import { projectDbPath } from '../config.js';
 import { openDatabase } from '../sqlite.js';
 import { listProjects } from './projects.js';
 import { can } from './rbac.js';
@@ -7,7 +7,7 @@ import { can } from './rbac.js';
 /**
  * EVERY PROJECT AT A GLANCE: how healthy it is, what was done lately, what waits for a person.
  *
- * ISL works on one project at a time, so the others are read from their own database without opening them.
+ * This server has one project open, so the others are read from their own database without opening them.
  * Only figures: whoever may see a project in the list may not be allowed to read what is in it.
  */
 const DAY = 86_400_000;
@@ -44,14 +44,15 @@ export function figuresOf(db, now = Date.now()) {
 }
 
 /** @param {object} user  only the projects they may look at */
-export function projectsOverview(user, { working = false } = {}) {
+/** @param {{working?: string[]}} o the projects where a run is going on */
+export function projectsOverview(user, { working = [] } = {}) {
   return listProjects().filter((p) => can(p.id, user, 'project.read')).map((p) => {
     const db = openReadOnly(p.id);
     if (!db) return { id: p.id, started: false };
     try {
       const f = figuresOf(db);
       // A run is still marked as running in a project that was closed half way through it: only the open one works.
-      return { id: p.id, started: true, working: p.id === ACTIVE_PROJECT_ID && working, ...f };
+      return { id: p.id, started: true, working: working.includes(p.id), ...f };
     } finally { db.close(); }
   });
 }

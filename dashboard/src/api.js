@@ -1,4 +1,5 @@
 import { say } from './serverText.js';
+import { addressOf, shownTeam } from './team.js';
 
 const json = async (res) => {
   const body = await res.json().catch(() => ({}));
@@ -10,6 +11,8 @@ const json = async (res) => {
     if (body.needsCode) err.needsCode = true;
     // The rule changed while the page was open: whoever holds the session shows the way to set it up.
     if (body.mustEnrol) window.dispatchEvent(new Event('isl:enrol'));
+    // The team this page was looking at went home: where it can be opened again is what is left to show.
+    if (body.noTeam && shownTeam()) location.replace(addressOf(null, '#/projects'));
     throw err;
   }
   return body;
@@ -18,12 +21,13 @@ const json = async (res) => {
 /** The project the page is showing: a click on its rows is about that one, whatever was opened meanwhile. */
 let shown = null;
 export const showing = (project) => { shown = project ?? null; };
+const about = () => { const id = shown || shownTeam(); return id ? { 'x-isl-project': id } : {}; };
 
-const get = (url) => fetch(url).then(json);
+const get = (url) => fetch(url, shownTeam() ? { headers: { 'x-isl-project': shownTeam() } } : undefined).then(json);
 const send = (method) => (url, body) =>
   fetch(url, {
     method,
-    headers: { 'content-type': 'application/json', ...(shown ? { 'x-isl-project': shown } : {}) },
+    headers: { 'content-type': 'application/json', ...about() },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then(json);
 
@@ -185,6 +189,8 @@ export const api = {
   projects: () => get('/api/projects'),
   projectsOverview: () => get('/api/projects/overview'),
   switchProject: (id) => post('/api/projects/active', { id }),
+  startTeam: (id) => post(`/api/projects/${encodeURIComponent(id)}/team`),
+  stopTeam: (id) => del(`/api/projects/${encodeURIComponent(id)}/team`),
   createProject: (body) => post('/api/projects', body),
   updateProject: (id, body) => patch(`/api/projects/${id}`, body),
   archiveProject: (id) => post(`/api/projects/${id}/archive`),
@@ -476,7 +482,7 @@ export const api = {
 export async function* chatStream(message, { signal, images = [], thread, instead, view } = {}) {
   const res = await fetch('/api/chat', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...about() },
     body: JSON.stringify({ message, images, thread, instead, view }),
     signal,
   });
@@ -510,7 +516,8 @@ export function connectEvents(onEvent, onStatus) {
   const open = () => {
     if (closed) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws${read ? `?boot=${read.boot}&after=${read.seq}` : ''}`);
+    const asks = new URLSearchParams({ ...(shownTeam() && { project: shownTeam() }), ...(read && { boot: read.boot, after: read.seq }) }).toString();
+    ws = new WebSocket(`${proto}://${location.host}/ws${asks && `?${asks}`}`);
 
     ws.onopen = () => {
       retry = 500;

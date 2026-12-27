@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 
-import { ACTIVE_PROJECT_ID, AGENTS_ROOT, REPO_ROOT, autonomy, iteration as iterationCfg, server as serverCfg } from './config.js';
+import { ACTIVE_PROJECT_ID, AGENTS_ROOT, REPO_ROOT, TEAM_OF, autonomy, iteration as iterationCfg, server as serverCfg } from './config.js';
 import { calibration } from './core/calibration.js';
 import { chosenLanguage, readersLanguage, setWritingLanguage, WRITING_LANGUAGES } from './core/language.js';
 import { listConversations, readConversation, reapConversations } from './core/transcript.js';
@@ -107,6 +107,7 @@ import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
 import { holdByHand, mountManagerRoutes } from './platform/routes/managerRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
+import { fromTheMainServer, refuseNoTeam, reportToMain, socketToTheirTeam, startTeams, stopTeams, teamsWorking, toTheirTeam } from './platform/teams.js';
 import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
 import { gone, keepForUndo } from './platform/undo.js';
@@ -115,7 +116,9 @@ import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 const app = express();
 app.enable('case sensitive routing'); // before the first middleware: the router is built then
 app.disable('x-powered-by');
-app.set('trust proxy', trustedProxies());
+app.set('trust proxy', TEAM_OF ? 'loopback' : trustedProxies());
+app.use((req, res, next) => (fromTheMainServer(req.headers) ? next() : res.status(403).end()));
+app.use(toTheirTeam); // before anything reads the request
 app.use(securityHeaders);
 app.use(timeRequests);
 app.use(smallAnswers);
@@ -129,6 +132,7 @@ app.use(attachUser);
 app.use(requireSession);
 app.use(enforceAccess);
 app.use(rejectOtherProject);
+app.use(refuseNoTeam);
 
 // Managers are created at boot (below); this holder lets the project-switch route
 // re-prime them without a forward reference.
@@ -264,6 +268,7 @@ app.post('/api/control/restart-loop', wrap((_req, res) => ok(res, controller.res
  * 4. l'uscita, dopo un istante, con il codice concordato con il supervisore.
  */
 app.post('/api/control/shutdown', requireAdmin, wrap((_req, res) => {
+  const teams = stopTeams(true);
   const wasLooping = controller.looping;
   controller.stop();
   stopManagers();
@@ -277,7 +282,7 @@ app.post('/api/control/shutdown', requireAdmin, wrap((_req, res) => {
     note: 'The loop stays off at the next start too. To turn ISL on again: node supervisor.mjs',
   });
   // Un attimo perche' la risposta lasci il socket e il log venga scritto, poi si chiude.
-  setTimeout(() => process.exit(SHUTDOWN_EXIT_CODE), 250);
+  setTimeout(() => teams.finally(() => process.exit(SHUTDOWN_EXIT_CODE)), 250);
 }));
 
 // What a run would take, from how the ones before it went.
@@ -794,7 +799,11 @@ app.use((err, _req, res, next) => {
 /* --------------------------------- server ---------------------------------- */
 
 const httpServer = http.createServer(app);
-const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+const wss = new WebSocketServer({ noServer: true });
+httpServer.on('upgrade', (req, socket, head) => {
+  if (!/^\/ws(\?|$)/.test(req.url) || !fromTheMainServer(req.headers)) { socket.destroy(); return; }
+  if (!socketToTheirTeam(req, socket, head)) wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+});
 
 /** Who is behind a socket. A session that still has to set up its second factor is told nothing. */
 const liveUser = (cookie) => { const user = userFromCookieHeader(cookie); return hasToEnrol(user) ? null : user; };
@@ -878,7 +887,7 @@ setInterval(() => {
 // Platform boot MUST run first: it opens the active project's SQLite database
 // (nothing below can touch the DB until a project is active) and seeds the
 // bootstrap admin. seedAgents() now happens inside project activation.
-const firstSignIn = seedAdmin();
+const firstSignIn = TEAM_OF ? null : seedAdmin();
 seedBestPractices();
 const activated = bootActiveProject();
 const { seeded, repaired } = activated.seed;
@@ -894,7 +903,7 @@ setInterval(() => { trimLogs(5000); trimEvents(20000); }, 10 * 60_000).unref();
 setInterval(() => reapSessions(), 30 * 60_000).unref();
 
 // A copy of the databases every day, and what is too old goes away.
-startHousekeeping({ busy: () => controller.state().running });
+if (!TEAM_OF) startHousekeeping({ busy: () => controller.state().running || teamsWorking().length > 0 });
 if (restoredAtStart) {
   const { ok, backup, by, ids, error } = restoredAtStart;
   audit(ok ? 'backup.restored' : 'backup.restore_failed', { actor: by, target: backup, detail: { ids, error } });
@@ -942,8 +951,8 @@ function restart(why) {
   controller.stop({ persist: false }); // don't record the blink as an operator stop
   stopManagers();
   try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best-effort */ }
-  httpServer.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 4000).unref();
+  const closed = new Promise((r) => { httpServer.close(r); setTimeout(r, 4000).unref(); });
+  Promise.all([closed, stopTeams()]).finally(() => process.exit(0));
 }
 setInterval(() => {
   const rssMB = Math.round(process.memoryUsage().rss / 1048576);
@@ -972,7 +981,9 @@ httpServer.on('error', (err) => {
   process.exit(1);
 });
 
-httpServer.listen(serverCfg.port, serverCfg.host, () => {
+const whereToListen = TEAM_OF ? [0, '127.0.0.1'] : [serverCfg.port, serverCfg.host];
+httpServer.listen(...whereToListen, () => {
+  if (TEAM_OF) return atWork();
   console.log(`\n  ISL — Improvement Software Loop`);
   console.log(`  ├─ project    ${getActiveProject()?.project?.name ?? '—'} (${REPO_ROOT})`);
   console.log(`  ├─ api        http://localhost:${serverCfg.port}/api/health`);
@@ -997,6 +1008,11 @@ httpServer.listen(serverCfg.port, serverCfg.host, () => {
   if (c.restartable.length) console.log(`  ├─ restartable ${c.restartable.length} failed run(s) can be resumed from their changes`);
   console.log(`  └─ apply mode ${orchestrator.state().applyMode}\n`);
   log.info('server', `control plane up on :${serverCfg.port}`, { data: { agents: listAgents().length } });
+  startTeams();
+  return atWork();
+});
+
+function atWork() {
 
   // The loop AUTO-RESUMES if it was armed before this restart: an autonomous plane
   // that stops the moment its host restarts isn't autonomous. `desiredRunning` is the
@@ -1005,17 +1021,18 @@ httpServer.listen(serverCfg.port, serverCfg.host, () => {
   const desired = controller.desiredRunning;
   if (desired === true || (desired === null && (autonomy.autostartLoop || iterationCfg.autostart))) {
     controller.start();
-    if (desired === true) console.log('  ├─ loop        auto-resumed (it was running before the restart)');
+    if (desired === true) console.log(`  ├─ loop        auto-resumed${TEAM_OF ? ` for ${getActiveProject().project.name}` : ''} (it was running before the restart)`);
   }
-});
+  reportToMain({ port: httpServer.address().port, working: () => controller.state().running, leave: (forGood) => { if (forGood) { controller.stop(); controller.cancel(); } shutdown(); } });
+}
 
 const shutdown = () => {
   // A shutdown is not the operator stopping the loop — don't persist it as "off", so
   // the loop re-arms on the next boot.
   controller.stop({ persist: false });
   stopManagers();
-  httpServer.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 3000).unref();
+  const closed = new Promise((r) => { httpServer.close(r); setTimeout(r, 3000).unref(); });
+  Promise.all([closed, stopTeams()]).finally(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

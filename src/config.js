@@ -58,6 +58,14 @@ function testDataDir() {
   for (const run of earlier) if (!running(Number(run))) try { fsSync.rmSync(path.join(home, run), { recursive: true, force: true }); } catch { /* held: next time */ }
   return path.join(home, String(process.pid));
 }
+/**
+ * The project this process works on when it is the team of one project, started by the main server (`platform/teams.js`),
+ * and the word only the two of them know. Taken out of the environment: what is started from here is not part of a team.
+ */
+const taken = (name) => { const v = process.env[name]; delete process.env[name]; return v || null; };
+export const TEAM_OF = taken('ISL_TEAM_OF');
+export const TEAM_KEY = taken('ISL_TEAM_KEY');
+
 /** Platform DB holds projects, users and sessions — one, shared across projects. */
 export const PLATFORM_DB_PATH = path.join(DATA_DIR, 'platform.db');
 /** Per-project data directory (its own SQLite DB lives here). */

@@ -87,9 +87,10 @@ it('names the browser, and goes where a notification says', () => {
   expect(nameOfThis('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0')).toBe('Edge, Windows');
   expect(nameOfThis('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1')).toBe('Safari, iPhone');
   const go = vi.fn();
-  onPushLink(go);
-  act(() => { for (const link of ['/#/iterations/12', 'https://example.com/#/x', undefined]) listeners[0]({ data: { type: 'isl:go', link } }); });
-  expect(go.mock.calls).toEqual([['iterations/12']]);
+  const leave = vi.fn();
+  onPushLink(go, leave);
+  act(() => { for (const link of ['/#/iterations/12', '/?project=lamp#/iterations/3', 'https://example.com/#/x', undefined]) listeners[0]({ data: { type: 'isl:go', link } }); });
+  expect([go.mock.calls, leave.mock.calls]).toEqual([[['iterations/12']], [['/?project=lamp#/iterations/3']]]);
 });
 
 it('the part that stays awake shows the message and opens only a page of ISL', async () => {
@@ -104,7 +105,8 @@ it('the part that stays awake shows the message and opens only a page of ISL', a
   const press = (link) => run('notificationclick', { notification: { close() {}, data: { link } } });
   await press('/#/inbox');
   await press('https://example.com');
-  expect(opened).toEqual(['/#/inbox', '/#/notifications']);
+  await press('/?project=lamp#/inbox');
+  expect(opened).toEqual(['/#/inbox', '/#/notifications', '/?project=lamp#/inbox']);
   const page = { focus: vi.fn(), postMessage: vi.fn() };
   windows = [page];
   await press('/#/inbox');

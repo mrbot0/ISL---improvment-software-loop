@@ -17,7 +17,8 @@ import { ollama } from '../config.js';
 import { countPractices } from '../bestpractices/bestPracticesDb.js';
 import { projectsOverview } from './projectsOverview.js';
 import { listProjects, getProject, createProject, updateProject, archiveProject, browseFolders } from './projects.js';
-import { activateProject, findFiles, getActiveProject } from './activeProject.js';
+import { activateProject, findFiles, getActiveProject, whetherItCanOpen } from './activeProject.js';
+import { listTeams, shownBy, startTeam, stopTeam, teamsWorking } from './teams.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { slowRequests } from './slowRequests.js';
 import { listDatabases, listTables, readTable, runQuery } from './dbExplorer.js';
@@ -78,13 +79,14 @@ export function mountPlatformRoutes(app, ctx = {}) {
     '/api/projects',
     requireAuth,
     wrap((req, res) => {
-      const active = getActiveProject()?.project ?? null;
-      res.json({ list: listProjects({ includeArchived: true }), active, access: active ? accessOf(active.id, req.user) : null });
+      const active = getProject(shownBy(req)) ?? getActiveProject()?.project ?? null;
+      // `active`: the one the page is showing. `open`: the one this server has open, that opening another one replaces.
+      res.json({ list: listProjects({ includeArchived: true }), active, access: active ? accessOf(active.id, req.user) : null, open: getActiveProject()?.project?.id ?? null, teams: listTeams() });
     }),
   );
 
   app.get('/api/projects/overview', requireAuth, wrap((req, res) => {
-    res.json({ projects: projectsOverview(req.user, { working: !!controller?.state?.().running }) });
+    res.json({ projects: projectsOverview(req.user, { working: [...teamsWorking(), ...(controller?.state?.().running ? [getActiveProject().project.id] : [])] }) });
   }));
 
   app.get(
@@ -110,6 +112,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
       if (controller?.state?.().running) {
         return res.status(409).json({ error: 'An iteration is running — cancel it before switching projects.' });
       }
+      whetherItCanOpen(project);
       // Switching is an incidental stop (we must swap DB handles), NOT the operator
       // turning the loop off — don't persist it as "off", and re-arm on the new project
       // if it was running, so the loop keeps going.
@@ -121,6 +124,15 @@ export function mountPlatformRoutes(app, ctx = {}) {
       res.json({ active });
     }),
   );
+
+  // A team of its own for one more project, next to the one that is open: see `teams.js`.
+  const mayRun = (req) => {
+    if (can(req.params.id, req.user, 'loop.run')) return;
+    audit('access.denied', { actor: req.user.email, target: `team of ${req.params.id}`, detail: { needs: 'loop.run' } });
+    throw Object.assign(new Error('your role in that project does not allow opening it for the fleet'), { status: 403 });
+  };
+  app.post('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); res.json(await startTeam(req.params.id, req.user.email)); }));
+  app.delete('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); await stopTeam(req.params.id, req.user.email); res.json({ stopped: true }); }));
 
   app.post(
     '/api/projects',

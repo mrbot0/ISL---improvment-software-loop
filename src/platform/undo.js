@@ -21,6 +21,9 @@ export function keepForUndo(user, putBack) {
   return token;
 }
 
+/** Whether this server is the one that took it away. */
+export const isKept = (token) => kept.has(token);
+
 /** @throws 410 when it is too late, or was never this person's to undo */
 export function undo(user, token) {
   const k = kept.get(token);

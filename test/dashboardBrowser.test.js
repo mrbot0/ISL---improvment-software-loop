@@ -7,7 +7,7 @@ import { findBrowser, openBrowser } from '../src/core/browser.js';
 import { measurePage, tell } from '../src/workbench/measurePage.js';
 import { PAGES } from '../dashboard/src/pages.js';
 import { notSent, watchAnswers } from './helpers/readsOfAnswers.js';
-import { realServer } from './helpers/realServer.js';
+import { realServer, smallProject } from './helpers/realServer.js';
 import { tempDir } from './tempDir.js';
 
 /**
@@ -22,7 +22,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const vite = path.join(ROOT, 'dashboard/node_modules/vite/bin/vite.js');
 const skip = !findBrowser() ? 'no browser on this machine' : !fs.existsSync(vite) ? 'the packages of the dashboard are not installed' : false;
 const TABS = PAGES.flatMap((g) => g.pages).flatMap((p) => p.tabs.map((t) => t.id));
-let server; let browser;
+let server; let browser; let second;
 
 before(async () => {
   if (skip) return;
@@ -30,6 +30,8 @@ before(async () => {
   const env = { ...process.env, ISL_DATA_DIR: path.join(dir, 'data'), DEFAULT_PROJECT_PATH: path.join(dir, 'project'), DEFAULT_PROJECT_NAME: 'Shop' };
   execFileSync(process.execPath, [vite, 'build', '--logLevel', 'error', '--outDir', path.join(dir, 'dist'), '--emptyOutDir'], { cwd: path.join(ROOT, 'dashboard'), stdio: 'pipe' });
   execFileSync(process.execPath, [path.join(import.meta.dirname, 'helpers/busyProject.js'), dir], { cwd: ROOT, env, stdio: 'pipe' });
+  fs.mkdirSync(path.join(dir, 'second'));
+  second = smallProject(path.join(dir, 'second'));
   [server, browser] = await Promise.all([realServer(dir, path.join(dir, 'project'), { ISL_DASHBOARD_DIST: path.join(dir, 'dist') }), openBrowser()]);
 });
 after(async () => { await browser?.close(); await server?.stop(); });
@@ -90,6 +92,21 @@ test('a field that the server no longer sends is noticed, and one it sends is no
   const page = await visitor();
   await page.evaluate(async () => { const { list } = await (await fetch('/api/projects')).json(); return [list[0].name, list[0].oldName, list.map((p) => p.id)]; });
   assert.deepEqual(notSent(await page.evaluate(() => window.__unsent())), ['/api/projects.list[].oldName']);
+  await page.close();
+});
+
+test('a second project gets a team, is shown in a page of its own, and the team goes home', { skip }, async () => {
+  const page = await visitor();
+  const press = (name) => page.until((n) => { const b = [...document.querySelectorAll('main button')].find((x) => x.getAttribute('aria-label') === n && !x.disabled); b?.click(); return !!b; }, { args: [name], ms: 30_000 });
+  await page.evaluate(async (codePath) => (await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Lamp', codePath }) })).status, second);
+  await page.goto(`${server.base}/#/projects`);
+  await press('Give it a team: Lamp');
+  await press('Open: Lamp');
+  await page.until(() => location.search === '?project=lamp' && document.title === 'Projects · Lamp · ISL', { ms: 15_000 });
+  assert.equal(await page.evaluate(async () => (await (await fetch('/api/state', { headers: { 'x-isl-project': 'lamp' } })).json()).project), 'lamp');
+  await press('Send the team home: Lamp');
+  await page.until(() => !location.search && document.title === 'Projects · ISL', { ms: 15_000 });
+  assert.deepEqual(page.errors, []);
   await page.close();
 });
 

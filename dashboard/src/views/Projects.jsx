@@ -12,8 +12,8 @@ import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
 /**
- * The folders ISL can work on, one at a time. Adding, changing and archiving is for administrators.
- * Opening another one moves the whole fleet, for everybody.
+ * The folders ISL can work on. Adding, changing and archiving is for administrators. Opening another one moves the
+ * main team, for everybody; or it gets a team of its own, and the two work together.
  */
 export default function Projects({ user, activeId, events, onSwitch, onNavigate, toast }) {
   const res = useResource('projects', api.projects, { interval: SAFETY_NET_MS });
@@ -25,6 +25,8 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
   const isAdmin = user?.role === 'admin';
   const current = activeId ?? res.data?.active?.id;
   const root = res.data?.active?.codePath;
+  const teamOf = (id) => res.data?.teams?.find((t) => t.id === id);
+  const reopen = (id) => (teamOf(id) ? api.startTeam(id) : id !== current && id === res.data?.open ? api.switchProject(id) : onSwitch(id));
 
   const run = async (fn, done, undo) => {
     setBusy(true);
@@ -45,7 +47,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
   return (
     <>
       <div className="mx-auto max-w-5xl space-y-4">
-        <PageHeader title={tr('Projects')} subtitle={tr('The codebases ISL can improve. It works on one at a time.')}>
+        <PageHeader title={tr('Projects')} subtitle={tr('The codebases ISL can improve. Opening one moves the main team there; another one can have a team of its own, and they work together.')}>
           {isAdmin && !creating && <button type="button" onClick={() => setCreating(true)} className="btn-primary"><Icon name="plus" /> {tr('New project')}</button>}
         </PageHeader>
 
@@ -58,13 +60,17 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
             return (
               <>
                 <ul className="card divide-y divide-ink-800">
-                  {list.filter((p) => !p.archived).map((p) => (
+                  {list.filter((p) => !p.archived).map((p) => {
+                    const team = teamOf(p.id);
+                    const taken = team || p.id === res.data.open;
+                    return (
                     <li key={p.id}>
                       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                         <div className="min-w-0 flex-1 basis-60">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="min-w-0 break-words text-[13px] font-medium text-slate-200">{p.name}</h3>
                             {p.id === current && <span className="pill bg-sky-500/15 text-sky-300">{tr('open now')}</span>}
+                            {p.id !== current && taken && <span className="pill bg-sky-500/15 text-sky-300">{team?.state === 'starting' ? tr('its team is starting') : tr('has a team')}</span>}
                             <span className={`pill ${p.contextReady ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{p.contextReady ? tr('Context ready') : tr('Context to complete')}</span>
                           </div>
                           <div className="mt-0.5 break-all font-mono text-[11px] text-slate-500">{p.codePath}</div>
@@ -75,14 +81,17 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
                           {isAdmin && <button type="button" aria-expanded={editing === p.id} aria-label={`${tr('Edit')}: ${p.name}`} onClick={() => setEditing(editing === p.id ? null : p.id)} className="btn-ghost"><Icon name="edit" /> {tr('Edit')}</button>}
-                          {isAdmin && p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Archive')}: ${p.name}`} onClick={() => archive(p)} className="btn-ghost">{tr('Archive')}</button>}
+                          {!taken && p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Give it a team')}: ${p.name}`} onClick={() => run(() => api.startTeam(p.id), tr('Its team is ready: open it to start the work'))} className="btn-ghost">{tr('Give it a team')}</button>}
+                          {team && <button type="button" disabled={busy} aria-label={`${tr('Send the team home')}: ${p.name}`} onClick={() => run(() => api.stopTeam(p.id), tr('The team went home. Its work is where it left it.'))} className="btn-ghost">{tr('Send the team home')}</button>}
+                          {isAdmin && !taken && p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Archive')}: ${p.name}`} onClick={() => archive(p)} className="btn-ghost">{tr('Archive')}</button>}
                           {p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Open')}: ${p.name}`} onClick={() => run(() => onSwitch(p.id), tr('Project switched'))} className="btn-primary">{tr('Open')}</button>}
                         </div>
                       </div>
                       <div className="-mt-2 px-4 pb-3"><ProjectFigures f={figures.data?.projects.find((f) => f.id === p.id)} /></div>
-                      {isAdmin && editing === p.id && <EditProject project={p} isActive={p.id === current} root={root} onReopen={onSwitch} onClose={() => setEditing(null)} toast={toast} />}
+                      {isAdmin && editing === p.id && <EditProject project={p} isActive={p.id === current || !!taken} root={root} onReopen={reopen} onClose={() => setEditing(null)} toast={toast} />}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
 
                 {archived.length > 0 && (

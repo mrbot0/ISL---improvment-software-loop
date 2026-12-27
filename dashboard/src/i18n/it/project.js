@@ -1,7 +1,6 @@
 /** Italian for: projects, codebase, services. English text → Italian. */
 export default {
   /* projects */
-  'The codebases ISL can improve. It works on one at a time.': 'I progetti che ISL può migliorare. Lavora su uno alla volta.',
   'New project': 'Nuovo progetto',
   'Add one to tell ISL which folder to work on.': 'Aggiungine uno per dire a ISL su quale cartella lavorare.',
   'open now': 'aperto adesso',
@@ -334,4 +333,11 @@ export default {
   'The folder': 'La cartella',
   'What the project is': 'Che cos’è il progetto',
   'The first run': 'La prima esecuzione',
+  'The codebases ISL can improve. Opening one moves the main team there; another one can have a team of its own, and they work together.': 'I progetti che ISL può migliorare. Aprirne uno ci sposta la squadra principale; un altro può avere una squadra sua, e lavorano insieme.',
+  'has a team': 'ha una squadra',
+  'its team is starting': 'la sua squadra sta partendo',
+  'Give it a team': 'Dagli una squadra',
+  'Its team is ready: open it to start the work': 'La sua squadra è pronta: aprilo per farla lavorare',
+  'Send the team home': 'Manda a casa la squadra',
+  'The team went home. Its work is where it left it.': 'La squadra è andata a casa. Il suo lavoro è dove lo ha lasciato.',
 };

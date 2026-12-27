@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { DENY_GLOBS, REPO_ROOT, WORK_BRANCH, resolveProjectConfig, setActiveProjectConfig, projectDbPath } from '../config.js';
+import { DENY_GLOBS, REPO_ROOT, TEAM_OF, WORK_BRANCH, resolveProjectConfig, setActiveProjectConfig, projectDbPath } from '../config.js';
 import { listTree } from '../files.js';
 import { matchesAny } from '../glob.js';
 import { isSecret } from '../core/offLimits.js';
@@ -9,7 +9,8 @@ import { openProjectDb, db } from '../db.js';
 import { seedAgents } from '../agents/registry.js';
 import { resetBacklog } from '../db_iteration.js';
 import { clearAllContext, getContext, setContext } from '../context/contextDb.js';
-import { getProject, listProjects, ensureDefaultProject, markContextReady } from './projects.js';
+import { getProject, listProjects, ensureDefaultProject, markContextReady, teamsWanted } from './projects.js';
+import { sharesFolder } from './teams.js';
 import { getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { invalidateBlastGraph } from '../iteration/blastRadius.js';
 import { invalidateCoverage } from '../iteration/coverageRun.js';
@@ -31,6 +32,7 @@ import { log } from '../logger.js';
  */
 
 let _active = null;
+const refused = (message) => Object.assign(new Error(message), { status: 409 });
 
 const publicConfig = (r) => ({
   id: r.id,
@@ -42,9 +44,18 @@ const publicConfig = (r) => ({
   services: r.repoFacts.services,
 });
 
+/** Asked before anything is stopped for it. @throws 409 when another team is already there */
+export function whetherItCanOpen(project) {
+  if (TEAM_OF) { if (project.id !== TEAM_OF) throw refused('This team works on one project only. Open the other one from Projects.'); return; }
+  if (teamsWanted().includes(project.id)) throw refused('This project has a team of its own, already at work: open it from Projects.');
+  const same = sharesFolder(project, teamsWanted());
+  if (same) throw refused(`Its folder is also the one of ${same.name}, which has a team at work there.`);
+}
+
 export function activateProject(id) {
   const project = getProject(id);
   if (!project) throw new Error(`Unknown project: ${id}`);
+  whetherItCanOpen(project);
 
   const resolved = resolveProjectConfig({
     id: project.id,
@@ -86,7 +97,7 @@ export function activateProject(id) {
   setContext('analyzedPath', resolved.repoRoot);
 
   _active = { project, config: publicConfig(resolved), seed, sourceChanged };
-  setPlatformSetting('activeProjectId', project.id);
+  if (!TEAM_OF) setPlatformSetting('activeProjectId', project.id);
   emit('project.activated', { projectId: project.id, name: project.name, repoRoot: resolved.repoRoot });
   audit('project.activated', { target: project.id, detail: { seeded: seed.seeded } });
   return _active;
@@ -152,9 +163,11 @@ export async function findFiles(query, ref = 'main') {
 
 /** On boot: make sure a project exists and activate the last-used one. */
 export function bootActiveProject() {
+  if (TEAM_OF) return activateProject(TEAM_OF);
   ensureDefaultProject();
   const saved = getPlatformSetting('activeProjectId');
   const target = saved && getProject(saved) ? saved : listProjects()[0]?.id;
   if (!target) throw new Error('No project available to activate');
+  setPlatformSetting('teams', teamsWanted().filter((id) => id !== target && !sharesFolder(getProject(target), [id]))); // a backup put back can say otherwise
   return activateProject(target);
 }

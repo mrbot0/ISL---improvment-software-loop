@@ -55,9 +55,13 @@ export async function turnOffPush({ keepMine = false } = {}) {
   }
 }
 
-/** A notification that was pressed while the page is open says where to go. */
-export function onPushLink(go) {
-  const heard = (e) => { if (e.data?.type === 'isl:go' && String(e.data.link).startsWith('/#/')) go(e.data.link.slice(3)); };
+/** A notification that was pressed while the page is open says where to go: another page, or another project. */
+export function onPushLink(go, leave = (link) => location.assign(link)) {
+  const heard = (e) => {
+    if (e.data?.type !== 'isl:go' || !/^\/(\?project=[\w-]+)?#\//.test(e.data.link)) return;
+    const [place, view] = e.data.link.split('#/');
+    if (place === `/${location.search}`) go(view); else leave(e.data.link);
+  };
   navigator.serviceWorker?.addEventListener('message', heard);
   return () => navigator.serviceWorker?.removeEventListener('message', heard);
 }

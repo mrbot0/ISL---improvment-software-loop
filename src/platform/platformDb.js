@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, PLATFORM_DB_PATH } from '../config.js';
+import { DATA_DIR, PLATFORM_DB_PATH, TEAM_OF } from '../config.js';
 import { PLATFORM_STEPS, migrate } from '../migrations.js';
 import { openDatabase } from '../sqlite.js';
 import { applyPendingRestore } from './restore.js';
-import { chainHash, headHash, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
+import { appendChained, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
 
 /**
  * The PLATFORM database — one, shared across every project.
@@ -21,7 +21,8 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(path.dirname(PLATFORM_DB_PATH), { recursive: true });
 
 // A backup somebody asked to bring back takes the place of the databases now, before anything opens them.
-export const restoredAtStart = applyPendingRestore();
+// The team of one project never does it: the main server has them open.
+export const restoredAtStart = TEAM_OF ? null : applyPendingRestore();
 
 export const pdb = openDatabase(PLATFORM_DB_PATH, { lasting: true });
 migrate(pdb, PLATFORM_STEPS, 'The database of the platform');
@@ -277,11 +278,7 @@ export function audit(action, { actor = 'system', target = null, detail = null }
       target,
       detail: detail == null ? null : typeof detail === 'string' ? detail : J(detail),
     };
-    const prevHash = headHash(pdb, 'audit', 'audit_checkpoints');
-    const rowHash = chainHash(prevHash, auditCanonical(row));
-    pdb.prepare(
-      'INSERT INTO audit (ts, actor, action, target, detail, prev_hash, row_hash) VALUES (?,?,?,?,?,?,?)',
-    ).run(row.ts, row.actor, row.action, row.target, row.detail, prevHash, rowHash);
+    appendChained(pdb, 'audit', row, { canonical: auditCanonical, seals: 'audit_checkpoints' });
   } catch {
     /* audit must never throw — a failed record must not break the action it was recording */
   }
@@ -320,7 +317,6 @@ const egressCanonical = (r) => [
  */
 export function appendEgress(row) {
   try {
-    const prevHash = headHash(pdb, 'egress_ledger', 'egress_checkpoints');
     const r = {
       ts: now(),
       project_id: row.projectId ?? null,
@@ -338,18 +334,7 @@ export function appendEgress(row) {
       payload_sha: row.payloadSha || '',
       payload: row.payload ?? null,
     };
-    const rowHash = chainHash(prevHash, egressCanonical(r));
-    const res = pdb
-      .prepare(
-        `INSERT INTO egress_ledger
-           (ts, project_id, purpose, provider, model, host, destination, decision, reason,
-            bytes, parts, redactions, tripwires, payload_sha, payload, prev_hash, row_hash)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      )
-      .run(r.ts, r.project_id, r.purpose, r.provider, r.model, r.host, r.destination, r.decision,
-        r.reason, r.bytes, r.parts, r.redactions, r.tripwires, r.payload_sha, r.payload,
-        prevHash, rowHash);
-    return { id: Number(res.lastInsertRowid), row_hash: rowHash };
+    return appendChained(pdb, 'egress_ledger', r, { canonical: egressCanonical, seals: 'egress_checkpoints' });
   } catch (err) {
     return { error: err.message };
   }

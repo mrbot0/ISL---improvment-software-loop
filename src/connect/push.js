@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { bus } from '../bus.js';
-import { ACTIVE_PROJECT_ID } from '../config.js';
+import { ACTIVE_PROJECT_ID, TEAM_OF } from '../config.js';
 import { parseAddress, post } from '../core/outbound.js';
 import { log } from '../logger.js';
 import { isSilent } from '../platform/notices.js';
@@ -161,7 +161,7 @@ export function devicesFor({ kind, severity }, { projectId = ACTIVE_PROJECT_ID, 
 async function write(device, { title, body, link, severity }, options) {
   const say = await sayIn(getUserPrefs(device.user_id).locale);
   const project = getProject(ACTIVE_PROJECT_ID)?.name;
-  return deliver(device, { title: cut(say(title), 120), body: cut([body && say(body), project].filter(Boolean).join('\n'), 400), link: `/#/${placeOf(link)}`, tag: title }, { urgent: loud(severity), ...options });
+  return deliver(device, { title: cut(say(title), 120), body: cut([body && say(body), project].filter(Boolean).join('\n'), 400), link: `/${TEAM_OF ? `?project=${TEAM_OF}` : ''}#/${placeOf(link)}`, tag: `${ACTIVE_PROJECT_ID}: ${title}` }, { urgent: loud(severity), ...options });
 }
 
 /** Tells everybody who asked to be told. @returns {Promise<number>} to how many devices */

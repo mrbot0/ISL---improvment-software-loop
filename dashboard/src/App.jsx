@@ -5,6 +5,7 @@ import { SAFETY_NET_MS, keysForEvent } from './liveKeys.js';
 import { api } from './api.js';
 import { isSilent } from './quiet.js';
 import { onPushLink, turnOffPush } from './push.js';
+import { showTeam, shownTeam } from './team.js';
 import { usePref } from './prefs.js';
 import { Spinner } from './components/ui.jsx';
 import { useToast } from './components/Toast.jsx';
@@ -118,7 +119,6 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   }, [config, go]);
 
   const title = page ? tr(page.label) : '';
-  useEffect(() => { document.title = title ? `${title} · ISL` : 'ISL'; }, [title]);
 
   // Whatever happened while the socket was down was never announced: nothing cached can be trusted.
   const wasOnline = useRef(false);
@@ -154,8 +154,15 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const lastProjects = useRef(NO_PROJECTS);
   if (loaded.data) lastProjects.current = loaded.data; // the switcher keeps its list while it is asked again
   const projects = lastProjects.current;
+  const teamName = shownTeam() && projects.active?.name;
+  useEffect(() => { document.title = [title, teamName, 'ISL'].filter(Boolean).join(' · '); }, [title, teamName]);
+  // A project with a team at work is shown, in this page only. Any other one is opened: the main team moves there, for everybody.
   const switchProject = async (id) => {
+    const now = await api.projects(); // a team that has just arrived is not in the list this page has: opening would move everybody
+    const own = now.teams?.some((t) => t.id === id);
+    if (own || (id === now.open && shownTeam())) { showTeam(own ? id : null); return; }
     await api.switchProject(id);
+    if (shownTeam()) { showTeam(null); return; }
     invalidateResource('*');
     await actions.refetch();
   };
@@ -255,7 +262,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         onSearch={() => { setDrawerOpen(false); setPaletteOpen(true); }}
         onChat={() => { setDrawerOpen(false); setChatOpen((o) => !o); }}
         chatOpen={chatOpen}
-        switcher={{ projects: projects.list, active: projects.active, busy, onSwitch: (id) => guard(() => switchProject(id), tr('Project switched')), onManage: () => go('projects') }}
+        switcher={{ projects: projects.list, active: projects.active, atWork: [projects.open, ...(projects.teams || []).map((t) => t.id)], busy, onSwitch: (id) => guard(() => switchProject(id), tr('Project switched')), onManage: () => go('projects') }}
         account={{ user, role: projects.access?.role, theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts: () => setShortcutsOpen(true), onLogout, onShutdown: isAdmin ? requestShutdown : null, shuttingDown }}
       />
 

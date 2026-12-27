@@ -3,10 +3,10 @@ import Menu, { MenuItem, MenuLine, MenuTitle } from './Menu.jsx';
 import { t as tr } from '../i18n.js';
 
 /**
- * The active-project selector. Switching re-points the whole control plane at a different code folder,
- * so the choice sits at the top of the menu, always visible.
+ * Which project the page shows. One with a team at work is only shown; opening any other moves the main team to its
+ * folder, so the choice sits at the top of the menu, always visible.
  */
-export default function ProjectSwitcher({ projects = [], active, onSwitch, onManage, busy, collapsed = false }) {
+export default function ProjectSwitcher({ projects = [], active, atWork = [], onSwitch, onManage, busy, collapsed = false }) {
   const live = projects.filter((p) => !p.archived);
 
   return (
@@ -44,7 +44,7 @@ export default function ProjectSwitcher({ projects = [], active, onSwitch, onMan
                 >
                   <span className={`mt-0.5 ${isActive ? 'text-brand-light' : 'text-transparent'}`}><Icon name="check" /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{p.name}</span>
+                    <span className="flex items-baseline gap-2"><span className="truncate font-medium">{p.name}</span>{atWork.length > 1 && atWork.includes(p.id) && <span className="shrink-0 text-[11px] text-sky-300">{tr('has a team')}</span>}</span>
                     <span className="block truncate text-[11px] text-slate-500" title={p.codePath}>{p.codePath}</span>
                   </span>
                   <span className={`mt-0.5 ${p.contextReady ? 'text-emerald-400' : 'text-amber-400'}`} title={state}><Icon name={p.contextReady ? 'dot' : 'circle'} label={state} /></span>

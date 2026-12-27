@@ -25,7 +25,7 @@ import { reliabilityReport } from './reliability/reliabilityManager.js';
 import { landedCommits } from './summary.js';
 import { researchProposals } from './iteration/researcher.js';
 import { listProjects, getProject } from './platform/projects.js';
-import { activateProject, getActiveProject } from './platform/activeProject.js';
+import { activateProject, getActiveProject, whetherItCanOpen } from './platform/activeProject.js';
 import { followAdvice } from './platform/routes/managerRoutes.js';
 import { decideAdvice } from './managers/advice.js';
 import { questionsFor } from './managers/duties.js';
@@ -598,6 +598,7 @@ const HANDLERS = {
     if (!getProject(project_id)) return `Unknown project: ${project_id}`;
     if (!can(project_id, user, 'loop.run')) return 'Refused: the signed-in user may not open that project for the fleet.';
     if (controller.state().running) return 'An iteration is running — cancel it before switching projects.';
+    whetherItCanOpen(getProject(project_id));
     const wasRunning = controller.desiredRunning === true || controller.state().looping;
     controller.stop({ persist: false }); // incidental stop for the DB swap, not an operator stop
     const active = activateProject(project_id);
