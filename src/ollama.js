@@ -5,6 +5,7 @@ import { contextFor, readLess, readsRemotely, roomIn, roomToAnswer, squeeze, tok
 import { placeOf } from './core/modelPlace.js';
 import { watchRepetition } from './core/repetition.js';
 import { recordUsage, withinBudget } from './core/costMeter.js';
+import { pulse } from './bus.js';
 import { log } from './logger.js';
 
 export class OllamaError extends Error {}
@@ -217,7 +218,7 @@ export async function chat({
   let heard = 0; // characters it has written in this turn
   const sent = tokensIn(safeMessages.reduce((n, m) => n + m.content.length, tooling));
   const estimate = () => ({ promptTokens: taken ? sent : 0, evalTokens: tokensIn(heard) });
-  const hear = (text, kind) => { taken = true; heard += text.length; onToken?.(text, kind); };
+  const hear = (text, kind) => { taken = true; heard += text.length; pulse(); onToken?.(text, kind); };
   const add = (u) => { lost.promptTokens += u.promptTokens; lost.evalTokens += u.evalTokens; };
 
   let reason = think && !cannotThink.has(name);

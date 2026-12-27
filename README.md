@@ -54,7 +54,8 @@ catalog → survey → plan → implement → review → security → regression
 **`survey`** looks for work worth doing, starting from evidence — real TODOs at real line numbers,
 empty `catch` blocks, files with no tests, service-to-service seams with no timeout.
 **`plan`** turns that evidence into small, verifiable tasks, each one declaring the files it touches.
-**`implement`** runs the tasks (see *Working in parallel*).
+**`implement`** runs the tasks (see *Working in parallel*), then asks whoever made a mistake to correct it. What stays
+wrong is left out, and the good work goes on without it.
 **`review` · `security` · `regression` · `test`** judge the result from four different angles.
 **`workbench`** is the phase that earns its place: it **actually starts the application** and rejects
 the change if it no longer boots — the failure every unit test in the world sails past untouched.

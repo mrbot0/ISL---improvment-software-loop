@@ -332,6 +332,24 @@ change if it does not come up.
 - **A defect starts from its test.** A task marked as a repair carries a test file, and has to show that the test fails
   on the code as it was and passes on the code as it is (`proof.js`). The result is written on the task.
 
+### One mistake does not undo the whole run
+
+The vetoes below say yes or no to the whole batch. So the same questions are asked earlier, when the work is finished and
+nothing has been spent on judging it (`repairRound.js`):
+
+1. **Who made the mistake corrects it.** Code that does not parse, a lost protection, a new file nothing imports, a test
+   that passed and fails now: the task that did it gets one more turn, with the words of the check. When nothing in a
+   failing test says who broke it, ISL takes the tasks away one at a time: the one without which it passes is the one.
+2. **What stays wrong is left out**, together with the tasks that depend on it, when the others can do without it. The
+   rest is checked again and goes on. The task is marked as failed, with the reason, and its backlog entry is charged.
+3. **What cannot be separated** goes on as it is, and `finalize` refuses it.
+
+A mark from the review, or from the security review, under its own minimum goes back to who wrote the change once in a
+run. The same judge looks again; the new version is kept only if it passes the checks and its mark is not lower.
+
+`Rules → Checks → Corrections before the judgement` says how many times a task may be asked (0 to 2, normally 1). The
+tests run at this point are not repeated in the `test` phase when no file has changed since.
+
 ### The hard vetoes
 
 Applied in `finalize`, before anything is committed. Each is deterministic, each can be traced to
@@ -502,7 +520,16 @@ Restarts replay: the phases before the resume point are skipped as already-done,
 receives its own previous edits plus the exact failure text, so it fixes rather than re-derives.
 
 A **watchdog** aborts an iteration that makes no progress for `ITERATION_MAX_MINUTES` (default 30),
-so a hung model call can never freeze the loop.
+so a hung model call can never freeze the loop. Only what the run itself does counts as progress: the managers and the
+assistant talk all the time, and used to keep a hung run alive. A run that does not end within `ISL_TIME_TO_STOP_MIN`
+minutes of being told to stop is announced, and where the supervisor is there ISL starts again by itself and picks the
+run up from the work that was saved.
+
+**Restarting several runs** puts them in a queue: `state().waiting` shows it, the pipeline menu empties it, and it is
+written down, so a restart of the server goes on with it. The event at the end says how each one went.
+
+**One writer.** Whoever starts a run, the loop or a person, takes the `leadership` role first and renews it while the run
+lasts. A second ISL on the same project says who is working and starts nothing.
 
 ---
 
@@ -1600,6 +1627,7 @@ Environment (`.env`), all optional:
 | `WORK_BRANCH` | `agents/auto-improve` | Where changes land |
 | `APPLY_MODE` | `branch` | `direct` applies to the working tree |
 | `ISL_MEM_LIMIT_MB` | `1400` | Supervisor memory watchdog |
+| `ISL_TIME_TO_STOP_MIN` | `6` | Minutes a stopped run has to end before ISL says it does not |
 | `ISL_PROJECT_ENV` | — | Names of variables the project's own tests may receive (§8.1) |
 | `ISL_ALLOWED_ORIGINS` | — | Other addresses the dashboard may be opened from |
 | `ISL_SEARXNG_URL` | — | Address of your own SearXNG, asked first when the researcher searches the web (§33) |
@@ -1640,6 +1668,7 @@ Notable individual endpoints:
 ```
 GET  /api/contract                    the public surface snapshot
 GET  /api/control/estimate            what a run would take (?improvements= &features=)
+POST /api/control/waiting/clear       forget the runs waiting to start again
 GET  /api/admin/slow-requests         the addresses that took more than a second, without what was asked
 GET  /api/contract/diff?base=<ref>    what this change breaks
 POST /api/deploy/promote              release; { upTo, stash, override } — override needs the right to change the rules
@@ -1711,7 +1740,7 @@ changed, or set to forever.
 ## 41. Events
 
 One WebSocket, one event stream. Types include `hello`, `state`, `log`, `agent.token`,
-`agent.started/finished`, `impl.token`, `iteration.started/phase/finished/plan/replayed`,
+`agent.started/finished`, `impl.token`, `impl.repair_started/repair_finished/left_out`, `control.stuck`, `iteration.started/phase/finished/plan/replayed`,
 `proposal.*`, `verify.*`, `manager.brief`, `services.tried`, `context.glossary`, `project.activated`, `project.changed`,
 `config.changed`, `budget.reached`, `team.changed`.
 

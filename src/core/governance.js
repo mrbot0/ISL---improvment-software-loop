@@ -37,6 +37,7 @@ const DEFAULT_GATES = {
   blockOnHighCve: false, // refuse to promote while a critical CVE is open
   specialists: 2,        // how many of the agents that only judge read each change
   advisers: 1,           // how many of the agents that only advise read each plan
+  repairs: 1,            // how many times who made a mistake is asked to correct it before the change is judged
 };
 
 const RISK_RANK = { low: 0, medium: 1, high: 2 };
@@ -52,6 +53,7 @@ function readGates(s) {
     blockOnHighCve: s.blockOnHighCve != null ? !!s.blockOnHighCve : DEFAULT_GATES.blockOnHighCve,
     specialists: count('specialists', 6),
     advisers: count('advisers', 3),
+    repairs: count('repairs', 2),
   };
 }
 

@@ -120,6 +120,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
       const wasRunning = controller?.desiredRunning === true || controller?.state?.().looping;
       controller?.stop?.({ persist: false });
       const active = activateProject(id);
+      controller?.projectChanged?.();
       reanalyzeManagers?.();
       if (wasRunning) controller?.start?.();
       res.json({ active });

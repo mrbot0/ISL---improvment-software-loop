@@ -602,6 +602,7 @@ const HANDLERS = {
     const wasRunning = controller.desiredRunning === true || controller.state().looping;
     controller.stop({ persist: false }); // incidental stop for the DB swap, not an operator stop
     const active = activateProject(project_id);
+    controller.projectChanged();
     if (wasRunning) controller.start();
     return `Switched active project to ${active.project.name} (${active.config.repoRoot}).`;
   },

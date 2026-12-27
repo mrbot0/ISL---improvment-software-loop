@@ -51,7 +51,7 @@ const NOT_EXPLAINED = [/^\{0\} hidden, default=/];
 /** The files that leave a notification, or write a message that goes out: what is in it, and nothing else of the file. */
 const NOTIFIERS = [
   'connect/digestSender.js', 'connect/webhooks.js', 'platform/housekeeping.js',
-  ...['egress', 'reviewQueue', 'untrusted'].map((f) => `core/${f}.js`), 'deploy/dora.js', ...['engine', 'parkWork', 'promote'].map((f) => `iteration/${f}.js`),
+  ...['controller', 'egress', 'reviewQueue', 'untrusted'].map((f) => `core/${f}.js`), 'deploy/dora.js', ...['engine', 'parkWork', 'promote'].map((f) => `iteration/${f}.js`),
 ];
 
 /** Mistakes of the program or of an agent, never of the person at the page. */

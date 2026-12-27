@@ -233,7 +233,7 @@ export const API_SHAPES = {
   coverageGate: { mode: 'advisory', minPct: 60, modes: ['off', 'advisory', 'enforce'], defaultMinPct: 60 },
   scopeGate: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
   mutationCheck: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
-  qualityGates: { minScore: 70, maxRisk: 'medium', requireTests: true, requireGreenBuild: true, blockOnHighCve: false, specialists: 2, advisers: 1 },
+  qualityGates: { minScore: 70, maxRisk: 'medium', requireTests: true, requireGreenBuild: true, blockOnHighCve: false, specialists: 2, repairs: 1, advisers: 1 },
   autonomy: { mode: 'normal', health: 72, peak: 75, drop: 3, threshold: 10, reason: 'health is stable', guardDrop: 10 },
   protectedPaths: { paths: ['**/migrations/**'] },
   costGovernance: { state: { period: 'day', since: now - 3600000, calls: 12, tokens: 48000, ms: 90000, cost: 0, currency: 'EUR', unpricedCalls: 12, pricedModels: 0, budget: { period: 'day', softTokens: null, hardTokens: null, softCost: null, hardCost: null, askTokens: null, askCost: null }, softBreached: false, hardBreached: false, forecast: { tokens: 96000, cost: 0 }, reason: null }, rates: { currency: 'EUR', models: {} }, breakdown: { byPurpose: [{ key: 'implement', calls: 8, tokens: 40000, ms: 70000, cost: 0, unpriced: 8 }], byModel: [{ key: 'qwen3.6', calls: 12, tokens: 48000, ms: 90000, cost: 0, unpriced: 12 }] }, efficiency: { period: 'day', tokens: 48000, cost: 0, currency: 'EUR', landedChanges: 3, healthDelta: 2, tokensPerLandedChange: 16000, costPerLandedChange: 0, tokensPerHealthPoint: 24000, note: null } },

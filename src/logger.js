@@ -5,6 +5,8 @@ import { bus } from './bus.js';
 /** The run whose work is going on, so that a line written anywhere inside it says which run it belongs to. */
 const run = new AsyncLocalStorage();
 export const insideARun = (fn) => run.run({ id: null }, fn);
+/** The run this line of code is working for, or undefined. The same object for as long as the run lasts. */
+export const whichRun = () => run.getStore();
 export const thisRunIs = (id) => { const now = run.getStore(); if (now) now.id = id; };
 
 /**

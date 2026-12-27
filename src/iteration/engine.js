@@ -71,6 +71,7 @@ import { catalog } from './cataloger.js';
 import { survey } from './surveyor.js';
 import { plan, settleDependencies } from './planner.js';
 import { implementParallel } from './parallelImplementer.js';
+import { answerTheJudge, putRight, treeOf } from './repairRound.js';
 import { review, security, test } from './graders.js';
 import { check as regressionCheck } from './regression.js';
 import { verifyLocalExecution } from '../workbench/workbench.js';
@@ -371,6 +372,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
   const satisfiedTargets = new Set();
   let taskIds = [];
   let implResult = null;
+  let whole = null; // the last look at the whole change, with its tests: see repairRound.js
   let diffInfo = { diff: '', files: [], additions: 0, deletions: 0 };
   let status = 'error';
   let commitSha = null;
@@ -484,8 +486,12 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
 
     /* ----------------------------- implement ------------------------------- */
     if (shouldRun('implement')) {
-      implResult = await phase('implement', () =>
-        implementParallel({
+      const iterationBrief = { title: batchPlan.title, theme: batchPlan.theme, lastFailure: resume?.failure?.kind === 'implementation' ? resume.failure : null };
+      const told = (index, result) =>
+        finishTask(taskIds[index], result.ok ? 'done' : 'failed', result.summary, result.filesChanged, result.error, result.proof, (result.tokensIn || 0) + (result.tokensOut || 0));
+      for (const t of batchPlan.tasks) delete t.notDone;
+      implResult = await phase('implement', async () => {
+        const work = await implementParallel({
           accumulator: sandbox,
           base,
           tasks: batchPlan.tasks,
@@ -493,18 +499,25 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
           iterationId,
           // When we're restarting because the change was BROKEN, every task gets the
           // failure in hand so it fixes its own defect instead of re-deriving one.
-          iterationBrief: { title: batchPlan.title, theme: batchPlan.theme, lastFailure: resume?.failure?.kind === 'implementation' ? resume.failure : null },
+          iterationBrief,
           maxParallel,
           onTaskStart: ({ index }) => markTaskRunning(taskIds[index]),
-          onTaskFinish: ({ index, result }) => {
-            finishTask(taskIds[index], result.ok ? 'done' : 'failed', result.summary, result.filesChanged, result.error, result.proof, (result.tokensIn || 0) + (result.tokensOut || 0));
-          },
+          onTaskFinish: ({ index, result }) => told(index, result),
           onWaveFinish: () => checkpointDiff(iterationId, sandbox, lg),
           signal,
-        }),
-      );
+        });
+        const right = await putRight({
+          sandbox, base, tasks: batchPlan.tasks, taskIds, results: work.results, rounds: getQualityGates().repairs, iterationId, iterationBrief, signal, onTask: told, logger: lg,
+        });
+        whole = right.look;
+        const more = [right.repaired && `${right.repaired} corrected after the checks`, right.leftOut.length && `${right.leftOut.length} left out`].filter(Boolean);
+        return { ...work, tokensIn: work.tokensIn + right.tokensIn, tokensOut: work.tokensOut + right.tokensOut, repaired: right.repaired, leftOut: right.leftOut, summary: [work.summary, ...more].join(' · ') };
+      });
+      // A run picked up later does not have these results: the plan says which parts of it are not in the change.
+      implResult.results.forEach((r, i) => { if (r && !r.ok) batchPlan.tasks[i].notDone = String(r.error || r.summary || 'not done').slice(0, 300); });
       updateIteration(iterationId, {
         wavesJson: JSON.stringify(implResult.waves),
+        planJson: JSON.stringify(batchPlan),
         parallelSavedMs: implResult.savedMs,
       });
     }
@@ -572,17 +585,48 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       if (res.tooLong) throw new Refused('the diff exceeded the change budget', `${what} was not made — ${res.unread}. Split the work into smaller changes.`);
       throw new Error(`${what} was not made — ${res.unread}`);
     };
-    const reviewRes = await phase('review', async () => judged('the review', await review({
-      diff: diffInfo.diff, sandboxRoot: sandbox, tasks: batchPlan.tasks, writers, floor: floorsOf(kpi).review, iterationId, signal,
-    })));
+    // Whoever reads the change is told what it was meant to do: not the tasks that are not in it.
+    const inTheChange = () => batchPlan.tasks.filter((t, i) => (implResult ? implResult.results[i]?.ok : !t.notDone));
+    /*
+     * The first mark under its minimum goes back to who wrote the change, once in a run, and the same judge looks
+     * again. A second one is the word of a judge who has already been answered.
+     */
+    let mayAnswer = !!implResult && getQualityGates().repairs > 0;
+    const withAnswer = async (what, floor, judge) => {
+      const first = judged(what, await judge(diffInfo));
+      if (!mayAnswer || first.veto || first.parseIssues?.length || first.dead?.length || !(first.score < floor)) return first;
+      mayAnswer = false;
+      const { verdict, look } = await answerTheJudge({
+        what, first, judge, sandbox, base, tasks: batchPlan.tasks, taskIds, results: implResult.results, iterationId, signal, logger: lg,
+        onTask: (i, r) => finishTask(taskIds[i], 'done', r.summary, r.filesChanged, r.error, r.proof, (r.tokensIn || 0) + (r.tokensOut || 0)),
+      });
+      if (look) {
+        whole = look;
+        diffInfo = look.info;
+        updateIteration(iterationId, {
+          filesChanged: diffInfo.files.length, additions: diffInfo.additions, deletions: diffInfo.deletions,
+          diff: diffInfo.diff.slice(0, 200_000), pendingDiff: replayable(diffInfo.diff),
+        });
+      }
+      return verdict;
+    };
+    const readIt = (info) => review({ diff: info.diff, sandboxRoot: sandbox, tasks: inTheChange(), writers, floor: floorsOf(kpi).review, iterationId, signal });
+    let reviewRes = await phase('review', () => withAnswer('the review', floorsOf(kpi).review, readIt));
     if (reviewRes) scores.review = reviewRes.score;
     // A new module that nothing imports is dead code — the exact "refactor that adds an
     // unused hook" hole. It's a hard veto: we do not commit cruft.
+
+    const secRes = await phase('security', async () => {
+      const res = await withAnswer('the security review', floorsOf(kpi).security, (info) => security({ diff: info.diff, writers, floor: floorsOf(kpi).security, signal }));
+      if (res.before == null || !reviewRes) return res;
+      // The code is not the one the reviewer read any more, so they read it again.
+      reviewRes = judged('the review', await readIt(diffInfo));
+      scores.review = reviewRes.score;
+      return { ...res, tokensIn: res.tokensIn + (reviewRes.tokensIn || 0), tokensOut: res.tokensOut + (reviewRes.tokensOut || 0) };
+    });
+    if (secRes) scores.security = secRes.score;
     const deadFindings = reviewRes?.dead || [];
     const unusedNewFiles = deadFindings.filter((d) => d.kind === 'unused-file');
-
-    const secRes = await phase('security', async () => judged('the security review', await security({ diff: diffInfo.diff, writers, floor: floorsOf(kpi).security, signal })));
-    if (secRes) scores.security = secRes.score;
     // A change that introduces a secret or strips a security control is a hard veto — an
     // autonomous agent must never weaken security, no matter its overall score.
     const securityVeto = secRes?.veto ? secRes.findings || [] : [];
@@ -590,7 +634,10 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     const regRes = await phase('regression', () => regressionCheck({ root: sandbox, declared: batchPlan.tasks.flatMap((t) => t.breaks || []) }));
     if (regRes) scores.regression = regRes.score;
 
-    const testRes = await phase('test', () => test({ sandboxRoot: sandbox, changedPaths: diffInfo.files, iterationId, baseCommit: base }));
+    // They ran when the work was finished. The same files give the same answer, so they run again only if something changed.
+    const testRes = await phase('test', () => (whole?.tests && whole.tree === treeOf(sandbox)
+      ? whole.tests
+      : test({ sandboxRoot: sandbox, changedPaths: diffInfo.files, iterationId, baseCommit: base })));
 
     // Was the suite actually run in isolation? Recorded on the run, because "the tests passed" and
     // "the tests passed in a sandbox that could not touch this machine" are different claims, and
@@ -955,7 +1002,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         `[ai-iter#${iterationId}] ${batchPlan.title}\n\n` +
         `Score ${total}/100 (review ${scores.review ?? '—'} · sec ${scores.security ?? '—'} · ` +
         `reg ${scores.regression ?? '—'} · test ${scores.test ?? '—'} · workbench ${scores.workbench ?? '—'})\n` +
-        `${diffInfo.files.length} file(s) changed across ${batchPlan.tasks.length} task(s).\n\n` +
+        `${diffInfo.files.length} file(s) changed across ${inTheChange().length} task(s).\n\n` +
         `${provenance}\n\n` +
         `Generated autonomously by ISL. Co-Authored-By: ${AGENT_IDENTITY.name} <${AGENT_IDENTITY.email}>`;
       // IDEMPOTENCY (ISL_IMPROVE "durable queue", the at-least-once half). A replayed run must
@@ -1055,7 +1102,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     let featuresDone = 0;
     batchPlan.tasks.forEach((t, i) => {
       const r = implResult?.results?.[i];
-      const taskLanded = (r ? r.ok : true) && landed;
+      const taskLanded = (r ? r.ok : !t.notDone) && landed;
       if (taskLanded && t.functionId) {
         markFunctionImproved(t.functionId, iterationId);
         improvements++;

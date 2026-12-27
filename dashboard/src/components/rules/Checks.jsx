@@ -124,6 +124,9 @@ export function QualityGates({ toast, canWrite = true }) {
             <Field label={tr('Specialists that read a plan')} hint={tr('Only the agents that advise, and only those the plan is about: before any code is written they say what could go wrong. Each one is one more question to the model. With 0 nobody is called.')}>
               <input type="number" min="0" max="3" className="input w-28" value={form.value.advisers} disabled={!canWrite} onChange={(e) => form.set({ advisers: e.target.value === '' ? '' : Number(e.target.value) })} />
             </Field>
+            <Field label={tr('Corrections before the judgement')} hint={tr('When the checks find a mistake, whoever made it is asked to correct it. What stays wrong is left out, if the others can do without it. With 0 one mistake undoes the whole run.')}>
+              <input type="number" min="0" max="2" className="input w-28" value={form.value.repairs} disabled={!canWrite} onChange={(e) => form.set({ repairs: e.target.value === '' ? '' : Number(e.target.value) })} />
+            </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               {SWITCHES.map(([k, label, hint]) => <Check key={k} label={tr(label)} hint={tr(hint)} checked={form.value[k]} disabled={!canWrite} onChange={(on) => form.set({ [k]: on })} />)}
             </div>

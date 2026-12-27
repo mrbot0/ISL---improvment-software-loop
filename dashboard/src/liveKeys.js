@@ -25,6 +25,9 @@ export const EVENT_KEYS = {
   'iteration.phase': ['iteration:*'],
   'impl.task_started': ['iteration:*'],
   'impl.task_finished': ['iteration:*', 'conversations:*', 'conversation:*'],
+  'impl.repair_started': ['iteration:*'],
+  'impl.repair_finished': ['iteration:*'],
+  'impl.left_out': ['iteration:*'],
   'iteration.replayed': ['iteration:*', 'runs:*'],
   'iteration.plan': ['iterations*', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
   'iteration.finished': ['iterations*', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index:*', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost:*', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*', 'project-map', 'dependency-graph', 'models-compare:*', 'projects-overview'],
@@ -41,6 +44,7 @@ export const EVENT_KEYS = {
   // ── the control plane ─────────────────────────────────────────────────────
   'control.loop': ['runs:*', 'health'],
   'control.tick': ['runs:*'],
+  'control.stuck': ['runs:*', 'inbox', 'health'],
   'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
   'languages.changed': ['languages'],
   'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks'],

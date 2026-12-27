@@ -251,6 +251,8 @@ app.get('/api/control', wrap((_req, res) => ok(res, controller.state())));
 app.post('/api/control/start', wrap((_req, res) => ok(res, controller.start())));
 app.post('/api/control/stop', wrap((_req, res) => ok(res, controller.stop())));
 app.post('/api/control/cancel', wrap((_req, res) => ok(res, controller.cancel())));
+/** The runs waiting to start again are forgotten. The one that is running goes on. */
+app.post('/api/control/waiting/clear', wrap((_req, res) => ok(res, controller.forgetWaiting())));
 app.post('/api/control/restart-loop', wrap((_req, res) => ok(res, controller.restartLoop())));
 
 /**
@@ -1019,6 +1021,9 @@ httpServer.listen(...whereToListen, () => {
 });
 
 function atWork() {
+  // Only where somebody puts the server back on: elsewhere leaving would mean being off.
+  if (process.env.ISL_SUPERVISED) controller.onStuck = restart;
+  controller.takeUpWaiting();
 
   // The loop AUTO-RESUMES if it was armed before this restart: an autonomous plane
   // that stops the moment its host restarts isn't autonomous. `desiredRunning` is the

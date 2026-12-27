@@ -113,7 +113,7 @@ export async function review({ diff, sandboxRoot, tasks = [], writers = [], floo
   const deadPrefix = dead.length ? `[dead code: ${dead.length}] ` : '';
   const summary = `Review ${score}/100 — ${deadPrefix}${v.reason.slice(0, 300)}`;
   logger[dead.length ? 'warn' : 'info']?.(`${summary} (${howRead(v)})`);
-  return { score, summary, dead, model: v.model, sameAsWriter: v.sameAsWriter, parts: v.parts, second: v.second, ...spent };
+  return { score, summary, reason: v.reason, dead, model: v.model, sameAsWriter: v.sameAsWriter, parts: v.parts, second: v.second, ...spent };
 }
 
 /* -------------------------------- security -------------------------------- */
@@ -172,7 +172,7 @@ export async function security({ diff, writers = [], floor = 0, signal, logger =
   const prefix = scan.findings.length ? `[scan: ${scan.findings.length}] ` : '';
   const summary = `Security ${score}/100 — ${prefix}${v.reason.slice(0, 300)}`;
   logger[score < 60 ? 'warn' : 'info']?.(`${summary} (${howRead(v)})`);
-  return { score, summary, ...found, model: v.model, sameAsWriter: v.sameAsWriter, parts: v.parts, second: v.second, ...spent };
+  return { score, summary, reason: v.reason, ...found, model: v.model, sameAsWriter: v.sameAsWriter, parts: v.parts, second: v.second, ...spent };
 }
 
 /* ---------------------------------- test ---------------------------------- */

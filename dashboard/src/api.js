@@ -85,6 +85,7 @@ export const api = {
   controlStart: () => post('/api/control/start'),
   controlStop: () => post('/api/control/stop'),
   controlCancel: () => post('/api/control/cancel'),
+  controlForgetWaiting: () => post('/api/control/waiting/clear'),
   controlRestartLoop: () => post('/api/control/restart-loop'),
   // Arresto completo: ferma il loop, chiude il server e impedisce al supervisore di riavviarlo.
   controlShutdown: () => post('/api/control/shutdown'),
