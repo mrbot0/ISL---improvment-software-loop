@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-27:** 292 backend modules (~56,500 lines), 44 dashboard views and 183
-components (~32,600 lines), 383 HTTP endpoints, 72 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-27:** 293 backend modules (~56,500 lines), 44 dashboard views and 184
+components (~32,600 lines), 385 HTTP endpoints, 72 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (383 endpoints) + WebSocket
+                               │ REST (385 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -1180,6 +1180,12 @@ administrator (`platform/rights.js`): people, projects, data, ISL itself, contro
 page. The way back to an old backup, the databases, the roles of the company and the rule on the second factor stay with
 administrators.
 
+**A project is a folder, and its owner runs commands in it.** So who has the right to add projects chooses only among the
+folders an administrator named on the Projects page, and what they contain (`platform/projectFolders.js`): until one is named,
+only administrators add projects. The folder of ISL, the one of its data and the ones of projects that are not theirs are
+refused, also through a link or a repository that is kept elsewhere. Changing, moving or archiving a project also takes the
+role that sets its rules.
+
 **Nobody gives more than they have.** Not a role that allows something they may not do in that project, not a right they lack,
 not an administrator. Nor do they change, suspend or take over the account of somebody who may do more (`platform/people.js`).
 
@@ -1706,7 +1712,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-383 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+385 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -1745,6 +1751,7 @@ POST /api/admin/roles                 { name, description, capabilities }: a rol
 PUT  /api/projects/:id/closed         { closed }: only who has a role in it sees the project
 POST /api/auth/confirm                { password }: it is still you, for a quarter of an hour
 GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (who manages the projects)
+GET|PUT /api/admin/project-folders    { folders }: where who is not an administrator can add projects (administrators)
 GET  /api/files/search?q=             the project's files by name
 POST /api/managers/:name/enabled      turn a manager on or off
 GET  /api/managers/today              what happened, what is stuck, what comes next

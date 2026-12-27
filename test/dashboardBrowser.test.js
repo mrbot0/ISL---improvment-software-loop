@@ -216,6 +216,9 @@ test('a closed project does not show itself to who has no role in it', { skip },
     const page = await visitor({ role: 'user', lands: 'main' });
     await page.until(() => document.querySelector('main')?.textContent.includes('The open project is not for everybody'));
     assert.equal(await page.evaluate(() => document.body.textContent.includes('Shop')), false);
+    await page.evaluate(() => { fetch('/api/health').then((r) => r.json()).then((d) => { window.__health = Object.keys(d).sort(); }); });
+    await page.until(() => window.__health);
+    assert.deepEqual([...await page.evaluate(() => window.__health)], ['ok', 'ollama'], 'where its code is, its branch and its loop are of the project too');
     await page.close();
   } finally {
     await asAdmin('PUT', `/api/projects/${id}/closed`, { closed: false });

@@ -177,11 +177,13 @@ const wrap = (fn) => (req, res) => {
 
 app.get('/api/health', wrap(async (req, res) => {
   // Anyone may ask whether ISL is alive. Where the code is and what the loop is doing is for people
-  // who signed in.
+  // who signed in, and who may see the project that is open.
   if (!req.user) return ok(res, { ok: true });
+  const ollama = await health();
+  if (!can(ACTIVE_PROJECT_ID, req.user, 'project.read')) return ok(res, { ok: true, ollama });
   ok(res, {
     ok: true,
-    ollama: await health(),
+    ollama,
     repo: { root: REPO_ROOT, ...repoInfo() },
     // Which code are the agents actually improving? Never leave this implicit again.
     baseline: baselineStatus(),

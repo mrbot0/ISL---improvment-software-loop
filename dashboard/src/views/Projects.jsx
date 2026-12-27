@@ -6,6 +6,7 @@ import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import FirstRun from '../components/project/FirstRun.jsx';
 import { CreateProject, EditProject } from '../components/project/ProjectForms.jsx';
+import ProjectPlaces from '../components/project/ProjectPlaces.jsx';
 import ProjectFigures from '../components/project/ProjectFigures.jsx';
 import { PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
@@ -13,7 +14,8 @@ import { say } from '../serverText.js';
 import { hasRight } from '../rights.js';
 
 /**
- * The folders ISL can work on. Adding, changing and archiving is for who looks after the projects. Opening another one moves the
+ * The folders ISL can work on. Adding one is for who looks after the projects, changing and archiving it for who is responsible
+ * for it too (`mayChange`, which the server decides). Opening another one moves the
  * main team, for everybody; or it gets a team of its own, and the two work together.
  */
 export default function Projects({ user, activeId, events, onSwitch, onNavigate, toast }) {
@@ -25,7 +27,8 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
   const [busy, setBusy] = useState(false);
   const mayManage = hasRight(user, 'projects.manage');
   const current = activeId ?? res.data?.active?.id;
-  const root = res.data?.active?.codePath;
+  const administers = user?.role === 'admin';
+  const root = administers ? res.data?.active?.codePath : ''; // the others start from the folders they can choose among
   const teamOf = (id) => res.data?.teams?.find((t) => t.id === id);
   const reopen = (id) => (teamOf(id) ? api.startTeam(id) : id !== current && id === res.data?.open ? api.switchProject(id) : onSwitch(id));
 
@@ -82,15 +85,15 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
                           </p>
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
-                          {mayManage && <button type="button" aria-expanded={editing === p.id} aria-label={`${tr('Edit')}: ${p.name}`} onClick={() => setEditing(editing === p.id ? null : p.id)} className="btn-ghost"><Icon name="edit" /> {tr('Edit')}</button>}
+                          {p.mayChange && <button type="button" aria-expanded={editing === p.id} aria-label={`${tr('Edit')}: ${p.name}`} onClick={() => setEditing(editing === p.id ? null : p.id)} className="btn-ghost"><Icon name="edit" /> {tr('Edit')}</button>}
                           {!taken && p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Give it a team')}: ${p.name}`} onClick={() => run(() => api.startTeam(p.id), tr('Its team is ready: open it to start the work'))} className="btn-ghost">{tr('Give it a team')}</button>}
                           {team && <button type="button" disabled={busy} aria-label={`${tr('Send the team home')}: ${p.name}`} onClick={() => run(() => api.stopTeam(p.id), tr('The team went home. Its work is where it left it.'))} className="btn-ghost">{tr('Send the team home')}</button>}
-                          {mayManage && !taken && p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Archive')}: ${p.name}`} onClick={() => archive(p)} className="btn-ghost">{tr('Archive')}</button>}
+                          {p.mayChange && !taken && p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Archive')}: ${p.name}`} onClick={() => archive(p)} className="btn-ghost">{tr('Archive')}</button>}
                           {p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Open')}: ${p.name}`} onClick={() => run(() => onSwitch(p.id), tr('Project switched'))} className="btn-primary">{tr('Open')}</button>}
                         </div>
                       </div>
                       <div className="-mt-2 px-4 pb-3"><ProjectFigures f={figures.data?.projects.find((f) => f.id === p.id)} /></div>
-                      {mayManage && editing === p.id && <EditProject project={p} isActive={p.id === current || !!taken} root={root} onReopen={reopen} onClose={() => setEditing(null)} toast={toast} />}
+                      {p.mayChange && editing === p.id && <EditProject project={p} isActive={p.id === current || !!taken} root={root} onReopen={reopen} onClose={() => setEditing(null)} toast={toast} />}
                     </li>
                     );
                   })}
@@ -106,7 +109,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
                             <div className="break-words text-[12px] text-slate-300">{p.name}</div>
                             <div className="break-all font-mono text-[11px] text-slate-500">{p.codePath}</div>
                           </div>
-                          {mayManage && <button type="button" disabled={busy} aria-label={`${tr('Bring back')}: ${p.name}`} onClick={() => run(() => api.updateProject(p.id, { archived: false }), tr('The project is back in the list'))} className="btn-ghost"><Icon name="undo" /> {tr('Bring back')}</button>}
+                          {p.mayChange && <button type="button" disabled={busy} aria-label={`${tr('Bring back')}: ${p.name}`} onClick={() => run(() => api.updateProject(p.id, { archived: false }), tr('The project is back in the list'))} className="btn-ghost"><Icon name="undo" /> {tr('Bring back')}</button>}
                         </li>
                       ))}
                     </ul>
@@ -117,6 +120,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
             );
           }}
         </Resource>
+        {administers && <ProjectPlaces root={root} />}
       </div>
     </>
   );

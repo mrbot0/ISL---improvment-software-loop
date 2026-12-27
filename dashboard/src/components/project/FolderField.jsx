@@ -85,7 +85,7 @@ export default function FolderField({ value, onChange, folder, root, label }) {
 }
 
 function FolderAnswer({ result: r }) {
-  const problem = r && (r.error || (!r.exists ? tr('This folder does not exist.') : !r.isDirectory ? tr('This is a file, not a folder.') : null));
+  const problem = r && ((r.error && tr(r.error)) || (!r.exists ? tr('This folder does not exist.') : !r.isDirectory ? tr('This is a file, not a folder.') : null));
   const whole = r?.productDirs?.length === 1 && r.productDirs[0] === '.';
   return (
     <div role="status" className="mt-2 text-[12px] leading-relaxed empty:hidden">

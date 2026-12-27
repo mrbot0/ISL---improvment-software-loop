@@ -5,20 +5,13 @@ import { log } from '../logger.js';
 import { emit } from '../bus.js';
 import { survey } from '../iteration/surveyor.js';
 import { buildContext } from '../context/contextManager.js';
-import {
-  createUser,
-  updateUser,
-  deleteUser,
-  listUsers,
-  getUser,
-  listSessions,
-  countActiveSessions,
-} from './users.js';
+import { countActiveSessions, listSessions, listUsers } from './users.js';
 import { ollama } from '../config.js';
 import { countPractices } from '../bestpractices/bestPracticesDb.js';
 import { projectsOverview } from './projectsOverview.js';
 import { listProjects, getProject, createProject, updateProject, archiveProject, browseFolders } from './projects.js';
 import { activateProject, findFiles, getActiveProject, whetherItCanOpen } from './activeProject.js';
+import { foldersFor, insideTheirs, mayUseFolder, projectFolders, setProjectFolders } from './projectFolders.js';
 import { listTeams, shownBy, startTeam, stopTeam, teamsWorking } from './teams.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { slowRequests } from './slowRequests.js';
@@ -85,10 +78,12 @@ export function mountPlatformRoutes(app, ctx = {}) {
     wrap((req, res) => {
       const active = getProject(shownBy(req)) ?? getActiveProject()?.project ?? null;
       // `active`: the one the page is showing. `open`: the one this server has open, that opening another one replaces.
-      // A closed project is not even named to who has no role in it.
-      const list = listProjects({ includeArchived: true }).filter((p) => can(p.id, req.user, 'project.read') || hasRight(req.user, 'projects.manage'));
-      const shown = active && can(active.id, req.user, 'project.read');
-      res.json({ list, active: shown ? active : null, access: active ? accessOf(active.id, req.user) : null, open: getActiveProject()?.project?.id ?? null, teams: listTeams() });
+      // A closed project is not even named to who has no role in it, in any of these.
+      const sees = (id) => !!id && can(id, req.user, 'project.read');
+      const manages = hasRight(req.user, 'projects.manage');
+      const list = listProjects({ includeArchived: true }).filter((p) => sees(p.id)).map((p) => ({ ...p, mayChange: manages && can(p.id, req.user, 'governance.write') }));
+      const open = getActiveProject()?.project?.id;
+      res.json({ list, active: sees(active?.id) ? active : null, access: active ? accessOf(active.id, req.user) : null, open: sees(open) ? open : null, teams: listTeams().filter((t) => sees(t.id)) });
     }),
   );
 
@@ -144,11 +139,20 @@ export function mountPlatformRoutes(app, ctx = {}) {
 
   /** The list of projects is on pages other people have open too. */
   const changed = (res, project) => { emit('project.changed'); res.json(project); };
+  /** The right is to look after projects, not after all of them: changing one is for who sets its rules. */
+  const mayChange = (req) => {
+    const project = getProject(req.params.id);
+    if (!project || !can(project.id, req.user, 'project.read')) throw Object.assign(new Error(`Unknown project: ${req.params.id}`), { status: 404 });
+    if (can(project.id, req.user, 'governance.write')) return project;
+    audit('access.denied', { actor: req.user.email, target: `change project ${project.id}`, detail: { needs: 'governance.write' } });
+    throw Object.assign(new Error('your role in that project does not allow changing it'), { status: 403 });
+  };
   app.post(
     '/api/projects',
     requireRight('projects.manage'),
     wrap((req, res) => {
-      const { name, codePath, baseBranch, description, color } = req.body ?? {};
+      const { name, baseBranch, description, color } = req.body ?? {};
+      const codePath = mayUseFolder(req.user, req.body?.codePath);
       const project = createProject({ name, codePath, baseBranch, description, color, createdBy: req.user.email });
       if (req.user.role !== 'admin') grantRole(project.id, req.user.id, 'owner', 'system'); // whoever starts it looks after it
       changed(res, project);
@@ -158,13 +162,19 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.patch(
     '/api/projects/:id',
     requireRight('projects.manage'),
-    wrap((req, res) => changed(res, updateProject(req.params.id, req.body ?? {}))),
+    wrap((req, res) => {
+      const project = mayChange(req);
+      const { name, baseBranch, description, color, archived, contextReady } = req.body ?? {};
+      const codePath = req.body?.codePath && String(req.body.codePath).trim();
+      const asked = Object.entries({ name, baseBranch, description, color, archived, contextReady, ...(codePath && codePath !== project.codePath ? { codePath: mayUseFolder(req.user, codePath) } : {}) });
+      changed(res, updateProject(project.id, Object.fromEntries(asked.filter(([, v]) => v !== undefined)), req.user.email));
+    }),
   );
 
   app.post(
     '/api/projects/:id/archive',
     requireRight('projects.manage'),
-    wrap((req, res) => changed(res, archiveProject(req.params.id))),
+    wrap((req, res) => changed(res, archiveProject(mayChange(req).id, req.user.email))),
   );
 
   // Change a project's source folder. This is destructive: the backlog is reset
@@ -174,11 +184,10 @@ export function mountPlatformRoutes(app, ctx = {}) {
     '/api/projects/:id/source',
     requireRight('projects.manage'),
     wrap((req, res) => {
-      const id = req.params.id;
-      const project = getProject(id);
-      if (!project) return res.status(404).json({ error: `Unknown project: ${id}` });
-      const codePath = String(req.body?.codePath || '').trim();
-      if (!codePath) throw new Error('codePath is required');
+      const { id } = mayChange(req);
+      const asked = String(req.body?.codePath || '').trim();
+      if (!asked) throw new Error('codePath is required');
+      const codePath = mayUseFolder(req.user, asked);
       if (!fs.existsSync(codePath) || !fs.statSync(codePath).isDirectory()) throw new Error(`Not a directory: ${codePath}`);
 
       const isActive = getActiveProject()?.project?.id === id;
@@ -186,7 +195,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
         return res.status(409).json({ error: 'An iteration is running — cancel it before changing the source folder.' });
       }
 
-      updateProject(id, { codePath });
+      updateProject(id, { codePath }, req.user.email);
 
       if (!isActive) {
         // Inactive project: the reset + fresh analysis happen automatically when
@@ -210,7 +219,13 @@ export function mountPlatformRoutes(app, ctx = {}) {
   );
 
   // Choosing that folder without typing it: the folders of this machine, one at a time.
-  app.get('/api/projects/browse', requireRight('projects.manage'), wrap(async (req, res) => res.json(await browseFolders(req.query.dir))));
+  app.get('/api/projects/browse', requireRight('projects.manage'), wrap(async (req, res) => {
+    const dir = String(req.query.dir ?? '').trim();
+    res.json(await browseFolders(dir && insideTheirs(req.user, dir), { among: foldersFor(req.user) }));
+  }));
+  // Where who is not an administrator can add one.
+  app.get('/api/admin/project-folders', requireAdmin, wrap((_req, res) => res.json({ folders: projectFolders() })));
+  app.put('/api/admin/project-folders', requireAdmin, wrap((req, res) => res.json({ folders: setProjectFolders(req.body?.folders, req.user.email) })));
 
   app.get('/api/files/search', requireAuth, wrap(async (req, res) => res.json(await findFiles(req.query.q, req.query.ref))));
 
@@ -220,8 +235,9 @@ export function mountPlatformRoutes(app, ctx = {}) {
     '/api/projects/validate-path',
     requireRight('projects.manage'),
     wrap((req, res) => {
-      const p = String(req.body?.path || '').trim();
-      if (!p) return res.status(400).json({ error: 'path is required' });
+      const typed = String(req.body?.path || '').trim();
+      if (!typed) return res.status(400).json({ error: 'path is required' });
+      const p = mayUseFolder(req.user, typed);
       if (!fs.existsSync(p)) return res.json({ exists: false });
       if (!fs.statSync(p).isDirectory()) return res.json({ exists: true, isDirectory: false });
       const r = resolveProjectConfig({ id: 'probe', codePath: p });

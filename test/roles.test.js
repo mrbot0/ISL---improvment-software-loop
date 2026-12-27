@@ -4,14 +4,16 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { ACTIVE_PROJECT_ID, resolveProjectConfig, setActiveProjectConfig } from '../src/config.js';
+import { ACTIVE_PROJECT_ID, AGENTS_ROOT, DATA_DIR, resolveProjectConfig, setActiveProjectConfig } from '../src/config.js';
 import { PART_NAMES, PART_NEEDS } from '../src/core/settingsFile.js';
 import { attachUser } from '../src/platform/authMiddleware.js';
+import { activateProject } from '../src/platform/activeProject.js';
 import { asksForPassword, capabilityFor, enforceAccess, eventFor, requireFreshPassword, requireSession } from '../src/platform/accessPolicy.js';
 import { CAPABILITIES, CAPABILITY_GROUPS, NEEDS, ROLE_CAPS, withWhatTheyNeed } from '../src/platform/capabilities.js';
 import { forgetAttempts } from '../src/platform/loginGuard.js';
 import { listAudit, pdb } from '../src/platform/platformDb.js';
 import { createProject } from '../src/platform/projects.js';
+import { setProjectFolders } from '../src/platform/projectFolders.js';
 import { projectsOverview } from '../src/platform/projectsOverview.js';
 import { accessOf, can, createRole, deleteRole, giveRole, grantRole, listProjectRoles, listRoles, revokeRole, roleFor, takeRole, updateRole } from '../src/platform/rbac.js';
 import { RIGHTS, hasRight } from '../src/platform/rights.js';
@@ -177,6 +179,7 @@ test('when the open project is closed to somebody, nothing of it leaves: no page
 /* ------------------------------ with ISL itself ------------------------------ */
 
 test('a right opens its own pages and no others, and a key never has one', async () => {
+  setProjectFolders([tempDir('rights')]);
   const doors = { 'users.manage': '/api/admin/users', 'projects.manage': '/api/projects/browse', 'data.manage': '/api/admin/backups', 'platform.settings': '/api/admin/dashboard-config', 'audit.view': '/api/admin/audit' };
   assert.deepEqual(Object.keys(doors).sort(), [...RIGHTS].sort());
   for (const right of RIGHTS) {
@@ -193,8 +196,81 @@ test('a right opens its own pages and no others, and a key never has one', async
 
 test('who looks after the projects becomes the owner of the ones they add', async () => {
   const p = person({ rights: ['projects.manage'] });
-  const made = (await call(p, 'POST', '/api/projects', { name: 'Theirs', codePath: tempDir('theirs') })).body;
+  const folder = tempDir('theirs');
+  setProjectFolders([folder]);
+  const made = (await call(p, 'POST', '/api/projects', { name: 'Theirs', codePath: folder })).body;
   assert.equal(roleFor(made.id, p), 'owner');
+  assert.equal((await call(p, 'GET', '/api/projects')).body.list.find((x) => x.id === made.id).mayChange, true);
+  assert.equal((await call(p, 'PATCH', `/api/projects/${made.id}`, { name: 'Still theirs' })).body.name, 'Still theirs');
+  assert.equal(listAudit(20).find((a) => a.action === 'project.updated').actor, p.email);
+});
+
+test('who adds projects does it in the folders an administrator named, and never takes the one of ISL or of somebody else', async () => {
+  const [p, boss, plain] = [person({ rights: ['projects.manage'] }), person({ role: 'admin' }), person()];
+  const root = tempDir('allowed');
+  const sub = (name) => { const at = path.join(root, name); fs.mkdirSync(at, { recursive: true }); return at; };
+  const add = async (codePath, as = p) => (await call(as, 'POST', '/api/projects', { name: 'Taken', codePath })).status;
+  const folders = (list, as = boss) => call(as, 'PUT', '/api/admin/project-folders', { folders: list });
+
+  assert.equal((await folders([])).status, 200);
+  assert.equal(await add(sub('free')), 409, 'nobody named a folder yet');
+  assert.equal((await folders([root], p)).status, 403);
+  assert.equal((await folders(['src'])).status, 400);
+  assert.equal((await folders([path.join(root, 'nowhere')])).status, 400);
+  assert.equal((await folders([root, DATA_DIR, AGENTS_ROOT])).status, 200);
+  assert.equal(await add(sub('free')), 200);
+
+  const outside = tempDir('outside');
+  fs.symlinkSync(outside, path.join(root, 'link'), 'junction');
+  fs.mkdirSync(path.join(outside, 'inner'));
+  for (const at of [outside, path.join(root, 'link'), path.join(root, 'link', 'inner'), path.join(root, '..'), path.join(root, 'nowhere'), 'free', '']) assert.equal(await add(at), 403, at);
+  // ISL itself, where the databases are, and what holds or is inside a project of others.
+  const theirs = createProject({ name: 'Of others', codePath: sub('others/app') });
+  sub('others/app/src');
+  for (const at of [DATA_DIR, AGENTS_ROOT, path.join(AGENTS_ROOT, 'src'), sub('others/app'), sub('others/app/src'), sub('others'), root]) assert.equal(await add(at), 403, at);
+  // A folder inside a repository is the whole repository, for git; and what git keeps can be somewhere else.
+  fs.mkdirSync(path.join(outside, 'repo', '.git'), { recursive: true });
+  fs.writeFileSync(path.join(sub('pointer'), '.git'), `gitdir: ${path.join(outside, 'repo', '.git')}\n`);
+  assert.equal(await add(sub('pointer')), 403);
+  fs.mkdirSync(path.join(outside, 'mono', '.git'), { recursive: true });
+  fs.mkdirSync(path.join(outside, 'mono', 'part'));
+  await folders([root, path.join(outside, 'mono', 'part')]);
+  assert.equal(await add(path.join(outside, 'mono', 'part')), 403);
+
+  // Looking for one, and asking what is in it, stays inside too.
+  const look = (dir, as = p) => call(as, 'GET', `/api/projects/browse?${new URLSearchParams({ dir })}`);
+  assert.equal((await look('')).body.dirs.length, 2);
+  assert.equal((await look(root)).body.parent, '');
+  assert.equal((await look(outside)).status, 403);
+  assert.equal((await look(outside, boss)).status, 200);
+  assert.equal((await call(p, 'POST', '/api/projects/validate-path', { path: outside })).status, 403);
+
+  // The right is not over the projects of the others.
+  for (const [method, url, body] of [['PATCH', '', { name: 'Mine now' }], ['PATCH', '', { codePath: sub('free2') }], ['POST', '/archive'], ['POST', '/source', { codePath: sub('free2') }]]) {
+    assert.equal((await call(p, method, `/api/projects/${theirs.id}${url}`, body)).status, 403, `${method} ${url}`);
+  }
+  assert.equal((await call(p, 'GET', '/api/projects')).body.list.find((x) => x.id === theirs.id).mayChange, false);
+  await call(boss, 'PUT', `/api/projects/${theirs.id}/closed`, { closed: true });
+  assert.ok(!JSON.stringify((await call(p, 'GET', '/api/projects')).body).includes(theirs.id));
+  assert.equal((await call(p, 'PATCH', `/api/projects/${theirs.id}`, { name: 'x' })).status, 404, 'a closed one is not even there');
+  // And with a project of their own they cannot move it where they could not have made it.
+  grantRole(theirs.id, plain.id, 'owner', 'boss');
+  assert.equal((await call(plain, 'PATCH', `/api/projects/${theirs.id}`, { name: 'x' })).status, 403, 'the owner still needs the right');
+  const own = (await call(p, 'GET', '/api/projects')).body.list.find((x) => x.mayChange);
+  assert.equal((await call(p, 'PATCH', `/api/projects/${own.id}`, { codePath: outside })).status, 403);
+  assert.equal((await call(p, 'POST', `/api/projects/${own.id}/source`, { codePath: DATA_DIR })).status, 403);
+});
+
+test('the project that is open does not show through when it is closed to somebody', async () => {
+  const [boss, out] = [person({ role: 'admin' }), person({ rights: ['projects.manage'] })];
+  activateProject(ACTIVE_PROJECT_ID);
+  assert.equal((await call(out, 'GET', '/api/projects')).body.open, ACTIVE_PROJECT_ID);
+  await call(boss, 'PUT', `/api/projects/${ACTIVE_PROJECT_ID}/closed`, { closed: true });
+  try {
+    const { body } = await call(out, 'GET', '/api/projects');
+    assert.deepEqual([body.active, body.open, body.teams, body.access.role], [null, null, [], null]);
+    assert.ok(!JSON.stringify(body).includes(ACTIVE_PROJECT_ID));
+  } finally { await call(boss, 'PUT', `/api/projects/${ACTIVE_PROJECT_ID}/closed`, { closed: false }); }
 });
 
 /* ------------------------------ on the people ------------------------------ */

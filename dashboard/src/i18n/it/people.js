@@ -17,7 +17,7 @@ export default {
   'connect other tools': 'collegare altri strumenti',
   'No role': 'Nessun ruolo',
   'Invites people, suspends them and gives them roles. Never more than they may do themselves.': 'Invita le persone, le sospende e assegna i ruoli. Mai più di quanto può fare lei stessa.',
-  'Adds projects, changes them and archives them.': 'Aggiunge progetti, li modifica e li archivia.',
+  'Adds projects in the folders an administrator named, and changes and archives the ones they are the owner of.': 'Aggiunge progetti nelle cartelle indicate da un amministratore, e modifica e archivia quelli di cui è responsabile.',
   Data: 'Dati', 'Makes backups and decides how long the data is kept.': 'Fa le copie di sicurezza e decide per quanto tempo si tengono i dati.',
   'ISL itself': 'ISL stesso', 'Changes the menu, the languages and the mail server, and shuts ISL down.': 'Cambia il menu, le lingue e il server di posta, e spegne ISL.',
   Control: 'Controllo', 'Sees who did what, who is signed in and the state of the server.': 'Vede chi ha fatto cosa, chi è collegato e lo stato del server.',

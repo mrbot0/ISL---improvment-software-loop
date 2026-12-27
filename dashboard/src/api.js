@@ -211,6 +211,8 @@ export const api = {
   archiveProject: (id) => post(`/api/projects/${id}/archive`),
   changeSource: (id, codePath) => post(`/api/projects/${id}/source`, { codePath }),
   validatePath: (path) => post('/api/projects/validate-path', { path }),
+  projectFolders: () => get('/api/admin/project-folders'),
+  saveProjectFolders: (folders) => put('/api/admin/project-folders', { folders }),
   browseFolders: (dir = '') => get('/api/projects/browse?' + new URLSearchParams({ dir })),
 
   /* ------------------------------ admin -------------------------------- */

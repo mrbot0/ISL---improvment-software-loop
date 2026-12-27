@@ -37,7 +37,7 @@ export const roleName = (id, name) => (ROLES[id] ? tr(ROLES[id]) : name || id ||
 /** What somebody may do with ISL itself, apart from the projects. */
 export const RIGHTS = {
   'users.manage': ['People', 'Invites people, suspends them and gives them roles. Never more than they may do themselves.'],
-  'projects.manage': ['Projects', 'Adds projects, changes them and archives them.'],
+  'projects.manage': ['Projects', 'Adds projects in the folders an administrator named, and changes and archives the ones they are the owner of.'],
   'data.manage': ['Data', 'Makes backups and decides how long the data is kept.'],
   'platform.settings': ['ISL itself', 'Changes the menu, the languages and the mail server, and shuts ISL down.'],
   'audit.view': ['Control', 'Sees who did what, who is signed in and the state of the server.'],

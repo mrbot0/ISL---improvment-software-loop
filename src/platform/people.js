@@ -64,7 +64,7 @@ export function aboutPerson(actor, id, { session = null } = {}) {
   const person = getUser(id);
   if (!person) throw no('Unknown user', 404);
   const may = (more) => { try { mayTouch(actor, person, more); return true; } catch { return false; } };
-  const projects = listProjects().filter((p) => can(p.id, actor, 'project.read') || hasRight(actor, 'projects.manage')).map((p) => {
+  const projects = listProjects().filter((p) => can(p.id, actor, 'project.read')).map((p) => {
     const { role, roleName, capabilities, from, until } = whyRole(p.id, person);
     const usual = person.role === 'admin' ? 'owner' : usualRole(p.id, person);
     return {

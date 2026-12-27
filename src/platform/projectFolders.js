@@ -1,0 +1,85 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { AGENTS_ROOT, DATA_DIR } from '../config.js';
+import { ROLE_CAPS } from './capabilities.js';
+import { audit, getPlatformSetting, setPlatformSetting } from './platformDb.js';
+import { listProjects } from './projects.js';
+import { covers } from './rbac.js';
+
+/**
+ * WHICH FOLDERS CAN BECOME A PROJECT, AND FOR WHOM.
+ *
+ * Who is the owner of a project reads its files, writes them and runs its commands. So whoever chooses the folder of a
+ * project chooses what of this computer they get. An administrator chooses any. Somebody who was only given the right to
+ * add projects stays inside the folders an administrator named, and never takes the folder of ISL, where the databases
+ * are, or the one of a project that is not theirs.
+ *
+ * Everything is compared as it really is on the disk: a link inside an allowed folder can lead anywhere.
+ */
+const no = (message, status = 403) => Object.assign(new Error(message), { status });
+const NONE_NAMED = 'An administrator has to say first in which folders projects can be added.';
+const OUTSIDE = 'This folder is outside the ones where you can add projects.';
+const NOT_YOURS = 'You cannot use this folder: ask an administrator.';
+const KEY = 'projects.folders';
+
+const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
+const holds = (outer, inner) => { const way = path.relative(outer, inner); return !path.isAbsolute(way) && way.split(path.sep)[0] !== '..'; };
+const meet = (a, b) => holds(a, b) || holds(b, a);
+
+export const projectFolders = () => getPlatformSetting(KEY, []) || [];
+
+export function setProjectFolders(list, actor = 'system') {
+  const asked = [...new Set((Array.isArray(list) ? list : []).map((f) => String(f).trim()).filter(Boolean))].slice(0, 30);
+  for (const folder of asked) {
+    if (!path.isAbsolute(folder)) throw no('Give the full path of the folder.', 400);
+    if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw no(`This folder does not exist: ${folder}`, 400);
+  }
+  setPlatformSetting(KEY, asked);
+  audit('projects.folders', { actor, detail: { folders: asked } });
+  return asked;
+}
+
+/** The folders this person chooses among, or null when it is any. */
+export function foldersFor(user) {
+  if (user.role === 'admin') return null;
+  const named = projectFolders().map(real).filter(Boolean);
+  if (!named.length) throw no(NONE_NAMED, 409);
+  return named;
+}
+
+/** The repository a folder is part of, which git reads whole, and the place where it is kept: they can be elsewhere. */
+function repositoryOf(folder) {
+  for (let dir = folder; ; dir = path.dirname(dir)) {
+    const git = path.join(dir, '.git');
+    const found = fs.statSync(git, { throwIfNoEntry: false });
+    if (found) {
+      const elsewhere = found.isFile() && /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(git, 'utf8'))?.[1].trim();
+      const kept = elsewhere ? path.resolve(dir, elsewhere) : git;
+      return [dir, real(kept) ?? kept];
+    }
+    if (path.dirname(dir) === dir) return [];
+  }
+}
+
+/** Is this folder one of those somebody chooses among? The path as it really is, or an error that says why not. */
+export function insideTheirs(user, folder) {
+  const named = foldersFor(user);
+  if (!named) return folder;
+  const at = path.isAbsolute(String(folder ?? '')) ? real(folder) : null;
+  // One that does not exist gets the same answer: otherwise this would tell what is on the disk.
+  if (!at || !named.some((n) => holds(n, at))) throw no(OUTSIDE);
+  return at;
+}
+
+/** May this person make a project of this folder? @returns {string} the path to keep */
+export function mayUseFolder(user, folder) {
+  const at = insideTheirs(user, folder);
+  if (user.role === 'admin') return at;
+  const places = [at, ...repositoryOf(at)];
+  const named = foldersFor(user);
+  if (places.some((p) => !named.some((n) => holds(n, p)))) throw no(OUTSIDE);
+  const others = listProjects({ includeArchived: true }).filter((p) => !covers(p.id, user, ROLE_CAPS.owner)).map((p) => p.codePath);
+  const closed = [AGENTS_ROOT, DATA_DIR, ...others].map(real).filter(Boolean);
+  if (places.some((p) => closed.some((c) => meet(p, c)))) throw no(NOT_YOURS);
+  return at;
+}

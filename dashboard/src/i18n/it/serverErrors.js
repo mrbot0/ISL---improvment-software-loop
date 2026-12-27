@@ -291,6 +291,10 @@ export default {
   'No agent here comes from this plugin.': 'Nessun agente di questo progetto viene da questo plugin.',
   'the model did not answer with a list of points': 'il modello non ha risposto con un elenco di punti',
   // Roles, rights and people
+  'An administrator has to say first in which folders projects can be added.': 'Prima un amministratore deve dire in quali cartelle si possono aggiungere progetti.',
+  'This folder is outside the ones where you can add projects.': 'Questa cartella è fuori da quelle in cui puoi aggiungere progetti.',
+  'You cannot use this folder: ask an administrator.': 'Non puoi usare questa cartella: chiedi a un amministratore.', 'This folder does not exist: {0}': 'Questa cartella non esiste: {0}',
+  'your role in that project does not allow changing it': 'il tuo ruolo in quel progetto non permette di modificarlo',
   'Your own role here ends before that: nobody gives one that lasts longer than theirs.': 'Il tuo ruolo qui finisce prima: nessuno può darne uno che dura più del suo.',
   'Only an administrator can do this.': 'Può farlo solo un amministratore.', 'Nobody can give more than they may do themselves.': 'Nessuno può dare più di quanto può fare.',
   'This person may do more than you: ask an administrator.': 'Questa persona può fare più di te: chiedi a un amministratore.', 'This person may do more than you in this project: ask an administrator.': 'In questo progetto questa persona può fare più di te: chiedi a un amministratore.',
