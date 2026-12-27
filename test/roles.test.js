@@ -252,6 +252,10 @@ test('who adds projects does it in the folders an administrator named, and never
   const lent = createProject({ name: 'Lent', codePath: sub('lent') });
   grantRole(lent.id, p.id, 'owner', 'boss', { until: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) });
   assert.equal(await add(sub('lent')), 403);
+  // Nor by moving the project away first, which would leave its folder to nobody.
+  assert.equal((await call(p, 'PATCH', `/api/projects/${lent.id}`, { codePath: sub('elsewhere') })).status, 403);
+  assert.equal((await call(p, 'POST', `/api/projects/${lent.id}/source`, { codePath: sub('elsewhere') })).status, 403);
+  assert.equal((await call(p, 'PATCH', `/api/projects/${lent.id}`, { description: 'still theirs to change' })).status, 200);
   grantRole(lent.id, p.id, 'owner', 'boss');
   assert.equal(await add(sub('lent')), 200);
 

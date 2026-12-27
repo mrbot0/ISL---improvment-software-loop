@@ -293,6 +293,7 @@ export default {
   // Roles, rights and people
   'An administrator has to say first in which folders projects can be added.': 'Prima un amministratore deve dire in quali cartelle si possono aggiungere progetti.',
   'This folder is outside the ones where you can add projects.': 'Questa cartella è fuori da quelle in cui puoi aggiungere progetti.',
+  'Only who is the owner of this project without an end date can change its folder.': 'Può cambiarne la cartella solo chi è responsabile di questo progetto senza una data di fine.',
   'You cannot use this folder: ask an administrator.': 'Non puoi usare questa cartella: chiedi a un amministratore.', 'This folder does not exist: {0}': 'Questa cartella non esiste: {0}',
   'your role in that project does not allow changing it': 'il tuo ruolo in quel progetto non permette di modificarlo',
   'Your own role here ends before that: nobody gives one that lasts longer than theirs.': 'Il tuo ruolo qui finisce prima: nessuno può darne uno che dura più del suo.',

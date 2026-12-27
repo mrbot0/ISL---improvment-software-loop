@@ -11,7 +11,7 @@ import { countPractices } from '../bestpractices/bestPracticesDb.js';
 import { projectsOverview } from './projectsOverview.js';
 import { listProjects, getProject, createProject, updateProject, archiveProject } from './projects.js';
 import { activateProject, findFiles, getActiveProject, whetherItCanOpen } from './activeProject.js';
-import { browseFor, mayUseFolder, projectFolders, setProjectFolders } from './projectFolders.js';
+import { browseFor, mayMoveTo, mayUseFolder, projectFolders, setProjectFolders } from './projectFolders.js';
 import { listTeams, shownBy, startTeam, stopTeam, teamsWorking } from './teams.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { slowRequests } from './slowRequests.js';
@@ -166,7 +166,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
       const project = mayChange(req);
       const { name, baseBranch, description, color, archived, contextReady } = req.body ?? {};
       const codePath = req.body?.codePath && String(req.body.codePath).trim();
-      const asked = Object.entries({ name, baseBranch, description, color, archived, contextReady, ...(codePath && codePath !== project.codePath ? { codePath: mayUseFolder(req.user, codePath) } : {}) });
+      const asked = Object.entries({ name, baseBranch, description, color, archived, contextReady, ...(codePath && codePath !== project.codePath ? { codePath: mayMoveTo(req.user, project.id, codePath) } : {}) });
       changed(res, updateProject(project.id, Object.fromEntries(asked.filter(([, v]) => v !== undefined)), req.user.email));
     }),
   );
@@ -187,7 +187,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
       const { id } = mayChange(req);
       const asked = String(req.body?.codePath || '').trim();
       if (!asked) throw new Error('codePath is required');
-      const codePath = mayUseFolder(req.user, asked);
+      const codePath = mayMoveTo(req.user, id, asked);
       if (!fs.existsSync(codePath) || !fs.statSync(codePath).isDirectory()) throw new Error(`Not a directory: ${codePath}`);
 
       const isActive = getActiveProject()?.project?.id === id;

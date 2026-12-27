@@ -74,9 +74,12 @@ function insideTheirs(user, folder) {
   return at;
 }
 
+/** Is this project theirs, with no day when it stops being so? */
+const forGood = (user, id) => covers(id, user, ROLE_CAPS.owner) && !lentUntil(id, user, ROLE_CAPS.owner);
+
 /** The folder of ISL, the one of its data, and the ones of the projects this person is not the owner of for good. */
 function closedTo(user) {
-  const others = listProjects({ includeArchived: true }).filter((p) => !covers(p.id, user, ROLE_CAPS.owner) || lentUntil(p.id, user, ROLE_CAPS.owner));
+  const others = listProjects({ includeArchived: true }).filter((p) => !forGood(user, p.id));
   return [AGENTS_ROOT, DATA_DIR, ...others.map((p) => p.codePath)].map(real).filter(Boolean);
 }
 
@@ -90,6 +93,15 @@ export async function browseFor(user, dir) {
   if (at && shut(at)) throw no(NOT_YOURS);
   const found = await browseFolders(at, { among: named });
   return { ...found, dirs: found.dirs.filter((d) => !shut(found.cwd ? path.join(found.cwd, d) : d)) };
+}
+
+/**
+ * May this person point this project at another folder? Only whose it is for good: the folder it leaves is no longer the
+ * one of a project, and who had it for a while could make one of it that has no end.
+ */
+export function mayMoveTo(user, projectId, folder) {
+  if (!forGood(user, projectId)) throw no('Only who is the owner of this project without an end date can change its folder.');
+  return mayUseFolder(user, folder);
 }
 
 /** May this person make a project of this folder? @returns {string} the path to keep */
