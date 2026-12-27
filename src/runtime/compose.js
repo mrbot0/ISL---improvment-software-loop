@@ -30,8 +30,10 @@ function runtimeWorktree() {
   const shared = path.join(os.tmpdir(), 'isl-runtime-work');
   try {
     const owner = fs.readFileSync(path.join(shared, '.git'), 'utf8').replace(/^gitdir:\s*/, '').trim();
-    const mine = path.join(fs.realpathSync(REPO_ROOT), '.git') + path.sep;
-    if (path.resolve(owner).toLowerCase().startsWith(mine.toLowerCase())) return shared;
+    // The native one also turns the short names of Windows (RUNNER~1) into the long ones git writes.
+    const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+    const mine = path.join(real(REPO_ROOT), '.git') + path.sep;
+    if (real(owner).toLowerCase().startsWith(mine.toLowerCase())) return shared;
   } catch { /* no shared checkout on this machine */ }
   return `${shared}-${ACTIVE_PROJECT_ID ?? 'default'}`;
 }

@@ -2,6 +2,7 @@ import { gitBin, isPlaceholder, resolveBin } from '../core/resolveBin.js';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { projectRoots } from '../core/projectRoots.js';
 import { projectEnv } from '../core/projectEnv.js';
 import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } from '../config.js';
@@ -435,7 +436,8 @@ export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
       tail += text;
       if (tail.length > TAIL_CHARS) { tail = tail.slice(-TAIL_CHARS); trimmed = true; }
     };
-    const captured = () => head + (trimmed ? '\n[… output trimmed …]\n' : '') + tail;
+    // Without colours: ISL reads this, and `\x1b[1mSyntaxError` is not a word. FORCE_COLOR=0 is not enough, Python takes it for a yes.
+    const captured = () => stripVTControlCharacters(head + (trimmed ? '\n[… output trimmed …]\n' : '') + tail);
     child.stdout.on('data', cap);
     child.stderr.on('data', cap);
 

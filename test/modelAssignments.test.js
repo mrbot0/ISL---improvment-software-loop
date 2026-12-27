@@ -15,6 +15,7 @@ import { runWithEscalation } from '../src/iteration/parallelImplementer.js';
 
 let dir; const realFetch = globalThis.fetch;
 const GB = 1e9;
+os.totalmem = () => 64 * GB; // which models fit depends on it, and it is not what is tried here
 
 /** A fake Ollama: what `/api/tags` and `/api/show` would say about these models. */
 function install(list) {

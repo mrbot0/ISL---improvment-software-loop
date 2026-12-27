@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { REPAIR } from '../core/answerShapes.js';
 import { llmJson } from '../iteration/llm.js';
 import { llmGate } from '../core/semaphore.js';
@@ -34,18 +35,18 @@ const lg = log.for('workbench-agent');
 
 /** Files the boot output points at — the model needs to see them to fix them. */
 export function suspects(checks, diffFiles, root) {
-  const text = Object.values(checks)
-    .map((c) => `${c.detail || ''}\n${c.output || ''}`)
-    .join('\n');
-  const found = new Set();
   const posix = (p) => p.replace(/\\/g, '/');
-  const base = `${posix(root).replace(/\/+$/, '')}/`;
+  // The folder of the project is taken away first: the spaces in its name, or a `~`, would cut the paths in two.
+  // A module of Node names itself as an address, `file:///C:/my%20shop/…`.
+  const roots = [pathToFileURL(root).href, posix(root)].map((r) => r.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const text = posix(Object.values(checks).map((c) => `${c.detail || ''}\n${c.output || ''}`).join('\n'))
+    .replace(new RegExp(`(?:${roots.join('|')})/`, 'gi'), './');
+  const found = new Set();
   // Any file of the project, in any language: named from its root, by its full path, or from inside the
   // folder the command ran in. What is not on disk is not a file: a stack trace is full of look-alikes.
-  for (const [, named] of text.matchAll(/((?:[A-Za-z]:)?[\w@./\\-]+\.\w{1,8})/g)) {
+  for (const [, named] of text.matchAll(/((?:[A-Za-z]:)?[\w@./-]+\.\w{1,8})/g)) {
     if (found.size >= 4) break;
-    const p = posix(named);
-    const rel = (p.toLowerCase().startsWith(base.toLowerCase()) ? p.slice(base.length) : p).replace(/^(\.\/)+/, '');
+    const rel = named.replace(/^(\.\/)+/, '');
     if (rel.includes('..') || path.isAbsolute(rel) || !isCodeLanguage(languageOf(rel)) || !matchesAny(rel, editable())) continue;
     if (fs.existsSync(path.join(root, rel))) found.add(rel);
   }

@@ -40,6 +40,27 @@ async function served(folder, work) {
 }
 
 /**
+ * Wait, in the page, until nothing moves: a window opens a moment after what asks for it is drawn, and takes the focus
+ * a moment after that. Only then the focus is let go, because a caret blinks.
+ */
+async function still() {
+  const frame = () => new Promise((r) => { requestAnimationFrame(() => r()); });
+  const begun = performance.now();
+  let [since, frames] = [begun, 0];
+  const moved = () => { since = performance.now(); frames = 0; };
+  const watch = new MutationObserver(moved);
+  watch.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  document.addEventListener('focusin', moved);
+  // Frames too: a computer that is busy lets time go by without doing anything.
+  while ((frames < 5 || performance.now() - since < 80) && performance.now() - begun < 3000) { await frame(); frames++; }
+  watch.disconnect();
+  document.removeEventListener('focusin', moved);
+  document.activeElement?.blur();
+  await frame();
+  await frame();
+}
+
+/**
  * Every state of a built catalogue, in one width and one theme.
  * @returns {Promise<Map<string, {png: Buffer|null, problems: string[]}>>} by `piece/state`
  */
@@ -54,7 +75,7 @@ export const look = (browser, folder, { theme = 'dark', width = WIDTH, phone = f
       page.errors.length = 0;
       await page.evaluate((h) => { location.hash = h; }, `#${id}/${encodeURIComponent(state)}`);
       await page.until((n) => document.querySelector('main')?.dataset.state === n, { args: [name] });
-      await page.evaluate(() => new Promise((r) => { document.activeElement?.blur(); requestAnimationFrame(() => requestAnimationFrame(() => r(1))); })); // a caret blinks
+      await page.evaluate(still);
       const m = await page.evaluate(measurePage, { phone });
       const nothing = await page.evaluate(() => !document.querySelector('main *, [role=dialog] *'));
       const errors = page.errors.filter((e) => !/view crashed|Cannot read the runs/.test(e)); // the piece that shows a crash has to crash

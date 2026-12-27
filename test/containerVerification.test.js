@@ -49,6 +49,18 @@ test('when the container could not be used this machine verifies, and says why i
   assert.match((await machine().verify('pytest', 'python')).isolationReason, /cannot prepare the dependencies of python/);
 });
 
+test('an image downloaded after a no is found, without starting ISL again', async () => {
+  assert.equal((await machine({ inImage: false }).verify('late')).isolated, false);
+  assert.equal((await machine().verify('late')).isolated, true);
+  const again = machine({ inImage: false });
+  assert.deepEqual([(await again.verify('late')).isolated, again.engine.some((a) => a[0] === 'run')], [true, false], 'a yes is not asked twice');
+});
+
+test('what a program says is read without its colours', async () => {
+  const r = await run(process.execPath, ['-e', "console.log('\\x1b[1;35mSyntaxError\\x1b[0m: never closed')"], { cwd: dir });
+  assert.equal(r.output, 'SyntaxError: never closed');
+});
+
 test('the repository has no say in where its code runs', async () => {
   const hostile = path.join(dir, 'hostile');
   fs.mkdirSync(path.join(hostile, '.devcontainer'), { recursive: true });

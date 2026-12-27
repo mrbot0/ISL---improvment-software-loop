@@ -17,10 +17,12 @@ import { realServer, smallProject } from './helpers/realServer.js';
  * had none, for as long as it existed. So this starts a real server on an empty project and compares.
  */
 const ROOT = path.resolve(import.meta.dirname, '..');
+const skip = fs.existsSync(path.join(ROOT, 'dashboard/node_modules/react')) ? false : 'the packages of the dashboard are not installed';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-contract-'));
 let api, base, project, http, signIn, stop, admin;
 
 before(async () => {
+  if (skip) return;
   project = smallProject(dir);
   ({ base, signIn, http, stop, cookie: admin } = await realServer(dir, project));
   globalThis.location = { origin: base, href: `${base}/`, protocol: 'http:', host: new URL(base).host };
@@ -50,7 +52,7 @@ function invented(fake, real, at, out) {
   return out;
 }
 
-test('a live connection ends with the session it was opened with', async () => {
+test('a live connection ends with the session it was opened with', { skip }, async () => {
   const cookie = await signIn();
   const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`, { headers: { cookie, origin: base } });
   await new Promise((ok, no) => { ws.once('message', ok); ws.once('error', no); });
@@ -68,7 +70,7 @@ test('every address the dashboard calls is one the server answers', () => {
   assert.deepEqual([...new Set(called)].filter((c) => !routes.has(c)), []);
 });
 
-test('the answers the dashboard is tested with are the ones the server sends', async () => {
+test('the answers the dashboard is tested with are the ones the server sends', { skip }, async () => {
   const NEED_A_RUN = ['iteration', 'compareConfigs', 'conversation']; // a run, or an evaluation set: an empty project has neither
   const ARGUMENTS = {
     validatePath: [project], refactorPlan: ['src/index.js'], fileRead: ['src/index.js'], fileDiff: ['src/index.js'], filesTree: [''], filesSearch: ['index'], browseFolders: [''],
@@ -103,7 +105,7 @@ async function eventsOf(types, during) {
   return seen;
 }
 
-test('a release the rules hold back goes ahead only with an explicit yes', async () => {
+test('a release the rules hold back goes ahead only with an explicit yes', { skip }, async () => {
   await api.setQualityGates({ blockOnHighCve: true });
   assert.equal((await (await fetch('/api/deploy')).json()).overrideNeeded.length, 1, 'nobody has looked at the dependencies yet');
   await assert.rejects(api.promote(null), /To release anyway/);
@@ -115,7 +117,7 @@ test('a release the rules hold back goes ahead only with an explicit yes', async
   assert.equal((await (await fetch('/api/deploy')).json()).ahead, 0, 'what was just released is no longer waiting');
 });
 
-test('a rule that changes is announced to the other pages, a question about it is not', async () => {
+test('a rule that changes is announced to the other pages, a question about it is not', { skip }, async () => {
   const seen = await eventsOf(['config.changed'], async (sofar) => {
     await api.checkProtected(['src/index.js']);
     await assert.rejects(api.addWebhook({ url: 'ftp://nowhere' }));
@@ -125,7 +127,7 @@ test('a rule that changes is announced to the other pages, a question about it i
   assert.deepEqual(seen.map((e) => e.what), ['rules']);
 });
 
-test('only who can change a webhook reads its whole address', async () => {
+test('only who can change a webhook reads its whole address', { skip }, async () => {
   await api.addWebhook({ url: 'https://hooks.example.test/services/T1/very-secret?key=1', events: ['health.dropped'] });
   await assert.rejects(api.addWebhook({ url: 'http://127.0.0.1:9/hook' }), /inside this network/);
   const viewer = { email: 'viewer@example.test', password: randomBytes(12).toString('hex') };
@@ -136,7 +138,7 @@ test('only who can change a webhook reads its whole address', async () => {
   assert.match((await api.webhooks()).hooks[0].url, /very-secret/);
 });
 
-test('ISL_HOST keeps the server on the address it names', async (t) => {
+test('ISL_HOST keeps the server on the address it names', { skip }, async (t) => {
   const outside = Object.values(os.networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal);
   if (!outside) return t.skip('this machine has no other address');
   await assert.rejects(http(`${base.replace('127.0.0.1', outside.address)}/api/health`));

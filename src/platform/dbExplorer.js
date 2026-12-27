@@ -145,6 +145,9 @@ function onlyReads(db) {
   return hidden;
 }
 
+/** The same question where there is no authorizer (Node 22): the plan of the query says whether a step feeds itself. */
+const callsItself = (db, q, words) => /^(select|with)\b/i.test(words) && db.prepare(`EXPLAIN QUERY PLAN ${q}`).all().some((s) => s.detail === 'RECURSIVE STEP');
+
 /** Run an admin-supplied query — SELECT only, single statement, capped. */
 export function runQuery(dbId, sql) {
   const q = String(sql || '').trim();
@@ -161,10 +164,12 @@ export function runQuery(dbId, sql) {
       // SQLite joins these columns without asking the guard: FULL JOIN ... USING (token) brought tokens out.
       if (/\b(natural|using)\b/i.test(words)) throw httpError(400, 'Write the join with ON: NATURAL and USING are not allowed in a database that holds passwords or keys.');
     }
-    const hidden = typeof db.setAuthorizer === 'function' ? onlyReads(db) : new Set();
+    const guard = typeof db.setAuthorizer === 'function';
+    const hidden = guard ? onlyReads(db) : new Set();
     const rows = [];
     let capped = false;
     try {
+      if (!guard && callsItself(db, q, words)) throw httpError(400, 'That query does more than read, or calls itself, so it was refused.');
       const statement = db.prepare(q);
       for (const row of statement.iterate ? statement.iterate() : statement.all()) {
         if (rows.length === MAX_LIMIT) { capped = true; break; }

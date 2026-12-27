@@ -57,7 +57,8 @@ jobs:
       - run: npm test
       - run: npm run build
       # Every page and every component, in a real browser: signing in, reading, contrast, sizes, the keyboard.
-      - run: node --test test/dashboardBrowser.test.js test/catalog.test.js
+      # And the answers of a real server beside the ones the pages expect. The other jobs do not have these packages.
+      - run: node --test test/dashboardBrowser.test.js test/catalog.test.js test/dashboardContract.test.js
         working-directory: .
       # What looks different from the branch this goes to. It only shows: whoever reviews it decides.
       - if: github.event_name == 'pull_request'

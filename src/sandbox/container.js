@@ -232,16 +232,17 @@ async function inContainer(engine, worktree, step, timeoutMs, hostRun, out = nul
   }
 }
 
-const _commandInImage = new Map();
+const _commandInImage = new Set();
 /** Asked of a FRESH container that never sees the worktree, so the code under test has no say in it. */
 async function commandInImage(engine, image, command, hostRun) {
-  const key = `${image}\0${command}`;
+  const key = `${engine}\0${image}\0${command}`;
+  // Only a yes is remembered: after a no, somebody may have downloaded the image.
   if (!_commandInImage.has(key)) {
     const probe = await hostRun(engine, ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'sh', image, '-c', 'command -v "$1"', 'sh', command], { timeoutMs: 60_000 });
-    if (probe.spawnError) return false;
-    _commandInImage.set(key, probe.exitCode === 0);
+    if (probe.spawnError || probe.exitCode !== 0) return false;
+    _commandInImage.add(key);
   }
-  return _commandInImage.get(key);
+  return true;
 }
 
 /** Dependencies linked from the real checkout: they exist on this machine only, built for it. */

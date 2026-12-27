@@ -99,7 +99,8 @@ test('two commits with nothing public in them are not reported as "nothing break
 test('a file outside the project is not looked at', async () => {
   fs.writeFileSync(path.join(dir, 'outside.js'), 'export const PRIVATE_NAME = 1;\n');
   fs.writeFileSync(path.join(repo, '..notes.js'), 'export const inside = 1;\n');
-  for (const file of ['../outside.js', '..\\outside.js', 'x/../../outside.js', path.join(dir, 'outside.js')]) for (const url of ['/api/blast-radius', '/api/refactor/plan']) {
+  const windows = path.sep === '\\' ? ['..\\outside.js'] : []; // elsewhere that is the name of one file
+  for (const file of ['../outside.js', ...windows, 'x/../../outside.js', path.join(dir, 'outside.js')]) for (const url of ['/api/blast-radius', '/api/refactor/plan']) {
     const { status, body } = await call(`${url}?${new URLSearchParams({ file })}`);
     assert.deepEqual([status, JSON.stringify(body).includes('PRIVATE_NAME')], [400, false], `${url} ${file}`);
   }

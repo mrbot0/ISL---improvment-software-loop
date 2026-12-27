@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /** The areas of a project are its own folders, for every part of ISL that asks. */
 
@@ -178,6 +179,12 @@ test('the start repair looks at the files the output names, in any language', ()
   const root = project('api', { 'app/main.py': 'x', 'cmd/run/main.go': 'x', 'app/late.py': 'x', '.env': 'A=1', 'notes.md': 'x' });
   const output = `File "${path.join(root, 'app/main.py')}", line 3\n./cmd/run/main.go:9:2: undefined: x\nnode_modules/left/pad.js:1\nnotes.md app/gone.py v1.2.3 ../../etc/passwd.py`;
   assert.deepEqual(suspects({ build: { ok: false, output } }, ['app/late.py'], root), ['app/main.py', 'cmd/run/main.go', 'app/late.py']);
+  const spaced = path.join(root, 'my shop (new)');
+  fs.mkdirSync(path.join(spaced, 'app'), { recursive: true });
+  fs.writeFileSync(path.join(spaced, 'app/main.py'), 'x');
+  for (const named of [path.join(spaced, 'app', 'main.py'), pathToFileURL(path.join(spaced, 'app/main.py')).href]) {
+    assert.deepEqual(suspects({ build: { ok: false, output: `at "${named}":3` } }, [], spaced), ['app/main.py'], named);
+  }
 });
 
 test('the tests that use a file are known by the names of every language', () => {
