@@ -1,5 +1,6 @@
 import { db } from '../db.js';
 import { matchesAny } from '../glob.js';
+import { suits } from './teamWork.js';
 
 /**
  * THE AGENTS THAT CAME LATER, AND THE ONES A PERSON ADDS.
@@ -274,11 +275,23 @@ export const specialist = (id) => (Object.hasOwn(SPECIALISTS, id) ? { id, ...SPE
 /** The ones to consider for these files beyond the first thirteen: whose files they are, or who was asked for by name. */
 export function specialistsFor(files, hint = null) {
   const all = files.join(' ');
-  // One of a plugin says what it is good at and not which files are its own: it gets the work it is named for.
-  const mine = (a) => (a.plugin ? a.id === hint && files.every((f) => matchesAny(f, a.include) && !matchesAny(f, a.exclude)) : a.custom ? files.length > 0 && files.some((f) => matchesAny(f, a.include) && !matchesAny(f, a.exclude)) : !!a.fits?.test(all));
+  // One of a plugin gets the work it is named for, and is considered when all the files are of the kind it says it is for.
+  const allowed = (a) => files.every((f) => matchesAny(f, a.include) && !matchesAny(f, a.exclude));
+  const itsKind = (a) => files.length > 0 && a.calledFor?.globs.length > 0 && files.every((f) => matchesAny(f, a.calledFor.globs));
+  const mine = (a) => (a.plugin ? (a.id === hint || itsKind(a)) && allowed(a) : a.custom ? files.length > 0 && files.some((f) => matchesAny(f, a.include) && !matchesAny(f, a.exclude)) : !!a.fits?.test(all));
   const everyone = [...Object.entries(SPECIALISTS).map(([id, s]) => ({ id, ...s })), ...working()];
   return everyone.filter((a) => mine(a) || (a.id === hint && a.anywhere && !a.custom)).map((a) => a.id);
 }
 
-/** The lines the planner reads about them. */
-export const whoElse = () => [...Object.values(SPECIALISTS), ...working()].map((a) => a.when);
+const MOST_NAMED = 8;
+/**
+ * The lines the planner reads about them. Of a team that says what it is for, only the ones this work is about: thirty
+ * names with nothing to do with it would only make the choice harder for a small model.
+ * @param {{files:string[], text:string, feature:boolean}[]} work
+ */
+export function whoElse(work = []) {
+  const all = working();
+  const fit = (a) => Math.max(0, ...work.map((w) => suits(a.calledFor, w, matchesAny)));
+  const called = all.filter((a) => a.calledFor).map((a) => ({ a, n: fit(a) })).filter((r) => r.n).sort((x, y) => y.n - x.n).slice(0, MOST_NAMED).map((r) => r.a);
+  return [...Object.values(SPECIALISTS), ...all.filter((a) => !a.calledFor), ...called].map((a) => a.when);
+}

@@ -15,8 +15,8 @@ import { openTranscript } from '../core/transcript.js';
 import { taskWorkingContext } from '../context/contextAgent.js';
 import { attemptLine, briefingFor, pastAttempts } from '../context/fleetBriefing.js';
 import { boundaryFor } from '../agents/registry.js';
-import { loopAgents, specialist } from '../agents/specialists.js';
-import { colleaguesOf, guideHandlers, guideTools } from '../agents/roles.js';
+import { specialist } from '../agents/specialists.js';
+import { colleaguesOf, guideHandlers, guideTools, writersNear } from '../agents/roles.js';
 import { LOOKERS, LOOK_TOOL, hasEyes, lookHandler, whyNotLook } from '../workbench/looks.js';
 import { git } from '../sandbox/worktree.js';
 import { unusedCreatedFiles } from './deadCode.js';
@@ -627,8 +627,8 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   const held = new Map();
   for (const b of handoff.beside || []) for (const f of b.files || []) held.set(f, `the ${b.agent || 'other'} agent ("${oneLine(b.title, 80)}")`);
   for (const f of task.files || []) held.delete(f);
-  const agents = loopAgents();
-  const toAsk = colleaguesOf(task.agent);
+  const agents = writersNear(task.agent);
+  const toAsk = colleaguesOf(task.agent, colleagues);
   const looks = LOOKERS.has(task.agent) && !whyNotLook(sandboxRoot);
   let pictures = null; // taken in this turn, for a model that can see them
   const { handlers, touched, created, duplicates, prove } = makeImplementerTools(sandboxRoot, {

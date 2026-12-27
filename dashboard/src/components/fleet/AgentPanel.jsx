@@ -82,6 +82,12 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
           </Part>
         )}
 
+        {trade === 'advises' && (
+          <Part title={tr('Plans it read')}>
+            <Quiet>{agent.custom.called ? tr('It was called on {times} plans and made {points} remarks. The last time: {when}.', { ...agent.custom.called, when: ago(agent.custom.called.at) }) : tr('No plan was about what it knows yet.')}</Quiet>
+          </Part>
+        )}
+
         <Part title={tr('Last runs')}>
           {isRunning && thought && <p className="border-l-2 border-emerald-700/60 pl-2 text-[12px] italic leading-relaxed text-slate-400">{thought}</p>}
           {!runs.length && <Quiet>{tr('No recent run of its own. Its work inside the improvement cycle is counted above.')}</Quiet>}

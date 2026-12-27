@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { FROM, db, describeAgent, inOneWrite, listAgents, offerPrompt, updateAgent } from '../db.js';
+import { FROM, db, describeAgent, getSetting, inOneWrite, listAgents, offerPrompt, setSetting, updateAgent } from '../db.js';
 import { createAgent, idOf, removeAgent, tradeFrom } from './custom.js';
-import { findPlugins, readPlugin } from './pluginFolder.js';
+import { TEAM, findPlugins, readPlugin, teamMark } from './pluginFolder.js';
 import { BUILT_IN } from './specialists.js';
 
 /**
@@ -42,15 +42,16 @@ export function previewPlugin(folder) {
 export const forThePage = ({ agents, ...rest }) => ({ ...rest, agents: agents.map(({ instructions, calledFor, newWords, ...a }) => ({ ...a, size: instructions.length })) });
 
 /** @returns {{added:string[], updated:string[], kept:string[], same:number}} `kept` are the ones a person has rewritten */
-export function importPlugin(folder, { by = 'operator' } = {}) {
-  const { plugin, agents } = previewPlugin(folder);
+export function importPlugin(folder, { by = 'operator', wanted = () => true } = {}) {
+  const { plugin, agents: all } = previewPlugin(folder);
+  const agents = all.filter(wanted);
   const done = { plugin: plugin.title, added: [], updated: [], kept: [], same: 0 };
   inOneWrite(() => {
     for (const a of agents) {
       const link = { ...plugin, file: a.file, mark: mark(a.instructions) };
       const from = { by, note: `${FROM}${plugin.title}${plugin.version ? ` ${plugin.version}` : ''}` };
       if (a.state === 'new') {
-        createAgent({ id: a.id, name: a.called, description: a.description, instructions: a.instructions, theme: a.theme, role: a.role, calledFor: a.calledFor, guides: a.guides, plugin: link }, from);
+        createAgent({ id: a.id, name: a.called, description: a.description, instructions: a.instructions, theme: a.theme, owner: a.owner, role: a.role, calledFor: a.calledFor, guides: a.guides, plugin: link }, from);
         done.added.push(a.id);
         continue;
       }
@@ -61,10 +62,33 @@ export function importPlugin(folder, { by = 'operator' } = {}) {
       // Theirs stay in use, and what the plugin says now waits in the list of the versions.
       if (a.state === 'yours') { offerPrompt(a.id, { systemPrompt: a.instructions, ...from }); done.kept.push(a.id); }
       if (a.state === 'same') done.same++;
-      describeAgent(a.id, { name: a.called, description: a.description, custom: { ...tradeFrom(a), plugin: link } });
+      describeAgent(a.id, { name: a.called, description: a.description, custom: { ...tradeFrom(a), ...(a.owner ? { owner: a.owner } : {}), plugin: link } });
     }
   });
   return done;
+}
+
+const GIVEN = 'agents.team'; // which team this project was given, and who was in it
+
+/**
+ * The team that comes with ISL, given to the project that is open: once, and again when a new version of ISL brings a
+ * different one. An agent somebody has deleted does not come back, and one that follows a folder keeps following it.
+ * @returns {object|null} what `importPlugin` did, or null when there was nothing to do
+ */
+export function bringTeam() {
+  const mark = teamMark();
+  const given = getSetting(GIVEN, null);
+  if (given?.mark === mark) return null;
+  const [{ name }] = findPlugins(TEAM);
+  const from = new Map(cameFrom(name).map((a) => [a.custom.plugin.file, a.custom.plugin.root]));
+  const had = new Set(given?.files);
+  const files = [];
+  const wanted = (a) => { files.push(a.file); return from.has(a.file) ? from.get(a.file) === TEAM : !had.has(a.file); };
+  return inOneWrite(() => {
+    const done = importPlugin(TEAM, { by: 'ISL', wanted });
+    setSetting(GIVEN, { mark, files });
+    return done;
+  });
 }
 
 /** Take away every agent that came from a plugin, with one way back for all of them. */

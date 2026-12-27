@@ -1,3 +1,4 @@
+import { specialist } from '../agents/specialists.js';
 import { agentsOf } from '../core/modelAssignments.js';
 import { NAMES, mayAct } from './policy.js';
 
@@ -32,6 +33,29 @@ const DOES = {
   Director: 'No agent is sent to work between one run and the next.',
   Services: 'The defects between services are no longer put in the backlog.',
 };
+
+/** Who of its agents can look into what it reports, first the one who knows most about it. Only when a person asks. */
+const HELPERS = {
+  Quality: ['testing-regression', 'tests'], Throughput: ['performance-profiling', 'performance'], Implementation: ['architecture-design-pattern', 'refactor'],
+  Services: ['integration-dependencies', 'services'], Workbench: ['dev-environment', 'workbench'], Context: ['technical-writer', 'docs'], Reliability: ['debugging-rca', 'resilience'],
+  Compliance: ['best-practice-idiomatic', 'compliance'], Deployment: ['cicd-release', 'infra'], Risk: ['devils-advocate'], Insights: ['team-evaluator'], Costs: ['cloud-cost-finops'],
+  Security: ['security-sast', 'security'], Knowledge: ['lessons-learned'], Data: ['database-optimizer', 'database'], Operations: ['incident-response'],
+};
+/** @returns {{id:string, name:string}|null} null when nobody it looks after can */
+export function helperOf(manager) {
+  const mine = new Set(agentsOf(manager)); // only who is switched on
+  const id = (HELPERS[manager] ?? []).find((a) => mine.has(a));
+  return id ? { id, name: specialist(id)?.name ?? id } : null;
+}
+
+/** The pages an advice sends to when something has to be found out. The others are where a person decides or presses a button. */
+const TO_FIND_OUT = new Set(['runs', 'services', 'workbench', 'repair', 'explorer', 'memory', 'security', 'cloud', 'deploy', 'telemetry', 'reliability', 'fleet', 'health']);
+/** An advice, with who could look into it (or null): only one that ISL has no way to carry out by itself. */
+export function withHelper(advice) {
+  const open = !advice.action || (advice.action.do === 'open' && TO_FIND_OUT.has(advice.action.page));
+  const helper = advice.id && open ? helperOf(advice.manager) : null;
+  return { ...advice, helper };
+}
 
 /** What each one can be asked, in the words of who asks. */
 export const QUESTIONS = Object.freeze({

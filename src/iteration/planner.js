@@ -296,7 +296,7 @@ For each task you MUST give:
 - "agent":   who should write it — one of: security, performance, tests, quality, frontend, services,
              workbench, resilience (error handling/timeouts/retries), compliance (best-practice fixes),
              docs (documents/comments only), infra (deployment, containers, CI), refactor (structure, no
-             behaviour change), ux (what the user sees), ${whoElse().join(',\n             ')}.
+             behaviour change), ux (what the user sees), ${whoElse(candidates.map((c) => ({ files: c.files || (c.file ? [c.file] : []), text: `${c.target} ${c.why ?? ''}`, feature: c.kind === 'feature' }))).join(',\n             ')}.
              Pick the closest specialist.
 - "files":   EVERY file the change touches. This is load-bearing: tasks that declare no overlapping
              files are executed in PARALLEL, so an under-declared file list causes a collision.
@@ -512,7 +512,7 @@ Return ONLY JSON:
   }
 
   // Somebody else reads the plan before it costs a run.
-  const opinion = await secondOpinion(tasks, { briefing, signal, logger });
+  const opinion = await secondOpinion(tasks, { briefing, iterationId, signal, logger });
   tasks.splice(0, tasks.length, ...opinion.tasks);
   for (const t of opinion.dropped) {
     rejected.push(t);
@@ -585,6 +585,7 @@ Return ONLY JSON:
     improvements,
     features: featureTasks,
     byAgent,
+    specialists: opinion.advice,
     summary,
     tokensIn: usage.promptTokens,
     tokensOut: usage.evalTokens,

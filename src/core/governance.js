@@ -36,12 +36,13 @@ const DEFAULT_GATES = {
   requireGreenBuild: true,
   blockOnHighCve: false, // refuse to promote while a critical CVE is open
   specialists: 2,        // how many of the agents that only judge read each change
+  advisers: 1,           // how many of the agents that only advise read each plan
 };
 
 const RISK_RANK = { low: 0, medium: 1, high: 2 };
 
 function readGates(s) {
-  const readers = s.specialists == null || s.specialists === '' ? NaN : Number(s.specialists);
+  const count = (key, most) => { const n = s[key] == null || s[key] === '' ? NaN : Number(s[key]); return Number.isFinite(n) ? Math.max(0, Math.min(most, Math.round(n))) : DEFAULT_GATES[key]; };
   const score = s.minScore == null || s.minScore === '' ? NaN : Number(s.minScore);
   return {
     minScore: Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : DEFAULT_GATES.minScore,
@@ -49,7 +50,8 @@ function readGates(s) {
     requireTests: s.requireTests != null ? !!s.requireTests : DEFAULT_GATES.requireTests,
     requireGreenBuild: s.requireGreenBuild != null ? !!s.requireGreenBuild : DEFAULT_GATES.requireGreenBuild,
     blockOnHighCve: s.blockOnHighCve != null ? !!s.blockOnHighCve : DEFAULT_GATES.blockOnHighCve,
-    specialists: Number.isFinite(readers) ? Math.max(0, Math.min(6, Math.round(readers))) : DEFAULT_GATES.specialists,
+    specialists: count('specialists', 6),
+    advisers: count('advisers', 3),
   };
 }
 

@@ -15,7 +15,7 @@ import FailureCard from './FailureCard.jsx';
 import Looks from './Looks.jsx';
 import PhaseStrip from './PhaseStrip.jsx';
 import SimilarChanges from './SimilarChanges.jsx';
-import Specialists from './Specialists.jsx';
+import Specialists, { PlanSpecialists } from './Specialists.jsx';
 import { RunTasks } from './RunTasks.jsx';
 import Replay from './Replay.jsx';
 import TaskTimeline from './TaskTimeline.jsx';
@@ -66,6 +66,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
         <Scores scores={it.scores} rule={it.scoreRule} phases={it.phases} />
         <GateRecord gates={it.gates} detail={it.gateDetail} />
         <div className="border-b border-ink-800 px-4 py-2.5"><PhaseStrip phases={it.phases} live={it.status === 'running'} /></div>
+        <PlanSpecialists phases={it.phases} />
         <Specialists phases={it.phases} />
         <Looks looks={it.looks} />
         <TaskTimeline waves={it.waves} tasks={it.tasks} savedMs={it.parallelSavedMs} />

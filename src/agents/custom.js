@@ -2,7 +2,7 @@ import { FIRST_THEME_OWNER, managerNames } from '../core/modelAssignments.js';
 import { THEMES } from '../core/scope.js';
 import { addAgent, db, getAgent } from '../db.js';
 import { takeOut } from '../platform/undo.js';
-import { ROLES } from './pluginFolder.js';
+import { MOST_GUIDES, ROLES } from './pluginFolder.js';
 import { BUILT_IN } from './specialists.js';
 
 /**
@@ -24,7 +24,7 @@ const texts = (v, most) => (Array.isArray(v) ? v : []).map((x) => text(x, 200)).
 const callsOf = (c) => (c && typeof c === 'object' ? { globs: texts(c.globs, 40), words: texts(c.words, 60), facts: texts(c.facts, 5), tags: texts(c.tags, 20) } : null);
 
 /** What an agent does with a change, when it is called and what it may open: the same form, whoever writes it down. */
-export const tradeFrom = ({ role, calledFor, guides }) => ({ role: ROLES.includes(role) ? role : 'writes', calledFor: callsOf(calledFor), guides: texts(guides, 12) });
+export const tradeFrom = ({ role, calledFor, guides }) => ({ role: ROLES.includes(role) ? role : 'writes', calledFor: callsOf(calledFor), guides: texts(guides, MOST_GUIDES) });
 
 export function createAgent({ id: wanted, name, description, instructions, theme, owner, include, exclude, role, calledFor, guides, plugin } = {}, origin) {
   const called = text(name, 60);

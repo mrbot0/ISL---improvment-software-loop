@@ -83,6 +83,7 @@ export function stage(e) {
     case 'impl.asked': return { icon: 'chat', tint: 'sky', text: tr('{from} asks {to}', { from: e.from, to: e.to }), sub: e.question };
     case 'impl.answered': return { icon: 'chat', tint: 'emerald', text: tr('{to} answers {from}', { from: e.from, to: e.to }), sub: e.answer };
     case 'review.specialist': return { icon: 'search', tint: e.error ? 'amber' : e.points ? 'rose' : 'emerald', text: e.error ? tr('{name} could not read the change', { name: e.agentName }) : e.points ? tr('{name} read the change: things wrong {n}', { name: e.agentName, n: e.points }) : tr('{name} read the change and saw nothing wrong', { name: e.agentName }), sub: e.error ? say(e.error) : e.worst };
+    case 'plan.specialist': return { icon: 'search', tint: e.error ? 'amber' : e.points ? 'sky' : 'emerald', text: e.error ? tr('{name} could not read the plan', { name: e.agentName }) : e.points ? tr('{name} read the plan: remarks {n}', { name: e.agentName, n: e.points }) : tr('{name} read the plan and had nothing to add', { name: e.agentName }), sub: e.error ? say(e.error) : e.worst };
     case 'backlog.handed_over': return { icon: 'list', tint: 'sky', text: tr('{from} leaves work for {to}', { from: e.from, to: e.to }), sub: e.title };
     case 'search.unreadable': return { icon: 'alert', tint: 'amber', text: tr('{engine} could not be read', { engine: e.engine }), sub: say(e.why) };
 

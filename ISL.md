@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-27:** 280 backend modules (~54,200 lines), 43 dashboard views and 175
-components (~25,500 lines), 368 HTTP endpoints, 71 database tables, 21 improvement agents,
+**Scale, as of 2026-12-27:** 287 backend modules (~55,300 lines), 43 dashboard views and 177
+components (~25,700 lines), 368 HTTP endpoints, 71 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -32,7 +32,7 @@ components (~25,500 lines), 368 HTTP endpoints, 71 database tables, 21 improveme
 9. [Iteration lifecycle & restarts](#9-iteration-lifecycle--restarts)
 
 **Part III — The intelligence**
-10. [The 21 agents](#10-the-21-agents)
+10. [The agents](#10-the-agents)
 11. [The 18 managers](#11-the-18-managers)
 12. [The Decision Network](#12-the-decision-network)
 13. [Shared Memory](#13-shared-memory)
@@ -206,7 +206,7 @@ loop is a queue that gets bypassed.
                                │
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  INTELLIGENCE                                                           │
-│    agents/ (21 specialists)   managers/ (18 supervisors)                │
+│    agents/ (21, and a team)   managers/ (18 supervisors)                │
 │    core/decisionNetwork.js    memory/memoryDb.js                        │
 │    context/knowledgeIndex.js  (hybrid BM25 + embeddings)                │
 └──────────────────────────────┬──────────────────────────────────────────┘
@@ -325,7 +325,7 @@ change if it does not come up.
   that use it; for a request in words, the files it is about (`planReading.js`). It used to choose from names and
   numbers alone.
 - **A second reader.** Before anything is written, a second call, on another model when one is installed, reads each
-  task next to the code and says *go*, *fix* (better steps, a forgotten file) or *drop*, always with a reason
+  task next to the code, and what the advisers said about it, and says *go*, *fix* (better steps, a forgotten file) or *drop*, always with a reason
   (`planReview.js`). It can never empty a plan: when it doubts everything, one task stays, with the doubt written in it.
 - **Stages.** A request too big for one run is cut into stages, each useful by itself. A run does the first, and the
   next one starts only when the one before it has landed. The backlog shows which stage waits for which.
@@ -508,9 +508,9 @@ so a hung model call can never freeze the loop.
 
 # Part III — The intelligence
 
-## 10. The 21 agents
+## 10. The agents
 
-Each is a specialist with its own system prompt, tool set and area of competence:
+Twenty-one come from ISL itself. Each is a specialist with its own system prompt, tool set and area of competence:
 
 `security` · `tests` · `performance` · `quality` · `frontend` · `services` · `workbench` ·
 `resilience` · `compliance` · `docs` · `infra` · `refactor` · `ux` · `database` · `dependencies` ·
@@ -525,7 +525,30 @@ it finds the cause, shows it with a test, corrects it.
 review — is the same for all of them and is not its to change. From then on it gets work, a manager, a model and a record
 like the others, and taking it away can be undone.
 
-**You can bring in the team of a Claude Code plugin** (`agents/pluginFolder.js`, `agents/plugins.js`). From the page of the
+**A whole team comes with ISL** (`agents/team.json`, `agents/teamWork.js`): the 83 agents of the plugin Agentic Virtual Team,
+with their skills. A project gets it when it is opened (`bringTeam`), once, and again when a version of ISL brings a different
+one: an agent somebody deleted does not come back, and one somebody rewrote keeps their words. The list is in the
+[README](README.md#the-team-that-comes-with-isl). `node tools/team.mjs "<folder of the plugin>"` writes the file again.
+
+*Where they come into the work.* Their files say what they know. `teamWork.js` says what only ISL can: which manager looks
+after each one, and for which files and words it is called.
+
+| Moment | Who | How many |
+|---|---|---|
+| The plan is written | The ones that write, when their files or words are in the candidates (`whoElse`) | 8 names at most |
+| Someone is chosen for a file | The ones that write, when every file is of their kind, or when the plan names them | they compete with the others in the Decision Network |
+| The plan is there, nobody has started | The ones that advise (`iteration/planAdvice.js`) | 1, from 0 to 3 in Policy |
+| The change is there, before the mark | The ones that review (`iteration/specialistReview.js`) | 2, from 0 to 6 in Policy |
+| A manager has said something ISL cannot do by itself | The one of its agents that knows most about it (`helperOf`), when a person asks | 1 |
+
+An adviser sees the plan and not the code, so it decides nothing: its points, each tied to a task, go to the second reader,
+who has the code and uses the ones that hold. One that does not answer stops nothing. The run shows what each one said. The
+Director does not send the team on its daily rounds. An agent can address who has its same manager or a task in the same run, not
+the whole list.
+
+The twenty-one of ISL can open the guides of their trade too (`TRADE_GUIDES` in `agents/roles.js`).
+
+**You can bring in the team of another Claude Code plugin** (`agents/pluginFolder.js`, `agents/plugins.js`). From the page of the
 agents an administrator names the folder; ISL shows who is in it and what each one will do, then brings all of them in. The
 folder is only read: nothing in it is changed or run, and nothing of it is copied into the repository of the project.
 
@@ -540,9 +563,9 @@ run**: agents have no shell here, and they are told to check the same thing by r
 
 | Role | Who | What it does in ISL |
 |---|---|---|
-| **writes** | has a tool that edits | One of the agents that get work: the plan can name it, and it can propose on its own |
+| **writes** | has a tool that edits | One of the agents that get work: the plan can name it, and it proposes when you run it |
 | **reviews** | says it reviews, and cannot write | Reads the changes of the others before they are marked (below) |
-| **advises** | everybody else | Answers `ask_colleague` from the agents of the same manager, and works when you run it |
+| **advises** | everybody else | Reads a plan it is called for, answers `ask_colleague` from the agents of the same manager, and works when you run it |
 
 Who does not write has no tool that could: they are not offered, and they are not there if the model asks all the same. What
 one of them finds goes into the backlog with `hand_over`.
@@ -628,7 +651,8 @@ between one event and the next, such as how many runs have failed in a row, surv
 **An advice has a life.** It is kept with the day it was first said, and it has buttons: do it, later (for some days),
 no (with a reason). *Do it* carries it out — change how many tasks run together, send an agent to work, give it a new
 objective, start a check, put a defect in the backlog — if your role allows what it asks for and the advice is still
-true at that moment. One that is no longer true closes by itself. The card of each manager says how many of the
+true at that moment. When ISL has no way to carry it out, the button sends the agent that knows most about it to look, and the
+advice stays until what it says has changed. One that is no longer true closes by itself. The card of each manager says how many of the
 advices you followed were enough.
 
 | Rule | What it means | Where it is changed |
@@ -1627,7 +1651,7 @@ GET  /api/files/search?q=             the project's files by name
 POST /api/managers/:name/enabled      turn a manager on or off
 GET  /api/managers/today              what happened, what is stuck, what comes next
 GET  /api/managers/try?key=&value=    how often another threshold would have raised an alarm in the last 60 days
-POST /api/managers/advice/:id         { decision: follow | postpone | close, days, reason }
+POST /api/managers/advice/:id         { decision: follow | ask | postpone | close, days, reason }
 POST /api/services/try                try the calls between services that change nothing
 POST /api/coverage/measure            start a real coverage run
 GET  /api/coverage/measured           its state and result
@@ -1746,7 +1770,8 @@ src/
                  projectsOverview · apiDescription · prometheus · routes/{openRoutes,trackerRoutes,deviceRoutes}
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary
-  agents/        registry · specialists · custom · trials · runner
+  agents/        registry · specialists · custom · trials · runner · roles
+                 pluginFolder · plugins · teamWork · team.json (the team that comes with ISL)
   managers/      index · baseManager · one file for each manager (Reliability, Context, Compliance and Deployment
                  live beside what they look after)
                  policy (thresholds, freedom, who comes first) · advice · actions · measures · history

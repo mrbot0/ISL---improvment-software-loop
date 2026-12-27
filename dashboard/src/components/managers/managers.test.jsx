@@ -62,6 +62,19 @@ describe('an advice', () => {
     await waitFor(() => expect(api.decideAdvice).toHaveBeenCalledWith(4, { decision: 'postpone', days: 30 }));
   });
 
+  it('offers the agent that can look into it, to who may start one', async () => {
+    const asks = { ...advice, action: null, helper: { id: 'debugging-rca', name: 'Debugging RCA' } };
+    show(<Advice advice={asks} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Have Debugging RCA look into it' }));
+    await waitFor(() => expect(api.decideAdvice).toHaveBeenCalledWith(4, { decision: 'ask' }));
+    cleanup();
+    act(() => invalidateResource('*'));
+    api.roles = vi.fn().mockResolvedValue(rights('scope.write'));
+    show(<Advice advice={asks} />);
+    await screen.findByRole('button', { name: 'I did it' });
+    expect(screen.queryByRole('button', { name: /look into it/ })).toBeNull();
+  });
+
   it('has no buttons for who may not decide, and only the way there when there is nothing to do for you', async () => {
     api.roles = vi.fn().mockResolvedValue(rights());
     show(<Advice advice={{ ...advice, action: { do: 'open', page: 'context' } }} />);

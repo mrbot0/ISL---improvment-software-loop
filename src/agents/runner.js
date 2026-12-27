@@ -6,9 +6,8 @@ import { handOverHandler, handOverTool } from '../core/handover.js';
 import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript, unfinished } from '../core/transcript.js';
-import { loopAgents } from './specialists.js';
 import { asText, ownPass } from './instructions.js';
-import { guideHandlers, guideTools, mayWrite, readingOrder, readingTools, withoutWriting } from './roles.js';
+import { guideHandlers, guideTools, mayWrite, readingOrder, readingTools, withoutWriting, writersNear } from './roles.js';
 import { measureDrafts } from '../tools/measure.js';
 import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
 import { MAX_PARTS, partFor, splitDiff } from '../iteration/verdict.js';
@@ -97,7 +96,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
     },
     measure: (drafts, what) => measureDrafts(drafts, what, base),
     more: {
-      hand_over: handOverHandler({ from: agent.id, agents: loopAgents(), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
+      hand_over: handOverHandler({ from: agent.id, agents: writersNear(agent.id), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
       ...guideHandlers(agent.id),
     },
     onProposal: (path) => emit('agent.proposal_drafted', { runId, agentId: agent.id, path }),
@@ -139,7 +138,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
       if (hasEyes(choice.model)) messages[1].images = seen.slice(0, 2).map((l) => l.png.toString('base64'));
     }
   }
-  const every = toolSchemasFor(agent.id, [handOverTool(agent.id, loopAgents()), ...guideTools(agent.id)]);
+  const every = toolSchemasFor(agent.id, [handOverTool(agent.id, writersNear(agent.id)), ...guideTools(agent.id)]);
   const schemas = writes ? every : readingTools(every);
   if (!writes) withoutWriting(tools); // not offered, and not there if it asks all the same
   const transcript = before?.transcript ?? openTranscript({ runId, jobId, agentId: agent.id, model: choice.model, base, title: instruction }, messages);

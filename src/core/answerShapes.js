@@ -39,6 +39,8 @@ export const PLAN_OPINION = shape({
   tasks: list(shape({ id: text, verdict: oneOf('go', 'fix', 'drop'), why: text, steps: texts, files: texts })),
 });
 
+export const PLAN_POINTS = shape({ points: list(shape({ task: text, problem: text, do: text, sure: { type: 'integer', minimum: 0, maximum: 100 } })) });
+
 export const QUERIES = shape({ queries: texts });
 
 /** `screens`: the project has an interface, so an idea can say how it feels to use it. */

@@ -67,7 +67,10 @@ export class DirectorManager extends BaseManager {
       };
     }
     const last = new Map(db.prepare('SELECT agent_id, MAX(started_at) t FROM runs GROUP BY agent_id').all().map((r) => [r.agent_id, r.t]));
-    const [idle] = on.filter((id) => !sent.has(`agent:${id}`) && Date.now() - (last.get(id) ?? 0) > DAY).sort((a, b) => (last.get(a) ?? 0) - (last.get(b) ?? 0));
+    // Its round is for the ones of ISL. A team that came in whole works when there is work for it: thirty more rounds a day
+    // would only spend.
+    const fromATeam = new Set(listAgents().filter((a) => a.custom?.plugin).map((a) => a.id));
+    const [idle] = on.filter((id) => !fromATeam.has(id)).filter((id) => !sent.has(`agent:${id}`) && Date.now() - (last.get(id) ?? 0) > DAY).sort((a, b) => (last.get(a) ?? 0) - (last.get(b) ?? 0));
     return idle ? { kind: 'improve', ref: `agent:${idle}`, owner: idle, criticality: 'medium', headline: `Send ${idle} on its usual round`, why: 'It is the agent that has not worked for longest', instruction: null } : null;
   }
 

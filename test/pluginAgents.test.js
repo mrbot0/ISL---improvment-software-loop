@@ -157,7 +157,7 @@ test('all of them come in, each with its own trade, and the folder is followed',
 
 test('a guide is opened while working, from the folder and only from there', () => {
   assert.deepEqual(guideTools('cash-engineer')[0].function.parameters.properties.name.enum, ['money', 'long-guide']);
-  assert.deepEqual([guideTools('security'), guideHandlers('security')], [[], {}]);
+  assert.deepEqual([guideTools('nobody'), guideHandlers('nobody')], [[], {}]);
   const { read_guide: read } = guideHandlers('cash-engineer');
   assert.match(read({ name: 'long-guide' }), /The yen has no cents/);
   assert.match(read({ name: 'money' }), /more characters were not shown/);
