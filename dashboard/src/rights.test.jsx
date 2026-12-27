@@ -55,7 +55,7 @@ describe('the password again', () => {
   it('is asked once for two requests, and then both are done', async () => {
     setLocale('en');
     const fetch = serve();
-    render(<PasswordAgain username="ann@example.com" />);
+    render(<PasswordAgain user={{ email: 'ann@example.com' }} />);
     const asked = Promise.all([api.createRole({ name: 'a' }), api.createRole({ name: 'b' })]);
     const field = await screen.findByLabelText('Your password');
     fireEvent.change(field, { target: { value: 'wrong' } });
@@ -71,7 +71,7 @@ describe('the password again', () => {
   it('is not typed: nothing is done, and it is said', async () => {
     setLocale('en');
     const fetch = serve();
-    render(<PasswordAgain username="ann@example.com" />);
+    render(<PasswordAgain user={{ email: 'ann@example.com' }} />);
     const asked = api.createRole({ name: 'a' }).catch((e) => e.message);
     await screen.findByRole('dialog');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });

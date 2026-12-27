@@ -8,8 +8,8 @@ import { CAPABILITIES, ROLE_CAPS, withWhatTheyNeed } from './capabilities.js';
  * Two mechanisms, deliberately separate:
  *
  *   - **Capabilities per role**, per project. A role is a list of things somebody may do, asked at the point of action.
- *     Five come with ISL; a company makes others by copying one and ticking what it wants. A role can be given until a
- *     date, and a project can be closed to who has none.
+ *     Five come with ISL; a company makes others by copying one and ticking what it wants. A role is given to a person,
+ *     also until a date, or to a group (`groups.js`), and a project can be closed to who has none.
  *   - **Segregation of duties**, which is NOT a capability. Having `review.decide` says you may approve changes; it
  *     never says you may approve *this* change. Authorship is compared at the moment of the decision, so no combination
  *     of roles can be assembled into self-approval.
@@ -27,9 +27,11 @@ const fromRow = (r) => ({ id: r.id, name: r.name, description: r.description, ca
 const custom = (id) => { const r = pdb.prepare('SELECT * FROM custom_roles WHERE id = ?').get(String(id)); return r ? fromRow(r) : null; };
 export const getRole = (id) => (Object.hasOwn(ROLE_CAPS, id) ? { id, name: id, description: '', capabilities: ROLE_CAPS[id], builtIn: true } : custom(id));
 
-/** Every role that can be given, the ones that come with ISL first, with how many people hold it now. */
+/** Where a role is in use: the people it was given to, but for the ones it ended for, and the groups. */
+const HELD = 'SELECT role FROM project_roles WHERE expires_at IS NULL OR expires_at > ? UNION ALL SELECT role FROM group_roles';
+/** Every role that can be given, the ones that come with ISL first, with how many people and groups hold it now. */
 export function listRoles() {
-  const held = Object.fromEntries(pdb.prepare('SELECT role, COUNT(*) AS n FROM project_roles WHERE expires_at IS NULL OR expires_at > ? GROUP BY role').all(Date.now()).map((r) => [r.role, r.n]));
+  const held = Object.fromEntries(pdb.prepare(`SELECT role, COUNT(*) AS n FROM (${HELD}) GROUP BY role`).all(Date.now()).map((r) => [r.role, r.n]));
   return [...Object.keys(ROLE_CAPS).map(getRole), ...pdb.prepare('SELECT * FROM custom_roles ORDER BY name').all().map(fromRow)].map((r) => ({ ...r, held: held[r.id] ?? 0 }));
 }
 
@@ -68,7 +70,7 @@ export function updateRole(id, body, actor = 'system') {
 export function deleteRole(id, actor = 'system') {
   const cur = mine(id);
   // Also the grants that ended: a new role with the same name must not find people in it.
-  const people = pdb.prepare('SELECT COUNT(*) AS n FROM project_roles WHERE role = ? AND (expires_at IS NULL OR expires_at > ?)').get(id, Date.now()).n;
+  const people = pdb.prepare(`SELECT COUNT(*) AS n FROM (${HELD}) WHERE role = ?`).get(Date.now(), id).n;
   if (people) throw no(409, `Somebody still has this role (${people}). Give them another one first.`);
   pdb.prepare('DELETE FROM project_roles WHERE role = ?').run(id);
   pdb.prepare('DELETE FROM custom_roles WHERE id = ?').run(id);
@@ -88,43 +90,67 @@ function mine(id) {
 const isClosed = (projectId) => !!pdb.prepare('SELECT closed FROM projects WHERE id = ?').get(String(projectId))?.closed;
 const grantOf = (projectId, userId) => pdb.prepare('SELECT role, expires_at FROM project_roles WHERE project_id = ? AND user_id = ? AND (expires_at IS NULL OR expires_at > ?)').get(String(projectId), userId, Date.now());
 
-/** What somebody without a role of their own is here: nobody, in a closed project. Never who approves: that is given on purpose. */
-export const usualRole = (projectId, user) => (isClosed(projectId) ? null : user.role === 'viewer' ? 'viewer' : 'operator');
+/** What the kind of account gives here: nothing, in a closed project. Never who approves: that is given on purpose. */
+const usualRole = (projectId, user) => (isClosed(projectId) ? null : user.role === 'viewer' ? 'viewer' : 'operator');
+
+/** Given to a group for every project. It does not open a closed one: that takes a role given in it. */
+export const EVERY_PROJECT = '*';
+const fromGroups = (projectId, userId) => pdb.prepare(`SELECT gr.role, g.name FROM group_members m JOIN group_roles gr ON gr.group_id = m.group_id JOIN people_groups g ON g.id = m.group_id
+  WHERE m.user_id = ? AND (gr.project_id = ? OR (gr.project_id = '${EVERY_PROJECT}' AND ?)) ORDER BY g.name`).all(userId, String(projectId), isClosed(projectId) ? 0 : 1);
+
+const allOf = (role) => (role && getRole(role)?.capabilities) || [];
+const together = (roles) => CAPABILITIES.filter((c) => roles.some((r) => allOf(r).includes(c)));
+
+/** What somebody has here without a role of their own: the ones of their groups, all together, or else the usual one. */
+function standing(projectId, user) {
+  if (user.role === 'admin') return { roles: ['owner'], from: 'administrator', groups: [] };
+  const given = user.id ? fromGroups(projectId, user.id) : [];
+  // A role that is not there any more opens nothing: the usual one could be more than what was given.
+  if (given.length) return { roles: [...new Set(given.map((g) => g.role))].filter(getRole), from: 'group', groups: [...new Set(given.map((g) => g.name))] };
+  const usual = usualRole(projectId, user);
+  return { roles: usual ? [usual] : [], from: usual ? 'usual' : 'closed', groups: [] };
+}
+
+/** A role given to this person counts more than what their groups have. */
+function held(projectId, user) {
+  if (user.role === 'admin' || user.limits?.owner) return { roles: ['owner'], from: 'administrator', until: null, groups: [] };
+  const given = grantOf(projectId, user.id);
+  if (given) return { roles: getRole(given.role) ? [given.role] : [], from: 'given', until: given.expires_at ?? null, groups: [] };
+  return { ...standing(projectId, user), until: null };
+}
+
+/** One word for several roles: the one that allows the most, and the names of all. */
+const named = (roles) => {
+  const most = [...roles].sort((a, b) => allOf(b).length - allOf(a).length);
+  return { role: most[0] ?? null, roleName: most.length ? most.map((r) => getRole(r).name).join(' + ') : null };
+};
 
 /**
- * The role a user holds in a project, or null.
+ * The role a user holds in a project, or null: with several, the one that allows the most.
  *
  * A platform `admin` is an `owner` everywhere — an escape hatch a single-operator install depends on, and the reason
  * segregation of duties is enforced separately: being owner must not imply being allowed to approve your own work.
  */
-export function roleFor(projectId, user) {
-  if (!user) return null;
-  if (user.role === 'admin' || user.limits?.owner) return 'owner';
-  const given = grantOf(projectId, user.id);
-  if (!given) return usualRole(projectId, user);
-  // A role that is not there any more opens nothing: the usual one could be more than what was given.
-  return getRole(given.role) ? given.role : null;
-}
-
-const allOf = (role) => (role && getRole(role)?.capabilities) || [];
+export const roleFor = (projectId, user) => (user ? named(held(projectId, user).roles).role : null);
 
 /** With a key (`user.limits`, see `keys.js`) the answer is what the person AND the key may do. */
 export function can(projectId, user, capability) {
-  if (!allOf(roleFor(projectId, user)).includes(capability)) return false;
+  if (!user || !together(held(projectId, user).roles).includes(capability)) return false;
   const l = user.limits;
   return !l || (l.capabilities.has(capability) && (!l.projectId || l.projectId === String(projectId)));
 }
 
 /** What a user may do in a project, for an interface that shows it instead of letting them find out. */
 export function accessOf(projectId, user) {
-  const role = roleFor(projectId, user);
-  return { role, roleName: role ? getRole(role).name : null, capabilities: allOf(role).filter((c) => can(projectId, user, c)).sort() };
+  const { roles } = held(projectId, user);
+  return { ...named(roles), capabilities: together(roles).filter((c) => can(projectId, user, c)).sort() };
 }
 
-/** Where the role of somebody comes from, and until when. */
+/** Where the role of somebody comes from, until when, and what they go back to without one of their own. */
 export function whyRole(projectId, user) {
-  const given = user.role === 'admin' ? null : grantOf(projectId, user.id);
-  return { ...accessOf(projectId, user), from: user.role === 'admin' ? 'administrator' : given ? 'given' : isClosed(projectId) ? 'closed' : 'usual', until: given?.expires_at ?? null };
+  const { from, until, groups } = held(projectId, user);
+  const usual = standing(projectId, user);
+  return { ...accessOf(projectId, user), from, until, groups, usual: { ...named(usual.roles), groups: usual.groups } };
 }
 
 /** May this person hand out all of this here? What somebody may not do, they cannot give either. */
@@ -136,7 +162,7 @@ export const covers = (projectId, user, capabilities) => capabilities.every((c) 
  */
 export function lentUntil(projectId, user, capabilities) {
   const ends = user.role === 'admin' ? null : grantOf(projectId, user.id)?.expires_at;
-  return !ends || capabilities.every((c) => allOf(usualRole(projectId, user)).includes(c)) ? null : ends;
+  return !ends || capabilities.every((c) => together(standing(projectId, user).roles).includes(c)) ? null : ends;
 }
 
 /* ------------------------------ giving a role ------------------------------ */
@@ -184,7 +210,7 @@ export function giveRole(projectId, giver, person, role, { until = null } = {}) 
   if (!covers(projectId, giver, wanted.capabilities)) throw no(403, TOO_MUCH);
   // A role that ends gives the usual one back on that day, which is a way to give that one too.
   const ends = endOf(until);
-  if (ends && !covers(projectId, giver, allOf(usualRole(projectId, person)))) throw no(403, TOO_MUCH);
+  if (ends && !covers(projectId, giver, together(standing(projectId, person).roles))) throw no(403, TOO_MUCH);
   const mine = lentUntil(projectId, giver, wanted.capabilities);
   if (mine && (!ends || ends > mine)) throw no(403, 'Your own role here ends before that: nobody gives one that lasts longer than theirs.');
   return grantRole(projectId, person.id, role, giver.email, { until });
@@ -192,8 +218,8 @@ export function giveRole(projectId, giver, person, role, { until = null } = {}) 
 
 export function takeRole(projectId, giver, person) {
   mayChange(projectId, giver, person);
-  // Without it they go back to the usual one, which may be more than what is being taken away.
-  if (!covers(projectId, giver, allOf(usualRole(projectId, person)))) throw no(403, TOO_MUCH);
+  // Without it they go back to the one of their groups, or the usual one, which may be more than what is being taken away.
+  if (!covers(projectId, giver, together(standing(projectId, person).roles))) throw no(403, TOO_MUCH);
   return revokeRole(projectId, person.id, giver.email);
 }
 
@@ -213,6 +239,11 @@ export const listProjectRoles = (projectId) =>
      FROM project_roles pr JOIN users u ON u.id = pr.user_id
      WHERE pr.project_id = ? ORDER BY pr.granted_at DESC`,
   ).all(String(projectId)).map((g) => ({ ...g, ended: g.until !== null && g.until <= Date.now() }));
+
+export const listGroupRoles = (projectId) =>
+  pdb.prepare(`SELECT g.id, g.name, gr.role, gr.project_id = '${EVERY_PROJECT}' AS everywhere, (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS people
+    FROM group_roles gr JOIN people_groups g ON g.id = gr.group_id WHERE gr.project_id = ? OR (gr.project_id = '${EVERY_PROJECT}' AND ?) ORDER BY g.name`)
+    .all(String(projectId), isClosed(projectId) ? 0 : 1).map((g) => ({ ...g, everywhere: !!g.everywhere }));
 
 /* ------------------------- segregation of duties -------------------------- */
 

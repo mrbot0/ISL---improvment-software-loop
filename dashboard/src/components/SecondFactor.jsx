@@ -90,12 +90,13 @@ function TurnOn({ askPassword, onDone, onCancel, onCodes }) {
 }
 
 /** One's own second factor: on, off, and new codes. */
-export function SecondFactorDialog({ onClose, onChanged }) {
+export function SecondFactorDialog({ onClose, onChanged, throughCompany = false }) {
   const res = useResource('second-factor', api.secondFactor);
   const toast = useToast();
   const [doing, setDoing] = useState(null);
   const [codes, setCodes] = useState(null);
   const [once, setOnce] = useState(false); // the first codes are on the screen
+  const both = throughCompany ? [CODE()] : [PASSWORD(), CODE()]; // who came in through the company has no password here
   const changed = (message) => { toast(message, { type: 'success' }); onChanged?.(); onClose(); };
   return (
     <Dialog stay={once || !!codes} title={tr('Second factor')} onClose={onClose}>
@@ -108,11 +109,11 @@ export function SecondFactorDialog({ onClose, onChanged }) {
       ) : (
         <Resource {...res} rows={2}>
           {(d) => {
-            if (!d.on) return <TurnOn askPassword onCancel={onClose} onCodes={() => setOnce(true)} onDone={() => { onChanged?.(); onClose(); }} />;
-            if (doing === 'codes') return <Ask key="codes" fields={[PASSWORD(), CODE()]} label={tr('Make new codes')} onCancel={() => setDoing(null)} onSend={async ({ password, code }) => { setCodes((await api.renewRecoveryCodes(password, code)).codes); res.refetch(); }} />;
+            if (!d.on) return <TurnOn askPassword={!throughCompany} onCancel={onClose} onCodes={() => setOnce(true)} onDone={() => { onChanged?.(); onClose(); }} />;
+            if (doing === 'codes') return <Ask key="codes" fields={both} label={tr('Make new codes')} onCancel={() => setDoing(null)} onSend={async ({ password, code }) => { setCodes((await api.renewRecoveryCodes(password, code)).codes); res.refetch(); }} />;
             if (doing === 'off') {
               return (
-                <Ask key="off" fields={[PASSWORD(), CODE()]} label={tr('Turn it off')} tone="btn-danger" onCancel={() => setDoing(null)} onSend={async ({ password, code }) => { await api.turnOffSecondFactor(password, code); changed(tr('The second factor is off')); }}>
+                <Ask key="off" fields={both} label={tr('Turn it off')} tone="btn-danger" onCancel={() => setDoing(null)} onSend={async ({ password, code }) => { await api.turnOffSecondFactor(password, code); changed(tr('The second factor is off')); }}>
                   <p className="text-[12px] leading-relaxed text-slate-400">{tr('Then the password alone opens your account.')}</p>
                 </Ask>
               );

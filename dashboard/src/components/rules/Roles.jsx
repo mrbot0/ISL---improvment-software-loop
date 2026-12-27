@@ -23,6 +23,7 @@ export default function Roles({ toast }) {
         <div className="space-y-3">
           <Doors closed={d.closed} projectId={d.projectId} canGrant={canGrant} toast={toast} onChanged={res.refetch} />
           <People data={d} canGrant={canGrant} toast={toast} onChanged={res.refetch} />
+          {d.groupRoles?.length > 0 && <GroupsHere data={d} />}
           <WhatTheyDo data={d} />
         </div>
       )}
@@ -106,6 +107,23 @@ function People({ data, canGrant, toast, onChanged }) {
     </Panel>
   );
 }
+
+/** The groups of the company that open this project. They are looked after in Admin, by whoever looks after the people. */
+const GroupsHere = ({ data }) => (
+  <Panel title={tr('Groups in this project')} subtitle={tr('Everybody in the group has the role, unless they were given one of their own. Groups are changed in Admin.')}>
+    <ul className="divide-y divide-ink-800">
+      {data.groupRoles.map((g) => (
+        <li key={`${g.id}|${g.everywhere}`} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">
+          <span className="min-w-0 flex-1 basis-40">
+            <span className="block truncate text-slate-200">{g.name}</span>
+            <span className="block text-[11px] text-slate-500">{g.people === 1 ? tr('1 person') : tr('{n} people', { n: g.people })}{g.everywhere && ` · ${tr('in every project that is not closed')}`}</span>
+          </span>
+          <span className="text-slate-300">{roleName(g.role, data.names?.[g.role])}</span>
+        </li>
+      ))}
+    </ul>
+  </Panel>
+);
 
 function Give({ people: all, roles, grants, busy, onGive }) {
   const [who, setWho] = useState('');

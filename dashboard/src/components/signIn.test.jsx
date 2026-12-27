@@ -22,6 +22,7 @@ beforeEach(() => {
   setLocale('en');
   invalidateResource('*');
   Object.assign(api, {
+    signInOptions: vi.fn().mockResolvedValue({ sso: null, passwords: { min: 8, mixed: false } }),
     secondFactor: vi.fn().mockResolvedValue({ on: false, since: null, codesLeft: 0, required: false }),
     startSecondFactor: vi.fn().mockResolvedValue({ secret: 'GEZDGNBVGY3TQOJQ', address: ADDRESS }),
     turnOnSecondFactor: vi.fn().mockResolvedValue({ codes: ['aaaa-1111', 'bbbb-2222'] }),

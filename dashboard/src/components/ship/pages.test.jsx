@@ -27,7 +27,7 @@ const SHAPES = {
   projects: { list: [{ id: 'a', name: 'Shop', codePath: '/src/shop', baseBranch: 'trunk', contextReady: true, archived: false }], active: { id: 'a' } },
   databases: { databases: [{ id: 'platform', label: 'Platform', path: '/p.db', exists: true, sizeBytes: 4096 }] },
   dbTables: { tables: [{ name: 'users', rows: 1 }] },
-  adminSecurity: { secondFactor: 'nobody' },
+  adminSecurity: API_SHAPES.adminSecurity, groups: API_SHAPES.groups, sso: API_SHAPES.sso, scim: API_SHAPES.scim,
   backups: API_SHAPES.backups,
   languages: { languages: [{ code: 'es', name: 'Español', sentences: 10, updatedAt: now, working: null, problem: null }] },
   adminDashboardConfig: { hidden: [], labels: {}, defaultView: 'overview' },

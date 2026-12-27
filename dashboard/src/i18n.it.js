@@ -10,6 +10,7 @@ import project from './i18n/it/project.js';
 import metrics from './i18n/it/metrics.js';
 import ship from './i18n/it/ship.js';
 import people from './i18n/it/people.js';
+import company from './i18n/it/company.js';
 
-export const AREAS = { rules, runs, fleet, project, metrics, ship, people, shell };
+export const AREAS = { rules, runs, fleet, project, metrics, ship, people, company, shell };
 export default Object.assign({}, ...Object.values(AREAS));

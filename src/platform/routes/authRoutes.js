@@ -6,11 +6,12 @@ import { clearSessionCookie, requireAuth, setSessionCookie } from '../authMiddle
 import {
   hasToEnrol, renewRecoveryCodes, secondFactorOf, startSecondFactor, turnOffSecondFactor, turnOnSecondFactor,
 } from '../secondFactor.js';
-import { authenticate, changePassword, confirmBoth, confirmPassword } from '../signIn.js';
-import { createSession, destroySession, endSession, listSessions, proveSession } from '../users.js';
+import { authenticate, changePassword, confirmBoth, confirmCode, confirmOwner, confirmPassword } from '../signIn.js';
+import { ssoOffer } from '../sso.js';
+import { createSession, destroySession, endSession, listSessions, proveSession, provedLately } from '../users.js';
 
-/** What somebody is told about themselves. `mustEnrol`: nothing else works until the second factor is on. */
-const asSelf = (user) => ({ ...user, rights: rightsOf(user), mustEnrol: hasToEnrol(user) });
+/** What somebody is told about themselves. `mustEnrol`, `mustChangePassword`: nothing else works until it is done. */
+const asSelf = (user) => ({ ...user, rights: rightsOf(user), mustEnrol: hasToEnrol(user), mustChangePassword: !!user.passwordOld, company: user.via === 'sso' ? ssoOffer()?.name ?? null : null });
 
 /** Signing in and out, and what everybody does for their own account: password, second factor, keys, open sessions. */
 export function mountAuthRoutes(app, { wrap }) {
@@ -42,12 +43,16 @@ export function mountAuthRoutes(app, { wrap }) {
   }));
 
   // The password again, for this session: what weighs asks for it when it was typed too long ago (`accessPolicy.js`).
+  // Who came in through the company has none: they sign in there again (`/api/auth/sso/start?again=1`), or use a code of their second factor.
   app.post('/api/auth/confirm', requireAuth, wrap(async (req, res) => {
     if (!req.sessionToken) return res.status(403).json({ error: 'a key cannot do this: sign in' });
-    await confirmPassword(req.user.id, req.body?.password);
+    if (req.user.via === 'sso' && req.user.secondFactor && req.body?.code) confirmCode(req.user.id, req.body.code);
+    else await confirmPassword(req.user.id, req.body?.password);
     proveSession(req.sessionToken);
     return res.json({ ok: true });
   }));
+  // The page that waits for them to come back from there asks here.
+  app.get('/api/auth/proof', requireAuth, wrap((req, res) => res.json({ fresh: provedLately(req.sessionToken) })));
 
   /* ------------------------ where one is signed in ------------------------- */
 
@@ -65,7 +70,7 @@ export function mountAuthRoutes(app, { wrap }) {
   // The password again: a page left open must not be enough to leave with a key that lasts a year.
   app.post('/api/auth/keys', requireAuth, wrap(async (req, res) => {
     const { password, name, scope, days, onlyThisProject } = req.body ?? {};
-    await confirmPassword(req.user.id, password);
+    await confirmOwner(req.user, req.sessionToken, password);
     res.json(makeKey(req.user, { name, scope, days, projectId: onlyThisProject ? ACTIVE_PROJECT_ID : null }));
   }));
   app.delete('/api/auth/keys/:id', requireAuth, wrap((req, res) => res.json(removeKey(req.user, req.params.id))));
@@ -76,17 +81,17 @@ export function mountAuthRoutes(app, { wrap }) {
 
   // The password again: a page left open must not be enough to put somebody else's phone on the account.
   app.post('/api/auth/second-factor/start', requireAuth, wrap(async (req, res) => {
-    if (!hasToEnrol(req.user)) await confirmPassword(req.user.id, req.body?.password);
+    if (!hasToEnrol(req.user)) await confirmOwner(req.user, req.sessionToken, req.body?.password, { orJustOpened: true });
     res.json(startSecondFactor(req.user.id));
   }));
   app.post('/api/auth/second-factor/on', requireAuth, wrap((req, res) => res.json({ codes: turnOnSecondFactor(req.user.id, req.body?.code) })));
   app.post('/api/auth/second-factor/codes', requireAuth, wrap(async (req, res) => {
     if (!req.user.secondFactor) return res.status(409).json({ error: 'The second factor is not on' });
-    await confirmBoth(req.user.id, req.body?.password, req.body?.code);
+    await confirmBoth(req.user, req.sessionToken, req.body?.password, req.body?.code);
     return res.json({ codes: renewRecoveryCodes(req.user.id) });
   }));
   app.post('/api/auth/second-factor/off', requireAuth, wrap(async (req, res) => {
-    await confirmBoth(req.user.id, req.body?.password, req.body?.code);
+    await confirmBoth(req.user, req.sessionToken, req.body?.password, req.body?.code);
     turnOffSecondFactor(req.user.id, req.user.email);
     return res.json(secondFactorOf(req.user.id));
   }));

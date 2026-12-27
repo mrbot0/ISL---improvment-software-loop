@@ -114,17 +114,22 @@ export function capabilityFor(method, rawPath) {
 export const hasRule = (path) => RULES.some(([re]) => re.test(normalPath(path)));
 
 /** Reachable without a session: signing in, and the liveness probe. */
-const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/health']);
+const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/options', '/api/auth/sso/start', '/api/auth/sso/callback', '/api/auth/sso/code', '/api/health']);
 /** The page to sign in has to be read by whoever has not signed in: the words of a language are only words. */
 export const isPublicPath = (method, path) => PUBLIC_API.has(path) || (method === 'GET' && /^\/api\/languages(\/(?:[a-z]{2}|:code))?$/.test(path));
 const isPublic = (req, path) => isPublicPath(req.method, path);
+
+/** Signed in, and still nothing else is open to them: what the page has to have them do first, or null. */
+export const heldBack = (user) => (hasToEnrol(user) ? 'mustEnrol' : user?.passwordOld ? 'mustChangePassword' : null);
+const FIRST = { mustEnrol: 'Set up the second factor first', mustChangePassword: 'Your password is too old: choose a new one first' };
 
 export function requireSession(req, res, next) {
   const path = normalPath(req.path);
   if (!isApi(path) || isPublic(req, path)) return next();
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-  // An administrator requires the second factor: until it is on, the session is good only to turn it on.
-  if (hasToEnrol(req.user) && !/^\/api\/(auth|preferences)(\/|$)/.test(path)) return res.status(403).json({ error: 'Set up the second factor first', mustEnrol: true });
+  // Until it is done, the session is good only to do it.
+  const first = req.key ? null : heldBack(req.user);
+  if (first && !/^\/api\/(auth|preferences)(\/|$)/.test(path)) return res.status(403).json({ error: FIRST[first], [first]: true });
   return next();
 }
 
@@ -151,7 +156,7 @@ const CLOSED_TO_YOU = 'this project is open only to who was given a role in it';
  * now is them. Who may do what, the way back to an old copy of the data, and taking copies away ask for the password
  * again when it was last typed more than a quarter of an hour ago.
  */
-const WEIGHTY = [/^\/api\/admin\/(users|roles|security|project-folders)(\/|$)/, /^\/api\/governance\/roles(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
+const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders)(\/|$)/, /^\/api\/governance\/roles(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
 export const asksForPassword = (method, path) => !isRead(method) && WEIGHTY.some((re) => re.test(normalPath(path)));
 
 export function requireFreshPassword(req, res, next) {

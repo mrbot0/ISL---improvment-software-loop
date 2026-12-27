@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pdb, audit } from './platformDb.js';
 import { DATA_DIR, authCfg } from '../config.js';
-import { hashPassword, passwordProblem } from './passwords.js';
+import { hashPassword } from './passwords.js';
+import { nowBefore, passwordIsOld, passwordProblem } from './passwordRules.js';
 import { checkRights } from './rights.js';
 
 const now = () => Date.now();
@@ -24,6 +25,8 @@ const rowToUser = (r) =>
     rights: r.rights ? JSON.parse(r.rights) : [],
     status: r.status,
     hasPassword: !!r.pass_hash,
+    passwordOld: passwordIsOld(r),
+    source: r.source ?? null,
     secondFactor: !!r.totp_since,
     ...(r.status === 'pending' ? { invitedUntil: r.invite_hash ? r.invite_expires : null } : {}),
     createdAt: r.created_at,
@@ -36,22 +39,25 @@ export const getUser = (uid) => rowToUser(pdb.prepare('SELECT * FROM users WHERE
 export const getUserByEmail = (email) =>
   rowToUser(pdb.prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').toLowerCase()));
 
-/** Without a password the account waits for the person: the answer has the code to give them, this time only. */
-export function createUser({ email, name = '', role = 'user', rights = [], password = null, status, createdBy = 'system' }) {
+/**
+ * Without a password the account waits for the person: the answer has the code to give them, this time only.
+ * @param {{source?: 'sso'|'scim'}} account  `source`: the company says who they are, and no code is needed
+ */
+export function createUser({ email, name = '', role = 'user', rights = [], password = null, status, source = null, createdBy = 'system' }) {
   const em = String(email || '').trim().toLowerCase();
   if (!em || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw new Error('A valid email is required');
   if (getUserByEmail(em)) throw new Error('A user with that email already exists');
   checkRole(role);
-  if (password) checkPassword(password);
+  if (password) checkPassword(password, em);
   const may = checkRights(rights);
   const uid = id();
   const passHash = password ? hashPassword(password) : null;
   const st = status || (passHash ? 'active' : 'pending');
   pdb.prepare(
-    `INSERT INTO users (id, email, name, role, rights, status, pass_hash, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(uid, em, name || '', role, JSON.stringify(may), st, passHash, now(), now());
-  audit('user.created', { actor: createdBy, target: em, detail: { role, ...(may.length ? { rights: may } : {}), status: st } });
+    `INSERT INTO users (id, email, name, role, rights, status, pass_hash, pass_set_at, source, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(uid, em, name || '', role, JSON.stringify(may), st, passHash, passHash ? now() : null, source, now(), now());
+  audit('user.created', { actor: createdBy, target: em, detail: { role, ...(may.length ? { rights: may } : {}), status: st, ...(source ? { source } : {}) } });
   const inviteCode = st === 'pending' ? newInvite(uid) : null;
   return { ...getUser(uid), ...(inviteCode ? { inviteCode } : {}) };
 }
@@ -60,8 +66,8 @@ function checkRole(role) {
   if (!PLATFORM_ROLES.includes(role)) throw fail(400, `The role must be one of: ${PLATFORM_ROLES.join(', ')}`);
 }
 
-function checkPassword(password) {
-  const problem = passwordProblem(password);
+function checkPassword(password, email) {
+  const problem = passwordProblem(password, { email });
   if (problem) throw fail(400, problem);
 }
 
@@ -78,7 +84,7 @@ export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null
   if (patch.role != null) checkRole(patch.role);
   // 'pending' lets whoever has the invitation choose the password: nobody goes back to it from here.
   if (patch.status != null && patch.status !== cur.status && !['active', 'disabled'].includes(patch.status)) throw fail(400, 'The status must be active or disabled');
-  if (patch.password != null) checkPassword(patch.password);
+  if (patch.password != null) checkPassword(patch.password, cur.email);
   if (patch.name != null && typeof patch.name !== 'string') throw fail(400, 'The name must be text');
   const next = {
     name: (patch.name ?? cur.name).trim().slice(0, 120),
@@ -86,7 +92,7 @@ export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null
     rights: patch.rights == null ? cur.rights : checkRights(patch.rights),
     status: patch.status ?? cur.status,
   };
-  if (next.status === 'active' && !cur.hasPassword) next.status = 'pending';
+  if (next.status === 'active' && !cur.hasPassword && !cur.source) next.status = 'pending';
   if (next.role !== 'admin' || next.status === 'disabled') keepAnAdministrator(cur, 'Cannot demote or disable the last active administrator');
   pdb.prepare('UPDATE users SET name = ?, role = ?, rights = ?, status = ?, updated_at = ? WHERE id = ?').run(
     next.name,
@@ -109,19 +115,28 @@ export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null
  * @returns {number} how many sessions were ended
  */
 export function setPassword(uid, password, { keepToken = null } = {}) {
-  pdb.prepare("UPDATE users SET pass_hash = ?, status = CASE status WHEN 'pending' THEN 'active' ELSE status END, invite_hash = NULL, invite_expires = NULL, updated_at = ? WHERE id = ?")
-    .run(hashPassword(password), now(), uid);
+  const before = nowBefore(pdb.prepare('SELECT * FROM users WHERE id = ?').get(uid));
+  pdb.prepare("UPDATE users SET pass_hash = ?, pass_set_at = ?, pass_before = ?, status = CASE status WHEN 'pending' THEN 'active' ELSE status END, invite_hash = NULL, invite_expires = NULL, updated_at = ? WHERE id = ?")
+    .run(hashPassword(password), now(), before, now(), uid);
   forgetTheirDevices(uid);
   return Number(pdb.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(uid, stored(keepToken)).changes);
 }
 
-export function deleteUser(uid, actor = 'system') {
+/** The company says who they are: somebody who was invited and never came is in, with no password to choose. */
+export function letIn(uid) {
+  pdb.prepare(`UPDATE users SET status = CASE status WHEN 'pending' THEN 'active' ELSE status END, source = CASE WHEN pass_hash IS NULL THEN COALESCE(source, 'sso') ELSE source END,
+    invite_hash = NULL, invite_expires = NULL, updated_at = ? WHERE id = ?`).run(now(), uid);
+  return getUser(uid);
+}
+
+/** @param {{as?: string}} options  what the record calls them, when their name must not be in it */
+export function deleteUser(uid, actor = 'system', { as = null } = {}) {
   const cur = getUser(uid);
   if (!cur) return false;
   keepAnAdministrator(cur, 'Cannot delete the last administrator');
   pdb.prepare('DELETE FROM users WHERE id = ?').run(uid); // cascades sessions
-  pdb.prepare('DELETE FROM project_roles WHERE user_id = ?').run(uid);
-  audit('user.deleted', { actor, target: cur.email });
+  pdb.prepare('DELETE FROM project_roles WHERE user_id = ?').run(uid); // the groups they were in cascade too
+  audit('user.deleted', { actor, target: as ?? cur.email });
   return true;
 }
 
@@ -143,7 +158,10 @@ function newInvite(uid) {
 export function renewInvite(uid, actor = 'system') {
   const cur = getUser(uid);
   if (!cur) throw fail(404, 'Unknown user');
-  if (cur.status !== 'pending') throw fail(409, 'This account already has a password');
+  if (cur.status === 'disabled') throw fail(409, 'This account is suspended: give it access again first');
+  if (cur.hasPassword) throw fail(409, 'This account already has a password');
+  // Known only through the company until now: with the code they choose a password, and can come in without it.
+  if (cur.status === 'active') pdb.prepare("UPDATE users SET status = 'pending' WHERE id = ?").run(uid);
   const inviteCode = newInvite(uid);
   audit('user.invited', { actor, target: cur.email });
   return { ...getUser(uid), inviteCode };
@@ -205,15 +223,18 @@ export function hashStoredSessions() {
 }
 hashStoredSessions();
 
-export function createSession(uid, { ip = null, agent = null } = {}) {
+/** @param {{via?: 'sso'|null, provedAt?: number|null}} how  `via`: the company said who it is, and `provedAt` when they typed their password there, 0 when nobody knows */
+export function createSession(uid, { ip = null, agent = null, via = null, provedAt = null } = {}) {
   const token = crypto.randomBytes(32).toString('hex');
-  pdb.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at, ip, agent) VALUES (?, ?, ?, ?, ?, ?)').run(
+  pdb.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at, ip, agent, via, proved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
     stored(token),
     uid,
     now(),
     now() + authCfg.sessionTtlMs,
     ip,
     agent,
+    via,
+    provedAt,
   );
   return token;
 }
@@ -229,7 +250,8 @@ export function resolveSession(token) {
   }
   const user = getUser(s.user_id);
   if (!user || user.status === 'disabled') return null;
-  return user;
+  // How old the password is means nothing to who did not use it.
+  return { ...user, via: s.via ?? 'password', passwordOld: user.passwordOld && s.via !== 'sso' };
 }
 
 export function destroySession(token) {
@@ -242,7 +264,12 @@ export function provedLately(token) {
   const s = token && pdb.prepare('SELECT created_at, proved_at FROM sessions WHERE token = ?').get(stored(token));
   return !!s && now() - (s.proved_at ?? s.created_at) < PROOF_LASTS;
 }
-export const proveSession = (token) => { pdb.prepare('UPDATE sessions SET proved_at = ? WHERE token = ?').run(now(), stored(token)); };
+export const proveSession = (token, at = now()) => { pdb.prepare('UPDATE sessions SET proved_at = ? WHERE token = ?').run(at, stored(token)); };
+/** Was it opened a short while ago, however that was? */
+export function openedLately(token) {
+  const s = token && pdb.prepare('SELECT created_at FROM sessions WHERE token = ?').get(stored(token));
+  return !!s && now() - s.created_at < PROOF_LASTS;
+}
 
 /** The keys of their scripts, which would be a way back in, and the browsers that are told things with the page closed. */
 function forgetTheirDevices(uid) {
@@ -267,7 +294,7 @@ const nameOf = (token) => token.slice(HASHED.length, HASHED.length + 16);
 export function listSessions({ userId = null, current = null } = {}) {
   return pdb
     .prepare(
-      `SELECT s.token, s.user_id, s.created_at, s.expires_at, s.ip, s.agent, u.email, u.role
+      `SELECT s.token, s.user_id, s.created_at, s.expires_at, s.ip, s.agent, s.via, u.email, u.role
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.expires_at > ? AND (? IS NULL OR s.user_id = ?) ORDER BY s.created_at DESC`,
     )
@@ -280,6 +307,7 @@ export function listSessions({ userId = null, current = null } = {}) {
       createdAt: r.created_at,
       expiresAt: r.expires_at,
       ip: r.ip,
+      via: r.via ?? 'password',
       agent: (r.agent || '').slice(0, 300), // a browser says its own name after the first eighty letters
       current: !!current && r.token === stored(current),
     }));

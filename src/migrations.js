@@ -81,6 +81,9 @@ export const PLATFORM_STEPS = [
   ['a person has rights on ISL itself, a role has an end, and a project can be closed', (db) => addColumns(db, {
     users: { rights: 'TEXT' }, sessions: { proved_at: 'INTEGER' }, project_roles: { expires_at: 'INTEGER' }, projects: { closed: 'INTEGER NOT NULL DEFAULT 0' },
   })],
+  ['the company can say who somebody is, and what a password has to be', (db) => addColumns(db, {
+    users: { source: 'TEXT', external_id: 'TEXT', pass_set_at: 'INTEGER', pass_before: 'TEXT' }, sessions: { via: 'TEXT' },
+  })],
 ];
 
 export const versionOf = (db) => db.prepare('PRAGMA user_version').get().user_version;

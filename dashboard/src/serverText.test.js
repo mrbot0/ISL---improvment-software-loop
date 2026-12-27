@@ -34,8 +34,10 @@ const NOT_SHOWN = [
 ];
 
 /** The files behind the buttons: what they refuse is shown to whoever pressed one. */
+/** A program reads what these say: the directory of the company, and the record of why a sign-in was not believed. */
+const TOLD_TO_PROGRAMS = ['platform/scim.js', 'platform/jwt.js'];
 const REFUSERS = [
-  ...list('platform'), ...list('platform/routes'), ...list('core'), ...list('runtime'), ...list('connect'), 'server.js', ...list('bench'), 'agents/custom.js', 'agents/requests.js', 'agents/trials.js', 'workbench/looks.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
+  ...list('platform').filter((f) => !TOLD_TO_PROGRAMS.includes(f)), ...list('platform/routes'), ...list('core'), ...list('runtime'), ...list('connect'), 'server.js', ...list('bench'), 'agents/custom.js', 'agents/requests.js', 'agents/trials.js', 'workbench/looks.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
   ...['engine', 'parkWork', 'promote', 'promoteAgent', 'promoteRisk', 'refactorPlan'].map((f) => `iteration/${f}.js`), 'bestpractices/bestPracticesDb.js', 'context/contextDb.js', 'context/glossary.js', 'iteration/goal.js', 'reliability/reliabilityManager.js',
 ];
 /** The files whose answers explain themselves: why a release stops, why a measure is missing. */
@@ -55,7 +57,7 @@ const NOTIFIERS = [
 ];
 
 /** Mistakes of the program or of an agent, never of the person at the page. */
-const NOT_FOR_PEOPLE = [/openProjectDb\(\)/, /^a job needs a kind$/, /^refusing to write/, /^fix looks truncated/];
+const NOT_FOR_PEOPLE = [/openProjectDb\(\)/, /^a job needs a kind$/, /^refusing to write/, /^fix looks truncated/, /^no id_token$/];
 
 /** Kept with the figures but not one of them: the card leaves out what is not a number, a word or a yes. */
 const LISTS = new Set(['bestAgent', 'clouds', 'docTypes', 'graph', 'hotFiles', 'models', 'ranked', 'terraformProviders', 'topCluster', 'weakest', 'worstAgent']);

@@ -18,15 +18,15 @@ import { listProjects } from './projects.js';
 
 const MAX_LIMIT = 500;
 
-const CREDENTIALS = new Set(['users.pass_hash', 'users.invite_hash', 'users.totp_secret', 'users.recovery_codes', 'sessions.token', 'webhooks.secret', 'sqlite_stat4.sample']);
+const CREDENTIALS = new Set(['users.pass_hash', 'users.invite_hash', 'users.totp_secret', 'users.recovery_codes', 'users.pass_before', 'sessions.token', 'webhooks.secret', 'sqlite_stat4.sample']);
 /** So that a credential column added tomorrow is hidden before somebody remembers this file. */
 const NAMED_LIKE_ONE = /^(\w+_)?(password|passwd|passphrase|pass_hash|password_hash|secret|token|api_?key|private_key|credentials?)$/i;
 const isCredential = (table, column) => CREDENTIALS.has(`${table}.${column}`.toLowerCase()) || NAMED_LIKE_ONE.test(column);
 const HIDDEN = '(hidden)';
-const quoted = (name) => `"${String(name).replaceAll('"', '""')}"`;
+export const quoted = (name) => `"${String(name).replaceAll('"', '""')}"`;
 
-const tableNames = (db) => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
-const columnsOf = (db, table) => db.prepare(`PRAGMA table_info(${quoted(table)})`).all().map((c) => ({ name: c.name, type: c.type, pk: !!c.pk, ...(isCredential(table, c.name) ? { hidden: true } : {}) }));
+export const tableNames = (db) => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
+export const columnsOf = (db, table) => db.prepare(`PRAGMA table_info(${quoted(table)})`).all().map((c) => ({ name: c.name, type: c.type, pk: !!c.pk, ...(isCredential(table, c.name) ? { hidden: true } : {}) }));
 
 /** Every database the admin can browse: the platform DB + one per project. */
 export function listDatabases() {

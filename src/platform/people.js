@@ -1,8 +1,10 @@
 import { pdb } from './platformDb.js';
+import { groupsOf } from './groups.js';
 import { listKeys } from './keys.js';
 import { listProjects } from './projects.js';
-import { accessOf, covers, can, getRole, lentUntil, usualRole, whyRole } from './rbac.js';
+import { accessOf, covers, can, lentUntil, whyRole } from './rbac.js';
 import { hasRight, rightsOf } from './rights.js';
+import { identitiesOf } from './sso.js';
 import { createUser, deleteUser, getUser, listSessions, updateUser } from './users.js';
 
 /**
@@ -65,16 +67,17 @@ export function aboutPerson(actor, id, { session = null } = {}) {
   if (!person) throw no('Unknown user', 404);
   const may = (more) => { try { mayTouch(actor, person, more); return true; } catch { return false; } };
   const projects = listProjects().filter((p) => can(p.id, actor, 'project.read')).map((p) => {
-    const { role, roleName, capabilities, from, until } = whyRole(p.id, person);
-    const usual = person.role === 'admin' ? 'owner' : usualRole(p.id, person);
+    const { role, roleName, capabilities, from, until, groups, usual } = whyRole(p.id, person);
     return {
-      id: p.id, name: p.name, closed: p.closed, role, roleName, from, until, capabilities, usual, usualName: usual && getRole(usual).name,
+      id: p.id, name: p.name, closed: p.closed, role, roleName, from, until, groups, capabilities, usual: usual.role, usualName: usual.roleName, usualGroups: usual.groups,
       mayChange: person.role !== 'admin' && can(p.id, actor, 'roles.write') && covers(p.id, actor, capabilities),
     };
   });
   return {
     user: { ...person, rights: rightsOf(person) },
     projects,
+    groups: groupsOf(id).map(({ id: g, name, source }) => ({ id: g, name, source })),
+    company: identitiesOf(id),
     sessions: listSessions({ userId: id, current: session }),
     keys: listKeys(id),
     activity: pdb.prepare('SELECT id, ts, action, target FROM audit WHERE actor = ? ORDER BY id DESC LIMIT 30').all(person.email),

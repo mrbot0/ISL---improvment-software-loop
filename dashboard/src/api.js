@@ -12,7 +12,7 @@ const json = async (res) => {
     if (body.needsCode) err.needsCode = true;
     if (body.needsPassword) err.needsPassword = true;
     // The rule changed while the page was open: whoever holds the session shows the way to set it up.
-    if (body.mustEnrol) window.dispatchEvent(new Event('isl:enrol'));
+    if (body.mustEnrol || body.mustChangePassword) window.dispatchEvent(new Event('isl:enrol'));
     // The team this page was looking at went home: where it can be opened again is what is left to show.
     if (body.noTeam && shownTeam()) location.replace(addressOf(null, '#/projects'));
     throw err;
@@ -186,7 +186,11 @@ export const api = {
   login: (email, password, more = {}) => post('/api/auth/login', { email, password, ...more }),
   logout: () => post('/api/auth/logout'),
   me: () => get('/api/auth/me'),
-  confirmPassword: (password) => post('/api/auth/confirm', { password }),
+  // Is it still them: `{password}`, or `{code}` for who came in through the company. `proof`: did they show it there.
+  confirmItIsMe: (body) => post('/api/auth/confirm', body),
+  proof: () => get('/api/auth/proof'),
+  signInOptions: () => get('/api/auth/options'),
+  finishSignIn: (code) => post('/api/auth/sso/code', { code }),
   mySessions: () => get('/api/auth/sessions'),
   endMySession: (id) => del(`/api/auth/sessions/${id}`),
   changePassword: (currentPassword, newPassword) => post('/api/auth/password', { currentPassword, newPassword }),
@@ -233,6 +237,24 @@ export const api = {
   deleteUser: (id) => del(`/api/admin/users/${id}`),
   inviteAgain: (id) => post(`/api/admin/users/${id}/invite`),
   resetSecondFactor: (id) => del(`/api/admin/users/${id}/second-factor`),
+  untieCompany: (id) => del(`/api/admin/users/${id}/company`),
+  erasePerson: (id, email) => post(`/api/admin/users/${id}/erase`, { email }),
+  // Every change to the groups answers with all of them.
+  groups: () => get('/api/admin/groups'),
+  createGroup: (body) => post('/api/admin/groups', body),
+  updateGroup: (id, body) => patch(`/api/admin/groups/${id}`, body),
+  deleteGroup: (id) => del(`/api/admin/groups/${id}`),
+  joinGroup: (id, user) => put(`/api/admin/groups/${id}/members/${user}`),
+  leaveGroup: (id, user) => del(`/api/admin/groups/${id}/members/${user}`),
+  giveGroupRole: (id, project, role) => put(`/api/admin/groups/${id}/roles/${encodeURIComponent(project)}`, { role }),
+  takeGroupRole: (id, project) => del(`/api/admin/groups/${id}/roles/${encodeURIComponent(project)}`),
+  sso: () => get('/api/admin/sso'),
+  saveSso: (body) => put('/api/admin/sso', body),
+  tieMeToTheCompany: () => post('/api/admin/sso/me'),
+  scim: () => get('/api/admin/scim'),
+  renewScimKey: () => post('/api/admin/scim/key'),
+  setScimRole: (role) => put('/api/admin/scim', { role }),
+  turnOffScim: () => del('/api/admin/scim'),
   adminSecurity: () => get('/api/admin/security'),
   setAdminSecurity: (body) => put('/api/admin/security', body),
   audit: (limit = 200) => get('/api/admin/audit?' + new URLSearchParams({ limit })),

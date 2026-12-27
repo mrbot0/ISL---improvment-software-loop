@@ -1,18 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../api.js';
+import { backWhereOneWas, forgetTheWord, goToTheCompany, signInWord, WORDS } from '../signInWord.js';
 import { Spinner } from './ui.jsx';
 import { Logo } from './Logo.jsx';
 import { t as tr, useLocale } from '../i18n.js';
 
+const EMPTY = { email: '', password: '', repeat: '', code: '', inviteCode: '' };
+
 /**
- * The way in. Three questions, one at a time: the password; the code of the second factor, when the account has
- * one; or, the first time, the invitation code together with the password one chooses.
+ * The way in: with the account of the company, when it is connected, or one question at a time: the password; the code
+ * of the second factor, when the account has one; or, the first time, the invitation code together with the password one
+ * chooses. Who comes back from the company with a second factor of ISL is asked for its code (`half`).
  */
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, onEntered }) {
   useLocale();
-  const [step, setStep] = useState('password'); // password | code | invitation
-  const [values, setValues] = useState({ email: '', password: '', repeat: '', code: '', inviteCode: '' });
+  const [came] = useState(signInWord);
+  const [step, setStep] = useState(came === 'code' ? 'half' : 'password'); // password | code | invitation | half
+  const [values, setValues] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(() => (WORDS[came] ? tr(WORDS[came]) : null));
+  const [options, setOptions] = useState({ sso: null, passwords: { min: 8, mixed: false } });
+  const [withPassword, setWithPassword] = useState(false); // asked for, where the company is the usual way
+  useEffect(() => { forgetTheWord(); api.signInOptions().then(setOptions, () => { /* then a password is what there is */ }); }, []);
   const set = (name) => (e) => { const { value } = e.target; setValues((v) => ({ ...v, [name]: value })); };
   const go = (to) => { setStep(to); setError(null); setValues((v) => ({ ...v, code: '', ...(to === 'code' ? {} : { password: '', repeat: '' }) })); };
 
@@ -22,10 +31,17 @@ export default function Login({ onLogin }) {
     setBusy(true);
     setError(null);
     try {
-      await onLogin(values.email.trim(), values.password, { ...(step === 'code' ? { code: values.code.trim() } : {}), ...(step === 'invitation' ? { inviteCode: values.inviteCode.trim() } : {}) });
+      if (step === 'half') {
+        await api.finishSignIn(values.code.trim());
+        backWhereOneWas();
+        await onEntered();
+      } else await onLogin(values.email.trim(), values.password, { ...(step === 'code' ? { code: values.code.trim() } : {}), ...(step === 'invitation' ? { inviteCode: values.inviteCode.trim() } : {}) });
     } catch (err) {
       if (err.needsCode && step === 'password') go('code');
-      else setError(err.message || tr('Sign in failed'));
+      else {
+        if (step === 'half' && err.status === 401) go('password');
+        setError(err.message || tr('Sign in failed'));
+      }
     } finally {
       setBusy(false);
     }
@@ -38,8 +54,11 @@ export default function Login({ onLogin }) {
       <input className="input mt-1" value={values[name]} onChange={set(name)} required {...props} />
     </label>
   );
-  const TITLE = { password: tr('Sign in'), code: tr('Second factor'), invitation: tr('Your first time here') };
+  const TITLE = { password: tr('Sign in'), code: tr('Second factor'), half: tr('Second factor'), invitation: tr('Your first time here') };
   const other = 'text-[12px] text-slate-400 underline hover:text-slate-200';
+  const { sso, passwords } = options;
+  const company = step === 'password' && sso;
+  const asksPassword = !company || !sso.only || withPassword;
 
   return (
     <main className="grid min-h-screen place-items-center bg-ink-950 px-4 py-8">
@@ -51,17 +70,26 @@ export default function Login({ onLogin }) {
         <form onSubmit={submit} className="card space-y-4 p-6">
           <h1 className="text-lg font-semibold text-white">{TITLE[step]}</h1>
 
-          {step === 'code' ? (
+          {company && (
+            <>
+              <button type="button" className={`${asksPassword && sso.only ? 'btn-ghost' : 'btn-primary'} w-full justify-center py-2`} onClick={() => goToTheCompany()}>{tr('Sign in with {name}', { name: sso.name })}</button>
+              {asksPassword && <p className="flex items-center gap-3 text-[11px] text-slate-500 before:h-px before:flex-1 before:bg-ink-800 after:h-px after:flex-1 after:bg-ink-800">{tr('or with a password')}</p>}
+            </>
+          )}
+
+          {(step === 'code' || step === 'half') && (
             <>
               <p className="text-[12px] leading-relaxed text-slate-400">{tr('Write the code your authenticator app shows for ISL. Without the phone, use one of your recovery codes.')}</p>
               {field('code', tr('Code'), { autoFocus: true, inputMode: 'text', autoComplete: 'one-time-code', placeholder: '000000', maxLength: 12 })}
             </>
-          ) : (
+          )}
+          {(step === 'password' || step === 'invitation') && asksPassword && (
             <>
               {step === 'invitation' && <p className="text-[12px] leading-relaxed text-slate-400">{tr('Whoever invited you gave you a code. For the first administrator, ISL writes it where it was started.')}</p>}
               {field('email', tr('Email'), { type: 'email', autoComplete: 'username', placeholder: tr('name@example.com'), autoFocus: true })}
               {step === 'invitation' && field('inviteCode', tr('Invitation code'), { autoComplete: 'off', spellCheck: false, placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX', maxLength: 40 })}
-              {field('password', step === 'invitation' ? tr('Choose a password') : tr('Password'), { type: 'password', autoComplete: step === 'invitation' ? 'new-password' : 'current-password', ...(step === 'invitation' ? { minLength: 8, placeholder: tr('at least 8 characters') } : {}) })}
+              {field('password', step === 'invitation' ? tr('Choose a password') : tr('Password'), { type: 'password', autoComplete: step === 'invitation' ? 'new-password' : 'current-password', ...(step === 'invitation' ? { minLength: passwords.min, placeholder: tr('at least {n} characters', { n: passwords.min }) } : {}) })}
+              {step === 'invitation' && passwords.mixed && <p className="text-[11px] text-slate-500">{tr('With small letters, capital letters and numbers')}</p>}
               {step === 'invitation' && field('repeat', tr('The password again'), { type: 'password', autoComplete: 'new-password' })}
             </>
           )}
@@ -70,13 +98,15 @@ export default function Login({ onLogin }) {
             <div role="alert" className="rounded-lg border border-rose-900/60 bg-rose-950/40 px-3 py-2 text-[12px] text-rose-300">{error}</div>
           )}
 
-          <button type="submit" disabled={busy} className="btn-primary w-full justify-center py-2">
-            {busy ? <Spinner /> : step === 'invitation' ? tr('Set the password and sign in') : tr('Sign in')}
-          </button>
+          {asksPassword && (
+            <button type="submit" disabled={busy} className={`${company && !sso.only ? 'btn-ghost' : 'btn-primary'} w-full justify-center py-2`}>
+              {busy ? <Spinner /> : step === 'invitation' ? tr('Set the password and sign in') : tr('Sign in')}
+            </button>
+          )}
           <div className="text-center">
-            {step === 'password'
-              ? <button type="button" className={other} onClick={() => go('invitation')}>{tr('I have an invitation code')}</button>
-              : <button type="button" className={other} onClick={() => go('password')}>{tr('Back')}</button>}
+            {step !== 'password' ? <button type="button" className={other} onClick={() => go('password')}>{tr('Back')}</button>
+              : !asksPassword ? <button type="button" className={other} onClick={() => setWithPassword(true)}>{tr('I am an administrator, and the company does not answer')}</button>
+                : <button type="button" className={other} onClick={() => go('invitation')}>{tr('I have an invitation code')}</button>}
           </div>
         </form>
       </div>

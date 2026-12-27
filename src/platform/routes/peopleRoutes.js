@@ -6,7 +6,7 @@ import { audit } from '../platformDb.js';
 import { getProject } from '../projects.js';
 import { closeProject, createRole, deleteRole, giveRole, listRoles, takeRole, updateRole } from '../rbac.js';
 import { RIGHTS } from '../rights.js';
-import { setWhoNeedsIt, turnOffSecondFactor, whoNeedsIt } from '../secondFactor.js';
+import { turnOffSecondFactor } from '../secondFactor.js';
 import { destroyUserSessions, endSession, getUser, listSessions, listUsers, renewInvite } from '../users.js';
 
 /**
@@ -88,7 +88,4 @@ export function mountPeopleRoutes(app, { wrap }) {
     res.json(updateRole(req.params.id, asked, req.user.email));
   }));
   app.delete('/api/admin/roles/:id', requireAdmin, wrap((req, res) => res.json(deleteRole(req.params.id, req.user.email))));
-
-  app.get('/api/admin/security', requireRight('users.manage'), wrap((_req, res) => res.json({ secondFactor: whoNeedsIt() })));
-  app.put('/api/admin/security', requireAdmin, wrap((req, res) => res.json({ secondFactor: setWhoNeedsIt(req.body?.secondFactor, req.user.email) })));
 }
