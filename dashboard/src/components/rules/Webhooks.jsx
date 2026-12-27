@@ -13,7 +13,7 @@ import { Note, Panel } from './parts.jsx';
 import WebhookForm, { KINDS, nameOf, titleOf } from './WebhookForm.jsx';
 import { DigestTime, Inside, MailServer } from './WebhookExtras.jsx';
 
-export default function Webhooks({ toast, canWrite = true, isAdmin = false }) {
+export default function Webhooks({ toast, canWrite = true, mayConfigure = false }) {
   const res = useResource('governance-webhooks', () => api.webhooks(), { interval: SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
   const [editing, setEditing] = useState(null);
@@ -46,8 +46,8 @@ export default function Webhooks({ toast, canWrite = true, isAdmin = false }) {
             )}
             {canWrite && <WebhookForm events={d.events} mailReady={d.mailReady} busy={busy} onSave={(body) => run(() => api.addWebhook(body), tr('Address added'))} />}
             {d.digest && <DigestTime digest={d.digest} busy={busy} canWrite={canWrite} onSave={(body) => run(() => api.setDigestSending(body), tr('Saved'))} />}
-            {isAdmin && d.mail && <MailServer mail={d.mail} busy={busy} onSave={(body) => run(() => api.setMailServer(body), tr('Saved'))} />}
-            {isAdmin && <Inside key={d.insideHosts?.join()} hosts={d.insideHosts || []} busy={busy} onSave={(hosts) => run(() => api.setInsideHosts(hosts), tr('Saved'))} />}
+            {mayConfigure && d.mail && <MailServer mail={d.mail} busy={busy} onSave={(body) => run(() => api.setMailServer(body), tr('Saved'))} />}
+            {mayConfigure && <Inside key={d.insideHosts?.join()} hosts={d.insideHosts || []} busy={busy} onSave={(hosts) => run(() => api.setInsideHosts(hosts), tr('Saved'))} />}
           </>
         )}
       </Resource>

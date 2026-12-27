@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { findBrowser, openBrowser } from '../src/core/browser.js';
 import { measurePage, tell } from '../src/workbench/measurePage.js';
+import { applyDashboardConfig } from '../dashboard/src/nav.js';
 import { PAGES } from '../dashboard/src/pages.js';
 import { notSent, watchAnswers } from './helpers/readsOfAnswers.js';
 import { realServer, smallProject } from './helpers/realServer.js';
@@ -34,7 +35,10 @@ before(async () => {
   execFileSync(process.execPath, [path.join(import.meta.dirname, 'helpers/busyProject.js'), dir], { cwd: ROOT, env, stdio: 'pipe' });
   fs.mkdirSync(path.join(dir, 'second'));
   second = smallProject(path.join(dir, 'second'));
-  [server, browser] = await Promise.all([realServer(dir, path.join(dir, 'project'), { ISL_DASHBOARD_DIST: path.join(dir, 'dist') }), openBrowser()]);
+  // Each kept as soon as it is there: a browser that nobody closes, because the server did not start, holds the run open for ever.
+  const [a, b] = await Promise.allSettled([realServer(dir, path.join(dir, 'project'), { ISL_DASHBOARD_DIST: path.join(dir, 'dist') }), openBrowser()]);
+  [server, browser] = [a.value, b.value];
+  if (a.reason || b.reason) throw a.reason || b.reason;
 });
 after(async () => { await browser?.close(); await server?.stop(); });
 
@@ -43,10 +47,27 @@ after(async () => { await browser?.close(); await server?.stop(); });
  * and of two people at work on the same one, whoever saves last chooses for both.
  */
 let people = 0;
-async function visitor({ language = 'en', ...options } = {}) {
+const asAdmin = async (method, url, body) => {
+  const r = await fetch(`${server.base}${url}`, { method, headers: { 'content-type': 'application/json', origin: server.base, cookie: server.cookie }, ...(body && { body: JSON.stringify(body) }) });
+  assert.ok(r.ok, `${method} ${url}: ${r.status}`);
+  return r.json();
+};
+const projectId = async () => (await asAdmin('GET', '/api/projects')).list.find((p) => p.name === 'Shop').id;
+/** Runs in the page: what the server refuses to who is looking. */
+function watchRefusals() {
+  const real = window.fetch;
+  window.__refused = [];
+  window.fetch = async (...asked) => {
+    const answer = await real(...asked);
+    if (answer.status === 403) window.__refused.push(`${asked[1]?.method || 'GET'} ${String(asked[0]).split('?')[0]}`);
+    return answer;
+  };
+}
+async function visitor({ language = 'en', role = 'admin', rights, inProject, lands = 'nav', ...options } = {}) {
   const who = { email: `visitor${++people}@example.test`, password: randomBytes(12).toString('hex') };
-  const made = await fetch(`${server.base}/api/admin/users`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.base, cookie: server.cookie }, body: JSON.stringify({ ...who, name: 'Visitor', role: 'admin' }) });
+  const made = await fetch(`${server.base}/api/admin/users`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.base, cookie: server.cookie }, body: JSON.stringify({ ...who, name: 'Visitor', role, rights }) });
   assert.ok(made.ok, `an account for a visitor: ${made.status}`);
+  if (inProject) await asAdmin('PUT', `/api/admin/users/${(await made.json()).id}/roles/${await projectId()}`, { role: inProject });
   const page = await browser.page({ allow: (u) => u.host === new URL(server.base).host, ...options });
   await page.goto(`${server.base}/api/health`);
   const status = await page.evaluate(async (as, lang) => {
@@ -55,8 +76,9 @@ async function visitor({ language = 'en', ...options } = {}) {
   }, who, language);
   assert.equal(status, 200);
   await page.before(watchAnswers);
+  await page.before(watchRefusals);
   await page.goto(`${server.base}/`);
-  await page.until(() => !!document.querySelector('nav'));
+  await page.until((what) => !!document.querySelector(what), { args: [lands] });
   return page;
 }
 
@@ -140,4 +162,65 @@ test('the keyboard finds a page, moves inside it and closes what it has opened',
   await page.key('Escape');
   await page.until(() => !document.querySelector('[role=dialog]') && document.activeElement === window.__from);
   await page.close();
+});
+
+test('whatever the role, the menu holds only pages that answer, and the others say why not', { skip }, async () => {
+  const wrong = [];
+  const { id: reader } = await asAdmin('POST', '/api/admin/roles', { name: 'Reader', capabilities: ['project.read'] });
+  await Promise.all(['viewer', 'operator', 'approver', 'auditor', reader].map(async (inProject) => {
+    const page = await visitor({ role: 'user', inProject });
+    const mine = await page.evaluate(async () => [...(await (await fetch('/api/projects')).json()).access.capabilities]);
+    const menu = applyDashboardConfig(false, {}, (c) => mine.includes(c)).flatMap((g) => g.items).flatMap((p) => p.tabs);
+    // Every run can be opened. Whoever does not read the code gets it without the change, and without the lines quoted from it.
+    const runs = await page.evaluate(async () => Promise.all((await (await fetch('/api/iterations')).json()).map(async ({ id }) => JSON.stringify(await (await fetch(`/api/iterations/${id}`)).json()))));
+    assert.ok(runs.length > 5);
+    assert.equal(runs.some((r) => /diff --git|"quote":/.test(r)), mine.includes('code.read'), `${inProject}: the code of a run`);
+    const closed = mine.includes('code.read') ? [] : [{ id: 'explorer', shut: true }, { id: 'logs', shut: true }];
+    for (const { id, shut = false } of [...menu, ...closed]) {
+      await page.evaluate((tab) => { window.__refused.length = 0; location.hash = `#/${tab}`; }, id);
+      await page.until(() => !document.querySelector('main .skeleton'), { ms: 15_000 }).catch(() => wrong.push(`${inProject} on ${id}: it goes on loading`));
+      await page.settle(3000);
+      const seen = await page.evaluate(() => ({ refused: window.__refused, shut: document.querySelector('main').textContent.includes('Your role in this project does not open this page.') }));
+      wrong.push(...new Set(seen.refused.map((r) => `${inProject} on ${id}: ${r}`)));
+      if (seen.shut !== shut) wrong.push(`${inProject} on ${id}: ${seen.shut ? 'closed' : 'open'}`);
+    }
+    await page.close();
+  }));
+  assert.deepEqual(wrong.sort(), []);
+});
+
+test('each right opens its parts of the administration, on a phone too, and nothing that is refused', { skip }, async () => {
+  const wrong = [];
+  const { id: somebody } = await asAdmin('POST', '/api/admin/users', { email: 'somebody@example.test', name: 'Somebody with a rather long name', role: 'user' });
+  const rights = { 'users.manage': ['users', 'roles', `users&person=${somebody}`], 'projects.manage': ['projects'], 'data.manage': ['backups'], 'platform.settings': ['dashboard', 'languages'], 'audit.view': ['sessions', 'audit', 'system'] };
+  await Promise.all(Object.entries(rights).map(async ([right, parts]) => {
+    const page = await visitor({ role: 'user', rights: [right], language: 'it', width: 390, height: 844, touch: true });
+    const mine = parts.filter((p) => !p.includes('&')).length;
+    for (const part of parts) {
+      await page.evaluate((show) => { window.__refused.length = 0; location.hash = `#/admin?show=${show}`; }, part);
+      await page.until((n) => document.querySelectorAll('main [role=group][aria-label=Sezioni] button').length === n && !document.querySelector('main .skeleton'), { ms: 15_000, args: [mine] }).catch(() => wrong.push(`${right} on ${part}: not its ${mine} parts`));
+      await page.settle(3000);
+      const m = await page.evaluate(measurePage, { phone: true });
+      if (process.env.ISL_SHOTS) fs.writeFileSync(path.join(process.env.ISL_SHOTS, `admin-${part.split('=')[0]}.png`), await page.shot({ full: true }));
+      wrong.push(...m.problems.map((p) => `${right} on ${part}: ${tell(p)}`), ...(await page.evaluate(() => window.__refused)).map((r) => `${right} on ${part}: ${r}`));
+    }
+    await page.close();
+  }));
+  assert.deepEqual(wrong.sort(), []);
+});
+
+test('a closed project does not show itself to who has no role in it', { skip }, async () => {
+  const id = await projectId();
+  await asAdmin('PUT', `/api/projects/${id}/closed`, { closed: true });
+  try {
+    const page = await visitor({ role: 'user', lands: 'main' });
+    await page.until(() => document.querySelector('main')?.textContent.includes('The open project is not for everybody'));
+    assert.equal(await page.evaluate(() => document.body.textContent.includes('Shop')), false);
+    await page.evaluate(() => { fetch('/api/health').then((r) => r.json()).then((d) => { window.__health = Object.keys(d).sort(); }); });
+    await page.until(() => window.__health);
+    assert.deepEqual([...await page.evaluate(() => window.__health)], ['ok', 'ollama'], 'where its code is, its branch and its loop are of the project too');
+    await page.close();
+  } finally {
+    await asAdmin('PUT', `/api/projects/${id}/closed`, { closed: false });
+  }
 });

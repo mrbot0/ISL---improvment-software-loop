@@ -19,13 +19,13 @@ const size = (n) => {
 const when = (ts) => new Date(ts).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Copies of what ISL remembers, how to go back to one, and how long things are kept. */
-export default function AdminBackups() {
+export default function AdminBackups({ me }) {
   const res = useResource('admin:backups', api.backups);
   return (
     <Resource {...res} rows={6}>
       {(d) => (
         <div className="space-y-4">
-          <Copies d={d} refetch={res.refetch} />
+          <Copies mayRestore={me?.role === 'admin'} d={d} refetch={res.refetch} />
           <Keeping d={d} refetch={res.refetch} />
         </div>
       )}
@@ -33,7 +33,7 @@ export default function AdminBackups() {
   );
 }
 
-function Copies({ d, refetch }) {
+function Copies({ d, refetch, mayRestore }) {
   const [busy, run] = useAction();
   const [confirm, confirmUI] = useConfirm();
   const toast = useToast();
@@ -72,7 +72,7 @@ function Copies({ d, refetch }) {
                   {b.broken ? <span className="text-rose-300">{tr('not complete, it cannot be used')}</span> : [word(BACKUP_KIND, b.kind), size(b.bytes), b.files.length === 1 ? tr('1 database') : tr('{n} databases', { n: b.files.length }), b.by !== 'system' && b.by].filter(Boolean).join(' · ')}
                 </span>
               </span>
-              <button type="button" className="btn-ghost" disabled={!!busy || b.broken || restarting} onClick={() => restore(b)} aria-label={tr('Go back to {date}', { date: when(b.at) })}>{busy === b.name && <Spinner />} {tr('Go back to it')}</button>
+              {mayRestore && <button type="button" className="btn-ghost" disabled={!!busy || b.broken || restarting} onClick={() => restore(b)} aria-label={tr('Go back to {date}', { date: when(b.at) })}>{busy === b.name && <Spinner />} {tr('Go back to it')}</button>}
               <button type="button" className="btn-ghost" disabled={!!busy || restarting} onClick={() => remove(b)} aria-label={tr('Delete the backup of {date}', { date: when(b.at) })}><Icon name="trash" /></button>
             </li>
           ))}

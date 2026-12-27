@@ -45,6 +45,8 @@ function fieldsOf(code, part) {
   return [...out].filter((n) => n !== 'rest');
 }
 
+const guardOf = (guards) => ({ admin: /\brequireAdmin\b/.test(guards), right: /\brequireRight\('([\w.]+)'\)/.exec(guards)?.[1] ?? null });
+
 export function apiRoutes() {
   const routes = [];
   for (const file of sources()) {
@@ -56,7 +58,7 @@ export function apiRoutes() {
       const method = m[1].toUpperCase();
       routes.push({
         method, path: m[2], about: NOT_ENGLISH.test(about) ? '' : about, query: fieldsOf(code, 'query'), body: method === 'GET' ? [] : fieldsOf(code, 'body'),
-        admin: /\brequireAdmin\b/.test(code.slice(0, code.search(/\bwrap\(|=>/) + 1)), needs: capabilityFor(method, m[2]), open: isPublicPath(method, m[2]), group: m[2].split('/')[2],
+        ...guardOf(code.slice(0, code.search(/\bwrap\(|=>/) + 1)), needs: capabilityFor(method, m[2]), open: isPublicPath(method, m[2]), group: m[2].split('/')[2],
       });
     });
   }
@@ -70,7 +72,7 @@ export function apiDescription({ version = '0.0.0' } = {}) {
   for (const r of apiRoutes()) {
     const at = r.path.replace(/:(\w+)(?:\([^)]*\))?\??/g, '{$1}').replace(/\*$/, '{rest}');
     const free = { schema: {} };
-    const right = r.open ? 'No sign-in is needed.' : r.admin ? 'For an administrator.' : r.needs ? `Needs the right "${r.needs}".` : 'For whoever is signed in.';
+    const right = r.open ? 'No sign-in is needed.' : r.admin ? 'For an administrator.' : r.right ? `For an administrator, or who was given ${r.right === 'any' ? 'any right' : `the right "${r.right}"`} on ISL.` : r.needs ? `Needs the right "${r.needs}".` : 'For whoever is signed in.';
     (paths[at] ??= {})[r.method.toLowerCase()] = {
       tags: [r.group],
       summary: r.about ? r.about.split(/(?<=[.:])\s/)[0].slice(0, 160) : `${r.method} ${r.path}`,
@@ -87,7 +89,7 @@ export function apiDescription({ version = '0.0.0' } = {}) {
         default: { $ref: '#/components/responses/Refused' },
       },
       ...(r.open ? { security: [] } : {}),
-      'x-isl-right': r.open ? null : r.admin ? 'administrator' : r.needs,
+      'x-isl-right': r.open ? null : r.admin ? 'administrator' : r.right ?? r.needs,
     };
   }
   const refusal = (description) => ({ description, content: { 'application/json': { schema: { $ref: '#/components/schemas/Refusal' } } } });

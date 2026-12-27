@@ -48,6 +48,7 @@ const PATHS = {
   undo: 'M8.5 5 4.5 9l4 4M4.5 9H15a4.7 4.7 0 0 1 0 9.5h-5',
   right: 'M4.5 12H19M13 6l6 6-6 6',
   'chevron-right': 'm9.5 6 6 6-6 6',
+  'chevron-left': 'm14.5 6-6 6 6 6',
   'chevron-down': 'm6 9.5 6 6 6-6',
   'chevron-up': 'm6 14.5 6-6 6 6',
   more: 'M5.5 12h.01M12 12h.01M18.5 12h.01',

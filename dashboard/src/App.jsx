@@ -22,13 +22,15 @@ import TabbedView from './components/TabbedView.jsx';
 import Sidebar from './components/shell/Sidebar.jsx';
 import Topbar from './components/shell/Topbar.jsx';
 import BottomBar from './components/shell/BottomBar.jsx';
-import { Shortcuts, ShutdownScreen, Splash } from './components/shell/Screens.jsx';
+import { ClosedToYou, Shortcuts, ShutdownScreen, Splash } from './components/shell/Screens.jsx';
+import PasswordAgain from './components/PasswordAgain.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { applyDashboardConfig } from './nav.js';
 import { pageOf } from './pages.js';
 import { t as tr, useLocale } from './i18n.js';
 import { resolveRoute, routeFor } from './merged.js';
 import { TAB_VIEWS } from './tabViews.jsx';
+import { anyRight, hasRight, roleName } from './rights.js';
 
 /**
  * The frame of the application: who is signed in, where they are, and the live state every page reads.
@@ -39,7 +41,12 @@ export default function App() {
   if (!auth.ready) return <Splash>{tr('starting ISL…')}</Splash>;
   if (!auth.user) return <Login onLogin={auth.login} />;
   if (auth.user.mustEnrol) return <MustEnrol user={auth.user} onDone={auth.refresh} onLogout={auth.logout} />;
-  return <Dashboard user={auth.user} onLogout={auth.logout} onUnauthorized={() => auth.setUser(null)} />;
+  return (
+    <>
+      <Dashboard user={auth.user} onLogout={auth.logout} onUnauthorized={() => auth.setUser(null)} />
+      <PasswordAgain username={auth.user.email} />
+    </>
+  );
 }
 
 const NO_PROJECTS = { list: [], active: null, access: null };
@@ -77,7 +84,15 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const [busy, setBusy] = useState(false);
   const [confirm, confirmUI] = useConfirm();
   const actions = { ...store.actions, runIteration: () => startRun({ run: store.actions.runIteration, confirm }) };
-  const isAdmin = user.role === 'admin';
+  const mayAdminister = anyRight(user);
+
+  const loaded = useResource('projects', api.projects, { interval: SAFETY_NET_MS });
+  const lastProjects = useRef(NO_PROJECTS);
+  if (loaded.data) lastProjects.current = loaded.data; // the switcher keeps its list while it is asked again
+  const projects = lastProjects.current;
+  // Until the server has said it, nothing is hidden: it refuses what is not allowed, and says why.
+  const allowed = projects.access?.capabilities;
+  const can = useCallback((capability) => !allowed || allowed.includes(capability), [allowed?.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Server-persisted preferences. Local values apply instantly (no theme flash on load); the server
   // corrects them once, and every subsequent change is written through so a second machine agrees.
@@ -92,7 +107,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const reloadConfig = useCallback(() => api.dashboardConfig().then(setConfig).catch(() => setConfig({ hidden: [], labels: {}, defaultView: 'overview' })), []);
   useEffect(() => { reloadConfig(); }, [reloadConfig]);
 
-  const groups = useMemo(() => applyDashboardConfig(isAdmin, config || {}), [isAdmin, config]);
+  const groups = useMemo(() => applyDashboardConfig(mayAdminister, config || {}, can), [mayAdminister, config, can]);
   const pages = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const { page: pageId, tab: tabId } = resolveRoute(view);
   const page = pages.find((p) => p.id === pageId);
@@ -150,10 +165,6 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
     }
   };
 
-  const loaded = useResource('projects', api.projects, { interval: SAFETY_NET_MS });
-  const lastProjects = useRef(NO_PROJECTS);
-  if (loaded.data) lastProjects.current = loaded.data; // the switcher keeps its list while it is asked again
-  const projects = lastProjects.current;
   const teamName = shownTeam() && projects.active?.name;
   useEffect(() => { document.title = [title, teamName, 'ISL'].filter(Boolean).join(' · '); }, [title, teamName]);
   // A project with a team at work is shown, in this page only. Any other one is opened: the main team moves there, for everybody.
@@ -201,13 +212,13 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
     {
       'mod+k': () => setPaletteOpen((o) => !o),
       'mod+b': () => setCollapsed((c) => !c),
-      c: () => setChatOpen((o) => !o),
+      c: () => { if (can('chat.use')) setChatOpen((o) => !o); },
       t: toggleTheme,
       '?': () => setShortcutsOpen(true),
       escape: () => { setPaletteOpen(false); setOpenId(null); setChatOpen(false); setDrawerOpen(false); },
       ...Object.fromEntries(pages.slice(0, 9).map((n, i) => [String(i + 1), () => go(n.id)])),
     },
-    [toggleTheme, pages, go],
+    [toggleTheme, pages, go, can],
   );
 
   /* ── what waits for attention, by tab ── */
@@ -237,12 +248,20 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   })), [pages, badges]);
 
   if (shutdownDone) return <ShutdownScreen result={shutdownDone} />;
+  if (projects.access && !projects.access.role) {
+    const others = (projects.teams || []).map((team) => projects.list.find((p) => p.id === team.id)).filter(Boolean);
+    return (
+      <ClosedToYou projects={others} onShow={showTeam} onLogout={onLogout}>
+        {mayAdminister && <Suspense fallback={null}>{TAB_VIEWS.admin({ user, toast, go, reloadConfig })}</Suspense>}
+      </ClosedToYou>
+    );
+  }
   if (!ready) return <Splash>{error || tr('connecting to the control plane…')}</Splash>;
 
   const context = {
     // `iterations/206`: the part after the tab names one thing inside it.
     item: /^\d+$/.test(view.split('/')[1] || '') ? Number(view.split('/')[1]) : null,
-    ...store, user, isAdmin, theme, setTheme, toast, go, switchProject, reloadConfig,
+    ...store, user, theme, setTheme, toast, go, switchProject, reloadConfig,
     activeProject: projects.active, openProposal: setOpenId, openProposalId: openId,
   };
 
@@ -260,10 +279,10 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((c) => !c)}
         onSearch={() => { setDrawerOpen(false); setPaletteOpen(true); }}
-        onChat={() => { setDrawerOpen(false); setChatOpen((o) => !o); }}
+        onChat={can('chat.use') ? () => { setDrawerOpen(false); setChatOpen((o) => !o); } : null}
         chatOpen={chatOpen}
         switcher={{ projects: projects.list, active: projects.active, atWork: [projects.open, ...(projects.teams || []).map((t) => t.id)], busy, onSwitch: (id) => guard(() => switchProject(id), tr('Project switched')), onManage: () => go('projects') }}
-        account={{ user, role: projects.access?.role, theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts: () => setShortcutsOpen(true), onLogout, onShutdown: isAdmin ? requestShutdown : null, shuttingDown }}
+        account={{ user, role: projects.access && roleName(projects.access.role, projects.access.roleName), theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts: () => setShortcutsOpen(true), onLogout, onShutdown: hasRight(user, 'platform.settings') ? requestShutdown : null, shuttingDown }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -301,7 +320,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
           <ErrorBoundary key={pageId}>
             {hidden || !page ? (
               <div className="p-8 text-center text-[13px] text-slate-500">
-                <p>{!pageOf(tabId) ? tr('There is no page at this address.') : !isAdmin && tabId === 'admin' ? tr('Administrator access required.') : tr('This page is hidden by your administrator.')}</p>
+                <p>{!pageOf(tabId) ? tr('There is no page at this address.') : tabId === 'admin' ? tr('This page is for who looks after ISL.') : !can(pageOf(tabId).tabs.find((t) => t.id === tabId)?.needs ?? 'project.read') ? tr('Your role in this project does not open this page.') : tr('This page is hidden by your administrator.')}</p>
                 {pages[0] && <button type="button" className="btn-ghost mt-3" onClick={() => go(pages[0].id)}>{tr('Go to {page}', { page: tr(pages[0].label) })}</button>}
               </div>
             ) : page.tabs.length > 1 ? (
@@ -326,7 +345,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         onClose={() => setPaletteOpen(false)}
         nav={pages}
         tabs={Object.fromEntries(pages.flatMap((p) => p.tabs.filter((t) => t.id !== p.id).map((t) => [t.id, t.label])))}
-        actions={paletteActions({ control, actions, guard, theme: shownTheme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true) })}
+        actions={paletteActions({ can, control, actions, guard, theme: shownTheme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true) })}
         data={{ proposals, iterations: iteration?.recent }}
         onNavigate={go}
         onOpenProposal={(id) => { go('proposals'); setOpenId(id); }}
@@ -362,31 +381,31 @@ export function toastFor(e) {
   return null;
 }
 
-function paletteActions({ control, actions, guard, theme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts }) {
-  const act = (label, hint, fn, done) => ({ label: tr(label), hint: tr(hint), run: () => guard(fn, done && tr(done)) });
+function paletteActions({ can, control, actions, guard, theme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts }) {
+  const act = (label, hint, fn, done, needs = 'loop.run') => can(needs) && { label: tr(label), hint: tr(hint), run: () => guard(fn, done && tr(done)) };
   return [
     act(control?.looping ? 'Stop the pipeline' : 'Start the pipeline', 'pipeline', control?.looping ? actions.stopLoop : actions.startLoop),
     act('Restart the loop (recover if stuck)', 'pipeline', actions.restartLoop, 'Loop restarted'),
     act('Run once now', 'pipeline', actions.runIteration, 'Run started'),
-    ...(control?.restartable || []).slice(0, 3).map((r) => ({
+    ...(can('loop.run') && control?.restartable || []).slice(0, 3).map((r) => ({
       label: tr('Restart run #{id}', { id: r.id }), hint: tr('pipeline'), run: () => guard(() => actions.restartIteration(r.id), tr('Run started')),
     })),
-    act('Build project context', 'project', () => api.contextBuild(true), 'Started'),
-    act('Build knowledge embeddings', 'project', api.buildEmbeddings, 'Started'),
-    act('Research improvements online', 'backlog', api.research, 'Started'),
-    act('Seed coverage tests for critical files', 'backlog', () => api.seedCoverage(5), 'Added to the backlog'),
-    act('Seed structural refactors', 'backlog', () => api.seedStructural(5), 'Added to the backlog'),
-    act('Seed accessibility / i18n fixes', 'backlog', () => api.seedFrontendAudit(5), 'Added to the backlog'),
-    act('De-duplicate the backlog', 'backlog', api.dedupBacklog, 'Done'),
+    act('Build project context', 'project', () => api.contextBuild(true), 'Started', 'context.write'),
+    act('Build knowledge embeddings', 'project', api.buildEmbeddings, 'Started', 'context.write'),
+    act('Research improvements online', 'backlog', api.research, 'Started', 'research.run'),
+    act('Seed coverage tests for critical files', 'backlog', () => api.seedCoverage(5), 'Added to the backlog', 'backlog.write'),
+    act('Seed structural refactors', 'backlog', () => api.seedStructural(5), 'Added to the backlog', 'backlog.write'),
+    act('Seed accessibility / i18n fixes', 'backlog', () => api.seedFrontendAudit(5), 'Added to the backlog', 'backlog.write'),
+    act('De-duplicate the backlog', 'backlog', api.dedupBacklog, 'Done', 'backlog.write'),
     act('Scan dependencies for CVEs', 'quality', api.scanDependencies, 'Started'),
     act('Compute safe dependency upgrades', 'quality', () => api.startRemediation(), 'Started'),
     act('Take a health snapshot', 'quality', api.healthSnapshot, 'Done'),
-    act('Detect available models', 'models', api.detectModels, 'Done'),
-    act('Promote to main', 'release', actions.promote, 'Released'),
+    act('Detect available models', 'models', api.detectModels, 'Done', 'models.write'),
+    act('Promote to main', 'release', actions.promote, 'Released', 'deploy.promote'),
     { label: tr('Export a report'), hint: tr('JSON, everything on this project'), run: exportReport },
     { label: tr(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'), hint: tr('Theme'), run: toggleTheme },
     { label: tr(density === 'compact' ? 'Switch to comfortable density' : 'Switch to compact density'), hint: tr('Density'), run: toggleDensity },
     { label: tr('Keyboard shortcuts'), hint: '?', run: openShortcuts },
     { label: tr('Sign out'), hint: tr('Your account'), run: onLogout },
-  ];
+  ].filter(Boolean);
 }

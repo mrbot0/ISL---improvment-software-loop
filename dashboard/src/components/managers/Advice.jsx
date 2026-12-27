@@ -47,7 +47,7 @@ export default function Advice({ advice: a, urgent = false }) {
             {DOES[does]
               ? <button type="button" className="btn-primary" disabled={busy} onClick={() => decide({ decision: 'follow' })}>{busy ? <Spinner /> : <Icon name="check" />} {tr(DOES[does])}</button>
               : <button type="button" className="btn-ghost" disabled={busy} onClick={() => decide({ decision: 'follow' })}><Icon name="check" /> {tr('I did it')}</button>}
-            {a.helper && can('loop.run') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => decide({ decision: 'ask' })}><Icon name="agents" /> {tr('Have {name} look into it', { name: a.helper.name })}</button>}
+            {a.helper && can('agents.run') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => decide({ decision: 'ask' })}><Icon name="agents" /> {tr('Have {name} look into it', { name: a.helper.name })}</button>}
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => setAnswering('postpone')}>{tr('Later')}</button>
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => setAnswering('close')}>{tr('No, thanks')}</button>
           </>

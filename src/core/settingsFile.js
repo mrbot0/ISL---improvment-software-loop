@@ -92,6 +92,12 @@ const PARTS = {
   language: [() => chosenLanguage(), (v) => setWritingLanguage(v)],
 };
 export const PART_NAMES = Object.keys(PARTS);
+/** Each part weighs as much as changing the same thing on its page: a file is not a way around a role. */
+export const PART_NEEDS = Object.freeze({
+  checks: ['governance.write'], approvals: ['governance.write'], protectedPaths: ['governance.write'], managers: ['governance.write'],
+  autonomy: ['governance.write', 'deploy.promote', 'deploy.revert'], schedule: ['scope.write'], work: ['scope.write'], language: ['scope.write'],
+  agents: ['agents.write'], models: ['models.write'],
+});
 const readAll = () => Object.fromEntries(Object.entries(PARTS).map(([k, [get]]) => [k, get()]));
 
 export const exportSettings = ({ project = null, version = null } = {}) => ({ format: FORMAT, version: 1, isl: version, project, savedAt: new Date().toISOString(), settings: readAll() });
@@ -117,7 +123,7 @@ function differences(now, then, at = []) {
 export function previewSettings(file) {
   const next = opened(file);
   const now = readAll();
-  return { parts: Object.keys(next).map((name) => ({ name, changes: differences(now[name], next[name]) })) };
+  return { parts: Object.keys(next).map((name) => ({ name, needs: PART_NEEDS[name], changes: differences(now[name], next[name]) })) };
 }
 
 function write(next, by) {
@@ -126,12 +132,17 @@ function write(next, by) {
   emit('config.changed', { what: 'settings-file' });
 }
 
-/** @param {{parts?: string[]}} options  the parts to take; all of them when it is not given */
-export function importSettings(file, { parts = null, by = 'operator' } = {}) {
+/**
+ * @param {{parts?: string[], may?: (capability: string) => boolean}} options  `parts` to take, all of them when it is
+ * not given; `may` answers for who asks
+ */
+export function importSettings(file, { parts = null, by = 'operator', may = () => true } = {}) {
   const next = opened(file);
   for (const k of Object.keys(next)) if (parts && !parts.includes(k)) delete next[k];
   const before = readAll();
   const changed = Object.keys(next).filter((k) => differences(before[k], next[k]).length);
+  const refused = changed.filter((k) => !PART_NEEDS[k].every(may));
+  if (refused.length) throw Object.assign(bad(`Your role in this project does not allow changing: ${refused.join(', ')}. Leave these parts out.`), { status: 403 });
   if (!changed.length) return { deleted: 0, changed, putBack: () => {} };
   write(pick(next, changed), by);
   return { deleted: changed.length, changed, putBack: () => write(pick(before, changed), by) };

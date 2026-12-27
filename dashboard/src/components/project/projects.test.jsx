@@ -11,7 +11,7 @@ import Projects from '../../views/Projects.jsx';
 import { above, inside } from './FolderField.jsx';
 
 const now = Date.now();
-const project = (id, extra = {}) => ({ id, name: id, codePath: `C:\\code\\${id}`, baseBranch: 'main', description: '', color: 'brand', archived: false, contextReady: true, createdBy: 'a', createdAt: now, updatedAt: now, ...extra });
+const project = (id, extra = {}) => ({ id, name: id, codePath: `C:\\code\\${id}`, baseBranch: 'main', description: '', color: 'brand', archived: false, contextReady: true, createdBy: 'a', createdAt: now, updatedAt: now, mayChange: true, ...extra });
 const admin = { id: 1, role: 'admin' };
 const toast = vi.fn();
 const onSwitch = vi.fn();
@@ -67,7 +67,20 @@ describe('editing a project', () => {
     expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(true);
   });
 
-  it('is for administrators', async () => {
+  it('is for who the server says, one project at a time', async () => {
+    api.projects.mockResolvedValue({ list: [project('shop', { mayChange: false }), project('blog', { mayChange: false }), project('mine')], active: project('shop'), access: { role: 'operator' } });
+    show({ user: { id: 2, role: 'user', rights: ['projects.manage'] } });
+    expect(await screen.findByRole('button', { name: 'New project' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^(Edit|Archive):/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Edit: mine', 'Archive: mine']);
+    expect(screen.queryByText('Where others can add projects')).toBeNull();
+    // The folder of the open project may be out of their reach: they start from the ones they choose among.
+    fireEvent.click(screen.getByRole('button', { name: 'New project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from the folders' }));
+    await waitFor(() => expect(api.browseFolders).toHaveBeenCalledWith(''));
+  });
+
+  it('is not for who has no right to it', async () => {
+    api.projects.mockResolvedValue({ list: [project('shop', { mayChange: false }), project('blog', { mayChange: false })], active: project('shop'), access: { role: 'operator' } });
     show({ user: { id: 2, role: 'user' } });
     expect(await screen.findByRole('button', { name: 'Open: blog' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^(Edit|Archive|New project)/ })).toBeNull();
@@ -147,6 +160,24 @@ describe('the folder of a project', () => {
     expect(inside('C:\\', 'code')).toBe('C:\\code');
     expect(inside('/', 'srv')).toBe('/srv');
     expect(['C:\\code\\shop', 'C:\\shop', 'C:\\', '/srv/shop/', '/srv', '/', undefined].map(above)).toEqual(['C:\\code\\', 'C:\\', '', '/srv/', '/', '', '']);
+  });
+});
+
+describe('where others can add projects', () => {
+  it('is a list an administrator keeps', async () => {
+    api.projectFolders = vi.fn().mockResolvedValue({ folders: ['C:\\code'] });
+    api.saveProjectFolders = vi.fn().mockResolvedValue({ folders: [] });
+    show();
+    const box = (await screen.findByText('Where others can add projects')).closest('details');
+    expect(api.projectFolders).not.toHaveBeenCalled();
+    box.open = true;
+    fireEvent(box, new Event('toggle'));
+    fireEvent.change(await within(box).findByLabelText('Another folder'), { target: { value: 'D:\\work' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'Add this folder' }));
+    await waitFor(() => expect(api.saveProjectFolders).toHaveBeenCalledWith(['C:\\code', 'D:\\work']));
+    fireEvent.click(within(box).getByRole('button', { name: 'Remove: C:\\code' }));
+    await waitFor(() => expect(api.saveProjectFolders).toHaveBeenCalledWith([]));
+    expect(await axe(box)).toHaveNoViolations();
   });
 });
 

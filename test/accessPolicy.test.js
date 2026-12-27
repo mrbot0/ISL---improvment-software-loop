@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { capabilityFor, enforceAccess, eventFor, hasRule, overrideOf, rejectForeignOrigin, rejectOtherProject, requireSession, sameOrigin } from '../src/platform/accessPolicy.js';
-import { ROLE_CAPS } from '../src/platform/rbac.js';
+import { asksForPassword, capabilityFor, enforceAccess, eventFor, hasRule, overrideOf, rejectForeignOrigin, rejectOtherProject, requireSession, sameOrigin } from '../src/platform/accessPolicy.js';
+import { CAPABILITIES, ROLE_CAPS } from '../src/platform/capabilities.js';
 import { CHAT_TOOLS, TOOL_CAPS } from '../src/chat.js';
+import { ACTIVE_PROJECT_ID } from '../src/config.js';
+import { grantRole } from '../src/platform/rbac.js';
+import { createUser } from '../src/platform/users.js';
 
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.js') ? [path.join(dir, e.name)] : []));
 const mutating = files('src').flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/app\.(post|put|patch|delete)\(\s*'(\/api\/[^']+)'/g)].map((m) => ({ method: m[1].toUpperCase(), path: m[2].replace(/:\w+/g, 'x') })));
@@ -50,8 +53,11 @@ test('a route nobody listed needs the highest capability, not none', () => {
 
 test('an auditor reads the record and never the code', () => {
   assert.ok(!ROLE_CAPS.auditor.includes('code.read'));
-  for (const p of ['/api/files/read', '/api/iterations/4', '/api/knowledge']) assert.equal(capabilityFor('GET', p), 'code.read');
-  assert.equal(capabilityFor('GET', '/api/governance/audit'), null);
+  for (const p of ['/api/files/read', '/api/iterations/4/diff', '/api/knowledge']) assert.equal(capabilityFor('GET', p), 'code.read');
+  assert.equal(capabilityFor('GET', '/api/governance/audit'), 'audit.read');
+  assert.equal(capabilityFor('GET', '/api/governance/evidence/4'), 'evidence.read');
+  assert.equal(capabilityFor('GET', '/api/iterations/4'), 'project.read', 'the server takes the change out of it: dashboardBrowser.test.js');
+  assert.equal(capabilityFor('GET', '/api/backlog'), 'project.read');
   assert.equal(capabilityFor('GET', '/api/governance/injections'), 'code.read', 'it quotes the files');
 });
 
@@ -95,7 +101,7 @@ test('the guards and the router read the same path: no case, slash or doubling g
 });
 
 test('a read that nobody declared harmless needs code.read', () => {
-  for (const p of ['/api/runtime/schema', '/api/context/documents', '/api/deploy/unlanded', '/api/contract/diff', '/api/chat/messages', '/api/something/new']) {
+  for (const p of ['/api/runtime/schema', '/api/context/documents', '/api/deploy/recovery-patch', '/api/contract/diff', '/api/chat/messages', '/api/something/new']) {
     assert.equal(capabilityFor('GET', p), 'code.read', p);
   }
 });
@@ -103,7 +109,11 @@ test('a read that nobody declared harmless needs code.read', () => {
 test('live events reach an auditor without their content', () => {
   const event = { id: 1, type: 'impl.tool', ts: 5, agentId: 'tests', args: { content: 'const secret = 1' } };
   assert.equal(eventFor(member, event), event);
-  assert.ok(!('args' in eventFor(null, event)));
+  const person = createUser({ email: 'auditor@test.example', createdBy: 'test' });
+  grantRole(ACTIVE_PROJECT_ID, person.id, 'auditor');
+  assert.equal(eventFor(person, event).type, 'impl.tool');
+  assert.ok(!('args' in eventFor(person, event)));
+  assert.equal(eventFor(null, event), null);
 });
 
 test('to release against the rules takes the right to change them, and a name', () => {

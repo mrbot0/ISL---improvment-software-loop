@@ -1,69 +1,69 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
-import { useResource } from '../../hooks.js';
-import { useConfirm } from '../ConfirmDialog.jsx';
-import { Resource } from '../Resource.jsx';
-import { Empty, ago } from '../ui.jsx';
-import Icon from '../Icon.jsx';
+import { invalidateResource, useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
+import { CAPABILITIES, GROUPS, roleName } from '../../rights.js';
+import { useConfirm } from '../ConfirmDialog.jsx';
+import Icon from '../Icon.jsx';
+import { Resource } from '../Resource.jsx';
+import RoleUntil, { untilWords } from '../RoleUntil.jsx';
+import { Empty, ago } from '../ui.jsx';
 import { useAction } from './hooks.js';
 import { Field, Note, Panel } from './parts.jsx';
 
-const ROLES = { viewer: 'Can look', operator: 'Runs the fleet', approver: 'Approves', owner: 'Sets the rules', auditor: 'Checks the record' };
-const CAPABILITIES = {
-  'project.read': 'see the project and its results',
-  'code.read': 'read the code and the changes',
-  'loop.run': 'start and stop the fleet and the checks',
-  'backlog.write': 'add and order the work to do',
-  'scope.write': 'choose what the fleet works on, when and with which models',
-  'review.decide': 'approve or refuse changes',
-  'deploy.promote': 'release the changes',
-  'governance.write': 'change the rules of this page',
-  'roles.write': 'give and take away roles',
-  'audit.read': 'read the record of what was done',
-  'evidence.read': 'read the evidence of each change',
-};
-export const roleName = (r) => (ROLES[r] ? tr(ROLES[r]) : r);
 const personName = (p) => p.name || p.email || p.userId || p.id;
 
+/** Who may do what in the project that is open. */
 export default function Roles({ toast }) {
   const res = useResource('governance-roles', () => api.roles());
-  const mine = res.data?.capabilities?.[res.data?.you?.role] || [];
-  const canGrant = mine.includes('roles.write');
+  const canGrant = !!res.data?.you?.capabilities?.includes('roles.write');
   return (
-    <div className="space-y-3">
-      <Resource {...res} rows={5} isEmpty={(d) => !d?.roles}>
-        {(d) => (
-          <>
-            <People data={d} canGrant={canGrant} toast={toast} onChanged={res.refetch} />
-            <Panel title={tr('What each role can do')}>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {d.roles.map((r) => (
-                  <div key={r} className={`rounded-lg border p-3 ${r === d.you?.role ? 'border-brand/50' : 'border-ink-800'}`}>
-                    <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-slate-200">{roleName(r)} <span className="font-mono text-[11px] font-normal text-slate-500">{r}</span>{r === d.you?.role && <span className="text-[11px] font-normal text-brand-light">{tr('this is you')}</span>}</div>
-                    <ul className="mt-1.5 space-y-0.5 text-[11px] leading-relaxed text-slate-400">
-                      {(d.capabilities[r] || []).map((c) => <li key={c}>{CAPABILITIES[c] ? tr(CAPABILITIES[c]) : c}</li>)}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          </>
-        )}
-      </Resource>
-    </div>
+    <Resource {...res} rows={5} isEmpty={(d) => !d?.roles}>
+      {(d) => (
+        <div className="space-y-3">
+          <Doors closed={d.closed} projectId={d.projectId} canGrant={canGrant} toast={toast} onChanged={res.refetch} />
+          <People data={d} canGrant={canGrant} toast={toast} onChanged={res.refetch} />
+          <WhatTheyDo data={d} />
+        </div>
+      )}
+    </Resource>
+  );
+}
+
+/** Whether the project is there for everybody, or only for who was given a role in it. */
+function Doors({ closed, projectId, canGrant, toast, onChanged }) {
+  const [busy, act] = useAction(toast);
+  const change = async () => {
+    if (!(await act(() => api.closeProject(projectId, !closed), closed ? tr('Everybody sees the project again') : tr('Only who has a role sees the project')))) return;
+    onChanged();
+    invalidateResource('projects');
+  };
+  return (
+    <Panel
+      title={tr('Who sees this project')}
+      subtitle={closed
+        ? tr('Closed: only the people below and the administrators. For the others it is not even in the list.')
+        : tr('Open: everybody has the usual role of their kind of account. Users run the fleet, viewers only look.')}
+      state={closed ? <span className="pill bg-ink-800 text-slate-300"><Icon name="lock" /> {tr('closed')}</span> : null}
+      action={canGrant && <button type="button" className="btn-ghost" disabled={busy} onClick={change}><Icon name={closed ? 'unlock' : 'lock'} /> {closed ? tr('Open it to everybody') : tr('Close it')}</button>}
+    />
   );
 }
 
 function People({ data, canGrant, toast, onChanged }) {
   const [busy, act] = useAction(toast);
   const [confirm, confirmUI] = useConfirm();
+  const [editing, setEditing] = useState(null);
+  const roles = data.roles.map((id) => ({ id, name: data.names?.[id] }));
+  const called = (id) => roleName(id, data.names?.[id]);
   const grants = data.grants || [];
-  const grant = async (userId, role) => { if (await act(() => api.grantRole(userId, role), tr('Role given'))) onChanged(); };
+  const grant = async (userId, role, until) => { const ok = await act(() => api.grantRole(userId, role, until), tr('Role given')); if (ok) { setEditing(null); onChanged(); } return ok; };
   const revoke = async (g) => {
     const sure = await confirm({
       title: tr('Take the role away from {who}?', { who: personName(g) }),
-      message: tr('Without a role of their own, people go back to the usual one: they run the fleet, or only look if their account is a viewer.'),
+      message: data.closed
+        ? tr('The project is closed: without a role this person does not see it any more.')
+        : tr('Without a role of their own, people go back to the usual one: they run the fleet, or only look if their account is a viewer.'),
       confirmLabel: tr('Take away'),
     });
     if (sure && (await act(() => api.revokeRole(g.userId), tr('Role taken away')))) onChanged();
@@ -71,57 +71,92 @@ function People({ data, canGrant, toast, onChanged }) {
   return (
     <Panel title={tr('People in this project')} subtitle={tr('Who may do what, in this project only. Administrators can do everything in every project. Nobody can approve a change they wrote themselves.')}>
       {confirmUI}
-      {!canGrant && <Note>{tr('Your role is “{role}”: you can read this page. To change a role, ask who sets the rules of this project.', { role: roleName(data.you?.role) })}</Note>}
-      {!grants.length && <Empty icon="users" title={tr('No role has been given yet')} hint={tr('Everybody has the usual one: users run the fleet, viewers only look, administrators do the rest.')} />}
+      {!canGrant && <Note>{tr('Your role is “{role}”: you can read this page. To change a role, ask who sets the rules of this project.', { role: called(data.you?.role) })}</Note>}
+      {!grants.length && <Empty icon="users" title={tr('No role has been given yet')} hint={data.closed ? tr('Only administrators see the project.') : tr('Everybody has the usual one: users run the fleet, viewers only look, administrators do the rest.')} />}
       {grants.length > 0 && (
         <ul className="divide-y divide-ink-800">
           {grants.map((g) => (
-            <li key={g.userId} className="flex flex-wrap items-center gap-2 py-2">
-              <div className="min-w-0 flex-1 basis-40">
-                <div className="truncate text-[12px] text-slate-200">{personName(g)}</div>
-                <div className="truncate text-[11px] text-slate-500">{tr('given by {who}, {when}', { who: g.grantedBy || '—', when: ago(g.grantedAt) })}</div>
+            <li key={g.userId} className="py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1 basis-40">
+                  <div className="truncate text-[12px] text-slate-200">{personName(g)}</div>
+                  <div className="truncate text-[11px] text-slate-500">
+                    {tr('given by {who}, {when}', { who: g.grantedBy || '—', when: ago(g.grantedAt) })}
+                    {g.until && <> · {g.ended ? <span className="text-amber-300">{tr('ended {when}', { when: ago(g.until) })}</span> : untilWords(g.until)}</>}
+                  </div>
+                </div>
+                <span className={`text-[12px] ${g.ended ? 'text-slate-500 line-through' : 'text-slate-300'}`}>{called(g.role)}</span>
+                {canGrant && (
+                  <>
+                    <button type="button" className="btn-ghost" disabled={busy} aria-expanded={editing === g.userId} onClick={() => setEditing(editing === g.userId ? null : g.userId)} aria-label={tr('Change the role of {who}', { who: personName(g) })}>{tr('Change')}</button>
+                    <button type="button" className="btn-ghost" disabled={busy} onClick={() => revoke(g)} aria-label={tr('Take the role away from {who}', { who: personName(g) })}><Icon name="trash" /></button>
+                  </>
+                )}
               </div>
-              {canGrant ? (
-                <>
-                  <select className="input w-44" aria-label={tr('Role of {who}', { who: personName(g) })} value={g.role} disabled={busy} onChange={(e) => grant(g.userId, e.target.value)}>
-                    {data.roles.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
-                  </select>
-                  <button type="button" className="btn-ghost" disabled={busy} onClick={() => revoke(g)} aria-label={tr('Take the role away from {who}', { who: personName(g) })}><Icon name="trash" /></button>
-                </>
-              ) : <span className="text-[12px] text-slate-300">{roleName(g.role)}</span>}
+              {editing === g.userId && (
+                <div className="mt-2 rounded-lg border border-ink-800 p-3">
+                  <RoleUntil roles={roles} value={g.role} until={g.ended ? null : g.until} busy={busy} label={tr('Save')} onCancel={() => setEditing(null)} onSave={(role, until) => grant(g.userId, role, until)} />
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {canGrant && <Give data={data} grants={grants} busy={busy} onGive={grant} />}
+      {canGrant && <Give people={data.people || []} roles={roles} grants={grants} busy={busy} onGive={grant} />}
     </Panel>
   );
 }
 
-/** The list of accounts is for administrators; an owner who is not one can still change the roles above. */
-function Give({ data, grants, busy, onGive }) {
-  const users = useResource('governance-users', () => api.users());
+function Give({ people: all, roles, grants, busy, onGive }) {
   const [who, setWho] = useState('');
-  const [role, setRole] = useState('approver');
-  if (users.error) {
-    return <Note>{users.error.status === 403 ? tr('Only an administrator sees the list of people. Ask one to add somebody here.') : tr('The list of people could not be read: {why}', { why: users.error.message })}</Note>;
-  }
-  const people = (Array.isArray(users.data) ? users.data : []).filter((u) => u.role !== 'admin' && u.status !== 'disabled' && !grants.some((g) => g.userId === u.id));
-  if (!users.data) return null;
+  const people = all.filter((u) => !grants.some((g) => g.userId === u.id));
   if (!people.length) return <p className="text-[12px] text-slate-500">{tr('There is nobody else to give a role to. New people are invited in Admin.')}</p>;
   const chosen = people.some((u) => u.id === who) ? who : '';
   return (
-    <form className="flex flex-wrap items-end gap-2 border-t border-ink-800 pt-3" onSubmit={(e) => { e.preventDefault(); onGive(chosen, role); setWho(''); }}>
-      <Field label={tr('Person')} className="min-w-0 flex-1 basis-44">
-        <select className="input" value={chosen} onChange={(e) => setWho(e.target.value)}>
-          <option value="" disabled>{tr('Choose a person')}</option>
-          {people.map((u) => <option key={u.id} value={u.id}>{personName(u)}</option>)}
-        </select>
-      </Field>
-      <Field label={tr('Role')} className="min-w-0 flex-1 basis-44">
-        <select className="input" value={role} onChange={(e) => setRole(e.target.value)}>{data.roles.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}</select>
-      </Field>
-      <button type="submit" className="btn-primary" disabled={busy || !chosen}>{tr('Give the role')}</button>
-    </form>
+    <div className="border-t border-ink-800 pt-3">
+      <RoleUntil key={grants.length} roles={roles} busy={busy || !chosen} label={tr('Give the role')} onSave={(role, until) => onGive(chosen, role, until)}>
+        <Field label={tr('Person')} className="min-w-0 flex-1 basis-44">
+          <select className="input" value={chosen} onChange={(e) => setWho(e.target.value)}>
+            <option value="" disabled>{tr('Choose a person')}</option>
+            {people.map((u) => <option key={u.id} value={u.id}>{u.name ? `${u.name} (${u.email})` : u.email}</option>)}
+          </select>
+        </Field>
+      </RoleUntil>
+    </div>
+  );
+}
+
+/** One role at a time, with all that can be allowed: what is missing says as much as what is there. */
+function WhatTheyDo({ data }) {
+  const [shown, setShown] = useState(data.roles.includes(data.you?.role) ? data.you.role : data.roles[0]);
+  const has = data.capabilities[shown] || [];
+  return (
+    <Panel title={tr('What each role can do')} subtitle={tr('A company can make its own roles, in Admin, Roles.')}>
+      <div role="group" aria-label={tr('Roles')} className="flex flex-wrap gap-1.5">
+        {data.roles.map((r) => (
+          <button key={r} type="button" aria-pressed={r === shown} onClick={() => setShown(r)} className={`rounded-lg border px-2.5 py-1 text-[12px] ${r === shown ? 'border-brand/50 bg-ink-800 text-white' : 'border-ink-800 text-slate-400 hover:text-slate-200'}`}>
+            {roleName(r, data.names?.[r])}{r === data.you?.role && <span className="ml-1.5 text-[11px] text-slate-500">({tr('yours')})</span>}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Object.entries(data.groups || {}).map(([group, list]) => (
+          <div key={group}>
+            <h4 className="text-[12px] font-medium text-slate-200">{tr(GROUPS[group] ?? group)}</h4>
+            <ul className="mt-1 space-y-1 text-[12px]">
+              {list.map((c) => {
+                const yes = has.includes(c);
+                return (
+                  <li key={c} className={`flex items-start gap-1.5 ${yes ? 'text-slate-300' : 'text-slate-500'}`}>
+                    <span className={`mt-0.5 ${yes ? 'text-emerald-300' : ''}`}><Icon name={yes ? 'check' : 'minus'} label={yes ? tr('yes') : tr('no')} /></span>
+                    {tr(CAPABILITIES[c] ?? c)}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Panel>
   );
 }

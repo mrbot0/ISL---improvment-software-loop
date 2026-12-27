@@ -23,7 +23,7 @@ const user = { id: 1, email: 'op@example.com', name: 'Op', role: 'admin', status
 const finding = (area, more) => ({ area, ok: true, skipped: false, reason: 'fine', output: '', ...more });
 const SHAPES = {
   users: [user],
-  adminOverview: { users: { total: 1, admins: 1, pending: 0, disabled: 0 }, projects: 1, recentAudit: [] },
+  adminOverview: { users: { total: 1, admins: 1, pending: 0, disabled: 0 }, projects: 1 },
   projects: { list: [{ id: 'a', name: 'Shop', codePath: '/src/shop', baseBranch: 'trunk', contextReady: true, archived: false }], active: { id: 'a' } },
   databases: { databases: [{ id: 'platform', label: 'Platform', path: '/p.db', exists: true, sizeBytes: 4096 }] },
   dbTables: { tables: [{ name: 'users', rows: 1 }] },

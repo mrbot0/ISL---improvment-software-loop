@@ -120,8 +120,8 @@ test('what is set by hand comes before the managers, and every route has its per
   assert.equal(decidedBy('batch', 'Implementation'), null);
   assert.equal(capabilityFor('POST', '/api/managers/settings'), 'governance.write');
   assert.equal(capabilityFor('POST', '/api/managers/advice/4'), 'scope.write');
-  assert.equal(capabilityFor('POST', '/api/context/glossary'), 'backlog.write');
-  assert.equal(capabilityFor('POST', '/api/services/try'), 'loop.run');
-  assert.equal(capabilityFor('GET', '/api/managers/today'), null);
+  assert.equal(capabilityFor('POST', '/api/context/glossary'), 'context.write');
+  assert.equal(capabilityFor('POST', '/api/services/try'), 'services.run');
+  assert.equal(capabilityFor('GET', '/api/managers/today'), 'project.read');
   assert.ok(['list_managers', 'ask_manager', 'decide_advice'].every((n) => CHAT_TOOLS.some((t) => t.function.name === n)));
 });

@@ -1,5 +1,6 @@
 import { say } from './serverText.js';
 import { addressOf, shownTeam } from './team.js';
+import { passwordAgain } from './passwordAgain.js';
 
 const json = async (res) => {
   const body = await res.json().catch(() => ({}));
@@ -9,6 +10,7 @@ const json = async (res) => {
     err.status = res.status;
     if (Array.isArray(body.errors)) err.errors = body.errors;
     if (body.needsCode) err.needsCode = true;
+    if (body.needsPassword) err.needsPassword = true;
     // The rule changed while the page was open: whoever holds the session shows the way to set it up.
     if (body.mustEnrol) window.dispatchEvent(new Event('isl:enrol'));
     // The team this page was looking at went home: where it can be opened again is what is left to show.
@@ -24,12 +26,18 @@ export const showing = (project) => { shown = project ?? null; };
 const about = () => { const id = shown || shownTeam(); return id ? { 'x-isl-project': id } : {}; };
 
 const get = (url) => fetch(url, shownTeam() ? { headers: { 'x-isl-project': shownTeam() } } : undefined).then(json);
-const send = (method) => (url, body) =>
-  fetch(url, {
+const send = (method) => async (url, body) => {
+  const go = () => fetch(url, {
     method,
     headers: { 'content-type': 'application/json', ...about() },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then(json);
+  try { return await go(); } catch (e) {
+    // It weighs, and the password was typed a while ago: ask for it, then do what was asked.
+    if (e.needsPassword && (await passwordAgain())) return go();
+    throw e;
+  }
+};
 
 const post = send('POST');
 const put = send('PUT');
@@ -178,6 +186,9 @@ export const api = {
   login: (email, password, more = {}) => post('/api/auth/login', { email, password, ...more }),
   logout: () => post('/api/auth/logout'),
   me: () => get('/api/auth/me'),
+  confirmPassword: (password) => post('/api/auth/confirm', { password }),
+  mySessions: () => get('/api/auth/sessions'),
+  endMySession: (id) => del(`/api/auth/sessions/${id}`),
   changePassword: (currentPassword, newPassword) => post('/api/auth/password', { currentPassword, newPassword }),
   secondFactor: () => get('/api/auth/second-factor'),
   // Keys for scripts. The new one is in the answer, and nowhere else.
@@ -200,11 +211,23 @@ export const api = {
   archiveProject: (id) => post(`/api/projects/${id}/archive`),
   changeSource: (id, codePath) => post(`/api/projects/${id}/source`, { codePath }),
   validatePath: (path) => post('/api/projects/validate-path', { path }),
+  projectFolders: () => get('/api/admin/project-folders'),
+  saveProjectFolders: (folders) => put('/api/admin/project-folders', { folders }),
   browseFolders: (dir = '') => get('/api/projects/browse?' + new URLSearchParams({ dir })),
 
   /* ------------------------------ admin -------------------------------- */
   adminOverview: () => get('/api/admin/overview'),
   users: () => get('/api/admin/users'),
+  person: (id) => get(`/api/admin/users/${id}`),
+  endPersonSession: (id, session) => del(`/api/admin/users/${id}/sessions/${session}`),
+  removePersonKey: (id, key) => del(`/api/admin/users/${id}/keys/${key}`),
+  givePersonRole: (id, project, role, until = null) => put(`/api/admin/users/${id}/roles/${encodeURIComponent(project)}`, { role, until }),
+  takePersonRole: (id, project) => del(`/api/admin/users/${id}/roles/${encodeURIComponent(project)}`),
+  closeProject: (id, closed) => put(`/api/projects/${encodeURIComponent(id)}/closed`, { closed }),
+  adminRoles: () => get('/api/admin/roles'),
+  createRole: (body) => post('/api/admin/roles', body),
+  updateRole: (id, body) => patch(`/api/admin/roles/${id}`, body),
+  deleteRole: (id) => del(`/api/admin/roles/${id}`),
   createUser: (body) => post('/api/admin/users', body),
   updateUser: (id, body) => patch(`/api/admin/users/${id}`, body),
   deleteUser: (id) => del(`/api/admin/users/${id}`),
@@ -364,7 +387,7 @@ export const api = {
   setPolicy: (policy) => post('/api/governance/policy', policy),
   simulatePolicy: (policy) => post('/api/governance/policy/simulate', { policy }),
   roles: () => get('/api/governance/roles'), // { roles, capabilities, grants, you }
-  grantRole: (userId, role) => post('/api/governance/roles', { userId, role }),
+  grantRole: (userId, role, until = null) => post('/api/governance/roles', { userId, role, until }),
   revokeRole: (userId) => del(`/api/governance/roles/${encodeURIComponent(userId)}`),
   evalSet: () => get('/api/governance/eval'), // { set, baseline }
   freezeEvalSet: () => post('/api/governance/eval/freeze', {}),

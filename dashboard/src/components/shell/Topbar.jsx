@@ -4,6 +4,7 @@ import TopBarInfo from '../TopBarInfo.jsx';
 import PipelineControl from './PipelineControl.jsx';
 import SavedViews from './SavedViews.jsx';
 import { t as tr } from '../../i18n.js';
+import { roleName } from '../../rights.js';
 
 /** Where you are, what the fleet is running on, and the loop's switch. */
 export default function Topbar({ title, icon, access, wsStatus, repo, onMenu, onNavigate, pipeline }) {
@@ -16,7 +17,7 @@ export default function Topbar({ title, icon, access, wsStatus, repo, onMenu, on
         <span className="truncate">{title}</span>
       </h1>
       {!canRun && (
-        <span className="pill bg-slate-500/15 text-slate-300" title={tr('Your role in this project is {role}: you can look, not change.', { role: access.role })}>
+        <span className="pill bg-slate-500/15 text-slate-300" title={tr('Your role in this project is “{role}”: it does not start or stop the fleet.', { role: roleName(access.role, access.roleName) })}>
           <Icon name="lock" /> {tr('View only')}
         </span>
       )}

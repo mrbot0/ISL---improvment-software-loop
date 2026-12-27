@@ -112,7 +112,7 @@ test('what is asked further in, past the first door, is answered for the key as 
   assert.deepEqual(['code.read', 'loop.run', 'deploy.promote', 'scope.write', 'governance.write', 'review.decide', 'roles.write'].map((c) => can(ACTIVE_PROJECT_ID, user, c)), [true, true, true, false, false, false, false]);
   assert.throws(() => overrideOf({ user, body: { override: true } }), /against its rules/, 'a release that sets the rules aside is not for a key');
   assert.equal(allowed(user, { capability: 'loop.run', admin: true }), false);
-  assert.deepEqual(accessOf(ACTIVE_PROJECT_ID, user).capabilities.filter((c) => c.endsWith('.write')), ['backlog.write']);
+  assert.deepEqual(accessOf(ACTIVE_PROJECT_ID, user).capabilities.filter((c) => c.endsWith('.write')), ['backlog.write', 'context.write']);
   assert.equal(can('another', resolveKey(`Bearer ${makeKey(root, { name: 'tied', scope: 'work', projectId: createProject({ name: 'Tied', codePath: dir }).id }).key}`).user, 'code.read'), false);
 });
 
@@ -171,7 +171,8 @@ test('the description of the API names every route, what it needs and what it ta
   const ids = Object.values(doc.paths).flatMap((p) => Object.values(p).map((o) => o.operationId));
   assert.equal(new Set(ids).size, ids.length, 'every operation has a name of its own');
   assert.equal(doc.paths['/api/review-queue/{id}/decide'].post['x-isl-right'], 'review.decide');
-  assert.equal(doc.paths['/api/admin/overview'].get['x-isl-right'], 'administrator');
+  assert.equal(doc.paths['/api/admin/db/tables'].get['x-isl-right'], 'administrator');
+  assert.equal(doc.paths['/api/admin/users'].get['x-isl-right'], 'users.manage');
   assert.deepEqual(doc.paths['/api/auth/login'].post.security, []);
   assert.ok(Object.keys(doc.paths['/api/auth/keys'].post.requestBody.content['application/json'].schema.properties).includes('days'));
   for (const r of routes) assert.doesNotMatch(r.about, /[═─]{3}|\*\/|eslint/, `${r.method} ${r.path}`);

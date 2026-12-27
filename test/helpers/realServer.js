@@ -42,7 +42,11 @@ export async function realServer(dir, project, more = {}) {
   let output = '';
   child.stdout.on('data', (d) => { output += d; });
   child.stderr.on('data', (d) => { output += d; });
+  let asked = false;
+  // One that stops by itself in the middle of a test must leave its last words: "connection refused" says nothing.
+  child.once('exit', (code) => { if (!asked) console.error(`the server of the test stopped by itself (${code}):\n${output.slice(-2000)}`); });
   const stop = async () => {
+    asked = true;
     if (child.exitCode !== null) return;
     const gone = new Promise((r) => { child.once('exit', r); });
     child.kill();

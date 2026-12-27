@@ -78,6 +78,9 @@ export const PLATFORM_STEPS = [
   ['an invitation has a code, and a person can have a second factor', (db) => addColumns(db, {
     users: { invite_hash: 'TEXT', invite_expires: 'INTEGER', totp_secret: 'TEXT', totp_since: 'INTEGER', totp_step: 'INTEGER', recovery_codes: 'TEXT' },
   })],
+  ['a person has rights on ISL itself, a role has an end, and a project can be closed', (db) => addColumns(db, {
+    users: { rights: 'TEXT' }, sessions: { proved_at: 'INTEGER' }, project_roles: { expires_at: 'INTEGER' }, projects: { closed: 'INTEGER NOT NULL DEFAULT 0' },
+  })],
 ];
 
 export const versionOf = (db) => db.prepare('PRAGMA user_version').get().user_version;

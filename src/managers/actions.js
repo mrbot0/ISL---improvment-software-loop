@@ -27,7 +27,7 @@ const whatever = ({ about }) => about ?? null;
 const ACTIONS = {
   open: { needs: null, run: () => 'Opened the page.' },
   run_agent: {
-    needs: 'loop.run', alone: true,
+    needs: 'agents.run', alone: true,
     async run({ agent, instruction }) {
       need((await agents(agent)).agent.enabled, `${agent} is switched off`);
       (await theLoop()).runAgent(agent, instruction ?? null);
@@ -43,11 +43,11 @@ const ACTIONS = {
     async run({ improvements, features }) { (await theLoop()).setBatch({ improvements, features }); return 'Changed how many things each run tries to do.'; },
   },
   agent_off: {
-    needs: 'scope.write', about: agentOf,
+    needs: 'agents.write', about: agentOf,
     async run({ agent }, { by }) { (await agents(agent)).updateAgent(agent, { enabled: false }, { by }); return `Switched ${agent} off.`; },
   },
   agent_objective: {
-    needs: 'scope.write', about: agentOf, alone: true,
+    needs: 'agents.write', about: agentOf, alone: true,
     async run({ agent, added }, { by }) {
       const { updateAgent } = await agents(agent);
       const { objectiveFor } = await import('./measures.js');
@@ -88,7 +88,7 @@ const ACTIONS = {
     },
   },
   join_lessons: {
-    needs: 'backlog.write',
+    needs: 'context.write',
     async run() {
       const { joinDoubled } = await import('./knowledge.js');
       const { joined } = joinDoubled();
@@ -109,7 +109,7 @@ const ACTIONS = {
     },
   },
   try_services: {
-    needs: 'loop.run', alone: true,
+    needs: 'services.run', alone: true,
     async run() {
       const { tryContracts } = await import('../services/contracts.js');
       const r = await tryContracts();

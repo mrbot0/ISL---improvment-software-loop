@@ -7,6 +7,9 @@ import { useToast } from '../Toast.jsx';
 import { CardHead, ago } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { ROLE, word } from './words.js';
+import { browserName } from '../Sessions.jsx';
+import { hasRight } from '../../rights.js';
+import Icon from '../Icon.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
 
 /** Every codebase ISL knows, with the archived ones. */
@@ -27,7 +30,7 @@ export function AdminProjects({ onNavigate }) {
       </CardHead>
       <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyIcon="projects" emptyTitle={tr('No projects yet')}>
         {(d) => (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="table min-w-[640px]">
               <thead>
                 <tr>
@@ -42,6 +45,7 @@ export function AdminProjects({ onNavigate }) {
                       <span className="font-medium text-slate-200">{p.name}</span>
                       {p.id === active && <span className="pill ml-2 bg-emerald-500/15 text-emerald-300">{tr('in use')}</span>}
                       {p.archived && <span className="pill ml-2 bg-ink-800 text-slate-500">{tr('archived')}</span>}
+                      {p.closed && <span className="pill ml-2 bg-ink-800 text-slate-400"><Icon name="lock" /> {tr('closed')}</span>}
                     </td>
                     <td className="break-all font-mono text-[11px]">{p.codePath}</td>
                     <td>{p.baseBranch || '—'}</td>
@@ -82,14 +86,14 @@ export function AdminSessions({ me }) {
         {(rows) => (
           <ul className="divide-y divide-ink-800">
             {rows.map((s) => (
-              <li key={`${s.userId}-${s.createdAt}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[12px]">
+              <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[12px]">
                 <span className="min-w-0 flex-1 basis-56">
                   <span className="font-medium text-slate-200">{s.email}</span>
                   <span className="block text-[11px] text-slate-500">{[s.ip, tr('since {time}', { time: ago(s.createdAt) }), tr('ends {date}', { date: until(s.expiresAt) })].filter(Boolean).join(' · ')}</span>
-                  {s.agent && <span className="block truncate text-[11px] text-slate-500" title={s.agent}>{s.agent}</span>}
+                  {s.agent && <span className="block truncate text-[11px] text-slate-500" title={s.agent}>{browserName(s.agent)}</span>}
                 </span>
                 <span className="text-[11px] text-slate-400">{word(ROLE, s.role)}</span>
-                <button type="button" disabled={!!busy} onClick={() => end(s)} aria-label={tr('Sign {email} out', { email: s.email })} className="btn-ghost">{tr('Sign out')}</button>
+                {hasRight(me, 'users.manage') && <button type="button" disabled={!!busy} onClick={() => end(s)} aria-label={tr('Sign {email} out', { email: s.email })} className="btn-ghost">{tr('Sign out')}</button>}
               </li>
             ))}
           </ul>
@@ -107,7 +111,7 @@ export function AdminAudit() {
       <CardHead title={tr('Who did what')} />
       <Resource {...res} emptyTitle={tr('Nothing recorded yet')} rows={6}>
         {(rows) => (
-          <div className="max-h-[60vh] overflow-auto" tabIndex={0} role="region" aria-label={tr('Who did what')}>
+          <div className="relative max-h-[60vh] overflow-auto" tabIndex={0} role="region" aria-label={tr('Who did what')}>
             <table className="table min-w-[560px]">
               <thead><tr><th scope="col">{tr('When')}</th><th scope="col">{tr('Who')}</th><th scope="col">{tr('What')}</th><th scope="col">{tr('On what')}</th></tr></thead>
               <tbody>

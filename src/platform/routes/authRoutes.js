@@ -1,17 +1,18 @@
 import { ACTIVE_PROJECT_ID, authCfg } from '../../config.js';
 import { audit } from '../platformDb.js';
+import { rightsOf } from '../rights.js';
 import { KEY_SCOPES, listKeys, makeKey, removeKey } from '../keys.js';
-import { clearSessionCookie, requireAdmin, requireAuth, setSessionCookie } from '../authMiddleware.js';
+import { clearSessionCookie, requireAuth, setSessionCookie } from '../authMiddleware.js';
 import {
-  hasToEnrol, renewRecoveryCodes, secondFactorOf, setWhoNeedsIt, startSecondFactor, turnOffSecondFactor, turnOnSecondFactor, whoNeedsIt,
+  hasToEnrol, renewRecoveryCodes, secondFactorOf, startSecondFactor, turnOffSecondFactor, turnOnSecondFactor,
 } from '../secondFactor.js';
 import { authenticate, changePassword, confirmBoth, confirmPassword } from '../signIn.js';
-import { createSession, destroySession, destroyUserSessions, getUser, renewInvite } from '../users.js';
+import { createSession, destroySession, endSession, listSessions, proveSession } from '../users.js';
 
 /** What somebody is told about themselves. `mustEnrol`: nothing else works until the second factor is on. */
-const asSelf = (user) => ({ ...user, mustEnrol: hasToEnrol(user) });
+const asSelf = (user) => ({ ...user, rights: rightsOf(user), mustEnrol: hasToEnrol(user) });
 
-/** Signing in and out, one's own password and second factor, and what an administrator does for an account. */
+/** Signing in and out, and what everybody does for their own account: password, second factor, keys, open sessions. */
 export function mountAuthRoutes(app, { wrap }) {
   app.post('/api/auth/login', wrap(async (req, res) => {
     const { email, password, code, inviteCode } = req.body ?? {};
@@ -38,6 +39,24 @@ export function mountAuthRoutes(app, { wrap }) {
   app.post('/api/auth/password', requireAuth, wrap(async (req, res) => {
     const { currentPassword, newPassword } = req.body ?? {};
     res.json(await changePassword(req.user.id, currentPassword, newPassword, { keepToken: req.sessionToken }));
+  }));
+
+  // The password again, for this session: what weighs asks for it when it was typed too long ago (`accessPolicy.js`).
+  app.post('/api/auth/confirm', requireAuth, wrap(async (req, res) => {
+    if (!req.sessionToken) return res.status(403).json({ error: 'a key cannot do this: sign in' });
+    await confirmPassword(req.user.id, req.body?.password);
+    proveSession(req.sessionToken);
+    return res.json({ ok: true });
+  }));
+
+  /* ------------------------ where one is signed in ------------------------- */
+
+  const mySessions = (req) => ({ sessions: listSessions({ userId: req.user.id, current: req.sessionToken }) });
+  app.get('/api/auth/sessions', requireAuth, wrap((req, res) => res.json(mySessions(req))));
+  app.delete('/api/auth/sessions/:id', requireAuth, wrap((req, res) => {
+    endSession(req.user.id, req.params.id);
+    audit('user.session_ended', { actor: req.user.email, target: req.user.email });
+    res.json(mySessions(req));
   }));
 
   /* ---------------------------- keys for scripts --------------------------- */
@@ -70,30 +89,5 @@ export function mountAuthRoutes(app, { wrap }) {
     await confirmBoth(req.user.id, req.body?.password, req.body?.code);
     turnOffSecondFactor(req.user.id, req.user.email);
     return res.json(secondFactorOf(req.user.id));
-  }));
-
-  /* ------------------------------ administrator ---------------------------- */
-
-  app.get('/api/admin/security', requireAdmin, wrap((_req, res) => res.json({ secondFactor: whoNeedsIt() })));
-  app.put('/api/admin/security', requireAdmin, wrap((req, res) => res.json({ secondFactor: setWhoNeedsIt(req.body?.secondFactor, req.user.email) })));
-
-  app.post('/api/admin/users/:id/invite', requireAdmin, wrap((req, res) => res.json(renewInvite(req.params.id, req.user.email))));
-
-  // For a phone that was lost together with its codes. Whoever holds the old sessions is signed out too.
-  app.delete('/api/admin/users/:id/second-factor', requireAdmin, wrap((req, res) => {
-    const target = getUser(req.params.id);
-    if (!target) return res.status(404).json({ error: 'Unknown user' });
-    if (target.id === req.user.id) return res.status(400).json({ error: 'Turn off your own second factor from your account, with a code' });
-    turnOffSecondFactor(target.id, req.user.email);
-    destroyUserSessions(target.id);
-    return res.json(getUser(target.id));
-  }));
-
-  app.post('/api/admin/users/:id/revoke-sessions', requireAdmin, wrap((req, res) => {
-    const target = getUser(req.params.id);
-    if (!target) return res.status(404).json({ error: 'Unknown user' });
-    destroyUserSessions(req.params.id);
-    audit('user.sessions_ended', { actor: req.user.email, target: target.email });
-    return res.json({ ok: true });
   }));
 }

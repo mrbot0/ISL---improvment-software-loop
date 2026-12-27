@@ -19,11 +19,11 @@ export const ChainState = ({ chain }) => {
   return <State ok={chain.ok}>{chain.ok ? tr('untouched') : tr('altered at entry {n}: {why}', { n: chain.brokenAt ?? '?', why: say(chain.reason) || '—' })}</State>;
 };
 
-export default function Record({ toast, canWrite = true }) {
+export default function Record({ toast, canWrite = true, can = () => true }) {
   return (
     <div className="space-y-3">
-      <Trail toast={toast} canWrite={canWrite} />
-      <Evidence toast={toast} />
+      {can('audit.read') && <Trail toast={toast} canWrite={canWrite} />}
+      {can('evidence.read') && <Evidence toast={toast} />}
       <Verify />
     </div>
   );

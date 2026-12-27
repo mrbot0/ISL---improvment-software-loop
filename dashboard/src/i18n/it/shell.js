@@ -60,7 +60,6 @@ export default {
   'errors, anomalies and what was done about them': 'errori, anomalie e cosa è stato fatto',
   'the structured log, live': 'il log strutturato, in diretta',
   'models, schedule, limits and preferences': 'modelli, orari, limiti e preferenze',
-  'users, menu, databases, sessions': 'utenti, menu, database, sessioni',
 
   /* frame */
   'Skip to content': 'Vai al contenuto', 'Main menu': 'Menu principale', 'Open menu': 'Apri il menu', 'Close menu': 'Chiudi il menu',
@@ -68,8 +67,8 @@ export default {
   'Your account': 'Il tuo account', Theme: 'Tema', Dark: 'Scuro', Light: 'Chiaro', Density: 'Densità', Comfortable: 'Comoda', Compact: 'Compatta',
   Language: 'Lingua', 'Sign out': 'Esci', 'Shut down ISL': 'Spegni ISL', 'starting ISL…': 'avvio di ISL…', 'connecting to the control plane…': 'connessione al server…',
   'Connection lost. Reconnecting…': 'Connessione persa. Riconnessione in corso…', Retry: 'Riprova', 'try again': 'riprova', 'Could not load this': 'Impossibile caricare',
-  connected: 'connesso', disconnected: 'disconnesso', 'Administrator access required.': 'Serve un account amministratore.', Cancel: 'Annulla', Confirm: 'Conferma', Close: 'Chiudi',
-  'Alfred, your assistant': 'Alfred, il tuo assistente', 'View only': 'Sola lettura', 'Your role in this project is {role}: you can look, not change.': 'Il tuo ruolo in questo progetto è {role}: puoi guardare, non modificare.',
+  connected: 'connesso', disconnected: 'disconnesso', Cancel: 'Annulla', Confirm: 'Conferma', Close: 'Chiudi',
+  'Alfred, your assistant': 'Alfred, il tuo assistente', 'View only': 'Sola lettura',
   'There is no page at this address.': 'A questo indirizzo non c’è nessuna pagina.',
   'Go to {page}': 'Vai a {page}',
   'This page is hidden by your administrator.': 'Questa pagina è stata nascosta dall’amministratore.',
@@ -239,7 +238,7 @@ export default {
 
   /* system and models */
   'Open sessions': 'Sessioni aperte',
-  'The details of the server are visible to administrators.': 'I dettagli del server sono visibili agli amministratori.',
+ 
   'Without it no agent can work. Start Ollama, or choose another provider in Settings.': 'Senza, nessun agente può lavorare. Avvia Ollama, o scegli un altro fornitore in Impostazioni.',
   aligned: 'allineato',
   'Tools found': 'Strumenti trovati',

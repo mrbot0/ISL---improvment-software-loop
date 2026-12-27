@@ -29,7 +29,7 @@ export function safePatch(applyTo, patch) {
   return Object.keys(said).length && (applyTo !== 'manager' || said.manager) ? said : null;
 }
 
-const RIGHTS = { manager: { capability: 'governance.write', admin: true }, agent: { capability: 'scope.write' }, control: { capability: 'scope.write' } };
+const RIGHTS = { manager: { capability: 'governance.write', admin: true }, agent: { capability: 'agents.write' }, control: { capability: 'scope.write' } };
 
 /** What is asked of who applies correction `id`, or puts it back. */
 export function rightsFor(id, { undo = false } = {}) {

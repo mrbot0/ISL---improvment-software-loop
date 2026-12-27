@@ -78,7 +78,7 @@ function Editor({ saved, onSaved }) {
               return (
                 <li key={p.id} className="px-3 py-2.5 text-[12px]">
                   <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex min-w-0 flex-1 items-center gap-2 text-slate-200">
+                    <label className="flex min-h-[1.5rem] min-w-0 flex-1 items-center gap-2 text-slate-200">
                       <input type="checkbox" checked={on > 0} disabled={p.tabs.some((t) => UNHIDEABLE.has(t.id))} onChange={(e) => show(p.tabs, e.target.checked)} />
                       <span className="text-slate-500"><Icon name={p.icon} /></span>
                       {tr(p.label)}
@@ -94,7 +94,7 @@ function Editor({ saved, onSaved }) {
                   {p.tabs.length > 1 && (
                     <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 pl-6">
                       {p.tabs.map((t) => (
-                        <label key={t.id} className="flex items-center gap-1.5 text-[11px] text-slate-400" title={UNHIDEABLE.has(t.id) ? tr('Always visible') : undefined}>
+                        <label key={t.id} className="flex min-h-[1.5rem] items-center gap-1.5 text-[11px] text-slate-400" title={UNHIDEABLE.has(t.id) ? tr('Always visible') : undefined}>
                           <input type="checkbox" checked={visible(t)} disabled={UNHIDEABLE.has(t.id)} onChange={(e) => show([t], e.target.checked)} />
                           {tr(t.label)}
                         </label>

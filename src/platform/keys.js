@@ -25,8 +25,8 @@ const READS = ['project.read', 'code.read', 'audit.read', 'evidence.read'];
 /** What a key may do beyond reading, from the least. */
 export const KEY_SCOPES = Object.freeze({
   read: [],
-  work: ['loop.run', 'backlog.write'],
-  release: ['loop.run', 'backlog.write', 'deploy.promote'],
+  work: ['loop.run', 'agents.run', 'research.run', 'context.write', 'backlog.write'],
+  release: ['loop.run', 'agents.run', 'research.run', 'context.write', 'backlog.write', 'deploy.promote'],
 });
 /**
  * The requests that change something and that a script has a reason to make. One right opens many doors: who may start
@@ -58,11 +58,12 @@ export function makeKey(user, { name, scope = 'read', days = 90, projectId = nul
   return { ...shown(pdb.prepare('SELECT * FROM api_keys WHERE id = ?').get(lastInsertRowid)), key };
 }
 
-export function removeKey(user, id) {
+/** @param {string} [by] who takes it away, when it is not the person who made it */
+export function removeKey(user, id, by = user.email) {
   const r = pdb.prepare('SELECT * FROM api_keys WHERE id = ? AND user_id = ?').get(Number(id), user.id);
   if (!r) throw bad('This key is no longer there.', 404);
   pdb.prepare('DELETE FROM api_keys WHERE id = ?').run(r.id);
-  audit('key.removed', { actor: user.email, target: r.name });
+  audit('key.removed', { actor: by, target: r.name, ...(by !== user.email ? { detail: { of: user.email } } : {}) });
   return { removed: 1 };
 }
 
@@ -78,7 +79,7 @@ export function resolveKey(header, { ip = null } = {}) {
   // `limits` travels with the person: every later question about what they may do (`can`) is answered for the key. And
   // whoever asks "is this an administrator?" is told no: what only an administrator does is not for a script.
   const limits = { capabilities: new Set([...READS, ...(KEY_SCOPES[r.scope] || [])]), projectId: r.project_id, owner: user.role === 'admin' };
-  return { user: { ...user, role: user.role === 'admin' ? 'user' : user.role, limits }, key: { id: r.id, name: r.name, scope: r.scope, projectId: r.project_id } };
+  return { user: { ...user, role: user.role === 'admin' ? 'user' : user.role, rights: [], limits }, key: { id: r.id, name: r.name, scope: r.scope, projectId: r.project_id } };
 }
 
 const ACCOUNTS = /^\/api\/(?:auth(?!\/me$)|admin|projects\/browse)(?:\/|$)/;

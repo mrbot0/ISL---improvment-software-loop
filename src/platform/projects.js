@@ -30,6 +30,7 @@ const rowToProject = (r) =>
     description: r.description,
     color: r.color,
     archived: !!r.archived,
+    closed: !!r.closed,
     contextReady: !!r.context_ready,
     createdBy: r.created_by,
     createdAt: r.created_at,
@@ -75,7 +76,7 @@ export function createProject({ name, codePath, baseBranch = null, description =
   return getProject(id);
 }
 
-export function updateProject(id, patch = {}) {
+export function updateProject(id, patch = {}, actor = 'system') {
   const cur = getProject(id);
   if (!cur) throw fail(404, `Unknown project: ${id}`);
   const name = String(patch.name ?? cur.name).trim();
@@ -101,7 +102,7 @@ export function updateProject(id, patch = {}) {
     `UPDATE projects SET name = ?, code_path = ?, base_branch = ?, description = ?, color = ?,
        archived = ?, context_ready = ?, updated_at = ? WHERE id = ?`,
   ).run(next.name, next.code_path, next.base_branch, next.description, next.color, next.archived, next.context_ready, now(), id);
-  audit('project.updated', { target: id, detail: patch });
+  audit('project.updated', { actor, target: id, detail: patch });
   return getProject(id);
 }
 
@@ -110,8 +111,8 @@ export function markContextReady(id, ready = true) {
   return getProject(id);
 }
 
-export function archiveProject(id) {
-  return updateProject(id, { archived: true });
+export function archiveProject(id, actor = 'system') {
+  return updateProject(id, { archived: true }, actor);
 }
 
 /* --------------------- choosing the folder of a project -------------------- */
@@ -138,11 +139,13 @@ const WHY = { ENOENT: [404, 'This folder does not exist.'], ENOTDIR: [400, 'This
 
 /**
  * The folders inside one folder of this machine, to choose where the code of a project is. `dir` empty
- * is the top: the drives on Windows, where `cwd` is then empty too, and `/` elsewhere.
+ * is the top: the drives on Windows, where `cwd` is then empty too, and `/` elsewhere. For who chooses only
+ * among some folders (`among`, see `projectFolders.js`) the top is the list of those.
  * @returns {Promise<{cwd: string, parent: string|null, dirs: string[], isRepo: boolean}>}
  */
-export async function browseFolders(dir = '') {
+export async function browseFolders(dir = '', { among = null } = {}) {
   const asked = String(dir || '').trim();
+  if (!asked && among) return { cwd: '', parent: null, dirs: among, isRepo: false };
   if (!asked && WINDOWS) return { cwd: '', parent: null, dirs: await drives(), isRepo: false };
   if (asked && !path.isAbsolute(asked)) throw fail(400, NOT_FULL);
   const cwd = path.resolve(asked || '/');
@@ -167,7 +170,7 @@ export async function browseFolders(dir = '') {
   }
   return {
     cwd,
-    parent: !atTop ? above : WINDOWS ? '' : null,
+    parent: among?.includes(cwd) ? '' : !atTop ? above : WINDOWS ? '' : null,
     dirs: dirs.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
     isRepo: entries.some((e) => e.name === '.git'),
   };

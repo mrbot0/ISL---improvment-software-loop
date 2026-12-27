@@ -2,6 +2,7 @@
 // leaving a dead view. Every view here is a separate hashed chunk, so this affects all of them.
 import { lazyView } from './lazyView.js';
 import { t as tr } from './i18n.js';
+import { anyRight } from './rights.js';
 
 /**
  * HOW EACH TAB IS DRAWN.
@@ -85,7 +86,7 @@ export const TAB_VIEWS = {
   scope: (c) => <v.Scope toast={c.toast} />,
 
   fleet: (c) => <v.Fleet agents={c.agents} orchestrator={c.control} metrics={c.metrics} runs={c.runs} actions={c.actions} toast={c.toast} onNavigate={c.go} />,
-  managers: (c) => <v.Managers managers={c.managers} isAdmin={c.isAdmin} />,
+  managers: (c) => <v.Managers managers={c.managers} isAdmin={c.user?.role === 'admin'} />,
   models: (c) => <v.Models toast={c.toast} agents={c.agents} />,
   'model-shelf': (c) => <v.ModelShelf toast={c.toast} events={c.events} agents={c.agents} />,
   memory: (c) => <v.Memory toast={c.toast} />,
@@ -98,7 +99,7 @@ export const TAB_VIEWS = {
 
   security: (c) => <v.Security toast={c.toast} />,
   compliance: (c) => <v.Compliance codeStats={c.codeStats} events={c.events} toast={c.toast} />,
-  governance: (c) => <v.Governance toast={c.toast} isAdmin={c.isAdmin} />,
+  governance: (c) => <v.Governance toast={c.toast} user={c.user} />,
 
   health: (c) => <v.Health toast={c.toast} />,
   analytics: (c) => <v.Analytics metrics={c.metrics} iteration={c.iteration} plans={c.plans} />,
@@ -115,7 +116,7 @@ export const TAB_VIEWS = {
   reliability: (c) => <v.Reliability managers={c.managers} toast={c.toast} />,
   logs: (c) => full(<v.Logs logs={c.logs} />),
   settings: (c) => <v.Settings orchestrator={c.control} iteration={c.iteration} actions={c.actions} theme={c.theme} setTheme={c.setTheme} toast={c.toast} />,
-  admin: (c) => (c.isAdmin
+  admin: (c) => (anyRight(c.user)
     ? <v.Admin user={c.user} toast={c.toast} onConfigSaved={c.reloadConfig} onNavigate={c.go} />
-    : <p className="p-8 text-center text-slate-500">{tr('Administrator access required.')}</p>),
+    : <p className="p-8 text-center text-slate-500">{tr('This page is for who looks after ISL.')}</p>),
 };

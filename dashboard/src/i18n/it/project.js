@@ -1,5 +1,11 @@
 /** Italian for: projects, codebase, services. English text → Italian. */
 export default {
+  // Where others can add projects
+  'Where others can add projects': 'Dove gli altri possono aggiungere progetti',
+  'Who adds a project can read its files and run its commands. So who is not an administrator chooses only among these folders and what they contain, never the one of ISL or of a project that is not theirs.': 'Chi aggiunge un progetto può leggerne i file ed eseguirne i comandi. Perciò chi non è amministratore sceglie solo fra queste cartelle e quello che contengono, mai quella di ISL o di un progetto che non è suo.',
+  'None yet: only an administrator can add projects.': 'Ancora nessuna: solo un amministratore può aggiungere progetti.',
+  'Another folder': 'Un\'altra cartella',
+  'Add this folder': 'Aggiungi questa cartella',
   /* projects */
   'New project': 'Nuovo progetto',
   'Add one to tell ISL which folder to work on.': 'Aggiungine uno per dire a ISL su quale cartella lavorare.',

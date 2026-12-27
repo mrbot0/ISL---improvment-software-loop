@@ -5,6 +5,7 @@ import Menu, { MenuItem, MenuLine, Segmented } from '../Menu.jsx';
 import { useToast } from '../Toast.jsx';
 import PasswordDialog from '../ship/PasswordDialog.jsx';
 import Keys from '../Keys.jsx';
+import MySessions from '../Sessions.jsx';
 import { SecondFactorDialog } from '../SecondFactor.jsx';
 import { t as tr } from '../../i18n.js';
 import { useInstall } from '../../install.js';
@@ -23,6 +24,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
   const [changing, setChanging] = useState(false);
   const [factor, setFactor] = useState(false);
   const [keys, setKeys] = useState(false);
+  const [places, setPlaces] = useState(false);
   const install = useInstall();
   return (
     <>
@@ -43,6 +45,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
     )}
     {factor && <SecondFactorDialog onClose={() => setFactor(false)} />}
     {keys && <Keys onClose={() => setKeys(false)} />}
+    {places && <MySessions onClose={() => setPlaces(false)} />}
     <Menu
       side="top"
       label={tr('Your account')}
@@ -77,6 +80,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
           <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
           <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />
           <MenuItem icon="shield" label={tr('Second factor')} onClick={() => { close(); setFactor(true); }} />
+          <MenuItem icon="globe" label={tr('Where you are signed in')} onClick={() => { close(); setPlaces(true); }} />
           <MenuItem icon="code" label={tr('Keys for scripts')} onClick={() => { close(); setKeys(true); }} />
           {install && <MenuItem icon="download" label={tr('Install ISL as an app')} onClick={() => { close(); install(); }} />}
           <MenuItem icon="logout" label={tr('Sign out')} onClick={() => { close(); onLogout(); }} />

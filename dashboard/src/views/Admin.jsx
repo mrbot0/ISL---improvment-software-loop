@@ -3,28 +3,34 @@ import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { PageHeader } from '../components/ui.jsx';
 import AdminUsers from '../components/ship/AdminUsers.jsx';
+import AdminRoles from '../components/ship/AdminRoles.jsx';
 import AdminBackups from '../components/ship/AdminBackups.jsx';
 import AdminData from '../components/ship/AdminData.jsx';
 import AdminLanguages from '../components/ship/AdminLanguages.jsx';
 import AdminMenu from '../components/ship/AdminMenu.jsx';
 import { AdminAudit, AdminProjects, AdminServer, AdminSessions } from '../components/ship/AdminLists.jsx';
 import { t as tr } from '../i18n.js';
+import { hasRight } from '../rights.js';
 
+/** Name, words, and the right it takes: none is for administrators only. */
 export const TABS = [
-  ['users', 'Users'],
-  ['projects', 'Projects'],
-  ['databases', 'Databases'],
-  ['backups', 'Backups'],
-  ['dashboard', 'Menu'],
-  ['languages', 'Languages'],
-  ['sessions', 'Open sessions'],
-  ['audit', 'Who did what'],
-  ['system', 'Server'],
+  ['users', 'People', 'users.manage'],
+  ['roles', 'Roles', 'users.manage'],
+  ['projects', 'Projects', 'projects.manage'],
+  ['databases', 'Databases', null],
+  ['backups', 'Backups', 'data.manage'],
+  ['dashboard', 'Menu', 'platform.settings'],
+  ['languages', 'Languages', 'platform.settings'],
+  ['sessions', 'Open sessions', 'audit.view'],
+  ['audit', 'Who did what', 'audit.view'],
+  ['system', 'Server', 'audit.view'],
 ];
 
-/** Everything only an administrator can touch. Every request here is checked again by the server. */
+/** ISL itself. Each part is for who was given it; administrators have them all. The server checks every request again. */
 export default function Admin({ user, onConfigSaved, onNavigate }) {
-  const [tab, setTab] = useFilter('show', 'users');
+  const mine = TABS.filter(([, , right]) => (right ? hasRight(user, right) : user?.role === 'admin'));
+  const [asked, setTab] = useFilter('show', mine[0]?.[0] ?? 'users');
+  const tab = mine.some(([id]) => id === asked) ? asked : mine[0]?.[0];
   const overview = useResource('admin:overview', api.adminOverview);
   const n = overview.data?.users;
 
@@ -42,7 +48,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
       )}
 
       <div role="group" aria-label={tr('Sections')} className="flex gap-1 overflow-x-auto border-b border-ink-800 pb-2">
-        {TABS.map(([id, label]) => (
+        {mine.map(([id, label]) => (
           <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-[12px] ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>
             {tr(label)}
           </button>
@@ -50,9 +56,10 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
       </div>
 
       {tab === 'users' && <AdminUsers me={user} onChanged={overview.refetch} />}
+      {tab === 'roles' && <AdminRoles me={user} />}
       {tab === 'projects' && <AdminProjects onNavigate={onNavigate} />}
       {tab === 'databases' && <AdminData />}
-      {tab === 'backups' && <AdminBackups />}
+      {tab === 'backups' && <AdminBackups me={user} />}
       {tab === 'dashboard' && <AdminMenu onSaved={onConfigSaved} />}
       {tab === 'languages' && <AdminLanguages />}
       {tab === 'sessions' && <AdminSessions me={user} />}

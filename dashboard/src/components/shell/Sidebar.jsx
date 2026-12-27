@@ -81,7 +81,7 @@ export default function Sidebar({ groups, page, badges, onGo, open, onClose, col
         </nav>
 
         <div className={`space-y-1 border-t border-ink-800 py-2 ${narrow ? 'px-2' : 'px-3'}`}>
-          <button
+          {onChat && <button
             type="button"
             onClick={onChat}
             aria-expanded={chatOpen}
@@ -90,7 +90,7 @@ export default function Sidebar({ groups, page, badges, onGo, open, onClose, col
             className={`flex w-full items-center gap-2.5 rounded-lg text-[13px] transition-colors ${narrow ? 'justify-center py-2' : 'px-2 py-1.5'} ${chatOpen ? 'bg-brand/15 text-brand-light' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}
           >
             <Icon name="chat" />{!narrow && 'Alfred'}
-          </button>
+          </button>}
           <UserMenu {...account} collapsed={narrow} />
           {narrow && (
             <button type="button" onClick={onToggleCollapsed} aria-label={tr('Expand menu')} title={tr('Expand menu')} className="flex w-full justify-center rounded-lg py-2 text-slate-500 hover:bg-ink-900 hover:text-slate-200">
