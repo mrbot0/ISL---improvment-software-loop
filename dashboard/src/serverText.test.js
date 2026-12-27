@@ -106,7 +106,10 @@ describe('what the server writes', () => {
 
   it('knows what every agent does', () => {
     const descriptions = ['agents/registry.js', 'agents/specialists.js'].flatMap((f) => [...read(f).matchAll(/\bdescription: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]));
-    expect(descriptions.length).toBeGreaterThan(20);
+    const team = /const TRADE = \{([\s\S]*?)\n\};/.exec(read('agents/teamWork.js'))[1];
+    descriptions.push(...[...team.matchAll(/: '((?:[^'\\]|\\.)*)',/g)].map((m) => m[1]));
+    descriptions.push(...fs.readdirSync(path.join(SERVER, 'agents/ours')).map((f) => /^description: ([^\r\n]*)/m.exec(read(`agents/ours/${f}`))[1]));
+    expect(descriptions.length).toBeGreaterThan(100);
     expect(descriptions.filter((d) => !(d in IT))).toEqual([]);
   });
 

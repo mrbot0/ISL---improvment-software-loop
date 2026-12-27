@@ -554,10 +554,21 @@ it finds the cause, shows it with a test, corrects it.
 review — is the same for all of them and is not its to change. From then on it gets work, a manager, a model and a record
 like the others, and taking it away can be undone.
 
-**A whole team comes with ISL** (`agents/team.json`, `agents/teamWork.js`): the 83 agents of the plugin Agentic Virtual Team,
-with their skills. A project gets it when it is opened (`bringTeam`), once, and again when a version of ISL brings a different
-one: an agent somebody deleted does not come back, and one somebody rewrote keeps their words. The list is in the
-[README](README.md#the-team-that-comes-with-isl). `node tools/team.mjs "<folder of the plugin>"` writes the file again.
+**A whole team comes with ISL** (`agents/teamWork.js`): 37 agents written for it (`agents/ours/*.md`) and 46 of the plugin Agentic
+Virtual Team, with their skills (`agents/team.json`). A project gets it when it is opened (`bringTeam`), once, and again when a
+version of ISL brings a different one: an agent somebody deleted does not come back, and one somebody rewrote keeps their words.
+The list is in the [README](README.md#the-team-that-comes-with-isl). `node tools/team.mjs "<folder of the plugin>"` writes
+`team.json` again.
+
+*Nobody is there twice.* The plugin was written to work without ISL, so it has its own leads, its own memory and somebody for
+trades ISL already has. `DONE_BY` names those 37 and who does their work here. They are not read from the plugin, also when
+somebody brings in its folder, and the page says who replaces them. In a project that had them they are taken away
+(`replaceDoubles`), their open work goes to the agent that does it now, or back to the plan when it is a manager's, and one a
+person rewrote stays. What they knew stays too: `TRADE_GUIDES` and `TAKEN_OVER` give their guides to who took over.
+
+*To add one*, write a file in `agents/ours`: the head has its name, one line of description, the manager, the role (`writes`,
+`reviews`, `advises`), the theme, and what it is called for: `files` (globs), `words` (of the title, the reason and the paths),
+`code` (strings in the added lines, for who reviews). The body is its instructions. Projects get it when they are opened.
 
 *Where they come into the work.* Their files say what they know. `teamWork.js` says what only ISL can: which manager looks
 after each one, and for which files and words it is called.
@@ -575,7 +586,7 @@ who has the code and uses the ones that hold. One that does not answer stops not
 Director does not send the team on its daily rounds. An agent can address who has its same manager or a task in the same run, not
 the whole list.
 
-The twenty-one of ISL can open the guides of their trade too (`TRADE_GUIDES` in `agents/roles.js`).
+The twenty-one of ISL can open the guides of their trade too (`TRADE_GUIDES` in `agents/teamWork.js`).
 
 **You can bring in the team of another Claude Code plugin** (`agents/pluginFolder.js`, `agents/plugins.js`). From the page of the
 agents an administrator names the folder; ISL shows who is in it and what each one will do, then brings all of them in. The
@@ -602,7 +613,8 @@ one of them finds goes into the backlog with `hand_over`.
 *Who reads a change* (`iteration/specialistReview.js`). In the review step, before the mark, ISL calls the reviewers this
 change is about: by the files, the words in the added lines, or facts such as a new module or a changed public name. The
 rules are those of the plugin (`routing.yaml`), or the name of the agent when it has none. Two at most, a number you set in
-Policy, Quality bar; among equals, the one called least so far. Each reads only the files it was called for and gives points,
+Policy, Quality bar; among equals, the one called least so far, except that a change which touches security keeps one of the two
+places for who looks at that. Each reads only the files it was called for and gives points,
 never a mark, and every point has to quote a line of the diff: one that quotes something else is thrown away. The reviewer
 that gives the mark reads what is left, and checks it. One that does not answer stops nothing. The run shows who read the
 change and what they saw.
@@ -775,7 +787,22 @@ mechanical and explained in a sentence; no model is asked which model to use. In
 manager's assignment, the model configured for the phase; then a trivially mechanical task may still go one size
 down (`core/modelRouting.js`). A manager never picks a model that runs on somebody else's computer by itself,
 never moves an agent to a smaller one without results that justify it, and a choice that is no longer installed is
-skipped instead of failing. *Agents → Models* shows all of it and lets you pin a model.
+skipped instead of failing.
+
+**You say which models each agent may use.** *Models → Agent by agent* lists every agent, with the model it uses now and
+why. For one, or for many together (`POST /api/models/assignments`):
+
+| Choice | What follows |
+|---|---|
+| **Any model** | As above. It is what every agent starts with |
+| **Only some models** | The choice stays automatic, but nothing outside the list is ever used: not by its manager, not for a simple task, not for the second attempt after a mistake, not for a duel |
+| **Always the same model** | That one. No second attempt on another, and no duel |
+
+It holds for the agents that review and advise too: without a choice they read with the model of the review, or with another
+when that one wrote the change. A fixed model that is not installed any more is replaced, and the page says so. A *list* is
+different, because it is there to keep the others out: when none of its models is installed the task fails without calling
+anybody, no model gets the blame in its results, and the inbox names the agent. A model that runs on somebody else's computer
+can be named by a person; the rules on outside services (§23) still decide whether anything is sent.
 
 **Provider abstraction.** Default is local Ollama. Setting `ISL_LLM_PROVIDER=openai` routes to any
 OpenAI-compatible chat-completions API.
@@ -801,7 +828,7 @@ their turn those that need the model already in memory go first, passing the oth
 being changed, or where it is about money or access, a second model does the same task in a copy of its own, without
 knowing of the first. What is kept is what the tests say is better, never what sounds better.
 
-**Models can be compared before the work is given to one.** *Agents → Models* puts them side by side for each kind of
+**Models can be compared before the work is given to one.** *Models → On this machine* puts them side by side for each kind of
 work: how often what they wrote was kept, how long they take, what they cost. The **bench** (`bench/bench.js`) gives every
 model the same six exercises, with tests it does not see, in a process that knows nothing of the project: mark, time and
 tokens. Exercises stay inside the spending limits, and each call is in the ledger.
@@ -1489,7 +1516,8 @@ that a page reads and the real answer does not have — which is how a renamed f
 | | **Inbox** | Needs you · Review queue · Proposals · Notifications | What is waiting for a person, most urgent first |
 | Improve | **Runs** | Problems · All runs · Live run flow · Compare · Landed changes | What each iteration did, and why it failed |
 | | **Backlog** | Queue · Plans · Scope | What the fleet will work on, and who decides the mix |
-| Fleet | **Agents** | Agents · Managers · Models | Who does the work, who supervises it, with which model |
+| Fleet | **Agents** | Agents · Managers | Who does the work and who supervises it |
+| | **Models** | Agent by agent · On this machine | Which models each agent may use, the installed ones, how they compare |
 | | **Memory** | What it knows · Routing decisions | What was learned, and how it changes the choices |
 | Project | **Projects** | | The codebases ISL can improve |
 | | **Codebase** | Context · Explorer · Services | What ISL understood of the project, and its files |
@@ -1802,7 +1830,7 @@ src/
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary
   agents/        registry · specialists · custom · trials · runner · roles
-                 pluginFolder · plugins · teamWork · team.json (the team that comes with ISL)
+                 pluginFolder · plugins · teamWork · team.json · ours/ (the team that comes with ISL)
   managers/      index · baseManager · one file for each manager (Reliability, Context, Compliance and Deployment
                  live beside what they look after)
                  policy (thresholds, freedom, who comes first) · advice · actions · measures · history

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PLACES, TEAM_NAME, placeInTeam } from './teamWork.js';
+import { DONE_BY, PLACES, TAKEN_OVER, TEAM_NAME, THEIR_WAY, alsoCalled, placeInTeam } from './teamWork.js';
 
 /**
  * A FOLDER OF AGENTS WRITTEN FOR CLAUDE CODE, READ AS ISL NEEDS THEM.
@@ -28,10 +28,13 @@ const MOST_AGENTS = 300;
  */
 export const TEAM = 'isl:team';
 const TEAM_FILE = new URL('./team.json', import.meta.url);
+/** Written for ISL, one file each, for work nobody else does: they join the ones of the plugin. */
+const OURS = new URL('./ours/', import.meta.url);
 let team = null;
 const teamFiles = () => (team ??= JSON.parse(fs.readFileSync(TEAM_FILE, 'utf8')).files);
+const ourFiles = () => fs.readdirSync(OURS).filter((f) => f.endsWith('.md')).sort().map((f) => [f, fs.readFileSync(new URL(f, OURS), 'utf8').replace(/\r\n?/g, '\n')]);
 /** Different when the team is: a project that has this one has nothing to bring in. */
-export const teamMark = () => createHash('sha256').update(fs.readFileSync(TEAM_FILE)).update(JSON.stringify(PLACES)).digest('hex').slice(0, 16);
+export const teamMark = () => createHash('sha256').update(fs.readFileSync(TEAM_FILE)).update(JSON.stringify([PLACES, ourFiles()])).digest('hex').slice(0, 16);
 
 /**
  * A file of the plugin, or null. A plugin may come from anybody, and what is read here ends in front of a model: a link
@@ -246,6 +249,16 @@ const foreword = (title) => `These instructions were written for “${title}”,
 - Commits, reserved files, boards, waves, journals, approvals and status codes (DONE, BLOCKED, NEEDS_CONTEXT…) are ISL's or do not exist here. Do not write them and do not wait for them: when you would answer with one, say it in plain words in finish().
 - Where they name another agent, use ask_colleague or hand_over if you have them and it is in their list. If not, say it in finish().`;
 
+/** One of ISL's own: its head says everything the other files leave to be guessed. */
+function readOurs([file, text]) {
+  const { head, body } = readHead(text);
+  const all = (v) => (Array.isArray(v) ? v : []);
+  return {
+    ours: true, file: `ours/${file}`, name: head.name, called: head.called, description: head.description, role: head.role, theme: head.theme, owner: head.manager,
+    instructions: body, leftOut: [], guides: [], calledFor: { globs: all(head.files), words: all(head.code), facts: [], tags: all(head.words) },
+  };
+}
+
 /** @returns {{root, name, title, version, agents: object[]}} each agent ready to be added, with what was left out of it */
 export function readPlugin(root) {
   const about = aboutPlugin(root);
@@ -260,14 +273,16 @@ export function readPlugin(root) {
   // works together. A text many load without that is a rule of the trade, and stays.
   const loadedBy = new Map();
   for (const a of files) for (const s of a.skills) loadedBy.set(s, (loadedBy.get(s) || 0) + 1);
-  const protocol = [...loadedBy].filter(([s, n]) => n >= 3 && n / files.length > 0.15 && OF_CLAUDE_CODE.test(readText(root, 'skills', s, 'SKILL.md') ?? '')).map(([s]) => s);
+  const ofIsl = about.name === TEAM_NAME;
+  const protocol = ofIsl ? THEIR_WAY.filter((s) => loadedBy.has(s)) : [...loadedBy].filter(([s, n]) => n >= 3 && n / files.length > 0.15 && OF_CLAUDE_CODE.test(readText(root, 'skills', s, 'SKILL.md') ?? '')).map(([s]) => s);
   const skill = new Map();
   const skillText = (s) => { if (!skill.has(s)) skill.set(s, withoutTheirTools(readHead(readText(root, 'skills', s, 'SKILL.md')).body, protocol)); return skill.get(s); };
 
   const routing = readRouting(root);
   const calls = new Map([...routing].map(([who, c]) => [plainName(who), c]));
 
-  const agents = files.map((a) => {
+  const doneHere = ofIsl ? files.filter((a) => Object.hasOwn(DONE_BY, a.name)).map((a) => ({ name: nice(a.name), by: DONE_BY[a.name] })) : [];
+  const agents = files.filter((a) => !ofIsl || !Object.hasOwn(DONE_BY, a.name)).map((a) => {
     const own = a.skills.filter((s) => !protocol.includes(s) && skillNames.has(s));
     const parts = [foreword(about.title), withoutTheirTools(a.body, protocol)];
     let size = parts.join('\n\n').length;
@@ -288,15 +303,17 @@ export function readPlugin(root) {
     const named = [...skillNames].filter((s) => s.includes('-') && !own.includes(s) && !protocol.includes(s) && everything.includes(`\`${s}\``));
     const description = oneLine(a.description, about.title) || nice(a.name);
     const role = roleOf(a), theme = themeOf(a.name, description);
-    const place = about.name === TEAM_NAME ? placeInTeam(a.name) : null;
+    const place = ofIsl ? placeInTeam(a.name) : null;
+    const calledFor = calls.get(plainName(a.called)) ?? calls.get(plainName(a.name)) ?? (role === 'reviews' ? guessCalls({ name: a.name, theme }) : place?.calledFor ?? null);
     return {
-      file: a.file, name: a.name, called: nice(a.name), description: cut(description, 200), role, theme,
-      instructions: parts.join('\n\n').slice(0, LONGEST).trim(), leftOut, guides: [...new Set([...leftOut.map((l) => l.guide), ...pages, ...named])].slice(0, MOST_GUIDES),
-      calledFor: calls.get(plainName(a.called)) ?? calls.get(plainName(a.name)) ?? (role === 'reviews' ? guessCalls({ name: a.name, theme }) : place?.calledFor ?? null),
+      file: a.file, name: a.name, called: nice(a.name), description: place?.description ?? cut(description, 200), role, theme,
+      instructions: parts.join('\n\n').slice(0, LONGEST).trim(), leftOut, guides: [...new Set([...leftOut.map((l) => l.guide), ...(ofIsl ? TAKEN_OVER[a.name] ?? [] : []), ...pages, ...named])].slice(0, MOST_GUIDES),
+      calledFor: ofIsl ? alsoCalled(a.name, calledFor) : calledFor,
       ...(place?.owner ? { owner: place.owner } : {}),
     };
   });
-  return { root, ...about, agents: agents.sort((x, y) => x.name.localeCompare(y.name)), protocol };
+  if (root === TEAM) agents.push(...ourFiles().map(readOurs));
+  return { root, ...about, agents: agents.sort((x, y) => x.name.localeCompare(y.name)), protocol, doneHere };
 }
 
 /** One guide of the plugin (`skill`, or `skill/page`), as an agent reads it while it works. Null when it is not there any more. */

@@ -120,8 +120,8 @@ export default {
 
   /* models by agent */
   'Which model each agent uses': 'Quale modello usa ogni agente', 'Managers choose': 'Scelgono i manager', 'Automatic choice is off': 'Scelta automatica disattivata',
-  'Each manager picks the model for its agents among those installed now, from how their changes went. A model you pin stays pinned.': 'Ogni manager sceglie il modello dei suoi agenti tra quelli installati adesso, in base a come sono andate le loro modifiche. Un modello che fissi tu resta fisso.',
-  Agent: 'Agente', 'Decided by': 'Deciso da', Why: 'Perché', 'Let the manager choose': 'Fai scegliere al manager', 'pinned by you': 'fissato da te', 'chosen by its manager': 'scelto dal suo manager', 'the configured model': 'il modello configurato', 'the size of the task': 'la dimensione del compito', 'the first one available': 'il primo disponibile',
+  'Each manager picks the model for its agents among those installed now, from how their changes went. For any agent you can say which models it may use, or that it always uses the same one.': 'Ogni manager sceglie il modello dei suoi agenti tra quelli installati adesso, in base a come sono andate le loro modifiche. Per ogni agente puoi dire quali modelli può usare, o che usa sempre lo stesso.',
+  Agent: 'Agente', 'Decided by': 'Deciso da', Why: 'Perché', 'chosen by its manager': 'scelto dal suo manager', 'the configured model': 'il modello configurato', 'the size of the task': 'la dimensione del compito', 'the first one available': 'il primo disponibile',
   'runs elsewhere': 'gira altrove', 'Recent changes': 'Cambi recenti', 'No model has been changed yet.': 'Nessun modello è ancora stato cambiato.', 'No model server is answering, so there is nothing to choose from.': 'Nessun server dei modelli risponde, quindi non c’è niente da scegliere.',
 
   /* actions and messages */

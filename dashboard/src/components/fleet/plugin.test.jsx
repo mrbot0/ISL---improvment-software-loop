@@ -97,6 +97,19 @@ describe('the agents of a plugin', () => {
     expect(pluginsOf(TEAM)).toMatchObject([{ name: 'night-team', agents: 3 }]);
   });
 
+  it('written for ISL are not shown as of the plugin they came with', async () => {
+    const ours = guest('pay', 'Payments engineer', 'writes', { plugin: { ...FROM, title: 'ISL', ours: true } });
+    const all = [...TEAM, ours];
+    expect(pluginsOf(all).map((p) => [p.name, p.agents])).toEqual([['night-team', 3]]);
+    expect(pickAgents(all, { from: 'isl' }).map((a) => a.id)).toEqual([isl.id, 'pay']);
+    expect(pickAgents(all, { from: 'night-team' })).toHaveLength(3);
+    fleet(all);
+    fireEvent.click(screen.getByRole('button', { name: 'Payments engineer' }));
+    const panel = await screen.findByRole('dialog', { name: 'Payments engineer' });
+    expect(within(panel).getByText('It was written for ISL, and comes with it.')).toBeTruthy();
+    expect(within(panel).queryByRole('button', { name: /Delete all the agents/ })).toBeNull();
+  });
+
   it('say what they do in their panel, and go away together with a way back', async () => {
     api.removePlugin = vi.fn().mockResolvedValue({ deleted: 3, undo: { id: 'u1' } });
     fleet();

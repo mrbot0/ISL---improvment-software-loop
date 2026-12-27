@@ -270,7 +270,7 @@ export const api = {
   compareModels: (days) => get('/api/models/compare?' + new URLSearchParams({ days })),
   setModelDuels: (enabled) => post('/api/models/assignments/duels', { enabled }),
   setModelAuto: (enabled) => post('/api/models/assignments/auto', { enabled }),
-  pinModel: (agent, model) => post(`/api/models/assignments/${agent}`, { model }),
+  chooseModels: (choice) => post('/api/models/assignments', choice), // { agents, way: manager | among | fixed, models }
   resetModelConfig: () => post('/api/models/reset', {}),
   testModel: (model, embedding = false) => post('/api/models/test', { model, embedding }),
   // Obtaining a model, and handing it to the agents once it has proved it answers.

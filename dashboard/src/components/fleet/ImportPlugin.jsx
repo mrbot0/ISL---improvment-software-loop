@@ -74,7 +74,7 @@ export default function ImportPlugin({ start = '', onClose, onDone, toast }) {
 }
 
 function Inside({ found, count, onOther }) {
-  const { plugin, plugins, agents, leftBehind = [], gone } = found;
+  const { plugin, plugins, agents, leftBehind = [], doneHere = [], gone } = found;
   const long = agents.filter((a) => a.leftOut.length);
   const known = agents.length - count('new');
   return (
@@ -99,6 +99,12 @@ function Inside({ found, count, onOther }) {
         {leftBehind.length > 0 && <p>{tr('Left out for this reason: {names}.', { names: leftBehind.join(', ') })}</p>}
         {long.length > 0 && <p>{tr('Too long to be read whole at every step: {names}. The parts left out can be opened by the agent while it works.', { names: long.map((a) => a.called).join(', ') })}</p>}
       </Note>
+      {doneHere.length > 0 && (
+        <details className="rounded-lg border border-ink-800 px-3 py-2">
+          <summary className="cursor-pointer">{tr('{n} are not brought in: somebody here already does their work', { n: doneHere.length })}</summary>
+          <ul className="mt-2 grid gap-x-4 gap-y-0.5 text-[11px] sm:grid-cols-2">{doneHere.map((d) => <li key={d.name}><span className="text-slate-400">{d.name}</span> → {d.by}</li>)}</ul>
+        </details>
+      )}
       {count('yours') > 0 && <Note tone="warn"><p>{tr('Some were rewritten here: your words stay in use, and those of the plugin are added to their versions.')}</p></Note>}
       {gone.length > 0 && <Note tone="warn"><p>{tr('No longer in the plugin, and still here: {names}. If you do not need them, delete them from their page.', { names: gone.map((g) => g.name).join(', ') })}</p></Note>}
     </>

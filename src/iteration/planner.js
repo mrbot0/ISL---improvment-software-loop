@@ -293,9 +293,9 @@ For each task you MUST give:
 - "title":   what changes, naming the symbol. Not "improve X" — "add an ownership check to
              updateBooking before it mutates the record".
 - "rationale": the concrete defect or gap, and what goes wrong today because of it.
-- "agent":   who should write it — one of: security, performance, tests, quality, frontend, services,
-             workbench, resilience (error handling/timeouts/retries), compliance (best-practice fixes),
-             docs (documents/comments only), infra (deployment, containers, CI), refactor (structure, no
+- "agent":   who should write it — one of: security, performance, tests, quality, frontend (components
+             and pages), services (outside APIs, queues, webhooks), workbench (that it starts and builds), resilience (error handling/timeouts/retries), compliance (best-practice fixes),
+             docs (documents/comments only), infra (Terraform, containers, Kubernetes, CI), refactor (structure, no
              behaviour change), ux (what the user sees), ${whoElse(candidates.map((c) => ({ files: c.files || (c.file ? [c.file] : []), text: `${c.target} ${c.why ?? ''}`, feature: c.kind === 'feature' }))).join(',\n             ')}.
              Pick the closest specialist.
 - "files":   EVERY file the change touches. This is load-bearing: tasks that declare no overlapping

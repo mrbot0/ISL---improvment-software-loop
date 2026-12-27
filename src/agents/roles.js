@@ -1,5 +1,6 @@
 import { customAgents, loopAgents, specialist } from './specialists.js';
 import { TEAM, readGuide } from './pluginFolder.js';
+import { TRADE_GUIDES } from './teamWork.js';
 import { managerOf } from '../core/modelAssignments.js';
 
 /**
@@ -54,30 +55,7 @@ export function colleaguesOf(agent, tasks = []) {
 
 /* ------------------------------------ what it can still open ------------------------------------ */
 
-/** The agents of ISL can open what the team that comes with it knows about their trade. */
-export const TRADE_GUIDES = Object.freeze({
-  security: ['review-security-sast', 'security-engineering', 'threat-modeling', 'review-known-vulnerabilities'],
-  tests: ['regression-testing', 'tdd-cycle', 'e2e-integration-testing', 'playwright-testing', 'test-data'],
-  performance: ['review-performance', 'review-algorithms', 'review-concurrency'],
-  quality: ['review-best-practices', 'overengineering-guardrails'],
-  frontend: ['frontend-engineering', 'frontend-engineering/react', 'frontend-libraries', 'review-accessibility'],
-  services: ['integration-engineering', 'integration-engineering/resilienza', 'contract-first', 'review-integrations'],
-  workbench: ['dev-environment', 'root-cause-analysis'],
-  resilience: ['integration-engineering/resilienza', 'review-integrations', 'review-concurrency'],
-  compliance: ['review-compliance', 'review-best-practices'],
-  docs: ['technical-writing', 'doc-api-sync'],
-  infra: ['infrastructure-as-code', 'containers-k8s', 'ci-pipeline', 'ci-pipeline/github-actions', 'ci-pipeline/gitlab-ci', 'review-cicd'],
-  refactor: ['review-architecture', 'overengineering-guardrails', 'review-legacy'],
-  ux: ['ux-design', 'review-accessibility'],
-  database: ['data-engineering', 'data-engineering/postgres', 'data-engineering/mysql', 'data-engineering/sqlserver', 'review-database'],
-  dependencies: ['dependency-management', ...['npm', 'pip-uv-poetry', 'maven-gradle', 'go-mod', 'cargo', 'nuget'].map((p) => `dependency-management/${p}`), 'review-known-vulnerabilities'],
-  observability: ['observability-sre'],
-  i18n: ['review-localization', 'review-data-encoding'],
-  privacy: ['review-compliance', 'security-engineering'],
-  api: ['api-design', 'api-engineering', 'contract-first', 'doc-api-sync'],
-  upgrade: ['review-legacy', 'dependency-management', 'technology-advisory'],
-  debugger: ['root-cause-analysis', 'tdd-cycle'],
-});
+export { TRADE_GUIDES };
 
 function guidesOf(id) {
   if (Object.hasOwn(TRADE_GUIDES, id)) return { guides: TRADE_GUIDES[id], root: TEAM };

@@ -7,7 +7,7 @@ import { listAnomalies } from '../reliability/reliabilityDb.js';
 import { listDeployments } from '../deploy/dora.js';
 import { unlandedWork } from '../iteration/parkWork.js';
 import { getDetected } from '../core/models.js';
-import { refreshIfStale } from '../core/modelAssignments.js';
+import { refreshIfStale, withoutModel } from '../core/modelAssignments.js';
 
 /**
  * EVERYTHING THAT IS WAITING FOR A PERSON, IN ONE LIST.
@@ -34,7 +34,7 @@ export function modelTrouble(detected) {
   if (!detected) return []; // nobody has looked yet
   const local = detected.activeProvider === 'ollama';
   const provider = local ? detected.providers.ollama : detected.providers.openaiCompat;
-  const entry = (title, detail) => [{ id: 'models', kind: 'model', level: 'urgent', ...title, detail, at: detected.detectedAt, to: 'models' }];
+  const entry = (title, detail) => [{ id: 'models', kind: 'model', level: 'urgent', ...title, detail, at: detected.detectedAt, to: 'model-shelf' }];
   if (!provider) return entry(say('No model server is configured'), null);
   if (!provider.ok) return entry(say('The model server does not answer'), `${provider.host || provider.baseUrl}: ${provider.error}`);
   if (!detected.chatModels.length) return entry(say('No model is installed'), provider.host || provider.baseUrl);
@@ -47,6 +47,10 @@ const SOURCES = {
     if (detected) refreshIfStale();
     return modelTrouble(detected);
   },
+
+  agentModels: () => withoutModel().map(({ agent, models }) => ({
+    id: `agent-model:${agent}`, kind: 'model', level: 'soon', ...say('None of the models {agent} may use is installed', { agent }), detail: models.join(', '), at: getDetected()?.detectedAt ?? null, to: 'models',
+  })),
 
   releases: () => listDeployments(25)
     .filter((d) => d.bakeStatus === 'breached' && !d.resolvedAt)

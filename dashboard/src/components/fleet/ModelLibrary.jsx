@@ -6,7 +6,7 @@ import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { compact } from '../metrics/parts.jsx';
 import { Empty, Spinner, ago } from '../ui.jsx';
-import { sameModel } from './ModelPicker.jsx';
+import { sameModel } from './modelWords.js';
 import UseModel, { WORK } from './UseModel.jsx';
 import { t as tr } from '../../i18n.js';
 
@@ -74,7 +74,7 @@ export default function ModelLibrary({ events, toast }) {
         <div className="flex flex-wrap items-start gap-3 px-4 py-3">
           <div className="min-w-0 flex-1 basis-72">
             <h3 className="text-[13px] font-medium text-slate-200">{tr('Models on this machine')}</h3>
-            <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('Largest first. Larger is not always better: the results of the agents, above, say which one works here.')}</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('Largest first. Larger is not always better: the results of the agents say which one works here.')}</p>
           </div>
           <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => attempt('detect', () => api.detectModels())}>{busy === 'detect' ? <Spinner /> : <Icon name="refresh" />} {tr('Look again')}</button>
         </div>

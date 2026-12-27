@@ -28,10 +28,11 @@ export const API_SHAPES = {
   toolchain: { detected: [{ dir: '.', test: { id: 'node-test', cmd: 'node --test' }, build: null, lint: { id: 'eslint' } }], supported: {}, counts: {} },
   modelAssignments: {
     auto: true, duels: false, configured: 'qwen3.6', detectedAt: now,
-    models: [{ id: 'qwen3.6', usable: true }, { id: 'big:480b-cloud', remote: true, usable: false }],
+    models: [{ id: 'qwen3.6', usable: true, pickable: true, paramsB: 36 }, { id: 'small:7b', usable: true, pickable: true, paramsB: 7 }, { id: 'big:480b-cloud', remote: true, usable: false, pickable: true }, { id: 'mute:8b', usable: false, pickable: false }],
     agents: [
-      { agent: 'implementer', manager: 'Quality', model: 'qwen3.6', source: 'phase', reason: 'the configured model', pinned: null, pinUnavailable: false, assigned: null, record: [{ model: 'qwen3.6', decided: 5, landed: 4, trials: 5 }] },
-      { agent: 'security', manager: 'Risk', model: 'qwen3.6', source: 'phase', reason: 'the configured model', pinned: 'gone:7b', pinUnavailable: true, assigned: null, record: [] },
+      { agent: 'implementer', manager: 'Quality', model: 'qwen3.6', source: 'phase', reason: 'the configured model', pinned: null, pinUnavailable: false, allowed: [], way: 'manager', assigned: null, record: [{ model: 'qwen3.6', decided: 5, landed: 4, trials: 5 }] },
+      { agent: 'security', manager: 'Risk', model: 'qwen3.6', source: 'phase', reason: 'the configured model', pinned: 'gone:7b', pinUnavailable: true, allowed: [], way: 'fixed', assigned: null, record: [] },
+      { agent: 'docs', manager: 'Context', model: 'small:7b', source: 'allowed', reason: 'the strongest of the models it may use', pinned: null, pinUnavailable: false, allowed: ['small:7b'], way: 'among', assigned: null, record: [] },
     ],
     history: [{ id: 1, ts: now, agent: 'security', decided_by: 'operator', model: 'gone:7b', previous: null, kind: 'pinned', reason: 'pinned by the operator' }],
   },

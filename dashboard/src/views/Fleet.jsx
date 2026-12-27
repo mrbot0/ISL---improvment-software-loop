@@ -5,9 +5,10 @@ import { useLive } from '../live.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import AgentCard from '../components/AgentCard.jsx';
 import AgentPanel from '../components/fleet/AgentPanel.jsx';
+import FindAgents from '../components/fleet/FindAgents.jsx';
 import ImportPlugin from '../components/fleet/ImportPlugin.jsx';
 import NewAgent from '../components/fleet/NewAgent.jsx';
-import { TRADES, pickAgents, pluginsOf, tradeOf } from '../components/fleet/trades.js';
+import { pickAgents, pluginsOf } from '../components/fleet/trades.js';
 import Icon from '../components/Icon.jsx';
 import { Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
@@ -30,7 +31,6 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
   const on = agents.filter((a) => a.enabled).length;
   const plugins = useMemo(() => pluginsOf(agents), [agents]);
   const shown = useMemo(() => pickAgents(agents, wanted), [agents, wanted]);
-  const trades = Object.keys(TRADES).filter((t) => agents.some((a) => tradeOf(a) === t));
 
   const attempt = async (fn, done) => {
     try {
@@ -69,7 +69,7 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
       </PageHeader>
 
       {!agents.length && <div className="card"><Empty icon="agents" title={tr('No agents in this project')} hint={tr('They are created when the project is opened. Reload the page in a moment.')} /></div>}
-      {agents.length > 0 && <Find wanted={wanted} onChange={(p) => setWanted((w) => ({ ...w, ...p }))} trades={trades} plugins={plugins} shown={shown.length} all={agents.length} />}
+      {agents.length > 0 && <FindAgents wanted={wanted} onChange={(p) => setWanted((w) => ({ ...w, ...p }))} agents={agents} shown={shown.length} />}
       {agents.length > 0 && !shown.length && <div className="card"><Empty icon="search" title={tr('No agent like this')} hint={tr('Try with fewer words, or with all the kinds.')} /></div>}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {shown.map((a) => (
@@ -107,31 +107,6 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
           toast={toast}
         />
       )}
-    </div>
-  );
-}
-
-/** With a plugin the agents become a hundred: a word, what they do and where they come from are enough to find one. */
-function Find({ wanted, onChange, trades, plugins, shown, all }) {
-  const { text, trade, from } = wanted;
-  return (
-    <div className="flex flex-wrap items-center gap-3 text-[12px]" role="search">
-      <input type="search" value={text} onChange={(e) => onChange({ text: e.target.value })} aria-label={tr('Find an agent')} placeholder={tr('Find an agent')} className="input w-56 py-1 text-[12px]" />
-      {trades.length > 1 && (
-        <div role="group" aria-label={tr('What they do')} className="flex flex-wrap rounded-lg border border-ink-700 p-0.5">
-          {['all', ...trades].map((t) => (
-            <button key={t} type="button" aria-pressed={trade === t} onClick={() => onChange({ trade: t })} className={`rounded-md px-2.5 py-1 ${trade === t ? 'bg-ink-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{t === 'all' ? tr('All the agents') : tr(TRADES[t].group)}</button>
-          ))}
-        </div>
-      )}
-      {plugins.length > 0 && (
-        <select className="input w-auto py-1 text-[12px]" aria-label={tr('Where they come from')} value={from} onChange={(e) => onChange({ from: e.target.value })}>
-          <option value="">{tr('From everywhere')}</option>
-          <option value="isl">{tr('Come with ISL')}</option>
-          {plugins.map((p) => <option key={p.name} value={p.name}>{p.title}</option>)}
-        </select>
-      )}
-      <span role="status" className="text-slate-500">{shown < all ? tr('{n} of {m} shown', { n: shown, m: all }) : ''}</span>
     </div>
   );
 }

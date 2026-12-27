@@ -146,6 +146,69 @@ test('a pin on a model that cannot do the job is refused with a reason', async (
   assert.throws(() => MA.pinModel('nobody', 'base:8b'), /unknown agent/);
 });
 
+test('an agent uses only the models a person let it use, whoever is choosing', async () => {
+  await install([{ id: 'base:8b', b: 8 }, { id: 'big:30b', b: 30 }, { id: 'small:7b', b: 7 }, { id: 'some-coder:14b', b: 14 }]);
+  const now = (id) => MA.modelForAgent(id);
+  MA.chooseModels({ agents: ['security', 'docs'], way: 'among', models: ['small:7b', 'some-coder:14b', 'small:7b'], by: 'me' });
+  assert.deepEqual([now('security').model, now('security').source], ['some-coder:14b', 'allowed'], 'the configured one is not among them: the strongest of those');
+  assert.equal(now('quality').source, 'phase', 'the others are as they were');
+  const row = (id) => MA.assignmentsSnapshot().agents.find((a) => a.agent === id);
+  assert.deepEqual([row('security').way, row('security').allowed, row('quality').way, row('quality').allowed], ['among', ['small:7b', 'some-coder:14b'], 'manager', []]);
+
+  // It fails: its manager moves it, and there is a stronger one it may not use.
+  history('security', 'some-coder:14b', { failed: 6 });
+  MA.reviewAssignments('Security');
+  assert.notEqual(now('security').model, 'big:30b');
+  assert.equal(MA.escalationFor('security', 'some-coder:14b'), null, 'nobody stronger among them');
+  assert.equal(MA.escalationFor('security', 'small:7b'), 'some-coder:14b');
+  assert.equal(MA.escalationFor('quality', 'base:8b'), 'some-coder:14b');
+  assert.equal(MA.rivalOf('docs', 'some-coder:14b'), null, 'the other one is too small');
+  assert.equal(MA.rivalOf('quality', 'some-coder:14b'), 'big:30b');
+
+  // With the usual one among them, its manager starts from there.
+  MA.chooseModels({ agents: ['security'], way: 'among', models: ['base:8b', 'small:7b'] });
+  assert.deepEqual([now('security').model, now('security').source], ['base:8b', 'phase']);
+
+  // None is there any more: another is not taken in secret.
+  await install([{ id: 'base:8b', b: 8 }, { id: 'big:30b', b: 30 }]);
+  assert.deepEqual([now('docs').model, now('docs').unavailable], ['small:7b', true]);
+  MA.reviewAssignments('Context');
+  assert.equal(now('docs').model, 'small:7b');
+  assert.deepEqual(MA.withoutModel(), [{ agent: 'docs', models: ['small:7b', 'some-coder:14b'] }], 'the inbox says so');
+
+  MA.chooseModels({ agents: ['security', 'docs'], way: 'manager' });
+  assert.deepEqual([now('docs').model, row('docs').way, row('security').allowed], ['base:8b', 'manager', []]);
+});
+
+test('one model always, or only some: the last word of the person is the one that counts', async () => {
+  await install([{ id: 'base:8b', b: 8 }, { id: 'big:30b', b: 30 }, { id: 'mute:8b', b: 8, tools: false }, { id: 'far:70b', b: 70, remote: true }]);
+  const row = () => MA.assignmentsSnapshot().agents.find((a) => a.agent === 'tests');
+  MA.chooseModels({ agents: 'tests', way: 'among', models: ['base:8b'] });
+  MA.chooseModels({ agents: 'tests', way: 'fixed', models: ['big:30b'] });
+  assert.deepEqual([row().way, row().model, row().allowed], ['fixed', 'big:30b', []]);
+  MA.chooseModels({ agents: 'tests', way: 'among', models: ['base:8b'] });
+  assert.deepEqual([row().way, row().model, row().pinned], ['among', 'base:8b', null]);
+  MA.pinModel('tests', null);
+  assert.equal(row().way, 'manager');
+  for (const [bad, why] of [
+    [{ agents: [], way: 'manager' }, /which agents/], [{ agents: ['tests'], way: 'whatever' }, /how the model/], [{ agents: ['tests'], way: 'among' }, /at least one/],
+    [{ agents: ['tests'], way: 'fixed', models: ['base:8b', 'big:30b'] }, /one model/], [{ agents: ['tests', 'nobody'], way: 'manager' }, /unknown agent/],
+    [{ agents: ['tests'], way: 'among', models: ['gone:1b'] }, /not installed/], [{ agents: ['tests', 'docs'], way: 'among', models: ['base:8b', 'mute:8b'] }, /call tools/],
+  ]) assert.throws(() => MA.chooseModels(bad), (e) => e.status === 400 && why.test(e.message), JSON.stringify(bad));
+  assert.equal(row().way, 'manager', 'a refused choice changes nothing');
+  assert.equal(MA.assignmentsSnapshot().agents.find((a) => a.agent === 'docs').way, 'manager');
+});
+
+test('who judges or advises reads with the model a person chose for it', async () => {
+  await install([{ id: 'base:8b', b: 8 }, { id: 'big:30b', b: 30 }, { id: 'other:9b', b: 9 }]);
+  assert.deepEqual(MA.readerFor('security', 'review', ['base:8b']), MA.reviewerFor('review', ['base:8b']), 'nobody chose: as for the reviewer');
+  MA.chooseModels({ agents: ['security'], way: 'fixed', models: ['base:8b'] });
+  assert.deepEqual(MA.readerFor('security', 'review', ['base:8b']), { model: 'base:8b', sameAsWriter: true }, 'a person said so');
+  MA.chooseModels({ agents: ['security'], way: 'among', models: ['base:8b', 'other:9b'] });
+  assert.deepEqual(MA.readerFor('security', 'review', ['other:9b']), { model: 'base:8b', sameAsWriter: false }, 'among those, not the one that wrote it');
+  assert.equal(MA.readerFor('security', 'review', []).model, 'other:9b');
+});
+
 test('switching automatic choice off returns every agent to the configured model', async () => {
   await install([{ id: 'base:8b', b: 8 }, { id: 'some-coder:8b', b: 8 }]);
   MA.reviewAssignments('Security');
@@ -208,6 +271,16 @@ test('a failed task gets one more attempt on a stronger model, told what went wr
   finishTask(taskId, 'done', '', []); updateIteration(it, { status: 'committed' });
   const s = agentModelStats('tests');
   assert.deepEqual([s.get('base:8b').failed, s.get('mid:14b').landed], [1, 1], 'and both results are remembered');
+});
+
+test('with none of the models it may use, no attempt is made and no model gets the blame', async () => {
+  const calls = []; const recorded = [];
+  const r = await runWithEscalation({
+    task: { agent: 'docs', title: 't' }, iterationId: 1, taskId: 1, attempt: async (a) => { calls.push(a); return win; }, record: (x) => recorded.push(x),
+    choose: () => ({ model: 'gone:7b', source: 'allowed', unavailable: true }), escalate: () => 'big:30b',
+  });
+  assert.deepEqual([calls, recorded, r.ok], [[], [], false]);
+  assert.match(r.error, /may use is installed now \(gone:7b\)/);
 });
 
 test('no stronger model, a pinned model, or a stop: exactly one attempt', async () => {

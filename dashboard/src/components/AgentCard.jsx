@@ -1,7 +1,7 @@
 import { Spinner, ago } from './ui.jsx';
 import Icon from './Icon.jsx';
 import Switch from './fleet/Switch.jsx';
-import { TRADES, metaOf, tradeOf } from './fleet/trades.js';
+import { TRADES, fromPlugin, metaOf, tradeOf } from './fleet/trades.js';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -12,7 +12,7 @@ import { say } from '../serverText.js';
 export default function AgentCard({ agent, isRunning, isQueued, liveThought, model, record, toReview = 0, lastRun, onOpen, onRun, onToggle }) {
   const meta = metaOf(agent);
   const trade = tradeOf(agent);
-  const from = agent.custom?.plugin;
+  const from = fromPlugin(agent);
   const called = agent.custom?.called?.times;
 
   return (

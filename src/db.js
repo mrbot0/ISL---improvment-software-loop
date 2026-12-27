@@ -294,7 +294,7 @@ export const agentCards = () => listAgents().map(({ systemPrompt, custom, ...a }
   ...a,
   custom: custom && {
     theme: custom.theme, owner: custom.owner, role: custom.role ?? 'writes', called: custom.called ?? null,
-    plugin: custom.plugin ? { name: custom.plugin.name, title: custom.plugin.title, version: custom.plugin.version, root: custom.plugin.root } : null,
+    plugin: custom.plugin ? { name: custom.plugin.name, title: custom.plugin.title, version: custom.plugin.version, root: custom.plugin.root, ours: !!custom.plugin.ours } : null,
   },
 }));
 

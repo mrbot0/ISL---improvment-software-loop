@@ -3,7 +3,7 @@ import { noteCalled } from '../agents/plugins.js';
 import { SPECIALIST_POINTS } from '../core/answerShapes.js';
 import { getQualityGates } from '../core/governance.js';
 import { languageRule } from '../core/language.js';
-import { reviewerFor } from '../core/modelAssignments.js';
+import { readerFor } from '../core/modelAssignments.js';
 import { isTestPath } from '../core/projectRoots.js';
 import { llmGate } from '../core/semaphore.js';
 import { DATA_RULE } from '../core/untrusted.js';
@@ -75,13 +75,17 @@ export function reasonToCall(agent, files, about = '') {
   return c.facts.includes('any_code') && code.length ? { weight: 1, files: code, why: 'any_code' } : null;
 }
 
-/** The ones to call, at most `most`: first who is called for exactly this, then who was called least so far. */
+/**
+ * The ones to call, at most `most`: first who is called for exactly this, then who was called least so far. They take
+ * turns, so where security is touched one of the places is kept for it: it must not wait for its turn.
+ */
 export function whoReads({ files, about = '', agents = customAgents(), most = getQualityGates().specialists }) {
-  return agents.filter((a) => a.enabled && a.role === 'reviews')
+  const all = agents.filter((a) => a.enabled && a.role === 'reviews')
     .map((agent) => ({ agent, call: reasonToCall(agent, files, about) }))
     .filter((r) => r.call)
-    .sort((a, b) => b.call.weight - a.call.weight || (a.agent.called?.times || 0) - (b.agent.called?.times || 0) || a.agent.id.localeCompare(b.agent.id))
-    .slice(0, most);
+    .sort((a, b) => b.call.weight - a.call.weight || (a.agent.called?.times || 0) - (b.agent.called?.times || 0) || a.agent.id.localeCompare(b.agent.id));
+  const guard = most > 1 ? all.find((r) => r.call.weight === 3 && r.agent.theme === 'security') : null;
+  return (guard ? [guard, ...all.filter((r) => r !== guard)] : all).slice(0, most);
 }
 
 /* ------------------------------------ what one of them is asked ------------------------------------ */
@@ -136,7 +140,7 @@ export async function askSpecialists({ diff, tasks = [], writers = [], iteration
   const read = await Promise.all(called.map(async ({ agent, call }) => {
     const said = { id: agent.id, name: agent.name, why: call.why, points: [] };
     try {
-      const { model } = reviewerFor('review', writers);
+      const { model } = readerFor(agent.id, 'review', writers);
       const system = reviewPieces(agent.id).map((p) => p.text).join('\n\n');
       const parts = splitDiff(files.filter((f) => call.files.includes(f.path)).map((f) => f.text).join(''), partFor(model, system.length));
       said.model = model;

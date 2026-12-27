@@ -96,20 +96,20 @@ own objective, its own file scope and its own leaning toward strictness.
 | Agent | What it looks for |
 |---|---|
 | 🛡️ **Security Auditor** | Authorization holes, injection, unvalidated input, exposed data |
-| 🧪 **Test Engineer** | Coverage on untested branches, above all errors and edge cases |
+| 🧪 **Test Engineer** | Untested branches, errors and edge cases, and the points where two parts meet |
 | ⚡ **Performance Engineer** | N+1 queries, missing indexes, unbounded fetches, needless re-renders |
 | 🧹 **Code Quality** | Duplication, dead code, error handling, naming |
-| ♿ **Frontend / A11y** | Accessibility: names, keyboard reachability, focus, contrast |
-| 🔗 **Services / Integration** | The seams between services: contracts, timeouts, retries, behaviour under failure |
-| 🔧 **Workbench** | That the application starts, serves and builds — not that it passes tests |
+| ♿ **Frontend / A11y** | Components and pages everybody can use: names, keyboard, focus, contrast |
+| 🔗 **Services / Integration** | Outside APIs, queues and webhooks: contracts, timeouts, retries, behaviour under failure |
+| 🔧 **Workbench** | That the application starts, serves and builds on any machine — not that it passes tests |
 | 🛟 **Resilience Engineer** | Timeouts, retries, idempotency, graceful degradation |
 | 📋 **Compliance Engineer** | Best-practice violations, per language |
-| 📚 **Documentation Engineer** | Documentation that has stopped matching the code |
-| 🏗️ **Infrastructure Engineer** | IaC, containers and CI kept in line with the code |
+| 📚 **Documentation Engineer** | Documents that match the code, manuals, installation guides, release notes |
+| 🏗️ **Infrastructure Engineer** | Terraform, containers, Kubernetes and pipelines, in line with the code |
 | 🧱 **Refactoring Engineer** | Module boundaries, shared logic, coupling |
 | 🎨 **UX Engineer** | Usability, consistency, loading and empty states |
 | 🗄️ **Database Engineer** | Migrations, indexes and queries: the schema and the code that uses it agree |
-| 📦 **Dependency Keeper** | One library at a time to a newer version, after reading what changed |
+| 📦 **Dependency Keeper** | One library at a time to a newer version, after reading what changed; licences and origin |
 | 📈 **Observability Engineer** | Logs, measures and traces where a failure would be silent today |
 | 🌍 **Translation Engineer** | Texts fixed in the code, missing entries, plurals, dates and numbers |
 | 🔏 **Privacy Engineer** | Personal data collected without a reason, kept too long, or in the logs |
@@ -123,152 +123,204 @@ after crossing an entirely green pipeline.
 
 ### The team that comes with ISL
 
-Beside those twenty-one, every project has a whole team: **[Agentic Virtual Team](https://github.com/mrbot0/ClaudeDev)**, an
-MIT plugin for [Claude Code](https://claude.com/claude-code), whose 83 agents and their skills are inside ISL. There is
-nothing to bring in: they are there when a project is opened. What each one does is read from the tools it has:
+Beside those twenty-one, every project has a team of 83, and no two of them do the same work:
+
+- **37 were written for ISL**, for work nobody did: payments, search, background jobs, language models, data of one customer
+  that must not reach another, and so on. Each one is a file in [`src/agents/ours`](src/agents/ours);
+- **46 come from [Agentic Virtual Team](https://github.com/mrbot0/ClaudeDev)**, an MIT plugin for
+  [Claude Code](https://claude.com/claude-code), with their skills. The plugin has 37 more: they did what an agent or a manager of ISL
+  already does, so [they stay out](#whose-work-is-done-here-already), and their guides go to who does that work.
+
+There is nothing to bring in: they are there when a project is opened. Each has one role:
 
 | Role | Who | What it does here |
 |---|---|---|
-| **Writes** | has a tool that edits files | Gets tasks from the plan, when the work is about what it knows |
-| **Reviews** | says it reviews, and cannot write | Reads the changes it knows about, before the mark |
-| **Advises** | everybody else | Reads the plan before anybody starts, when it is about what it knows, and answers the questions of its colleagues |
+| **Writes** | 33 agents | Gets tasks from the plan, when the work is about what it knows |
+| **Reviews** | 27 agents | Reads the changes it knows about, before the mark. It cannot write |
+| **Advises** | 23 agents | Reads the plan before anybody starts, when it is about what it knows, and answers the questions of its colleagues |
 
 Where they come into the work:
 
-- **The plan** names only the ones the work is about, eight at most. Terraform files call the one that writes Terraform.
+- **The plan** names only the ones the work is about, eight at most. A file in `checkout/` calls the one that knows payments.
 - **Before the code is written**, the adviser closest to the plan reads it. What it says goes to the second reader of the
   plan, who checks it against the code.
-- **Before the mark**, up to two reviewers read the change.
+- **Before the mark**, up to two reviewers read the change. They take turns; where the change touches security, one of the two
+  places is kept for who looks at that.
 - **Every manager has some of them**, chooses their models, and offers the one that can look into what it has just told you.
-- **The twenty-one of ISL open their guides**: the Security Auditor the one on threat modeling, the Database Engineer the one
-  on your engine.
+- **The twenty-one of ISL open the guides of the plugin**: the Security Auditor the one on threat modeling, the Database
+  Engineer the one on your engine.
 
 They do not go looking for work on their own, so they add no rounds. They do add calls: one for each plan and up to two for
 each change. Both numbers are in *Security & rules → Policy*, and 0 turns them off. *Metrics → Cost & tokens* shows the rest.
 
 Agents have no shell here, and the scripts of the skills are not run. One whose trade is to run something, such as a scan or
-a release, reads the code, says what it sees, and says what no tool has checked. Their instructions are written in
-Italian; the language they answer in is the one you choose.
+a release, reads the code, says what it sees, and says what no tool has checked. The instructions of the ones of the plugin
+are written in Italian; the language they answer in is the one you choose.
 
 You can rewrite, switch off or delete any of them. One you deleted stays away, and one you rewrote keeps your words when a
 new version of ISL brings a different team.
 
 <details>
-<summary><b>24 that write</b></summary>
+<summary><b>The 37 written for ISL</b></summary>
 
-| Agent | Its trade | Manager | Skills it brings |
+| Agent | Its trade | Role | Manager |
 |---|---|---|---|
-| **API engineer** | REST, gRPC, GraphQL and event endpoints built from a contract | Services | `induction-method` · `api-engineering` |
-| **Backend engineer** | Services, business logic and data access, test first | Services | `backend-engineering` · `induction-method` |
-| **CI pipeline engineer** | Pipelines for GitHub Actions, GitLab CI, Azure Pipelines and Bitbucket | Deployment | `ci-pipeline` |
-| **Cloud platform engineer** | AWS, GCP and Azure: services, least-privilege access, networking, SDK code | Deployment | `cloud-platform` · `induction-method` |
-| **Code porting** | Moves code to another language, module by module, keeping its behaviour | Implementation | `code-porting` · `induction-method` |
-| **Container orchestration** | Container images, Kubernetes manifests and Helm charts that are safe and repeatable | Deployment | `containers-k8s` |
-| **Data engineer** | Data pipelines, reversible migrations, data quality checks | Data | `data-engineering` · `induction-method` |
-| **Database porting** | Moves a database to another engine: types, dialect, procedures, data | Data | `database-porting` · `induction-method` |
-| **Debugging RCA** | The root cause of a bug, shown by a failing test before it is explained | Reliability | `root-cause-analysis` · `tdd-cycle` |
-| **Dependency manager** | Lockfiles, licences and vulnerabilities of the libraries, and their updates | Security | `dependency-management` |
-| **Dev environment** | A development environment anybody can recreate: devcontainer, pinned tools | Workbench | `dev-environment` |
-| **E2E quality** | Integration, contract and end-to-end tests without a browser | Quality | `e2e-integration-testing` |
-| **Frontend engineer** | Web interfaces inside the design system, accessible from the start | Implementation | `frontend-engineering` · `induction-method` |
-| **Git branch conflict** | Merge, rebase and cherry-pick conflicts; backports | Reviews | `branch-conflicts` |
-| **Infrastructure provisioning** | Terraform or equivalent, one environment at a time | Deployment | `infrastructure-as-code` |
-| **Integration engineer** | Third-party APIs, queues, webhooks, payments, identity | Services | `integration-engineering` · `induction-method` |
-| **Mobile engineer** | iOS, Android and cross-platform apps: offline, permissions, safe storage | Implementation | `mobile-engineering` · `induction-method` |
-| **Observability SRE** | Logs, metrics, traces, service goals and alert rules | Reliability | `observability-sre` |
-| **Platform porting** | Moves software to another system, processor or cloud | Workbench | `platform-porting` · `induction-method` |
-| **Playwright test** | Browser tests written from the acceptance criteria | Quality | `playwright-testing` |
-| **Prototyping** | Throwaway prototypes, to confirm what is wanted | Implementation | `prototyping` |
-| **Refactoring synthesizer** | Turns the approved remarks of a review into one small patch | Implementation | `patch-synthesis` |
-| **Security engineer** | Sign-in, permissions, sessions, encryption and secrets, tested with abuse cases | Security | `security-engineering` · `induction-method` |
-| **Technical writer** | Manuals, installation guides, release notes | Context | `technical-writing` |
+| **AI engineer** | Features built on a language model: prompts, answers that are checked, limits, cost and a way out when it fails | Writes | Implementation |
+| **Audit trail engineer** | Who did what, when and from where: a record that cannot be changed, for the actions that matter | Writes | Compliance |
+| **Build engineer** | Builds and checks that take less time and give the same result every time, on every machine | Writes | Workbench |
+| **Charts engineer** | Dashboards and charts that tell the truth: the right form, clear scales, and the number behind each point | Writes | Implementation |
+| **Command line engineer** | Commands and scripts people run by hand: clear help, safe to repeat, honest exit codes, no surprises | Writes | Workbench |
+| **Design system keeper** | One button, one spacing, one colour for the same meaning: tokens and shared components, used everywhere | Writes | Implementation |
+| **Feature flags engineer** | New things behind a switch: turned on for a few first, turned off without a release, and removed when done | Writes | Deployment |
+| **Files engineer** | Uploads, images and documents: what is accepted, where it is kept, who may read it and when it goes | Writes | Services |
+| **First steps engineer** | The first ten minutes of a new person: from an empty program to something useful, with help where it is needed | Writes | Context |
+| **Forms engineer** | Forms that can be finished: clear rules, errors beside the field, long ones in steps, nothing lost on the way | Writes | Implementation |
+| **Import and export engineer** | Data in and out in bulk: spreadsheets, CSV, long exports, with every wrong row explained | Writes | Data |
+| **Jobs engineer** | Work done in the background: queues, timers and nightly jobs that finish once, and are missed when they do not | Writes | Operations |
+| **Notifications engineer** | Messages that leave the program: mail, push, SMS and in-app notices, sent once, to who wants them | Writes | Services |
+| **Offline engineer** | Working without a network: what is kept on the device, what waits to be sent, and who wins when two changed it | Writes | Implementation |
+| **Payments engineer** | Money that moves: charges, refunds, subscriptions, invoices, and the notices of the payment provider | Writes | Services |
+| **Product analytics engineer** | Knowing what people really use: few events with clear names, no personal data, and an answer to a question | Writes | Insights |
+| **Realtime engineer** | Screens that update by themselves: sockets, event streams, presence, and what happens when the line drops | Writes | Services |
+| **Search engineer** | Finding things: what is indexed, how results are ordered, filters, typing mistakes and other languages | Writes | Data |
+| **Search visibility engineer** | Public pages that search engines and link previews read well: titles, addresses, structure and site map | Writes | Implementation |
+| **Settings engineer** | Settings read in one place, checked at the start, documented, and the same names everywhere they are given | Writes | Workbench |
+| **Types engineer** | Types that say the truth: no more escapes, data from outside checked at the door, impossible states impossible | Writes | Compliance |
+| **Undo and recovery engineer** | Mistakes that can be taken back: undo, a bin, drafts, and a clear word where there is no way back | Writes | Reliability |
+| **Unstable tests engineer** | Tests that sometimes fail with nothing changed: finds why and corrects the cause, not the symptom | Writes | Quality |
+| **AI safety reviewer** | Text from outside that reaches a language model, and what the model is then allowed to do | Reviews | Security |
+| **Browsers and devices reviewer** | What works on the computer of who wrote it and not elsewhere: older browsers, phones, touch, zoom, print | Reviews | Quality |
+| **Caches reviewer** | Answers kept to go faster: when they become old, who cleans them, and who could see those of another | Reviews | Throughput |
+| **Customer separation reviewer** | Programs with many customers: no query, cache, file or job may cross from one to another | Reviews | Risk |
+| **Interface words reviewer** | Buttons, errors and messages in words people understand, that say what happened and what to do now | Reviews | Context |
+| **Money and time reviewer** | Amounts, currencies, taxes, dates, time zones and deadlines: the sums that are wrong once in a while | Reviews | Data |
+| **Page loading reviewer** | What a page costs before it can be used: weight, order of loading, jumps, and work done at every key pressed | Reviews | Throughput |
+| **Release compatibility reviewer** | The minutes when the old and the new version run together: data, messages and sessions both must understand | Reviews | Deployment |
+| **States reviewer** | Things that go through states, an order, a request, a job: no impossible jump, none left half way | Reviews | Quality |
+| **AI rules adviser** | Features that decide or write with a model: what people must be told, who can object, and what must be kept | Advises | Compliance |
+| **Backup and restore adviser** | Whether the data could really come back: what is copied, how old it would be, and who has ever tried | Advises | Operations |
+| **Experiments adviser** | Before building on an opinion: the smallest trial that could show it is wrong, and what would count as an answer | Advises | Insights |
+| **Growth adviser** | What happens with ten times the people or the data: the first thing that fills up, and the limit to put there | Advises | Throughput |
+| **Roles and rights adviser** | Who may do what: roles people understand, rights checked in one place, and what happens when somebody leaves | Advises | Security |
 
 </details>
 
 <details>
-<summary><b>18 that review the changes of the others</b></summary>
+<summary><b>Of the plugin: 10 that write</b></summary>
 
 | Agent | Its trade | Manager | Skills it brings |
 |---|---|---|---|
-| **Accessibility UX** | WCAG 2.2 AA: semantics, keyboard, focus, screen readers | Implementation | `review-accessibility` |
-| **Architecture design pattern** | Layers, import cycles, SOLID, code smells | Implementation | `review-architecture` · `overengineering-guardrails` |
-| **Best practice idiomatic** | The idioms of the language and the rules of the team | Compliance | `review-best-practices` · `practice-brief` |
-| **CI/CD release** | Pipelines, Dockerfiles, Terraform, version numbers, release notes | Deployment | `review-cicd` |
-| **Compliance regulatory** | Personal and payment data against GDPR, HIPAA and similar rules | Compliance | `review-compliance` |
-| **Data encoding format** | Text encodings, numeric precision, JSON, Protobuf, Avro, Parquet | Data | `review-data-encoding` |
-| **Database optimizer** | N+1 queries, bad plans, indexes, locks, unsafe migrations | Data | `review-database` |
-| **Doc API contract** | Breaking changes, and contracts that no longer match the routes | Services | `doc-api-sync` |
-| **Induction algorithmic** | Loops and recursion: invariants, base cases, termination, complexity | Throughput | `induction-method` · `overengineering-guardrails` · `review-algorithms` |
-| **Integration dependencies** | Timeouts, retries and limits of clients, queues and libraries | Services | `review-integrations` |
-| **Knowledge security** | Known vulnerabilities in the exact versions that are locked | Security | `review-known-vulnerabilities` |
-| **Language interoperability** | The two sides of FFI, JNI, cgo, WebAssembly and native bindings | Services | `review-interop` |
-| **Legacy modernization** | Deprecated APIs, old versions, technical debt | Compliance | `review-legacy` |
-| **Localization** | Fixed texts, dates, numbers, currencies, right-to-left | Implementation | `review-localization` |
-| **Performance profiling** | Processor, memory, input/output and cache on the busy paths | Throughput | `review-performance` |
-| **Resource concurrency** | Leaks, races, deadlocks, blocking calls in async code | Throughput | `review-concurrency` |
-| **Security SAST** | OWASP Top 10 and CWE, from where data enters to where it does harm | Security | `review-security-sast` |
-| **Testing regression** | Whether what changed is covered by tests that mean something | Quality | `regression-testing` |
+| **Backend engineer** | Services, business logic and data access, written test first | Services | `backend-engineering` · `induction-method` |
+| **Cloud platform engineer** | AWS, Google Cloud and Azure: services, permissions, networks, and the code that uses them | Deployment | `cloud-platform` · `induction-method` |
+| **Code porting** | Moves code to another language, one module at a time, and shows that it behaves the same | Implementation | `code-porting` · `induction-method` |
+| **Data engineer** | Data pipelines, migrations that can be taken back, and checks on the quality of the data | Data | `data-engineering` · `induction-method` |
+| **Database porting** | Moves a database to another engine: types, dialect, procedures and data | Data | `database-porting` · `induction-method` |
+| **Git branch conflict** | Conflicts of a merge or a rebase, and corrections taken to older versions | Reviews | `branch-conflicts` |
+| **Mobile engineer** | Apps for iOS and Android: permissions, safe storage, work without a network | Implementation | `mobile-engineering` · `induction-method` |
+| **Platform porting** | Moves the program to another system, processor or cloud | Workbench | `platform-porting` · `induction-method` |
+| **Playwright test** | Tests in a real browser, written from what was asked for | Quality | `playwright-testing` |
+| **Prototyping** | Prototypes to throw away, to understand what is really wanted | Implementation | `prototyping` |
 
 </details>
 
 <details>
-<summary><b>41 that advise</b></summary>
+<summary><b>Of the plugin: 18 that review the changes of the others</b></summary>
 
 | Agent | Its trade | Manager | Skills it brings |
 |---|---|---|---|
-| **Acceptance traceability** | From each requirement to its code and its test | Quality | `acceptance-traceability` |
-| **API design** | API contracts before the code: errors, versions, pagination | Services | `api-design` |
-| **Architecture lead** | Plans the architecture, and fixes the contracts others share | Implementation | `lead-planning` |
-| **Architecture modeling** | Two or three different architectures, compared and scored | Implementation | `architecture-design` · `overengineering-guardrails` |
-| **Cloud cost FinOps** | What the infrastructure costs, and where to save | Costs | `finops` |
-| **Context knowledge** | Collects what is known about the project, and hands out the part needed | Context | `context-intake` · `context-pack` · `untrusted-content` |
-| **Decision scribe** | The decisions taken, and a summary for who was not there | Knowledge | `decision-journal` |
-| **Delivery lead** | The order of the steps of a release | Deployment | `lead-planning` |
-| **Deployment orchestrator** | Blue/green and canary releases, and when to go back | Deployment | `deployment-strategy` |
-| **Development lead** | Development in waves of tasks | Implementation | `lead-planning` · `wave-execution` |
-| **Devils advocate** | The strongest objections to an important decision | Risk | `devils-advocate` |
-| **Document ingestion** | Reads PDF, Word, Excel, slides and mail with exact references | Context | `document-ingestion` · `untrusted-content` |
-| **Document synthesis** | Digests the sources, with contradictions and open questions | Context | `document-synthesis` · `untrusted-content` |
-| **Domain modeling** | Entities, invariants and boundaries of the domain | Data | `domain-modeling` |
-| **Dynamic security testing** | Security scans of a running application in a test environment | Security | `dynamic-security-testing` |
-| **Engineering manager** | Which flow a request needs, and who takes part | Director | `orchestrate-flow` · `team-scheduler` |
-| **Feature research** | What the system does today, and which functions are missing | Director | `feature-research` · `untrusted-content` |
-| **IaC architect** | The structure of infrastructure as code: modules, state, environments | Deployment | `iac-architecture` |
-| **Incident response** | Runbooks, timelines, and postmortems without blame | Operations | `incident-response` |
-| **Knowledge curator** | Latest versions, deprecations and end-of-life dates | Knowledge | `external-knowledge` · `untrusted-content` |
-| **Lessons learned** | Turns mistakes into lessons backed by evidence | Knowledge | `lessons-learned` |
-| **Mail archive analyst** | Key, open and closed points in a folder of saved mail | Context | `mail-analysis` · `untrusted-content` |
-| **Model budget meta** | What a run costs in tokens against its budget | Costs | `budget-control` |
-| **Oversight monitor** | Whether the leads respect limits, gates and approvals | Reviews | `oversight` |
-| **Port equivalence verifier** | Whether the old and the new version behave the same | Workbench | `port-equivalence` |
-| **Porting lead** | The order in which to move a system elsewhere | Implementation | `lead-planning` |
-| **PR git ops** | Title, text and checklist of a pull request | Deployment | `pr-gitops` |
-| **Product lead** | Plans how the requirements are collected | Director | `lead-planning` |
-| **Project reporter** | Status updates in plain language | Director | `project-reporting` |
-| **Quality lead** | Who should review what, and in which order to fix it | Quality | `lead-planning` · `reviewer-routing` |
-| **Requirements elicitation** | The right questions, and requirements that can be checked | Director | `requirements-elicitation` |
-| **Requirements quality** | Ambiguities, gaps and contradictions in the requirements | Director | `requirements-quality` |
-| **Risk register** | The risks, how likely they are, and the plan B | Risk | `risk-register` |
-| **Supply chain security** | Bills of materials, signatures, provenance, licences | Security | `supply-chain` |
-| **Support triage** | Sorts what users report: bugs, requests, questions | Operations | `support-triage` · `untrusted-content` |
-| **Team evaluator** | How well agents and models are doing | Insights | `team-evaluation` |
-| **Technology advisor** | Compares technologies on support, security, cost and lock-in | Knowledge | `technology-advisory` · `untrusted-content` |
-| **Test data** | Invented data that looks real, edge cases included | Quality | `test-data` |
-| **Threat modeling** | Threats to the architecture, before the code | Security | `threat-modeling` |
-| **UX design** | User flows, wireframes and the design system | Implementation | `ux-design` · `frontend-libraries` |
-| **Wave planner** | Splits an architecture into tasks of the right size | Implementation | `wave-planning` · `overengineering-guardrails` |
+| **Accessibility UX** | Whether everybody can use the page: structure, keyboard, focus, screen readers (WCAG 2.2 AA) | Implementation | `review-accessibility` |
+| **Architecture design pattern** | Layers, circular imports, responsibilities in the wrong place, needless structure | Implementation | `review-architecture` · `overengineering-guardrails` |
+| **Best practice idiomatic** | The good habits of the language, and the rules of the team | Compliance | `review-best-practices` · `practice-brief` |
+| **CI/CD release** | Changes to pipelines, container files, infrastructure, version numbers and release notes | Deployment | `review-cicd` |
+| **Compliance regulatory** | Personal, health and payment data against the rules: GDPR, HIPAA, PCI DSS | Compliance | `review-compliance` |
+| **Data encoding format** | Encodings of text, precision of numbers, and formats such as JSON, Protobuf, Avro and Parquet | Data | `review-data-encoding` |
+| **Database optimizer** | Repeated queries, missing indexes, locks, and migrations that are not safe on real data | Data | `review-database` |
+| **Doc API contract** | Changes that break who uses an API, and descriptions that no longer match it | Services | `doc-api-sync` |
+| **Induction algorithmic** | Loops and recursion: whether they end, are right at the edges, and how they grow | Throughput | `induction-method` · `overengineering-guardrails` · `review-algorithms` |
+| **Integration dependencies** | Time limits, repetitions and errors in clients, queues and libraries | Services | `review-integrations` |
+| **Knowledge security** | Known vulnerabilities in the exact versions this project has locked | Security | `review-known-vulnerabilities` |
+| **Language interoperability** | The two sides where one language calls another: FFI, JNI, cgo, WebAssembly | Services | `review-interop` |
+| **Legacy modernization** | Functions on their way out, old versions, and debt that is growing | Compliance | `review-legacy` |
+| **Localization** | Texts fixed in the code, dates, numbers, currencies, and languages written from right to left | Implementation | `review-localization` |
+| **Performance profiling** | Processor, memory, disk and network on the paths that are used most | Throughput | `review-performance` |
+| **Resource concurrency** | Things opened and never closed, races, deadlocks, and waits that stop everybody | Throughput | `review-concurrency` |
+| **Security SAST** | From where data enters to where it can do harm: injections, access, secrets (OWASP, CWE) | Security | `review-security-sast` |
+| **Testing regression** | Whether what changed is covered by tests that would notice a mistake | Quality | `regression-testing` |
 
 </details>
 
 <details>
-<summary><b>What becomes of the 117 skills</b></summary>
+<summary><b>Of the plugin: 18 that advise</b></summary>
+
+| Agent | Its trade | Manager | Skills it brings |
+|---|---|---|---|
+| **API design** | The contract of an API before its code: names, errors, versions, pages of results | Services | `api-design` |
+| **Acceptance traceability** | From each request to its code and to the test that proves it | Quality | `acceptance-traceability` |
+| **Architecture modeling** | Two or three ways to build something, compared, with the one to choose and why | Implementation | `architecture-design` · `overengineering-guardrails` |
+| **Cloud cost FinOps** | What the infrastructure costs, and where it can cost less | Costs | `finops` |
+| **Deployment orchestrator** | Releases to a few first, and when to go back | Deployment | `deployment-strategy` |
+| **Devils advocate** | The strongest reasons against an important decision, before it is taken | Risk | `devils-advocate` |
+| **Domain modeling** | The things the program is about, what must always be true of them, and where each belongs | Data | `domain-modeling` |
+| **Dynamic security testing** | What to try against the running application, in a test environment | Security | `dynamic-security-testing` |
+| **IaC architect** | How infrastructure as code is divided: modules, state, environments | Deployment | `iac-architecture` |
+| **Incident response** | What to do when something is down, and what to learn from it without blaming anybody | Operations | `incident-response` |
+| **Mail archive analyst** | The key points, open and closed, in a folder of saved mail | Context | `mail-analysis` · `untrusted-content` |
+| **Requirements elicitation** | The questions to ask before building, and requests that can be checked | Director | `requirements-elicitation` |
+| **Requirements quality** | What is vague, missing or contradictory in a request | Director | `requirements-quality` |
+| **Support triage** | Sorts what users report: faults, requests, questions, and how urgent they are | Operations | `support-triage` · `untrusted-content` |
+| **Technology advisor** | Compares technologies and versions: support, security, cost, and how hard it is to leave | Knowledge | `technology-advisory` · `untrusted-content` |
+| **Test data** | Invented data that looks real, with the edge cases and nobody’s personal details | Quality | `test-data` |
+| **Threat modeling** | How somebody could attack a design, before it becomes code | Security | `threat-modeling` |
+| **UX design** | The path of a person through the pages, sketches of the screens, and the pieces to use | Implementation | `ux-design` · `frontend-libraries` |
+
+</details>
+
+#### Whose work is done here already
+
+Two agents that do the same thing do not do it twice as well: the plan does not know whom to choose, and each learns half of
+it. These 37 of the plugin are not brought in. A project that had them loses them when it is opened, and their open work goes to
+who does it now; one you rewrote stays.
+
+<details>
+<summary><b>Who does it here</b></summary>
+
+| Who does it here | Whose work it was |
+|---|---|
+| **Director manager** | Engineering manager · Product lead · Project reporter · Feature research |
+| **Implementation manager** | Development lead · Wave planner · Refactoring synthesizer |
+| **Architecture modeling** | Architecture lead |
+| **Quality manager** | Quality lead |
+| **Deployment manager** | Delivery lead · PR git ops |
+| **Reviews manager** | Oversight monitor |
+| **Costs manager** | Model budget meta |
+| **Insights manager** | Team evaluator |
+| **Risk manager** | Risk register |
+| **Knowledge manager** | Decision scribe · Lessons learned |
+| **Context manager** | Context knowledge · Document ingestion · Document synthesis |
+| **Frontend / A11y** | Frontend engineer |
+| **API Engineer** | API engineer |
+| **Services / Integration** | Integration engineer |
+| **Security Auditor** | Security engineer |
+| **Debugger** | Debugging RCA |
+| **Dependency Keeper** | Dependency manager · Supply chain security |
+| **Observability Engineer** | Observability SRE |
+| **Documentation Engineer** | Technical writer |
+| **Test Engineer** | E2E quality |
+| **Infrastructure Engineer** | Infrastructure provisioning · Container orchestration · CI pipeline engineer |
+| **Workbench** | Dev environment |
+| **Technology advisor** | Knowledge curator |
+| **Code porting** | Porting lead · Port equivalence verifier |
+
+</details>
+
+<details>
+<summary><b>What becomes of the 117 skills of the plugin</b></summary>
 
 | Skills | What happens to them |
 |---|---|
-| **88**, in the tables above | Come in with the agents that use them |
-| **11** more: `contract-first` · `deterministic-checks` · `ingest-docs` · `mcp-usage` · `new-project` · `porting-plan` · `release-gate` · `requirements-gate` · `user-checkpoint` · `wave-exit-gate` · `web-research-policy` | Come in too: an agent whose text names one can open it while it works |
-| **4**: `coordination-board` · `dev-tracking` · `review-protocol` · `team-protocol` | Left out: how that team works together, which here is the job of ISL |
-| **14**: `browser` · `business` · `calibrate` · `feature` · `fix` · `local-mode` · `mail` · `port` · `release` · `resume` · `review` · `rulings` · `status` · `studio` | Left out: made for a person inside Claude Code, where they start or steer the work of that team |
+| **51**, in the tables above | Come in with the agents that use them |
+| **27** more: `api-engineering` · `ci-pipeline` · `containers-k8s` · `contract-first` · `dependency-management` · `deterministic-checks` · `dev-environment` · `document-synthesis` · `e2e-integration-testing` · `external-knowledge` · `frontend-engineering` · `infrastructure-as-code` · `integration-engineering` · `mcp-usage` · `new-project` · `observability-sre` · `port-equivalence` · `porting-plan` · `pr-gitops` · `release-gate` · `requirements-gate` · `root-cause-analysis` · `security-engineering` · `supply-chain` · `tdd-cycle` · `technical-writing` · `user-checkpoint` | Come in too: an agent, of the plugin or of ISL, opens them as a guide while it works |
+| **39** others | Left out: how that team works together, which here is the job of ISL, or commands for a person inside Claude Code |
 
 </details>
 
@@ -355,11 +407,15 @@ Open it from the agent, or from the task of a run. Its instructions have version
 it ended, so a rewrite that made things worse is undone with a click. And when an agent says "90% sure", ISL shows
 how often that turned out to be true.
 
-### They choose the models
+### They choose the models, among the ones you allow
 
 Each agent has one manager that answers for it, and every manager has some. That manager picks its model among the ones
 installed at that moment, from how each has done on that agent's work. It never chooses a model that runs on somebody else's computer
-by itself, and a model you pin stays pinned.
+by itself.
+
+*Models* in the menu lists every agent with the model it uses now. For one of them, or for many together, you can say that it
+may use **any** model, **only some**, or **always the same one**. What is not in the list is never used for that agent, not
+even for a second attempt after a mistake.
 
 ### Their advice can be followed with a button
 
