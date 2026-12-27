@@ -50,6 +50,8 @@ const backTo = (sandbox, tree) => git(['read-tree', '--reset', '-u', tree], sand
 
 /**
  * What a rule would refuse, with the files it is about.
+ * `text` is what ISL says and has no word of the project in it but names of files and of code; what a program or a file of
+ * the project says goes in `output`, which an agent gets marked as information.
  * `soft` is a doubt: it is worth a question to who wrote it, never a reason to throw work away.
  */
 async function rules({ sandbox, info, tasks }) {
@@ -58,10 +60,10 @@ async function rules({ sandbox, info, tasks }) {
   const add = (kind, about, text, extra = {}) => found.push({ kind, files: [...new Set(about.map(norm))], text, ...extra });
 
   const { issues } = await parseCheckAll(sandbox, files);
-  for (const issue of issues) add('parse', files.filter((f) => issue.startsWith(`${f}:`)), `This file is not valid source: ${issue}`);
+  for (const issue of issues) add('parse', files.filter((f) => issue.startsWith(`${f}:`)), 'A file you changed is not valid source any more.', { output: issue });
 
   const conflicts = checkConflictMarkers(diff);
-  if (conflicts.veto) add('conflict', conflicts.findings.map((f) => f.file), `Conflict markers were left in: ${say(conflicts.findings.map((f) => `${f.file}: ${f.line}`))}`);
+  if (conflicts.veto) add('conflict', conflicts.findings.map((f) => f.file), 'Conflict markers were left in the files.', { output: say(conflicts.findings.map((f) => `${f.file}: ${f.line}`)) });
 
   for (const file of files) {
     let now;
@@ -86,7 +88,7 @@ async function rules({ sandbox, info, tasks }) {
   }
 
   const gone = checkRegression({ root: sandbox, declared: tasks.flatMap((t) => t.breaks || []) });
-  if (gone.veto) add('regression', gone.removed.map((r) => r.split('#')[0]), `Something other code uses is gone:\n${say(gone.removed)}\nPut it back, or make the old name lead to the new code.`);
+  if (gone.veto) add('regression', gone.removed.map((r) => r.split('#')[0]), 'Something other code uses is gone. Put it back, or make the old name lead to the new code.', { output: say(gone.removed) });
 
   const schema = checkSchemaMigrations(diff, files);
   if (schema.veto) add('schema', schema.fields.map((f) => f.file), schema.summary);
@@ -125,7 +127,7 @@ export async function lookAtTheWhole({ sandbox, tasks, base = null, iterationId 
       const { names } = failingTests(b.id, b.output);
       problems.push({
         kind: 'tests', files: info.files.filter((f) => output.includes(norm(f))),
-        text: `Tests that passed before this change fail now${names.length ? `: ${names.slice(0, 5).join(', ')}` : ''} (${b.project === '.' ? '' : `${b.project}, `}${b.id})`,
+        text: 'Tests that passed before this change fail now.', names: names.slice(0, 5).join(', '),
         output: String(b.output || '').slice(-1600),
       });
     }
@@ -270,7 +272,7 @@ export async function putRight({ sandbox, base, tasks, taskIds, results, rounds 
       if (!done) continue;
       for (const i of done.gone.filter((j) => results[j]?.ok)) {
         const reason = out.includes(i)
-          ? `left out, so that the rest could go on: ${why.map((p) => p.text.split('\n')[0]).join(' · ').slice(0, 300)}`
+          ? `left out, so that the rest could go on: ${why.map((p) => [p.text.split('\n')[0], p.names].filter(Boolean).join(' ')).join(' · ').slice(0, 300)}`
           : 'left out: it was built on a task that did not make it';
         results[i] = { ...results[i], ok: false, leftOut: true, filesChanged: [], error: reason, summary: reason };
         leftOut.push({ index: i, why: reason });
