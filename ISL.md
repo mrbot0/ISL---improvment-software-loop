@@ -532,7 +532,8 @@ folder is only read: nothing in it is changed or run, and nothing of it is copie
 *What comes in.* What an agent knows: its own text, and the skills it loads. How that team works together is left behind,
 because here ISL does that: the skills many of them share that send to the programs of the plugin, the commands that start
 those programs, the tables that list them. An agent gets at most 20,000 characters. What does not fit is named on the page,
-and the agent can open it while it works with `read_guide`, which reads only the guides that agent names. **Scripts are not
+and the agent can open it while it works with `read_guide`, which reads only the guides that agent
+names and marks them as information, like a file of the project. **Scripts are not
 run**: agents have no shell here, and they are told to check the same thing by reading and to say what no tool has checked.
 
 *What each one does.* It is read from the tools the plugin gives it (`agents/roles.js`):
