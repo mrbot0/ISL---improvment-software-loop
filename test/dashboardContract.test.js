@@ -1,15 +1,13 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
 import { API_SHAPES } from '../dashboard/src/test/shapes.js';
-import { firstCode } from './helpers/firstSignIn.js';
+import { realServer, smallProject } from './helpers/realServer.js';
 
 /**
  * The dashboard and the server agree on the answers.
@@ -20,56 +18,18 @@ import { firstCode } from './helpers/firstSignIn.js';
  */
 const ROOT = path.resolve(import.meta.dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-contract-'));
-let child, api, base, project, http, signIn;
-
-const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+let api, base, project, http, signIn, stop, admin;
 
 before(async () => {
-  project = path.join(dir, 'project');
-  fs.mkdirSync(path.join(project, 'src'), { recursive: true });
-  fs.writeFileSync(path.join(project, 'package.json'), '{"name":"shop","scripts":{"test":"node --test"}}');
-  fs.writeFileSync(path.join(project, 'README.md'), '# Shop\n');
-  fs.writeFileSync(path.join(project, 'src/index.js'), 'export const add = (a, b) => a + b;\n');
-  const git = (...args) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { stdio: 'pipe' });
-  git('init', '-b', 'main');
-  git('add', '.');
-  git('commit', '-m', 'first');
-  // Something the agents have done and nobody has released yet.
-  git('checkout', '-q', '-b', 'agents/auto-improve');
-  fs.writeFileSync(path.join(project, 'src/more.js'), 'export const sub = (a, b) => a - b;\n');
-  git('add', '.');
-  git('commit', '-m', 'second');
-  git('checkout', '-q', 'main');
-
-  const port = await freePort();
-  base = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, ISL_DATA_DIR: path.join(dir, 'data'), PORT: String(port), DEFAULT_PROJECT_PATH: project, DEFAULT_PROJECT_NAME: 'Shop', ADMIN_EMAIL: 'admin@example.test', AUTOSTART_LOOP: 'false', ITERATION_AUTOSTART: 'false', ISL_HOST: '127.0.0.1' };
-  delete env.NODE_TEST_CONTEXT;
-  child = spawn(process.execPath, [path.join(ROOT, 'src/server.js')], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  let output = '';
-  child.stdout.on('data', (d) => { output += d; });
-  child.stderr.on('data', (d) => { output += d; });
-
-  http = globalThis.fetch;
-  for (let i = 0; ; i++) {
-    if (await http(`${base}/api/health`).then((r) => r.ok, () => false)) break;
-    if (i > 150 || child.exitCode !== null) throw new Error(`the server did not start:\n${output.slice(-2000)}`);
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  const password = randomBytes(12).toString('hex'); // chosen with the code the server wrote
-  signIn = async (as = { email: 'admin@example.test', password }) => {
-    const login = await http(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(as) });
-    assert.equal(login.status, 200);
-    return login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
-  };
-  const cookie = await signIn({ email: 'admin@example.test', password, inviteCode: firstCode(path.join(dir, 'data')) });
-  globalThis.location = { origin: base, href: `${base}/`, protocol: 'http:', host: `127.0.0.1:${port}` };
-  globalThis.fetch = (url, options = {}) => http(new URL(url, base), { ...options, headers: { ...options.headers, cookie, origin: base } });
+  project = smallProject(dir);
+  ({ base, signIn, http, stop, cookie: admin } = await realServer(dir, project));
+  globalThis.location = { origin: base, href: `${base}/`, protocol: 'http:', host: new URL(base).host };
+  globalThis.fetch = (url, options = {}) => http(new URL(url, base), { ...options, headers: { ...options.headers, cookie: admin, origin: base } });
   ({ api } = await import(pathToFileURL(path.join(ROOT, 'dashboard/src/api.js')).href));
 });
 
 after(async () => {
-  if (child && child.exitCode === null) { const gone = new Promise((r) => { child.once('exit', r); }); child.kill(); await gone; }
+  await stop?.();
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Windows may still hold the database */ }
 });
 

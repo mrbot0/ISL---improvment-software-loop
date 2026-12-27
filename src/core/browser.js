@@ -27,7 +27,7 @@ export function findBrowser() {
 }
 
 const FLAGS = [
-  '--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking',
+  '--headless=new', '--remote-debugging-pipe', '--block-new-web-contents', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking',
   '--disable-component-update', '--disable-default-apps', '--disable-breakpad', '--disable-domain-reliability', '--metrics-recording-only', '--mute-audio', '--hide-scrollbars',
   '--disable-features=Translate,OptimizationHints,MediaRouter,msSmartScreenProtection', '--force-color-profile=srgb', '--force-device-scale-factor=1', '--font-render-hinting=none',
   '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
@@ -90,17 +90,32 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const say = (method, params) => send(method, params, sessionId);
   const page = { errors: [], blocked: [] };
-  const flying = new Set();
+  const flying = new Map(); // what the page is still waiting for: request → address
   let quietSince = Date.now();
   let loaded = null;
-  const on = {
-    'Fetch.requestPaused': ({ requestId, request }) => {
+  const gate = (say) => ({ requestId, request }) => {
       let ok = false;
       try { const u = new URL(request.url); ok = ['data:', 'blob:', 'about:'].includes(u.protocol) || allow(u); } catch { /* not an address */ }
       if (!ok) page.blocked.push(request.url.slice(0, 300));
       say(ok ? 'Fetch.continueRequest' : 'Fetch.failRequest', ok ? { requestId } : { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
-    },
-    'Network.requestWillBeSent': ({ requestId, type }) => { if (type !== 'EventSource' && type !== 'WebSocket') flying.add(requestId); },
+  };
+  const guarded = (tell) => Promise.all([ // some kinds of worker cannot be asked this: the rules sent with the page hold for those
+    tell('Fetch.enable', { patterns: [{ urlPattern: '*' }] }).catch(() => {}), tell('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }).catch(() => {}),
+  ]);
+  // What a page starts, a worker or a frame, goes through the same gate before its first step. Another window is closed.
+  const started = ({ sessionId: theirs, targetInfo }) => {
+    if (targetInfo.type === 'page') { send('Target.closeTarget', { targetId: targetInfo.targetId }).catch(() => {}); return; }
+    for (const [id, url] of flying) if (url === targetInfo.url) { flying.delete(id); quietSince = Date.now(); } // that the script of a worker has arrived is told to the worker
+    const tell = (method, params) => send(method, params, theirs);
+    const does = { 'Fetch.requestPaused': gate(tell), 'Target.attachedToTarget': started, 'Target.detachedFromTarget': ended };
+    listeners.set(theirs, (method, params) => does[method]?.(params));
+    guarded(tell); // not waited for: a worker that is held does not answer, but it does what it is told in this order
+    tell('Runtime.runIfWaitingForDebugger').catch(() => {});
+  };
+  const ended = ({ sessionId: theirs }) => listeners.delete(theirs);
+  const on = {
+    'Fetch.requestPaused': gate(say), 'Target.attachedToTarget': started, 'Target.detachedFromTarget': ended,
+    'Network.requestWillBeSent': ({ requestId, type, request }) => { if (type !== 'EventSource' && type !== 'WebSocket') flying.set(requestId, request.url); },
     'Network.loadingFinished': ({ requestId }) => { flying.delete(requestId); quietSince = Date.now(); },
     'Network.loadingFailed': ({ requestId }) => { flying.delete(requestId); quietSince = Date.now(); },
     'Page.loadEventFired': () => loaded?.(),
@@ -110,7 +125,7 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
   };
   listeners.set(sessionId, (method, params) => on[method]?.(params));
   await Promise.all([
-    say('Page.enable'), say('Runtime.enable'), say('Network.enable'), say('Fetch.enable', { patterns: [{ urlPattern: '*' }] }),
+    say('Page.enable'), say('Runtime.enable'), say('Network.enable'), guarded(say),
     say('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch }), say('Emulation.setTouchEmulationEnabled', { enabled: touch }),
     // Still: two pictures of the same page have to be the same picture.
     say('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }),
@@ -123,6 +138,7 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
     await page.evaluate('document.fonts?.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))').catch(() => {});
   };
   page.goto = async (url, { timeoutMs = 15_000 } = {}) => {
+    flying.clear(); // an answer the last page never read is not waited for
     const load = new Promise((r) => { loaded = r; });
     const { errorText } = await say('Page.navigate', { url });
     if (errorText) throw new Error(`${url}: ${errorText}`);
@@ -132,7 +148,7 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
   /** Run something in the page: a text, or a function with values that can be written as JSON. */
   page.evaluate = async (what, ...args) => {
     const expression = typeof what === 'function' ? `(${what})(...${JSON.stringify(args)})` : what;
-    const { result, exceptionDetails: e } = await say('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    const { result, exceptionDetails: e } = await say('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (e) throw new Error(String(e.exception?.description || e.text).split('\n')[0]);
     return result.value;
   };

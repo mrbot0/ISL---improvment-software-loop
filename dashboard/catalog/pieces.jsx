@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from 'react';
+import AgentCard from '../src/components/AgentCard.jsx';
+import DataTable from '../src/components/DataTable.jsx';
+import Dialog from '../src/components/Dialog.jsx';
+import DiffViewer from '../src/components/DiffViewer.jsx';
+import Icon, { ICON_NAMES } from '../src/components/Icon.jsx';
+import Keys from '../src/components/Keys.jsx';
+import Menu, { MenuItem, MenuLine, MenuTitle, Segmented } from '../src/components/Menu.jsx';
+import Older from '../src/components/Older.jsx';
+import OnceOnly from '../src/components/OnceOnly.jsx';
+import Period from '../src/components/Period.jsx';
+import TabbedView from '../src/components/TabbedView.jsx';
+import { useConfirm } from '../src/components/ConfirmDialog.jsx';
+import { ErrorBoundary } from '../src/components/ErrorBoundary.jsx';
+import { GatePills, GateRecord } from '../src/components/GateRecord.jsx';
+import { Logo, LogoMark } from '../src/components/Logo.jsx';
+import { Resource } from '../src/components/Resource.jsx';
+import { SavedTable } from '../src/components/Saved.jsx';
+import { ToastProvider, useToast } from '../src/components/Toast.jsx';
+import { AreaChart, BarChart, Donut, Kpi, Sparkline } from '../src/components/charts.jsx';
+import Overlay from '../src/components/fleet/Overlay.jsx';
+import Switch from '../src/components/fleet/Switch.jsx';
+import { Panel as MetricPanel } from '../src/components/metrics/parts.jsx';
+import { Check, Choices, Field, Kept, Note, Panel, SaveButton, State } from '../src/components/rules/parts.jsx';
+import Chips from '../src/components/runs/Chips.jsx';
+import FailureCard from '../src/components/runs/FailureCard.jsx';
+import PhaseStrip from '../src/components/runs/PhaseStrip.jsx';
+import { Scores } from '../src/components/runs/ScoreRing.jsx';
+import TaskTimeline from '../src/components/runs/TaskTimeline.jsx';
+import { PROPOSAL_STATUS, REVIEW_STATUS, RISK, RunStatus, SEVERITY, Score, TRUST, Tag } from '../src/components/runs/pills.jsx';
+import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, SeverityPill, Skeleton, Spinner } from '../src/components/ui.jsx';
+
+/**
+ * Every shared piece of the interface, in every state it can be in.
+ *
+ * `{ id, title, from, states: { name: () => element } }`. A state opened over the page (a dialog, a menu, a message)
+ * has `over: true` on the piece and is shown in a frame of its own. What is written here is an example, not a text of
+ * the product: it stays in English. A piece that is added to one of the shared files has to be added here:
+ * `src/catalog.test.jsx` says which are missing.
+ */
+export const NOW = Date.UTC(2026, 0, 15, 12, 0, 0); // the clock of the catalogue stands still, or no two pictures would be the same
+const none = () => {};
+const row = (...items) => <div className="flex flex-wrap items-center gap-3">{items.map((x, i) => <span key={i}>{x}</span>)}</div>;
+const LONG = 'Read the list of orders one page at a time instead of loading all of them, which takes nine seconds for the largest customers';
+
+/** Keeps what is chosen, so that a control in the catalogue can be tried. */
+function Held({ start, children }) {
+  const [v, set] = useState(start);
+  return children(v, set);
+}
+/** Presses the first button inside, once: some states exist only after somebody has done something. */
+function Pressed({ children, find = 'button' }) {
+  const box = useRef(null);
+  useEffect(() => { box.current.querySelector(find)?.click(); }, [find]);
+  return <div ref={box}>{children}</div>;
+}
+function Ask(props) {
+  const [confirm, ui] = useConfirm();
+  useEffect(() => { confirm(props); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return ui;
+}
+function Said({ messages }) {
+  const toast = useToast();
+  useEffect(() => { messages.forEach(([text, o]) => toast(text, { ttl: 0, ...o })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+const Broken = ({ message }) => { throw new Error(message); };
+
+const HISTORY = Array.from({ length: 24 }, (_, i) => ({ id: i + 1, score: 60 + ((i * 7) % 35), files: 2 + (i % 6) }));
+const PEOPLE = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, name: i % 9 ? `Entry ${i + 1}` : LONG, runs: (i * 37) % 100, last: i % 5 ? `${i} h ago` : null }));
+const COLUMNS = [{ key: 'name', label: 'Name' }, { key: 'runs', label: 'Runs', width: 90 }, { key: 'last', label: 'Last time', width: 120 }];
+const DIFF = `diff --git a/src/basket.js b/src/basket.js
+--- a/src/basket.js
++++ b/src/basket.js
+@@ -1,5 +1,6 @@
+ export function total(list) {
+-  return list.reduce((n, x) => n + x.price, 0);
++  // An item without a price counts for nothing.
++  return list.reduce((n, x) => n + (x.price ?? 0), 0);
+ }
+ 
+ export const empty = [];
+diff --git a/test/basket.test.js b/test/basket.test.js
+new file mode 100644
+--- /dev/null
++++ b/test/basket.test.js
+@@ -0,0 +1,2 @@
++import { total } from '../src/basket.js';
++test('no price', () => assert.equal(total([{}]), 0));
+`;
+const PHASES = ['research', 'plan', 'implement', 'review', 'security', 'regression', 'test', 'workbench'];
+const phases = (last, status) => PHASES.slice(0, last).map((phase, i) => ({ id: i, phase, status: i === last - 1 ? status : 'ok', score: i > 2 ? 80 + i : null, summary: 'done' }));
+const SCORES = { review: 88, security: 90, regression: 58, test: 85, workbench: null, total: 74 };
+const RULE = { weights: { review: 20, security: 20, regression: 30, test: 15, workbench: 15 }, floors: { review: 70 }, bar: 60 };
+const AGENT = { id: 'security', name: 'Security Auditor', description: 'Finds secrets, missing checks and unsafe calls.', enabled: true };
+const card = (props) => <div className="max-w-sm"><AgentCard agent={AGENT} onOpen={none} onRun={none} onToggle={none} {...props} /></div>;
+const failure = (kind, title) => ({ id: 7, resumable: kind !== 'infrastructure', restarts: 1, filesChanged: 3, additions: 40, deletions: 10, failure: { kind, title, explanation: 'Two tests that passed before this change do not pass any more.', remedy: 'Read the output of the tests, then restart.', resumeFrom: 'implement' } });
+const task = (id, agent, from, to, status = 'done') => ({ id, title: id === 2 ? LONG : `Task ${id}`, agent, status, startedAt: NOW - from * 60e3, finishedAt: to == null ? null : NOW - to * 60e3 });
+
+export const PIECES = [
+  { id: 'buttons', title: 'Buttons', from: 'src/index.css', states: {
+    ready: () => row(...['btn-primary', 'btn-secondary', 'btn-ghost', 'btn-success', 'btn-danger'].map((c) => <button type="button" className={c}>{c.slice(4)}</button>)),
+    'with an icon': () => row(<button type="button" className="btn-primary"><Icon name="play" /> Start</button>, <button type="button" className="btn-ghost" aria-label="More"><Icon name="more" /></button>),
+    busy: () => row(<button type="button" className="btn-primary" disabled><Spinner /> Saving</button>),
+    disabled: () => row(...['btn-primary', 'btn-ghost', 'btn-danger'].map((c) => <button type="button" className={c} disabled>{c.slice(4)}</button>)),
+  } },
+  { id: 'fields', title: 'Fields', from: 'src/index.css', states: {
+    empty: () => <div className="max-w-sm"><input className="input" aria-label="Name" placeholder="A name" /></div>,
+    filled: () => <div className="max-w-sm space-y-2"><input className="input" aria-label="Name" defaultValue="Shop" /><select className="input" aria-label="Role" defaultValue="b"><option value="a">Viewer</option><option value="b">Owner</option></select><textarea className="input" rows={2} aria-label="Notes" defaultValue="Two lines of notes" /></div>,
+    disabled: () => <div className="max-w-sm"><input className="input" aria-label="Name" defaultValue="Shop" disabled /></div>,
+  } },
+  { id: 'rows', title: 'Table', from: 'src/components/Saved.jsx', states: {
+    filled: () => <SavedTable name="Runs"><table className="table"><thead><tr><th>Name</th><th className="num">Runs</th></tr></thead><tbody>{PEOPLE.slice(0, 3).map((p) => <tr key={p.id}><td>{p.name}</td><td className="num">{p.runs}</td></tr>)}</tbody></table></SavedTable>,
+  } },
+  { id: 'data-table', title: 'Long table', from: 'src/components/DataTable.jsx', states: {
+    filled: () => <DataTable id="catalogue-filled" name="Entries" rows={PEOPLE} columns={COLUMNS} maxHeight={200} onRowClick={none} />,
+    'choosing the columns': () => <Pressed find="button[aria-expanded]"><DataTable id="catalogue-columns" name="Entries" rows={PEOPLE.slice(0, 3)} columns={COLUMNS} /></Pressed>,
+    empty: () => <DataTable id="catalogue-empty" name="Entries" rows={[]} columns={COLUMNS} />,
+  } },
+  { id: 'icons', title: 'Icons', from: 'src/components/Icon.jsx', states: {
+    all: () => <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">{ICON_NAMES.map((n) => <li key={n} className="flex items-center gap-2 text-[11px] text-slate-400"><span className="text-lg text-slate-200"><Icon name={n} /></span>{n}</li>)}</ul>,
+  } },
+  { id: 'logo', title: 'Logo', from: 'src/components/Logo.jsx', states: { whole: () => <Logo />, alone: () => row(<LogoMark />, <LogoMark size={48} tone="cream" />) } },
+  { id: 'words', title: 'Words that say a state', from: 'src/components/runs/pills.jsx', states: {
+    'how a run ended': () => row(...Object.keys(ITER_STATUS).map((s) => <RunStatus status={s} />)),
+    'where a proposal is': () => row(...Object.values(PROPOSAL_STATUS).map((o) => <Tag of={{ x: o }} is="x" />)),
+    'how serious': () => row(...Object.keys(SEVERITY).map((s) => <SeverityPill severity={s} />), ...Object.keys(RISK).map((s) => <Tag of={RISK} is={s} />)),
+    'how trusted': () => row(...Object.keys(TRUST).map((s) => <Tag of={TRUST} is={s} />), ...Object.keys(REVIEW_STATUS).map((s) => <Tag of={REVIEW_STATUS} is={s} />)),
+    marks: () => row(<Score value={92} />, <Score value={65} />, <Score value={31} />, <Churn additions={40} deletions={10} />, <State ok>On</State>, <State>Off</State>),
+    counts: () => row(<Count n={3} tone="alert" />, <Count n={12} tone="warn" />, <Count n={250} />),
+  } },
+  { id: 'headings', title: 'Headings', from: 'src/components/ui.jsx', states: {
+    page: () => <PageHeader title="Backlog" subtitle="What the agents will work on next."><button type="button" className="btn-primary">Add an entry</button></PageHeader>,
+    card: () => <section className="card"><CardHead title="Run by run"><span className="text-[11px] text-slate-500">the last 20</span></CardHead><p className="p-3 text-[12px]">What the card holds.</p></section>,
+  } },
+  { id: 'waiting', title: 'Nothing yet, waiting, broken', from: 'src/components/Resource.jsx', states: {
+    waiting: () => <Resource loading />,
+    empty: () => <Resource data={[]} emptyIcon="inbox" emptyTitle="Nothing here" emptyHint="It fills up when the first run ends." />,
+    broken: () => <Resource error={new Error('The server did not answer')} refetch={none} />,
+    ready: () => <Resource data={['one']}>{(d) => <p className="text-[12px]">{d[0]}</p>}</Resource>,
+    skeleton: () => <Skeleton rows={2} />,
+    'empty with a text': () => <Empty>Choose a run on the left.</Empty>,
+    'a page that crashed': () => <ErrorBoundary><Broken message="Cannot read the runs of null" /></ErrorBoundary>,
+  } },
+  { id: 'notes', title: 'Notes', from: 'src/components/rules/parts.jsx', states: Object.fromEntries([
+    ...['info', 'good', 'warn', 'bad'].map((t) => [t, () => <Note tone={t}><p>{LONG}</p></Note>]),
+    ['sealed', () => <Kept seal={{ archived: 1200, file: '/data/archive/audit-2026-01.jsonl' }} />],
+  ]) },
+  { id: 'forms', title: 'Forms', from: 'src/components/rules/parts.jsx', states: {
+    panel: () => <Panel title="Tests on new code" subtitle="How much of the code a change adds must be run by a test." state={<State ok>On</State>} action={<SaveButton dirty label="Save" />}><Field label="Minimum covered, in %" hint="The suggested value is 50%."><input className="input" defaultValue="50" /></Field></Panel>,
+    choices: () => <Held start="b">{(v, set) => <Choices legend="Mode" value={v} onChange={set} options={[{ value: 'a', label: 'Off', hint: 'Nothing is measured.' }, { value: 'b', label: 'Report only', hint: 'Nothing is stopped.' }]} />}</Held>,
+    'choices, disabled': () => <Choices legend="Mode" value="a" disabled onChange={none} options={[{ value: 'a', label: 'Off' }, { value: 'b', label: 'On' }]} />,
+    checks: () => <Held start>{(v, set) => <div className="space-y-2"><Check label="Repair by itself" hint="Three times at most." checked={v} onChange={set} /><Check label="Not now" checked={false} disabled onChange={none} /></div>}</Held>,
+    switches: () => <Held start>{(v, set) => row(<Switch checked={v} onChange={set} label="Turn off" />, <Switch checked={false} onChange={none} label="Turn on" />, <Switch checked disabled onChange={none} label="Cannot change" />)}</Held>,
+    saving: () => row(<SaveButton dirty />, <SaveButton dirty busy />, <SaveButton />),
+    'shown once': () => <div className="max-w-sm"><OnceOnly label="Codes" lines={['AAAA-1111', 'BBBB-2222', 'CCCC-3333', 'DDDD-4444']} /></div>,
+  } },
+  { id: 'choosing', title: 'Choosing what to see', from: 'src/components/runs/Chips.jsx', states: {
+    chips: () => <Held start="all">{(v, set) => <Chips label="Filter" value={v} onChange={set} options={[{ id: 'all', label: 'All', count: 26 }, { id: 'kept', label: 'Landed', count: 19 }, { id: 'none', label: 'No changes', count: 0 }]} />}</Held>,
+    period: () => row(<Period />, <Period today onToday={none} />),
+    segmented: () => <div className="max-w-sm"><Held start="dark">{(v, set) => <Segmented label="Theme" value={v} onChange={set} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />}</Held></div>,
+    tabs: () => <div className="h-40"><TabbedView label="Example" active="a" tabs={[{ id: 'a', label: 'Right now', icon: 'pulse', badge: { n: 3, tone: 'warn' }, render: () => <p className="text-[12px]">The first page</p> }, { id: 'b', label: 'Today', icon: 'calendar', render: () => <p className="text-[12px]">The second page</p> }]} /></div>,
+    older: () => <><Older onMore={none} /><Older loading onMore={none} /></>,
+  } },
+  { id: 'charts', title: 'Charts', from: 'src/components/charts.jsx', states: {
+    lines: () => <AreaChart data={HISTORY} series={[{ key: 'score', accent: 'sky', label: 'Score' }]} max={100} label="Score, run by run" ends={['#1', '#24']} />,
+    'no figures': () => <AreaChart data={[]} series={[]} label="Score" />,
+    bars: () => <BarChart label="Average of each check" max={100} rows={[{ label: 'Review', value: 77, accent: 'sky' }, { label: 'Security', value: 90, accent: 'emerald' }, { label: 'Tests', value: 42, accent: 'rose' }]} />,
+    donut: () => <Donut label="How the runs ended" centerValue="26" centerLabel="runs" segments={[{ label: 'committed', value: 19, accent: 'emerald' }, { label: 'rolled back', value: 4, accent: 'amber' }, { label: 'error', value: 3, accent: 'rose' }]} />,
+    figure: () => <div className="grid max-w-md grid-cols-2 gap-3"><Kpi label="Runs that kept their changes" value="73%" sub="19 of 26" accent="emerald" icon="check" /><Kpi label="Average score" value="—" /></div>,
+    'small line': () => <Sparkline label="Score" data={HISTORY.map((h) => h.score)} accent="emerald" />,
+    panel: () => <MetricPanel title="Health over time" note="the last 30 days" onOpen={none} openLabel="Codebase health"><p className="text-[12px]">What the panel holds.</p></MetricPanel>,
+  } },
+  { id: 'run', title: 'A run', from: 'src/components/runs', states: {
+    marks: () => <Scores scores={SCORES} rule={RULE} phases={phases(8, 'ok')} />,
+    'where the mark comes from': () => <Pressed><Scores scores={SCORES} rule={RULE} phases={phases(8, 'ok')} /></Pressed>,
+    'steps, going on': () => <PhaseStrip phases={phases(3, 'running')} live />,
+    'steps, cut short': () => <PhaseStrip phases={phases(4, 'running')} />,
+    'steps, failed': () => <PhaseStrip phases={phases(7, 'error')} />,
+    'the change is wrong': () => <FailureCard it={failure('implementation', 'The tests failed')} onRestart={none} />,
+    'the machine got in the way': () => <FailureCard it={failure('infrastructure', 'The model did not answer')} onRestart={none} />,
+    'who worked when': () => <TaskTimeline savedMs={90_000} waves={[{ wave: 1, tasks: [0, 1], waits: [] }, { wave: 2, tasks: [2], waits: [{ index: 2, why: 'file', for: 0, file: 'src/basket.js' }] }]} tasks={[task(1, 'security', 30, 20), task(2, 'ux', 30, 12), task(3, 'tests', 12, 4, 'failed')]} />,
+  } },
+  { id: 'checks', title: 'What the checks found', from: 'src/components/GateRecord.jsx', states: {
+    good: () => row(<GatePills gates={{ coverage: { applicable: true, pass: true, pct: 92, mode: 'enforce' }, behaviour: { checked: true, summary: 'same' }, mutation: { checked: true, noticed: 3, tried: 3 } }} />),
+    bad: () => row(<GatePills gates={{ coverage: { applicable: true, pass: false, pct: 12, mode: 'enforce' }, behaviour: { veto: true, summary: 'one test fails' }, mutation: { checked: true, noticed: 1, tried: 3 } }} />),
+    'in full': () => <GateRecord gates={{}} detail={{ coverage: { applicable: true, pass: false, pct: 40, executable: 20, floor: 50, mode: 'advisory', files: [{ file: 'src/basket.js', pct: 40, missedTotal: 12, missedLines: [3, 4] }] }, mutation: { checked: true, noticed: 1, tried: 2, mode: 'advisory', missed: [{ file: 'src/basket.js', line: 4, what: '>' }] }, behaviour: { checked: true, summary: 'No test changed its result.' } }} />,
+  } },
+  { id: 'diff', title: 'A difference', from: 'src/components/DiffViewer.jsx', states: {
+    'two files': () => <div className="h-96"><DiffViewer diff={DIFF} showBlast={false} /></div>,
+    empty: () => <div className="h-24"><DiffViewer diff="" showBlast={false} /></div>,
+  } },
+  { id: 'agent', title: 'An agent', from: 'src/components/AgentCard.jsx', states: {
+    ready: () => card({ model: 'qwen3-coder:30b', record: { attempts: 9, landed: 7 }, lastRun: { startedAt: NOW - 3 * 3600e3 }, toReview: 2 }),
+    working: () => card({ isRunning: true, liveThought: 'Reading src/basket.js: the price is used before it is checked.' }),
+    'in the queue': () => card({ isQueued: true }),
+    off: () => card({ agent: { ...AGENT, enabled: false } }),
+  } },
+  { id: 'dialog', title: 'Dialogs', from: 'src/components/Dialog.jsx', over: true, states: {
+    plain: () => <Dialog title="Rename the project" message="Nothing else changes." onClose={none}><input className="input mt-3" aria-label="Name" defaultValue="Shop" /></Dialog>,
+    question: () => <Ask title="Delete this entry?" message="It can be brought back for a few minutes." confirmLabel="Delete" />,
+    'question with a word': () => <Ask title="Delete the project?" message={LONG} typed="SHOP" confirmLabel="Delete" />,
+    window: () => <Overlay label="Add an entry" onClose={none}><h2 className="page-title">Add an entry</h2><p className="page-sub">What should the agents do?</p></Overlay>,
+    side: () => <Overlay label="Security Auditor" side onClose={none}><div className="p-4"><h2 className="page-title">Security Auditor</h2></div></Overlay>,
+    keys: () => <Keys onClose={none} />,
+  } },
+  { id: 'menu', title: 'Menu', from: 'src/components/Menu.jsx', over: true, states: {
+    open: () => <Pressed><Menu trigger="Actions" label="Actions">{() => <><MenuTitle>This run</MenuTitle><MenuItem icon="restart" label="Restart" hint="From the last step that went well" /><MenuItem icon="pin" label="Keep it at the top" active /><MenuLine /><MenuItem icon="trash" label="Delete" tone="danger" /><MenuItem icon="lock" label="Not allowed" disabled /></>}</Menu></Pressed>,
+  } },
+  { id: 'messages', title: 'Messages', from: 'src/components/Toast.jsx', over: true, states: {
+    all: () => <ToastProvider><Said messages={[['Saved', { type: 'success' }], ['The entry was deleted', { type: 'info', undo: none }], [LONG, { type: 'warn', title: 'Careful' }], ['The server did not answer', { type: 'error' }]]} /></ToastProvider>,
+  } },
+];

@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "catalog": "vite --mode catalog --open /catalog.html",
     "test": "vitest run",
     "test:watch": "vitest"
   },

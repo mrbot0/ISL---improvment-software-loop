@@ -15,7 +15,7 @@ const ownOrigin = (proxy) => {
   proxy.on('proxyReqWs', rewrite);
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: {
     port: 5273,
@@ -24,7 +24,8 @@ export default defineConfig({
       '/ws': { target: API.replace('http', 'ws'), ws: true, changeOrigin: true, configure: ownOrigin },
     },
   },
-  build: { outDir: 'dist', emptyOutDir: true },
+  // `--mode catalog` builds the catalogue of the components instead (catalog/): it is not part of what is served.
+  build: { outDir: 'dist', emptyOutDir: true, ...(mode === 'catalog' ? { rollupOptions: { input: 'catalog.html' } } : {}) },
   // Frontend tests (ISL_Frontend §12): jsdom + Testing Library, so a change that breaks a
   // component fails CI instead of the operator's screen.
   test: {
@@ -35,4 +36,4 @@ export default defineConfig({
     // A whole page checked for accessibility takes seconds when the computer is busy: that is not a failure.
     testTimeout: 20_000,
   },
-});
+}));

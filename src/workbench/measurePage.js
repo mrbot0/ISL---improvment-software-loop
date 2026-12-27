@@ -12,7 +12,7 @@ export function measurePage({ phone }) {
     const said = words(e);
     return `<${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : cls}>${said ? ` "${said}"` : ''}`;
   };
-  const seen = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
+  const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && e.checkVisibility({ visibilityProperty: true, opacityProperty: true, contentVisibilityAuto: true }); }; // what is inside a closed <details> has a size too
   const all = [...document.body.querySelectorAll('*')].slice(0, 6000).filter(seen);
 
   // Colours come in many ways of writing; what is painted comes in one.
@@ -45,9 +45,48 @@ export function measurePage({ phone }) {
     add('wide', widest ? nameOf(widest) : '<body>', wide - has);
   }
   for (const i of document.images) if (i.complete && !i.naturalWidth && i.currentSrc && new URL(i.currentSrc).origin === location.origin) add('image', nameOf(i), new URL(i.currentSrc).pathname);
+  // Text with something painted over it. What stays in place while the page moves under it is meant to be there.
+  const covers = (top, e) => {
+    for (let n = top; n && !n.contains(e); n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (/fixed|sticky/.test(s.position)) return false;
+      if (paint(s.backgroundColor)[3] > 0.3 || s.backgroundImage !== 'none') return true;
+    }
+    return false;
+  };
+  for (const e of all) {
+    const t = [...e.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim());
+    if (!t) continue;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    const r = range.getClientRects()[0];
+    if (!r) continue;
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    let shown = true; // or scrolled away, inside something that scrolls
+    for (let n = e; shown && n && n !== document.body; n = n.parentElement) {
+      if (getComputedStyle(n).overflow === 'visible') continue;
+      const b = n.getBoundingClientRect();
+      shown = x > b.left && x < b.right && y > b.top && y < b.bottom;
+    }
+    const top = shown && document.elementFromPoint(x, y);
+    if (top && !e.contains(top) && covers(top, e)) add('covered', nameOf(e), nameOf(top));
+  }
+  const CONTROL = 'button,a[href],input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=checkbox],[role=switch]';
+  // What a finger hits: a control can be larger than it looks, and its label counts too. A small one with nothing around it is not missed.
+  const targets = phone ? all.filter((e) => e.matches(CONTROL)).map((e) => { const box = e.closest('label') ?? e;
+    const r = box.getBoundingClientRect();
+    const [w, h] = ['::before', '::after'].map((p) => getComputedStyle(box, p)).filter((s) => s.content !== 'none' && s.position === 'absolute').reduce(([x, y], s) => [Math.max(x, parseFloat(s.width) || 0), Math.max(y, parseFloat(s.height) || 0)], [r.width, r.height]);
+    return { e, r, x: r.x + r.width / 2, y: r.y + r.height / 2, small: w < 24 || h < 24 };
+  }) : [];
+  const crowded = (a) => targets.some((b) => {
+    if (b === a || a.e.contains(b.e) || b.e.contains(a.e) || !b.r.width) return false;
+    const [dx, dy] = [a.x - Math.min(Math.max(a.x, b.r.left), b.r.right), a.y - Math.min(Math.max(a.y, b.r.top), b.r.bottom)];
+    return Math.hypot(dx, dy) < 12 || (b.small && Math.hypot(a.x - b.x, a.y - b.y) < 24);
+  });
+  for (const t of targets) if (t.small && !(t.e.tagName === 'A' && getComputedStyle(t.e).display === 'inline') && crowded(t)) add('small', nameOf(t.e), Math.round(t.r.width), Math.round(t.r.height));
   for (const e of all) {
     const text = [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
-    if (text && !e.closest('[disabled],[aria-disabled="true"],[aria-hidden="true"]')) {
+    if (text && !e.closest('[disabled],[aria-disabled="true"],[aria-hidden="true"],[role=img]')) {
       const s = getComputedStyle(e);
       const under = behind(e);
       if (under) {
@@ -59,14 +98,12 @@ export function measurePage({ phone }) {
         if (ratio < need - 0.05) add('contrast', nameOf(e), ratio.toFixed(1), need, hex(colour), hex(under));
       }
     }
-    if (e.matches('button,a[href],input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=checkbox],[role=switch]')) {
+    if (e.matches(CONTROL)) {
       const label = words(e) || e.title || e.labels?.[0]?.innerText || e.getAttribute('aria-labelledby') || e.alt || (e.type === 'submit' && e.value) || e.querySelector('img[alt]:not([alt=""]),svg title');
       if (!label) add('name', nameOf(e));
-      const r = e.getBoundingClientRect();
-      if (phone && (r.height < 24 || r.width < 24) && !(e.tagName === 'A' && getComputedStyle(e).display === 'inline') && !e.closest('label')) add('small', nameOf(e), Math.round(r.width), Math.round(r.height));
     }
   }
-  const drawn = document.body.innerText.trim() || all.some((e) => /^(IMG|SVG|CANVAS|VIDEO|INPUT|IFRAME)$/i.test(e.tagName));
+  const drawn = document.body.innerText.trim() || all.some((e) => /^(IMG|SVG|CANVAS|VIDEO|INPUT|BUTTON|IFRAME)$/i.test(e.tagName));
   return { blank: !drawn, height: document.documentElement.scrollHeight, problems };
 }
 
@@ -75,7 +112,8 @@ export function tell({ kind, where, more = [] }) {
   if (kind === 'wide') return `the page is ${more[0]} px wider than the screen, because of ${where}`;
   if (kind === 'image') return `an image does not load: ${more[0]}`;
   if (kind === 'contrast') return `${where} is hard to read: its contrast is ${more[0]} and has to be ${more[1]} (${more[2]} on ${more[3]})`;
+  if (kind === 'covered') return `${where} is covered by ${more[0]}`;
   if (kind === 'name') return `${where} is a control without a name`;
-  if (kind === 'small') return `${where} is ${more[0]} by ${more[1]} px: too small for a finger`;
+  if (kind === 'small') return `${where} is ${more[0]} by ${more[1]} px: too small for a finger, with another control next to it`;
   return `the page writes an error: ${where}`;
 }

@@ -449,7 +449,7 @@ app.get('/api/looks', wrap((_req, res) => ok(res, { pages: pagesToLookAt(), why:
 app.get('/api/looks/:id/picture', wrap((req, res) => {
   const png = picture(req.params.id);
   if (!png) throw Object.assign(new Error('Not found'), { status: 404 });
-  res.set('cache-control', 'private, max-age=86400').type('png').send(png); // it never changes under the same number
+  res.set('cache-control', 'private, no-cache').type('png').send(png); // asked again every time: another project has other pictures under the same numbers
 }));
 app.post('/api/looks/pages', wrap((req, res) => {
   const pages = setPagesToLookAt(req.body?.pages || []);
@@ -772,7 +772,7 @@ app.post('/api/chat', wrap(async (req, res) => {
 
 /* ------------------------- static dashboard (prod) -------------------------- */
 
-const dashboardDist = path.join(AGENTS_ROOT, 'dashboard', 'dist');
+const dashboardDist = process.env.ISL_DASHBOARD_DIST || path.join(AGENTS_ROOT, 'dashboard', 'dist'); // the tests serve the pages as they are now
 if (fs.existsSync(dashboardDist)) {
   app.use(builtFiles(dashboardDist));
   app.use(express.static(dashboardDist));

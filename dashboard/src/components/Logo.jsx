@@ -73,7 +73,7 @@ export function Logo({ size = 28, subtitle = 'Improvement Loop', className = '',
     <div className={`flex items-center gap-2.5 ${className}`}>
       <LogoMark size={size} animated={animated} />
       <div className="leading-none">
-        <div className="font-display text-[19px] tracking-[0.12em] text-white">
+        <div role="img" aria-label="ISL" className="font-display text-[19px] tracking-[0.12em] text-white">
           {WORDMARK[0]}<span className="text-brand">{WORDMARK[1]}</span>
         </div>
         {subtitle && (

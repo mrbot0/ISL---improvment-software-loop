@@ -348,6 +348,7 @@ export default {
   'an image does not load: {0}': 'un\'immagine non si carica: {0}',
   '{0} is hard to read: its contrast is {1} and has to be {2} ({3} on {4})': '{0} si legge male: il contrasto è {1} e deve essere {2} ({3} su {4})',
   '{0} is a control without a name': '{0} è un comando senza nome',
-  '{0} is {1} by {2} px: too small for a finger': '{0} misura {1} per {2} px: troppo piccolo per un dito',
+  '{0} is {1} by {2} px: too small for a finger, with another control next to it': '{0} misura {1} per {2} px: troppo piccolo per un dito, con un altro comando accanto',
   'the page writes an error: {0}': 'la pagina scrive un errore: {0}',
+  '{0} is covered by {1}': '{0} è coperto da {1}',
 };

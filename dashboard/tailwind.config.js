@@ -21,7 +21,7 @@ const themed = (role, shades) => Object.fromEntries(HUES.map((h) => [
 
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,jsx}'],
+  content: ['./index.html', './src/**/*.{js,jsx}', ...(process.argv.includes('catalog') ? ['./catalog/*.jsx'] : [])],
   theme: {
     extend: {
       fontFamily: {

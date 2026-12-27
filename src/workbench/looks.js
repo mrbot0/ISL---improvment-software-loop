@@ -86,7 +86,7 @@ export function whyNotLook(root) {
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.wasm': 'application/wasm' };
 /** A page may talk to itself and to nobody else: this is code nobody has read yet. */
-const ALONE = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self'; frame-src 'self'; form-action 'self'; object-src 'none'; webrtc 'block'";
+const ALONE = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self'; frame-src 'self'; form-action 'self'; object-src 'none'; webrtc 'block'; sandbox allow-scripts allow-same-origin allow-forms";
 
 async function serve(folder) {
   const home = fs.realpathSync(folder);

@@ -49,13 +49,23 @@ test('a page reaches itself and nothing else, not even another program of this m
   const at = `127.0.0.1:${other.address().port}`;
   fs.writeFileSync(path.join(path.dirname(repo), 'secret.txt'), 'out of the folder');
   page(`${GOOD.replace('</body>', '')}<img src="http://${at}/i"><iframe src="http://${at}/f"></iframe><script>
-    const tried = [fetch('http://${at}/a').then((r) => r.text()), fetch('/../secret.txt').then((r) => (r.ok ? r.text() : 'no')), new Promise((ok) => { const w = new WebSocket('ws://${at}'); w.onopen = () => ok('open'); w.onerror = () => ok('no'); })];
+    const tried = [fetch('http://${at}/a').then((r) => r.text()), fetch('/../secret.txt').then((r) => (r.ok ? r.text() : 'no')), new Promise((ok) => { const w = new WebSocket('ws://${at}'); w.onopen = () => ok('open'); w.onerror = () => ok('no'); }), Promise.resolve(window.open('http://${at}/w') ? 'open' : 'no'), new Promise((ok) => { const w = new Worker(URL.createObjectURL(new Blob(["fetch('http://${at}/k', { mode: 'no-cors' }).then(() => postMessage('yes'), () => postMessage('no'))"]))); w.onmessage = (e) => ok(e.data); w.onerror = () => ok('no'); })];
     Promise.allSettled(tried).then((all) => { document.body.dataset.got = JSON.stringify(all.map((x) => x.value ?? 'no')); console.error('got ' + document.body.dataset.got); });
   </script></body></html>`);
-  const { looks } = await L.lookAt(sandbox);
+  const { looks, why } = await L.lookAt(sandbox);
+  assert.equal(why, null);
+  // The gate alone, without the rules sent with the page: what the page starts is held too.
+  const bare = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(q.url === '/' ? `<p>x</p><script>window.open('http://${at}/w'); new Worker(URL.createObjectURL(new Blob(["fetch('http://${at}/k', { mode: 'no-cors' }).catch(() => {})"])));</script>` : ''); });
+  await new Promise((r) => { bare.listen(0, '127.0.0.1', r); });
+  const browser = await openBrowser();
+  const tab = await browser.page({ allow: (u) => u.port === String(bare.address().port) });
+  await tab.goto(`http://127.0.0.1:${bare.address().port}/`);
+  await tab.settle(2000);
+  await browser.close();
+  bare.close();
   other.close();
   assert.equal(visits, 0);
-  assert.ok(looks[0].problems.some((p) => p.where === 'got ["no","no","no"]'), JSON.stringify(looks[0].problems));
+  assert.ok(looks[0].problems.some((p) => p.where === 'got ["no","no","no","no","no"]'), JSON.stringify(looks[0].problems));
 });
 
 test('what a browser can measure is found, and a good page has nothing', { skip: none }, async () => {

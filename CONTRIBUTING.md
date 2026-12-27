@@ -88,7 +88,23 @@ npm test                        # backend — node:test over test/*.test.js
 cd dashboard && npx vitest run  # dashboard — vitest + testing-library
 npm run test:all                # both
 npm run check:routes            # does every endpoint the dashboard calls exist on the server?
+npm run catalog --prefix dashboard   # every shared component in every state, on its own page
+npm run check:look -- --against origin/main   # which of those states look different from another commit
 ```
+
+Some tests open a **real browser**: the Edge, Chrome or Chromium of the machine, without a window and
+with nothing to download (`src/core/browser.js`). Where there is none they are skipped, and they say
+so. `test/dashboardBrowser.test.js` starts a real server with a busy project, signs in with the
+keyboard, and opens every page on a wide screen and on a phone, in both themes and both languages: it
+fails on a page error, an empty page, text that is hard to read or covered, a page wider than the
+screen, a control too small for a finger. `ISL_SHOTS=<folder>` keeps the pictures.
+
+`dashboard/catalog/pieces.jsx` is the **catalogue of the components**. A component exported by one of
+the shared files has to be there, or `dashboard/src/catalog.test.jsx` fails; `test/catalog.test.js`
+measures every state in the browser. No reference picture is kept in the repository, because two
+machines draw letters in two ways: `check:look` builds the catalogue of the other commit and yours,
+photographs both on the same machine and writes a page with before, after and difference. On a pull
+request the same page is attached to the workflow as `what-looks-different`.
 
 `npm run check:routes` reports in two directions. `MISSING`: the dashboard calls a route the server
 does not serve — always a defect, and an insidious one, because the client's error path renders an

@@ -111,7 +111,7 @@ export default function Runtime() {
               icon: 'box',
               hint: tr('each part of the app, its log and its controls'),
               render: () => (
-                <div className="grid h-full min-h-0 gap-3 md:grid-cols-[260px_minmax(0,1fr)]">
+                <div className="grid auto-rows-max gap-3 md:h-full md:min-h-0 md:auto-rows-auto md:grid-cols-[260px_minmax(0,1fr)]">
                   <div className="min-h-0 md:overflow-auto">
                     <h3 className="mb-2 text-[12px] font-medium text-slate-300">{tr('Services')}</h3>
                     {services.length > 0

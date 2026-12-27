@@ -41,6 +41,8 @@ jobs:
         working-directory: dashboard
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the look of the components is compared with the branch this goes to
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -54,3 +56,18 @@ jobs:
         working-directory: .
       - run: npm test
       - run: npm run build
+      # Every page and every component, in a real browser: signing in, reading, contrast, sizes, the keyboard.
+      - run: node --test test/dashboardBrowser.test.js test/catalog.test.js
+        working-directory: .
+      # What looks different from the branch this goes to. It only shows: whoever reviews it decides.
+      - if: github.event_name == 'pull_request'
+        run: npm run check:look -- --against "origin/$BASE"
+        working-directory: .
+        env:
+          BASE: ${{ github.base_ref }}
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: what-looks-different
+          path: dashboard/catalog-report
+          if-no-files-found: ignore

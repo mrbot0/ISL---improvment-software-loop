@@ -27,7 +27,7 @@ export default function FailureCard({ it, onRestart, busy }) {
           <p className="mt-0.5 text-[12px] text-slate-400">{tr(f.verdict)}</p>
           <p className="mt-1.5 text-[12px] leading-relaxed text-slate-300">{failureText(it.failure.explanation)}</p>
           {it.failure.remedy && <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">{failureText(it.failure.remedy)}</p>}
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
             {it.failure.resumeFrom && <span>{tr('A restart begins from: {step}', { step: phaseLabel(it.failure.resumeFrom) })}</span>}
             {it.restarts > 0 && <span>{it.restarts === 1 ? tr('Restarted once') : tr('Restarted {n} times', { n: it.restarts })}</span>}
             {it.filesChanged > 0 && <span>{tr('Work already done, kept for the restart: {files}', { files: nFiles(it.filesChanged) })} (+{it.additions}/−{it.deletions})</span>}

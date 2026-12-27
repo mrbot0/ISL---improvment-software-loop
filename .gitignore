@@ -2,6 +2,7 @@ node_modules/
 .data/
 .env
 dashboard/dist/
+dashboard/catalog-report/
 tools/pdf/.chrome-profile/
 tools/pdf/ISL.html
 

@@ -71,9 +71,9 @@ export function ago(ts, fallback = 'never') {
 }
 
 const COUNT_TONES = {
-  alert: 'bg-rose-500/25 text-rose-300',
-  warn: 'bg-amber-500/25 text-amber-300',
-  info: 'bg-brand/25 text-brand-light',
+  alert: 'bg-rose-500/15 text-rose-300',
+  warn: 'bg-amber-500/15 text-amber-300',
+  info: 'bg-brand/15 text-brand-light',
 };
 
 /** How many things on a page want attention, and how much. Never colour alone: the number is the message. */

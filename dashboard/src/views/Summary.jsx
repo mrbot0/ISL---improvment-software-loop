@@ -83,7 +83,7 @@ export default function Summary({ toast }) {
             <ul className="divide-y divide-ink-800">
               {commits.map((c) => (
                 <li key={c.id} className={`flex items-center gap-3 px-3 py-2.5 ${picked.has(c.id) ? 'bg-brand/5' : ''}`}>
-                  <input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} className="h-3.5 w-3.5 shrink-0 accent-brand" aria-label={tr('Select: {title}', { title: c.title || `#${c.id}` })} />
+                  <label className="-m-2 grid shrink-0 place-items-center p-2"><input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} className="h-3.5 w-3.5 shrink-0 accent-brand" aria-label={tr('Select: {title}', { title: c.title || `#${c.id}` })} /></label>
                   <button type="button" onClick={() => setOpen(c)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-[12px] font-medium text-slate-200 hover:text-white">{c.title || tr('Run without a plan')}</span>
                     <span className="block text-[11px] text-slate-500">
