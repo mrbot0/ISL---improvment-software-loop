@@ -26,6 +26,7 @@ let server; let browser; let second;
 
 before(async () => {
   if (skip) return;
+  if (process.env.ISL_SHOTS) fs.mkdirSync(process.env.ISL_SHOTS, { recursive: true });
   const dir = tempDir('pages');
   const env = { ...process.env, ISL_DATA_DIR: path.join(dir, 'data'), DEFAULT_PROJECT_PATH: path.join(dir, 'project'), DEFAULT_PROJECT_NAME: 'Shop' };
   execFileSync(process.execPath, [vite, 'build', '--logLevel', 'error', '--outDir', path.join(dir, 'dist'), '--emptyOutDir'], { cwd: path.join(ROOT, 'dashboard'), stdio: 'pipe' });

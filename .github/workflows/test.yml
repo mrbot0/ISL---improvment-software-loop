@@ -60,6 +60,14 @@ jobs:
       # And the answers of a real server beside the ones the pages expect. The other jobs do not have these packages.
       - run: node --test test/dashboardBrowser.test.js test/catalog.test.js test/dashboardContract.test.js
         working-directory: .
+        env:
+          ISL_SHOTS: ${{ runner.temp }}/pictures
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-of-the-failure
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
       # What looks different from the branch this goes to. It only shows: whoever reviews it decides.
       - if: github.event_name == 'pull_request'
         run: npm run check:look -- --against "origin/$BASE"

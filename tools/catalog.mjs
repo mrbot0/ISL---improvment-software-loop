@@ -60,6 +60,17 @@ async function still() {
   await frame();
 }
 
+/** The picture of a page that has finished drawing: the one that comes out the same twice. */
+async function settled(page) {
+  let png = await page.shot({ full: true });
+  for (let n = 0; n < 6; n++) {
+    const again = await page.shot({ full: true });
+    if (again.equals(png)) break;
+    png = again;
+  }
+  return png;
+}
+
 /**
  * Every state of a built catalogue, in one width and one theme.
  * @returns {Promise<Map<string, {png: Buffer|null, problems: string[]}>>} by `piece/state`
@@ -79,7 +90,7 @@ export const look = (browser, folder, { theme = 'dark', width = WIDTH, phone = f
       const m = await page.evaluate(measurePage, { phone });
       const nothing = await page.evaluate(() => !document.querySelector('main *, [role=dialog] *'));
       const errors = page.errors.filter((e) => !/view crashed|Cannot read the runs/.test(e)); // the piece that shows a crash has to crash
-      out.set(name, { png: pictures ? await page.shot({ full: true }) : null, problems: [...m.problems.map(tell), ...errors, ...(nothing ? ['empty'] : [])] });
+      out.set(name, { png: pictures ? await settled(page) : null, problems: [...m.problems.map(tell), ...errors, ...(nothing ? ['empty'] : [])] });
     }
   } finally { await page.close(); }
   return out;
