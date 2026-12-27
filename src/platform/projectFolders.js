@@ -3,8 +3,8 @@ import path from 'node:path';
 import { AGENTS_ROOT, DATA_DIR } from '../config.js';
 import { ROLE_CAPS } from './capabilities.js';
 import { audit, getPlatformSetting, setPlatformSetting } from './platformDb.js';
-import { listProjects } from './projects.js';
-import { covers } from './rbac.js';
+import { browseFolders, listProjects } from './projects.js';
+import { covers, lentUntil } from './rbac.js';
 
 /**
  * WHICH FOLDERS CAN BECOME A PROJECT, AND FOR WHOM.
@@ -62,13 +62,34 @@ function repositoryOf(folder) {
 }
 
 /** Is this folder one of those somebody chooses among? The path as it really is, or an error that says why not. */
-export function insideTheirs(user, folder) {
+function insideTheirs(user, folder) {
   const named = foldersFor(user);
   if (!named) return folder;
-  const at = path.isAbsolute(String(folder ?? '')) ? real(folder) : null;
+  const asked = String(folder ?? '');
+  // As it is written first: only to look at `\\somebody\x` gives that computer the credentials of this one.
+  const within = path.isAbsolute(asked) && [...named, ...projectFolders()].some((n) => holds(n, path.resolve(asked)));
+  const at = within ? real(asked) : null;
   // One that does not exist gets the same answer: otherwise this would tell what is on the disk.
   if (!at || !named.some((n) => holds(n, at))) throw no(OUTSIDE);
   return at;
+}
+
+/** The folder of ISL, the one of its data, and the ones of the projects this person is not the owner of for good. */
+function closedTo(user) {
+  const others = listProjects({ includeArchived: true }).filter((p) => !covers(p.id, user, ROLE_CAPS.owner) || lentUntil(p.id, user, ROLE_CAPS.owner));
+  return [AGENTS_ROOT, DATA_DIR, ...others.map((p) => p.codePath)].map(real).filter(Boolean);
+}
+
+/** Looking for a folder: what is closed to this person is not shown, and neither is what is in it. */
+export async function browseFor(user, dir) {
+  const named = foldersFor(user);
+  if (!named) return browseFolders(dir);
+  const closed = closedTo(user);
+  const shut = (p) => closed.some((c) => holds(c, p));
+  const at = dir && insideTheirs(user, dir);
+  if (at && shut(at)) throw no(NOT_YOURS);
+  const found = await browseFolders(at, { among: named });
+  return { ...found, dirs: found.dirs.filter((d) => !shut(found.cwd ? path.join(found.cwd, d) : d)) };
 }
 
 /** May this person make a project of this folder? @returns {string} the path to keep */
@@ -78,8 +99,6 @@ export function mayUseFolder(user, folder) {
   const places = [at, ...repositoryOf(at)];
   const named = foldersFor(user);
   if (places.some((p) => !named.some((n) => holds(n, p)))) throw no(OUTSIDE);
-  const others = listProjects({ includeArchived: true }).filter((p) => !covers(p.id, user, ROLE_CAPS.owner)).map((p) => p.codePath);
-  const closed = [AGENTS_ROOT, DATA_DIR, ...others].map(real).filter(Boolean);
-  if (places.some((p) => closed.some((c) => meet(p, c)))) throw no(NOT_YOURS);
+  if (closedTo(user).some((c) => places.some((p) => meet(p, c)))) throw no(NOT_YOURS);
   return at;
 }

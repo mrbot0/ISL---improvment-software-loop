@@ -9,9 +9,9 @@ import { countActiveSessions, listSessions, listUsers } from './users.js';
 import { ollama } from '../config.js';
 import { countPractices } from '../bestpractices/bestPracticesDb.js';
 import { projectsOverview } from './projectsOverview.js';
-import { listProjects, getProject, createProject, updateProject, archiveProject, browseFolders } from './projects.js';
+import { listProjects, getProject, createProject, updateProject, archiveProject } from './projects.js';
 import { activateProject, findFiles, getActiveProject, whetherItCanOpen } from './activeProject.js';
-import { foldersFor, insideTheirs, mayUseFolder, projectFolders, setProjectFolders } from './projectFolders.js';
+import { browseFor, mayUseFolder, projectFolders, setProjectFolders } from './projectFolders.js';
 import { listTeams, shownBy, startTeam, stopTeam, teamsWorking } from './teams.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { slowRequests } from './slowRequests.js';
@@ -219,10 +219,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   );
 
   // Choosing that folder without typing it: the folders of this machine, one at a time.
-  app.get('/api/projects/browse', requireRight('projects.manage'), wrap(async (req, res) => {
-    const dir = String(req.query.dir ?? '').trim();
-    res.json(await browseFolders(dir && insideTheirs(req.user, dir), { among: foldersFor(req.user) }));
-  }));
+  app.get('/api/projects/browse', requireRight('projects.manage'), wrap(async (req, res) => res.json(await browseFor(req.user, String(req.query.dir ?? '').trim()))));
   // Where who is not an administrator can add one.
   app.get('/api/admin/project-folders', requireAdmin, wrap((_req, res) => res.json({ folders: projectFolders() })));
   app.put('/api/admin/project-folders', requireAdmin, wrap((req, res) => res.json({ folders: setProjectFolders(req.body?.folders, req.user.email) })));

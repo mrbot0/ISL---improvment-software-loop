@@ -13,7 +13,7 @@ import { CAPABILITIES, CAPABILITY_GROUPS, NEEDS, ROLE_CAPS, withWhatTheyNeed } f
 import { forgetAttempts } from '../src/platform/loginGuard.js';
 import { listAudit, pdb } from '../src/platform/platformDb.js';
 import { createProject } from '../src/platform/projects.js';
-import { setProjectFolders } from '../src/platform/projectFolders.js';
+import { mayUseFolder, setProjectFolders } from '../src/platform/projectFolders.js';
 import { projectsOverview } from '../src/platform/projectsOverview.js';
 import { accessOf, can, createRole, deleteRole, giveRole, grantRole, listProjectRoles, listRoles, revokeRole, roleFor, takeRole, updateRole } from '../src/platform/rbac.js';
 import { RIGHTS, hasRight } from '../src/platform/rights.js';
@@ -244,6 +244,16 @@ test('who adds projects does it in the folders an administrator named, and never
   assert.equal((await look(outside)).status, 403);
   assert.equal((await look(outside, boss)).status, 200);
   assert.equal((await call(p, 'POST', '/api/projects/validate-path', { path: outside })).status, 403);
+  assert.equal((await look(sub('others/app'))).status, 403, 'nor is the folder of somebody else opened');
+  assert.deepEqual((await look(sub('others'))).body.dirs, []);
+  assert.deepEqual((await look(sub('others'), boss)).body.dirs, ['app']);
+
+  // An owner for a while must not make of the same folder a project that has no end.
+  const lent = createProject({ name: 'Lent', codePath: sub('lent') });
+  grantRole(lent.id, p.id, 'owner', 'boss', { until: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) });
+  assert.equal(await add(sub('lent')), 403);
+  grantRole(lent.id, p.id, 'owner', 'boss');
+  assert.equal(await add(sub('lent')), 200);
 
   // The right is not over the projects of the others.
   for (const [method, url, body] of [['PATCH', '', { name: 'Mine now' }], ['PATCH', '', { codePath: sub('free2') }], ['POST', '/archive'], ['POST', '/source', { codePath: sub('free2') }]]) {
@@ -259,6 +269,16 @@ test('who adds projects does it in the folders an administrator named, and never
   const own = (await call(p, 'GET', '/api/projects')).body.list.find((x) => x.mayChange);
   assert.equal((await call(p, 'PATCH', `/api/projects/${own.id}`, { codePath: outside })).status, 403);
   assert.equal((await call(p, 'POST', `/api/projects/${own.id}/source`, { codePath: DATA_DIR })).status, 403);
+});
+
+test('a path that leads to another computer is refused before the disk is asked about it', (t) => {
+  const p = person({ rights: ['projects.manage'] });
+  setProjectFolders([tempDir('near')]);
+  const seen = [];
+  const { native } = fs.realpathSync;
+  t.mock.method(fs.realpathSync, 'native', (at) => { seen.push(String(at)); return native(at); });
+  for (const far of ['\\\\elsewhere.test\\share', '//elsewhere.test/share', '\\\\?\\UNC\\elsewhere.test\\share']) assert.throws(() => mayUseFolder(p, far), { status: 403 });
+  assert.ok(!seen.some((at) => at.includes('elsewhere')), String(seen));
 });
 
 test('the project that is open does not show through when it is closed to somebody', async () => {
