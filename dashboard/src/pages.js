@@ -66,7 +66,12 @@ export const PAGES = [
         id: 'fleet', label: 'Agents', icon: 'agents', tabs: [
           tab('fleet', 'Agents', 'agents', 'the specialists and what each one is allowed to do'),
           tab('managers', 'Managers', 'managers', 'who supervises them and what they are saying'),
-          tab('models', 'Models', 'model', 'which model each agent uses, and who decided it'),
+        ],
+      },
+      {
+        id: 'models', label: 'Models', icon: 'model', tabs: [
+          tab('models', 'Agent by agent', 'agents', 'which models each agent may use, and the one it works with now'),
+          tab('model-shelf', 'On this machine', 'box', 'the installed models, how they compare, and how to get another'),
         ],
       },
       {

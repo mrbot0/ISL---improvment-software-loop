@@ -12,13 +12,14 @@ import { ALL_PAGES } from '../../pages.js';
 
 const ROUTING = { config: { enabled: true, minParamsB: 4, minSavingRatio: 0.6, maxFiles: 1, maxSteps: 2, maxTargetBytes: 24576, agents: ['docs', 'quality'], readable: true, from: 'default', reason: null } };
 const api = vi.hoisted(() => ({}));
-const CALLS = ['pinModel', 'setModelRouting', 'setModelConfig', 'updateFeature', 'deleteFeature', 'addFeature', 'deleteMemory'];
+const CALLS = ['chooseModels', 'setModelRouting', 'setModelConfig', 'updateFeature', 'deleteFeature', 'addFeature', 'deleteMemory'];
 vi.mock('../../api.js', () => ({ api }));
 
 import Backlog from '../../views/Backlog.jsx';
 import Fleet from '../../views/Fleet.jsx';
 import Managers from '../../views/Managers.jsx';
 import Memory from '../../views/Memory.jsx';
+import Models from '../../views/Models.jsx';
 import Scope from '../../views/Scope.jsx';
 import { KIND } from '../../views/Managers.jsx';
 import { ToastProvider } from '../Toast.jsx';
@@ -55,7 +56,7 @@ describe('the agents', () => {
     fleet();
     const panel = await open();
     await within(panel).findByText('Looked after by Quality');
-    expect(within(panel).getByRole('combobox', { name: 'Model: Implementer' })).toBeTruthy();
+    expect(within(panel).getByRole('radio', { name: /^Any model/ }).checked).toBe(true);
     expect(within(panel).getByText('6 of 8 landed')).toBeTruthy();
     expect(within(panel).getByText('mylib')).toBeTruthy();
     expect(await axe(panel, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
@@ -67,8 +68,12 @@ describe('the agents', () => {
   it('fixes a model from the panel and gives the choice back', async () => {
     fleet();
     const panel = await open();
-    fireEvent.change(await within(panel).findByRole('combobox', { name: 'Model: Implementer' }), { target: { value: 'qwen3.6' } });
-    await waitFor(() => expect(api.pinModel).toHaveBeenCalledWith('implementer', 'qwen3.6'));
+    fireEvent.click(await within(panel).findByRole('radio', { name: /^Always the same model/ }));
+    const save = within(panel).getAllByRole('button', { name: 'Save' }).find((b) => b.closest('form').textContent.includes('Any model'));
+    expect(save).toBeDisabled(); // which one?
+    fireEvent.click(within(panel).getByRole('radio', { name: /^qwen3\.6/ }));
+    fireEvent.click(save);
+    await waitFor(() => expect(api.chooseModels).toHaveBeenCalledWith({ agents: ['implementer'], way: 'fixed', models: ['qwen3.6'] }));
   });
 
   it('says who is working from the job in the queue, not from the number of the run', () => {
@@ -93,6 +98,63 @@ describe('the agents', () => {
     expect(screen.getByLabelText('Objective').value).toBe('New aim');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
     expect(onSave).toHaveBeenCalledWith({ objective: 'New aim', maxProposals: 2, maxTokens: null, scope: { include: ['src/**'], exclude: [] } });
+  });
+});
+
+describe('which models an agent may use', () => {
+  const page = () => render(<Models toast={toast} agents={VIEW_PROPS.agents} />);
+  const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getByRole('rowheader').querySelector('.font-medium').textContent);
+
+  it('says for each what it may use, what it uses now and why', async () => {
+    const { container } = page();
+    const row = async (name) => (await screen.findByRole('rowheader', { name: new RegExp(name) })).closest('tr');
+    expect((await row('Implementer')).textContent).toMatch(/Any model.*qwen3\.6.*4 of 5 landed.*from Settings/);
+    expect((await row('docs')).textContent).toMatch(/small:7b.*among the ones you chose/);
+    expect((await row('security')).textContent).toMatch(/gone:7b is not installed any more/);
+    expect(await axe(container, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
+  });
+
+  it('chooses for many together, and only among models an agent can work with', async () => {
+    page();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /^docs/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^security/ }));
+    expect(screen.getByText('2 agents chosen')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose their models' }));
+    const box = screen.getByRole('dialog', { name: 'Models of 2 agents' });
+    // They do not have the same choice now, so none is shown as theirs.
+    expect(within(box).getAllByRole('radio').some((r) => r.checked)).toBe(false);
+    fireEvent.click(within(box).getByRole('radio', { name: /^Only some models/ }));
+    expect(within(box).getByRole('checkbox', { name: /^mute:8b/ })).toBeDisabled();
+    fireEvent.click(within(box).getByRole('checkbox', { name: /^qwen3\.6/ }));
+    expect(within(box).queryByText(/leaves this machine/)).toBeNull();
+    fireEvent.click(within(box).getByRole('checkbox', { name: /^big:480b-cloud/ }));
+    expect(within(box).getByText(/leaves this machine/)).toBeTruthy();
+    expect(await axe(box, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
+    fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.chooseModels).toHaveBeenCalledWith({ agents: ['docs', 'security'], way: 'among', models: ['qwen3.6', 'big:480b-cloud'] }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText('2 agents chosen')).toBeNull();
+  });
+
+  it('keeps the choice open when the server refuses it', async () => {
+    api.chooseModels = vi.fn().mockRejectedValue(new Error('qwen3.6 is not installed'));
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose the models of docs' }));
+    const box = screen.getByRole('dialog', { name: 'Models of docs' });
+    expect(within(box).getByRole('checkbox', { name: /^small:7b/ }).checked).toBe(true);
+    fireEvent.click(within(box).getByRole('radio', { name: /^Any model/ }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(said('error')).toEqual(['qwen3.6 is not installed']));
+    expect(screen.getByRole('dialog', { name: 'Models of docs' })).toBeTruthy();
+  });
+
+  it('finds the agents that have a choice of yours', async () => {
+    page();
+    await screen.findByRole('rowheader', { name: /^docs/ });
+    fireEvent.change(screen.getByRole('combobox', { name: 'May use' }), { target: { value: 'among' } });
+    expect(names()).toEqual(['docs']);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nobody' } });
+    expect(screen.getByText('No agent like this')).toBeTruthy();
   });
 });
 

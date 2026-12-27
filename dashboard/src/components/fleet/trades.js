@@ -8,6 +8,9 @@ export const TRADES = {
 };
 export const tradeOf = (agent) => (TRADES[agent.custom?.role] ? agent.custom.role : 'writes');
 
+/** The plugin an agent came from. The team that comes with ISL has some written for it, which are of no plugin. */
+export const fromPlugin = (agent) => (agent.custom?.plugin?.ours ? null : agent.custom?.plugin ?? null);
+
 /* One that was added has the sign of its kind of work. */
 const OF_A_THEME = { backend: 'api', architecture: 'refactor' };
 export const metaOf = (agent) => AGENT_META[agent.id] ?? AGENT_META[OF_A_THEME[agent.custom?.theme] ?? agent.custom?.theme] ?? { icon: 'agents', tint: 'text-slate-300' };
@@ -17,7 +20,7 @@ const flat = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0
 export function pickAgents(agents, { text = '', trade = 'all', from = '' }) {
   const words = flat(text).split(/\s+/).filter(Boolean);
   return agents.filter((a) => (trade === 'all' || tradeOf(a) === trade)
-    && (!from || (from === 'isl' ? !a.custom : a.custom?.plugin?.name === from))
+    && (!from || (from === 'isl' ? !a.custom || a.custom.plugin?.ours : fromPlugin(a)?.name === from))
     && words.every((w) => flat(`${a.name} ${a.id} ${a.description}`).includes(w)));
 }
 
@@ -25,7 +28,7 @@ export function pickAgents(agents, { text = '', trade = 'all', from = '' }) {
 export function pluginsOf(agents) {
   const all = new Map();
   for (const a of agents) {
-    const p = a.custom?.plugin;
+    const p = fromPlugin(a);
     if (p) all.set(p.name, { ...p, agents: (all.get(p.name)?.agents ?? 0) + 1 });
   }
   return [...all.values()];

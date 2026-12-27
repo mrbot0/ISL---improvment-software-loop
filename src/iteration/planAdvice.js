@@ -4,7 +4,7 @@ import { noteCalled } from '../agents/plugins.js';
 import { PLAN_POINTS } from '../core/answerShapes.js';
 import { getQualityGates } from '../core/governance.js';
 import { languageRule } from '../core/language.js';
-import { reviewerFor } from '../core/modelAssignments.js';
+import { readerFor } from '../core/modelAssignments.js';
 import { llmGate } from '../core/semaphore.js';
 import { DATA_RULE, asData } from '../core/untrusted.js';
 import { modelFor } from '../config.js';
@@ -62,7 +62,7 @@ export async function askAdvisers({ tasks, plan, ids, iterationId = null, signal
   const read = await Promise.all(whoAdvises(tasks, most == null ? {} : { most }).map(async ({ agent }) => {
     const said = { id: agent.id, name: agent.name, points: [] };
     try {
-      const { model } = reviewerFor('review', [modelFor('plan')]);
+      const { model } = readerFor(agent.id, 'review', [modelFor('plan')]);
       said.model = model;
       const { text, usage } = await llmGate.run(() => ask({
         model, system: advicePieces(agent.id).map((p) => p.text).join('\n\n'), user: plan, purpose: 'plan', temperature: 0.1, schema: PLAN_POINTS, signal,

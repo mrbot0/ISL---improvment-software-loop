@@ -171,6 +171,11 @@ export async function wholeOrNothing(root, attempt) {
  */
 export async function runWithEscalation({ task, iterationId, taskId = null, signal, logger = null, attempt, choose = modelForAgent, escalate = escalationFor, record = recordAttempt }) {
   const choice = choose(task.agent, task);
+  if (choice.unavailable) {
+    // Not an attempt: no model failed, so none gets it in its record.
+    const why = `None of the models this agent may use is installed now (${choice.model})`;
+    return { ok: false, summary: why, error: why, filesChanged: [], steps: 0, tokensIn: 0, tokensOut: 0, model: choice.model };
+  }
   const once = async (model, repair) => {
     if (taskId != null) record({ taskId, iterationId, model });
     try {

@@ -32,6 +32,7 @@ const v = {
   Fleet: lazyView(() => import('./views/Fleet.jsx')),
   Managers: lazyView(() => import('./views/Managers.jsx')),
   Models: lazyView(() => import('./views/Models.jsx')),
+  ModelShelf: lazyView(() => import('./views/ModelShelf.jsx')),
   Memory: lazyView(() => import('./views/Memory.jsx')),
   Decisions: lazyView(() => import('./views/Decisions.jsx')),
   Projects: lazyView(() => import('./views/Projects.jsx')),
@@ -85,7 +86,8 @@ export const TAB_VIEWS = {
 
   fleet: (c) => <v.Fleet agents={c.agents} orchestrator={c.control} metrics={c.metrics} runs={c.runs} actions={c.actions} toast={c.toast} onNavigate={c.go} />,
   managers: (c) => <v.Managers managers={c.managers} isAdmin={c.isAdmin} />,
-  models: (c) => <v.Models toast={c.toast} events={c.events} agents={c.agents} />,
+  models: (c) => <v.Models toast={c.toast} agents={c.agents} />,
+  'model-shelf': (c) => <v.ModelShelf toast={c.toast} events={c.events} agents={c.agents} />,
   memory: (c) => <v.Memory toast={c.toast} />,
   decisions: (c) => <v.Decisions toast={c.toast} />,
 

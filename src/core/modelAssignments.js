@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { SPECIALISTS, everyAgent, specialist } from '../agents/specialists.js';
-import { db, getSetting, registerSchema, setSetting } from '../db.js';
+import { db, getSetting, inOneWrite, registerSchema, setSetting } from '../db.js';
 import { chosenModelFor, modelFor } from '../config.js';
 import { placeOf } from './modelPlace.js';
 import { emit } from '../bus.js';
@@ -17,12 +17,13 @@ import { routeDecision } from './modelRouting.js';
  * The decision is mechanical and explained in one sentence: no model is asked which model to use.
  *
  * Who wins, in order:
- *   1. the operator's pin;
- *   2. the manager's assignment;
+ *   1. the operator's pin: always that one;
+ *   2. the manager's assignment, among the models the operator lets this agent use (all of them, until somebody says which);
  *   3. the model configured for the phase;
  *   … and, unless the operator pinned it, a trivially mechanical task may still go one size down
  *   (`modelRouting.js`), measured against whatever the first three produced.
- * A choice that is no longer installed is skipped, never an error: `modelForAgent()` cannot throw.
+ * A choice that is no longer installed is skipped, never an error: `modelForAgent()` cannot throw. A list of models is
+ * different: it is there because the others must not be used, so nothing outside it ever takes their place.
  *
  * WHAT A MANAGER MAY NOT DO. The judgement phases (review, security, plan) are not agents and are not
  * assignable here. And a manager never moves an agent to a SMALLER model on a hunch: a failed task
@@ -109,7 +110,7 @@ registerSchema(() => {
     decided_by TEXT NOT NULL,      -- a manager's name, or 'operator'
     model    TEXT,
     previous TEXT,
-    kind     TEXT NOT NULL,        -- baseline | specialist | escalated | proven | fallback | pinned | unpinned
+    kind     TEXT NOT NULL,        -- baseline | specialist | escalated | proven | fallback | pinned | allowed | unpinned
     reason   TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_model_assignment_agent ON model_assignment_log(agent, id);
@@ -171,7 +172,7 @@ export function decide({ agentId, models, baselineId, currentId = null, stats = 
   if (!base) {
     // The configured model is gone (or cannot call tools). Take the strongest one there is; between
     // equals, the one already in memory, which saves a load that can take minutes.
-    const best = [...models].sort((a, b) => (b.paramsB ?? 0) - (a.paramsB ?? 0) || Number(!!b.loaded) - Number(!!a.loaded))[0];
+    const best = strongest(models);
     return out(best, 'fallback', `${baselineId || 'the configured model'} is not usable right now; ${best.id} is the strongest available (${size(best)})`);
   }
 
@@ -217,9 +218,25 @@ export function decide({ agentId, models, baselineId, currentId = null, stats = 
 const KEY = 'modelAssignments';
 const read = () => {
   const s = getSetting(KEY, null) || {};
-  return { auto: s.auto !== false, duels: s.duels === true, agents: s.agents || {}, pins: s.pins || {} };
+  return { auto: s.auto !== false, duels: s.duels === true, agents: s.agents || {}, pins: s.pins || {}, allowed: s.allowed || {} };
 };
 const write = (s) => setSetting(KEY, s);
+
+const among = (list, id) => list.some((x) => same(x, id));
+const strongest = (models) => [...models].sort((a, b) => (b.paramsB ?? 0) - (a.paramsB ?? 0) || Number(!!b.loaded) - Number(!!a.loaded))[0] ?? null;
+/** Who judges or advises writes nothing: it works with the model of the review, not with one chosen from how its changes went. */
+const onlyReads = (agentId) => (specialist(agentId)?.role ?? 'writes') !== 'writes';
+/** What this agent can use right now. A model somebody named for it is a choice of theirs, like a pin: wherever it runs. */
+function modelsOf(agentId, state, { chosen = [], ...more } = {}) {
+  const may = state.allowed[agentId] ?? [];
+  const all = usableModels(undefined, { ...more, chosen: [...chosen, ...may] });
+  return may.length ? all.filter((m) => among(may, m.id)) : all;
+}
+/** The model its manager starts from: the one of the phase or, when this agent may not use it, the strongest of those it may. */
+function startOf(agentId, state, configured, models) {
+  const may = state.allowed[agentId] ?? [];
+  return !may.length || among(may, configured) ? configured : strongest(models)?.id ?? may[0];
+}
 
 function logChange({ agent, by, model, previous, kind, reason }) {
   db.prepare('INSERT INTO model_assignment_log (ts, agent, decided_by, model, previous, kind, reason) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -238,12 +255,12 @@ export function reviewAssignments(manager, { memoryBytes = os.totalmem() } = {})
   refreshIfStale();
   const state = read();
   if (!state.auto || !getDetected()) return [];
-  const baselineId = modelFor('implement');
-  const models = usableModels(undefined, { memoryBytes, chosen: [baselineId] });
+  const configured = modelFor('implement');
+  const models = usableModels(undefined, { memoryBytes, chosen: [configured] });
   const decisions = [];
   // Whether one more model can be in memory together with those the agents already use.
   const sizeOf = (id) => byId(models, id)?.sizeGB ?? 0;
-  const inUse = () => new Set([baselineId, ...assignableAgents().map((a) => state.pins[a] ?? state.agents[a]?.model)].filter(Boolean).map(norm));
+  const inUse = () => new Set([configured, ...assignableAgents().map((a) => state.pins[a] ?? state.agents[a]?.model)].filter(Boolean).map(norm));
   const fits = (m) => {
     const used = inUse();
     return used.has(norm(m.id)) || [...used].reduce((sum, id) => sum + sizeOf(id), m.sizeGB ?? 0) <= (memoryBytes / 1e9) * RULES.maxMemoryShare;
@@ -251,7 +268,10 @@ export function reviewAssignments(manager, { memoryBytes = os.totalmem() } = {})
   let dirty = false;
   for (const agent of mine) {
     const previous = state.agents[agent]?.model ?? null;
-    const d = decide({ agentId: agent, models, baselineId, currentId: previous, stats: agentModelStats(agent), fits });
+    const its = modelsOf(agent, state, { memoryBytes, chosen: [configured] });
+    if (onlyReads(agent) || (state.allowed[agent]?.length && !its.length)) continue; // nothing to choose for it
+    const baselineId = startOf(agent, state, configured, its);
+    const d = decide({ agentId: agent, models: its, baselineId, currentId: previous, stats: agentModelStats(agent), fits });
     decisions.push({ agent, ...d });
     if (d.kind === 'kept' || !d.model) continue;
     // The configured model is stored as "no assignment": if the operator changes it tomorrow, agents
@@ -268,23 +288,55 @@ export function reviewAssignments(manager, { memoryBytes = os.totalmem() } = {})
 }
 
 /** The operator's word: `model` pins the agent to it, null gives the choice back to the manager. */
-export function pinModel(agent, model, { by = 'operator' } = {}) {
-  if (!assignableAgents().includes(agent)) throw new Error(`unknown agent "${agent}"`);
-  const state = read();
-  const previous = state.pins[agent] ?? state.agents[agent]?.model ?? null;
-  if (model) {
-    const known = getDetected()?.models;
-    if (known?.length && !byId(known, model)) throw new Error(`${model} is not installed`);
-    if (known?.length && !byId(usableModels(undefined, { chosen: [model] }), model)) throw new Error(`${model} cannot be used by an agent: it must be able to chat and to call tools`);
-    state.pins[agent] = String(model);
-    write(state);
-    logChange({ agent, by: by || 'operator', model, previous, kind: 'pinned', reason: 'pinned by the operator' });
-  } else if (state.pins[agent]) {
-    delete state.pins[agent];
-    write(state);
-    logChange({ agent, by: by || 'operator', model: state.agents[agent]?.model ?? null, previous, kind: 'unpinned', reason: `${managerOf(agent)} decides again` });
+export const pinModel = (agent, model, { by = 'operator' } = {}) => chooseModels({ agents: [agent], way: model ? 'fixed' : 'manager', models: model ? [model] : [], by });
+
+export const WAYS = Object.freeze(['manager', 'among', 'fixed']);
+/**
+ * A person says which models some agents may use: `manager` every one there is, `among` only the ones named, and their
+ * manager picks between those; `fixed` always the same one. All the agents or none: half a choice is hard to notice.
+ */
+export function chooseModels({ agents = [], way, models = [], by = 'operator' } = {}) {
+  const refuse = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
+  const who = [...new Set([agents].flat().map(String))];
+  const which = [...new Map([models].flat().map((m) => String(m ?? '').trim()).filter(Boolean).map((m) => [norm(m), m])).values()];
+  if (!who.length) refuse('Say for which agents.');
+  if (!WAYS.includes(way)) refuse('Say how the model is chosen.');
+  for (const agent of who) if (!assignableAgents().includes(agent)) refuse(`unknown agent "${agent}"`);
+  if (way === 'among' && !which.length) refuse('Choose at least one model: with none the agent could not work.');
+  if (way === 'fixed' && which.length !== 1) refuse('Choose one model.');
+  const known = getDetected()?.models;
+  if (way !== 'manager' && known?.length) {
+    const can = usableModels(undefined, { chosen: which });
+    for (const m of which) {
+      if (!byId(known, m)) refuse(`${m} is not installed`);
+      if (!byId(can, m)) refuse(`${m} cannot be used by an agent: it must be able to chat and to call tools`);
+    }
   }
+  inOneWrite(() => {
+    const state = read();
+    for (const agent of who) {
+      const previous = state.pins[agent] ?? state.agents[agent]?.model ?? null;
+      if (way === 'manager' && !state.pins[agent] && !state.allowed[agent]) continue;
+      delete state.pins[agent]; // one model, or a list: the two together would say different things
+      delete state.allowed[agent];
+      if (way === 'fixed') state.pins[agent] = which[0];
+      if (way === 'among') state.allowed[agent] = which;
+      if (way === 'among' && state.agents[agent] && !among(which, state.agents[agent].model)) delete state.agents[agent];
+      write(state);
+      logChange({
+        agent, by: by || 'operator', model: way === 'fixed' ? which[0] : modelForAgent(agent).model, previous, kind: { fixed: 'pinned', among: 'allowed', manager: 'unpinned' }[way],
+        reason: way === 'fixed' ? 'pinned by the operator' : way === 'among' ? `it may use only ${which.join(', ')}` : `${managerOf(agent)} decides again`,
+      });
+    }
+  });
   return assignmentsSnapshot();
+}
+
+/** The agents a person left only some models, none of which is there now: what they get to do fails. */
+export function withoutModel() {
+  if (!getDetected()?.models?.length) return []; // then nobody has one, and that is said elsewhere
+  const state = read();
+  return assignableAgents().filter((a) => !state.pins[a] && state.allowed[a]?.length && !modelsOf(a, state).length).map((agent) => ({ agent, models: state.allowed[agent] }));
 }
 
 export function setAutoAssign(on) {
@@ -296,7 +348,7 @@ export function setAutoAssign(on) {
 
 /**
  * The model `agentId` should use for `task`, with the reason. Never throws, never waits.
- * @returns {{model:string, source:'pinned'|'manager'|'phase'|'routing'|'fallback', by:string|null, reason:string}}
+ * @returns {{model:string, source:'pinned'|'manager'|'allowed'|'phase'|'routing'|'fallback', by:string|null, reason:string, unavailable?:true}}
  */
 export function modelForAgent(agentId, task = null, { role = 'implement' } = {}) {
   let configured = '';
@@ -304,20 +356,26 @@ export function modelForAgent(agentId, task = null, { role = 'implement' } = {})
     configured = modelFor(role);
     refreshIfStale();
     const state = read();
-    const models = usableModels(undefined, { chosen: [configured, state.pins[agentId]] });
-    const usable = (id) => !models.length || !!byId(models, id); // nothing known → do not second-guess
+    const may = state.allowed[agentId] ?? [];
+    const models = modelsOf(agentId, state, { chosen: [configured, state.pins[agentId]] });
+    if (may.length && !models.length && getDetected()?.models?.length) {
+      return { model: may[0], source: 'allowed', by: 'operator', unavailable: true, reason: 'none of the models it may use is available now' };
+    }
+    const usable = (id) => (!may.length || among(may, id)) && (!models.length || !!byId(models, id)); // nothing known → do not second-guess
     if (state.pins[agentId] && usable(state.pins[agentId])) {
       return { model: state.pins[agentId], source: 'pinned', by: 'operator', reason: 'pinned by the operator' };
     }
-    const a = state.auto ? state.agents[agentId] : null;
+    const a = state.auto && role === 'implement' ? state.agents[agentId] : null;
     const chosen = a && usable(a.model)
       ? { model: a.model, source: 'manager', by: a.by, reason: a.reason }
-      : { model: configured, source: 'phase', by: null, reason: `configured for the ${role} phase` };
+      : may.length && !among(may, configured)
+        ? { model: startOf(agentId, state, configured, models), source: 'allowed', by: 'operator', reason: 'the strongest of the models it may use' }
+        : { model: configured, source: 'phase', by: null, reason: `configured for the ${role} phase` };
     if (!usable(chosen.model)) {
       const d = decide({ agentId, models, baselineId: configured });
       return { model: d.model ?? configured, source: 'fallback', by: managerOf(agentId), reason: d.reason };
     }
-    const r = routeDecision(role, task, { baseline: chosen.model });
+    const r = routeDecision(role, task, { baseline: chosen.model, only: may });
     return r.routed ? { model: r.model, source: 'routing', by: null, reason: r.reason } : chosen;
   } catch (e) {
     return { model: configured, source: 'phase', by: null, reason: `configured model (${e.message})` };
@@ -349,6 +407,20 @@ export function reviewerFor(role, writers = []) {
   return { model: configured, sameAsWriter: true };
 }
 
+/** The same, for one of the agents that judge or advise: what a person chose for it comes first. */
+export function readerFor(agentId, role, writers = []) {
+  let state;
+  try { state = read(); } catch { return reviewerFor(role, writers); }
+  const wrote = (id) => writers.some((w) => same(w, id));
+  const pin = state.pins[agentId];
+  const may = state.allowed[agentId] ?? [];
+  const models = modelsOf(agentId, state, { chosen: [pin] });
+  if (pin && (!models.length || byId(models, pin))) return { model: pin, sameAsWriter: wrote(pin) };
+  if (!may.length) return reviewerFor(role, writers);
+  const model = strongest(models.filter((m) => !wrote(m.id)))?.id ?? strongest(models)?.id ?? may[0];
+  return { model, sameAsWriter: wrote(model) };
+}
+
 /**
  * Who should try again after `failedModel` produced nothing? The agent's normal model if the task had
  * been sent a size down, otherwise the next size up. Null when there is nobody stronger: repeating the
@@ -357,7 +429,7 @@ export function reviewerFor(role, writers = []) {
 export function escalationFor(agentId, failedModel, { source = null } = {}) {
   try {
     if (source === 'pinned') return null; // the operator chose; retrying elsewhere would overrule them
-    const models = usableModels(undefined, { chosen: [failedModel, modelFor('implement')] });
+    const models = modelsOf(agentId, read(), { chosen: [failedModel, modelFor('implement')] });
     const failed = byId(models, failedModel);
     if (!failed) return null;
     const normal = byId(models, modelForAgent(agentId).model);
@@ -374,7 +446,7 @@ export function setDuels(on) { write({ ...read(), duels: !!on }); return assignm
 
 /** The other model for a critical task: of a similar size, not one that fails, with the best results on this agent's work. */
 export function rivalOf(agentId, model) {
-  const models = usableModels(undefined, { chosen: [model] });
+  const models = modelsOf(agentId, read(), { chosen: [model] });
   const least = (byId(models, model)?.paramsB ?? 0) * RIVAL_SIZE;
   const stats = agentModelStats(agentId);
   const of = (m) => stats.get(norm(m.id));
@@ -391,19 +463,24 @@ export function recordAttempt({ taskId, iterationId, model }) {
 export function assignmentsSnapshot({ historyLimit = 40 } = {}) {
   const state = read();
   const detected = getDetected();
+  const every = (detected?.models ?? []).filter((m) => m.chat !== false);
   const usable = new Set(usableModels().map((m) => m.id));
+  const pickable = new Set(usableModels(undefined, { chosen: every.map((m) => m.id) }).map((m) => m.id)); // when a person asks for it
   return {
     auto: state.auto,
     duels: state.duels,
     configured: modelFor('implement'),
     detectedAt: detected?.detectedAt ?? null,
-    models: (detected?.models ?? []).filter((m) => m.chat !== false).map((m) => ({ ...m, usable: usable.has(m.id) })),
+    models: every.map((m) => ({ ...m, usable: usable.has(m.id), pickable: pickable.has(m.id) })),
     agents: assignableAgents().map((agent) => {
-      const r = modelForAgent(agent);
+      const r = modelForAgent(agent, null, { role: onlyReads(agent) ? 'review' : 'implement' });
       return {
         agent, manager: managerOf(agent), ...r,
         pinned: state.pins[agent] ?? null,
         pinUnavailable: !!state.pins[agent] && r.source !== 'pinned',
+        unavailable: !!r.unavailable,
+        allowed: state.allowed[agent] ?? [],
+        way: state.pins[agent] ? 'fixed' : state.allowed[agent]?.length ? 'among' : 'manager',
         assigned: state.agents[agent] ?? null,
         record: [...agentModelStats(agent).values()].filter((s) => s.trials > 0),
       };

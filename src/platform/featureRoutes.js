@@ -2,7 +2,7 @@ import { overrideOf } from './accessPolicy.js';
 import { emit } from '../bus.js';
 import path from 'node:path';
 import { benchBoard, startBench, stopBench } from '../bench/bench.js';
-import { assignmentsSnapshot, pinModel, setAutoAssign, setDuels } from '../core/modelAssignments.js';
+import { assignmentsSnapshot, chooseModels, pinModel, setAutoAssign, setDuels } from '../core/modelAssignments.js';
 import { compareModels } from '../core/modelComparison.js';
 import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
 import { log } from '../logger.js';
@@ -593,6 +593,13 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.post('/api/models/assignments/duels', wrap((req, res) => {
     const snapshot = setDuels(!!req.body?.enabled);
     audit('models.duels', { actor: req.user?.email, detail: { enabled: snapshot.duels } });
+    res.json(snapshot);
+  }));
+  // For some agents together: every model, only these, or always this one.
+  app.post('/api/models/assignments', wrap((req, res) => {
+    const { agents, way, models } = req.body || {};
+    const snapshot = chooseModels({ agents, way, models, by: req.user?.email });
+    audit('models.chosen', { actor: req.user?.email, target: [agents].flat().slice(0, 5).join(', '), detail: { agents, way, models } });
     res.json(snapshot);
   }));
   app.post('/api/models/assignments/:agent', wrap((req, res) => {

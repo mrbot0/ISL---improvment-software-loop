@@ -12,7 +12,7 @@ export function SavedTable({ name, className = '', children, ...rest }) {
   const box = useRef(null);
   return (
     <div>
-      <div ref={box} className={`overflow-x-auto ${className}`} {...rest}>{children}</div>
+      <div ref={box} className={`relative overflow-x-auto ${className}`} {...rest}>{children}</div>
       <div className="mt-1.5 flex justify-end">
         <button type="button" className={LINK} aria-label={tr('Save "{name}" as CSV', { name })} onClick={() => saveFile(fileName(name, 'csv'), toCsv(tableRows(box.current.querySelector('table'))), CSV)}>
           <Icon name="download" /> CSV

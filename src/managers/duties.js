@@ -37,9 +37,9 @@ const DOES = {
 /** Who of its agents can look into what it reports, first the one who knows most about it. Only when a person asks. */
 const HELPERS = {
   Quality: ['testing-regression', 'tests'], Throughput: ['performance-profiling', 'performance'], Implementation: ['architecture-design-pattern', 'refactor'],
-  Services: ['integration-dependencies', 'services'], Workbench: ['dev-environment', 'workbench'], Context: ['technical-writer', 'docs'], Reliability: ['debugging-rca', 'resilience'],
-  Compliance: ['best-practice-idiomatic', 'compliance'], Deployment: ['cicd-release', 'infra'], Risk: ['devils-advocate'], Insights: ['team-evaluator'], Costs: ['cloud-cost-finops'],
-  Security: ['security-sast', 'security'], Knowledge: ['lessons-learned'], Data: ['database-optimizer', 'database'], Operations: ['incident-response'],
+  Services: ['integration-dependencies', 'services'], Workbench: ['workbench', 'build-engineer'], Context: ['docs'], Reliability: ['resilience', 'observability'],
+  Compliance: ['best-practice-idiomatic', 'compliance'], Deployment: ['cicd-release', 'infra'], Risk: ['devils-advocate'], Insights: ['product-analytics'], Costs: ['cloud-cost-finops'],
+  Security: ['security-sast', 'security'], Knowledge: ['technology-advisor'], Data: ['database-optimizer', 'database'], Operations: ['incident-response'],
 };
 /** @returns {{id:string, name:string}|null} null when nobody it looks after can */
 export function helperOf(manager) {

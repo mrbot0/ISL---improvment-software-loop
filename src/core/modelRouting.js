@@ -408,7 +408,8 @@ export function routeDecision(role, task = null, opts = {}) {
       return out;
     }
 
-    const ladder = sizeLadder(opts.detected ?? getDetected());
+    // `opts.only`: the models a person let this agent use. A smaller one that is not among them is not a choice.
+    const ladder = sizeLadder(opts.detected ?? getDetected()).filter((m) => !opts.only?.length || opts.only.some((id) => normId(id) === normId(m.id)));
     out.ladder = ladder.map((m) => m.id);
     // Un solo modello installato e' il caso NORMALE: non c'e' nulla da scegliere e il meccanismo
     // deve semplicemente togliersi di mezzo. Lo stesso vale quando la detection non e' ancora

@@ -41,7 +41,7 @@ costs today.`,
   },
 
   dependencies: {
-    name: 'Dependency Keeper', description: 'Brings one library at a time to a newer version, reads what changed and tries it.',
+    name: 'Dependency Keeper', description: 'One library at a time to a newer version, after reading what changed; licences and where libraries come from.',
     owner: 'Security', theme: 'security', weight: 56,
     when: 'dependencies (the version of ONE library, and the code that has to follow it)',
     fits: /(^|[\s/])(package\.json|requirements[^/\s]*\.txt|pyproject\.toml|go\.mod|cargo\.toml|gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|[^/\s]+\.csproj|pubspec\.yaml|mix\.exs)(\s|$)/i,
@@ -60,14 +60,15 @@ The copy installed here is still the old one, and the tests run against it: they
 the old version, not with the new one. Prefer code that works with both, and say in finish() what is still to be tried.
 
 You are wrong if: you moved two libraries; you jumped over a major version without saying what it breaks here; the
-library is not used at all (then the right change is to say so in finish()); or the new version does not run on the
+library is not used at all (then the right change is to say so in finish()); its licence does not let this project use
+it, or it is no longer published by who made it, and you did not say it; or the new version does not run on the
 version of the language this project declares.`,
     never: ['add a library or replace one with another', 'move more than one library in a change', 'edit a lock file by hand'],
     handOver: { upgrade: 'a new major version that touches many files', security: 'a known vulnerability that no version closes', tests: 'a use of the library that no test covers' },
   },
 
   observability: {
-    name: 'Observability Engineer', description: 'Useful logs, measures and traces where a failure would be silent today.',
+    name: 'Observability Engineer', description: 'Useful logs, measures, traces and alert rules where a failure would be silent today.',
     owner: 'Reliability', theme: 'infra', weight: 52, anywhere: true,
     when: 'observability (a failure that today leaves no trace: logs, measures, traces)',
     fits: /(^|[\s/])(log(s|ger|ging)?|metrics?|telemetry|tracing|monitoring)([./]|$)/i,
@@ -82,6 +83,7 @@ Ask one question of the code: if this fails tonight, how does anybody find out, 
 
 Use the logger, the measures and the trace identifiers this project already has, in the shape it already gives them. If
 it has none, a line with the standard means of the language is enough: you do not bring in a tool.
+Where it keeps alert rules, one wakes somebody only when there is something to do, and says what.
 Never write in a log a password, a token, a whole request, or data that identifies a person.
 
 You are wrong if: a wrapper or a middleware already records it; the line would be written so often that nobody could

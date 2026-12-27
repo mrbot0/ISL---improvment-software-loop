@@ -6,7 +6,8 @@ import { AgentState } from '../AgentCard.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { ago } from '../ui.jsx';
-import ModelPicker, { decidedBy, pin, whyModel } from './ModelPicker.jsx';
+import ModelChoice from './ModelChoice.jsx';
+import { decidedBy, whyModel } from './modelWords.js';
 import Conversation from '../runs/Conversation.jsx';
 import Instructions from './Instructions.jsx';
 import Overlay from './Overlay.jsx';
@@ -14,7 +15,7 @@ import ScopeEditor from './ScopeEditor.jsx';
 import Sureness from './Sureness.jsx';
 import Switch from './Switch.jsx';
 import WhatItReads from './WhatItReads.jsx';
-import { TRADES, metaOf, tradeOf } from './trades.js';
+import { TRADES, fromPlugin, metaOf, tradeOf } from './trades.js';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 
@@ -28,7 +29,7 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
   const [reading, setReading] = useState(null); // the run whose conversation is open
   const meta = metaOf(agent);
   const trade = tradeOf(agent);
-  const from = agent.custom?.plugin;
+  const from = fromPlugin(agent);
 
   return (
     <Overlay side wide={!!reading} label={agent.name} onClose={onClose}>
@@ -64,7 +65,7 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
 
         <Part title={tr('Model')}>
           <Resource {...assignments} rows={2}>
-            {(d) => (row ? <ModelPart row={row} models={d.models} name={agent.name} toast={toast} /> : <Quiet>{tr('This agent always uses the model set in Settings.')}</Quiet>)}
+            {(d) => (row ? <ModelPart row={row} models={d.models} trade={trade} toast={toast} /> : <Quiet>{tr('This agent always uses the model set in Settings.')}</Quiet>)}
           </Resource>
         </Part>
 
@@ -103,7 +104,8 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
           <WhatItReads agent={agent} />
         </Part>
         {onRemove && (
-          <Part title={tr('This agent was added here')}>
+          <Part title={agent.custom?.plugin ? tr('Where it comes from') : tr('This agent was added here')}>
+            {agent.custom?.plugin?.ours && <Quiet>{tr('It was written for ISL, and comes with it.')}</Quiet>}
             {from && <Quiet>{from.version ? tr('It comes from {name}, version {n}.', { name: from.title, n: from.version }) : tr('It comes from {name}.', { name: from.title })}</Quiet>}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn-ghost text-rose-300" onClick={onRemove}><Icon name="trash" /> {tr('Delete it')}</button>
@@ -137,22 +139,15 @@ function OneOff({ agent, disabled, onRun }) {
   );
 }
 
-function ModelPart({ row, models, name, toast }) {
-  const [busy, setBusy] = useState(false);
-  const choose = async (model) => {
-    setBusy(true);
-    try {
-      await pin(row.agent, model);
-    } catch (e) {
-      toast?.(e.message, { type: 'error' });
-    } finally {
-      setBusy(false);
-    }
-  };
+function ModelPart({ row, models, trade, toast }) {
   return (
     <>
-      <ModelPicker row={row} models={models} name={name} disabled={busy} onPick={choose} />
-      <p className="text-[12px] leading-relaxed text-slate-400"><span className="text-slate-300">{decidedBy(row)}</span> · {whyModel(row)}</p>
+      <p className="text-[12px] leading-relaxed text-slate-400">
+        <span className="break-all font-mono text-slate-200">{row.model}</span> · <span className="text-slate-300">{decidedBy(row)}</span> · {whyModel(row)}
+      </p>
+      {row.unavailable && <p className="text-[12px] text-amber-300">{tr('None of the models it may use is installed now: the work it gets fails.')}</p>}
+      {row.pinUnavailable && <p className="text-[12px] text-amber-300">{tr('{pinned} is not installed any more: using {model}', { pinned: row.pinned, model: row.model })}</p>}
+      <ModelChoice rows={[row]} models={models} trades={[trade]} toast={toast} />
       {row.record.some((r) => r.decided) && (
         <ul className="space-y-1.5" aria-label={tr('Results by model')}>
           {row.record.filter((r) => r.decided).map((r) => <Bar key={r.model} label={r.model} mono landed={r.landed} total={r.decided} />)}

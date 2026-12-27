@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -8,8 +9,8 @@ import { startFakeModel } from './helpers/fakeModel.js';
 /** The team that comes with ISL: every project has it, each agent has a manager, and it is called when the work is about what it knows. */
 const model = await startFakeModel({ answer: () => '{"points": []}' });
 const { tempDir } = await import('./tempDir.js');
-await import('../src/db_iteration.js');
-const { closeProjectDb, getAgent, getSetting, initCoreSchema, listAgents, openProjectDb, setSetting, updateAgent } = await import('../src/db.js');
+const { addFeature, getFeature, setFeatureStatus } = await import('../src/db_iteration.js');
+const { agentCards, closeProjectDb, getAgent, getSetting, initCoreSchema, listAgents, openProjectDb, setSetting, updateAgent } = await import('../src/db.js');
 const { resolveProjectConfig, setActiveProjectConfig } = await import('../src/config.js');
 
 const root = tempDir('team-project');
@@ -22,13 +23,14 @@ initCoreSchema();
 
 const { seedAgents } = await import('../src/agents/registry.js');
 const { TEAM, findPlugins, readGuide, readPlugin } = await import('../src/agents/pluginFolder.js');
-const { bringTeam, importPlugin } = await import('../src/agents/plugins.js');
-const { PLACES, suits } = await import('../src/agents/teamWork.js');
+const { bringTeam, importPlugin, noteCalled, removePlugin } = await import('../src/agents/plugins.js');
+const { DONE_BY, PLACES, suits } = await import('../src/agents/teamWork.js');
 const { TRADE_GUIDES, colleaguesOf, guideHandlers, guideTools, writersNear } = await import('../src/agents/roles.js');
 const { BUILT_IN, loopAgents, specialistsFor, whoElse } = await import('../src/agents/specialists.js');
-const { removeAgent } = await import('../src/agents/custom.js');
+const { createAgent, removeAgent } = await import('../src/agents/custom.js');
 const { agentsOf, managerOf, reviewAssignments } = await import('../src/core/modelAssignments.js');
 const { getQualityGates, setQualityGates } = await import('../src/core/governance.js');
+const { filesOfDiff, whoReads } = await import('../src/iteration/specialistReview.js');
 const { askAdvisers, whoAdvises } = await import('../src/iteration/planAdvice.js');
 const { secondOpinion } = await import('../src/iteration/planReview.js');
 const { matchesAny } = await import('../src/glob.js');
@@ -65,8 +67,11 @@ test('the whole team comes in by itself, each with its trade, a manager and its 
   assert.equal(mine().length, team.agents.length);
   const names = new Set(team.agents.map((a) => a.name));
   const placed = Object.values(PLACES.owners);
-  assert.deepEqual([...names].filter((n) => !PLACES.owners[n]), [], 'every one has a manager');
-  assert.deepEqual([...Object.keys(PLACES.owners), ...Object.keys(PLACES.called)].filter((n) => !names.has(n)), [], 'and nobody is placed that is not there');
+  const ours = team.agents.filter((a) => a.file.startsWith('ours/'));
+  assert.equal(names.size, team.agents.length, 'two never have the same name');
+  assert.deepEqual([...names].filter((n) => !PLACES.owners[n] && !ours.some((a) => a.name === n)), [], 'every one has a manager');
+  assert.deepEqual([...names].filter((n) => !PLACES.trade[n] && !ours.some((a) => a.name === n)), [], 'and says in one line what it does');
+  assert.deepEqual([...Object.keys(PLACES.owners), ...Object.keys(PLACES.called), ...Object.keys(PLACES.trade), ...Object.keys(PLACES.takenOver), ...Object.keys(PLACES.judges)].filter((n) => !names.has(n)), [], 'and nobody is placed that is not there');
   assert.deepEqual([...new Set(placed)].filter((m) => !NAMES.includes(m)), []);
   for (const a of mine()) {
     assert.ok(NAMES.includes(managerOf(a.id)), `${a.id} belongs to ${managerOf(a.id)}`);
@@ -95,6 +100,48 @@ test('it is given once: who was deleted stays away, and who was rewritten keeps 
   assert.equal(findPlugins(TEAM)[0].root, TEAM);
 });
 
+test('nobody is there twice: whose work is done here is not brought in, and leaves the projects that had it', () => {
+  const names = team.agents.map((a) => a.name);
+  assert.deepEqual(names.filter((n) => Object.hasOwn(DONE_BY, n)), []);
+  for (const [who, by] of Object.entries(DONE_BY)) assert.ok(BUILT_IN.includes(by) || names.includes(by) || NAMES.includes(by), `${who} is replaced by ${by}, who exists`);
+  assert.equal(team.agents.filter((a) => a.file.startsWith('ours/')).length, Object.keys(DONE_BY).length, 'one new trade for each one that went');
+
+  // As an earlier version of ISL left them.
+  const plugin = { root: TEAM, name: 'agentic-virtual-team', title: 'Agentic Virtual Team', version: '0.1.0' };
+  const words = 'You are the one who writes the interfaces of this team, and nothing else.';
+  const old = (name) => createAgent({ id: name, name, description: 'As it was', instructions: words, role: 'writes', plugin: { ...plugin, file: `${name}.md`, mark: createHash('sha256').update(words).digest('hex').slice(0, 16) } });
+  for (const name of ['frontend-engineer', 'wave-planner', 'technical-writer']) old(name);
+  updateAgent('technical-writer', { systemPrompt: 'Our manuals follow the rules of our company, chapter by chapter.' }, { by: 'me' });
+  const work = ['frontend-engineer', 'wave-planner', 'technical-writer'].map((agent) => addFeature({ title: `Something for ${agent}`, agent }));
+  const done = addFeature({ title: 'Something already done', agent: 'frontend-engineer' });
+  setFeatureStatus(done, 'done');
+  setSetting('agents.team', { ...getSetting('agents.team', {}), mark: 'an earlier one' });
+  assert.deepEqual(bringTeam().replaced.sort(), ['frontend-engineer', 'wave-planner']);
+  assert.ok(getAgent('technical-writer'), 'rewritten by a person: it is theirs');
+  assert.deepEqual([...work, done].map((id) => getFeature(id).agent), ['frontend', null, 'technical-writer', 'frontend-engineer'], 'what waited goes to who does it now, or to whom the plan chooses');
+  removeAgent('technical-writer');
+});
+
+test('the ones written for ISL say who they are, when they are called and where they stop', () => {
+  for (const a of team.agents.filter((x) => x.file.startsWith('ours/'))) {
+    assert.ok(a.called && a.description.length > 40 && a.description.length <= 140, `${a.name}: ${a.description?.length} letters, and the plan reads 140`);
+    assert.ok(['writes', 'reviews', 'advises'].includes(a.role) && NAMES.includes(a.owner), a.name);
+    assert.ok(a.calledFor.tags.length, `${a.name} is called by some words`);
+    assert.ok(a.role !== 'reviews' || a.calledFor.globs.length + a.calledFor.words.length, `${a.name} knows its changes`);
+    assert.match(a.instructions, a.role === 'writes' ? /You are wrong if/ : /not a point|not a defect|not your subject|report nothing|does not have this problem|say so|Do not ask|Say which case|advise to do it|leave the plan as it is/, a.name);
+    assert.doesNotMatch(`${a.instructions}${a.description}`, /[àèéìòù]/, `${a.name} is in English`);
+  }
+});
+
+test('they take turns, and the one who looks at security does not wait for its own', () => {
+  const diff = "diff --git a/src/auth/login.js b/src/auth/login.js\n--- a/src/auth/login.js\n+++ b/src/auth/login.js\n@@ -1 +1,3 @@\n-old\n+db.query('SELECT * FROM users WHERE name = ' + name);\n+res.cookie('session', token);\n+toast('Wrong password');\n";
+  const readers = () => whoReads({ files: filesOfDiff(diff), most: 2 }).map((r) => r.agent.id);
+  assert.ok(readers().includes('security-sast'), readers().join());
+  for (let i = 0; i < 5; i++) noteCalled('security-sast', 0);
+  assert.equal(readers()[0], 'security-sast');
+  assert.equal(readers().length, 2);
+});
+
 test('the agents of ISL can open the guides of their trade, and nothing else', async () => {
   assert.deepEqual(Object.keys(TRADE_GUIDES).filter((id) => !BUILT_IN.includes(id)), []);
   for (const [id, guides] of Object.entries(TRADE_GUIDES)) {
@@ -112,24 +159,24 @@ test('the planner hears of the ones the work is about, not of all of them', () =
   const named = (text) => writers.filter((id) => new RegExp(`\\b${id}\\b`).test(text));
   assert.deepEqual(named(lines([])), []);
   const infra = named(lines([{ files: ['infra/main.tf'], text: 'Give the bucket a lifecycle rule', feature: false }]));
-  assert.deepEqual(infra, ['infrastructure-provisioning']);
-  assert.ok(named(lines([{ files: ['Dockerfile'], text: 'Smaller image', feature: false }])).includes('container-orchestration'));
-  const all = named(lines([{ files: ['a.tf', 'Dockerfile', 'src/App.jsx', 'src/auth/x.js', 'package.json', 'ios/a.swift'], text: 'api webhook prototype porting manual tracing etl playwright', feature: true }]));
+  assert.deepEqual(infra, [], 'the agent of ISL for infrastructure is always in the list');
+  assert.deepEqual(named(lines([{ files: ['src/checkout/pay.js'], text: 'Refund an order', feature: false }])), ['payments-engineer']);
+  const all = named(lines([{ files: ['a.tf', 'Dockerfile', 'src/App.jsx', 'src/auth/x.js', 'package.json', 'ios/a.swift'], text: 'search csv prototype porting email chart undo etl playwright offline', feature: true }]));
   assert.ok(all.length > 3 && all.length <= 8, `${all.length} at most eight`);
 });
 
 test('an agent of the team is considered for the files of its kind, and gets the others when it is named', () => {
-  assert.ok(specialistsFor(['infra/main.tf']).includes('infrastructure-provisioning'));
-  assert.ok(!specialistsFor(['src/login.js']).includes('infrastructure-provisioning'));
+  assert.ok(specialistsFor(['src/jobs/nightly.js']).includes('jobs-engineer'));
+  assert.ok(!specialistsFor(['src/login.js']).includes('jobs-engineer'));
   assert.ok(specialistsFor(['src/login.js'], 'backend-engineer').includes('backend-engineer'));
   assert.ok(!specialistsFor(['infra/main.tf']).includes('iac-architect'), 'who advises writes nothing');
-  assert.ok(loopAgents().includes('infrastructure-provisioning') && !loopAgents().includes('iac-architect'));
+  assert.ok(loopAgents().includes('jobs-engineer') && !loopAgents().includes('iac-architect'));
 });
 
 test('an agent can turn to the ones of its manager and to who has a task beside it, not to fifty names', () => {
   const near = writersNear('refactor');
-  assert.ok(near.length < 30 && BUILT_IN.every((id) => near.includes(id)), `${near.length} names`);
-  assert.ok(near.includes('frontend-engineer') && !near.includes('data-engineer'));
+  assert.ok(near.length < 35 && BUILT_IN.every((id) => near.includes(id)), `${near.length} names`);
+  assert.ok(near.includes('forms-engineer') && !near.includes('data-engineer'));
   assert.ok(writersNear('data-engineer').includes('data-engineer'));
   assert.ok(colleaguesOf('refactor').includes('architecture-design-pattern') && !colleaguesOf('refactor').includes('data-engineer'));
   assert.ok(colleaguesOf('refactor', [{ agent: 'data-engineer' }]).includes('data-engineer'));
@@ -177,6 +224,19 @@ test('one that does not answer stops nothing, and with none asked for nobody is 
   assert.equal(getQualityGates().advisers, 1);
 });
 
+test('the ones written for ISL are not of the plugin, and stay when its agents are taken away', () => {
+  const ours = mine().filter((a) => a.custom.plugin.ours).map((a) => a.id);
+  assert.equal(ours.length, 37);
+  assert.deepEqual([...new Set(mine().filter((a) => a.custom.plugin.ours).map((a) => a.custom.plugin.title))], ['ISL']);
+  assert.equal(agentCards().filter((a) => a.custom?.plugin?.ours).length, 37, 'and the pages are told');
+  const { deleted, putBack } = removePlugin('agentic-virtual-team');
+  try {
+    assert.equal(deleted, 46);
+    assert.deepEqual(mine().map((a) => a.id).sort(), [...ours].sort());
+  } finally { putBack(); }
+  assert.equal(mine().length, 83);
+});
+
 test('the Director does not send the team on rounds: it works when there is work for it', () => {
   const d = managers.byName.Director;
   const guests = mine().filter((a) => a.custom.role === 'writes').map((a) => a.id);
@@ -185,19 +245,19 @@ test('the Director does not send the team on rounds: it works when there is work
 });
 
 test('a manager offers the one of its agents that can look into what it says, and a person sends it', async () => {
-  assert.equal(helperOf('Reliability').id, 'debugging-rca');
-  updateAgent('debugging-rca', { enabled: false });
-  assert.equal(helperOf('Reliability').id, 'resilience', 'the next one, when it is off');
-  updateAgent('debugging-rca', { enabled: true });
+  assert.equal(helperOf('Throughput').id, 'performance-profiling');
+  updateAgent('performance-profiling', { enabled: false });
+  assert.equal(helperOf('Throughput').id, 'performance', 'the next one, when it is off');
+  updateAgent('performance-profiling', { enabled: true });
   assert.equal(helperOf('Reviews'), null);
 
   const r = managers.byName.Reliability;
   r._stopped = false;
   r.setBrief({ status: 'watching', headline: 'x', recommendations: ['The same error came back three times.', { text: 'Go and look.', action: { do: 'open', page: 'runs' } }, { text: 'Decide on it.', action: { do: 'open', page: 'proposals' } }], stats: {} });
-  assert.deepEqual(r.brief.advice.map((a) => a.helper?.id), ['debugging-rca', 'debugging-rca', undefined], 'nobody can decide in place of a person');
+  assert.deepEqual(r.brief.advice.map((a) => a.helper?.id), ['resilience', 'resilience', undefined], 'nobody can decide in place of a person');
   assert.equal(r.brief.advice[0].action, null, 'nothing a manager could do by itself');
   r._stopped = true;
-  assert.ok(today(managers).stuck.advice.some((a) => a.manager === 'Reliability' && a.helper?.id === 'debugging-rca'), 'also on the first page');
+  assert.ok(today(managers).stuck.advice.some((a) => a.manager === 'Reliability' && a.helper?.id === 'resilience'), 'also on the first page');
 
   const [a] = noteAdvice('Reliability', ['The same error came back three times.']);
   assert.equal(capabilityFor('POST', `/api/managers/advice/${a.id}`), 'scope.write');
@@ -205,7 +265,7 @@ test('a manager offers the one of its agents that can look into what it says, an
   const res = await fetch(`${base}/managers/advice/${a.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'ask' }) });
   const said = await res.json();
   assert.equal(res.status, 200, said.error);
-  assert.match(said.said, /debugging-rca|Debug/i);
+  assert.match(said.said, /resilience/i);
   assert.equal(said.advice.status, 'open', 'the advice waits for what it finds');
   const [b] = noteAdvice('Reviews', ['Something to read.']);
   await assert.rejects(askHelper(b.id, { user: { role: 'admin', id: 'a' }, by: 'a' }), /nobody this manager looks after/);
