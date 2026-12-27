@@ -26,8 +26,13 @@ export function setWhoNeedsIt(who, actor) {
   return who;
 }
 export const mustHaveIt = (user) => { const who = whoNeedsIt(); return who === 'everyone' || (who === 'admins' && user?.role === 'admin'); };
+/** Whoever comes in through the company, when an administrator said that the second factor is asked there. */
+const askedThere = (user) => {
+  const sso = getPlatformSetting('security.sso', null);
+  return !!sso?.on && !!sso.asksSecondFactor && (user.via ? user.via === 'sso' : !user.hasPassword);
+};
 /** Signed in, but allowed to do nothing until the second factor is set up. */
-export const hasToEnrol = (user) => !!user && !user.secondFactor && mustHaveIt(user);
+export const hasToEnrol = (user) => !!user && !user.secondFactor && mustHaveIt(user) && !askedThere(user);
 
 /* ---------------------------------- the codes ------------------------------ */
 

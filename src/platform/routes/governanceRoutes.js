@@ -9,7 +9,7 @@ import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEg
   listAudit, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
 import { evidenceable, buildEvidencePack, renderEvidenceHtml, verifyEvidencePack } from '../../core/evidencePack.js';
 import { CAPABILITY_GROUPS } from '../capabilities.js';
-import { accessOf, can, giveRole, listProjectRoles, listRoles, projectIsClosed, takeRole } from '../rbac.js';
+import { accessOf, can, giveRole, listGroupRoles, listProjectRoles, listRoles, projectIsClosed, takeRole } from '../rbac.js';
 import { hasRight } from '../rights.js';
 import { getUser, listUsers } from '../users.js';
 import { getPolicy, setPolicy, validatePolicy, simulate, OUTCOMES, CONDITIONS } from '../../core/policy.js';
@@ -389,6 +389,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
       capabilities: Object.fromEntries(roles.map((r) => [r.id, r.capabilities])),
       groups: CAPABILITY_GROUPS,
       grants: listProjectRoles(ACTIVE_PROJECT_ID),
+      groupRoles: listGroupRoles(ACTIVE_PROJECT_ID),
       you: { role, roleName, capabilities, canDecide: capabilities.includes('review.decide') },
       // Who can be given one here. The accounts are managed elsewhere: this is only their names.
       people: capabilities.includes('roles.write') ? listUsers().filter((u) => u.role !== 'admin' && u.status !== 'disabled').map(({ id, name, email, role: kind }) => ({ id, name, email, kind })) : [],

@@ -29,7 +29,7 @@ const PUBLIC_V6 = subnets(['2000::/3']);
 const NEVER = subnets(['169.254.0.0/16', '100.100.100.200/32', 'fe80::/10', 'fd00:ec2::/32']);
 
 /** An IPv4 address written as IPv6 (`::ffff:10.0.0.1`, NAT64) is judged as the IPv4 it is. */
-function asWritten(address) {
+export function plainAddress(address) {
   const bare = String(address).split('%')[0];
   if (!net.isIPv6(bare)) return bare;
   const { hostname } = new URL(`http://[${bare}]`);
@@ -40,7 +40,7 @@ function asWritten(address) {
 }
 
 export function kindOfAddress(address) {
-  const ip = asWritten(address);
+  const ip = plainAddress(address);
   const family = net.isIPv6(ip) ? 'ipv6' : 'ipv4';
   if (NEVER.check(ip, family)) return 'never';
   if (INSIDE.check(ip, family)) return 'inside';
@@ -102,11 +102,14 @@ const neverThere = (host, addresses) => { if (addresses.some((a) => kindOfAddres
 export const lookupOfOurs = (host) => lookupThat((addresses) => neverThere(host, addresses));
 export function refuseNever(host) { const at = String(host).replace(/^\[|\]$/g, ''); if (net.isIP(at)) neverThere(host, [at]); }
 
-/** One request, to an address checked when the connection is made. The answer is not read here. */
-function open(method, url, { headers = {}, body = null, timeoutMs, listed = false }) {
+/**
+ * One request, to an address checked when the connection is made. The answer is not read here.
+ * @param {{ours?: boolean}} options  `ours`: a service of the company that an administrator set up by name, which may be inside this network
+ */
+function open(method, url, { headers = {}, body = null, timeoutMs, listed = false, ours = false }) {
   const at = literal(url);
-  if (at) check(url, [at], { listed });
-  const lookup = lookupThat((addresses) => check(url, addresses, { listed }));
+  if (at) { if (ours) refuseNever(at); else check(url, [at], { listed }); }
+  const lookup = ours ? lookupOfOurs(url.hostname) : lookupThat((addresses) => check(url, addresses, { listed }));
   return new Promise((resolve, reject) => {
     const req = (url.protocol === 'https:' ? https : http).request(url, {
       method, agent: false, lookup, signal: AbortSignal.timeout(timeoutMs), headers: { ...headers, ...(body === null ? {} : { 'content-length': Buffer.byteLength(body) }) },
@@ -125,8 +128,8 @@ export async function post(address, { headers = {}, body = '', timeoutMs = 8000 
 }
 
 /** A request to a service an administrator connected, with its answer. A redirect is not followed: it would take the token elsewhere. */
-export async function request(method, address, { headers = {}, body = null, timeoutMs = 15_000, maxBytes = 4_000_000 } = {}) {
-  const res = await open(method, parseAddress(address), { headers: { ...headers, 'accept-encoding': 'identity' }, body, timeoutMs, listed: true });
+export async function request(method, address, { headers = {}, body = null, timeoutMs = 15_000, maxBytes = 4_000_000, ours = false } = {}) {
+  const res = await open(method, parseAddress(address), { headers: { ...headers, 'accept-encoding': 'identity' }, body, timeoutMs, listed: true, ours });
   const parts = [];
   let size = 0;
   for await (const part of res) { parts.push(part); size += part.length; if (size > maxBytes) { res.destroy(); throw new Error('the answer is too long'); } }

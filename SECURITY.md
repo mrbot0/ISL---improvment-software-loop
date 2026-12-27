@@ -35,8 +35,14 @@ Beyond that:
   Internet; the WebSocket is gated like the `/api/*` routes, but the same reasoning applies.
 - Behind a proxy, set `ISL_TRUST_PROXY`: otherwise all the people behind it count as one when ISL slows down
   whoever is guessing passwords.
-- `.data/secret.key` opens what is encrypted in the databases: the addresses and keys of webhooks, the tokens of the
-  trackers, the password of the mail server and the second factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.
+- **If people sign in with the company**, whoever controls that service decides who they are here. It cannot make an
+  administrator, and an administrator keeps a password for the day it does not answer. Say that its addresses can be trusted
+  only if nobody can choose their own there: with an address somebody could take the account that has it.
+- **The key of the directory (SCIM)** makes, suspends and deletes ordinary accounts, and fills the groups it brought. Keep it
+  only there. It never touches an administrator, never gives a role, and does not reopen an account that somebody suspended in ISL.
+- **A list of networks** is a second lock, not the first: it does not replace TLS, a VPN or the second factor.
+- `.data/secret.key` opens what is encrypted in the databases: the addresses and keys of webhooks, the secret of the company
+  sign-in, the tokens of the trackers, the password of the mail server and the second factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.
 - The keys for scripts act as the person who made them, never with more than they may do, and never to approve, change a rule
   or touch an account. Give each program its own, for as little as it needs, and take away the ones nobody uses.
 - The token of GitHub, GitLab or Jira and the password of the mail server are encrypted in the databases and never shown

@@ -474,7 +474,20 @@ in the page.
 - **A project can be closed**: only who has a role in it knows it is there
 - **Looking after ISL can be shared** without making administrators: people, projects, data, settings, control, one by one
 - **The page of a person** says what they can open and why, where they are signed in, their keys and what they did last
+- **A group can have a role**, and whoever is in it has it: in one project or in all of them
 - Nobody gives more than they have, and changing who may do what asks for the password again
+
+### In a company
+
+- **People sign in with the account they already have** at work: Microsoft Entra ID, Google Workspace, Okta, Keycloak and the
+  others that speak OpenID Connect. SAML is not supported
+- **The directory of the company makes and closes the accounts** (SCIM 2.0): who leaves is out without anybody remembering
+- **The groups of the company become roles** here, as an administrator decides
+- **ISL can answer only to the company's network**, and passwords can follow the company's rules
+- **Everybody can have a copy of what ISL knows about them**, and be erased from it (GDPR)
+
+The company sign-in and the directory have been tried with a pretend service that signs real tokens, not yet with a real
+one: try them with yours before you count on them.
 
 ### It looks at the pages too
 
@@ -604,6 +617,8 @@ without anything failing**:
   and is never sent on rounds
 - `roles.test.js` — that nobody gives more than they may do themselves, that a role ends on its day, that a closed project
   is not even named to the others, and that every thing that can be allowed is really asked for by some route
+- `company.test.js` — that a sign-in signed by somebody else, meant for another program, too old or used twice is refused, and
+  that neither the company nor its directory can make an administrator
 - `glob.test.js` — that no pattern for file names, however badly written, can stop ISL
 - `parseCheck.test.js` — that a broken `.js` module is caught in a project that does not declare its type, where
   `node --check` answers that it is fine

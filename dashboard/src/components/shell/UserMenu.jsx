@@ -43,8 +43,8 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
         }}
       />
     )}
-    {factor && <SecondFactorDialog onClose={() => setFactor(false)} />}
-    {keys && <Keys onClose={() => setKeys(false)} />}
+    {factor && <SecondFactorDialog throughCompany={!!user.company} onClose={() => setFactor(false)} />}
+    {keys && <Keys throughCompany={!!user.company} onClose={() => setKeys(false)} />}
     {places && <MySessions onClose={() => setPlaces(false)} />}
     <Menu
       side="top"
@@ -78,10 +78,11 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
           <LanguageChoice value={locale} onChange={setLocale} />
           <MenuLine />
           <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
-          <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />
+          {user.hasPassword !== false && <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />}
           <MenuItem icon="shield" label={tr('Second factor')} onClick={() => { close(); setFactor(true); }} />
           <MenuItem icon="globe" label={tr('Where you are signed in')} onClick={() => { close(); setPlaces(true); }} />
           <MenuItem icon="code" label={tr('Keys for scripts')} onClick={() => { close(); setKeys(true); }} />
+          <MenuItem icon="file" label={tr('A copy of my data')} onClick={() => { close(); location.assign('/api/auth/my-data'); }} />
           {install && <MenuItem icon="download" label={tr('Install ISL as an app')} onClick={() => { close(); install(); }} />}
           <MenuItem icon="logout" label={tr('Sign out')} onClick={() => { close(); onLogout(); }} />
           {onShutdown && (

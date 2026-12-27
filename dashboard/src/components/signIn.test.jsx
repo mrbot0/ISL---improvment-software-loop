@@ -22,6 +22,7 @@ beforeEach(() => {
   setLocale('en');
   invalidateResource('*');
   Object.assign(api, {
+    signInOptions: vi.fn().mockResolvedValue({ sso: null, passwords: { min: 8, mixed: false } }),
     secondFactor: vi.fn().mockResolvedValue({ on: false, since: null, codesLeft: 0, required: false }),
     startSecondFactor: vi.fn().mockResolvedValue({ secret: 'GEZDGNBVGY3TQOJQ', address: ADDRESS }),
     turnOnSecondFactor: vi.fn().mockResolvedValue({ codes: ['aaaa-1111', 'bbbb-2222'] }),
@@ -61,6 +62,17 @@ describe('the way in', () => {
     fill('The password again', 'long enough');
     press('Set the password and sign in');
     await waitFor(() => expect(onLogin).toHaveBeenCalledWith('bob@example.test', 'long enough', { inviteCode: 'AAAAA-BBBBB' }));
+  });
+
+  it('asks who was invited for the code too, when the account has a second factor already', async () => {
+    const onLogin = vi.fn().mockRejectedValueOnce(refused('The code is missing', { needsCode: true })).mockResolvedValueOnce({});
+    render(<Login onLogin={onLogin} />);
+    press('I have an invitation code');
+    fill('Email', 'bob@example.test'); fill('Invitation code', 'AAAAA-BBBBB'); fill('Choose a password', 'long enough'); fill('The password again', 'long enough');
+    press('Set the password and sign in');
+    fill(await screen.findByText('Code').then(() => 'Code'), '123456');
+    press('Sign in');
+    await waitFor(() => expect(onLogin).toHaveBeenLastCalledWith('bob@example.test', 'long enough', { code: '123456', inviteCode: 'AAAAA-BBBBB' }));
   });
 
   it('forgets the password when one goes back', async () => {

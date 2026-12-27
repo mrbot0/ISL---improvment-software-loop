@@ -4,6 +4,8 @@ import { useResource } from '../hooks.js';
 import { PageHeader } from '../components/ui.jsx';
 import AdminUsers from '../components/ship/AdminUsers.jsx';
 import AdminRoles from '../components/ship/AdminRoles.jsx';
+import AdminGroups from '../components/ship/AdminGroups.jsx';
+import AdminCompany from '../components/ship/AdminCompany.jsx';
 import AdminBackups from '../components/ship/AdminBackups.jsx';
 import AdminData from '../components/ship/AdminData.jsx';
 import AdminLanguages from '../components/ship/AdminLanguages.jsx';
@@ -15,7 +17,9 @@ import { hasRight } from '../rights.js';
 /** Name, words, and the right it takes: none is for administrators only. */
 export const TABS = [
   ['users', 'People', 'users.manage'],
+  ['groups', 'Groups', 'users.manage'],
   ['roles', 'Roles', 'users.manage'],
+  ['company', 'Ways in', null],
   ['projects', 'Projects', 'projects.manage'],
   ['databases', 'Databases', null],
   ['backups', 'Backups', 'data.manage'],
@@ -56,7 +60,9 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
       </div>
 
       {tab === 'users' && <AdminUsers me={user} onChanged={overview.refetch} />}
+      {tab === 'groups' && <AdminGroups me={user} />}
       {tab === 'roles' && <AdminRoles me={user} />}
+      {tab === 'company' && <AdminCompany />}
       {tab === 'projects' && <AdminProjects onNavigate={onNavigate} />}
       {tab === 'databases' && <AdminData />}
       {tab === 'backups' && <AdminBackups me={user} />}

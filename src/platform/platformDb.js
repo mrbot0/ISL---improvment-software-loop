@@ -59,7 +59,21 @@ CREATE TABLE IF NOT EXISTS users (
   totp_secret    TEXT,                         -- sealed (secretBox.js); the key of the authenticator app
   totp_since     INTEGER,                      -- NULL while the key was given but not confirmed yet
   totp_step      INTEGER,                      -- the last code used, so that it is not used twice
-  recovery_codes TEXT                          -- JSON: hashes of the codes for a lost phone
+  recovery_codes TEXT,                         -- JSON: hashes of the codes for a lost phone
+  source         TEXT,                         -- who vouches for this account: NULL = a password chosen here, 'sso' | 'scim' = the company
+  external_id    TEXT,                         -- what the directory of the company calls them
+  pass_set_at    INTEGER,                      -- when the password was chosen
+  pass_before    TEXT,                         -- JSON: fingerprints of the ones used before, when the company forbids using them again
+  suspended_by   TEXT                          -- while it is suspended: 'here' | 'scim'. The directory gives back only what it took away
+);
+
+-- Who somebody is for the sign-in of the company. The email can change hands, this pair does not.
+CREATE TABLE IF NOT EXISTS company_identities (
+  issuer    TEXT NOT NULL,
+  subject   TEXT NOT NULL,
+  user_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  linked_at INTEGER NOT NULL,
+  PRIMARY KEY (issuer, subject)
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -69,7 +83,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL,
   ip         TEXT,
   agent      TEXT,
-  proved_at  INTEGER                           -- when the password was last typed in it; NULL = when it was opened
+  proved_at  INTEGER,                          -- when the password was last typed in it; NULL = when it was opened
+  via        TEXT                              -- 'sso' when the company said who it is; NULL = a password
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
@@ -95,6 +110,34 @@ CREATE TABLE IF NOT EXISTS custom_roles (
   created_at   INTEGER NOT NULL,
   created_by   TEXT,
   updated_at   INTEGER NOT NULL
+);
+
+-- Groups of people, and the roles given to a whole group (groups.js).
+CREATE TABLE IF NOT EXISTS people_groups (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT 'here',    -- who decides who is in it: here | sso | scim
+  external_id TEXT,                            -- what the directory of the company calls it
+  created_at  INTEGER NOT NULL,
+  created_by  TEXT,
+  updated_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id TEXT NOT NULL,
+  user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  added_at INTEGER NOT NULL,
+  added_by TEXT,
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members(user_id);
+CREATE TABLE IF NOT EXISTS group_roles (
+  group_id   TEXT NOT NULL,
+  project_id TEXT NOT NULL,                    -- '*' = every project that is not closed
+  role       TEXT NOT NULL,
+  granted_at INTEGER NOT NULL,
+  granted_by TEXT,
+  PRIMARY KEY (group_id, project_id)
 );
 
 -- Keys for scripts (keys.js): each one acts as the person who made it, with less than they may do.

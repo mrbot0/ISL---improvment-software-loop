@@ -24,6 +24,7 @@ import { listLimit } from './limits.js';
 import { mountAuthRoutes } from './routes/authRoutes.js';
 import { mountDataRoutes } from './routes/dataRoutes.js';
 import { mountDeviceRoutes } from './routes/deviceRoutes.js';
+import { mountCompanyRoutes } from './routes/companyRoutes.js';
 import { mountPeopleRoutes } from './routes/peopleRoutes.js';
 
 /** The version that is running, from the one place that states it. */
@@ -31,7 +32,7 @@ const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.
 
 const wrap = (fn) => (req, res) => {
   new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
-    res.status(err.status ?? 400).json({ error: err.message });
+    res.status(err.status ?? 400).json({ error: err.message, ...(err.needsPassword ? { needsPassword: true } : {}) });
   });
 };
 
@@ -46,6 +47,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
 
   mountAuthRoutes(app, { wrap });
   mountPeopleRoutes(app, { wrap });
+  mountCompanyRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
   mountDeviceRoutes(app, { wrap });
 

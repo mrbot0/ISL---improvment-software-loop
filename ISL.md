@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-27:** 293 backend modules (~56,500 lines), 44 dashboard views and 184
-components (~32,600 lines), 385 HTTP endpoints, 72 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-27:** 301 backend modules (~58,000 lines), 44 dashboard views and 188
+components (~33,400 lines), 409 HTTP endpoints, 76 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (385 endpoints) + WebSocket
+                               │ REST (409 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -1236,11 +1236,51 @@ returned normally reads as a bug and gets retried), and surfaces as **HTTP 409, 
 identity *is* permitted to approve changes — just not this one. Rejection is a decision too, so an
 author cannot bury their own change either. Every refusal is audited and raised as a notification.
 
-> **Outstanding:** OIDC/SAML SSO and SCIM provisioning. Deliberately not stubbed — ISL is the client
-> in an OIDC flow and the server for SCIM, and shipping either unverified against a real identity
-> provider would be the unearned assurance the rest of this layer exists to prevent. The RBAC model
-> is the seam they plug into: group→role mapping targets `project_roles` and the roles of the company, SCIM deprovisioning targets
-> `destroyUserSessions`.
+### In a company
+
+**Groups** (Admin, Groups). A role given to a group is of everybody in it, in one project or in every project that is not
+closed. The roles of several groups add up; a role given to one person counts more than the ones of their groups, so an
+exception stays an exception. Nobody gives more than they have holds here too, and a change to a group touches many people
+at once: ISL makes it, compares what each of them may do before and after, and takes it back if it was too much for whoever
+asked (`platform/groups.js`). What does not show today counts as well: the role a person will be left with when one of
+their own ends, and the projects that are closed or still to come. A group is filled by hand or by the company, never by both.
+
+**Signing in with the company** (Admin, Ways in). OpenID Connect, authorization code with PKCE (`platform/sso.js`): Entra ID,
+Google, Okta, Keycloak and the others that speak it. The answer is believed only when the signature, the author, the
+addressee, the hour and the number ISL had sent are right (`platform/jwt.js`: RS, PS and ES signatures, never a shared secret
+and never "none"). ISL tries the service before saving, so a mistake is found by the administrator and not by the first
+person who tries to get in. What to know before turning it on:
+
+- Somebody is recognised by the service that signs and by their number there. The address is used once, to find the account
+  they already have, and only if the service says it checked it. Entra ID does not say so: tick *Its addresses can be
+  trusted* only if nobody can choose their own address there.
+- An administrator is never made this way, and an address is not enough to become one of those there are: each administrator
+  signs in with their password and connects their own account from *Ways in*.
+- Somebody with a second factor in ISL is tied to their account in the company only once the code is right. Untying an
+  account signs it out everywhere and ends its keys. An invitation replaces the password, never the second factor.
+- *Only administrators can use a password* leaves them that way in on purpose, for the day the service does not answer.
+- With the name of the groups in the answer, the groups tied to one follow the person at every sign-in.
+- **SAML is not there.** Checking a signature over XML by hand is how such sign-ins get broken, and ISL adds no package for it.
+
+**Accounts from the directory** (SCIM 2.0, `platform/scim.js`). The directory makes, suspends and deletes accounts by itself at
+`/scim/v2`, with a key of its own that opens nothing else. It never touches an administrator and never gives a role: what a
+group opens is decided here. Whoever was suspended by somebody of ISL stays suspended, whatever the directory says. When the
+network list below is in use, the addresses the directory calls from have to be in it.
+
+**Networks and passwords.** With a list of addresses, ISL does not answer anybody else, not even with the sign-in page; the
+computer it runs on always gets in. Behind a proxy it needs `ISL_TRUST_PROXY`, or everybody would have the address of the
+proxy. Passwords can be asked to be longer, with different kinds of characters, not one of the last ones, changed every so
+many days. The ones everybody tries first are refused anyway.
+
+**Personal data** (`platform/personalData.js`). Each person downloads what ISL has about them from their own menu; an
+administrator does it for them, and can erase somebody: the account goes, and their name becomes one that says nothing, the
+same everywhere, so who approved what stays one person. ISL reads every table of every database instead of following a list
+that would grow old. **What stays, and is said to whoever asks:** the chain of who did what until its own retention ends,
+because changing one row breaks the proof of the others; the history of git; the backups made before.
+
+> **Tried only with a pretend service.** The company sign-in and the directory are tested against one that signs real tokens
+> and lies in every way we could think of (`test/company.test.js`), and against no real one. Try them with yours, with a
+> password at hand, before you count on them.
 
 ## 26. Policy-as-code
 
@@ -1712,17 +1752,17 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-385 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+409 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 53 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
-| `admin` | 36 | people and invitations, their roles, rights, sessions and keys, the roles of the company, second factor, sessions, backups, retention, databases, menu, system, slow requests |
-| `models` | 19 | installed models, downloads, assignments, comparison, bench |
+| `admin` | 56 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, menu, system, slow requests |
+| `models` | 20 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 13 | plan, promote, drift |
-| `control` | 11 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
-| `auth` · `projects` | 15 · 13 | sign-in, password, second factor, keys for scripts, your own sessions · create, switch, browse, close, teams, figures |
+| `control` | 12 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
+| `auth` · `projects` | 21 · 13 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages |
 | `runs` · `chat` · `dependencies` · `flaky` · `dora` · `memory` | 5 each | |
@@ -1747,6 +1787,15 @@ GET  /api/search?q=                   the exact words, in everything ISL has wri
 POST /api/undo/:token                 take back what was just taken away, for ten minutes
 GET  /api/admin/users/:id             one person: what they can open in each project and why, sessions, keys, what they did last
 PUT  /api/admin/users/:id/roles/:project  { role, until }: a role in one project, for ever or until a day; DELETE goes back to the usual one
+GET  /api/auth/sso/start              to the sign-in of the company; it comes back to /api/auth/sso/callback
+POST /api/admin/sso/me               an administrator connects their own account to the one of the company   (admin)
+GET|PUT /api/admin/sso                the service of the company: { on, issuer, clientId, secret, address, domains, create, groupsClaim, … }   (admin)
+POST /api/admin/scim/key              a new key for the directory of the company, shown once   (admin)
+*    /scim/v2/Users, /scim/v2/Groups  what the directory calls (SCIM 2.0), with that key and nothing else
+GET|PUT /api/admin/security           { secondFactor, passwords, network }: how people get in   (admin)
+PUT  /api/admin/groups/:id/roles/:project  { role }: a role for everybody in the group; `*` is every project not closed
+GET  /api/admin/users/:id/data        everything ISL has about a person   (admin; your own is /api/auth/my-data)
+POST /api/admin/users/:id/erase       the account goes, and its name with it   (admin)
 POST /api/admin/roles                 { name, description, capabilities }: a role made by the company   (admin)
 PUT  /api/projects/:id/closed         { closed }: only who has a role in it sees the project
 POST /api/auth/confirm                { password }: it is still you, for a quarter of an hour
@@ -1775,10 +1824,11 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**72 tables.** Platform (`platform.db`):
+**76 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
+`people_groups` · `group_members` · `group_roles` · `company_identities` ·
 `api_keys` · `push_devices` · `bench_results`
 
 Per project (`agents.db`):
@@ -1870,6 +1920,7 @@ src/
                  routes/governanceRoutes · dbExplorer · accessPolicy · inbox
                  signIn · passwords · loginGuard · secondFactor · totp · secretBox · securityHeaders
                  backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/peopleRoutes · routes/dataRoutes
+                 groups · sso (OpenID Connect) · jwt · scim · network · passwordRules · personalData · routes/companyRoutes
                  routes/managerRoutes · compression · slowRequests
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
                  projectsOverview · apiDescription · prometheus · routes/{openRoutes,trackerRoutes,deviceRoutes}

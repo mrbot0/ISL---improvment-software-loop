@@ -19,7 +19,7 @@ const HOW_TO_SEND = 'Authorization: Bearer isl_…';
 const LASTS = [[7, 'A week'], [30, 'A month'], [90, 'Three months'], [365, 'A year']];
 
 /** Keys for scripts and build servers: a list, a small form, and the new one shown once. */
-export default function Keys({ onClose }) {
+export default function Keys({ onClose, throughCompany = false }) {
   const res = useResource('my-keys', api.keys);
   const toast = useToast();
   const [adding, setAdding] = useState(false);
@@ -37,7 +37,7 @@ export default function Keys({ onClose }) {
           <p className="mt-2 break-all font-mono text-[11px] text-slate-500">{HOW_TO_SEND}</p>
           <div className="mt-4 flex justify-end"><button type="button" className="btn-primary" onClick={() => setMade(null)}>{tr('I have saved it')}</button></div>
         </>
-      ) : adding ? <NewKey onCancel={() => setAdding(false)} onMade={(k) => { setMade(k); setAdding(false); res.refetch(); }} /> : (
+      ) : adding ? <NewKey throughCompany={throughCompany} onCancel={() => setAdding(false)} onMade={(k) => { setMade(k); setAdding(false); res.refetch(); }} /> : (
         <div className="mt-3 space-y-3">
           <Resource {...res} rows={2} isEmpty={(d) => !d?.keys?.length} emptyIcon="key" emptyTitle={tr('No key yet')}>
             {(d) => <ul className="max-h-72 divide-y divide-ink-800 overflow-y-auto">{d.keys.map((k) => <Key key={k.id} k={k} onRemove={() => remove(k)} />)}</ul>}
@@ -66,7 +66,7 @@ const Key = ({ k, onRemove }) => (
   </li>
 );
 
-function NewKey({ onCancel, onMade }) {
+function NewKey({ throughCompany, onCancel, onMade }) {
   const [v, setV] = useState({ name: '', scope: 'read', days: 90, onlyThisProject: false, password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -92,7 +92,8 @@ function NewKey({ onCancel, onMade }) {
           </select>
         </Field>
       </div>
-      <Field label={tr('Your password')}><input type="password" className="input" required autoComplete="current-password" value={v.password} onChange={(e) => set({ password: e.target.value })} /></Field>
+      {/* Who came in through the company has no password here: they are asked to show it is them when it is sent. */}
+      {!throughCompany && <Field label={tr('Your password')}><input type="password" className="input" required autoComplete="current-password" value={v.password} onChange={(e) => set({ password: e.target.value })} /></Field>}
       {error && <Note tone="bad" role="alert">{error}</Note>}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn-ghost" onClick={onCancel}>{tr('Cancel')}</button>

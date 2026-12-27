@@ -1,8 +1,8 @@
-import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, rejectOtherProject, requireFreshPassword, requireSession, sameOrigin } from './platform/accessPolicy.js';
+import { enforceAccess, eventFor, heldBack, overrideOf, rejectForeignOrigin, rejectOtherProject, requireFreshPassword, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import { can } from './platform/rbac.js';
 import { listBefore, listLimit } from './platform/limits.js';
-import { hasToEnrol } from './platform/secondFactor.js';
 import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
+import { isLetIn, onlyOurNetworks, throughAStranger } from './platform/network.js';
 import { startHousekeeping } from './platform/housekeeping.js';
 import { builtFiles, smallAnswers } from './platform/compression.js';
 import { timeRequests } from './platform/slowRequests.js';
@@ -122,13 +122,14 @@ app.enable('case sensitive routing'); // before the first middleware: the router
 app.disable('x-powered-by');
 app.set('trust proxy', TEAM_OF ? 'loopback' : trustedProxies());
 app.use((req, res, next) => (fromTheMainServer(req.headers) ? next() : res.status(403).end()));
+if (!TEAM_OF) app.use(onlyOurNetworks(trustedProxies())); // the server of a team is reached only through this one, which asked already
 app.use(toTheirTeam); // before anything reads the request
 app.use(securityHeaders);
 app.use(timeRequests);
 app.use(smallAnswers);
 // No CORS header on purpose: the dashboard is served from here, and nobody else needs to read us.
 app.use(rejectForeignOrigin);
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '4mb', type: ['application/json', 'application/scim+json'] }));
 app.use(attachUser);
 
 // Everything under /api requires a session, except the auth handshake and the health probe; then the
@@ -818,13 +819,15 @@ app.use((err, _req, res, next) => {
 
 const httpServer = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true });
+/** Where a request that is not one of Express comes from, by the same rule about proxies. */
+const addressOf = (req) => Reflect.get(express.request, 'ip', Object.create(req, { app: { value: app } }));
 httpServer.on('upgrade', (req, socket, head) => {
-  if (!/^\/ws(\?|$)/.test(req.url) || !fromTheMainServer(req.headers)) { socket.destroy(); return; }
+  if (!/^\/ws(\?|$)/.test(req.url) || !fromTheMainServer(req.headers) || !(TEAM_OF || isLetIn(addressOf(req), { through: throughAStranger(req, trustedProxies()) }))) { socket.destroy(); return; }
   if (!socketToTheirTeam(req, socket, head)) wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
-/** Who is behind a socket. A session that still has to set up its second factor is told nothing. */
-const liveUser = (cookie) => { const user = userFromCookieHeader(cookie); return hasToEnrol(user) ? null : user; };
+/** Who is behind a socket. A session that still has something to do first is told nothing. */
+const liveUser = (cookie) => { const user = userFromCookieHeader(cookie); return heldBack(user) ? null : user; };
 
 wss.on('connection', (ws, req) => {
   // Gate the live socket behind the same session cookie the REST API uses.

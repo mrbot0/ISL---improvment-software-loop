@@ -75,6 +75,8 @@ function refusals(n, take) {
   if (Array.isArray(n)) { n.forEach((x) => refusals(x, take)); return; }
   if (n.type === 'ObjectProperty' && !n.computed && n.key.name === 'error') take(n.value);
   if (n.type === 'NewExpression' && /Error|Violation|Refused/.test(n.callee.name || '')) n.arguments.forEach((a) => a.type !== 'ObjectExpression' && take(a));
+  // `throw no('…', 404)`: most files have a short function of their own that makes the error.
+  if (n.type === 'ThrowStatement' && n.argument.type === 'CallExpression' && n.argument.callee.type === 'Identifier') n.argument.arguments.forEach((a) => a.type !== 'ObjectExpression' && take(a));
   for (const k of Object.keys(n)) if (k !== 'loc') refusals(n[k], take);
 }
 

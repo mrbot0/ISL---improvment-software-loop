@@ -30,7 +30,7 @@ export function setSessionCookie(res, token, maxAgeMs, { secure = false } = {}) 
     `Max-Age=${Math.floor(maxAgeMs / 1000)}`,
     ...(secure ? ['Secure'] : []),
   ];
-  res.setHeader('Set-Cookie', attrs.join('; '));
+  res.append('Set-Cookie', attrs.join('; '));
 }
 
 export function clearSessionCookie(res) {

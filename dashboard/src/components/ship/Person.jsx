@@ -105,6 +105,9 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
               {!d.may.change && <Note>{tr('This person may do more than you: only an administrator can change this account.')}</Note>}
 
               <Account key={`${u.role}|${u.updatedAt}`} data={d} lastAdmin={lastAdmin} busy={busy} onSave={(patch) => change('account', () => api.updateUser(u.id, patch), tr('Saved'))} />
+              <Belongs data={d} busy={off} onUntie={async () => {
+                if (await confirm({ title: tr('Untie {email} from the account of the company?', { email: u.email }), message: tr('They are signed out everywhere, and the keys of their scripts stop working. The next time, whoever signs in there with this address gets this account.'), confirmLabel: tr('Untie') })) change('untie', () => api.untieCompany(u.id));
+              }} />
               <Projects data={d} roles={roles.data?.roles || []} busy={off} onGive={(p, role, until) => change(p.id, () => (role ? api.givePersonRole(u.id, p.id, role, until) : api.takePersonRole(u.id, p.id)), role ? tr('Role given') : tr('Role taken away'))} />
 
               <div className="grid gap-3 lg:grid-cols-2">
@@ -141,6 +144,7 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
                   ))}
                 </ul>
               </Panel>
+              {d.may.administer && <PersonalData user={u} mayErase={!self && !lastAdmin} busy={off} onErase={async (email) => { if (await run('erase', () => api.erasePerson(u.id, email))) { toast(tr('Deleted, with their name'), { type: 'success' }); onChanged(); onBack(); } }} />}
             </>
           );
         }}
@@ -192,6 +196,57 @@ function Account({ data, lastAdmin, busy, onSave }) {
   );
 }
 
+const SOURCE = { sso: 'signed in with the account of the company', scim: 'made by the directory of the company' };
+const hostOf = (url) => { try { return new URL(url).hostname; } catch { return url; } };
+
+/** Their groups, and the account of the company they sign in with. Nothing to say, nothing shown. */
+function Belongs({ data, busy, onUntie }) {
+  const { groups = [], company = [], user, may } = data;
+  if (!groups.length && !company.length && !SOURCE[user.source]) return null;
+  return (
+    <Panel title={tr('In the company')}>
+      <dl className="grid gap-x-6 gap-y-3 text-[12px] sm:grid-cols-2">
+        <div>
+          <dt className="text-[11px] text-slate-500">{tr('Groups')}</dt>
+          <dd className="mt-1 flex flex-wrap gap-1.5 text-slate-300">{groups.length ? groups.map((g) => <span key={g.id} className="pill bg-ink-800 text-slate-300">{g.name}</span>) : tr('none')}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-slate-500">{tr('Account of the company')}</dt>
+          <dd className="mt-1 text-slate-300">
+            {!company.length && (SOURCE[user.source] ? tr(SOURCE[user.source]) : tr('none'))}
+            {company.map((c) => <span key={c.issuer} className="block">{hostOf(c.issuer)} <span className="text-slate-500">· {tr('since {date}', { date: new Date(c.linkedAt).toLocaleDateString(getLocale()) })}</span></span>)}
+            {company.length > 0 && may.administer && <button type="button" className="btn-ghost mt-1" disabled={busy} onClick={onUntie}>{tr('Untie')}</button>}
+          </dd>
+        </div>
+      </dl>
+    </Panel>
+  );
+}
+
+/** What the law lets people ask for: a copy of what ISL knows about them, and to be taken away. */
+function PersonalData({ user, mayErase, busy, onErase }) {
+  const [asking, setAsking] = useState(false);
+  const [typed, setTyped] = useState('');
+  return (
+    <Panel title={tr('Personal data')} subtitle={tr('For who asks what ISL knows about them, or asks to be deleted.')} action={<a className="btn-ghost" href={`/api/admin/users/${user.id}/data`} download><Icon name="download" /> {tr('Download a copy')}</a>}>
+      {mayErase && !asking && <button type="button" className="btn-danger" disabled={busy} onClick={() => setAsking(true)}>{tr('Delete the person and their name')}</button>}
+      {mayErase && asking && (
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onErase(typed.trim()); }}>
+          <Note tone="warn">
+            <p>{tr('The account goes away, and in what ISL keeps their name becomes a code. This cannot be undone.')}</p>
+            <p>{tr('It stays where it cannot be changed: in the sealed record of who did what until that is thrown away, in the history of git, and in the backups already made.')}</p>
+          </Note>
+          <Field label={tr('Write {email} to confirm', { email: user.email })}><input className="input" autoComplete="off" data-autofocus value={typed} onChange={(e) => setTyped(e.target.value)} /></Field>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-ghost" onClick={() => { setAsking(false); setTyped(''); }}>{tr('Cancel')}</button>
+            <button type="submit" className="btn-danger" disabled={busy || typed.trim().toLowerCase() !== user.email}>{tr('Delete for ever')}</button>
+          </div>
+        </form>
+      )}
+    </Panel>
+  );
+}
+
 const WHY = {
   administrator: 'administrators do everything, in every project',
   usual: 'the usual one, from the kind of account',
@@ -211,7 +266,7 @@ function Projects({ data, roles, busy, onGive }) {
               <span className="min-w-0 flex-1 basis-40">
                 <span className="font-medium text-slate-200">{p.name}</span>
                 {p.closed && <span className="pill ml-2 bg-ink-800 text-slate-400"><Icon name="lock" /> {tr('closed')}</span>}
-                <span className="block text-[11px] text-slate-500">{p.from === 'given' ? (p.until ? tr('given, {until}', { until: untilWords(p.until) }) : tr('given to this person')) : tr(WHY[p.from])}</span>
+                <span className="block text-[11px] text-slate-500">{p.from === 'given' ? (p.until ? tr('given, {until}', { until: untilWords(p.until) }) : tr('given to this person')) : p.from === 'group' ? tr('from their groups: {names}', { names: (p.groups || []).join(', ') }) : tr(WHY[p.from])}</span>
               </span>
               <span className={p.role ? 'text-slate-300' : 'text-slate-500'}>{roleName(p.role, p.roleName)}</span>
               {p.mayChange && editing !== p.id && <button type="button" className="btn-ghost" onClick={() => setEditing(p.id)} aria-label={tr('Change the role in {project}', { project: p.name })}>{tr('Change')}</button>}
@@ -222,7 +277,7 @@ function Projects({ data, roles, busy, onGive }) {
                   roles={roles}
                   value={p.from === 'given' ? p.role : ''}
                   until={p.until}
-                  usual={p.usual ? tr('The usual one: {role}', { role: roleName(p.usual, p.usualName) }) : tr('None: the project is closed')}
+                  usual={!p.usual ? tr('None: the project is closed') : p.usualGroups?.length ? tr('The one of their groups: {role}', { role: roleName(p.usual, p.usualName) }) : tr('The usual one: {role}', { role: roleName(p.usual, p.usualName) })}
                   busy={busy}
                   label={tr('Save')}
                   onCancel={() => setEditing(null)}

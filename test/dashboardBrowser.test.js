@@ -8,6 +8,7 @@ import { findBrowser, openBrowser } from '../src/core/browser.js';
 import { measurePage, tell } from '../src/workbench/measurePage.js';
 import { applyDashboardConfig } from '../dashboard/src/nav.js';
 import { PAGES } from '../dashboard/src/pages.js';
+import { fakeCompany } from './helpers/fakeCompany.js';
 import { notSent, watchAnswers } from './helpers/readsOfAnswers.js';
 import { realServer, smallProject } from './helpers/realServer.js';
 import { tempDir } from './tempDir.js';
@@ -192,7 +193,7 @@ test('whatever the role, the menu holds only pages that answer, and the others s
 test('each right opens its parts of the administration, on a phone too, and nothing that is refused', { skip }, async () => {
   const wrong = [];
   const { id: somebody } = await asAdmin('POST', '/api/admin/users', { email: 'somebody@example.test', name: 'Somebody with a rather long name', role: 'user' });
-  const rights = { 'users.manage': ['users', 'roles', `users&person=${somebody}`], 'projects.manage': ['projects'], 'data.manage': ['backups'], 'platform.settings': ['dashboard', 'languages'], 'audit.view': ['sessions', 'audit', 'system'] };
+  const rights = { 'users.manage': ['users', 'groups', 'roles', `users&person=${somebody}`], 'projects.manage': ['projects'], 'data.manage': ['backups'], 'platform.settings': ['dashboard', 'languages'], 'audit.view': ['sessions', 'audit', 'system'] };
   await Promise.all(Object.entries(rights).map(async ([right, parts]) => {
     const page = await visitor({ role: 'user', rights: [right], language: 'it', width: 390, height: 844, touch: true });
     const mine = parts.filter((p) => !p.includes('&')).length;
@@ -222,5 +223,32 @@ test('a closed project does not show itself to who has no role in it', { skip },
     await page.close();
   } finally {
     await asAdmin('PUT', `/api/projects/${id}/closed`, { closed: false });
+  }
+});
+
+test('somebody gets in with the account of the company, to the page they had asked for, with the role of their group', { skip }, async () => {
+  const firm = await fakeCompany({ people: [{ sub: 'lia', email: 'lia@example.test', name: 'Lia', groups: ['grp-shop'] }] });
+  try {
+    await asAdmin('PUT', '/api/admin/sso', { on: true, name: 'Acme', issuer: firm.issuer, clientId: firm.clientId, secret: firm.secret, address: server.base, domains: ['example.test'], create: 'viewer', groupsClaim: 'groups' });
+    const { groups } = await asAdmin('POST', '/api/admin/groups', { name: 'Shop keepers', externalId: 'grp-shop' });
+    await asAdmin('PUT', `/api/admin/groups/${groups.find((g) => g.name === 'Shop keepers').id}/roles/${await projectId()}`, { role: 'approver' });
+
+    const page = await browser.page({ allow: (u) => [new URL(server.base).host, new URL(firm.issuer).host].includes(u.host) });
+    await page.goto(`${server.base}/#/review`);
+    const press = (words) => page.evaluate((w) => [...document.querySelectorAll('button, a')].find((b) => b.textContent.includes(w)).click(), words);
+    const reads = (words) => page.until((w) => document.body.textContent.includes(w), { args: [words] });
+    await reads('Acme');
+    await press('Acme');
+    await reads('Who are you?');
+    await press('lia');
+    await page.until(() => !!document.querySelector('nav'));
+    assert.match(await page.evaluate(() => location.hash), /^#\/review/);
+    await page.evaluate(() => { fetch('/api/governance/roles').then((r) => r.json()).then((d) => { window.__role = d.you.role; }); });
+    await page.until(() => window.__role);
+    assert.equal(await page.evaluate(() => window.__role), 'approver');
+    await page.close();
+  } finally {
+    await asAdmin('PUT', '/api/admin/sso', { on: false });
+    await firm.close();
   }
 });

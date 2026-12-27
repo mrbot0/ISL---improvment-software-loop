@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { t, setLocale, getLocale, LOCALES } from './i18n.js';
 
 describe('i18n', () => {
@@ -24,7 +24,6 @@ describe('i18n', () => {
 
 describe('a language that is not there yet', () => {
   const fresh = async () => {
-    const { vi } = await import('vitest');
     vi.resetModules();
     localStorage.clear();
     return import('./i18n.js');
@@ -35,8 +34,7 @@ describe('a language that is not there yet', () => {
     m.setLocale('it');
     expect(m.getLocale()).toBe('en');
     expect(m.t('Save')).toBe('Save');
-    await new Promise((r) => { setTimeout(r, 50); });
-    await m.ready();
+    await vi.waitFor(() => expect(m.getLocale()).toBe('it'), 5000); // the file takes the time it takes on a busy machine
     expect([m.getLocale(), m.t('Save'), typeof m.serverWords()]).toEqual(['it', 'Salva', 'object']);
   });
 
@@ -51,7 +49,6 @@ describe('a language that is not there yet', () => {
   it('is there before the first page is drawn, when it is the one that was kept', async () => {
     const m0 = await fresh();
     localStorage.setItem('isl.locale', 'it');
-    const { vi } = await import('vitest');
     vi.resetModules();
     const m = await import('./i18n.js');
     await m.ready();
