@@ -6,6 +6,7 @@ import path from 'node:path';
 import { findBrowser, openBrowser } from '../src/core/browser.js';
 import { measurePage, tell } from '../src/workbench/measurePage.js';
 import { PAGES } from '../dashboard/src/pages.js';
+import { notSent, watchAnswers } from './helpers/readsOfAnswers.js';
 import { realServer } from './helpers/realServer.js';
 import { tempDir } from './tempDir.js';
 
@@ -42,6 +43,7 @@ async function visitor({ language = 'en', ...options } = {}) {
     return (await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(as) })).status;
   }, server.admin, language);
   assert.equal(status, 200);
+  await page.before(watchAnswers);
   await page.goto(`${server.base}/`);
   await page.until(() => !!document.querySelector('nav'));
   return page;
@@ -61,6 +63,7 @@ test('somebody signs in with the keyboard alone', { skip }, async () => {
 
 test('every page can be read and used on a wide screen and on a phone', { skip }, async () => {
   const wrong = [];
+  const unsent = new Set();
   // Each page on both screens; in the light and in the dark, in English and in Italian, whose words are longer, by turns.
   const crowd = [{ width: 1280, language: 'it' }, { width: 1280, dark: true }, { width: 390, height: 844, touch: true, dark: true }, { width: 390, height: 844, touch: true, language: 'it' }];
   await Promise.all(crowd.map(async (options, n) => {
@@ -76,9 +79,18 @@ test('every page can be read and used on a wide screen and on a phone', { skip }
       if (m.blank) wrong.push(`${at}: empty`);
       wrong.push(...m.problems.map((p) => `${at}: ${tell(p)}`), ...page.errors.map((e) => `${at}: ${e}`));
     }
+    for (const field of await page.evaluate(() => window.__unsent())) unsent.add(field);
     await page.close();
   }));
   assert.deepEqual(wrong.sort(), []);
+  assert.deepEqual(notSent(unsent), [], 'the pages read what the server does not send: a field that changed its name on one side only?');
+});
+
+test('a field that the server no longer sends is noticed, and one it sends is not', { skip }, async () => {
+  const page = await visitor();
+  await page.evaluate(async () => { const { list } = await (await fetch('/api/projects')).json(); return [list[0].name, list[0].oldName, list.map((p) => p.id)]; });
+  assert.deepEqual(notSent(await page.evaluate(() => window.__unsent())), ['/api/projects.list[].oldName']);
+  await page.close();
 });
 
 test('the keyboard finds a page, moves inside it and closes what it has opened', { skip }, async () => {
