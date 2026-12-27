@@ -127,6 +127,16 @@ test('a rule that changes is announced to the other pages, a question about it i
   assert.deepEqual(seen.map((e) => e.what), ['rules']);
 });
 
+test('a project that is added or renamed is announced to the pages already open', { skip }, async () => {
+  const codePath = path.join(dir, 'lamp');
+  fs.mkdirSync(codePath);
+  const seen = await eventsOf(['project.changed'], async () => {
+    const { id } = await api.createProject({ name: 'Lamp', codePath });
+    await api.updateProject(id, { name: 'Lamps' });
+  });
+  assert.equal(seen.length, 2);
+});
+
 test('only who can change a webhook reads its whole address', { skip }, async () => {
   await api.addWebhook({ url: 'https://hooks.example.test/services/T1/very-secret?key=1', events: ['health.dropped'] });
   await assert.rejects(api.addWebhook({ url: 'http://127.0.0.1:9/hook' }), /inside this network/);

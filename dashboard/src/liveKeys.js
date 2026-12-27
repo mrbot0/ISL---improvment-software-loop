@@ -83,6 +83,7 @@ export const EVENT_KEYS = {
   // A different codebase, or the same one from another folder: nothing cached is about it any more.
   'project.activated': ['*'],
   'project.source_changed': ['*'],
+  'project.changed': ['projects', 'projects-overview'],
   'team.changed': ['projects', 'projects-overview'],
 };
 

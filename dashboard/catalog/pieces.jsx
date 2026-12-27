@@ -39,6 +39,13 @@ import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, SeverityPill, S
  * `src/catalog.test.jsx` says which are missing.
  */
 export const NOW = Date.UTC(2026, 0, 15, 12, 0, 0); // the clock of the catalogue stands still, or no two pictures would be the same
+/** What the pieces that ask the server are told. */
+export const ANSWERS = {
+  '/api/auth/keys': { keys: [
+    { id: 1, name: 'Nightly build', endsWith: 'aB3d', scope: 'work', project: 'Shop', expiresAt: NOW + 60 * 864e5, expired: false, usedAt: NOW - 3 * 3600e3 },
+    { id: 2, name: 'Status page', endsWith: 'x9Qe', scope: 'read', project: null, expiresAt: NOW - 2 * 864e5, expired: true, usedAt: null },
+  ] },
+};
 const none = () => {};
 const row = (...items) => <div className="flex flex-wrap items-center gap-3">{items.map((x, i) => <span key={i}>{x}</span>)}</div>;
 const LONG = 'Read the list of orders one page at a time instead of loading all of them, which takes nine seconds for the largest customers';

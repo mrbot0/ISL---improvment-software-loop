@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { findBrowser, openBrowser } from '../src/core/browser.js';
@@ -37,14 +38,21 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await server?.stop(); });
 
-/** Somebody who is already in, and has seen the introduction. */
+/**
+ * Somebody who is already in, and has seen the introduction. With an account of their own: the language is kept with it,
+ * and of two people at work on the same one, whoever saves last chooses for both.
+ */
+let people = 0;
 async function visitor({ language = 'en', ...options } = {}) {
+  const who = { email: `visitor${++people}@example.test`, password: randomBytes(12).toString('hex') };
+  const made = await fetch(`${server.base}/api/admin/users`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.base, cookie: server.cookie }, body: JSON.stringify({ ...who, name: 'Visitor', role: 'admin' }) });
+  assert.ok(made.ok, `an account for a visitor: ${made.status}`);
   const page = await browser.page({ allow: (u) => u.host === new URL(server.base).host, ...options });
   await page.goto(`${server.base}/api/health`);
   const status = await page.evaluate(async (as, lang) => {
     localStorage.setItem('isl.locale', lang);
     return (await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(as) })).status;
-  }, server.admin, language);
+  }, who, language);
   assert.equal(status, 200);
   await page.before(watchAnswers);
   await page.goto(`${server.base}/`);
@@ -99,7 +107,8 @@ test('a field that the server no longer sends is noticed, and one it sends is no
 test('a second project gets a team, is shown in a page of its own, and the team goes home', { skip }, async () => {
   const page = await visitor();
   const press = (name) => page.until((n) => { const b = [...document.querySelectorAll('main button')].find((x) => x.getAttribute('aria-label') === n && !x.disabled); b?.click(); return !!b; }, { args: [name], ms: 30_000 });
-  await page.evaluate(async (codePath) => (await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Lamp', codePath }) })).status, second);
+  assert.equal(await page.evaluate(async (codePath) => { const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Lamp', codePath }) }); return r.ok || r.text(); }, second), true);
+  await page.goto(`${server.base}/api/health`); // the page is loaded again: what it had asked before does not know the new project
   await page.goto(`${server.base}/#/projects`);
   await press('Give it a team: Lamp');
   await press('Open: Lamp');

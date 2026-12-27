@@ -69,7 +69,7 @@ test('a warning reaches the browser, signed, and nobody in the middle can read i
   assert.equal(wirePush(), true);
   notify({ kind: 'system', severity: 'warn', title: 'The budget is about to end', link: 'iteration:12' });
   notify({ kind: 'system', severity: 'info', title: 'Something small' });
-  for (let i = 0; i < 100 && !got.length; i++) await new Promise((r) => { setTimeout(r, 20); });
+  for (let i = 0; i < 250 && !pushFor(ada).devices[0].lastAnswer; i++) await new Promise((r) => { setTimeout(r, 20); });
   assert.equal(got.length, 1, 'only what is worth a phone that rings');
   const [{ headers, body }] = got;
   assert.ok(!body.includes('budget'));

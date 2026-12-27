@@ -2,6 +2,7 @@ import { accessOf, can } from './rbac.js';
 import fs from 'node:fs';
 import { resolveProjectConfig } from '../config.js';
 import { log } from '../logger.js';
+import { emit } from '../bus.js';
 import { survey } from '../iteration/surveyor.js';
 import { buildContext } from '../context/contextManager.js';
 import {
@@ -134,26 +135,28 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.post('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); res.json(await startTeam(req.params.id, req.user.email)); }));
   app.delete('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); await stopTeam(req.params.id, req.user.email); res.json({ stopped: true }); }));
 
+  /** The list of projects is on pages other people have open too. */
+  const changed = (res, project) => { emit('project.changed'); res.json(project); };
   app.post(
     '/api/projects',
     requireAdmin,
     wrap((req, res) => {
       const { name, codePath, baseBranch, description, color } = req.body ?? {};
       const project = createProject({ name, codePath, baseBranch, description, color, createdBy: req.user.email });
-      res.json(project);
+      changed(res, project);
     }),
   );
 
   app.patch(
     '/api/projects/:id',
     requireAdmin,
-    wrap((req, res) => res.json(updateProject(req.params.id, req.body ?? {}))),
+    wrap((req, res) => changed(res, updateProject(req.params.id, req.body ?? {}))),
   );
 
   app.post(
     '/api/projects/:id/archive',
     requireAdmin,
-    wrap((req, res) => res.json(archiveProject(req.params.id))),
+    wrap((req, res) => changed(res, archiveProject(req.params.id))),
   );
 
   // Change a project's source folder. This is destructive: the backlog is reset

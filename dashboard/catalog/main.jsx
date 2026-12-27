@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import { ToastProvider } from '../src/components/Toast.jsx';
 import '../src/index.css';
-import { NOW, PIECES } from './pieces.jsx';
+import { ANSWERS, NOW, PIECES } from './pieces.jsx';
 
 /**
  * The catalogue: `npm run catalog`, then http://localhost:5273/catalog.html
@@ -11,6 +11,11 @@ import { NOW, PIECES } from './pieces.jsx';
  * photographs them.
  */
 Date.now = () => NOW;
+// There is no server here: a piece that asks for something gets the same answer every time, at once.
+window.fetch = async (url) => {
+  const answer = ANSWERS[new URL(url, location.href).pathname];
+  return Response.json(answer ?? { error: 'The catalogue has no server' }, { status: answer ? 200 : 404 });
+};
 window.PIECES = PIECES.map((p) => ({ id: p.id, title: p.title, over: !!p.over, states: Object.keys(p.states) }));
 const themeOf = () => new URLSearchParams(location.search).get('theme') || 'dark';
 const setTheme = (t) => { document.documentElement.setAttribute('data-theme', t); document.documentElement.classList.toggle('dark', t === 'dark'); };

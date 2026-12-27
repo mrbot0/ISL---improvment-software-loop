@@ -1652,7 +1652,7 @@ changed, or set to forever.
 
 One WebSocket, one event stream. Types include `hello`, `state`, `log`, `agent.token`,
 `agent.started/finished`, `impl.token`, `iteration.started/phase/finished/plan/replayed`,
-`proposal.*`, `verify.*`, `manager.brief`, `services.tried`, `context.glossary`, `project.activated`,
+`proposal.*`, `verify.*`, `manager.brief`, `services.tried`, `context.glossary`, `project.activated`, `project.changed`,
 `config.changed`, `budget.reached`, `team.changed`.
 
 > **An architectural rule this stream taught:** the client's event log is a bounded tail

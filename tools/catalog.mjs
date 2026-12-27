@@ -56,6 +56,11 @@ async function still() {
   watch.disconnect();
   document.removeEventListener('focusin', moved);
   document.activeElement?.blur();
+  // Laid out from nothing: a line that has moved while the page was filling may be rounded to the pixel above or below.
+  const page = document.documentElement;
+  page.style.display = 'none';
+  void page.offsetHeight;
+  page.style.display = '';
   await frame();
   await frame();
 }
