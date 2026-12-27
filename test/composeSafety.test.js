@@ -68,7 +68,7 @@ test('stopping one service uses stop, not down', () => {
     path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'runtime', 'compose.js'),
     'utf8',
   );
-  const stopService = /export const stopService[\s\S]*?;\n/.exec(src)?.[0] || '';
+  const stopService = /export const stopService[\s\S]*?;\r?\n/.exec(src)?.[0] || '';
   assert.match(stopService, /'stop'/);
   assert.ok(!/'down'/.test(stopService), 'stopService must not use down');
 });
