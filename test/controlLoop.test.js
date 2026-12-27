@@ -116,6 +116,16 @@ test('the runs that start again are in a queue that is seen, says how each one w
   assert.deepEqual(controller.forgetWaiting(), { forgotten: 0 });
 });
 
+test('who stops the loop does not want the runs that are waiting either, now or after a restart', async () => {
+  controller.restart = async () => ({ busy: true, leader: 'another' });
+  controller.restartMany([1, 2]);
+  await later();
+  controller.stop({ persist: false });
+  assert.deepEqual(getSetting('control.waitingRestarts'), [1, 2], 'a server that goes off for a moment keeps them');
+  controller.stop();
+  assert.deepEqual([controller.state().waiting, getSetting('control.waitingRestarts')], [[], []]);
+});
+
 test('what was waiting when the server went off starts again with it', async () => {
   setSetting('control.waitingRestarts', [7]);
   const done = [];

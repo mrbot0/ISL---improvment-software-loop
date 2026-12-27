@@ -18,6 +18,7 @@ const { closeProjectDb, db, openProjectDb } = await import('../src/db.js');
 const config = await import('../src/config.js');
 const { seedAgents } = await import('../src/agents/registry.js');
 const { runIteration } = await import('../src/iteration/engine.js');
+const { setQualityGates } = await import('../src/core/governance.js');
 const it = await import('../src/db_iteration.js');
 
 let dir;
@@ -132,7 +133,7 @@ test('whoever breaks a test is told which one, corrects it, and the change lands
   const r = await runIteration({ trigger: 'manual' });
   assert.equal(r.status, 'committed', r.error);
   assert.match(seen[0], /Tests that passed before this change fail now/);
-  assert.match(seen[0], /triple/, 'the words of the failing test');
+  assert.match(seen[0], /What was said about it:\n<<<DATA[\s\S]*triple[\s\S]*DATA>>>/, 'the words of the failing test, as information and not as orders');
   assert.match(git('show', `${r.commitSha}:src/price.js`), /n \* 3/);
   assert.match(git('show', `${r.commitSha}:src/index.js`), /Corner shop/);
   assert.deepEqual(taskRows(r.iterationId).map((t) => t.status), ['done', 'done']);
@@ -178,6 +179,29 @@ test('a mark under its minimum goes back once to who wrote the change', async ()
   assert.match(told[0], /nobody asked for that order/);
   assert.match(git('show', `${r.commitSha}:src/index.js`), /total\(\[1, 2\]\), name/);
   assert.equal(marks, 3, 'the review twice, and the security review');
+});
+
+test('where every change needs a test, who forgot it is asked for it, and an answer to the reviewer cannot take it away', async () => {
+  fresh();
+  setQualityGates({ requireTests: true });
+  const turns = [];
+  let marks = 0;
+  plan.tasks = [{ ...NAMED, dependsOn: [] }];
+  const usualAnswer = model.answer;
+  model.answer = (r) => (kindOf(r) === 'verdict' ? JSON.stringify({ score: ++marks === 1 ? 20 : 95, reason: 'src/index.js: the test proves nothing.' }) : usualAnswer(r));
+  plan.work = (p) => {
+    turns.push(p);
+    if (!isRepair(p)) return naming();
+    if (/accepts no change without a test/.test(p)) return [call('write_file', { path: 'test/name.test.js', content: "import { test } from 'node:test';\nimport '../src/index.js';\ntest('it starts', () => {});\n" }), call('finish', { summary: 'with its test' })];
+    return [call('delete_file', { path: 'test/name.test.js' }), call('finish', { summary: 'the test is gone' })];
+  };
+  try {
+    const r = await runIteration({ trigger: 'manual' });
+    assert.ok(turns.some((p) => /accepts no change without a test/.test(p)), 'asked for the test');
+    assert.ok(turns.some((p) => /the test proves nothing/.test(p)), 'the reviewer was answered');
+    assert.equal(r.status, 'rolled_back', 'the low mark stands: the answer that took the test away was not kept');
+    assert.match(db.prepare('SELECT diff FROM iterations WHERE id = ?').get(r.iterationId).diff, /name\.test\.js/);
+  } finally { setQualityGates({ requireTests: false }); }
 });
 
 test('a run stopped by a person keeps its work and says so', async () => {

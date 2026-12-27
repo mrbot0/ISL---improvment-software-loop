@@ -348,7 +348,8 @@ A mark from the review, or from the security review, under its own minimum goes 
 run. The same judge looks again; the new version is kept only if it passes the checks and its mark is not lower.
 
 `Rules → Checks → Corrections before the judgement` says how many times a task may be asked (0 to 2, normally 1). The
-tests run at this point are not repeated in the `test` phase when no file has changed since.
+tests run at this point are not repeated in the `test` phase when no file has changed since. What a test or a reviewer said
+reaches the agent marked as information, never as an order.
 
 ### The hard vetoes
 
@@ -526,7 +527,8 @@ minutes of being told to stop is announced, and where the supervisor is there IS
 run up from the work that was saved.
 
 **Restarting several runs** puts them in a queue: `state().waiting` shows it, the pipeline menu empties it, and it is
-written down, so a restart of the server goes on with it. The event at the end says how each one went.
+written down, so a restart of the server goes on with it. The event at the end says how each one went. Who stops the loop, or
+turns ISL off, forgets the queue too.
 
 **One writer.** Whoever starts a run, the loop or a person, takes the `leadership` role first and renews it while the run
 lasts. A second ISL on the same project says who is working and starts nothing.

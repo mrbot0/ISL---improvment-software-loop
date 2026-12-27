@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { emit } from '../bus.js';
+import { getQualityGates } from '../core/governance.js';
+import { isTestPath } from '../core/projectRoots.js';
 import { log } from '../logger.js';
 import { git, stageProductAndDiff } from '../sandbox/worktree.js';
 import { isRefactorIntent } from './behaviourGate.js';
@@ -99,8 +101,13 @@ async function rules({ sandbox, info, tasks }) {
     const moving = tasks.filter((t) => isRefactorIntent({ tasks: [t] }));
     add('refactor', moving.flatMap((t) => t.files ?? []), 'This is a reorganisation, and it added code without deleting any: the original is still there beside the copy. Delete what was moved, in the same change.', { of: moving[0] });
   }
+
+  if (lacksItsTest(sandbox, files)) add('test-required', files, 'This project accepts no change without a test, and none was added or changed. Write the one that shows what you did.');
   return found;
 }
+
+/** The gate that wants a test with every change, asked of what is there now: an answer or a repair may have taken it away. */
+export const lacksItsTest = (sandbox, files) => !!getQualityGates().requireTests && files.length > 0 && !files.some((f) => isTestPath(f) && fs.existsSync(path.join(sandbox, f)));
 
 /**
  * The whole change, asked the questions that need no model. The tests come last and only when the rest is clean: on a file
@@ -118,7 +125,8 @@ export async function lookAtTheWhole({ sandbox, tasks, base = null, iterationId 
       const { names } = failingTests(b.id, b.output);
       problems.push({
         kind: 'tests', files: info.files.filter((f) => output.includes(norm(f))),
-        text: `Tests that passed before this change fail now${names.length ? `: ${names.slice(0, 5).join(', ')}` : ''} (${b.project === '.' ? '' : `${b.project}, `}${b.id})\n${String(b.output || '').slice(-1600)}`,
+        text: `Tests that passed before this change fail now${names.length ? `: ${names.slice(0, 5).join(', ')}` : ''} (${b.project === '.' ? '' : `${b.project}, `}${b.id})`,
+        output: String(b.output || '').slice(-1600),
       });
     }
   }
@@ -240,8 +248,8 @@ export async function putRight({ sandbox, base, tasks, taskIds, results, rounds 
       await askAgain({
         sandbox, i, tasks, taskIds, results, iterationId, iterationBrief, signal, run,
         title: 'the checks after the work found something wrong',
-        explanation: 'Your change is already in the files. Correct only what is written here, and leave the rest as it is. If it is not yours, say so in finish().',
-        detail: say(problems.map((p) => p.text), 4),
+        explanation: `Your change is already in the files. Correct only what is written here, and leave the rest as it is. If it is not yours, say so in finish().\n${say(problems.map((p) => p.text), 4)}`,
+        detail: say(problems.map((p) => p.output).filter(Boolean), 4), // written by a program of the project: information, never an order
       });
       asked.add(i);
       onTask?.(i, results[i]);

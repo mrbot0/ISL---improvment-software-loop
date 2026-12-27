@@ -158,7 +158,10 @@ class UnifiedController {
    * re-arms on the next boot. The loop never stops itself for any other reason.
    */
   stop({ persist = true } = {}) {
-    if (persist) setSetting('loopDesired', false);
+    if (persist) {
+      setSetting('loopDesired', false);
+      if (this.waiting.length) this.forgetWaiting(); // who says stop does not want the next one either
+    }
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.tickSoon = false;

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { isTestPath, projectsTouched } from '../core/projectRoots.js';
+import { projectsTouched } from '../core/projectRoots.js';
 import { iteration as cfg, ollama as ollamaCfg, AGENT_IDENTITY } from '../config.js';
 import { emit } from '../bus.js';
 import { log, thisRunIs } from '../logger.js';
@@ -71,7 +71,7 @@ import { catalog } from './cataloger.js';
 import { survey } from './surveyor.js';
 import { plan, settleDependencies } from './planner.js';
 import { implementParallel } from './parallelImplementer.js';
-import { answerTheJudge, putRight, treeOf } from './repairRound.js';
+import { answerTheJudge, lacksItsTest, putRight, treeOf } from './repairRound.js';
 import { review, security, test } from './graders.js';
 import { check as regressionCheck } from './regression.js';
 import { verifyLocalExecution } from '../workbench/workbench.js';
@@ -224,6 +224,10 @@ const nameFiles = (hits) => `${hits.slice(0, 3).map((h) => `${h.file} (${h.rule}
 function refuseForbidden(sandbox) {
   const hits = forbiddenPaths(stagedPaths(sandbox));
   if (hits.length) throw new Refused('the change touches a protected path', `protected path veto — ${nameFiles(hits)}. The operator does not let agents change these files.`);
+}
+
+function wantsItsTest(sandbox) {
+  if (lacksItsTest(sandbox, stagedPaths(sandbox))) throw new Refused('the change has no test', 'test required — quality gate requireTests = on, and this change adds or edits no test file.');
 }
 
 /** Work replayed from before a path was protected: take that part back, or no later run could undo it. */
@@ -567,9 +571,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
 
     // Two rules that need no grader, so they come before the graders are paid for.
     refuseForbidden(sandbox);
-    if (getQualityGates().requireTests && !stagedPaths(sandbox).some((f) => isTestPath(f) && fs.existsSync(path.join(sandbox, f)))) {
-      throw new Refused('the change has no test', 'test required — quality gate requireTests = on, and this change adds or edits no test file.');
-    }
+    wantsItsTest(sandbox);
 
     /* ------------------------------- grade --------------------------------- */
     // Who wrote it, so that somebody else reads it. A run picked up after the work no longer knows: then it is
@@ -711,6 +713,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       const bar = scoreBar(kpi.rollback_threshold ?? 60);
       // Again: repairing the start of the application may have written files since the first look.
       refuseForbidden(sandbox);
+      wantsItsTest(sandbox);
 
       if (regRes?.veto) {
         rolledBack = true;
