@@ -81,6 +81,7 @@ import { startImprovementWindows } from './core/improvementWindows.js';
 import { applyModelConfig, detectModels } from './core/models.js';
 import { startDigestSending } from './connect/digestSender.js';
 import { wireTrackers } from './connect/trackers.js';
+import { wirePush } from './connect/push.js';
 import { wireWebhooks } from './connect/webhooks.js';
 import { survey } from './iteration/surveyor.js';
 import { baselineStatus, deployStatus, promoteToMain } from './iteration/promote.js';
@@ -923,6 +924,7 @@ detectModels().catch(() => {});
 
 // Who is told when something happens, and the summary that is sent at a chosen hour.
 wireWebhooks();
+wirePush();
 wireTrackers();
 wireTrials();
 startDigestSending();

@@ -3,6 +3,7 @@ import { pageOf } from '../pages.js';
 import { Empty, PageHeader, ago } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Chips from '../components/runs/Chips.jsx';
+import PushChoice from '../components/runs/PushChoice.jsx';
 import NoticeChoice, { grouped, useQuiet } from '../components/runs/NoticeChoice.jsx';
 import { KIND, targetOf } from '../components/runs/noticeTarget.js';
 import { t as tr } from '../i18n.js';
@@ -74,6 +75,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
       </div>
 
       <NoticeChoice />
+      <PushChoice />
 
       <div className="card">
         {!shown.length ? (

@@ -85,6 +85,21 @@ CREATE TABLE IF NOT EXISTS api_keys (
 );
 CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
 
+-- The browsers and phones a person wants to be told things on, with the page closed (src/connect/push.js).
+CREATE TABLE IF NOT EXISTS push_devices (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mark        TEXT NOT NULL UNIQUE,       -- SHA-256 of the address: the browser recognises itself by it
+  address     TEXT NOT NULL,              -- sealed: whoever has it can write to that browser
+  name        TEXT NOT NULL,
+  everything  INTEGER NOT NULL DEFAULT 0, -- 0 = only warnings and errors
+  time_zone   TEXT,
+  created_at  INTEGER NOT NULL,
+  last_at     INTEGER,
+  last_answer TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_push_devices_user ON push_devices(user_id);
+
 -- Cross-project audit trail (logins, project switches, admin actions). The
 -- per-project logs stay per project; this is the platform-level record.
 CREATE TABLE IF NOT EXISTS audit (

@@ -60,7 +60,7 @@ const RULES = [
  * it is written, not from the day somebody notices.
  */
 const RECORD_READS = new RegExp('^/api/(' + [
-  'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
+  'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications(/devices)?', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
   'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
   'agents', 'languages(/.*)?', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'openapi\\.json', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
@@ -169,7 +169,7 @@ export function eventFor(user, event) {
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
 /** What is not about a project: the account, the people, the projects themselves, the models of this computer, and stopping. */
-const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|projects|languages)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
+const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|notifications\/devices|projects|languages)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
 
 /** The page says which project it was showing. If another one was opened meanwhile, the click was not about this one. */
 export function rejectOtherProject(req, res, next) {

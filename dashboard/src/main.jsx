@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import { ready } from './i18n.js';
+import './install.js';
 import './index.css';
 
 ready().then(() => createRoot(document.getElementById('root')).render(

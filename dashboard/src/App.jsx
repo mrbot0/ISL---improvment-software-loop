@@ -4,6 +4,7 @@ import { useHashRoute, useKeyboard, useTheme, useLook, useDensity, useAuth, useL
 import { SAFETY_NET_MS, keysForEvent } from './liveKeys.js';
 import { api } from './api.js';
 import { isSilent } from './quiet.js';
+import { onPushLink, turnOffPush } from './push.js';
 import { usePref } from './prefs.js';
 import { Spinner } from './components/ui.jsx';
 import { useToast } from './components/Toast.jsx';
@@ -103,6 +104,10 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
     setView(pageOf(resolveRoute(to.split('?')[0]).tab) ? to : 'overview');
     setDrawerOpen(false);
   }, [setView]);
+
+  // The notifications of the system: a press on one opens its page, and a browser that rang for somebody else stops.
+  useEffect(() => onPushLink(go), [go]);
+  useEffect(() => { turnOffPush({ keepMine: true }).catch(() => { /* it is tried again the next time */ }); }, [user.id]);
 
   // The administrator's landing page, only for someone who arrived without a link to somewhere else.
   const landed = useRef(false);

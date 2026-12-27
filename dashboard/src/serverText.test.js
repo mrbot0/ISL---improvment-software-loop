@@ -91,6 +91,7 @@ describe('what the server writes', () => {
       ...[...read('bench/marks.js').matchAll(/note: ['`]([^'`]+)['`]/g)].map((m) => m[1]),
       ...[...read('workbench/looks.js').matchAll(/(?:none\(|return |why: |detail = [^?]+\? |: )['`]((?:the|there|no|\$\{looks\.length\} pictures) [^'`]{6,})['`]/g)].map((m) => m[1]).filter((s) => !/^nothing wrong that/.test(s)),
       ...[...read('workbench/measurePage.js').matchAll(/return `([^<`][^`]+)`/g)].map((m) => m[1]),
+      ...[...read('connect/push.js').matchAll(/(?:return |title: |body: )'([A-Za-z][^']{12,})'/g)].map((m) => m[1]),
       ...[...read('agents/trials.js').matchAll(/`([^`]*(?:: the \w+ instructions stay|with the old ones\.))`/g)].map((m) => m[1]),
     ].map((s) => { let n = 0; return s.replace(/\$\{[^}]*\}/g, () => `{${n++}}`); });
     expect(written.length).toBeGreaterThan(18);

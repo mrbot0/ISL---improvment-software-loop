@@ -27,6 +27,7 @@ import { gone } from './undo.js';
 import { listLimit } from './limits.js';
 import { mountAuthRoutes } from './routes/authRoutes.js';
 import { mountDataRoutes } from './routes/dataRoutes.js';
+import { mountDeviceRoutes } from './routes/deviceRoutes.js';
 
 /** The version that is running, from the one place that states it. */
 const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
@@ -48,6 +49,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
 
   mountAuthRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
+  mountDeviceRoutes(app, { wrap });
 
   /* ------------------------------ languages ------------------------------ */
 

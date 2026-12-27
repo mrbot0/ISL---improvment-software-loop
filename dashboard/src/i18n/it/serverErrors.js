@@ -259,4 +259,12 @@ export default {
   'no browser on this machine': 'nessun browser su questo computer',
   'the browser did not answer to {0}': 'il browser non ha risposto a {0}',
   'it did not happen in {0} ms: {1}': 'non è successo in {0} ms: {1}',
+  'This is not the address of a service that delivers notifications.': 'Questo non è l’indirizzo di un servizio che consegna notifiche.',
+  'The browser did not give the keys that are needed.': 'Il browser non ha dato le chiavi che servono.',
+  'At most {0} devices. Remove one you no longer use.': 'Al massimo {0} dispositivi. Togline uno che non usi più.',
+  'this device is no longer there': 'questo dispositivo non c’è più',
+  'The browser was not given the permission.': 'Il browser non ha avuto il permesso.',
+  'If you can read this, the notifications work.': 'Se leggi questo messaggio, gli avvisi funzionano.',
+  'the browser does not want them any more': 'il browser non li vuole più',
+  'the address could not be read any more': 'l’indirizzo non si legge più',
 };

@@ -3,6 +3,7 @@ import { forgetComments } from './components/lineComments.js';
 import { forgetDrafts } from './components/project/drafts.js';
 import { api } from './api.js';
 import { forgetPrefs, openPrefs, takePrefs, usePref } from './prefs.js';
+import { turnOffPush } from './push.js';
 
 /**
  * Authentication gate. Resolves the current user from the session cookie on
@@ -40,6 +41,7 @@ export function useAuth() {
   }, []);
 
   const logout = useCallback(async () => {
+    await turnOffPush().catch(() => { /* the service of the browser may not answer: signing out does not wait for it */ });
     try {
       await api.logout();
     } catch {

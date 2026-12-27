@@ -105,7 +105,7 @@ export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null
 export function setPassword(uid, password, { keepToken = null } = {}) {
   pdb.prepare("UPDATE users SET pass_hash = ?, status = CASE status WHEN 'pending' THEN 'active' ELSE status END, invite_hash = NULL, invite_expires = NULL, updated_at = ? WHERE id = ?")
     .run(hashPassword(password), now(), uid);
-  pdb.prepare('DELETE FROM api_keys WHERE user_id = ?').run(uid);
+  forgetTheirDevices(uid);
   return Number(pdb.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(uid, stored(keepToken)).changes);
 }
 
@@ -229,10 +229,16 @@ export function destroySession(token) {
   if (token) pdb.prepare('DELETE FROM sessions WHERE token = ?').run(stored(token));
 }
 
-/** Out everywhere: the keys of their scripts too, which would otherwise be the way back in. */
+/** The keys of their scripts, which would be a way back in, and the browsers that are told things with the page closed. */
+function forgetTheirDevices(uid) {
+  pdb.prepare('DELETE FROM api_keys WHERE user_id = ?').run(uid);
+  pdb.prepare('DELETE FROM push_devices WHERE user_id = ?').run(uid);
+}
+
+/** Out everywhere. */
 export function destroyUserSessions(uid) {
   pdb.prepare('DELETE FROM sessions WHERE user_id = ?').run(uid);
-  pdb.prepare('DELETE FROM api_keys WHERE user_id = ?').run(uid);
+  forgetTheirDevices(uid);
 }
 
 export function reapSessions() {

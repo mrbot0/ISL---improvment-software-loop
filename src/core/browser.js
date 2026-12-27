@@ -99,17 +99,19 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
       if (!ok) page.blocked.push(request.url.slice(0, 300));
       say(ok ? 'Fetch.continueRequest' : 'Fetch.failRequest', ok ? { requestId } : { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
   };
-  const guarded = (tell) => Promise.all([ // some kinds of worker cannot be asked this: the rules sent with the page hold for those
-    tell('Fetch.enable', { patterns: [{ urlPattern: '*' }] }).catch(() => {}), tell('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }).catch(() => {}),
+  const guarded = (tell) => Promise.all([
+    tell('Fetch.enable', { patterns: [{ urlPattern: '*' }] }), tell('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }),
   ]);
   // What a page starts, a worker or a frame, goes through the same gate before its first step. Another window is closed.
-  const started = ({ sessionId: theirs, targetInfo }) => {
+  const started = async ({ sessionId: theirs, targetInfo }) => {
     if (targetInfo.type === 'page') { send('Target.closeTarget', { targetId: targetInfo.targetId }).catch(() => {}); return; }
     for (const [id, url] of flying) if (url === targetInfo.url) { flying.delete(id); quietSince = Date.now(); } // that the script of a worker has arrived is told to the worker
     const tell = (method, params) => send(method, params, theirs);
     const does = { 'Fetch.requestPaused': gate(tell), 'Target.attachedToTarget': started, 'Target.detachedFromTarget': ended };
     listeners.set(theirs, (method, params) => does[method]?.(params));
-    guarded(tell); // not waited for: a worker that is held does not answer, but it does what it is told in this order
+    const held = await guarded(tell).then(() => true, () => false);
+    // Some kinds of worker cannot be asked this, and the rules sent with the page hold for those. A frame without its gate stays still.
+    if (!held && !/worker/.test(targetInfo.type)) return;
     tell('Runtime.runIfWaitingForDebugger').catch(() => {});
   };
   const ended = ({ sessionId: theirs }) => listeners.delete(theirs);
@@ -145,6 +147,8 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
     await Promise.race([load, wait(timeoutMs)]);
     await page.settle();
   };
+  /** Something to run in every page before what the page itself runs. */
+  page.before = (what) => say('Page.addScriptToEvaluateOnNewDocument', { source: `(${what})()` });
   /** Run something in the page: a text, or a function with values that can be written as JSON. */
   page.evaluate = async (what, ...args) => {
     const expression = typeof what === 'function' ? `(${what})(...${JSON.stringify(args)})` : what;

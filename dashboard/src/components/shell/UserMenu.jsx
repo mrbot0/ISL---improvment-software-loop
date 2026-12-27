@@ -7,6 +7,7 @@ import PasswordDialog from '../ship/PasswordDialog.jsx';
 import Keys from '../Keys.jsx';
 import { SecondFactorDialog } from '../SecondFactor.jsx';
 import { t as tr } from '../../i18n.js';
+import { useInstall } from '../../install.js';
 
 /**
  * The person at the keyboard: how the interface looks for them, and the way out.
@@ -22,6 +23,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
   const [changing, setChanging] = useState(false);
   const [factor, setFactor] = useState(false);
   const [keys, setKeys] = useState(false);
+  const install = useInstall();
   return (
     <>
     {changing && (
@@ -76,6 +78,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
           <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />
           <MenuItem icon="shield" label={tr('Second factor')} onClick={() => { close(); setFactor(true); }} />
           <MenuItem icon="code" label={tr('Keys for scripts')} onClick={() => { close(); setKeys(true); }} />
+          {install && <MenuItem icon="download" label={tr('Install ISL as an app')} onClick={() => { close(); install(); }} />}
           <MenuItem icon="logout" label={tr('Sign out')} onClick={() => { close(); onLogout(); }} />
           {onShutdown && (
             <>
