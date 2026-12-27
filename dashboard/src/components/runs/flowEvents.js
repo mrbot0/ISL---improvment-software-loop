@@ -80,7 +80,7 @@ export function stage(e) {
       };
     case 'impl.repair_started': return { icon: 'restart', tint: 'amber', text: tr('{agent} is correcting its own work', { agent: e.agent }), sub: e.title };
     case 'impl.repair_finished': return { icon: e.files ? 'check' : 'x', tint: e.files ? 'emerald' : 'slate', text: e.files ? tr('{agent} corrected its work', { agent: e.agent }) : tr('{agent} changed nothing', { agent: e.agent }), sub: e.title };
-    case 'impl.left_out': return { icon: 'x', tint: 'rose', text: tr('A task was left out, so that the others could go on'), sub: facts(e.title, say(e.reason)) };
+    case 'impl.left_out': return { icon: 'x', tint: 'rose', text: tr('A task was left out, so that the others could go on'), sub: facts(e.title, say(e.reason), e.tests) };
     case 'impl.tool': return { icon: 'edit', tint: 'sky', text: e.tool, sub: e.path || e.taskTitle, fold: `tool:${e.taskTitle}` };
 
     case 'impl.asked': return { icon: 'chat', tint: 'sky', text: tr('{from} asks {to}', { from: e.from, to: e.to }), sub: e.question };

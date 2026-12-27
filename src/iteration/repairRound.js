@@ -266,19 +266,21 @@ export async function putRight({ sandbox, base, tasks, taskIds, results, rounds 
     const guilty = [...new Set(refusing(look).flatMap((p) => whoseIs(p, { tasks, results })))];
     const tries = [guilty, ...worked(results).map((i) => [i])].filter((t, at, all) => t.length && all.findIndex((x) => String(x) === String(t)) === at);
     const why = refusing(look);
+    // The names of the tests are words of the project: a person reads them here, and the next runs do not read them as ours.
+    const names = why.map((p) => p.names).filter(Boolean).join(', ').slice(0, 300);
     for (const out of tries.slice(0, MOST_TRIES)) {
       stop();
       const done = await without(out, { sandbox, tasks, results, look, ...how });
       if (!done) continue;
       for (const i of done.gone.filter((j) => results[j]?.ok)) {
         const reason = out.includes(i)
-          ? `left out, so that the rest could go on: ${why.map((p) => [p.text.split('\n')[0], p.names].filter(Boolean).join(' ')).join(' · ').slice(0, 300)}`
+          ? `left out, so that the rest could go on: ${why.map((p) => p.text.split('\n')[0]).join(' · ').slice(0, 300)}`
           : 'left out: it was built on a task that did not make it';
         results[i] = { ...results[i], ok: false, leftOut: true, filesChanged: [], error: reason, summary: reason };
         leftOut.push({ index: i, why: reason });
         onTask?.(i, results[i]);
-        emit('impl.left_out', { iterationId, taskId: taskIds?.[i] ?? null, title: tasks[i].title, agent: tasks[i].agent, reason });
-        logger.warn?.(`"${tasks[i].title}" was left out: ${reason}`, { runId: iterationId });
+        emit('impl.left_out', { iterationId, taskId: taskIds?.[i] ?? null, title: tasks[i].title, agent: tasks[i].agent, reason, tests: names });
+        logger.warn?.(`"${tasks[i].title}" was left out: ${reason}${names && ` (${names})`}`, { runId: iterationId });
       }
       look = done.look;
       break;
