@@ -43,7 +43,8 @@ const FIRST = {
   Compliance: ['compliance'],
   Context: ['docs'],
   Deployment: ['infra'],
-  Data: [],
+  // The team that comes with ISL has somebody for each of these too (`agents/teamWork.js`).
+  Data: [], Director: [], Risk: [], Insights: [], Costs: [], Reviews: [], Knowledge: [], Operations: [],
 };
 export const OWNERS = Object.freeze(Object.fromEntries(Object.entries(FIRST).map(([m, agents]) => [m, [...agents, ...Object.keys(SPECIALISTS).filter((id) => SPECIALISTS[id].owner === m)]])));
 const OWNER_OF = Object.freeze(Object.fromEntries(Object.entries(OWNERS).flatMap(([m, agents]) => agents.map((a) => [a, m]))));

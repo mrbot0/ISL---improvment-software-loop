@@ -6,6 +6,7 @@ import { modelFor } from '../config.js';
 import { log } from '../logger.js';
 import { llmJson } from './llm.js';
 import { vetTaskPaths } from './pathGuard.js';
+import { askAdvisers } from './planAdvice.js';
 import { codeAbout } from './planReading.js';
 
 /**
@@ -50,10 +51,12 @@ const describe = (t, id) => [
  * @returns {Promise<{tasks:object[], dropped:object[], asked:boolean, model?:string, tokensIn:number, tokensOut:number}>}
  *          `dropped` tasks carry the reason in `pathIssue`, as a task that cannot be done does.
  */
-export async function secondOpinion(tasks, { briefing = '', signal, logger = log.for('planner'), ask = llmJson } = {}) {
-  const none = { tasks, dropped: [], asked: false, tokensIn: 0, tokensOut: 0 };
-  if (!tasks.length) return none;
+export async function secondOpinion(tasks, { briefing = '', iterationId = null, signal, logger = log.for('planner'), ask = llmJson, advisers = askAdvisers } = {}) {
+  if (!tasks.length) return { tasks, dropped: [], asked: false, advice: [], tokensIn: 0, tokensOut: 0 };
   const ids = new Map(tasks.map((t, i) => [`T${i + 1}`, t]));
+  // Who knows the field speaks first: what they say is checked here, against the code.
+  const advice = await advisers({ tasks, ids, plan: [...ids].map(([id, t]) => describe(t, id)).join('\n\n'), iterationId, signal, logger });
+  const none = { tasks, dropped: [], asked: false, advice: advice.read, tokensIn: advice.tokensIn, tokensOut: advice.tokensOut };
   const most = Math.max(1200, Math.floor(30_000 / tasks.length));
   const user = [
     briefing,
@@ -62,6 +65,7 @@ export async function secondOpinion(tasks, { briefing = '', signal, logger = log
       try { code = codeAbout({ file: t.files[0], name: t.symbol, files: t.files, text: t.title }, most); } catch { /* the task is judged without its code */ }
       return `${describe(t, id)}${code ? `\n${asData(code, `code of ${id}`)}` : ''}`;
     }),
+    advice.notes,
     'Return the JSON now.',
   ].filter(Boolean).join('\n\n');
 
@@ -94,5 +98,5 @@ export async function secondOpinion(tasks, { briefing = '', signal, logger = log
     kept.push({ ...first, viable: true, pathIssue: null, integration: `${first.integration || ''} A second reader doubts this task: ${first.opinion.why} Look at that first. If it is so, change nothing and say why.`.trim() });
   }
   if (dropped.length || kept.some((t) => t.opinion)) logger.info?.(`second opinion on the plan: ${dropped.length} left out, ${kept.filter((t) => t.opinion?.verdict === 'fix').length} corrected`);
-  return { tasks: kept, dropped, asked: true, model, tokensIn: answer.usage?.promptTokens || 0, tokensOut: answer.usage?.evalTokens || 0 };
+  return { tasks: kept, dropped, asked: true, model, advice: advice.read, tokensIn: advice.tokensIn + (answer.usage?.promptTokens || 0), tokensOut: advice.tokensOut + (answer.usage?.evalTokens || 0) };
 }

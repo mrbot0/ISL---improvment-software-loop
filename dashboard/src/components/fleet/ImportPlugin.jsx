@@ -8,11 +8,14 @@ import { t as tr } from '../../i18n.js';
 import Overlay from './Overlay.jsx';
 import { TRADES } from './trades.js';
 
+/** The team that comes with ISL has this in place of a folder. */
+const TEAM = 'isl:team';
+
 const STATE = { new: 'new', changed: 'to update', yours: 'rewritten here', same: 'already here' };
 
 /** The agents of a Claude Code plugin: first what is in the folder, then all of them come in. */
 export default function ImportPlugin({ start = '', onClose, onDone, toast }) {
-  const [folder, setFolder] = useState(start);
+  const [folder, setFolder] = useState(start === TEAM ? '' : start);
   const [browsing, setBrowsing] = useState(false);
   const [found, setFound] = useState(null);
   const [error, setError] = useState(null);
@@ -50,13 +53,14 @@ export default function ImportPlugin({ start = '', onClose, onDone, toast }) {
           </label>
           <div className="mt-1.5 flex flex-wrap gap-2">
             <button type="button" className="btn-ghost" aria-expanded={browsing} onClick={() => setBrowsing((b) => !b)}><Icon name="folder" /> {tr('Choose from the folders')}</button>
+            <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => { change(''); setBrowsing(false); look(TEAM); }}><Icon name="agents" /> {tr('The team that comes with ISL')}</button>
             <button type="submit" className={found ? 'btn-ghost' : 'btn-primary'} disabled={!folder.trim() || !!busy}>{busy === 'look' ? <Spinner /> : <Icon name="search" />} {tr('Look inside')}</button>
           </div>
           {browsing && <FolderBrowser start={folder.trim()} onPick={(where) => { change(where); setBrowsing(false); look(where); }} />}
         </form>
         <div role="status" className="space-y-4 empty:hidden">
           {error && <p className="text-rose-300"><Icon name="alert" /> {tr(error)}</p>}
-          {found && <Inside found={found} count={count} onOther={(root) => { setFolder(root); look(root); }} />}
+          {found && <Inside found={found} count={count} onOther={(root) => { change(root); look(root); }} />}
         </div>
       </div>
       <footer className="flex items-center justify-end gap-3 border-t border-ink-800 px-5 py-3">
@@ -93,7 +97,7 @@ function Inside({ found, count, onOther }) {
       <Note>
         <p>{tr('What they know comes in as it is written. How that team works together does not: here the tasks, the checks and the approvals are those of ISL.')}</p>
         {leftBehind.length > 0 && <p>{tr('Left out for this reason: {names}.', { names: leftBehind.join(', ') })}</p>}
-        {long.length > 0 && <p>{tr('Too long to be read whole at every step: {names}. The parts left out can be opened by the agent while it works, from this folder.', { names: long.map((a) => a.called).join(', ') })}</p>}
+        {long.length > 0 && <p>{tr('Too long to be read whole at every step: {names}. The parts left out can be opened by the agent while it works.', { names: long.map((a) => a.called).join(', ') })}</p>}
       </Note>
       {count('yours') > 0 && <Note tone="warn"><p>{tr('Some were rewritten here: your words stay in use, and those of the plugin are added to their versions.')}</p></Note>}
       {gone.length > 0 && <Note tone="warn"><p>{tr('No longer in the plugin, and still here: {names}. If you do not need them, delete them from their page.', { names: gone.map((g) => g.name).join(', ') })}</p></Note>}

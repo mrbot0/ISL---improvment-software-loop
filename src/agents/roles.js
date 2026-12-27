@@ -1,5 +1,5 @@
 import { customAgents, loopAgents, specialist } from './specialists.js';
-import { readGuide } from './pluginFolder.js';
+import { TEAM, readGuide } from './pluginFolder.js';
 import { managerOf } from '../core/modelAssignments.js';
 
 /**
@@ -36,24 +36,63 @@ export const readingOrder = 'Workflow: orient (list_files/outline) → read what
 
 /* ------------------------------------ who can be asked ------------------------------------ */
 
-/** Whom an agent can put a question to: everybody who writes, and those who only read and have its same manager. */
-export function colleaguesOf(agent) {
+/**
+ * Who writes and is within reach of an agent: the ones of ISL, the ones somebody added, and of a team that came in whole
+ * only those of its same manager. Every name is in what the model reads at each step, and fifty of them are too many.
+ */
+export function writersNear(agent) {
   const manager = managerOf(agent);
-  return [...loopAgents(), ...customAgents().filter((a) => a.enabled && a.role !== 'writes' && managerOf(a.id) === manager).map((a) => a.id)];
+  const far = new Set(customAgents().filter((a) => a.plugin && managerOf(a.id) !== manager).map((a) => a.id));
+  return loopAgents().filter((id) => id === agent || !far.has(id));
+}
+/** Whom an agent can put a question to: who writes near it, who only reads and has its same manager, who has a task in the same run. */
+export function colleaguesOf(agent, tasks = []) {
+  const manager = managerOf(agent);
+  const readers = customAgents().filter((a) => a.enabled && a.role !== 'writes' && managerOf(a.id) === manager).map((a) => a.id);
+  return [...new Set([...writersNear(agent), ...readers, ...tasks.map((t) => t.agent).filter(Boolean)])];
 }
 
 /* ------------------------------------ what it can still open ------------------------------------ */
 
-const guidesOf = (id) => { const a = specialist(id); return a?.plugin && a.guides?.length ? a : null; };
+/** The agents of ISL can open what the team that comes with it knows about their trade. */
+export const TRADE_GUIDES = Object.freeze({
+  security: ['review-security-sast', 'security-engineering', 'threat-modeling', 'review-known-vulnerabilities'],
+  tests: ['regression-testing', 'tdd-cycle', 'e2e-integration-testing', 'playwright-testing', 'test-data'],
+  performance: ['review-performance', 'review-algorithms', 'review-concurrency'],
+  quality: ['review-best-practices', 'overengineering-guardrails'],
+  frontend: ['frontend-engineering', 'frontend-engineering/react', 'frontend-libraries', 'review-accessibility'],
+  services: ['integration-engineering', 'integration-engineering/resilienza', 'contract-first', 'review-integrations'],
+  workbench: ['dev-environment', 'root-cause-analysis'],
+  resilience: ['integration-engineering/resilienza', 'review-integrations', 'review-concurrency'],
+  compliance: ['review-compliance', 'review-best-practices'],
+  docs: ['technical-writing', 'doc-api-sync'],
+  infra: ['infrastructure-as-code', 'containers-k8s', 'ci-pipeline', 'ci-pipeline/github-actions', 'ci-pipeline/gitlab-ci', 'review-cicd'],
+  refactor: ['review-architecture', 'overengineering-guardrails', 'review-legacy'],
+  ux: ['ux-design', 'review-accessibility'],
+  database: ['data-engineering', 'data-engineering/postgres', 'data-engineering/mysql', 'data-engineering/sqlserver', 'review-database'],
+  dependencies: ['dependency-management', ...['npm', 'pip-uv-poetry', 'maven-gradle', 'go-mod', 'cargo', 'nuget'].map((p) => `dependency-management/${p}`), 'review-known-vulnerabilities'],
+  observability: ['observability-sre'],
+  i18n: ['review-localization', 'review-data-encoding'],
+  privacy: ['review-compliance', 'security-engineering'],
+  api: ['api-design', 'api-engineering', 'contract-first', 'doc-api-sync'],
+  upgrade: ['review-legacy', 'dependency-management', 'technology-advisory'],
+  debugger: ['root-cause-analysis', 'tdd-cycle'],
+});
 
-/** The tool that opens a guide of the plugin an agent comes from; nothing for all the others. */
+function guidesOf(id) {
+  if (Object.hasOwn(TRADE_GUIDES, id)) return { guides: TRADE_GUIDES[id], root: TEAM };
+  const a = specialist(id);
+  return a?.plugin && a.guides?.length ? { guides: a.guides, root: a.plugin.root } : null;
+}
+
+/** The tool that opens a guide on the trade of an agent; nothing for one that somebody wrote by hand. */
 export function guideTools(id) {
   const a = guidesOf(id);
   return a ? [{
     type: 'function',
     function: {
       name: 'read_guide',
-      description: 'Open one of the guides your instructions name. They are long: open one only when the work at hand needs it.',
+      description: 'Open a guide on your trade, or one your instructions name; “skill/page” is its page about one tool or language. They are long: open one only when the work at hand needs it.',
       parameters: { type: 'object', properties: { name: { type: 'string', enum: a.guides } }, required: ['name'] },
     },
   }] : [];
@@ -64,7 +103,7 @@ export function guideHandlers(id) {
   return a ? {
     read_guide: ({ name } = {}) => {
       if (!a.guides.includes(name)) return `There is no guide "${name}". Choose one of: ${a.guides.join(', ')}.`;
-      const text = readGuide(a.plugin.root, name);
+      const text = readGuide(a.root, name);
       if (text === null) return 'The folder of the plugin is not there any more: go on without this guide, and say so in finish().';
       return text.length > MOST ? `${text.slice(0, MOST)}\n\n(${text.length - MOST} more characters were not shown.)` : text;
     },

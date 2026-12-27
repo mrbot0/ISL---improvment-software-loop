@@ -9,7 +9,7 @@ import { API_SHAPES } from '../../test/shapes.js';
 const api = vi.hoisted(() => ({}));
 vi.mock('../../api.js', () => ({ api }));
 import Fleet from '../../views/Fleet.jsx';
-import Specialists from '../runs/Specialists.jsx';
+import Specialists, { PlanSpecialists } from '../runs/Specialists.jsx';
 import { stage as told } from '../runs/flowEvents.js';
 import { pickAgents, pluginsOf } from './trades.js';
 
@@ -122,5 +122,33 @@ describe('the agents of a plugin', () => {
     expect(told({ type: 'review.specialist', agentName: 'Query reviewer', points: 1, worst: 'Reads every column.' })).toMatchObject({ text: 'Query reviewer read the change: things wrong 1', sub: 'Reads every column.' });
     rerender(<Specialists phases={[{ phase: 'review', result: null }]} />);
     expect(container.textContent).toBe('');
+  });
+
+  it('that read a plan are in its run, with what they said before the work started', async () => {
+    const point = { task: 'T1', title: 'Change the email', problem: 'The old session stays open.', fix: 'Close it.' };
+    const { container, rerender } = render(<PlanSpecialists phases={[{ phase: 'plan', result: { specialists: [{ id: 't', name: 'Threat modeling', points: [point] }, { id: 'u', name: 'UX design', points: [] }, { id: 'x', name: 'API design', points: [], error: 'timeout' }] } }]} />);
+    expect(screen.getByText('The old session stays open.')).toBeTruthy();
+    expect(screen.getByText('Change the email')).toBeTruthy();
+    expect(screen.getByText('What to do: Close it.')).toBeTruthy();
+    expect(screen.getByText(/had nothing to add/)).toBeTruthy();
+    expect(screen.getByText(/did not answer: timeout/)).toBeTruthy();
+    expect((await axe(container)).violations).toEqual([]);
+    expect(told({ type: 'plan.specialist', agentName: 'UX design', points: 2, worst: 'No way back.' })).toMatchObject({ text: 'UX design read the plan: remarks 2', sub: 'No way back.' });
+    expect(told({ type: 'plan.specialist', agentName: 'UX design', points: 0 }).text).toBe('UX design read the plan and had nothing to add');
+    rerender(<PlanSpecialists phases={[{ phase: 'plan', result: {} }]} />);
+    expect(container.textContent).toBe('');
+  });
+
+  it('that come with ISL can be looked at without a folder, and are never shown as one', async () => {
+    const team = TEAM.map((a) => (a.custom?.plugin ? { ...a, custom: { ...a.custom, plugin: { ...FROM, root: 'isl:team' } } } : a));
+    api.lookAtPlugin.mockResolvedValue(found({ plugin: { ...FROM, root: 'isl:team' } }));
+    fleet(team);
+    fireEvent.click(screen.getByRole('button', { name: 'Agents of a plugin' }));
+    const panel = await screen.findByRole('dialog', { name: 'Agents of a plugin' });
+    expect(within(panel).getByLabelText(/Folder of the plugin/).value).toBe('');
+    fireEvent.click(within(panel).getByRole('button', { name: 'The team that comes with ISL' }));
+    await waitFor(() => expect(api.lookAtPlugin).toHaveBeenCalledWith('isl:team'));
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Bring them all in' }));
+    await waitFor(() => expect(api.importPlugin).toHaveBeenCalledWith('isl:team'));
   });
 });

@@ -4,6 +4,7 @@ import { controller } from '../core/controller.js';
 import { goalAnswer } from '../iteration/goal.js';
 import { collectInbox } from '../platform/inbox.js';
 import { listAdvice } from './advice.js';
+import { withHelper } from './duties.js';
 import { NAMES, freedomOf } from './policy.js';
 
 /** One page for the morning: what happened since yesterday, what is stuck, what comes next. */
@@ -32,7 +33,7 @@ export function today(managers = null, now = Date.now()) {
     stuck: {
       urgent: inbox.counts.urgent, soon: inbox.counts.soon,
       items: inbox.items.filter((i) => i.level !== 'whenever' && i.kind !== 'manager').slice(0, 6),
-      advice: listAdvice({ current: true }).filter((a) => a.status === 'open').sort((a, b) => a.since - b.since).slice(0, 6),
+      advice: listAdvice({ current: true }).filter((a) => a.status === 'open').sort((a, b) => a.since - b.since).slice(0, 6).map(withHelper),
       restartable: listRestartable(10).length,
     },
     next: {

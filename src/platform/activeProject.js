@@ -6,6 +6,7 @@ import { matchesAny } from '../glob.js';
 import { isSecret } from '../core/offLimits.js';
 import { gitBin } from '../core/resolveBin.js';
 import { openProjectDb, db } from '../db.js';
+import { bringTeam } from '../agents/plugins.js';
 import { seedAgents } from '../agents/registry.js';
 import { resetBacklog } from '../db_iteration.js';
 import { clearAllContext, getContext, setContext } from '../context/contextDb.js';
@@ -75,6 +76,8 @@ export function activateProject(id) {
   invalidateEgressTripwire();
 
   const seed = seedAgents();
+  let team = null;
+  try { team = bringTeam(); } catch (err) { log.warn('project', `the team that comes with ISL could not join ${project.id}: ${err.message}`); }
 
   // If the project's source folder changed since it was last analysed, the whole
   // analysis is stale: wipe the backlog and every derived context so the next
@@ -99,7 +102,7 @@ export function activateProject(id) {
   _active = { project, config: publicConfig(resolved), seed, sourceChanged };
   if (!TEAM_OF) setPlatformSetting('activeProjectId', project.id);
   emit('project.activated', { projectId: project.id, name: project.name, repoRoot: resolved.repoRoot });
-  audit('project.activated', { target: project.id, detail: { seeded: seed.seeded } });
+  audit('project.activated', { target: project.id, detail: { seeded: seed.seeded, ...(team ? { team: { added: team.added.length, updated: team.updated.length } } : {}) } });
   return _active;
 }
 

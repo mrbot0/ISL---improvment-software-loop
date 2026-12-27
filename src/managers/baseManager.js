@@ -6,6 +6,7 @@ import { networkSnapshot } from '../core/decisionNetwork.js';
 import { log } from '../logger.js';
 import { aboutOf, doAction, doneAlone } from './actions.js';
 import { decideAdvice, noteAdvice, rivalOf } from './advice.js';
+import { withHelper } from './duties.js';
 import { noteDecision, noteHistory } from './history.js';
 import { NAMES, decideOn, freedomOf, mayAct } from './policy.js';
 
@@ -260,7 +261,8 @@ export class BaseManager {
       if (first) left.push(first);
       return !first;
     }) : [];
-    this.brief.advice = noteAdvice(this.name, given);
+    // One it cannot settle itself says who could look into it.
+    this.brief.advice = noteAdvice(this.name, given).map((a) => withHelper({ ...a, manager: this.name }));
     this.brief.recommendations = this.brief.advice.map((a) => a.text);
     const textOf = (a) => (typeof a === 'string' ? a : a.text);
     const kept = (n) => (typeof n === 'string'
@@ -425,7 +427,7 @@ export class BaseManager {
 
   _adviceOf(text) {
     const a = this.brief.advice?.find((x) => x.text === text);
-    return a ? { id: a.id, action: a.action, since: a.since } : null;
+    return a ? { id: a.id, action: a.action, since: a.since, helper: a.helper } : null;
   }
 
   _publish() {

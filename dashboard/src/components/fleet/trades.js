@@ -2,9 +2,9 @@ import { AGENT_META } from '../ui.jsx';
 
 /** What an agent does with a change. The ones that come with ISL all write. */
 export const TRADES = {
-  writes: { group: 'They write', one: 'Writes changes', says: 'They get work from the plan of each run, like the agents of ISL, and can propose changes on their own.' },
+  writes: { group: 'They write', one: 'Writes changes', says: 'They get work from the plan of each run when it is about what they know, or when you send them. They do not go looking for work on their own.' },
   reviews: { group: 'They judge', one: 'Judges the changes of others', says: 'Before a change gets its mark, the ones that know what it touches read it and say what is wrong. They write nothing.' },
-  advises: { group: 'They advise', one: 'Answers when asked', says: 'The other agents of the same manager can ask them a question, and you can run them by hand. They write nothing.' },
+  advises: { group: 'They advise', one: 'Advises before the work starts', says: 'The ones a plan is about read it before any code is written. The other agents of the same manager can ask them a question, and so can you. They write nothing.' },
 };
 export const tradeOf = (agent) => (TRADES[agent.custom?.role] ? agent.custom.role : 'writes');
 

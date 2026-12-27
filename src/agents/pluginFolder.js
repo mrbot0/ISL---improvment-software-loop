@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PLACES, TEAM_NAME, placeInTeam } from './teamWork.js';
 
 /**
  * A FOLDER OF AGENTS WRITTEN FOR CLAUDE CODE, READ AS ISL NEEDS THEM.
@@ -15,14 +17,28 @@ const bad = (message, status = 400) => Object.assign(new Error(message), { statu
 
 /** The longest instructions of an agent: about a sixth of what a local model reads at once. */
 export const LONGEST = 20_000;
+/** How many guides an agent can open, beside what it always has in front of it. */
+export const MOST_GUIDES = 16;
 const LARGEST_FILE = 400_000;
 const MOST_AGENTS = 300;
+
+/**
+ * THE TEAM THAT COMES WITH ISL: the files of a plugin, all in one (`team.json`, which `tools/team.mjs` writes). It has a
+ * name where a plugin has a folder, and from here on nobody can tell the difference.
+ */
+export const TEAM = 'isl:team';
+const TEAM_FILE = new URL('./team.json', import.meta.url);
+let team = null;
+const teamFiles = () => (team ??= JSON.parse(fs.readFileSync(TEAM_FILE, 'utf8')).files);
+/** Different when the team is: a project that has this one has nothing to bring in. */
+export const teamMark = () => createHash('sha256').update(fs.readFileSync(TEAM_FILE)).update(JSON.stringify(PLACES)).digest('hex').slice(0, 16);
 
 /**
  * A file of the plugin, or null. A plugin may come from anybody, and what is read here ends in front of a model: a link
  * in it, or a name with `..`, must not bring in a file from anywhere else on this computer.
  */
 const readText = (root, ...at) => {
+  if (root === TEAM) return Object.hasOwn(teamFiles(), at.join('/')) ? teamFiles()[at.join('/')] : null;
   try {
     const file = fs.realpathSync(path.join(root, ...at));
     const from = path.relative(fs.realpathSync(root), file);
@@ -31,8 +47,15 @@ const readText = (root, ...at) => {
     return s.isFile() && s.size <= LARGEST_FILE ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n') : null;
   } catch { return null; }
 };
-const list = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
-const agentFiles = (root) => list(path.join(root, 'agents')).filter((e) => e.isFile() && e.name.endsWith('.md') && !/^readme\.md$/i.test(e.name)).map((e) => e.name).sort();
+const list = (root, ...at) => {
+  if (root === TEAM) {
+    const inside = Object.keys(teamFiles()).map((f) => f.split('/')).filter((f) => f.length > at.length && at.every((name, i) => f[i] === name));
+    const folders = new Map(inside.map((f) => [f[at.length], f.length > at.length + 1]));
+    return [...folders].map(([name, folder]) => ({ name, isFile: () => !folder, isDirectory: () => folder }));
+  }
+  try { return fs.readdirSync(path.join(root, ...at), { withFileTypes: true }); } catch { return []; }
+};
+const agentFiles = (root) => list(root, 'agents').filter((e) => e.isFile() && e.name.endsWith('.md') && !/^readme\.md$/i.test(e.name)).map((e) => e.name).sort();
 
 /* ------------------------------------ where the plugins are ------------------------------------ */
 
@@ -42,6 +65,7 @@ const NOT_THERE = /^(\.git|node_modules|\.venv|venv|dist|build|__pycache__)$/;
 /** The folders with agents in the one a person named: the plugin itself, or anything that contains it. */
 export function findPlugins(folder) {
   const said = String(folder ?? '').trim().replace(/^"(.*)"$/, '$1');
+  if (said === TEAM) return [{ root: TEAM, ...aboutPlugin(TEAM) }];
   if (!said || !path.isAbsolute(said)) throw bad('Write the whole path of the folder of the plugin.');
   if (!fs.statSync(said, { throwIfNoEntry: false })?.isDirectory()) throw bad('This folder is not there.');
   const found = [];
@@ -165,7 +189,7 @@ const FACTS = ['any_code', 'new_modules', 'public_api_changed', 'deprecated_apis
 
 /** `routing.yaml`, where a plugin has it: for each reviewer, the files, the words and the facts it is called for. */
 function readRouting(root) {
-  const places = [['routing.yaml'], ['config', 'routing.yaml'], ...list(path.join(root, 'skills')).filter((e) => e.isDirectory()).map((e) => ['skills', e.name, 'templates', 'routing.yaml'])];
+  const places = [['routing.yaml'], ['config', 'routing.yaml'], ...list(root, 'skills').filter((e) => e.isDirectory()).map((e) => ['skills', e.name, 'templates', 'routing.yaml'])];
   const text = places.map((at) => readText(root, ...at)).find(Boolean);
   const calls = new Map();
   for (const rule of (text ?? '').split(/^\s*-\s+match:/m).slice(1)) {
@@ -230,7 +254,7 @@ export function readPlugin(root) {
     const name = bare(head.name || file.replace(/\.md$/, ''));
     return { file, name, body, description: String(head.description ?? '').replace(/\s+/g, ' ').trim(), tools: words(head.tools).map((t) => t.replace(/\(.*$/, '')), skills: words(head.skills).map((s) => s.split(':').at(-1)), called: /^#\s+(\S+)\s*$/m.exec(body)?.[1] ?? name };
   }).filter((a) => a.body);
-  const skillNames = new Set(list(path.join(root, 'skills')).filter((e) => e.isDirectory()).map((e) => e.name));
+  const skillNames = new Set(list(root, 'skills').filter((e) => e.isDirectory()).map((e) => e.name));
 
   // What many of them load, and sends to the programs of the plugin, is not what one of them knows: it is how that team
   // works together. A text many load without that is a rule of the trade, and stays.
@@ -257,23 +281,28 @@ export function readPlugin(root) {
       }
       if (fits.length) { parts.push(`# What you know: ${s}\n\n${fits.join('\n\n')}`); size += s.length + 20; }
     }
-    // What did not fit, and what it sends to by name, it can still open while it works.
+    // What did not fit, the pages of a skill about one tool or language, and what it sends to by name: it can still open
+    // them while it works.
+    const pages = own.flatMap((s) => list(root, 'skills', s, 'references').filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => `${s}/${e.name.slice(0, -3)}`).sort());
     const everything = [a.body, ...own.map((s) => skillText(s))].join('\n');
     const named = [...skillNames].filter((s) => s.includes('-') && !own.includes(s) && !protocol.includes(s) && everything.includes(`\`${s}\``));
     const description = oneLine(a.description, about.title) || nice(a.name);
     const role = roleOf(a), theme = themeOf(a.name, description);
+    const place = about.name === TEAM_NAME ? placeInTeam(a.name) : null;
     return {
       file: a.file, name: a.name, called: nice(a.name), description: cut(description, 200), role, theme,
-      instructions: parts.join('\n\n').slice(0, LONGEST).trim(), leftOut, guides: [...new Set([...leftOut.map((l) => l.guide), ...named])].slice(0, 12),
-      calledFor: calls.get(plainName(a.called)) ?? calls.get(plainName(a.name)) ?? (role === 'reviews' ? guessCalls({ name: a.name, theme }) : null),
+      instructions: parts.join('\n\n').slice(0, LONGEST).trim(), leftOut, guides: [...new Set([...leftOut.map((l) => l.guide), ...pages, ...named])].slice(0, MOST_GUIDES),
+      calledFor: calls.get(plainName(a.called)) ?? calls.get(plainName(a.name)) ?? (role === 'reviews' ? guessCalls({ name: a.name, theme }) : place?.calledFor ?? null),
+      ...(place?.owner ? { owner: place.owner } : {}),
     };
   });
   return { root, ...about, agents: agents.sort((x, y) => x.name.localeCompare(y.name)), protocol };
 }
 
-/** One guide of the plugin, as an agent reads it while it works. Null when it is not there any more. */
+/** One guide of the plugin (`skill`, or `skill/page`), as an agent reads it while it works. Null when it is not there any more. */
 export function readGuide(root, name) {
-  if (!/^[\w.-]+$/.test(name) || name.startsWith('.')) return null;
-  const text = readText(root, 'skills', name, 'SKILL.md');
+  const [skill, page, ...more] = String(name).split('/');
+  if (more.length || ![skill, page ?? skill].every((n) => /^\w[\w.-]*$/.test(n))) return null;
+  const text = page === undefined ? readText(root, 'skills', skill, 'SKILL.md') : readText(root, 'skills', skill, 'references', `${page}.md`);
   return text === null ? null : withoutTheirTools(readHead(text).body);
 }
