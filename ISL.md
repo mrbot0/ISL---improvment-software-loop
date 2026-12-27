@@ -10,9 +10,9 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-26:** 235 backend modules (~48,300 lines), 48 dashboard views and 137
-components (~21,000 lines), 305 HTTP endpoints, 61 database tables, 13 improvement agents,
-13 managers, 53 language toolchain adapters.
+**Scale, as of 2026-12-27:** 280 backend modules (~54,200 lines), 43 dashboard views and 175
+components (~25,500 lines), 365 HTTP endpoints, 71 database tables, 21 improvement agents,
+18 managers, 53 language toolchain adapters.
 
 ---
 
@@ -32,8 +32,8 @@ components (~21,000 lines), 305 HTTP endpoints, 61 database tables, 13 improveme
 9. [Iteration lifecycle & restarts](#9-iteration-lifecycle--restarts)
 
 **Part III — The intelligence**
-10. [The 13 agents](#10-the-13-agents)
-11. [The 13 managers](#11-the-13-managers)
+10. [The 21 agents](#10-the-21-agents)
+11. [The 18 managers](#11-the-18-managers)
 12. [The Decision Network](#12-the-decision-network)
 13. [Shared Memory](#13-shared-memory)
 14. [Context — the project's ground truth](#14-context--the-projects-ground-truth)
@@ -62,6 +62,7 @@ components (~21,000 lines), 305 HTTP endpoints, 61 database tables, 13 improveme
 31. [Autonomy & scheduling](#31-autonomy--scheduling)
 32. [Deployment, promotion & cloud](#32-deployment-promotion--cloud)
 33. [Online research](#33-online-research)
+33b. [Connections with the outside](#33b-connections-with-the-outside)
 
 **Part VII — The dashboard**
 34. [Navigation & shell](#34-navigation--shell)
@@ -177,9 +178,9 @@ loop is a queue that gets bypassed.
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
-│  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it      │
+│  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (201 endpoints) + WebSocket
+                               │ REST (365 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -205,7 +206,7 @@ loop is a queue that gets bypassed.
                                │
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  INTELLIGENCE                                                           │
-│    agents/ (13 specialists)   managers/ (13 supervisors)                │
+│    agents/ (21 specialists)   managers/ (18 supervisors)                │
 │    core/decisionNetwork.js    memory/memoryDb.js                        │
 │    context/knowledgeIndex.js  (hybrid BM25 + embeddings)                │
 └──────────────────────────────┬──────────────────────────────────────────┘
@@ -244,7 +245,7 @@ place, so the leak is structurally impossible rather than a bug to remember.
 | Layer | Choice | Why |
 |---|---|---|
 | Runtime | Node 22+ (ESM) | `node:sqlite` built in — no native module to compile |
-| HTTP | express 5 | Thin; the routes are the interesting part |
+| HTTP | express 4 | Thin; the routes are the interesting part |
 | Realtime | `ws` | One socket, one event stream, no polling |
 | Database | `node:sqlite` (`DatabaseSync`) | Zero-install, synchronous, transactional; a control plane's data is small and its reads are hot |
 | Local model | Ollama (`qwen3.6:latest`) | Runs on the operator's machine; nothing leaves by default |
@@ -252,7 +253,8 @@ place, so the leak is structurally impossible rather than a bug to remember.
 | Embeddings | `nomic-embed-text` (768-dim) | Local, good enough for code retrieval |
 | Frontend | React 18 + Vite 5 + Tailwind 3 | Route-level code splitting; hash routing; no router dependency |
 | Frontend tests | vitest + Testing Library + axe | Every page is rendered and checked with axe; contrast, languages and server answers have tests of their own |
-| Dependencies | 7 runtime packages | `cors express ws diff dotenv mammoth pdf-parse`. Everything else is standard library. |
+| Dependencies | 6 runtime packages | `express ws diff dotenv mammoth pdf-parse`. Everything else is standard library: emails, push messages, QR codes and the browser protocol included. |
+| Browser | The Edge, Chrome or Chromium of the machine | Looks at pages without a window; nothing is downloaded |
 
 **Deliberate non-dependencies.** No ORM (SQL is the query language). No syntax-highlighting library
 (a 60-line tokenizer covers a diff). No virtualisation library (fixed-height windowing is a dozen
@@ -271,6 +273,21 @@ Two database tiers:
 `db.js` exports a **Proxy** over a swappable handle. `openProjectDb(path)` repoints it; every
 consumer keeps its import and follows the switch. This is what lets ISL manage several codebases
 from one process without a restart.
+
+**Several projects at work together.** One server has one project open: its database, its folder and its loop are the
+same for every module. So another project gets a **team of its own** (*Projects → Give it a team*): a second server
+process, started and kept alive by the first (`platform/teams.js`), which opens that project and nothing else.
+
+- It listens on `127.0.0.1` only, on a port nobody chose, and answers only to who holds the key made when it was started.
+  The main server passes on what a page showing that project asks; who may do what is decided over there, by the same
+  rules and on the same accounts
+- The page writes its project in the address (`/?project=<id>#/runs`): a link, a page loaded again and a notification
+  all stay on that project
+- Accounts, backups, the list of the projects and *Shut down* stay with the main server
+- Two teams never share a folder, not even one inside the other: they would commit on the same branch
+- A team that falls is started again, and the ones that were at work come back when ISL starts
+- All of them use the same model server, so two projects at work are slower than one. `ISL_MAX_TEAMS` says how many there
+  can be besides the open one: two, unless you change it
 
 **Any layout, any language.** The product folders, the main language, the areas of work and the services are read from
 the repository: a Python `backend/` beside a `mobile/` folder is seen whole, and nothing assumes a web application. A
@@ -454,8 +471,26 @@ operator's settings, not the files of the project.
 Wherever it runs, that code receives `src/core/projectEnv.js`' environment: none of ISL's own variables, nothing
 that looks like a credential. A variable the suite really needs is handed over by name with `ISL_PROJECT_ENV`.
 
-> **What this does not cover:** the syntax checks and the boot check still run on the machine, and a suite that
-> runs on the machine reaches the junctioned `node_modules` of the real checkout.
+**The boot check, the build and the interface go in too**, when they can. Whoever asks the server how it is enters the
+container with it (`workbench/bootInside.js`), because from outside nobody could: there is no network. With *Only
+isolated runs* on, what cannot go in does not start, and the page says why.
+
+> **What this does not cover:** the syntax checks still run on the machine, and a suite that runs on the machine
+> reaches the junctioned `node_modules` of the real checkout.
+
+### 8.2 Looking at the pages
+
+An interface can pass every test and be empty, cut in half on a phone, or grey on grey. When a change touches the
+interface and the project is built with Vite, ISL builds it before and after, opens the pages you chose (five at most) in
+the browser of the machine, on a wide screen and on a phone, and photographs them (`workbench/looks.js`, `core/browser.js`).
+
+- A page left **empty** by the change stops the run. The other new defects — text hard to read, a page wider than the
+  screen, controls too small for a finger — are told to who writes the interface
+- The two pictures are side by side in the run, with what changed between them
+- The browser has no window, starts from an empty profile, keeps its own sandbox, and reaches nothing but those pages
+- A picture goes only to a model **of this machine** that can see. The others get the measurements, in words
+
+`ISL_BROWSER` names another browser, or turns this off when it is empty.
 
 ## 9. Iteration lifecycle & restarts
 
@@ -473,12 +508,22 @@ so a hung model call can never freeze the loop.
 
 # Part III — The intelligence
 
-## 10. The 13 agents
+## 10. The 21 agents
 
 Each is a specialist with its own system prompt, tool set and area of competence:
 
 `security` · `tests` · `performance` · `quality` · `frontend` · `services` · `workbench` ·
-`resilience` · `compliance` · `docs` · `infra` · `refactor` · `ux`
+`resilience` · `compliance` · `docs` · `infra` · `refactor` · `ux` · `database` · `dependencies` ·
+`observability` · `i18n` · `privacy` · `api` · `upgrade` · `debugger`
+
+The last eight (`agents/specialists.js`) have a narrower job. Only `database` may write a migration, and one that was
+already released is never changed. `dependencies` brings one library at a time to a newer version, `upgrade` takes the
+project to a new major version of a framework in steps that can be tried, and `debugger` starts from an error you paste:
+it finds the cause, shows it with a test, corrects it.
+
+**You can add your own** (`agents/custom.js`). It says what it is about; how agents work here — the tools, the limits, the
+review — is the same for all of them and is not its to change. From then on it gets work, a manager, a model and a record
+like the others, and taking it away can be undone.
 
 They share one **bounded tool loop** (`IMPLEMENTER_MAX_STEPS`, default 20) with tools for reading,
 searching, writing, and — importantly — `search_knowledge`, which queries the hybrid index so a
@@ -502,6 +547,13 @@ with what became of the work done under it, and an older one can be put back. **
 proposal carries a confidence; ISL compares it with how many of them were accepted, shows the difference, and tells the
 agent when it is off by more than a little (`calibration.js`).
 
+**A new instruction can be on trial** (`agents/trials.js`). The passes are shared out between the old text and the new one,
+in the same days and on the same code, and people decide without knowing which of the two wrote a proposal. After six
+decisions on each side, the one with more accepted changes stays.
+
+**You can read all that an agent receives**, in the two ways it works, from its card: the page and the run use the same
+function, so what is shown is what is sent.
+
 The `security` agent starts from what the scans have found: the places that look like a secret (never the value), the
 libraries with a known vulnerability, and the licences that put conditions on the project (`scanNotes.js`).
 
@@ -514,13 +566,18 @@ agents write*. Code, comments and documents keep the language they already have.
 Path access is gated by `pathGuard.js` and `DENY_GLOBS`/`SECRET_GLOBS`: an agent cannot read a
 `.env` or write outside the product surface.
 
-## 11. The 13 managers
+## 11. The 18 managers
 
 Managers do not write code. They watch events, compute a picture, and publish a **brief** with a
 status (`ok` / `acting` / `alert`) and a recommendation:
 
 `Director` · `Quality` · `Throughput` · `Risk` · `Insights` · `Implementation` · `Operations` ·
-`Services` · `Context` · `Reliability` · `Compliance` · `Deployment` · `Workbench`
+`Services` · `Context` · `Reliability` · `Compliance` · `Deployment` · `Workbench` · `Costs` ·
+`Security` · `Reviews` · `Knowledge` · `Data`
+
+The last five speak before it hurts. *Costs* says on which day a budget will end at this pace. *Security* says where a
+secret is, never which. *Reviews* says who can decide on what waits, and when nobody can. *Knowledge* finds lessons that
+repeat or contradict each other. *Data* finds two migrations with the same number, and one changed after its release.
 
 The **Director** is the one that matters most to an operator: it names the single critical task
 right now, and the dashboard surfaces it at the top of Overview.
@@ -653,6 +710,15 @@ to decide, to write and to understand an error, not to choose the next file to o
 **Fewer loads.** A computer that cannot hold two models loads one and throws the other away. A manager does not give an
 agent a second model only because its name says "coder" when the two do not fit together, and among the tasks that wait
 their turn those that need the model already in memory go first, passing the others four times at most.
+
+**Two models on the same critical task** (`iteration/duel.js`, off until you turn it on). Where many files lean on what is
+being changed, or where it is about money or access, a second model does the same task in a copy of its own, without
+knowing of the first. What is kept is what the tests say is better, never what sounds better.
+
+**Models can be compared before the work is given to one.** *Agents → Models* puts them side by side for each kind of
+work: how often what they wrote was kept, how long they take, what they cost. The **bench** (`bench/bench.js`) gives every
+model the same six exercises, with tests it does not see, in a process that knows nothing of the project: mark, time and
+tokens. Exercises stay inside the spending limits, and each call is in the ledger.
 
 Every call — local or remote — passes the egress firewall (§23) and the cost meter (§27), because
 both are wired at the single choke point in `src/ollama.js` rather than at each call site.
@@ -853,6 +919,13 @@ itself.
 ends it, and the item says who approved and how many are missing. A rejection can carry a reason: it is kept with the
 item, written in the audit record, and quoted in the lesson the agent learns from it.
 
+**Comments on the lines.** A person can write beside a line of the change. If it is rejected, the agent reads the comment
+as the reason; if it is approved, the comment becomes an entry of the backlog. Several proposals can be decided together,
+and everything can be done from the keyboard.
+
+**Undo instead of "are you sure?".** What can really come back as it was — an entry, a memory, a rule, an agent of yours —
+goes away without a question and can be taken back for ten minutes (`platform/undo.js`).
+
 **Health-gated autonomy.** If the Health Index falls more than N points below a recent peak, ISL
 enters `stabilise` mode and revokes *all* auto-land latitude until it recovers. The loop keeps
 running; it just gets cautious exactly when the trend is wrong.
@@ -981,6 +1054,12 @@ theirs where ISL was started, and in `first-sign-in.txt` in the data folder. If 
 each time. Another person at another address is not locked out. An unknown address takes as long to refuse as a
 known one.
 
+**Keys for scripts.** A build server cannot sign in with a browser, so a person makes a key for it (`platform/keys.js`):
+only to read, to make the work go, or to release. It acts as that person, never with more than they may do at that moment
+and always with less: no key approves a change, changes a rule, writes a file, talks to the assistant or touches an account,
+and an address that changes something is closed to keys until somebody opens it. It ends by itself within a year at most, a new password takes it away, and only
+its fingerprint is kept.
+
 **Second factor.** Each person can add a code from an authenticator app (TOTP, RFC 6238), with ten recovery codes for
 a lost phone. An administrator can require it of administrators or of everybody: who has none is asked to set it up
 before anything else. Turning it off, or making new recovery codes, takes the password and a code, and every wrong code
@@ -1107,6 +1186,11 @@ dangerous one. `safeToPromote` is true only when nothing loosened.
   compliance agent and manager that audit against them.
 - **Webhooks** — HMAC-SHA256-signed outbound notifications, so ISL fits an existing ops stack rather
   than demanding a watched dashboard.
+- **Ready-made approval rules** — the usual ones, already written, to add with a button and adapt.
+- **The settings in one file** (*Policy*) — to begin a project from the rules of another, or to keep them under version
+  control. It shows what would change before writing, part by part, and can be undone. People, passwords, addresses and
+  folders are not in it.
+- **Bill of materials** — what the project is made of, in CycloneDX, saying how many licences nobody has read.
 - **Dependency & CVE management** — `npm audit` per project, plus **auto-remediation** that computes
   the minimal safe bump in an isolated worktree and reports which CVEs it closes. `--force` is never
   used, so no breaking major bumps. Because nothing is installed, the upgrade is **not test-verified**
@@ -1225,6 +1309,33 @@ that leaves: secrets are taken out of it, one that holds a line of a forbidden f
 library. The names of the libraries leave the machine only with the same consent as the vulnerability lookup (§32).
 Without it, only the change logs of the installed packages are read.
 
+## 33b. Connections with the outside
+
+Everything here is off until somebody sets it up, is written down in the egress ledger, and goes through the same door
+(`core/outbound.js`), which refuses the addresses inside the network unless an administrator has allowed that computer.
+
+**Who is told when something happens** (*Policy → Other tools*, `connect/webhooks.js`). A signed webhook receives the event
+as it is; Slack, Microsoft Teams, Telegram and email receive a title and a few lines in the language you choose. What does
+not arrive is tried again five times in about fifteen hours, and you can see what was said and what the other side
+answered. The **summary** can leave by itself, every day or once a week, at the hour you choose.
+
+**On your devices, with the page closed** (*Inbox → Notifications*, `connect/push.js`). Each person turns it on for each of
+their browsers or phones. The message is encrypted for that browser (RFC 8291): Google, Mozilla, Apple or Microsoft, who
+deliver it, see that ISL has something to say and when, not what. ISL sends only to those four. It needs `https` or
+`localhost`, because browsers want it, and on an iPhone ISL has to be installed as an app first.
+
+**Work from where it is born** (`connect/trackers.js`). Reports on GitHub, GitLab or Jira that carry your label enter the
+backlog, and are answered and closed there when the change is **released**, not when an agent says it is done. On GitHub
+there is one pull request for the branch of the agents, kept up to date; a remark on a line becomes a correction, and is
+answered when the correction is on the branch. ISL never overwrites a commit it did not send.
+
+> Anybody can write a report, and a report can speak to the agents. It reaches them marked as information, never among
+> their instructions. One that tries to give orders waits for a person. In Jira, where whoever writes a report can also
+> label it, every report waits for a person unless you decide otherwise.
+
+**For other programs.** `GET /api/metrics/prometheus` gives the figures to Prometheus; `GET /api/openapi.json` describes the
+API and is read from the code, so it cannot be out of date. Both are read with a key (§25).
+
 ---
 
 # Part VII — The dashboard
@@ -1236,14 +1347,30 @@ administrator's menu editor all read it, and `tabViews.jsx` says how each tab is
 tabs are the ways of looking at the answer.
 
 - **Menu** — seven groups and fifteen pages. It can be reduced to icons, and becomes a drawer on a phone
-- **Project switcher**, at the top of the menu: changing project re-points the whole platform
+- **Project switcher**, at the top of the menu: a project with a team of its own is shown in this page only; opening any
+  other one moves the main team there, for everybody
 - **Pipeline control**, always in the top bar: what the loop is doing, and the one action that makes sense now
-- **Command palette** (Ctrl K) — go to any tab, run an action, search the indexed code
-- **Alfred** — the assistant, in a panel beside the page
+- **Command palette** (Ctrl K) — go to any tab, run an action, search the indexed code and everything ISL has written
+  down: runs of any age, proposals, backlog, notifications, log and audit record
+- **Shortcuts** — `?` lists the ones of the page you are on
+- **Alfred** — the assistant, in a panel beside the page. Each person has their own conversations; it knows which run or
+  proposal is open, unless told not to look, and what it reads from the project is information, never orders
 - **Activity strip** — the run in progress, its phase and its clocks, only while there is one
 - **Account menu** — theme, density, language, password, sign out, and shutting ISL down
 
-Theme, density and language are kept **per user, on the server**, with `localStorage` as a cache.
+Theme, density, language, the arrangement of the home page, saved filters and the hours of silence are kept **per user, on
+the server**, with `localStorage` as a cache. The theme can follow the system; there is a high contrast, and a blue and
+orange palette for who does not tell green from red.
+
+**Notifications are read by each person for themselves** (`platform/notices.js`). Each chooses which kinds they want and in
+which hours they do not want to be disturbed; the ones that say the same thing are kept together.
+
+**ISL can be installed as an app** from the browser (account menu), and can notify you with the page closed (§33b).
+
+**Tables and charts can be saved**, as CSV and as a picture. One period, chosen once, applies to all the charts.
+
+**More languages.** An administrator adds one in *Administration → Languages*: a model translates it, or a file brings
+it in. What is missing stays in English.
 
 **Languages.** The English sentence is the key; Italian lives in `src/i18n/it/`, one file per area.
 `untranslated.test.js` parses every component and fails on a sentence that does not go through `t()` or has no
@@ -1255,11 +1382,18 @@ is data and is shown as it is.
 **Colours** are CSS variables, so a component never knows which theme is on. Every grey and every status colour
 used for words is measured against the surfaces it appears on, and has to reach 4.5:1 (`design-system.test.js`).
 
+**Nothing is missed.** A page whose connection fell asks for the events it did not see (`platform/recentEvents.js`),
+instead of starting again from the situation of now.
+
 **Live updates.** The server pushes events; `liveKeys.js` maps each one to the data it makes stale. A test reads
 the server's source and fails on an event nobody emits, or a key nobody shows.
 
 **The answers the tests invent.** The dashboard is tested on invented answers (`src/test/shapes.js`), and
 `test/dashboardContract.test.js` starts a real server and fails if one of them has a field the server does not send.
+
+**The pages in a real browser.** `test/dashboardBrowser.test.js` signs in with the keyboard and opens every page, wide and
+on a phone, in both themes and languages. It fails on an error, an empty page, text that is hard to read, and on a field
+that a page reads and the real answer does not have — which is how a renamed field is found by a test and not by a person.
 
 ## 35. The pages
 
@@ -1285,6 +1419,15 @@ next. It is made of figures ISL already has, so no model writes it.
 
 *Services* also shows what the services ask each other, read from the code: a call to an address the other one does not
 declare is marked, and *Try them now* sends only the requests that change nothing to the services running on this machine.
+
+*Live run flow* shows what each agent is doing now, with the changes while it writes them. A past run can be **seen again**
+one moment at a time, from the events that were kept, and the timeline of its tasks says who waited and for what.
+
+*Explorer* is an editor: colours, find and replace, the indentation of the file. *Codebase health* has the **map of the
+project**: its files by how much each matters, who leans on whom, and what stops if a part falls.
+
+*Projects* shows all of them with their figures: health, last runs, what waits for a person. *First run* takes a new folder
+to its first change without leaving the page.
 
 *Needs you* gathers in one list what used to be found by visiting eight pages: releases that went wrong, changes
 waiting for approval, runs that can be restarted, questions about the project, managers' requests, spending limits,
@@ -1404,6 +1547,9 @@ Environment (`.env`), all optional:
 | `ISL_ALLOWED_ORIGINS` | — | Other addresses the dashboard may be opened from |
 | `ISL_SEARXNG_URL` | — | Address of your own SearXNG, asked first when the researcher searches the web (§33) |
 | `ISL_BRAVE_SEARCH_KEY` | — | Key of the Brave search service, asked next |
+| `ISL_MAX_TEAMS` | `2` | How many projects, besides the open one, may have a team of their own (§6); `0` turns it off |
+| `ISL_BROWSER` | the one it finds | The browser that looks at the pages (§8.2); empty turns it off |
+| `ISL_DASHBOARD_DIST` | `dashboard/dist` | Another folder with the built dashboard |
 | `ISL_DATA_DIR` | `.data` | Where the databases live. Tests get a temporary one by themselves |
 
 Runtime settings — quality gates, protected paths, egress policy, budgets, policy document, scope,
@@ -1411,22 +1557,23 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-305 endpoints. By area:
+365 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
-| `governance` | 37 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, webhooks, texts addressed to the agents |
+| `governance` | 53 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
 | `admin` | 27 | users and invitations, second factor, sessions, backups, retention, databases, menu, system, slow requests |
-| `runtime` · `models` · `context` | 14 each | boot, stop, logs, status · installed models, downloads, assignments · documents, questions, index, glossary |
+| `models` | 19 | installed models, downloads, assignments, comparison, bench |
+| `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 13 | plan, promote, drift |
 | `control` | 11 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
-| `backlog` | 10 | list, add, update, duplicates |
-| `auth` · `projects` · `managers` | 9 each | sign-in, password, second factor · create, switch, browse · what they say, their rules, advice, answers |
-| `proposals` · `files` | 6 each | list, approve, reject, reverify · tree, read, search |
-| `runs` · `agents` · `dependencies` · `flaky` · `dora` | 5 each | |
-| `regression` · `memory` · `coverage` | 4 each | |
+| `auth` · `projects` | 12 each | sign-in, password, second factor, keys for scripts · create, switch, browse, teams, figures |
+| `agents` · `managers` | 10 each | the agents, yours included, their instructions and trials · what the managers say, their rules, advice, answers |
+| `proposals` · `files` · `notifications` · `languages` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages |
+| `runs` · `chat` · `dependencies` · `flaky` · `dora` · `memory` | 5 each | |
+| `regression` · `coverage` | 4 each | |
 | 10 other areas | 3 each | |
-| 40 other areas | 1 or 2 each | |
+| the other areas | 1 or 2 each | |
 
 Lists of runs, proposals, plans, iterations, events and log lines take `before` (a number) to go back in time; the log
 also takes `text`.
@@ -1439,6 +1586,9 @@ GET  /api/control/estimate            what a run would take (?improvements= &fea
 GET  /api/admin/slow-requests         the addresses that took more than a second, without what was asked
 GET  /api/contract/diff?base=<ref>    what this change breaks
 POST /api/deploy/promote              release; { upTo, stash, override } — override needs the right to change the rules
+POST /api/projects/:id/team           give a project a team of its own; DELETE sends it home
+GET  /api/search?q=                   the exact words, in everything ISL has written down
+POST /api/undo/:token                 take back what was just taken away, for ten minutes
 GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (administrators)
 GET  /api/files/search?q=             the project's files by name
 POST /api/managers/:name/enabled      turn a manager on or off
@@ -1460,10 +1610,11 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**61 tables.** Platform (`platform.db`):
+**71 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
-`egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles`
+`egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` ·
+`api_keys` · `push_devices` · `bench_results`
 
 Per project (`agents.db`):
 
@@ -1475,9 +1626,11 @@ Per project (`agents.db`):
 `signal_outcomes` · `boot_times` · `best_practices` · `compliance_runs` · `compliance_findings` · `compliance_files` · `deploy_plans` · `terraform_findings` · `webhooks` ·
 `review_queue` · `work_queue` · `leadership` · `flaky_tests` · `model_attempts` ·
 `model_assignment_log` · `deployments` · `deployment_commits` · `agent_prompts` ·
-`conversations` · `conversation_messages`
+`conversations` · `conversation_messages` · `chat_threads` · `notification_reads` ·
+`manager_decisions` · `looks` · `trackers` · `outside_items` · `deliveries`
 
-Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each.
+Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. More than one process may write in
+them — the main server and the teams (§6) — so a row is added only if it follows the last one, and tried again if not.
 
 **Migrations have a number.** `src/migrations.js` lists the steps that bring an older database here. Each runs once,
 in a transaction, and the number of the last one is in the file (`PRAGMA user_version`). A step that fails leaves
@@ -1500,7 +1653,7 @@ changed, or set to forever.
 One WebSocket, one event stream. Types include `hello`, `state`, `log`, `agent.token`,
 `agent.started/finished`, `impl.token`, `iteration.started/phase/finished/plan/replayed`,
 `proposal.*`, `verify.*`, `manager.brief`, `services.tried`, `context.glossary`, `project.activated`,
-`config.changed`, `budget.reached`.
+`config.changed`, `budget.reached`, `team.changed`.
 
 > **An architectural rule this stream taught:** the client's event log is a bounded tail
 > (`MAX_EVENTS = 500`), and one chatty type — `manager.brief` at ~170/minute — fills it in under
@@ -1523,6 +1676,8 @@ src/
   bus.js logger.js glob.js files.js languages.js  primitives
   orchestrator.js apply.js chat.js summary.js doctor.js
   tools/         index · codeTools · libraryDocs · measure
+  bench/         bench · child (the same exercises for every model)
+  connect/       webhooks · channels · digestSender · smtp · push · trackers · trackerKinds · say
 
   core/          controller · scheduler · autonomy · scope · policy · costMeter
                  egress · evalHarness · evidencePack · reviewQueue · trust
@@ -1531,7 +1686,8 @@ src/
                  outbound (every call to an address somebody typed) · untrusted (texts from outside)
                  lockfiles · conversation · transcript · handover · calibration · language · similar
                  machine (free disk, memory and load) · fileMemo (what was worked out from a file, until it changes)
-                 modelPlace · modelContext · repetition · pace · runEstimate
+                 modelPlace · modelContext · repetition · pace · runEstimate · modelComparison · modelOutcomes
+                 browser (the one of this machine, without a window) · containerEngine · settingsFile · workQueue
   iteration/     engine · planner · parallelImplementer · implementer · graders
                  securityGate · safetyGate · deadCode · contractDiff · changeBudget
                  blastRadius · impactRank · structuralScan · coverageScan · coverageRun
@@ -1542,15 +1698,19 @@ src/
                  surveyor · promote · llm · importGraph (who uses what, in every main language)
                  nearTests (where the suite is slow, the tests that speak of the change go first)
                  planReading · planReview · proof · colleague · searchEngines · libraryNews · goal
+                 duel (two models on a critical task) · projectMap · proposalEvidence · changedLineCoverage
+                 scopeGate · conflictGate · behaviourGate · staticAnalysis
   platform/      platformDb · hashChain · rbac · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes
                  routes/governanceRoutes · dbExplorer · accessPolicy · inbox
                  signIn · passwords · loginGuard · secondFactor · totp · secretBox · securityHeaders
                  backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/dataRoutes
                  routes/managerRoutes · compression · slowRequests
+                 teams (more projects at work together) · keys · notices · search · undo · recentEvents
+                 projectsOverview · apiDescription · prometheus · routes/{openRoutes,trackerRoutes,deviceRoutes}
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary
-  agents/        registry · runner
+  agents/        registry · specialists · custom · trials · runner
   managers/      index · baseManager · one file for each manager (Reliability, Context, Compliance and Deployment
                  live beside what they look after)
                  policy (thresholds, freedom, who comes first) · advice · actions · measures · history
@@ -1559,7 +1719,7 @@ src/
   deploy/        deployManager · autoPromote · prPublisher · depScan · cveRemediate
                  cloudDetect · deployDb · releases
   sandbox/       worktree · container · runSuite (the only way to run a suite)
-  workbench/     workbench · workbenchAgent · bootTimes
+  workbench/     workbench · workbenchAgent · bootTimes · bootInside · looks · measurePage
   reliability/   reliabilityManager · outcomes (did the correction help?)
   bestpractices/ bestPracticesDb · complianceDb · complianceManager · seed · seedExtended
   runtime/       controller · compose · opsAgent
@@ -1570,6 +1730,9 @@ dashboard/src/
   App.jsx store.js hooks.js api.js liveKeys.js i18n.js i18n/it/
   views/         one file for each tab
   components/    shared pieces · shell/ (menu, top bar) · one folder for each area
+  team.js        which project this page is showing
+dashboard/catalog/        every shared component in every state, on one page
+dashboard/public/sw.js    the notifications that arrive with the page closed
 
 supervisor.mjs           heap sizing + auto-restart
 ISL.md                   this document
@@ -1584,6 +1747,9 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | Model calls refused | The egress policy is `local-only` and the provider is remote. Security & rules → Policy → Data egress. |
 | "budget stop" in the logs | A hard cost budget was reached: the run stopped too, and its work was kept. Raise the budget in Security & rules → Policy → Cost, then restart it. |
 | "the branch moved while this was being made" | Something else landed on the work branch during the run. The work is kept: restart the run. |
+| "This project already has a team" or "Its folder is also the one of …" | Two teams would write in the same place. Open the project from *Projects*, or send that team home first. |
+| A team does not start | The reason is in the log of ISL. Starting it again from *Projects* is safe: its work is in its own database. |
+| Notifications do not arrive with the page closed | They need `https` or `localhost`. On an iPhone, add ISL to the home screen first. *Try* on the device says what the service answered. |
 | A page is slow | System → Status shows an administrator which addresses take more than a second. |
 | Approve returns 409 | Segregation of duties: you authored that change. Another eligible reviewer must decide. |
 | Coverage says "not measured" | Install the coverage provider it names — the command is pinned to your runner's version. |
@@ -1612,6 +1778,7 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | **Work branch** | Where ISL commits; `main` is never touched |
 | **Promotion** | The separate, gated fast-forward from work branch to base |
 | **Scope** | The human-set improvement focus |
+| **Team** | The process that works on one project; the open project has the main one, others may have their own |
 | **Egress** | Anything ISL sends to a model |
 | **Evidence pack** | A signed, self-contained record of one change's full change-control history |
 | **Segregation of duties** | The identity that authored a change can never approve it |

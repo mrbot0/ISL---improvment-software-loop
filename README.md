@@ -78,7 +78,7 @@ touching code.
 
 ## The agents
 
-Thirteen specialists. They are not separate processes: they are **the personas the implementer puts
+Twenty-one specialists, and the ones you add. They are not separate processes: they are **the personas the implementer puts
 on** depending on the task, each with its own objective, its own file scope and its own leaning
 toward strictness.
 
@@ -97,6 +97,14 @@ toward strictness.
 | 🏗️ **Infrastructure Engineer** | IaC, containers and CI kept in line with the code |
 | 🧱 **Refactoring Engineer** | Module boundaries, shared logic, coupling |
 | 🎨 **UX Engineer** | Usability, consistency, loading and empty states |
+| 🗄️ **Database Engineer** | Migrations, indexes and queries: the schema and the code that uses it agree |
+| 📦 **Dependency Keeper** | One library at a time to a newer version, after reading what changed |
+| 📈 **Observability Engineer** | Logs, measures and traces where a failure would be silent today |
+| 🌍 **Translation Engineer** | Texts fixed in the code, missing entries, plurals, dates and numbers |
+| 🔏 **Privacy Engineer** | Personal data collected without a reason, kept too long, or in the logs |
+| 🔌 **API Engineer** | Clear contracts, consistent errors, a description that matches |
+| ⬆️ **Upgrade Engineer** | A new major version of a framework, in steps that can be tried |
+| 🐞 **Debugger** | An error you paste: finds the cause, shows it with a test, corrects it |
 
 Each one gets, in its prompt: the project profile, the rules it must not break, the risks already
 recorded for that area, and **the standing rules** — lessons drawn from defects that reached users
@@ -131,7 +139,7 @@ Then, between one wave and the next:
 
 ## The agent managers
 
-Thirteen supervisors that watch the system while it works. They do not write code: each keeps an eye
+Eighteen supervisors that watch the system while it works. They do not write code: each keeps an eye
 on one dimension, they alert each other, and what they find reaches the agents.
 
 | Manager | Domain |
@@ -149,6 +157,11 @@ on one dimension, they alert each other, and what they find reaches the agents.
 | **Context** | Project context and documentation |
 | **Deployment** | Release strategy and infrastructure drift |
 | **Reliability** | Agent errors, anomalies, self-improvement |
+| **Costs** | On which day a budget will end at this pace |
+| **Security** | Vulnerabilities, licences, outgoing data, and where a secret is — never which |
+| **Reviews** | What waits for a decision, and who can take it |
+| **Knowledge** | Lessons that repeat or contradict each other |
+| **Data** | Migrations with the same number, or changed after their release |
 
 ### How they communicate
 
@@ -198,6 +211,10 @@ A project registry in `platform.db`. **Every project has its own database** unde
 `.data/projects/<id>/`, with its own detected layout (root, base branch, product directories) and its
 own agents. You switch the active project from the dashboard, without restarting.
 
+**More projects can work together.** Give another project a team of its own from *Projects*: it is a second process, started
+and kept alive by ISL, with its own loop. The page keeps the project in its address, so two tabs can show two projects.
+Two besides the open one, unless `ISL_MAX_TEAMS` says otherwise: all of them share the models of your computer.
+
 No product name is hard-coded in the prompts: whatever the system knows about a project, it read from
 that project.
 
@@ -205,7 +222,8 @@ that project.
 
 ## The dashboard
 
-React + Vite behind a login, in English and Italian, dark and light, from a phone to a large screen. Fifteen pages,
+React + Vite behind a login, in English, Italian and the languages you add, dark and light, from a phone to a large
+screen. It can be installed as an app, and tell you things with the page closed. Fifteen pages,
 each with one question to answer:
 
 - **Overview** — what is happening right now, and whether it is helping
@@ -224,6 +242,26 @@ and exits in turn, instead of restarting it.
 What a person may do depends on their role in the project (viewer, operator, approver, owner, auditor), and it is
 checked by the server on every request, not only hidden in the page.
 
+### It looks at the pages too
+
+When a change touches an interface built with Vite, ISL opens the pages you chose in the Edge, Chrome or Chromium of the
+machine, without a window, before and after. An empty page stops the run; you see the two pictures side by side.
+
+---
+
+## What it can talk to
+
+All of it is off until you set it up, and everything that leaves is written in a ledger:
+
+- **GitHub, GitLab, Jira** — reports with your label enter the backlog, and are answered and closed when the change is
+  released. On GitHub, one pull request for the branch of the agents: a remark on a line becomes a correction
+- **Slack, Microsoft Teams, Telegram, email, signed webhooks** — what happened, tried again when it does not arrive, and a
+  summary every day or every week
+- **Your browser and your phone** — notifications with the page closed, encrypted for the device that receives them
+- **Scripts and build servers** — keys that can only read, make the work go, or release, and never approve; figures for
+  Prometheus; a description of the API at `/api/openapi.json`
+- **Another project** — its settings in one file, and its bill of materials in CycloneDX
+
 ---
 
 ## Where the tests of your project run
@@ -239,6 +277,7 @@ says so. *Only isolated runs* refuses the second case. Details and limits: [ISL.
 - **Node ≥ 22.5** (it uses `node:sqlite`, the native module)
 - A local model served by **Ollama**, or a compatible endpoint
 - Git
+- Optional: Edge, Chrome or Chromium to look at the pages; Docker or Podman to run the suites in a container
 
 ## Startup
 
@@ -289,6 +328,8 @@ without anything failing**:
   from the configuration, so it holds for whatever product ISL is governing
 - `dashboardContract.test.js` — starts a real server and compares it with the answers the dashboard's tests
   invent, because those tests used to stay green over pages that read fields nobody sent
+- `dashboardBrowser.test.js` — opens every page in a real browser, wide and on a phone, in both themes and languages. It is
+  skipped where there is no browser
 - `accessPolicy.test.js` — that every route has a line saying who may use it
 - `parseCheck.test.js` — that a broken `.js` module is caught in a project that does not declare its type, where
   `node --check` answers that it is fine

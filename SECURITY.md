@@ -35,8 +35,20 @@ Beyond that:
   Internet; the WebSocket is gated like the `/api/*` routes, but the same reasoning applies.
 - Behind a proxy, set `ISL_TRUST_PROXY`: otherwise all the people behind it count as one when ISL slows down
   whoever is guessing passwords.
-- `.data/secret.key` opens what is encrypted in the databases: the addresses and keys of webhooks, and the second
-  factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.
+- `.data/secret.key` opens what is encrypted in the databases: the addresses and keys of webhooks, the tokens of the
+  trackers, the password of the mail server and the second factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.
+- The keys for scripts act as the person who made them, never with more than they may do, and never to approve, change a rule
+  or touch an account. Give each program its own, for as little as it needs, and take away the ones nobody uses.
+- The token of GitHub, GitLab or Jira and the password of the mail server are encrypted in the databases and never shown
+  again. Give the token only that repository. A report can be written by anybody: it reaches the agents marked as
+  information, one that gives orders waits for a person, and so does every report from Jira unless you decide otherwise.
+- Notifications with the page closed pass through Google, Mozilla, Apple or Microsoft, encrypted for the browser that
+  receives them: they see when ISL has something to say, not what.
+- A project with a team of its own (ISL.md, section 6) is a second process on `127.0.0.1`. It answers only to who has the key
+  made when it was started, which is not written anywhere. Another program running as the same user is not kept out: as
+  for everything else here, that user is the boundary.
+- The browser that looks at the pages opens code an agent has just written. It keeps its own sandbox, starts from an empty
+  profile and reaches only those pages. The pictures go only to models of the same machine.
 - The agents read files and web pages that other people wrote, and a sentence in there can be addressed to them.
   They are told that it is data, and *Security* lists what looks like an order. This makes the attack harder, not
   impossible: the gates, the protected paths and your review are what stands behind it.
