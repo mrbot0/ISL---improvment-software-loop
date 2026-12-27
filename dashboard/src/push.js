@@ -44,11 +44,15 @@ export async function turnOnPush(key, { everything = false } = {}) {
 export async function turnOffPush({ keepMine = false } = {}) {
   const sub = await existing().catch(() => null);
   if (!sub) return;
-  const [mark, { devices }] = await Promise.all([markOf(sub.endpoint), api.pushDevices()]);
-  const mine = devices.find((d) => d.mark === mark);
-  if (mine && keepMine) return;
-  if (mine) await api.removePushDevice(mine.id);
-  await sub.unsubscribe();
+  let stay = keepMine; // when it is not known whose it is, only signing out silences it: the question is asked again at the next visit
+  try {
+    const [mark, { devices }] = await Promise.all([markOf(sub.endpoint), api.pushDevices()]);
+    const mine = devices.find((d) => d.mark === mark);
+    stay = keepMine && !!mine;
+    if (mine && !stay) await api.removePushDevice(mine.id);
+  } finally {
+    if (!stay) await sub.unsubscribe(); // whatever the server says: from here on its messages come back as undeliverable
+  }
 }
 
 /** A notification that was pressed while the page is open says where to go. */

@@ -73,6 +73,14 @@ it('a browser that rang for somebody else stops, and one of mine goes on', async
   await turnOffPush();
   expect(mine.unsubscribe).toHaveBeenCalled();
   expect(devices.map((d) => d.id)).toEqual([9]);
+  // The server does not answer: whoever signs out is not told anything more on this browser, all the same.
+  sub = make();
+  const last = sub;
+  api.pushDevices.mockRejectedValue(new Error('no answer'));
+  await expect(turnOffPush({ keepMine: true })).rejects.toThrow('no answer');
+  expect(last.unsubscribe).not.toHaveBeenCalled();
+  await expect(turnOffPush()).rejects.toThrow('no answer');
+  expect(last.unsubscribe).toHaveBeenCalled();
 });
 
 it('names the browser, and goes where a notification says', () => {

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { bus } from '../bus.js';
 import { ACTIVE_PROJECT_ID } from '../config.js';
-import { isListed, parseAddress, post } from '../core/outbound.js';
+import { parseAddress, post } from '../core/outbound.js';
 import { log } from '../logger.js';
 import { isSilent } from '../platform/notices.js';
 import { audit, getPlatformSetting, getUserPrefs, pdb, setPlatformSetting } from '../platform/platformDb.js';
@@ -29,6 +29,8 @@ const MOST = 10; // devices of one person
 const TRY_AGAIN = [MINUTE, 10 * MINUTE];
 /** Who runs a push service. Any other address would let a person make ISL call whatever they like. */
 const SERVICES = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/, /^web\.push\.apple\.com$/];
+/** The hosts an administrator opened for webhooks do not count here: whoever is signed in can add a device. The tests put their own service in its place. */
+export const pushServices = { accepts: (url) => url.protocol === 'https:' && !url.port && SERVICES.some((s) => s.test(url.hostname)) };
 /** Who is sending, for the service that wants to complain: this program, not the person who runs it. */
 const CONTACT = 'https://github.com/mrbot0/ISL---improvment-software-loop';
 
@@ -90,7 +92,7 @@ const zone = (z) => { try { return new Intl.DateTimeFormat('en', { timeZone: z }
 
 export function addDevice(user, { endpoint, keys, name, everything = false, timeZone } = {}) {
   const url = parseAddress(endpoint);
-  if (!isListed(url) && (url.protocol !== 'https:' || url.port || !SERVICES.some((s) => s.test(url.hostname)))) throw bad('This is not the address of a service that delivers notifications.');
+  if (!pushServices.accepts(url)) throw bad('This is not the address of a service that delivers notifications.');
   if (url.href.length > 2000 || un64(keys?.p256dh).length !== 65 || un64(keys?.auth).length !== 16) throw bad('The browser did not give the keys that are needed.');
   try { curve().setPrivateKey(Buffer.alloc(32, 1)); encrypt('', keys); } catch { throw bad('The browser did not give the keys that are needed.'); }
   ownKeys();
@@ -126,7 +128,7 @@ const placeOf = (link) => { const [tab, id] = String(link || '').replace(/^#?\/?
 /** @returns {Promise<string>} what the service answered. A browser that said no is forgotten. */
 async function deliver(device, message, { urgent = false, tries = 0, wait = TRY_AGAIN } = {}) {
   const at = JSON.parse(unseal(device.address) || 'null');
-  if (!at) { pdb.prepare('DELETE FROM push_devices WHERE id = ?').run(device.id); return 'the address could not be read any more'; }
+  if (!at || !pushServices.accepts(new URL(at.endpoint))) { pdb.prepare('DELETE FROM push_devices WHERE id = ?').run(device.id); return 'the address could not be read any more'; }
   let answer; let again = false;
   try {
     const { status } = await post(at.endpoint, {

@@ -6,7 +6,7 @@ import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { openProjectDb } from '../src/db.js';
 import { notify } from '../src/db_iteration.js';
-import { addDevice, changeDevice, devicesFor, encrypt, pushFor, pushNotice, removeDevice, tryDevice, wirePush } from '../src/connect/push.js';
+import { addDevice, changeDevice, devicesFor, encrypt, pushFor, pushNotice, pushServices, removeDevice, tryDevice, wirePush } from '../src/connect/push.js';
 import { setInsideHosts } from '../src/core/outbound.js';
 import { pdb, setUserPrefs } from '../src/platform/platformDb.js';
 import { createUser, destroyUserSessions, updateUser } from '../src/platform/users.js';
@@ -25,6 +25,8 @@ const service = http.createServer((req, res) => {
 await new Promise((r) => { service.listen(0, '127.0.0.1', r); });
 const at = `127.0.0.1:${service.address().port}`;
 setInsideHosts([at]);
+const theirs = pushServices.accepts;
+pushServices.accepts = (url) => url.host === at || theirs(url);
 after(() => service.close());
 beforeEach(() => { got.length = 0; answers = 201; });
 
@@ -46,6 +48,12 @@ function browser(name, extra = {}) {
 }
 const ada = createUser({ email: 'ada@test.local', password: 'a long enough one' });
 const bob = createUser({ email: 'bob@test.local', password: 'a long enough one' });
+
+test('a host opened for the webhooks is not a place where a device can be', () => {
+  pushServices.accepts = theirs;
+  try { assert.throws(() => addDevice(ada, browser('inside').ask), /not the address of a service/); } finally { pushServices.accepts = (url) => url.host === at || theirs(url); }
+  for (const [address, ok] of [['https://fcm.googleapis.com/fcm/send/x', true], ['http://fcm.googleapis.com/x', false], ['https://fcm.googleapis.com:8443/x', false], ['https://fcm.googleapis.com.example.test/x', false]]) assert.equal(theirs(new URL(address)), ok, address);
+});
 
 test('the message is written as the standard says', () => {
   // The example of RFC 8291, Appendix A.
