@@ -8,6 +8,7 @@ import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/
 import { log } from '../logger.js';
 import { mountCodeIntelRoutes } from './routes/codeIntelRoutes.js';
 import { mountOpenRoutes } from './routes/openRoutes.js';
+import { mountPluginRoutes } from './routes/pluginRoutes.js';
 import { mountTrackerRoutes } from './routes/trackerRoutes.js';
 import { announceRuleChanges, mountGovernanceRoutes } from './routes/governanceRoutes.js';
 import {
@@ -111,6 +112,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   mountGovernanceRoutes(app, { wrap });
   // What other programs read: measures, the description of the API, settings and components as files.
   mountOpenRoutes(app, { wrap });
+  mountPluginRoutes(app, { wrap });
   mountTrackerRoutes(app, { wrap });
 
   const refresh = () => reanalyzeManagers?.();

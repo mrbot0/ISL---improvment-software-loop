@@ -9,6 +9,7 @@ import { Resource } from '../Resource.jsx';
 const PIECES = {
   own: ['Who it is and what it does', 'The part you can rewrite above.'],
   method: ['How to work on a task', 'The same for every agent: it comes with ISL.'],
+  judge: ['How to read a change', 'The same for every agent that judges: it comes with ISL.'],
   data: ['What is data and not an order', 'Texts read in files or online never give orders.'],
   worked: ['What worked before', 'Its changes that were accepted.'],
   lessons: ['Lessons', 'Its changes that were refused, and why.'],
@@ -38,13 +39,14 @@ function Pieces({ agent }) {
   return (
     <Resource {...res} rows={4}>
       {(d) => {
-        const shown = d[way] ? way : 'alone';
+        const ways = [['task', 'On a task of a run'], ['review', 'On the change of another agent'], ['alone', 'When it works on its own']].filter(([id]) => d[id]);
+        const shown = d[way] ? way : ways[0][0];
         const list = d[shown];
         return (
           <>
-            {d.task && (
+            {ways.length > 1 && (
               <div role="group" aria-label={tr('When')} className="flex w-fit rounded-lg border border-ink-700 p-0.5 text-[12px]">
-                {[['task', 'On a task of a run'], ['alone', 'When it works on its own']].map(([id, label]) => (
+                {ways.map(([id, label]) => (
                   <button key={id} type="button" aria-pressed={shown === id} onClick={() => setWay(id)} className={`rounded-md px-2.5 py-1 ${shown === id ? 'bg-ink-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{tr(label)}</button>
                 ))}
               </div>
@@ -63,7 +65,7 @@ function Pieces({ agent }) {
               ))}
             </ul>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              {shown === 'task' ? tr('To these ISL adds what belongs to the run: the task, the files to change, what the other agents are doing.') : tr('To these ISL adds the objective, and what you asked for if you asked for something.')}
+              {shown === 'review' ? tr('To these ISL adds the lines that changed, in the files it was called for.') : shown === 'task' ? tr('To these ISL adds what belongs to the run: the task, the files to change, what the other agents are doing.') : tr('To these ISL adds the objective, and what you asked for if you asked for something.')}
             </p>
           </>
         );

@@ -696,4 +696,6 @@ export default {
   'In Jira whoever writes a report can also label it: without this, their words reach the agents at once.': 'In Jira chi scrive una segnalazione può anche metterle l\'etichetta: senza questo, le sue parole arrivano subito agli agenti.',
   'Without it, a report with the label becomes work at once. One that speaks to the agents always waits.': 'Senza, una segnalazione con l\'etichetta diventa subito lavoro. Una che parla agli agenti aspetta sempre.',
   'Somebody wrote these outside. Read them before they become work for the agents.': 'Queste le ha scritte qualcuno da fuori. Leggile prima che diventino lavoro per gli agenti.',
+  'Specialists that read a change': 'Specialisti che leggono una modifica',
+  'Only the agents that judge, and only those that know what the change touches. Each one is one more question to the model. With 0 nobody is called.': 'Solo gli agenti che giudicano, e solo quelli che conoscono ciò che la modifica tocca. Ognuno è una domanda in più al modello. Con 0 non si chiama nessuno.',
 };

@@ -16,6 +16,7 @@ import { taskWorkingContext } from '../context/contextAgent.js';
 import { attemptLine, briefingFor, pastAttempts } from '../context/fleetBriefing.js';
 import { boundaryFor } from '../agents/registry.js';
 import { loopAgents, specialist } from '../agents/specialists.js';
+import { colleaguesOf, guideHandlers, guideTools } from '../agents/roles.js';
 import { LOOKERS, LOOK_TOOL, hasEyes, lookHandler, whyNotLook } from '../workbench/looks.js';
 import { git } from '../sandbox/worktree.js';
 import { unusedCreatedFiles } from './deadCode.js';
@@ -627,6 +628,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   for (const b of handoff.beside || []) for (const f of b.files || []) held.set(f, `the ${b.agent || 'other'} agent ("${oneLine(b.title, 80)}")`);
   for (const f of task.files || []) held.delete(f);
   const agents = loopAgents();
+  const toAsk = colleaguesOf(task.agent);
   const looks = LOOKERS.has(task.agent) && !whyNotLook(sandboxRoot);
   let pictures = null; // taken in this turn, for a model that can see them
   const { handlers, touched, created, duplicates, prove } = makeImplementerTools(sandboxRoot, {
@@ -635,13 +637,14 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
     more: {
       hand_over: handOverHandler({ from: task.agent, agents, exists: (rel) => !offLimits(sandboxRoot, rel) && fs.existsSync(path.join(sandboxRoot, rel)), run: iterationId ? `run #${iterationId}` : null }),
       ask_colleague: askColleagueHandler({
-        task, tasks: colleagues, agents, iterationId, signal, read: (rel) => handlers.read_file({ path: rel }),
+        task, tasks: colleagues, agents: toAsk, iterationId, signal, read: (rel) => handlers.read_file({ path: rel }),
         personaOf: voiceOf,
       }),
+      ...guideHandlers(task.agent),
       ...(looks ? { look_at_page: lookHandler(sandboxRoot, { signal, base: git(['rev-parse', 'HEAD'], sandboxRoot), show: hasEyes(useModel) ? (images, said) => { pictures = { images, said }; } : null }) } : {}),
     },
   });
-  const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, agents), ...(looks ? [LOOK_TOOL] : [])]);
+  const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, toAsk), ...guideTools(task.agent), ...(looks ? [LOOK_TOOL] : [])]);
   const brief = repairBrief(repair);
 
   // A tests task is pointed at the SOURCE file by the planner, but the test engineer

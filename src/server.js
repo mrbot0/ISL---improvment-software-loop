@@ -26,6 +26,7 @@ import {
   listPlans,
   getAllManagerBriefs,
   getProposal,
+  agentCards,
   listAgents,
   eventsOfRun,
   listEvents,
@@ -73,7 +74,9 @@ import { beginTrial, closeTrial, trialOf, wireTrials } from './agents/trials.js'
 import { taskPieces } from './iteration/implementer.js';
 import { createAgent, removeAgent } from './agents/custom.js';
 import { movable, planUpgrade, repairFromError } from './agents/requests.js';
+import { roleOf } from './agents/roles.js';
 import { loopAgents } from './agents/specialists.js';
+import { reviewPieces } from './iteration/specialistReview.js';
 import { orchestrator } from './orchestrator.js';
 import { controller } from './core/controller.js';
 import { estimateRun } from './core/runEstimate.js';
@@ -206,7 +209,7 @@ app.get('/api/state', wrap(async (req, res) => {
   ok(res, {
     project: ACTIVE_PROJECT_ID,
     control: controller.state(),
-    agents: listAgents(),
+    agents: agentCards(),
     proposals: listProposals({ limit: 40 }),
     runs: listRuns(20),
     // events and logs stream live over the WebSocket and the client accumulates them,
@@ -648,14 +651,14 @@ app.get('/api/logs', wrap((req, res) =>
 
 /* --------------------------------- agents --------------------------------- */
 
-app.get('/api/agents', wrap((_req, res) => ok(res, listAgents())));
+app.get('/api/agents', wrap((_req, res) => ok(res, agentCards())));
 app.get('/api/calibration', wrap((_req, res) => ok(res, calibration())));
 app.get('/api/agents/:id/prompts', wrap((req, res) => ok(res, { versions: listPrompts(req.params.id), trial: trialOf(req.params.id) })));
 /** Everything it is told before it starts, in the two ways it works: on its own, and on a task of the cycle. */
 app.get('/api/agents/:id/instructions', wrap((req, res) => {
   const agent = getAgent(req.params.id);
   if (!agent) throw Object.assign(new Error('Unknown agent'), { status: 404 });
-  ok(res, { alone: ownPass(agent), task: loopAgents().includes(agent.id) ? taskPieces(agent.id) : null });
+  ok(res, { alone: ownPass(agent), task: loopAgents().includes(agent.id) ? taskPieces(agent.id) : null, review: roleOf(agent) === 'reviews' ? reviewPieces(agent.id) : null });
 }));
 app.post('/api/agents/:id/prompts/:version/restore', wrap((req, res) => {
   const agent = restorePrompt(req.params.id, Number(req.params.version));
@@ -676,7 +679,9 @@ app.post('/api/agents/:id/prompts/trial/end', wrap((req, res) => {
 }));
 
 app.post('/api/agents', wrap((req, res) => {
-  const agent = createAgent(req.body ?? {});
+  // What a person can say of an agent. The rest belongs to the ones that are read from a plugin.
+  const { name, description, instructions, theme, owner, include, exclude } = req.body ?? {};
+  const agent = createAgent({ name, description, instructions, theme, owner, include, exclude });
   emit('config.changed', { what: 'agents', agentId: agent.id, note: 'agent added' });
   ok(res, agent);
 }));

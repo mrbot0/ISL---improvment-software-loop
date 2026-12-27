@@ -202,6 +202,7 @@ export const PIECES = [
     working: () => card({ isRunning: true, liveThought: 'Reading src/basket.js: the price is used before it is checked.' }),
     'in the queue': () => card({ isQueued: true }),
     off: () => card({ agent: { ...AGENT, enabled: false } }),
+    'only judges': () => card({ agent: { ...AGENT, custom: { theme: 'security', role: 'reviews', called: { times: 12, points: 5, at: NOW } } } }),
   } },
   { id: 'dialog', title: 'Dialogs', from: 'src/components/Dialog.jsx', over: true, states: {
     plain: () => <Dialog title="Rename the project" message="Nothing else changes." onClose={none}><input className="input mt-3" aria-label="Name" defaultValue="Shop" /></Dialog>,

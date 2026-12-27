@@ -8,6 +8,7 @@ import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript, unfinished } from '../core/transcript.js';
 import { loopAgents } from './specialists.js';
 import { asText, ownPass } from './instructions.js';
+import { guideHandlers, guideTools, mayWrite, readingOrder, readingTools, withoutWriting } from './roles.js';
 import { measureDrafts } from '../tools/measure.js';
 import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
 import { MAX_PARTS, partFor, splitDiff } from '../iteration/verdict.js';
@@ -45,6 +46,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
 
   // The model this agent's manager chose for it, fixed for the whole run.
   const choice = modelForAgent(agent.id);
+  const writes = mayWrite(agent);
   let limit = before?.state.limit ?? MAX_AGENT_STEPS; // what an ordinary job gets: the plan says if this one is bigger
   const tools = makeTools({
     scope: agent.scope,
@@ -96,6 +98,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
     measure: (drafts, what) => measureDrafts(drafts, what, base),
     more: {
       hand_over: handOverHandler({ from: agent.id, agents: loopAgents(), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
+      ...guideHandlers(agent.id),
     },
     onProposal: (path) => emit('agent.proposal_drafted', { runId, agentId: agent.id, path }),
     onVerify: (paths) => log.info(agent.id, `self-verifying ${paths.join(', ')}`, { agentId: agent.id, runId }),
@@ -117,10 +120,12 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
         `Your objective for this run:`,
         agent.objective,
         instruction ? `\nThe operator has given you a specific instruction, which overrides the objective above:\n${instruction}` : '',
-        `\nWorkflow: orient (list_files/outline) → gather evidence (read_file/search_code/find_references) → ` +
-          `pick the single most CRITICAL improvement and commit to it with submit_plan (weighing pros & cons) → ` +
-          `implement with stage_edit → prove it with verify_change → get a second opinion with critique_change → finish.`,
-        `You may propose at most ${agent.maxProposals} change(s). Plan before you act; verify before you propose.`,
+        ...(writes ? [
+          `\nWorkflow: orient (list_files/outline) → gather evidence (read_file/search_code/find_references) → ` +
+            `pick the single most CRITICAL improvement and commit to it with submit_plan (weighing pros & cons) → ` +
+            `implement with stage_edit → prove it with verify_change → get a second opinion with critique_change → finish.`,
+          `You may propose at most ${agent.maxProposals} change(s). Plan before you act; verify before you propose.`,
+        ] : [`\n${readingOrder}`]),
       ]
         .filter(Boolean)
         .join('\n'),
@@ -134,7 +139,9 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
       if (hasEyes(choice.model)) messages[1].images = seen.slice(0, 2).map((l) => l.png.toString('base64'));
     }
   }
-  const schemas = toolSchemasFor(agent.id, [handOverTool(agent.id, loopAgents())]);
+  const every = toolSchemasFor(agent.id, [handOverTool(agent.id, loopAgents()), ...guideTools(agent.id)]);
+  const schemas = writes ? every : readingTools(every);
+  if (!writes) withoutWriting(tools); // not offered, and not there if it asks all the same
   const transcript = before?.transcript ?? openTranscript({ runId, jobId, agentId: agent.id, model: choice.model, base, title: instruction }, messages);
   let turn = []; // what is said in the step being done, as it was said: `messages` gets shorter as it grows
   const say = (m, raw = m) => { messages.push(m); turn.push(raw); };
@@ -167,7 +174,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
       if (signal?.aborted) throw new Error('cancelled');
       steps++;
       if (limit - steps === 3) {
-        say({ role: 'user', content: `You have ${limit - steps + 1} steps left. Bring what you have to an end: verify it, then call finish. If nothing is worth proposing, say so in finish.` });
+        say({ role: 'user', content: `You have ${limit - steps + 1} steps left. ${writes ? 'Bring what you have to an end: verify it, then call finish. If nothing is worth proposing, say so in finish.' : 'Bring it to an end: call finish with what you have found, and what you could not check.'}` });
       }
 
       const { content, thinking, toolCalls, usage, cut } = await chat({
@@ -201,10 +208,11 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
           emit('agent.nudged', { runId, agentId: agent.id, nudge: nudges });
           say({
             role: 'user',
-            content: cut ? CUT_SHORT :
-              'You did not call a tool. You must now either call propose_change with a concrete ' +
-              'improvement, or call finish(summary) describing what you examined and why nothing ' +
-              'needs changing. Do not reply in prose — call one of those tools.',
+            content: cut ? CUT_SHORT : !writes
+              ? 'You did not call a tool. Go on reading, or call finish(summary) with your answer: the conclusion, the reasons with file and line, what you could not check.'
+              : 'You did not call a tool. You must now either call propose_change with a concrete ' +
+                'improvement, or call finish(summary) describing what you examined and why nothing ' +
+                'needs changing. Do not reply in prose — call one of those tools.',
           });
           pace.deep();
           endStep();

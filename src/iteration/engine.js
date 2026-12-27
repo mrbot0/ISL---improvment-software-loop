@@ -573,7 +573,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       throw new Error(`${what} was not made — ${res.unread}`);
     };
     const reviewRes = await phase('review', async () => judged('the review', await review({
-      diff: diffInfo.diff, sandboxRoot: sandbox, tasks: batchPlan.tasks, writers, floor: floorsOf(kpi).review, signal,
+      diff: diffInfo.diff, sandboxRoot: sandbox, tasks: batchPlan.tasks, writers, floor: floorsOf(kpi).review, iterationId, signal,
     })));
     if (reviewRes) scores.review = reviewRes.score;
     // A new module that nothing imports is dead code — the exact "refactor that adds an

@@ -286,10 +286,25 @@ const rowToAgent = (r) => ({
   updatedAt: r.updated_at,
 });
 
+/**
+ * The agents as the pages list them, without what they are told: a hundred agents are a megabyte of instructions, and
+ * this is asked for all day. Those are read one agent at a time, with their versions.
+ */
+export const agentCards = () => listAgents().map(({ systemPrompt, custom, ...a }) => ({
+  ...a,
+  custom: custom && {
+    theme: custom.theme, owner: custom.owner, role: custom.role ?? 'writes', called: custom.called ?? null,
+    plugin: custom.plugin ? { name: custom.plugin.name, title: custom.plugin.title, version: custom.plugin.version, root: custom.plugin.root } : null,
+  },
+}));
+
 /* ------------------------- versions of the instructions ------------------------- */
 
 const BY_ISL = 'isl';
 const activePrompt = (id) => db.prepare('SELECT p.* FROM agents a JOIN agent_prompts p ON p.agent_id = a.id AND p.version = a.prompt_version WHERE a.id = ?').get(id);
+
+/** How the note of a version begins when its words come from a plugin: its name follows. */
+export const FROM = 'From ';
 
 function addPrompt(agentId, { systemPrompt, objective, by, note = null }) {
   const version = db.prepare('SELECT COALESCE(MAX(version), 0) + 1 v FROM agent_prompts WHERE agent_id = ?').get(agentId).v;
@@ -317,7 +332,7 @@ export function listPrompts(agentId) {
        LEFT JOIN proposals pr ON pr.run_id = ru.id
       WHERE p.agent_id = ? GROUP BY p.version ORDER BY p.version DESC`,
   ).all(agentId).map((p) => ({
-    version: p.version, systemPrompt: p.system_prompt, objective: p.objective, by: p.by, note: p.note, createdAt: p.created_at,
+    version: p.version, systemPrompt: p.system_prompt, objective: p.objective, by: p.by, note: p.note, from: p.note?.startsWith(FROM) ? p.note.slice(FROM.length) : null, createdAt: p.created_at,
     active: p.version === active, runs: p.runs, accepted: p.accepted, rejected: p.rejected,
   }));
 }
@@ -362,12 +377,22 @@ export function promptOfRun(runId) {
 }
 
 /** An agent a person adds. Its instructions are theirs from the first version on. */
-export function addAgent(a, { by = 'operator' } = {}) {
+export function addAgent(a, { by = 'operator', note = null } = {}) {
   db.prepare(
     `INSERT INTO agents (id, name, description, objective, system_prompt, include_globs, exclude_globs, enabled, max_proposals, updated_at, custom)
      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
   ).run(a.id, a.name, a.description, a.objective, a.systemPrompt, J(a.scope.include), J(a.scope.exclude), a.maxProposals ?? 1, now(), J(a.custom));
-  usePrompt(a.id, { system_prompt: a.systemPrompt, objective: a.objective, version: addPrompt(a.id, { systemPrompt: a.systemPrompt, objective: a.objective, by }) });
+  usePrompt(a.id, { system_prompt: a.systemPrompt, objective: a.objective, version: addPrompt(a.id, { systemPrompt: a.systemPrompt, objective: a.objective, by, note }) });
+}
+
+/** Another version of the instructions, that waits in the list: the ones in use stay in use. */
+export const offerPrompt = (id, { systemPrompt, by, note = null }) => addPrompt(id, { systemPrompt, objective: getAgent(id).objective, by, note });
+
+/** What is said about an agent somebody added: its name, its line, and what is kept with it. The instructions have their versions. */
+export function describeAgent(id, { name = null, description = null, custom = {} }) {
+  const cur = getAgent(id);
+  if (!cur?.custom) return;
+  db.prepare('UPDATE agents SET name = ?, description = ?, custom = ? WHERE id = ?').run(name ?? cur.name, description ?? cur.description, J({ ...cur.custom, ...custom }), id);
 }
 
 /** Follow an earlier version again. Nothing is deleted: the one left behind can be taken back the same way. */

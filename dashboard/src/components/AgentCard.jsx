@@ -1,6 +1,7 @@
-import { AGENT_META, Spinner, ago } from './ui.jsx';
+import { Spinner, ago } from './ui.jsx';
 import Icon from './Icon.jsx';
 import Switch from './fleet/Switch.jsx';
+import { TRADES, metaOf, tradeOf } from './fleet/trades.js';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -9,7 +10,10 @@ import { say } from '../serverText.js';
  * The whole card opens its details; the switch and the button sit above that.
  */
 export default function AgentCard({ agent, isRunning, isQueued, liveThought, model, record, toReview = 0, lastRun, onOpen, onRun, onToggle }) {
-  const meta = AGENT_META[agent.id] ?? { icon: 'agents', tint: 'text-slate-300' };
+  const meta = metaOf(agent);
+  const trade = tradeOf(agent);
+  const from = agent.custom?.plugin;
+  const called = agent.custom?.called?.times;
 
   return (
     <article className={`card relative flex flex-col p-4 ${isRunning ? 'border-emerald-700/60' : ''}`}>
@@ -20,6 +24,11 @@ export default function AgentCard({ agent, isRunning, isQueued, liveThought, mod
             <button type="button" aria-haspopup="dialog" onClick={onOpen} className="text-left after:absolute after:inset-0 after:rounded-xl hover:text-white">{agent.name}</button>
           </h3>
           <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-slate-500">{say(agent.description)}</p>
+          {(trade !== 'writes' || from) && (
+            <p className="mt-1 text-[11px] text-slate-500">
+              {trade !== 'writes' && <span className="text-indigo-300">{tr(TRADES[trade].one)}</span>}{trade !== 'writes' && from && ' · '}{from?.title}
+            </p>
+          )}
         </div>
         <span className="relative z-10 flex"><Switch checked={agent.enabled} onChange={onToggle} label={agent.enabled ? tr('Turn off {name}', { name: agent.name }) : tr('Turn on {name}', { name: agent.name })} /></span>
       </div>
@@ -29,6 +38,7 @@ export default function AgentCard({ agent, isRunning, isQueued, liveThought, mod
       <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px]">
         <Fact label={tr('Model')} value={model} mono />
         <Fact label={tr('Changes')} value={record?.attempts ? tr('{n} of {m} landed', { n: record.landed, m: record.attempts }) : null} />
+        <Fact label={tr('Changes read')} value={called || null} />
         <Fact label={tr('Last run')} value={lastRun ? ago(lastRun.startedAt) : null} />
       </dl>
 

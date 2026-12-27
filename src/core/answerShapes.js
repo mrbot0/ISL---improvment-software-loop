@@ -70,6 +70,11 @@ export const VIOLATIONS = shape({
   violations: list(shape({ line: { type: ['integer', 'null'] }, category: text, severity: oneOf('low', 'medium', 'high', 'critical'), title: text, message: text })),
 });
 
+/** What an agent whose work is to judge says of a change: points, never a mark. */
+export const SPECIALIST_POINTS = shape({
+  points: list(shape({ file: text, quote: text, severity: oneOf('critical', 'high', 'medium', 'low'), problem: text, fix: text, sure: { type: 'integer', minimum: 0, maximum: 100 } })),
+});
+
 export const RELEASE_STRATEGY = shape({ strategy: text, summary: text, prerequisites: texts, steps: texts, rollback: text, risks: texts, terraform: texts });
 
 export const INFRA_FINDINGS = shape({

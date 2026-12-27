@@ -1,3 +1,4 @@
+import { mayWrite } from '../agents/roles.js';
 import { db, listAgents, listProposals } from '../db.js';
 import { notifyOnce, pickFeatures, pickFunctionsToImprove } from '../db_iteration.js';
 import { controller } from '../core/controller.js';
@@ -39,7 +40,7 @@ export class DirectorManager extends BaseManager {
     // Before any improvement: a change made on a program that does not start cannot be checked, and would be judged on somebody else's fault.
     const blocker = bootBlocker(this);
     if (blocker) return { kind: 'unblock', headline: `Get the application starting again — ${short(blocker.detail || blocker.headline, 90)}`, owner: null, criticality: 'critical' };
-    const on = listAgents().filter((a) => a.enabled).map((a) => a.id); // an agent switched off stays off
+    const on = listAgents().filter((a) => a.enabled && mayWrite(a)).map((a) => a.id); // an agent switched off stays off, and who only judges is not sent to repair
     if (!on.length) return { kind: 'staff', headline: 'Switch on at least one agent', owner: null, criticality: 'medium' };
     const { fleet } = controller.state();
     if (fleet.pending >= fleet.maxPending) return { kind: 'review', headline: `Make room: ${fleet.pending} proposals wait for a review, and nobody else is sent until there are fewer`, owner: null, criticality: 'medium' };

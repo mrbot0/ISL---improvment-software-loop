@@ -217,27 +217,44 @@ and explain in finish() what to look at there.`,
 
 const P = (s) => { try { return JSON.parse(s); } catch { return null; } };
 
+/*
+ * Their instructions are left out here: a team of a plugin is a hundred agents with ten pages each, and who asks for the
+ * list wants to know who they are.
+ */
+const ABOUT_THEM = 'id, name, description, objective, include_globs, exclude_globs, enabled, custom';
+function added(r) {
+  const c = P(r.custom) || {};
+  return {
+    id: r.id, name: r.name, description: r.description, objective: r.objective, enabled: !!r.enabled, custom: true, anywhere: true,
+    owner: c.owner || 'Implementation', theme: c.theme || 'backend', weight: 50,
+    role: c.role || 'writes', plugin: c.plugin ?? null, guides: c.guides ?? [], calledFor: c.calledFor ?? null, called: c.called ?? null,
+    when: `${r.id} (${String(r.description || r.name).slice(0, 140)})`,
+    include: P(r.include_globs) || [], exclude: P(r.exclude_globs) || [],
+    never: [], handOver: {},
+  };
+}
+
 /** The agents somebody added to the project that is open. They exist only there, like everything else about agents. */
 export function customAgents() {
   try {
-    return db.prepare('SELECT id, name, description, objective, system_prompt, include_globs, exclude_globs, enabled, custom FROM agents WHERE custom IS NOT NULL ORDER BY id').all().map((r) => {
-      const c = P(r.custom) || {};
-      return {
-        id: r.id, name: r.name, description: r.description, objective: r.objective, text: r.system_prompt, enabled: !!r.enabled, custom: true, anywhere: true,
-        owner: c.owner || 'Implementation', theme: c.theme || 'backend', weight: 50,
-        when: `${r.id} (${String(r.description || r.name).slice(0, 140)})`,
-        include: P(r.include_globs) || [], exclude: P(r.exclude_globs) || [],
-        never: [], handOver: {},
-      };
-    });
+    return db.prepare(`SELECT ${ABOUT_THEM} FROM agents WHERE custom IS NOT NULL ORDER BY id`).all().map(added);
   } catch { return []; } // no project open, or a database from before
 }
+function customAgent(id) {
+  try {
+    const r = db.prepare(`SELECT ${ABOUT_THEM}, system_prompt FROM agents WHERE id = ? AND custom IS NOT NULL`).get(id);
+    return r ? { ...added(r), text: r.system_prompt } : null;
+  } catch { return null; }
+}
+const working = () => customAgents().filter((a) => a.enabled && a.role === 'writes');
 
 const CORE = ['security', 'performance', 'tests', 'quality', 'frontend', 'services', 'workbench', 'resilience', 'compliance', 'docs', 'infra', 'refactor', 'ux'];
 export const BUILT_IN = Object.freeze([...CORE, ...Object.keys(SPECIALISTS)]);
 
 /** Every agent that can be given a task of a run. One that a person added and then switched off cannot. */
-export const loopAgents = () => [...BUILT_IN, ...customAgents().filter((a) => a.enabled).map((a) => a.id)];
+export const loopAgents = () => [...BUILT_IN, ...working().map((a) => a.id)];
+/** All of them, with who only judges or advises: they have a manager and a model too. */
+export const everyAgent = () => [...BUILT_IN, ...customAgents().filter((a) => a.enabled).map((a) => a.id)];
 
 /** A migration that has already run somewhere is never touched again; a new one, and the schema, are for who knows how. */
 const MIGRATION = /(^|\/)(migrations?|db\/migrate|alembic\/versions)\//i;
@@ -252,15 +269,16 @@ export function notForThisAgent(agent, rel, { isNew = false } = {}) {
 }
 
 /** What is written here about an agent; null for the first thirteen. */
-export const specialist = (id) => (Object.hasOwn(SPECIALISTS, id) ? { id, ...SPECIALISTS[id] } : customAgents().find((a) => a.id === id) ?? null);
+export const specialist = (id) => (Object.hasOwn(SPECIALISTS, id) ? { id, ...SPECIALISTS[id] } : customAgent(id));
 
 /** The ones to consider for these files beyond the first thirteen: whose files they are, or who was asked for by name. */
 export function specialistsFor(files, hint = null) {
   const all = files.join(' ');
-  const mine = (a) => (a.custom ? files.length > 0 && files.some((f) => matchesAny(f, a.include) && !matchesAny(f, a.exclude)) : !!a.fits?.test(all));
-  const everyone = [...Object.entries(SPECIALISTS).map(([id, s]) => ({ id, ...s })), ...customAgents().filter((a) => a.enabled)];
+  // One of a plugin says what it is good at and not which files are its own: it gets the work it is named for.
+  const mine = (a) => (a.plugin ? a.id === hint && files.every((f) => matchesAny(f, a.include) && !matchesAny(f, a.exclude)) : a.custom ? files.length > 0 && files.some((f) => matchesAny(f, a.include) && !matchesAny(f, a.exclude)) : !!a.fits?.test(all));
+  const everyone = [...Object.entries(SPECIALISTS).map(([id, s]) => ({ id, ...s })), ...working()];
   return everyone.filter((a) => mine(a) || (a.id === hint && a.anywhere && !a.custom)).map((a) => a.id);
 }
 
 /** The lines the planner reads about them. */
-export const whoElse = () => [...Object.values(SPECIALISTS), ...customAgents().filter((a) => a.enabled)].map((a) => a.when);
+export const whoElse = () => [...Object.values(SPECIALISTS), ...working()].map((a) => a.when);
