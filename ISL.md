@@ -11,7 +11,7 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 and it analyses the real layout, detects the languages, and works on them.
 
 **Scale, as of 2026-12-27:** 280 backend modules (~54,200 lines), 43 dashboard views and 175
-components (~25,500 lines), 365 HTTP endpoints, 71 database tables, 21 improvement agents,
+components (~25,500 lines), 368 HTTP endpoints, 71 database tables, 21 improvement agents,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (365 endpoints) + WebSocket
+                               │ REST (368 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -524,6 +524,38 @@ it finds the cause, shows it with a test, corrects it.
 **You can add your own** (`agents/custom.js`). It says what it is about; how agents work here — the tools, the limits, the
 review — is the same for all of them and is not its to change. From then on it gets work, a manager, a model and a record
 like the others, and taking it away can be undone.
+
+**You can bring in the team of a Claude Code plugin** (`agents/pluginFolder.js`, `agents/plugins.js`). From the page of the
+agents an administrator names the folder; ISL shows who is in it and what each one will do, then brings all of them in. The
+folder is only read: nothing in it is changed or run, and nothing of it is copied into the repository of the project.
+
+*What comes in.* What an agent knows: its own text, and the skills it loads. How that team works together is left behind,
+because here ISL does that: the skills many of them share that send to the programs of the plugin, the commands that start
+those programs, the tables that list them. An agent gets at most 20,000 characters. What does not fit is named on the page,
+and the agent can open it while it works with `read_guide`, which reads only the guides that agent names. **Scripts are not
+run**: agents have no shell here, and they are told to check the same thing by reading and to say what no tool has checked.
+
+*What each one does.* It is read from the tools the plugin gives it (`agents/roles.js`):
+
+| Role | Who | What it does in ISL |
+|---|---|---|
+| **writes** | has a tool that edits | One of the agents that get work: the plan can name it, and it can propose on its own |
+| **reviews** | says it reviews, and cannot write | Reads the changes of the others before they are marked (below) |
+| **advises** | everybody else | Answers `ask_colleague` from the agents of the same manager, and works when you run it |
+
+Who does not write has no tool that could: they are not offered, and they are not there if the model asks all the same. What
+one of them finds goes into the backlog with `hand_over`.
+
+*Who reads a change* (`iteration/specialistReview.js`). In the review step, before the mark, ISL calls the reviewers this
+change is about: by the files, the words in the added lines, or facts such as a new module or a changed public name. The
+rules are those of the plugin (`routing.yaml`), or the name of the agent when it has none. Two at most, a number you set in
+Policy, Quality bar; among equals, the one called least so far. Each reads only the files it was called for and gives points,
+never a mark, and every point has to quote a line of the diff: one that quotes something else is thrown away. The reviewer
+that gives the mark reads what is left, and checks it. One that does not answer stops nothing. The run shows who read the
+change and what they saw.
+
+*When the plugin changes*, bring it in again. An agent nobody touched follows it; one you have rewritten keeps your words, and
+the new ones wait among its versions. All the agents of a plugin can be taken away at once, with a way back.
 
 They share one **bounded tool loop** (`IMPLEMENTER_MAX_STEPS`, default 20) with tools for reading,
 searching, writing, and — importantly — `search_knowledge`, which queries the hybrid index so a
@@ -1557,7 +1589,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-365 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+368 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -1568,7 +1600,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `deploy` | 13 | plan, promote, drift |
 | `control` | 11 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
 | `auth` · `projects` | 12 each | sign-in, password, second factor, keys for scripts · create, switch, browse, teams, figures |
-| `agents` · `managers` | 10 each | the agents, yours included, their instructions and trials · what the managers say, their rules, advice, answers |
+| `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages |
 | `runs` · `chat` · `dependencies` · `flaky` · `dora` · `memory` | 5 each | |
 | `regression` · `coverage` | 4 each | |
@@ -1602,6 +1634,9 @@ GET  /api/governance/evidence/:id     an evidence pack (?format=html for the aud
 POST /api/governance/policy/simulate  what a draft policy would have changed
 POST /api/governance/eval/compare     is this configuration safe to promote?
 GET  /api/governance/egress/ledger    what left, and to whom
+POST /api/agents/plugins/look          who is in the folder of a plugin, before anything comes in   (admin)
+POST /api/agents/plugins               bring all of them in, or up to date                         (admin)
+DELETE /api/agents/plugins/:name       take them all away, with a way back                         (admin)
 GET  /api/agents/:id/prompts          the versions of an agent's instructions, with their results
 GET  /api/conversations?run=          what an agent said and did in a run (?iteration= for the tasks of the loop)
 POST /api/writing-language            the language the agents write in; null follows the readers
