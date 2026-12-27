@@ -41,7 +41,43 @@ export function appendChained(db, table, row, { canonical, seals = null }) {
     const done = add.run(...names.map((n) => row[n]), before, hash, seen);
     if (done.changes) return { id: Number(done.lastInsertRowid), row_hash: hash };
   }
-  throw new Error(`the record ${table} is being written by too many at once`);
+  throw Object.assign(new Error(`the record ${table} is being written by too many at once`), { errcode: 5 });
+}
+
+const NO_TIME = new Set([5, 6, 10, 13]); // SQLite: busy, locked, a disk that does not answer, a full disk
+const MOST_WAITING = 5000;
+const TRY_AGAIN_MS = 3000;
+
+/**
+ * A row the database had no time for waits here, with its own hour, and goes in before the next one: the record is what
+ * proves what was done, and a hole in it looks like nothing happened. One that can never be written is reported and let go,
+ * so that it does not keep the others out.
+ * @param {(row:object) => object} write
+ * @returns {{add:(row:object) => {id:number, row_hash:string}|{late:number}|{error:string}, flush:() => number}} `flush` says how many are still waiting
+ */
+export function patientWriter(write, { report = () => {}, tryAgainMs = TRY_AGAIN_MS } = {}) {
+  const waiting = [];
+  let timer = null;
+  const goOn = () => {
+    let last = { late: 0 };
+    while (waiting.length) {
+      try { last = write(waiting[0]); } catch (err) {
+        if (NO_TIME.has(err.errcode & 0xff) && waiting.length <= MOST_WAITING) {
+          if (!timer) { timer = setTimeout(() => { timer = null; goOn(); }, tryAgainMs); timer.unref(); }
+          return { late: waiting.length };
+        }
+        report(err, waiting[0]);
+        last = { error: err.message };
+      }
+      waiting.shift();
+    }
+    return last;
+  };
+  return {
+    // While some are waiting nobody else waits for the database: a request must not be held up once for every row.
+    add(row) { waiting.push(row); return timer && waiting.length <= MOST_WAITING ? { late: waiting.length } : goOn(); },
+    flush() { clearTimeout(timer); timer = null; goOn(); clearTimeout(timer); timer = null; return waiting.length; },
+  };
 }
 
 /**
