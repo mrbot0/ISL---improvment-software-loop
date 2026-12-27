@@ -43,7 +43,7 @@ export const EVENT_KEYS = {
   'control.tick': ['runs:*'],
   'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
   'languages.changed': ['languages'],
-  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today'],
+  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks'],
   'coverage.measured': ['coverage-measured', 'coverage', 'impact', 'project-map'],
 
   // ── models ────────────────────────────────────────────────────────────────

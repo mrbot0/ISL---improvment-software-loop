@@ -10,6 +10,7 @@ import { discoverComposeFiles } from '../runtime/compose.js';
 import { createSandbox, git, removeWorktree, revParse, run } from '../sandbox/worktree.js';
 import { languageOfSuite, runVerification } from '../sandbox/container.js';
 import { INSIDE_PORT, bootInside } from './bootInside.js';
+import { buildInterface, checkScreen, dropBuilds, interfacesOf } from './looks.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 
@@ -359,11 +360,10 @@ async function compileProjects(sandboxRoot) {
 
 /** Does the interface still build? A broken import only shows up here. */
 async function buildFrontend(sandboxRoot) {
-  const apps = projectRoots(sandboxRoot).filter((d) => fs.existsSync(path.join(sandboxRoot, d, 'node_modules', 'vite', 'bin', 'vite.js')) && fs.existsSync(path.join(sandboxRoot, d, 'index.html')));
+  const apps = interfacesOf(sandboxRoot).filter((a) => a.built).map((a) => a.dir);
   if (!apps.length) return { ok: true, skipped: true, detail: 'no interface that ISL knows how to build' };
   for (const app of apps) {
-    const dir = path.join(sandboxRoot, app);
-    const r = await runVerification({ worktree: sandboxRoot, projectDir: app, command: process.execPath, args: [path.join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], language: 'javascript', timeoutMs: 240_000 }, run);
+    const r = await buildInterface(sandboxRoot, app);
     if (r.refused) return { ok: true, skipped: true, detail: whyNotRun(r, 'the build of the interface') };
     if (r.exitCode !== 0) return { ok: false, detail: `the build of ${app} fails`, output: r.output.slice(-2000) };
   }
@@ -418,7 +418,7 @@ function untracked(dir) {
  *
  * @returns {{score, ok, checked, summary, checks}}
  */
-export async function verifyLocalExecution({ sandboxRoot, iterationId, signal, baseCommit = null } = {}) {
+export async function verifyLocalExecution({ sandboxRoot, iterationId, signal, baseCommit = null, files = null } = {}) {
   emit('workbench.started', { iterationId });
   lg.info(`booting the app in the sandbox…`, { runId: iterationId });
 
@@ -433,8 +433,10 @@ export async function verifyLocalExecution({ sandboxRoot, iterationId, signal, b
     record('backend', await judged(bootServer, sandboxRoot, { signal, baseCommit, failed: 'It does not start' }));
     record('services', await checkServices(sandboxRoot));
     record('frontend', await buildFrontend(sandboxRoot));
+    if (files && checks.frontend.ok) record('screen', await checkScreen(sandboxRoot, { iterationId, baseCommit, files, signal }));
     record('build', await judged(compileProjects, sandboxRoot, { signal, baseCommit, failed: 'It does not compile' }));
   } finally {
+    dropBuilds(sandboxRoot);
     // What the checks wrote is not part of the change, and the next stage of this copy would commit it.
     for (const f of (loose && untracked(sandboxRoot)) || []) {
       if (!loose.includes(f)) try { fs.rmSync(path.join(sandboxRoot, f), { recursive: true, force: true }); } catch { /* still held by the program just stopped */ }
@@ -443,13 +445,13 @@ export async function verifyLocalExecution({ sandboxRoot, iterationId, signal, b
 
   // Weighting reflects blast radius: a server that won't boot is total; a service that won't load is
   // severe; an interface that won't build is serious but contained. A project is judged only on what it has.
-  const weights = { backend: 55, services: 25, frontend: 20, build: 25 };
+  const weights = { backend: 55, services: 25, frontend: 20, build: 25, screen: 20 };
   let score = 0;
   let possible = 0;
   const failures = [];
   for (const [name, w] of Object.entries(weights)) {
     const c = checks[name];
-    if (c.skipped) continue; // Don't punish an iteration for a surface that isn't there.
+    if (!c || c.skipped) continue; // Don't punish an iteration for a surface that isn't there.
     possible += w;
     if (c.ok) score += w;
     else failures.push(`${name}: ${c.detail}`);

@@ -172,7 +172,7 @@ export async function chat({
   const provider = remote ? 'openai-compatible' : 'ollama';
   const answer = answerLimit(maxTokens);
   const tooling = tools?.length ? JSON.stringify(tools).length : 0; // they are read with the rest
-  const length = messages.reduce((n, m) => n + String(m.content ?? '').length, tooling);
+  const length = messages.reduce((n, m) => n + String(m.content ?? '').length + (m.images?.length || 0) * 4000, tooling);
   const numCtx = remote ? readsRemotely(name) : contextFor(name, length, answer);
   const readable = remote ? messages : squeeze(messages, numCtx, answer, tooling);
   // Who judges a text must have read it: a part left out could be the one that is wrong.
@@ -185,7 +185,8 @@ export async function chat({
     url: remote ? llm.baseUrl : cfg.host,
     parts: readable.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
   });
-  const safeMessages = readable.map((m, i) => ({ ...m, content: guarded.parts[i] }));
+  // A picture is not text: nothing here can say what is in it, so it never leaves this machine.
+  const safeMessages = readable.map(({ images, ...m }, i) => ({ ...m, content: guarded.parts[i], ...(images && guarded.destination === 'local' ? { images } : {}) }));
 
   // What the call cost, whoever answered: failed ones too, because they are paid all the same.
   const meterStart = Date.now();

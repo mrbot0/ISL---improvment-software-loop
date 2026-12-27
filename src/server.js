@@ -68,6 +68,7 @@ import {
 } from './db_iteration.js';
 import { fileDiff, listTree, readFile, status as fileStatus, writeFile } from './files.js';
 import { ownPass } from './agents/instructions.js';
+import { looksOfRun, pagesToLookAt, picture, setPagesToLookAt, whyNotLook } from './workbench/looks.js';
 import { beginTrial, closeTrial, trialOf, wireTrials } from './agents/trials.js';
 import { taskPieces } from './iteration/implementer.js';
 import { createAgent, removeAgent } from './agents/custom.js';
@@ -440,7 +441,20 @@ app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(listLimit(r
 app.get('/api/iterations/:id', wrap((req, res) => {
   const it = getIteration(Number(req.params.id), { withDiff: true });
   if (!it) throw Object.assign(new Error('Not found'), { status: 404 });
-  ok(res, { ...it, phases: listPhases(it.id), tasks: listTasks(it.id) });
+  ok(res, { ...it, phases: listPhases(it.id), tasks: listTasks(it.id), looks: looksOfRun(it.id) });
+}));
+
+/* How the pages look, before a change and after it. */
+app.get('/api/looks', wrap((_req, res) => ok(res, { pages: pagesToLookAt(), why: whyNotLook(REPO_ROOT) })));
+app.get('/api/looks/:id/picture', wrap((req, res) => {
+  const png = picture(req.params.id);
+  if (!png) throw Object.assign(new Error('Not found'), { status: 404 });
+  res.set('cache-control', 'private, max-age=86400').type('png').send(png); // it never changes under the same number
+}));
+app.post('/api/looks/pages', wrap((req, res) => {
+  const pages = setPagesToLookAt(req.body?.pages || []);
+  emit('config.changed', { what: 'looks' });
+  ok(res, { pages });
 }));
 
 /* -------------------------- runtime / docker ------------------------------ */

@@ -74,6 +74,7 @@ import { implementParallel } from './parallelImplementer.js';
 import { review, security, test } from './graders.js';
 import { check as regressionCheck } from './regression.js';
 import { verifyLocalExecution } from '../workbench/workbench.js';
+import { lookCommitted } from '../workbench/looks.js';
 import { healBoot } from '../workbench/workbenchAgent.js';
 
 /**
@@ -618,13 +619,14 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     // Does the application still actually run? If not, the workbench agent gets two
     // shots at repairing what the iteration broke before we call it a failure.
     const wbRes = await phase('workbench', async () => {
-      let wb = await verifyLocalExecution({ sandboxRoot: sandbox, iterationId, signal, baseCommit: base });
+      let wb = await verifyLocalExecution({ sandboxRoot: sandbox, iterationId, signal, baseCommit: base, files: diffInfo.files });
       if (!wb.ok) {
         const healed = await healBoot({
           sandboxRoot: sandbox,
           iterationId,
           diff: diffInfo.diff,
           diffFiles: diffInfo.files,
+          baseCommit: base,
           initial: wb,
           signal,
         });
@@ -975,6 +977,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       // work twice. Two synchronous statements right after the git write shrink that window to
       // approximately nothing, and the guards in the reaper and the salvage query close what is left.
       updateIteration(iterationId, { status: 'committed', commitSha, branch: cfg.workBranch, resumable: 0 });
+      lookCommitted(iterationId, commitSha); // the next run starts from these pictures
       return { summary: `Committed ${commitSha.slice(0, 8)} to ${cfg.workBranch} (score ${total})` };
     });
 

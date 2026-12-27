@@ -25,6 +25,7 @@ export const CHECKS = {
   services: { label: 'Every service loads', weight: 25 },
   frontend: { label: 'The interface builds', weight: 20 },
   build: { label: 'The code compiles', weight: 25 },
+  screen: { label: 'The pages show something', weight: 20 },
 };
 export const CHECK_STATE = {
   ok: { label: 'works', pill: 'bg-emerald-500/15 text-emerald-300' },

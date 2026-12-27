@@ -254,4 +254,9 @@ export default {
   'One is being tried already: end that first.': 'Ce n\'è già una in prova: chiudi prima quella.',
   'Nothing is being tried.': 'Non c\'è niente in prova.',
   'Say which one stays: new or old.': 'Indica quali restano: new o old.',
+  'At most {0} pages.': 'Al massimo {0} pagine.',
+  'Write each page as it is in the address, from the first bar on: /settings': 'Scrivi ogni pagina come compare nell\'indirizzo, dalla prima barra in poi: /settings',
+  'no browser on this machine': 'nessun browser su questo computer',
+  'the browser did not answer to {0}': 'il browser non ha risposto a {0}',
+  'it did not happen in {0} ms: {1}': 'non è successo in {0} ms: {1}',
 };

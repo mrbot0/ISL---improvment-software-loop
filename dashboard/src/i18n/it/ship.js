@@ -554,4 +554,10 @@ export default {
   'The model writes a few sentences at a time and keeps each one as soon as it is done. A local model takes a while for all of them, and a person who speaks the language should read the result.': 'Il modello scrive poche frasi alla volta e tiene ognuna appena è pronta. Un modello locale ci mette un po’ per tutte, e il risultato va letto da una persona che parla la lingua.',
   'for example: es': 'per esempio: es',
   'for example: Español': 'per esempio: Español',
+  'Pages to look at': 'Pagine da guardare',
+  'before and after every change to the interface': 'prima e dopo ogni modifica all\'interfaccia',
+  'Now they are not looked at: {why}.': 'Adesso non vengono guardate: {why}.',
+  'One page for each line, as it is in the address. Five at most.': 'Una pagina per riga, come compare nell\'indirizzo. Al massimo cinque.',
+  'They are opened in the browser of this machine, on a wide screen and on a phone, and can reach nothing else. The pictures are in the details of each run.': 'Si aprono nel browser di questo computer, su uno schermo largo e su un telefono, e non possono raggiungere altro. Le immagini sono nei dettagli di ogni giro.',
+  'The pages show something': 'Le pagine mostrano qualcosa',
 };

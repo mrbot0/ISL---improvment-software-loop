@@ -76,7 +76,7 @@ export const GLOBALS = new Set([
   'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'encodeURI', 'encodeURIComponent', 'decodeURI',
   'decodeURIComponent', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate',
   'clearImmediate', 'queueMicrotask', 'structuredClone', 'fetch', 'Buffer', 'process', 'console',
-  'URL', 'URLSearchParams', 'TextEncoder', 'TextDecoder', 'AbortController', 'AbortSignal',
+  'URL', 'URLSearchParams', 'OffscreenCanvas', 'TextEncoder', 'TextDecoder', 'AbortController', 'AbortSignal',
   'Event', 'EventTarget', 'CustomEvent', 'DOMException', 'globalThis', 'WebSocket', 'Response', 'Request', 'Headers',
   'Blob', 'File', 'FormData', 'crypto', 'performance', 'atob', 'btoa', 'escape', 'unescape',
   // browser

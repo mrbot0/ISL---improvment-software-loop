@@ -246,6 +246,9 @@ export const api = {
   setModelConfig: (body) => post('/api/models/config', body),
   // Which model each agent works with, who decided it, and the operator's own choice.
   modelAssignments: () => get('/api/models/assignments'),
+  looks: () => get('/api/looks'),
+  lookPicture: (id) => `/api/looks/${id}/picture`,
+  setLookPages: (pages) => post('/api/looks/pages', { pages }),
   modelsBench: () => get('/api/models/bench'),
   startBench: (models) => post('/api/models/bench', { models }),
   stopBench: () => post('/api/models/bench/stop'),

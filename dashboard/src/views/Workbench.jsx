@@ -3,6 +3,7 @@ import { Sparkline } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
 import { CHECKS, CHECK_STATE, word } from '../components/ship/words.js';
 import { SavedTable } from '../components/Saved.jsx';
+import PagesToLookAt from '../components/ship/PagesToLookAt.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -18,7 +19,7 @@ const TONES = {
  * Every run is started in its own copy before it may land. Here is how that went, and what the agent had to
  * repair so that a change that passes its tests did not stop the app from starting.
  */
-export default function Workbench({ iteration, managers, events }) {
+export default function Workbench({ iteration, managers, events, toast }) {
   const brief = (managers?.briefs || []).find((b) => b.name === 'Workbench');
   const stats = brief?.stats || {};
   const recent = (iteration?.recent || []).filter((i) => i.scores?.workbench != null);
@@ -27,7 +28,9 @@ export default function Workbench({ iteration, managers, events }) {
   // The last answer of each check; the events arrive oldest first.
   const checks = {};
   for (const e of events || []) if (e.type === 'workbench.check') checks[e.name] = e;
-  const total = Object.entries(CHECKS).reduce((n, [key, c]) => n + (checks[key]?.skipped ? 0 : c.weight), 0);
+  // One that was not made counts for nothing, once the others have been.
+  const counts = (key) => (checks[key] ? !checks[key].skipped : !Object.keys(checks).length);
+  const total = Object.entries(CHECKS).reduce((n, [key, c]) => n + (counts(key) ? c.weight : 0), 0);
   const starts = stats.lastBootOk;
 
   return (
@@ -68,7 +71,7 @@ export default function Workbench({ iteration, managers, events }) {
                 <li key={key} className="rounded-lg border border-ink-700/60 bg-ink-800/30 px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="min-w-[11rem] flex-1 text-[12px] text-slate-300">{word(CHECKS, key)}</span>
-                    {!c?.skipped && <span className="text-[11px] text-slate-500">{tr('counts for {n}%', { n: Math.round((100 * meta.weight) / total) })}</span>}
+                    {counts(key) && <span className="text-[11px] text-slate-500">{tr('counts for {n}%', { n: Math.round((100 * meta.weight) / total) })}</span>}
                     <span className={`pill ${CHECK_STATE[state].pill}`}>{word(CHECK_STATE, state)}</span>
                   </div>
                   {c?.detail && <p className="mt-1 text-[11px] text-slate-500">{say(c.detail)}</p>}
@@ -95,6 +98,8 @@ export default function Workbench({ iteration, managers, events }) {
           </div>
         </section>
       </div>
+
+      <PagesToLookAt toast={toast} />
 
       <section className="card">
         <CardHead title={tr('Run by run')} />

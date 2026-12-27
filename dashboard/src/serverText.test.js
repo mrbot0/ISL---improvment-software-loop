@@ -35,7 +35,7 @@ const NOT_SHOWN = [
 
 /** The files behind the buttons: what they refuse is shown to whoever pressed one. */
 const REFUSERS = [
-  ...list('platform'), ...list('platform/routes'), ...list('core'), ...list('runtime'), ...list('connect'), 'server.js', ...list('bench'), 'agents/custom.js', 'agents/requests.js', 'agents/trials.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
+  ...list('platform'), ...list('platform/routes'), ...list('core'), ...list('runtime'), ...list('connect'), 'server.js', ...list('bench'), 'agents/custom.js', 'agents/requests.js', 'agents/trials.js', 'workbench/looks.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
   ...['engine', 'parkWork', 'promote', 'promoteAgent', 'promoteRisk', 'refactorPlan'].map((f) => `iteration/${f}.js`), 'bestpractices/bestPracticesDb.js', 'context/contextDb.js', 'context/glossary.js', 'iteration/goal.js', 'reliability/reliabilityManager.js',
 ];
 /** The files whose answers explain themselves: why a release stops, why a measure is missing. */
@@ -89,6 +89,8 @@ describe('what the server writes', () => {
       ...[...read('iteration/duel.js').matchAll(/'((?:the|fewer|no|nothing|neither) [^'\n]{12,})'/g)].map((m) => m[1]),
       ...[...read('bench/tasks.js').matchAll(/^    id: '\w+', title: '([^']+)'/gm)].map((m) => m[1]),
       ...[...read('bench/marks.js').matchAll(/note: ['`]([^'`]+)['`]/g)].map((m) => m[1]),
+      ...[...read('workbench/looks.js').matchAll(/(?:none\(|return |why: |detail = [^?]+\? |: )['`]((?:the|there|no|\$\{looks\.length\} pictures) [^'`]{6,})['`]/g)].map((m) => m[1]).filter((s) => !/^nothing wrong that/.test(s)),
+      ...[...read('workbench/measurePage.js').matchAll(/return `([^<`][^`]+)`/g)].map((m) => m[1]),
       ...[...read('agents/trials.js').matchAll(/`([^`]*(?:: the \w+ instructions stay|with the old ones\.))`/g)].map((m) => m[1]),
     ].map((s) => { let n = 0; return s.replace(/\$\{[^}]*\}/g, () => `{${n++}}`); });
     expect(written.length).toBeGreaterThan(18);

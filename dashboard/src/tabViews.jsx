@@ -104,7 +104,7 @@ export const TAB_VIEWS = {
   kpi: (c) => <v.KPI iteration={c.iteration} actions={c.actions} />,
 
   runtime: () => full(<v.Runtime />),
-  workbench: (c) => full(<v.Workbench iteration={c.iteration} managers={c.managers} events={c.events} />),
+  workbench: (c) => full(<v.Workbench iteration={c.iteration} managers={c.managers} events={c.events} toast={c.toast} />),
   repair: (c) => <v.Repair toast={c.toast} />,
   deploy: (c) => <v.Deploy deploy={c.deploy} repo={c.repo} actions={c.actions} toast={c.toast} />,
   cloud: (c) => <v.Cloud toast={c.toast} />,

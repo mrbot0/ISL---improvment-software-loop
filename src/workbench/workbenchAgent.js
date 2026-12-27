@@ -113,7 +113,7 @@ async function proposeFix({ checks, failures, sandboxRoot, diffFiles, diff, sign
  * @returns {{ healed: boolean, attempts, fixes: Array, result }}
  *   `result` is the final workbench verdict — healed or not, the engine scores from it.
  */
-export async function healBoot({ sandboxRoot, iterationId, diff, diffFiles = [], initial, signal }) {
+export async function healBoot({ sandboxRoot, iterationId, diff, diffFiles = [], baseCommit = null, initial, signal }) {
   let result = initial;
   const fixes = [];
 
@@ -164,7 +164,7 @@ export async function healBoot({ sandboxRoot, iterationId, diff, diffFiles = [],
     emit('workbench.fix', { iterationId, path: rel, summary: fix.summary });
     lg.info(`applied a boot fix to ${rel}: ${fix.summary || fix.diagnosis || ''}`, { runId: iterationId });
 
-    result = await verifyLocalExecution({ sandboxRoot, iterationId, signal });
+    result = await verifyLocalExecution({ sandboxRoot, iterationId, signal, baseCommit, files: [...new Set([...diffFiles, rel])] });
   }
 
   if (result.ok && fixes.length) {

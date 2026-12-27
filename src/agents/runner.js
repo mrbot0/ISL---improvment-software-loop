@@ -19,7 +19,8 @@ import { buildDiff, makeTools, toolSchemasFor } from '../tools/index.js';
 import { headCommit } from '../sandbox/worktree.js';
 import { verifyFiles } from '../sandbox/verifier.js';
 import { llmText } from '../iteration/llm.js';
-import { toolAnswer } from '../core/untrusted.js';
+import { asData, toolAnswer } from '../core/untrusted.js';
+import { LOOKERS, hasEyes, looksOfCommit, report, whyNotLook } from '../workbench/looks.js';
 import { log } from '../logger.js';
 
 /**
@@ -126,6 +127,13 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
     },
   ];
 
+  if (LOOKERS.has(agent.id) && !before && !whyNotLook(REPO_ROOT)) {
+    const seen = await looksOfCommit(base, { signal }).catch(() => []);
+    if (seen.length) {
+      messages[1].content += `\n\nWhat a browser measures on the pages as they are now, without the server behind them:\n${asData(report(seen), 'the pages')}`;
+      if (hasEyes(choice.model)) messages[1].images = seen.slice(0, 2).map((l) => l.png.toString('base64'));
+    }
+  }
   const schemas = toolSchemasFor(agent.id, [handOverTool(agent.id, loopAgents())]);
   const transcript = before?.transcript ?? openTranscript({ runId, jobId, agentId: agent.id, model: choice.model, base, title: instruction }, messages);
   let turn = []; // what is said in the step being done, as it was said: `messages` gets shorter as it grows

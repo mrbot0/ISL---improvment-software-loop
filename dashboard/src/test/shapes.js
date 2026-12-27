@@ -35,6 +35,7 @@ export const API_SHAPES = {
     ],
     history: [{ id: 1, ts: now, agent: 'security', decided_by: 'operator', model: 'gone:7b', previous: null, kind: 'pinned', reason: 'pinned by the operator' }],
   },
+  looks: { pages: ['/'], why: null },
   modelsBench: { exercises: [{ id: 'defect', title: 'Find and correct a defect', agent: 'quality' }], models: [], running: null, board: [] },
   // What an agent is told to be, how sure it says it is, and what was said while it worked.
   agentInstructions: { alone: [{ id: 'own', text: 'You write small changes.' }], task: [{ id: 'method', text: 'Read before you write.' }] },
@@ -205,7 +206,7 @@ export const API_SHAPES = {
     waves: [{ wave: 1, tasks: [0], waits: [] }], parallelSavedMs: 0,
     phases: [{ id: 1, phase: 'implement', status: 'ok', score: 90, summary: 'done', startedAt: now, finishedAt: now }],
     tasks: [{ id: 1, kind: 'improvement', title: 'Tighten x', status: 'done', agent: 'implementer', filesChanged: ['src/a.js'], summary: 's' }],
-    failure: null, resumable: false, restarts: 0, isolation: null,
+    failure: null, resumable: false, restarts: 0, isolation: null, looks: [],
   },
   flaky: { events: [], stats: { total: 0, week: 0, topOffenders: [] }, retries: 1, tests: [], quarantine: true, scan: null, running: false },
   memory: { list: [{ id: 1, scope: 'global', kind: 'lesson', title: 'A lesson', content: 'body', source: 'engine', uses: 0, pinned: false, createdAt: now, updatedAt: now }], stats: { total: 1, byScope: { global: 1 }, byKind: { lesson: 1 } }, impact: [] },

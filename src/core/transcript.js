@@ -49,7 +49,7 @@ const quietly = (what, fn, otherwise = null) => { try { return fn(); } catch (er
 function write(id, step, messages) {
   const from = db.prepare('SELECT COALESCE(MAX(seq), 0) n FROM conversation_messages WHERE conversation_id = ?').get(id).n;
   const put = db.prepare('INSERT INTO conversation_messages (conversation_id, seq, step, role, tool, body, at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  messages.forEach(({ role, tool = null, ...body }, i) => put.run(id, from + i + 1, step, role, tool, pack(body), Date.now()));
+  messages.forEach(({ role, tool = null, images, ...body }, i) /* a picture weighs more than all the rest */ => put.run(id, from + i + 1, step, role, tool, pack(body), Date.now()));
 }
 
 function together(fn) {

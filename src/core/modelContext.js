@@ -115,7 +115,8 @@ export function roomIn(reads, fixedChars = 0, answer = 16_384) {
   return Math.floor((reads - Math.min(answer, reads / 4) - MARGIN) * CHARS_PER_TOKEN - fixedChars);
 }
 
-const size = (m) => String(m.content || '').length;
+const PICTURE = 4000; // about what one weighs once the model has read it, in characters
+const size = (m) => String(m.content || '').length + (m.images?.length || 0) * PICTURE;
 /**
  * A prompt that does not fit loses its middle, never its beginning: the longest message that is not an instruction is
  * shortened, and says so. Left alone, Ollama would drop the instructions instead.
