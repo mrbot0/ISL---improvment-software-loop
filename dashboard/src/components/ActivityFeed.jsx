@@ -38,10 +38,13 @@ const TELL = {
   'iteration.started': (e) => ['play', news, tr('Run #{id} started', { id: e.iterationId })],
   'iteration.finished': ended,
   'impl.task_finished': (e) => (e.ok ? ['check', plain, tr('Task done: {title}', { title: e.title })] : ['x', wait, tr('Task not done: {title}', { title: e.title }), e.reason]),
+  'impl.left_out': (e) => ['x', wait, tr('Left out, so that the others could go on: {title}', { title: e.title }), e.reason],
   'bench.finished': (e) => (e.error
     ? ['alert', wait, tr('The exercises for the models stopped'), say(e.error)]
     : ['chart', plain, e.stopped ? tr('The exercises for the models were stopped') : tr('The models finished the exercises'), (e.models || []).join(', ')]),
   'impl.duel': (e) => ['scale', plain, tr('Two models did "{title}": the one of {model} was kept', { title: e.title, model: e.kept }), say(e.why)],
+  'control.stuck': () => ['alert', bad, tr('A run does not end')],
+  'control.restart_all_done': (e) => ['restart', e.how?.committed?.length === e.count ? ok : plain, tr('Runs started again: {n}, of which landed: {m}', { n: e.count, m: e.how?.committed?.length ?? 0 })],
   'control.loop': (e) => (e.running ? ['play', ok, tr('The loop was started')] : ['stop', plain, tr('The loop was stopped')]),
   'control.tick': tick,
   'proposal.created': (e) => ['proposal', news, tr('New proposal: {title}', { title: e.title }), e.path],

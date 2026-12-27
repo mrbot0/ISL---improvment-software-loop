@@ -17,12 +17,13 @@ export default function PipelineControl({ control, busy, canRun = true, guard, a
   const looping = !!control?.looping;
   const restartable = control?.restartable || [];
   const id = control?.current ?? null;
-  const state = running ? (id != null ? tr('Running #{id}', { id }) : tr('Running')) : looping ? tr('Waiting for the next run') : tr('Stopped');
+  const waiting = control?.waiting?.length ?? 0;
+  const state = control?.stuck ? tr('A run does not end') : running ? (id != null ? tr('Running #{id}', { id }) : tr('Running')) : looping ? tr('Waiting for the next run') : tr('Stopped');
 
   return (
     <div className="flex items-center" role="group" aria-label={tr('Pipeline')}>
-      <span className={`hidden h-8 items-center gap-1.5 rounded-l-lg border border-r-0 border-ink-700 px-2.5 text-[12px] md:flex ${running ? 'text-emerald-300' : looping ? 'text-slate-300' : 'text-slate-500'}`} data-pipeline-state>
-        {running ? <Spinner /> : <span className={`h-2 w-2 rounded-full ${looping ? 'bg-emerald-400' : 'bg-slate-600'}`} aria-hidden="true" />}
+      <span className={`hidden h-8 items-center gap-1.5 rounded-l-lg border border-r-0 border-ink-700 px-2.5 text-[12px] md:flex ${control?.stuck ? 'text-rose-300' : running ? 'text-emerald-300' : looping ? 'text-slate-300' : 'text-slate-500'}`} data-pipeline-state>
+        {control?.stuck ? <Icon name="alert" /> : running ? <Spinner /> : <span className={`h-2 w-2 rounded-full ${looping ? 'bg-emerald-400' : 'bg-slate-600'}`} aria-hidden="true" />}
         <span className="max-w-[11rem] truncate">{state}</span>
       </span>
       {looping ? (
@@ -43,6 +44,7 @@ export default function PipelineControl({ control, busy, canRun = true, guard, a
             <>
               <div className="space-y-0.5 px-2 pb-1 pt-1.5 text-[11px] text-slate-400">
                 <div className="text-[12px] font-medium text-slate-200">{state}</div>
+                {control?.stuck && <div className="text-rose-300">{tr('It was told to stop and something in it did not. If ISL does not start again by itself in a minute, close it and open it again: the work that was saved is not lost.')}</div>}
                 {control && <div>{runsToday(control)}</div>}
                 {control && <div>{tr('{n} tasks at a time', { n: control.parallel?.maxTasks ?? 1 })} · {tr('{n} improvements and {m} features per run', { n: control.batch?.improvements ?? '—', m: control.batch?.features ?? '—' })}</div>}
               </div>
@@ -50,6 +52,7 @@ export default function PipelineControl({ control, busy, canRun = true, guard, a
               {running && <MenuItem icon="x" label={tr('Cancel this run')} hint={tr('The work done so far is kept')} disabled={!canRun} onClick={run(actions.cancelCurrent)} />}
               <MenuItem icon="play" label={tr('Run once now')} hint={<>{tr('Only one run, without starting the loop')}<RunEstimate className="block" /></>} disabled={busy || running || !canRun} onClick={run(actions.runIteration, tr('Run started'))} />
               {looping && <MenuItem icon="restart" label={tr('Restart the loop')} hint={tr('If it looks stuck: cancels the current run and starts again')} disabled={busy || !canRun} onClick={run(actions.restartLoop, tr('Loop restarted'))} />}
+              {waiting > 0 && <MenuItem icon="x" label={waiting === 1 ? tr('Do not restart the run that is waiting') : tr('Do not restart the {n} runs that are waiting', { n: waiting })} hint={tr('The one that is running goes on')} disabled={!canRun} onClick={run(actions.forgetWaiting, tr('No run is waiting any more'))} />}
               {restartable.length > 0 && <MenuItem icon="undo" label={tr('Runs you can restart ({n})', { n: restartable.length })} onClick={() => { close(); onNavigate('runs'); }} />}
               <MenuLine />
               <MenuItem icon="sliders" label={tr('Change the limits')} onClick={() => { close(); onNavigate('settings'); }} />

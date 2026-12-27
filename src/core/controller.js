@@ -1,8 +1,8 @@
 import { iteration as cfg, autonomy } from '../config.js';
 import { emit, bus } from '../bus.js';
-import { insideARun, log } from '../logger.js';
+import { insideARun, log, whichRun } from '../logger.js';
 import { getSetting, setSetting, countPending } from '../db.js';
-import { countTodayIterations, getKpi, setKpi, listRestartable, listSalvageable } from '../db_iteration.js';
+import { countTodayIterations, getKpi, notify, setKpi, listRestartable, listSalvageable } from '../db_iteration.js';
 import { refuseOverBudget, runIteration, restartIteration } from '../iteration/engine.js';
 import { orchestrator } from '../orchestrator.js';
 import { llmGate } from './semaphore.js';
@@ -12,10 +12,14 @@ import { acquireLeadership, releaseLeadership, leadershipStatus, queueStats, WOR
 
 /** The role that owns the iteration loop. Exactly one process may hold it. */
 const LOOP_ROLE = 'iteration-loop';
-// Comfortably longer than the tick interval, so a leader that is merely busy in a long iteration
-// does not lose the role it still holds. A dead leader costs at most this long before a successor
-// takes over — an acceptable pause, where a split-brain loop is not.
+// A dead leader costs at most this long before a successor takes over — an acceptable pause, where a split-brain loop
+// is not. A run lasts longer than this (an hour and a half was measured), so the role is renewed while it works.
 const LEADER_TTL_MS = 15 * 60_000;
+const RENEW_MS = LEADER_TTL_MS / 5;
+// How long a run that was told to stop may take to do it: a suite of tests or a program has to be let go first.
+const TIME_TO_STOP_MS = Math.max(1, Number(process.env.ISL_TIME_TO_STOP_MIN) || 6) * 60_000;
+/** The runs a person asked to start again, kept so that a restart of the server does not forget them. */
+const WAITING = 'control.waitingRestarts';
 
 /**
  * The single control plane.
@@ -45,6 +49,11 @@ class UnifiedController {
     this.abort = null;
     this.current = null; // iterationId
     this.lastResult = null;
+    this.stuck = null; // a run that was told to stop and did not
+    this.onStuck = null; // how to start the server again, when somebody will put it back on (see server.js)
+    this.waiting = []; // runs that start again one after the other: see restartMany
+    this.emptying = false;
+    this.tickSoon = false; // the loop was started again while a run was still ending
     // The limit on spending can be reached half-way through a run, and a run can use more than all the ones before it.
     bus.on('event', (evt) => {
       if (evt?.type !== 'budget.reached' || !this.abort || this.abort.signal.aborted) return;
@@ -75,6 +84,8 @@ class UnifiedController {
       looping: this.looping,
       running: this.running,
       current: this.current,
+      stuck: this.stuck,
+      waiting: [...this.waiting],
       intervalSeconds: this.intervalSeconds,
       workBranch: cfg.workBranch,
       todayCount: countTodayIterations(),
@@ -125,13 +136,19 @@ class UnifiedController {
     // stays armed until an explicit stop. Nothing but an explicit stop turns it off.
     setSetting('loopDesired', true);
     if (this.looping) return this.state();
-    const tick = () => this.tick().catch((e) => log.error('control', `tick failed: ${e.message}`));
-    this.timer = setInterval(tick, Math.max(30, this.intervalSeconds) * 1000);
-    if (this.timer.unref) this.timer.unref();
+    this.arm();
     emit('control.loop', { running: true, intervalSeconds: this.intervalSeconds });
     log.info('control', `unified loop started — one iteration every ${this.intervalSeconds}s, ${this.maxParallel} task(s) in parallel`);
-    tick(); // don't make the operator wait a full interval for the first run
+    this.go(); // don't make the operator wait a full interval for the first run
     return this.state();
+  }
+
+  go() { return this.tick().catch((e) => log.error('control', `tick failed: ${e.message}`)); }
+
+  arm() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => this.go(), Math.max(30, this.intervalSeconds) * 1000);
+    if (this.timer.unref) this.timer.unref();
   }
 
   /**
@@ -141,16 +158,22 @@ class UnifiedController {
    * re-arms on the next boot. The loop never stops itself for any other reason.
    */
   stop({ persist = true } = {}) {
-    if (persist) setSetting('loopDesired', false);
+    if (persist) {
+      setSetting('loopDesired', false);
+      if (this.waiting.length) this.forgetWaiting(); // who says stop does not want the next one either
+    }
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.tickSoon = false;
     // Hand the role back rather than making a successor wait out the TTL. Best-effort: a crash
-    // skips this, which is exactly what the expiry is for.
-    try { releaseLeadership(LOOP_ROLE); } catch { /* the lease will simply expire */ }
+    // skips this, which is exactly what the expiry is for. A run that is still going keeps it until it ends.
+    if (!this.running) this.handBack();
     emit('control.loop', { running: false });
     log.info('control', 'unified loop stopped');
     return this.state();
   }
+
+  handBack() { try { releaseLeadership(LOOP_ROLE); } catch { /* the lease will simply expire */ } }
 
   /** Was the loop armed (running) when we last knew? Drives auto-resume on boot. */
   get desiredRunning() {
@@ -167,6 +190,7 @@ class UnifiedController {
 
   async tick() {
     if (this.running) return; // never overlap iterations — they share one work branch
+    if (this.waiting.length) { this.emptyTheQueue(); return; } // what a person asked for comes first
 
     // LEADER ELECTION. `this.running` stops this PROCESS overlapping itself; it says nothing about a
     // second process. The supervisor restarts the server on a clean exit, so a slow shutdown racing
@@ -225,19 +249,33 @@ class UnifiedController {
 
   async _execute(fn, label) {
     if (this.running) return { busy: true };
+    // Asked for by hand or by the loop, a run writes on the one work branch: only who holds the role may start it.
+    if (!acquireLeadership(LOOP_ROLE, LEADER_TTL_MS)) {
+      const { holder } = leadershipStatus(LOOP_ROLE);
+      if (holder) {
+        log.warn('control', `${label} not started: another ISL is working on this project (${holder})`);
+        return { busy: true, leader: holder };
+      }
+    }
     this.running = true;
     this.abort = new AbortController();
+    const renewing = setInterval(() => acquireLeadership(LOOP_ROLE, LEADER_TTL_MS), RENEW_MS);
+    renewing.unref?.();
 
     // IDLE watchdog. The old watchdog was a hard wall-clock timeout: it aborted every
     // iteration at exactly `maxMinutes`, which on a slow local model is shorter than a
     // real iteration takes — so healthy, progressing runs were killed and NOTHING ever
     // committed. What we actually want to catch is a HUNG run, not a slow one. So the
-    // timer now measures INACTIVITY: any pipeline event (a streamed token, a phase
+    // timer now measures INACTIVITY: any event of THIS RUN (a streamed token, a phase
     // change, a finished task) resets it. A run that is making progress runs as long as
-    // it needs; only a run that goes silent for the whole window is aborted.
+    // it needs; only a run that goes silent for the whole window is aborted. What the managers,
+    // the assistant or the services do in the meantime says nothing about the run: it used to
+    // count, and a run that hung was kept alive by everybody else.
     const idleMs = Math.max(2, cfg.maxMinutes) * 60_000;
     let watchdog;
     let lastKick = 0;
+    let mine = null; // what tells the events of this run from all the others
+    let giveUp;
     const arm = () => {
       watchdog = setTimeout(() => {
         if (this.abort) {
@@ -249,6 +287,7 @@ class UnifiedController {
     };
     // Reset on activity, throttled so a token stream doesn't churn timers every ms.
     const onActivity = (evt) => {
+      if (whichRun() !== mine) return;
       // Capture the running iteration's id the moment it exists. It used to be assigned from the
       // RESULT of the run — i.e. after it had finished — and then cleared in the `finally`, so
       // `state().current` was null for the entire time a run was in flight, which is precisely when
@@ -263,9 +302,15 @@ class UnifiedController {
     };
     arm();
     bus.on('event', onActivity);
+    bus.on('pulse', onActivity);
+    // Told to stop, by whoever it was, a run has some minutes to do it. After that nothing here can end it.
+    this.abort.signal.addEventListener('abort', () => {
+      giveUp = setTimeout(() => this.doesNotEnd(label), TIME_TO_STOP_MS);
+      giveUp.unref?.();
+    }, { once: true });
 
     try {
-      const r = await fn(this.abort.signal);
+      const r = await insideARun(() => { mine = whichRun(); return fn(this.abort.signal); });
       this.lastResult = r;
       return r;
     } catch (err) {
@@ -273,11 +318,40 @@ class UnifiedController {
       return { error: err.message };
     } finally {
       bus.off('event', onActivity);
+      bus.off('pulse', onActivity);
       clearTimeout(watchdog);
+      clearTimeout(giveUp);
+      clearInterval(renewing);
       this.running = false;
       this.abort = null;
       this.current = null;
+      this.stuck = null;
+      if (!this.looping) this.handBack();
+      if (this.tickSoon) { this.tickSoon = false; setImmediate(() => this.looping && this.go()); }
     }
+  }
+
+  /**
+   * A run that was told to stop is still there. Nothing can take it off from inside: `running` stays true and the loop
+   * would wait for ever, without a word. Where somebody puts the server back on, starting again is the cure; the edits
+   * are saved, and the run is picked up from there.
+   */
+  doesNotEnd(label) {
+    if (!this.running || this.stuck) return;
+    this.stuck = { iterationId: this.current, since: Date.now(), label };
+    const again = typeof this.onStuck === 'function';
+    log.error('control', `${label} was stopped and does not end${again ? ': the server starts again' : ''}`);
+    emit('control.stuck', { iterationId: this.current, restarting: again });
+    try {
+      notify({
+        kind: 'iteration', severity: 'critical', title: 'A run does not end',
+        body: again
+          ? 'It was told to stop and something in it did not. ISL starts again by itself, and goes on from the work that was saved.'
+          : 'It was told to stop and something in it did not. Nothing else can start: close ISL and open it again. The work that was saved is not lost.',
+        link: this.current ? `iteration:${this.current}` : 'runs',
+      });
+    } catch { /* said in the log already */ }
+    if (again) this.onStuck('a run did not end');
   }
 
   /**
@@ -286,14 +360,17 @@ class UnifiedController {
    * again" button when the loop looks stuck or was auto-paused.
    */
   restartLoop() {
-    if (this.running) this.cancel();
-    this.stop();
-    return this.start();
+    if (this.running) { this.cancel(); this.tickSoon = true; } // it goes on as soon as the one that is there has ended
+    if (this.looping) { this.arm(); if (!this.running) this.go(); return this.state(); }
+    const soon = this.tickSoon;
+    this.start();
+    this.tickSoon = soon;
+    return this.state();
   }
 
   /** Run exactly one iteration now. */
   runOnce(trigger = 'manual') {
-    return this._execute((signal) => insideARun(() => runIteration({ trigger, signal })), 'iteration');
+    return this._execute((signal) => runIteration({ trigger, signal }), 'iteration');
   }
 
   /**
@@ -301,7 +378,7 @@ class UnifiedController {
    * The engine decides where to resume based on why it died.
    */
   restart(id) {
-    return this._execute((signal) => insideARun(() => restartIteration(id, { signal })), `restart of #${id}`);
+    return this._execute((signal) => restartIteration(id, { signal }), `restart of #${id}`);
   }
 
   /**
@@ -309,22 +386,65 @@ class UnifiedController {
    * work branch so they cannot overlap — we process them sequentially in the
    * background, waiting for any in-flight run (including a loop tick) to finish
    * between each. Returns immediately with how many were queued.
+   *
+   * The queue is seen (`state().waiting`), can be emptied, and is written down: a restart of the server goes on with it.
    */
   restartMany(ids = []) {
-    const queue = [...new Set(ids)].filter((n) => Number.isFinite(n));
-    if (!queue.length) return { queued: 0 };
-    (async () => {
-      for (const id of queue) {
-        while (this.running) await new Promise((r) => setTimeout(r, 1500));
-        try {
-          await this.restart(id);
-        } catch (err) {
-          log.error('control', `restart-all: #${id} failed: ${err.message}`);
+    const fresh = [...new Set(ids)].filter((n) => Number.isFinite(n) && !this.waiting.includes(n));
+    if (!fresh.length) return { queued: 0, waiting: [...this.waiting] };
+    this.setWaiting([...this.waiting, ...fresh]);
+    this.emptyTheQueue();
+    return { queued: fresh.length, waiting: [...this.waiting] };
+  }
+
+  setWaiting(ids) {
+    this.waiting = ids;
+    try { setSetting(WAITING, ids); } catch { /* no project open */ }
+  }
+
+  /** The runs that were waiting when the server went off. */
+  takeUpWaiting() {
+    const ids = getSetting(WAITING, []);
+    if (Array.isArray(ids) && ids.length) this.restartMany(ids);
+  }
+
+  /** The queue belongs to the project: the one of the project that was closed stays written there. */
+  projectChanged() {
+    this.waiting = [];
+    this.takeUpWaiting();
+  }
+
+  /** Whoever asked changed their mind. The one that is running goes on: `cancel` stops it. */
+  forgetWaiting() {
+    const forgotten = this.waiting.length;
+    this.setWaiting([]);
+    if (forgotten) log.info('control', `${forgotten} run(s) will not start again`);
+    return { forgotten };
+  }
+
+  async emptyTheQueue() {
+    if (this.emptying) return;
+    this.emptying = true;
+    const how = {};
+    try {
+      while (this.waiting.length) {
+        if (this.running) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+        const id = this.waiting[0];
+        let r;
+        try { r = await this.restart(id); } catch (err) { r = { error: err.message }; }
+        if (r?.busy) { // another run, or another ISL, got there first: this one keeps its place
+          if (!r.leader) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }
+          log.warn('control', `the runs waiting to start again stay there: ${r.leader} is working on this project`);
+          return;
         }
+        if (this.waiting[0] === id) this.setWaiting(this.waiting.slice(1));
+        const outcome = r?.status ?? 'error';
+        (how[outcome] ??= []).push(id);
+        if (r?.error && !r.status) log.error('control', `restart of #${id} failed: ${r.error}`);
       }
-      emit('control.restart_all_done', { count: queue.length });
-    })();
-    return { queued: queue.length };
+    } finally { this.emptying = false; }
+    const count = Object.values(how).reduce((n, l) => n + l.length, 0);
+    if (count) emit('control.restart_all_done', { count, how });
   }
 
   /* ------------------------------- one-offs -------------------------------- */
@@ -343,10 +463,8 @@ class UnifiedController {
 
   setInterval(seconds) {
     setSetting('iterationIntervalSeconds', Math.max(30, Number(seconds) || cfg.intervalSeconds));
-    if (this.looping) {
-      this.stop();
-      this.start();
-    }
+    // Only the clock changes. Stopping and starting began a run at once, and for a moment said the loop was off.
+    if (this.looping) this.arm();
     return this.state();
   }
 

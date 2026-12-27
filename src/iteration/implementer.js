@@ -209,7 +209,7 @@ function repairBrief(repair) {
     'THIS IS A RESTART OF A FAILED ATTEMPT.',
     `Your previous attempt at this exact task failed: ${repair.title}`,
     repair.explanation && `Why: ${repair.explanation}`,
-    repair.detail && `\nThe failure output was:\n${String(repair.detail).slice(0, 2000)}`,
+    repair.detail && `\nWhat was said about it:\n${asData(String(repair.detail).slice(0, 2000), `what was said about “${repair.title}”`)}`,
     '',
     'The edits you made last time are ALREADY PRESENT in this sandbox — you are looking at your own',
     'work. Do not start over. Find the specific defect described above, fix it, and re-run the tests.',

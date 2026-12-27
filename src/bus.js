@@ -55,6 +55,13 @@ const DURABLE = new Set([
   'impl.task_started',
   'impl.task_finished',
   'impl.escalated',
+  /* a finished task was asked to correct itself, or its work was left out so that the rest could land */
+  'impl.repair_started',
+  'impl.repair_finished',
+  'impl.left_out',
+  /* a run that does not end even after it was stopped, and what became of the runs a person asked to start again */
+  'control.stuck',
+  'control.restart_all_done',
   'impl.duel',
   'impl.asked',
   'impl.answered',
@@ -79,6 +86,9 @@ const DURABLE = new Set([
   'control.tick',
   'config.changed',
 ]);
+
+/** Something is moving: a word of the model arrived. Heard only inside the server, by who has to tell slow work from work that hangs. */
+export const pulse = () => bus.emit('pulse');
 
 export function emit(type, payload = {}) {
   // The name comes last: a listener that passes on what it received must not send that event a second time.

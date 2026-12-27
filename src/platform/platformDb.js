@@ -4,7 +4,7 @@ import { DATA_DIR, PLATFORM_DB_PATH, TEAM_OF } from '../config.js';
 import { PLATFORM_STEPS, migrate } from '../migrations.js';
 import { openDatabase } from '../sqlite.js';
 import { applyPendingRestore } from './restore.js';
-import { appendChained, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
+import { appendChained, patientWriter, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
 
 /**
  * The PLATFORM database — one, shared across every project.
@@ -264,6 +264,12 @@ export function setUserPrefs(userId, patch = {}) {
 const auditCanonical = (r) =>
   [r.ts, r.actor ?? '', r.action, r.target ?? '', r.detail ?? ''].join(' ');
 
+const lost = (err, row) => console.error(`[record] a row could not be written: ${row.action ?? row.purpose}: ${err.message}`);
+const auditRows = patientWriter((row) => appendChained(pdb, 'audit', row, { canonical: auditCanonical, seals: 'audit_checkpoints' }), { report: lost });
+const egressRows = patientWriter((row) => appendChained(pdb, 'egress_ledger', row, { canonical: egressCanonical, seals: 'egress_checkpoints' }), { report: lost });
+/** Before leaving, what is still waiting. The database is given a few chances: after this there is nobody left to try again. */
+process.on('exit', () => { for (let tries = 0; tries < 3 && pdb.isOpen !== false && auditRows.flush() + egressRows.flush(); tries++); });
+
 /**
  * Record a platform action. Hash-chained, so an operator with database access can still APPEND but
  * cannot rewrite what an approver did last week without verification failing at that row — which is
@@ -278,7 +284,7 @@ export function audit(action, { actor = 'system', target = null, detail = null }
       target,
       detail: detail == null ? null : typeof detail === 'string' ? detail : J(detail),
     };
-    appendChained(pdb, 'audit', row, { canonical: auditCanonical, seals: 'audit_checkpoints' });
+    auditRows.add(row);
   } catch {
     /* audit must never throw — a failed record must not break the action it was recording */
   }
@@ -313,7 +319,7 @@ const egressCanonical = (r) => [
 /**
  * Append one call to the ledger. Never throws: an accounting failure must not break the call it is
  * accounting for — but it is reported, because a ledger with silent holes is worse than none.
- * @returns {{id:number, row_hash:string}|{error:string}}
+ * @returns {{id:number, row_hash:string}|{late:number}|{error:string}} `late`: the database had no time, and it goes in as soon as it has
  */
 export function appendEgress(row) {
   try {
@@ -334,7 +340,7 @@ export function appendEgress(row) {
       payload_sha: row.payloadSha || '',
       payload: row.payload ?? null,
     };
-    return appendChained(pdb, 'egress_ledger', r, { canonical: egressCanonical, seals: 'egress_checkpoints' });
+    return egressRows.add(r);
   } catch (err) {
     return { error: err.message };
   }

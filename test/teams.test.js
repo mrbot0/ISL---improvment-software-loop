@@ -4,6 +4,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
+import { patientWriter } from '../src/platform/hashChain.js';
 import { realServer, smallProject } from './helpers/realServer.js';
 
 /** Two projects at work together: a team is another ISL, started by the first one, that only the first one can reach. */
@@ -98,6 +99,43 @@ test('the team comes back with ISL, and goes home when it is told', async () => 
     again.kill();
     await gone;
   }
+});
+
+test('a row the database had no time for waits its turn, and one that can never go in does not stop the others', () => {
+  const written = [], reported = [];
+  let busy = 0;
+  const w = patientWriter((row) => {
+    if (busy > 0) { busy--; throw Object.assign(new Error('database is locked'), { errcode: 5 }); }
+    if (row.bad) throw new Error('this cannot be written');
+    written.push(row.n);
+    return { id: written.length, row_hash: 'h' };
+  }, { report: (err, row) => reported.push([err.message, row.n]), tryAgainMs: 60_000 });
+  assert.deepEqual(w.add({ n: 1 }), { id: 1, row_hash: 'h' });
+  busy = 1;
+  assert.deepEqual([w.add({ n: 2 }), w.add({ n: 3 }), written], [{ late: 1 }, { late: 2 }, [1]], 'nobody else waits for the database meanwhile');
+  busy = 1;
+  assert.equal(w.flush(), 2, 'still no time');
+  assert.equal(w.flush(), 0);
+  assert.deepEqual(written, [1, 2, 3], 'in the order they happened');
+  assert.deepEqual(w.add({ n: 4, bad: true }), { error: 'this cannot be written' });
+  w.add({ n: 5 });
+  assert.deepEqual([written, reported], [[1, 2, 3, 5], [['this cannot be written', 4]]]);
+});
+
+test('a process that leaves writes first what the database had no time for', () => {
+  const env = { ...process.env, ISL_DATA_DIR: path.join(dir, 'late') };
+  const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
+  const run = (code) => execFileSync(process.execPath, ['--input-type=module', '-e', code], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const said = run(`const p = await import(${url('platform/platformDb.js')}); const { openDatabase } = await import(${url('sqlite.js')}); const { PLATFORM_DB_PATH } = await import(${url('config.js')});
+    p.pdb.exec('PRAGMA busy_timeout = 50');
+    const other = openDatabase(PLATFORM_DB_PATH); other.exec('BEGIN IMMEDIATE');
+    for (let i = 0; i < 5; i++) p.audit('late', { target: String(i) });
+    const late = p.appendEgress({ purpose: 'x', provider: 'y' });
+    console.log(JSON.stringify([p.pdb.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'late'").get().n, late]));
+    other.exec('COMMIT'); other.close();`);
+  assert.deepEqual(JSON.parse(said), [0, { late: 1 }]);
+  const now = run(`const p = await import(${url('platform/platformDb.js')}); console.log(JSON.stringify([p.pdb.prepare("SELECT target FROM audit WHERE action = 'late' ORDER BY id").all().map((r) => r.target).join(''), p.verifyAuditChain().ok, p.verifyEgressChain().rows]))`);
+  assert.deepEqual(JSON.parse(now), ['01234', true, 1]);
 });
 
 test('more than one process writes in the same record, and the record holds', () => {

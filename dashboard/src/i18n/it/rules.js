@@ -696,6 +696,8 @@ export default {
   'In Jira whoever writes a report can also label it: without this, their words reach the agents at once.': 'In Jira chi scrive una segnalazione può anche metterle l\'etichetta: senza questo, le sue parole arrivano subito agli agenti.',
   'Without it, a report with the label becomes work at once. One that speaks to the agents always waits.': 'Senza, una segnalazione con l\'etichetta diventa subito lavoro. Una che parla agli agenti aspetta sempre.',
   'Somebody wrote these outside. Read them before they become work for the agents.': 'Queste le ha scritte qualcuno da fuori. Leggile prima che diventino lavoro per gli agenti.',
+  'Corrections before the judgement': 'Correzioni prima del giudizio',
+  'When the checks find a mistake, whoever made it is asked to correct it. What stays wrong is left out, if the others can do without it. With 0 one mistake undoes the whole run.': 'Quando i controlli trovano un errore, chi l’ha fatto è chiamato a correggerlo. Quello che resta sbagliato viene lasciato fuori, se gli altri possono farne a meno. Con 0 un solo errore annulla tutta l’esecuzione.',
   'Specialists that read a plan': 'Specialisti che leggono un piano',
   'Only the agents that advise, and only those the plan is about: before any code is written they say what could go wrong. Each one is one more question to the model. With 0 nobody is called.': 'Solo gli agenti che consigliano, e solo quelli che conoscono l\'argomento del piano: prima che si scriva codice dicono che cosa potrebbe andare storto. Ognuno è una domanda in più al modello. Con 0 non si chiama nessuno.',
   'Specialists that read a change': 'Specialisti che leggono una modifica',

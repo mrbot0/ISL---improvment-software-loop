@@ -78,6 +78,9 @@ export function stage(e) {
         icon: e.ok ? 'check' : 'x', tint: e.ok ? 'emerald' : 'rose', sub: e.reason || e.title,
         text: facts(e.index ? (e.ok ? tr('Task {n} landed', { n: e.index }) : tr('Task {n} did not land', { n: e.index })) : tr('A task was refused'), e.files > 0 && nFiles(e.files)),
       };
+    case 'impl.repair_started': return { icon: 'restart', tint: 'amber', text: tr('{agent} is correcting its own work', { agent: e.agent }), sub: e.title };
+    case 'impl.repair_finished': return { icon: e.files ? 'check' : 'x', tint: e.files ? 'emerald' : 'slate', text: e.files ? tr('{agent} corrected its work', { agent: e.agent }) : tr('{agent} changed nothing', { agent: e.agent }), sub: e.title };
+    case 'impl.left_out': return { icon: 'x', tint: 'rose', text: tr('A task was left out, so that the others could go on'), sub: facts(e.title, say(e.reason), e.tests) };
     case 'impl.tool': return { icon: 'edit', tint: 'sky', text: e.tool, sub: e.path || e.taskTitle, fold: `tool:${e.taskTitle}` };
 
     case 'impl.asked': return { icon: 'chat', tint: 'sky', text: tr('{from} asks {to}', { from: e.from, to: e.to }), sub: e.question };
@@ -120,6 +123,7 @@ export function stage(e) {
       if (e.skipped === 'budget') return { icon: 'pause', tint: 'amber', text: tr('The limit on spending is reached') };
       if (e.salvaging) return { icon: 'restart', tint: 'sky', text: tr('Picking up run #{id} again', { id: e.salvaging }), sub: facts(tr('attempt {n}', { n: e.attempt }), tr('Work already done, kept for the restart: {files}', { files: nFiles(e.filesChanged) })) };
       return null;
+    case 'control.stuck': return { icon: 'alert', tint: 'rose', text: tr('A run does not end'), sub: e.restarting ? tr('ISL starts again by itself') : '' };
     case 'control.loop': return e.running ? { icon: 'play', tint: 'emerald', text: tr('The loop started') } : { icon: 'stop', tint: 'slate', text: tr('The loop stopped') };
     default: return null;
   }

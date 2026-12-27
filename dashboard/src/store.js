@@ -165,6 +165,7 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
     startLoop: () => act(api.controlStart),
     stopLoop: () => act(api.controlStop),
     restartLoop: () => act(api.controlRestartLoop),
+    forgetWaiting: () => act(api.controlForgetWaiting),
     /*
      * Deliberatamente FUORI da `act`. Quel wrapper fa un refetch subito dopo l'azione per mostrare
      * il risultato aggiornato, ma qui il risultato è che il server non c'è più: il refetch

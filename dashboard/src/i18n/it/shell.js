@@ -79,6 +79,10 @@ export default {
   'Run once now': 'Esegui una volta adesso', 'Restart the loop': 'Riavvia il ciclo', 'Cancel this run': 'Annulla questa esecuzione',
   'Runs you can restart ({n})': 'Esecuzioni da far ripartire ({n})', 'Export a report': 'Esporta un report',
   '{today} of {max} runs today': 'Esecuzioni di oggi: {today} su {max}', '{n} tasks at a time': '{n} attività alla volta', '{n} improvements and {m} features per run': '{n} migliorie e {m} funzioni per esecuzione',
+  'A run does not end': 'Un’esecuzione non finisce', 'ISL starts again by itself': 'ISL riparte da solo',
+  'It was told to stop and something in it did not. If ISL does not start again by itself in a minute, close it and open it again: the work that was saved is not lost.': 'Le è stato detto di fermarsi e qualcosa non si è fermato. Se entro un minuto ISL non riparte da solo, chiudilo e riaprilo: il lavoro salvato non è perso.',
+  'Do not restart the run that is waiting': 'Non far ripartire l’esecuzione in attesa', 'Do not restart the {n} runs that are waiting': 'Non far ripartire le {n} esecuzioni in attesa',
+  'The one that is running goes on': 'Quella in corso continua', 'No run is waiting any more': 'Nessuna esecuzione è più in attesa',
   'Only one run, without starting the loop': 'Una sola esecuzione, senza avviare il ciclo', 'If it looks stuck: cancels the current run and starts again': 'Se sembra bloccato: annulla l’esecuzione in corso e riparte',
   'The work done so far is kept': 'Il lavoro fatto fin qui resta', 'JSON, everything on this project': 'JSON, tutto su questo progetto',
 
