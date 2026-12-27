@@ -1,8 +1,10 @@
 import fs from 'node:fs';
-import { pdb, audit } from './platformDb.js';
-import { DEFAULT_PROJECT, projectDataDir } from '../config.js';
+import path from 'node:path';
+import { pdb, audit, getPlatformSetting } from './platformDb.js';
+import { ACTIVE_PROJECT_ID, DEFAULT_PROJECT, projectDataDir } from '../config.js';
 
 const now = () => Date.now();
+const fail = (status, message) => Object.assign(new Error(message), { status });
 
 /** Turn a name into a filesystem/URL-safe unique id. */
 export function slugify(name) {
@@ -41,21 +43,33 @@ export function listProjects({ includeArchived = false } = {}) {
   return rows.map(rowToProject);
 }
 
+/** The projects that have a team of their own, at work next to the one that is open: see `teams.js`. */
+export const teamsWanted = () => getPlatformSetting('teams', []) || [];
+
 export function getProject(id) {
   return rowToProject(pdb.prepare('SELECT * FROM projects WHERE id = ?').get(id));
 }
 
+const NOT_FULL = 'Give the full path of the folder.';
+/** The folder of a project, in full: half a path means another folder when ISL is started from another place. */
+const fullPath = (p) => { if (!path.isAbsolute(p)) throw fail(400, NOT_FULL); return p; };
+/** The name of a branch goes into git commands, where `--output=x` is an order to write a file. */
+const branchName = (name) => {
+  if (name && !/^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/.test(name)) throw fail(400, `"${name}" cannot be the name of a branch`);
+  return name || null;
+};
+
 export function createProject({ name, codePath, baseBranch = null, description = '', color = 'brand', createdBy = 'system' }) {
   if (!name?.trim()) throw new Error('Project name is required');
   if (!codePath?.trim()) throw new Error('Code path is required');
-  const abs = codePath.trim();
+  const abs = fullPath(codePath.trim());
   if (!fs.existsSync(abs)) throw new Error(`Code path does not exist: ${abs}`);
   if (!fs.statSync(abs).isDirectory()) throw new Error(`Code path is not a directory: ${abs}`);
   const id = slugify(name);
   pdb.prepare(
     `INSERT INTO projects (id, name, code_path, base_branch, description, color, created_by, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, name.trim(), abs, baseBranch || null, description || '', color || 'brand', createdBy, now(), now());
+  ).run(id, name.trim(), abs, branchName(baseBranch), description || '', color || 'brand', createdBy, now(), now());
   fs.mkdirSync(projectDataDir(id), { recursive: true });
   audit('project.created', { actor: createdBy, target: id, detail: { name, codePath: abs } });
   return getProject(id);
@@ -63,14 +77,21 @@ export function createProject({ name, codePath, baseBranch = null, description =
 
 export function updateProject(id, patch = {}) {
   const cur = getProject(id);
-  if (!cur) throw new Error(`Unknown project: ${id}`);
-  if (patch.codePath) {
-    if (!fs.existsSync(patch.codePath)) throw new Error(`Code path does not exist: ${patch.codePath}`);
+  if (!cur) throw fail(404, `Unknown project: ${id}`);
+  const name = String(patch.name ?? cur.name).trim();
+  if (!name) throw fail(400, 'Project name is required');
+  const codePath = String(patch.codePath || cur.codePath).trim();
+  if (codePath !== cur.codePath) {
+    fullPath(codePath);
+    if (!fs.existsSync(codePath)) throw fail(400, `Code path does not exist: ${codePath}`);
+    if (!fs.statSync(codePath).isDirectory()) throw fail(400, `Code path is not a directory: ${codePath}`);
   }
+  if (patch.archived && !cur.archived && id === ACTIVE_PROJECT_ID) throw fail(409, 'This project is open: open another one before you archive it');
+  if ((patch.archived || codePath !== cur.codePath) && teamsWanted().includes(id)) throw fail(409, 'This project has a team of its own at work: send the team home first.');
   const next = {
-    name: patch.name ?? cur.name,
-    code_path: patch.codePath ?? cur.codePath,
-    base_branch: patch.baseBranch !== undefined ? patch.baseBranch : cur.baseBranch,
+    name,
+    code_path: codePath,
+    base_branch: patch.baseBranch !== undefined ? branchName(patch.baseBranch) : cur.baseBranch,
     description: patch.description ?? cur.description,
     color: patch.color ?? cur.color,
     archived: patch.archived !== undefined ? (patch.archived ? 1 : 0) : cur.archived ? 1 : 0,
@@ -91,6 +112,65 @@ export function markContextReady(id, ready = true) {
 
 export function archiveProject(id) {
   return updateProject(id, { archived: true });
+}
+
+/* --------------------- choosing the folder of a project -------------------- */
+
+const WINDOWS = process.platform === 'win32';
+/** Folders of the operating system at the top of a disk: no project is in there. */
+const SYSTEM = new Set(WINDOWS
+  ? ['windows', 'programdata', 'recovery', 'perflogs', 'msocache', 'config.msi', 'system volume information', 'documents and settings']
+  : ['proc', 'sys', 'dev', 'run', 'boot', 'lost+found', 'system', 'private', 'cores']);
+const isHidden = (name, atTop) => /^[.$]/.test(name) || (WINDOWS && name.toLowerCase() === 'appdata') || (atTop && SYSTEM.has(name.toLowerCase()));
+
+/** A drive that does not answer (a network one, unplugged) is left out instead of being waited for. */
+async function drives() {
+  const answers = (drive) => Promise.race([
+    fs.promises.access(drive).then(() => true, () => false),
+    new Promise((r) => { setTimeout(r, 1500, false).unref(); }),
+  ]);
+  const all = Array.from({ length: 26 }, (_, i) => `${String.fromCharCode(65 + i)}:\\`);
+  const there = await Promise.all(all.map(answers));
+  return all.filter((_, i) => there[i]);
+}
+
+const WHY = { ENOENT: [404, 'This folder does not exist.'], ENOTDIR: [400, 'This is a file, not a folder.'], EPERM: [403, 'ISL is not allowed to read this folder.'], EACCES: [403, 'ISL is not allowed to read this folder.'], ETIMEDOUT: [504, 'This folder does not answer.'] };
+
+/**
+ * The folders inside one folder of this machine, to choose where the code of a project is. `dir` empty
+ * is the top: the drives on Windows, where `cwd` is then empty too, and `/` elsewhere.
+ * @returns {Promise<{cwd: string, parent: string|null, dirs: string[], isRepo: boolean}>}
+ */
+export async function browseFolders(dir = '') {
+  const asked = String(dir || '').trim();
+  if (!asked && WINDOWS) return { cwd: '', parent: null, dirs: await drives(), isRepo: false };
+  if (asked && !path.isAbsolute(asked)) throw fail(400, NOT_FULL);
+  const cwd = path.resolve(asked || '/');
+  const above = path.dirname(cwd);
+  const atTop = above === cwd;
+
+  let entries;
+  try {
+    // Another computer that is off can take a minute to say so.
+    entries = await Promise.race([
+      fs.promises.readdir(cwd, { withFileTypes: true }),
+      new Promise((_, no) => { setTimeout(() => no({ code: 'ETIMEDOUT' }), 8_000).unref?.(); }),
+    ]);
+  } catch (err) {
+    throw fail(...(WHY[err.code] || [400, 'ISL could not read this folder.']));
+  }
+  const dirs = [];
+  for (const e of entries) {
+    if (isHidden(e.name, atTop)) continue;
+    // A link counts when it opens. Windows keeps links to old folder names that nobody may open.
+    if (e.isDirectory() || (e.isSymbolicLink() && await fs.promises.opendir(path.join(cwd, e.name)).then((d) => d.close().then(() => true), () => false))) dirs.push(e.name);
+  }
+  return {
+    cwd,
+    parent: !atTop ? above : WINDOWS ? '' : null,
+    dirs: dirs.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    isRepo: entries.some((e) => e.name === '.git'),
+  };
 }
 
 /**

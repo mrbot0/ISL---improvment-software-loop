@@ -1,5 +1,6 @@
-import { createSandbox, removeWorktree, runVerified } from '../sandbox/worktree.js';
-import { testCommandFor, isToolMissing } from './langRunners.js';
+import { createSandbox, removeWorktree } from '../sandbox/worktree.js';
+import { runSuite as execSuite } from '../sandbox/runSuite.js';
+import { testCommandFor, toolMissing, whyNotRun } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -85,10 +86,9 @@ export function parseCounts(output) {
 async function runSuite(root, projectDir) {
   const suite = testCommandFor(root, projectDir);
   if (!suite) return { ran: false, reason: 'no test suite detected' };
-  const { exitCode, output } = await runVerified({
-    worktree: root, projectDir, command: suite.bin, args: suite.args, timeoutMs: 300_000,
-  }).catch((e) => ({ exitCode: 127, output: String(e.message) }));
-  if (isToolMissing(output)) return { ran: false, reason: `${suite.id} is not installed` };
+  const res = await execSuite(root, suite);
+  const { exitCode, output } = res;
+  if (toolMissing(res)) return { ran: false, reason: whyNotRun(res, suite.id) };
   return { ran: true, id: suite.id, ok: exitCode === 0, exitCode, counts: parseCounts(output) };
 }
 
@@ -106,7 +106,7 @@ export async function checkBehaviourPreserved({ sandboxRoot, baseCommit, project
 
   let baseTree;
   try {
-    baseTree = createSandbox([], baseCommit);
+    baseTree = await createSandbox([], baseCommit);
   } catch (err) {
     // Failing OPEN is right: this gate exists to catch a regression, and refusing every refactor
     // because a worktree could not be made would block work it has no evidence against. It says so.
@@ -159,7 +159,7 @@ export async function checkBehaviourPreserved({ sandboxRoot, baseCommit, project
       }
     }
   } finally {
-    try { removeWorktree(baseTree); } catch { /* best-effort */ }
+    try { await removeWorktree(baseTree); } catch { /* best-effort */ }
   }
 
   const compared = projects.filter((p) => p.compared).length;
@@ -186,5 +186,5 @@ export function isRefactorIntent(batchPlan) {
   const tasks = batchPlan.tasks || [];
   if (tasks.some((t) => t.agent === 'refactor')) return true;
   const text = `${batchPlan.title || ''} ${tasks.map((t) => t.title || '').join(' ')}`;
-  return /\b(refactor|split|extract|dedupe|god-file|hoist|consolidat|unif)\w*/i.test(text);
+  return /\b(refactor|split|extract|dedupe|god-file|hoist|consolidat|unif|rifattorizz|suddivid|estra[ie]|accorp)\w*/i.test(text);
 }

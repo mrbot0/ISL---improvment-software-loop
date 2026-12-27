@@ -1,8 +1,11 @@
-import { iteration as cfg } from '../config.js';
+import { execFileSync } from 'node:child_process';
+import { isUtf8 } from 'node:buffer';
+import { REPO_ROOT, iteration as cfg } from '../config.js';
+import { gitBin } from '../core/resolveBin.js';
 import { git, revParse, branchExists } from '../sandbox/worktree.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
-import { notify } from '../db_iteration.js';
+import { backlogClaims, notify } from '../db_iteration.js';
 
 /**
  * PARK THE WORK BRANCH AND START AGAIN — without deleting anything.
@@ -27,13 +30,32 @@ import { notify } from '../db_iteration.js';
 const lg = log.for('park');
 const base = () => cfg.baseBranch;
 
+/** What git prints, byte for byte. `git()` trims it and stops at 1 MB, and a patch survives neither. */
+const raw = (args) => execFileSync(gitBin(), args, { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 512 * 1024 * 1024 });
+// The `--` says that what comes before are branches: a project can have a folder called like one of them.
+const names = (args) => raw(['diff', '--name-only', '-z', '--no-renames', ...args, '--']).toString('utf8').split('\0').filter(Boolean);
+
 /**
- * What is really still different between the base and the work branch.
+ * The files a branch changed since it left the base (`changed`) and, of those, the ones the base has not
+ * got (`files`).
  *
- * TWO dots: `a b` compares the two tips and answers "how would the base tree differ", which is the
- * question. `a...b` diffs from the merge base and answers something else — on this branch it said 92
- * files where the honest answer was 6.
+ * Neither comparison is enough alone. `base...branch` starts from where they parted, so it still lists
+ * what has arrived by another road: 92 files, on a real branch, where 6 were missing. `base branch`
+ * compares the two ends, so it also lists what the BASE changed since — and a patch made from it undoes
+ * that newer work. Renames are off: a renamed file is two paths, and a list with one of them loses half.
  */
+function addedBy(branch) {
+  let changed;
+  try {
+    changed = names([`${base()}...${branch}`]);
+  } catch (err) {
+    throw /no merge base/i.test(String(err.stderr)) ? new Error(`${branch} and ${base()} have no commit in common`) : err;
+  }
+  const different = new Set(names([base(), branch]));
+  return { changed, files: changed.filter((f) => different.has(f)) };
+}
+
+/** What a branch did that has not reached the base yet. */
 export function unlandedWork(branch = null) {
   const b = base();
   // Defaults to the work branch, but any parked branch can be asked the same question — and after a
@@ -42,8 +64,7 @@ export function unlandedWork(branch = null) {
   const w = branch || cfg.workBranch;
   if (!branchExists(w)) return { ok: false, reason: `no such branch (${w})` };
   try {
-    const files = git(['diff', '--name-only', b, w]).split('\n').filter(Boolean);
-    const stat = files.length ? git(['diff', '--stat', b, w]).split('\n').filter(Boolean).slice(-1)[0] : '';
+    const { files } = addedBy(w);
     const ahead = git(['log', '--oneline', `${b}..${w}`]).split('\n').filter(Boolean).length;
     return {
       ok: true,
@@ -51,33 +72,64 @@ export function unlandedWork(branch = null) {
       workBranch: w,
       ahead,
       files,
-      stat: stat.trim(),
+      stat: files.length ? `${files.length} file(s) changed` : '',
       identical: files.length === 0,
       // The gap between these two numbers IS the confusion this exists to resolve.
       summary: files.length === 0
-        ? `${ahead} commit(s) ahead by identity, but the branches are byte-for-byte identical — none of it is unlanded work`
-        : `${ahead} commit(s) ahead by identity; ${files.length} file(s) genuinely differ`,
+        ? `${ahead} commit(s) ahead by identity, but everything they did is already on ${b} — none of it is unlanded work`
+        : `${ahead} commit(s) ahead by identity; ${files.length} file(s) carry work that is not on ${b} yet`,
     };
   } catch (err) {
     return { ok: false, reason: err.message };
   }
 }
 
-/** The patch for whatever has not landed, so it can be salvaged before the branch is parked. */
+/** The settings of whoever uses git here (colours, prefixes, external tools) must not reach the patch. */
+const PATCH = ['diff', '--binary', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/', '-U3'];
+
+/** One patch for these files, asked in groups: Windows allows about 32,000 characters in a command. */
+function patchOf(range, files, whole) {
+  if (whole) return raw([...PATCH, range, '--']);
+  const groups = [[]];
+  let size = 0;
+  for (const f of files) {
+    if (size + f.length > 20_000) { groups.push([]); size = 0; }
+    groups.at(-1).push(`:(top,literal)${f}`);
+    size += f.length + 20;
+  }
+  return Buffer.concat(groups.map((g) => raw([...PATCH, range, '--', ...g])));
+}
+
+/**
+ * The patch for whatever has not landed, so it can be salvaged before the branch is parked. It holds what
+ * the branch added since it left the base, so applying it does not undo what the base did meanwhile.
+ *
+ * A patch that cannot be given whole is not a patch: then `truncated` is true, `reason` says why, `diff`
+ * is only a beginning to read, and `command` writes all of it to a file.
+ */
 export function recoveryDiff({ branch = null, maxBytes = 400_000 } = {}) {
   const from = branch || cfg.workBranch;
   const state = unlandedWork(from);
   if (!state.ok) return state;
   if (state.identical) return { ok: true, empty: true, branch: from, diff: '', files: [], summary: `nothing unlanded on ${from} — no patch to recover` };
   try {
-    const diff = git(['diff', base(), from]);
+    const { changed, files } = addedBy(from);
+    const range = `${base()}...${from}`;
+    const patch = patchOf(range, files, changed.length === files.length);
+    const kb = Math.max(1, Math.round(patch.length / 1024));
+    const why = patch.length > maxBytes ? 'size' : !isUtf8(patch) ? 'encoding' : null;
     return {
       ok: true,
       branch: from,
-      files: state.files,
-      truncated: diff.length > maxBytes,
-      diff: diff.slice(0, maxBytes),
-      summary: `${state.files.length} file(s), ${Math.round(diff.length / 1024)} KB from ${from} — apply with: git apply <this patch>`,
+      files,
+      bytes: patch.length,
+      truncated: !!why,
+      why,
+      reason: why === 'size' ? `the patch is ${kb} KB: too long to give whole here, and a cut one cannot be applied`
+        : why === 'encoding' ? 'some of these files are not written in UTF-8, and their text would be damaged here' : null,
+      command: `git diff --binary --output=recovery.patch "${range}"`,
+      diff: patch.length > maxBytes ? patch.subarray(0, patch.lastIndexOf(10, maxBytes - 1) + 1).toString('utf8') : patch.toString('utf8'),
+      summary: `${files.length} file(s), ${kb} KB from ${from} — ${why ? 'not whole: use the command to write it to a file' : 'apply with: git apply --3way <this patch>'}`,
     };
   } catch (err) {
     return { ok: false, reason: err.message };
@@ -93,6 +145,9 @@ export function recoveryDiff({ branch = null, maxBytes = 400_000 } = {}) {
  *   of change is not "cleaning up", it is hiding work where nobody will look for it.
  */
 export function parkAndRecut({ force = false, dryRun = false } = {}) {
+  // A run commits on this branch when it ends: moved away under it, the commit would land on nothing.
+  if (backlogClaims().running) return { ok: false, busy: true, error: 'a run is in progress and works on this branch — wait for it to end, or stop it, then try again' };
+
   const state = unlandedWork();
   if (!state.ok) return { ok: false, error: state.reason };
 
@@ -214,7 +269,7 @@ export function listParked() {
       try { ahead = git(['log', '--oneline', `${base()}..${name}`]).split('\n').filter(Boolean).length; } catch { /* unreadable */ }
       // How much of it is genuinely unlanded, not just carrying a different SHA. A parked branch
       // with 49 commits and zero file differences holds nothing worth recovering.
-      try { files = git(['diff', '--name-only', base(), name]).split('\n').filter(Boolean).length; } catch { /* unreadable */ }
+      try { files = addedBy(name).files.length; } catch { /* unreadable */ }
       out.push({ branch: name, parkedAt: date, sha, ahead, unlandedFiles: files, auto: !name.startsWith('isl-parked/') });
     }
   }

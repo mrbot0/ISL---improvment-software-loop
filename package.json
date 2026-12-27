@@ -16,13 +16,14 @@
     "dashboard:build": "npm --prefix dashboard run build",
     "setup": "npm install && npm --prefix dashboard install",
     "doctor": "node src/doctor.js",
+    "account": "node tools/account.mjs",
     "test": "node --test \"test/*.test.js\"",
     "test:all": "node --test \"test/*.test.js\" && npm --prefix dashboard test -- --run",
     "pdf": "node tools/pdf/build.mjs",
-    "check:routes": "node tools/routeCheck.mjs"
+    "check:routes": "node tools/routeCheck.mjs",
+    "check:look": "node tools/catalog.mjs"
   },
   "dependencies": {
-    "cors": "^2.8.5",
     "diff": "^7.0.0",
     "dotenv": "^16.4.5",
     "express": "^4.21.1",

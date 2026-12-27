@@ -1,11 +1,11 @@
+import { projectsTouched } from '../core/projectRoots.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, ACTIVE_PROJECT_ID } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
-import { run } from '../sandbox/worktree.js';
-import { coverageRunnerFor, coverageBlockers } from './coverageRun.js';
+import { coverageRunnerFor, coverageBlockers, measureWith } from './coverageRun.js';
 import { judgedChangedLines } from './changedLines.js';
-import { isToolMissing } from './langRunners.js';
+import { toolMissing, whyNotRun } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -90,11 +90,7 @@ export async function changedLineCoverage({
 
   // Same derivation the test grader uses, so the gate measures the suites that actually cover the
   // changed areas rather than the whole monorepo.
-  const dirs = new Set(['.']);
-  for (const p of changedPaths) {
-    const top = String(p).split('/')[0];
-    if (top && !top.includes('.')) dirs.add(top);
-  }
+  const dirs = projectsTouched(sandboxRoot, changedPaths);
 
   /** file → Map<line, hits>, merged across every suite that measured it. */
   const perLine = new Map();
@@ -121,12 +117,7 @@ export async function changedLineCoverage({
     seen.add(key);
 
     const out = outDirFor(`${adapter.id}-${dir.replace(/[^\w.-]+/g, '_')}`);
-    fs.rmSync(out, { recursive: true, force: true });
-    fs.mkdirSync(out, { recursive: true });
-
-    const [bin, args] = adapter.cmd(adapter.root, out);
-    const res = await run(bin, args, { cwd: adapter.root, timeoutMs })
-      .catch((e) => ({ exitCode: 127, output: String(e.message), ms: 0 }));
+    const { res, projectBase } = await measureWith(adapter, sandboxRoot, out, timeoutMs);
 
     let read = null;
     let error = null;
@@ -145,10 +136,10 @@ export async function changedLineCoverage({
        * unnoticed because the fixture this was first tested against had its project AT the repo
        * root, where the two conventions coincide.
        */
-      read = adapter.readLines(out, adapter.root);
+      read = adapter.readLines(out, projectBase);
     } catch (err) {
-      error = isToolMissing(res.output)
-        ? `${adapter.id} is not installed on this host`
+      error = toolMissing(res)
+        ? whyNotRun(res, adapter.id)
         : `no per-line coverage report (${err.code === 'ENOENT' ? 'report not produced' : err.message})`;
     }
 

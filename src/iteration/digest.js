@@ -1,7 +1,7 @@
 import { listIterations } from '../db_iteration.js';
 import { healthReport } from './healthIndex.js';
 import { getLastDependencyScan } from '../deploy/depScan.js';
-import { getAllManagerBriefs } from '../db.js';
+import { db, getAllManagerBriefs } from '../db.js';
 
 /**
  * DIGEST REPORTS (ISL_IMPROVE "New high-value functions", P1).
@@ -16,8 +16,7 @@ import { getAllManagerBriefs } from '../db.js';
 
 const HOUR = 3_600_000;
 
-function windowIterations(hours) {
-  const since = Date.now() - hours * HOUR;
+function windowIterations(since) {
   // Look back over plenty of rows, then keep those that finished (or at least started) in-window.
   return listIterations(400).filter((i) => (i.finishedAt || i.startedAt || 0) >= since);
 }
@@ -32,13 +31,23 @@ function bucket(iters) {
   return { committed, blocked, empty, interrupted, errored };
 }
 
+/** What was added while nobody was looking, beside the runs. */
+function arrivedSince(since) {
+  const n = (sql) => { try { return db.prepare(sql).get(since).n; } catch { return 0; } };
+  return {
+    proposals: n('SELECT COUNT(*) AS n FROM proposals WHERE created_at >= ?'),
+    backlog: n('SELECT COUNT(*) AS n FROM features WHERE created_at >= ?'),
+    warnings: n("SELECT COUNT(*) AS n FROM notifications WHERE ts >= ? AND severity IN ('warn', 'warning', 'error', 'critical')"),
+  };
+}
+
 function sum(iters, key) {
   return iters.reduce((a, i) => a + (i[key] || 0), 0);
 }
 
 /** Compose the digest for a window (default 24h). Deterministic; never throws on missing data. */
-export function buildDigest({ hours = 24 } = {}) {
-  const iters = windowIterations(hours);
+export function buildDigest({ hours = 24, since = Date.now() - hours * HOUR } = {}) {
+  const iters = windowIterations(since);
   const b = bucket(iters);
   const finished = iters.filter((i) => i.status !== 'running');
 
@@ -65,7 +74,7 @@ export function buildDigest({ hours = 24 } = {}) {
 
   let health = null;
   try {
-    const h = healthReport();
+    const h = healthReport({ since, limit: 500 });
     health = { score: h.score, delta: h.delta, testRatio: h.components?.testRatio ?? null };
   } catch { /* no snapshots */ }
 
@@ -76,12 +85,12 @@ export function buildDigest({ hours = 24 } = {}) {
   let gate = null;
   try {
     const risk = (getAllManagerBriefs() || []).find((m) => m.name === 'Risk');
-    if (risk) gate = { vetoes: risk.gateVetoes || 0, findings: (risk.gateFindings || []).length };
+    if (risk) gate = { vetoes: risk.stats?.gateVetoes ?? risk.gateVetoes ?? 0, findings: risk.stats?.recentGateFindings ?? (risk.gateFindings || []).length };
   } catch { /* manager not ready */ }
 
   return {
     generatedAt: Date.now(),
-    window: { hours, since: Date.now() - hours * HOUR },
+    window: { hours, since },
     counts: {
       total: iters.length,
       committed: b.committed.length,
@@ -94,6 +103,7 @@ export function buildDigest({ hours = 24 } = {}) {
     totals,
     avgScore,
     highlights,
+    arrived: arrivedSince(since),
     health,
     dependencies,
     gate,

@@ -1,4 +1,7 @@
+import { SPECIALISTS, specialist } from '../agents/specialists.js';
+import { REPO_ROOT } from '../config.js';
 import { getSetting, setSetting } from '../db.js';
+import { hasInterface, repoShape } from './projectRoots.js';
 
 /**
  * IMPROVEMENT SCOPE — the human's steering wheel.
@@ -19,7 +22,7 @@ import { getSetting, setSetting } from '../db.js';
  *   - research  : what the online research should look for (so proposals match the focus).
  *
  * Everything is deterministic and inspectable: `scopeBrief()` is the exact text the agents read, and
- * `themeAllowance()` is the exact arithmetic the planner applies.
+ * `focusShare()` with `themeBlocked()` is the exact arithmetic the planner applies.
  */
 
 /** The themes a human thinks in — mapped to the agents that deliver them. */
@@ -34,6 +37,8 @@ export const THEMES = {
   docs: { label: 'Docs', agents: ['docs'], hint: 'READMEs, API docs, runbooks, inline rationale' },
   infra: { label: 'Infra & deploy', agents: ['infra', 'workbench'], hint: 'build, CI, containers, environments, observability' },
 };
+
+for (const [id, s] of Object.entries(SPECIALISTS)) THEMES[s.theme].agents.push(id);
 
 export const THEME_KEYS = Object.keys(THEMES);
 
@@ -50,15 +55,22 @@ const DEFAULT_SCOPE = {
   enforce: true, // when false the scope is advisory only (guidance text, no batch shaping)
 };
 
+/** A library or a daemon has no screens: until somebody says otherwise, its share goes to the rest. */
+const defaultFocus = () => {
+  const { files } = repoShape(REPO_ROOT);
+  return files.length && !hasInterface({ files }) ? { ...DEFAULT_SCOPE.focus, ux: 0, frontend: 0 } : { ...DEFAULT_SCOPE.focus };
+};
+
 export function getScope() {
   const saved = getSetting('improvementScope', null) || {};
-  const focus = { ...DEFAULT_SCOPE.focus };
+  const focus = defaultFocus();
   for (const k of THEME_KEYS) {
     const v = Number(saved.focus?.[k]);
     if (Number.isFinite(v) && v >= 0) focus[k] = v;
   }
   const caps = { ...DEFAULT_SCOPE.caps };
   for (const k of THEME_KEYS) {
+    if (saved.caps?.[k] === null) { delete caps[k]; continue; } // somebody took this limit away
     const v = Number(saved.caps?.[k]);
     if (Number.isFinite(v) && v > 0 && v <= 100) caps[k] = v;
   }
@@ -72,11 +84,22 @@ export function getScope() {
   };
 }
 
+/** Change the parts that are given. A limit given as null is taken away: no limit for that theme. */
 export function setScope(patch = {}) {
   const cur = getScope();
+  const caps = { ...cur.caps, ...(patch.caps || {}) };
+  for (const k of THEME_KEYS) {
+    // "No limit" is written down. A theme that is only left out gets its default limit back at the next read.
+    caps[k] ??= null;
+    if (caps[k] === null) continue;
+    // Written as it is, 0 would be dropped at the next read: the default limit comes back, or there is none.
+    const name = `caps.${k}`;
+    if (!(Number(caps[k]) > 0)) throw Object.assign(new Error(`${name} must be a positive number or null`), { status: 400 });
+    caps[k] = Math.min(100, Number(caps[k]));
+  }
   const next = {
     focus: { ...cur.focus, ...(patch.focus || {}) },
-    caps: { ...cur.caps, ...(patch.caps || {}) },
+    caps,
     directives: patch.directives != null ? String(patch.directives).slice(0, 2000) : cur.directives,
     exclude: Array.isArray(patch.exclude) ? patch.exclude.filter((t) => THEME_KEYS.includes(t)) : cur.exclude,
     research: patch.research != null ? String(patch.research).slice(0, 1000) : cur.research,
@@ -124,22 +147,7 @@ const AGENT_THEME = {
   infra: 'infra',
   workbench: 'infra',
 };
-export const themeForAgent = (agent) => AGENT_THEME[agent] || 'backend';
-
-/**
- * How many tasks of `n` a theme may take, given the focus share and its hard cap.
- * The planner uses this to shape the batch instead of letting one theme dominate.
- */
-export function themeAllowance(n, scope = getScope()) {
-  const share = focusShare(scope);
-  const out = {};
-  for (const k of THEME_KEYS) {
-    const byShare = share[k] * n;
-    const cap = scope.caps[k] != null ? (scope.caps[k] / 100) * n : Infinity;
-    out[k] = Math.min(byShare, cap);
-  }
-  return out;
-}
+export const themeForAgent = (agent) => AGENT_THEME[agent] || specialist(agent)?.theme || 'backend';
 
 /** Is this theme excluded or already at its cap in the current batch? */
 export function themeBlocked(theme, countSoFar, batchSize, scope = getScope()) {

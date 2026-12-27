@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { DATA_DIR, PLATFORM_DB_PATH } from '../config.js';
-import { chainHash, headHash, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
+import { DATA_DIR, PLATFORM_DB_PATH, TEAM_OF } from '../config.js';
+import { PLATFORM_STEPS, migrate } from '../migrations.js';
+import { openDatabase } from '../sqlite.js';
+import { applyPendingRestore } from './restore.js';
+import { appendChained, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
 
 /**
  * The PLATFORM database — one, shared across every project.
@@ -18,9 +20,12 @@ import { chainHash, headHash, verifyChain, sealChain, checkpointDDL } from './ha
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(path.dirname(PLATFORM_DB_PATH), { recursive: true });
 
-export const pdb = new DatabaseSync(PLATFORM_DB_PATH);
-pdb.exec('PRAGMA journal_mode = WAL');
-pdb.exec('PRAGMA foreign_keys = ON');
+// A backup somebody asked to bring back takes the place of the databases now, before anything opens them.
+// The team of one project never does it: the main server has them open.
+export const restoredAtStart = TEAM_OF ? null : applyPendingRestore();
+
+export const pdb = openDatabase(PLATFORM_DB_PATH, { lasting: true });
+migrate(pdb, PLATFORM_STEPS, 'The database of the platform');
 
 pdb.exec(`
 CREATE TABLE IF NOT EXISTS projects (
@@ -46,7 +51,13 @@ CREATE TABLE IF NOT EXISTS users (
   pass_hash    TEXT,                           -- scrypt: salt:hash (hex)
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,
-  last_login   INTEGER
+  last_login   INTEGER,
+  invite_hash    TEXT,                         -- of the one-time code a pending account is claimed with
+  invite_expires INTEGER,
+  totp_secret    TEXT,                         -- sealed (secretBox.js); the key of the authenticator app
+  totp_since     INTEGER,                      -- NULL while the key was given but not confirmed yet
+  totp_step      INTEGER,                      -- the last code used, so that it is not used twice
+  recovery_codes TEXT                          -- JSON: hashes of the codes for a lost phone
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -59,6 +70,37 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+-- Keys for scripts (keys.js): each one acts as the person who made it, with less than they may do.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  hash       TEXT NOT NULL UNIQUE,             -- SHA-256: the key itself is shown once and never kept
+  ends_with  TEXT NOT NULL,
+  scope      TEXT NOT NULL,                    -- read | work | release
+  project_id TEXT,                             -- good only while this project is open; NULL = any
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at    INTEGER,
+  used_from  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
+
+-- The browsers and phones a person wants to be told things on, with the page closed (src/connect/push.js).
+CREATE TABLE IF NOT EXISTS push_devices (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mark        TEXT NOT NULL UNIQUE,       -- SHA-256 of the address: the browser recognises itself by it
+  address     TEXT NOT NULL,              -- sealed: whoever has it can write to that browser
+  name        TEXT NOT NULL,
+  everything  INTEGER NOT NULL DEFAULT 0, -- 0 = only warnings and errors
+  time_zone   TEXT,
+  created_at  INTEGER NOT NULL,
+  last_at     INTEGER,
+  last_answer TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_push_devices_user ON push_devices(user_id);
+
 -- Cross-project audit trail (logins, project switches, admin actions). The
 -- per-project logs stay per project; this is the platform-level record.
 CREATE TABLE IF NOT EXISTS audit (
@@ -67,7 +109,9 @@ CREATE TABLE IF NOT EXISTS audit (
   actor    TEXT,                               -- user id / email / 'system'
   action   TEXT NOT NULL,
   target   TEXT,
-  detail   TEXT
+  detail   TEXT,
+  prev_hash TEXT,                              -- the chain; NULL on the rows written before there was one
+  row_hash  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(id DESC);
 
@@ -123,16 +167,6 @@ CREATE INDEX IF NOT EXISTS idx_egress_ts ON egress_ledger(id DESC);
 pdb.exec(checkpointDDL('egress_checkpoints'));
 pdb.exec(checkpointDDL('audit_checkpoints'));
 
-/**
- * The audit table predates hash chaining, so its integrity columns are added by migration and are
- * NULL for everything written before this version. Those rows are reported as `unchainedLegacy`
- * rather than counted as verified: "integrity is proven from this date" is honest, "the whole
- * history is intact" would not be.
- */
-for (const col of ['prev_hash', 'row_hash']) {
-  try { pdb.exec(`ALTER TABLE audit ADD COLUMN ${col} TEXT`); } catch { /* already migrated */ }
-}
-
 const now = () => Date.now();
 const J = (v) => JSON.stringify(v ?? null);
 const P = (v, dflt = null) => {
@@ -167,8 +201,12 @@ export function setPlatformSetting(key, value) {
  * user's stored string become another surface's input. Anything unrecognised is dropped silently —
  * a rejected preference is not worth failing a request over, but it must not be persisted either.
  */
+const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(x)))].slice(0, 60) : []);
+const hour = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
 const PREF_SCHEMA = {
-  theme: (v) => (['dark', 'light'].includes(v) ? v : null),
+  theme: (v) => (['dark', 'light', 'system'].includes(v) ? v : null),
+  contrast: (v) => (['normal', 'high'].includes(v) ? v : null),
+  palette: (v) => (['default', 'colourblind'].includes(v) ? v : null),
   density: (v) => (['comfortable', 'compact'].includes(v) ? v : null),
   locale: (v) => (typeof v === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(v) ? v : null),
   defaultView: (v) => (typeof v === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(v) ? v : null),
@@ -176,6 +214,19 @@ const PREF_SCHEMA = {
   // back on another machine. Only `true` is storable — "un-dismiss" is not a thing the UI offers,
   // and accepting `false` would let a stale client resurrect it.
   tourDismissed: (v) => (v === true ? true : null),
+  // Pages with their filters, under the names the person gave them. They become links, so the shape is strict.
+  views: (v) => (Array.isArray(v) ? v
+    .filter((x) => typeof x?.name === 'string' && x.name.trim() && typeof x.to === 'string' && /^[a-z][a-z0-9-]*(\/[a-z0-9-]+)*(\?[\w.~%+*=&:-]*)?$/i.test(x.to) && x.to.length <= 600)
+    .slice(0, 30).map((x) => ({ name: x.name.trim().slice(0, 60), to: x.to })) : null),
+  // Which panels the first page shows, and in which order.
+  home: (v) => (v && typeof v === 'object' ? { order: ids(v.order), hidden: ids(v.hidden) } : null),
+  period: (v) => ([7, 30, 90].includes(v) ? v : null),
+  foldLines: (v) => (typeof v === 'boolean' ? v : null), // in the editor
+  // When this person last looked at each project, to tell them what has changed since.
+  seen: (v) => (v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).filter(([k, ts]) => /^[\w-]{1,80}$/.test(k) && Number.isFinite(ts)).sort((a, b) => b[1] - a[1]).slice(0, 50)) : null),
+  // The notifications this person does not want to be told about, and the hours when they want silence.
+  quiet: (v) => (v && typeof v === 'object' ? { kinds: ids(v.kinds), from: hour(v.from), to: hour(v.to) } : null),
 };
 
 export const PREF_KEYS = Object.keys(PREF_SCHEMA);
@@ -227,11 +278,7 @@ export function audit(action, { actor = 'system', target = null, detail = null }
       target,
       detail: detail == null ? null : typeof detail === 'string' ? detail : J(detail),
     };
-    const prevHash = headHash(pdb, 'audit', 'audit_checkpoints');
-    const rowHash = chainHash(prevHash, auditCanonical(row));
-    pdb.prepare(
-      'INSERT INTO audit (ts, actor, action, target, detail, prev_hash, row_hash) VALUES (?,?,?,?,?,?,?)',
-    ).run(row.ts, row.actor, row.action, row.target, row.detail, prevHash, rowHash);
+    appendChained(pdb, 'audit', row, { canonical: auditCanonical, seals: 'audit_checkpoints' });
   } catch {
     /* audit must never throw — a failed record must not break the action it was recording */
   }
@@ -241,7 +288,10 @@ export function listAudit(limit = 100) {
   return pdb.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(limit);
 }
 
-/** Is the platform audit trail intact? Reports rows written before chaining separately. */
+/**
+ * Is the platform audit trail intact? The rows written before there was a chain are reported apart
+ * (`unchainedLegacy`), not counted as verified: "proven from this date" is honest, "all of it" would not be.
+ */
 export function verifyAuditChain() {
   return verifyChain({ db: pdb, table: 'audit', canonical: auditCanonical, seals: 'audit_checkpoints' });
 }
@@ -267,7 +317,6 @@ const egressCanonical = (r) => [
  */
 export function appendEgress(row) {
   try {
-    const prevHash = headHash(pdb, 'egress_ledger', 'egress_checkpoints');
     const r = {
       ts: now(),
       project_id: row.projectId ?? null,
@@ -285,18 +334,7 @@ export function appendEgress(row) {
       payload_sha: row.payloadSha || '',
       payload: row.payload ?? null,
     };
-    const rowHash = chainHash(prevHash, egressCanonical(r));
-    const res = pdb
-      .prepare(
-        `INSERT INTO egress_ledger
-           (ts, project_id, purpose, provider, model, host, destination, decision, reason,
-            bytes, parts, redactions, tripwires, payload_sha, payload, prev_hash, row_hash)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      )
-      .run(r.ts, r.project_id, r.purpose, r.provider, r.model, r.host, r.destination, r.decision,
-        r.reason, r.bytes, r.parts, r.redactions, r.tripwires, r.payload_sha, r.payload,
-        prevHash, rowHash);
-    return { id: Number(res.lastInsertRowid), row_hash: rowHash };
+    return appendChained(pdb, 'egress_ledger', r, { canonical: egressCanonical, seals: 'egress_checkpoints' });
   } catch (err) {
     return { error: err.message };
   }
@@ -316,6 +354,20 @@ export function sealEgressSegment({ upToId = null, actor = 'system', note = null
   const r = sealChain({ db: pdb, table: 'egress_ledger', seals: 'egress_checkpoints', canonical: egressCanonical, upToId, actor, note, now: now() });
   if (r.sealed) audit('egress.sealed', { actor, target: String(r.upToId), detail: { archived: r.archived, headHash: r.headHash, note } });
   return r;
+}
+
+/** What went, or tried to go, out of this machine: how many times, and to whom. */
+export function leftThisMachine({ days = 14, projectId = null } = {}) {
+  const rows = pdb.prepare(
+    `SELECT host, decision, COUNT(*) n, MAX(ts) last, SUM(redactions) hidden FROM egress_ledger
+     WHERE destination = 'remote' AND ts >= ? AND (project_id IS ? OR ? IS NULL) GROUP BY host, decision ORDER BY n DESC`,
+  ).all(now() - days * 86_400_000, projectId, projectId);
+  const went = rows.filter((r) => r.decision === 'allow');
+  const count = (list) => list.reduce((a, r) => a + r.n, 0);
+  return {
+    calls: count(went), refused: count(rows) - count(went), hosts: went.map((r) => r.host),
+    byHost: rows.map((r) => ({ host: r.host, allowed: r.decision === 'allow', times: r.n, last: r.last, hidden: r.hidden || 0 })),
+  };
 }
 
 export function listEgress({ limit = 100, decision = null, destination = null } = {}) {

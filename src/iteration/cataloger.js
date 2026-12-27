@@ -1,15 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CODE_DIRS, REPO_ROOT } from '../config.js';
-import { upsertFunction, countFunctionsByStatus } from '../db_iteration.js';
+import { GENERATED_DIRS, isTestPath } from '../core/projectRoots.js';
+import { languageOf } from '../languages.js';
+import { fileMemo } from '../core/fileMemo.js';
+import { countFunctionsByStatus, forgetGoneFunctions, upsertFunctions } from '../db_iteration.js';
 import { log } from '../logger.js';
+import { hasUnits, unitsOf } from './codeUnits.js';
 
 /**
- * Builds the code inventory that drives what the planner improves. Deliberately
- * a regex/heuristic scan, not a full AST parse: it must run in a second or two
- * over the whole repo every iteration, tolerate JS/JSX/CJS/ESM alike, and never
- * throw on a file it doesn't fully understand. Precision matters less than having
- * a stable, ranked list of the heaviest code units.
+ * Builds the code inventory that drives what the planner improves, in every language `codeUnits.js`
+ * reads. Deliberately a regex/heuristic scan, not a full AST parse: it must run in a second or two
+ * over the whole repo every iteration, and never throw on a file it doesn't fully understand.
+ * Precision matters less than having a stable, ranked list of the heaviest code units.
  */
 
 /**
@@ -18,21 +21,22 @@ import { log } from '../logger.js';
  * arrays; left in, they dominate the ranking on sheer size and the planner
  * cheerfully sends a specialist off to refactor a pile of fake listings.
  */
-const SKIP = /node_modules|\.test\.|\.spec\.|__tests__|__mocks__|\.min\.|[/\\](seed|mock|fixtures?|generated)[^/\\]*\.(js|jsx|mjs|cjs)$|[/\\](seeds?|mocks?|fixtures?|__generated__)[/\\]/i;
+const SKIP = /\.min\.|(^|\/)(seed|mock|fixtures?|generated)[^/]*\.\w+$|(^|\/)(seeds?|mocks?|__mocks__|fixtures?|__generated__)\/|\.(pb|g|gen|generated)\.\w+$|_pb2(_grpc)?\.py$/i;
 
+/** Every source file under `dir`, as paths from the root of the project. */
 const walk = (dir, out = []) => {
   let entries;
   try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
+    entries = fs.readdirSync(path.join(REPO_ROOT, dir), { withFileTypes: true });
   } catch {
     return out;
   }
   for (const e of entries) {
-    const abs = path.join(dir, e.name);
+    const rel = path.posix.join(dir, e.name);
     if (e.isDirectory()) {
-      if (!/node_modules|\.git|dist|build|coverage/.test(e.name)) walk(abs, out);
-    } else if (/\.(js|jsx|mjs|cjs)$/.test(e.name) && !SKIP.test(abs)) {
-      out.push(abs);
+      if (!GENERATED_DIRS.has(e.name) && !e.name.startsWith('.')) walk(rel, out);
+    } else if (hasUnits(languageOf(e.name)) && !SKIP.test(rel) && !isTestPath(rel)) {
+      out.push(rel);
     }
   }
   return out;
@@ -50,55 +54,15 @@ const COMMON_IDENT = new Set([
   'type', 'id', 'idx', 'obj', 'arr', 'str', 'num', 'temp', 'tmp', 'test', 'noop', 'now', 'load',
 ]);
 
-/** Cheap cyclomatic-complexity proxy: count branch/loop/logical keywords. */
-function complexityOf(body) {
-  const m = body.match(/\b(if|for|while|case|catch|&&|\|\||\?)\b|\?\./g);
-  return 1 + (m ? m.length : 0);
-}
+const breathe = () => new Promise((r) => { setImmediate(r); });
 
-/** Extract named units from a source file, noting which ones are actually exported. */
-function extractUnits(rel, src) {
-  const units = [];
-  const lines = src.split('\n');
-  const add = (name, kind, startLine, sig, exported) => {
-    // A two-character name is a loop variable or a local shorthand, not a unit of
-    // work worth planning an iteration around. Routes are exempt — "GET /x" is real.
-    if (!name || (kind !== 'route' && name.length < 3)) return;
-    // Grab a rough body window for complexity: 40 lines from the definition.
-    const body = lines.slice(startLine - 1, startLine + 40).join('\n');
-    units.push({
-      name,
-      kind,
-      startLine,
-      exported: !!exported,
-      signature: (sig || '').trim().slice(0, 160),
-      complexity: complexityOf(body),
-    });
-  };
-
-  lines.forEach((line, i) => {
-    const ln = i + 1;
-    let m;
-    // function foo(...) / export async function foo(...)
-    //   group 1 = the `export` keyword, 2 = the NAME, 3 = the parameter list.
-    if ((m = line.match(/^\s*(export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)/))) {
-      const name = m[2];
-      const kind = /^[A-Z]/.test(name) ? 'component' : 'function';
-      add(name, kind, ln, `${name}(${m[3]})`, m[1]);
-    }
-    // const foo = (...) => / export const foo = async (...) =>
-    else if ((m = line.match(/^\s*(export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\(([^)]*)\)\s*=>/))) {
-      const name = m[2];
-      const kind = /^[A-Z]/.test(name) ? 'component' : 'function';
-      add(name, kind, ln, `${name}(${m[3]})`, m[1]);
-    }
-    // Express routes: router.get('/x', ...) / app.post(...)
-    else if ((m = line.match(/\b(?:router|app)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]/))) {
-      add(`${m[1].toUpperCase()} ${m[2]}`, 'route', ln, line.trim().slice(0, 120), false);
-    }
-  });
-  return units;
-}
+/** What the catalogue needs of one file. The names it uses are one text: ten thousand sets would fill the memory. */
+const factsOf = fileMemo((src, rel) => ({
+  units: unitsOf(src, languageOf(rel)),
+  loc: src.split('\n').length,
+  todos: (src.match(/TODO|FIXME|XXX|HACK/g) || []).length,
+  words: [...new Set(src.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) || [])].join(' '),
+}));
 
 /**
  * @returns {Promise<{files:number, functions:number, summary:string, counts:object}>}
@@ -106,32 +70,19 @@ function extractUnits(rel, src) {
 export async function catalog({ logger = log.for('cataloger') } = {}) {
   // Read CODE_DIRS at call time — it is a live binding that is empty until a
   // project is activated, so capturing it at import would scan nothing.
-  const files = CODE_DIRS.flatMap((d) => walk(path.join(REPO_ROOT, d)));
+  const files = [...new Set(CODE_DIRS.flatMap((d) => walk(d.split(path.sep).join('/'))))];
   logger.info?.(`scanning ${files.length} source file(s)`);
 
-  // Pass 1: read every file once, extract units, and tokenise it into the set of
-  // identifiers it uses. Reading hundreds of files is synchronous I/O, so we yield
-  // to the event loop every so often — otherwise the whole server (HTTP + the live
-  // WebSocket) freezes for the duration of the scan, and the dashboard shows
-  // "connection lost" mid-iteration.
+  // Pass 1: the units of every file and the names it uses. Only a file that changed since the last time is read;
+  // reading is synchronous, so every so often the server gets a turn, or every page would say "connection lost".
   const perFile = [];
-  let read = 0;
-  for (const abs of files) {
-    let src;
-    try {
-      src = fs.readFileSync(abs, 'utf8');
-    } catch {
-      continue;
-    }
-    const rel = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
-    const units = extractUnits(rel, src);
-    const todos = (src.match(/TODO|FIXME|XXX|HACK/g) || []).length;
-    // Every distinct identifier in the file — computed once, so fan-in becomes a set
-    // lookup instead of a regex per candidate name per file.
-    const idents = new Set(src.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) || []);
-    perFile.push({ rel, units, loc: src.split('\n').length, todos, idents });
-    if (++read % 40 === 0) await new Promise((r) => setImmediate(r));
+  const already = factsOf.reads();
+  let rested = already;
+  for (const rel of files) {
+    try { perFile.push({ rel, ...factsOf.of(path.join(REPO_ROOT, rel), rel) }); } catch { continue; }
+    if (factsOf.reads() - rested >= 40) { rested = factsOf.reads(); await breathe(); }
   }
+  const read = factsOf.reads() - already;
 
   /**
    * Fan-in: how many OTHER files reference this unit.
@@ -145,8 +96,7 @@ export async function catalog({ logger = log.for('cataloger') } = {}) {
    * Cost: testing every exported name against every file with a regex is
    * O(files × names) regex executions — hundreds of thousands of them — and it ran
    * synchronously at the top of every iteration, blocking the event loop for seconds.
-   * Instead we build an inverted index from the identifier sets we already have:
-   * one pass, O(total identifiers), no regex.
+   * Instead every word a file uses is looked up once among the exported names: one pass, no regex.
    */
   const exportDefiners = new Map(); // exported name → Set(files that define+export it)
   for (const f of perFile) {
@@ -160,21 +110,19 @@ export async function catalog({ logger = log.for('cataloger') } = {}) {
 
   const fanIn = new Map(); // exported name → count of OTHER files that reference it
   for (const f of perFile) {
-    for (const name of exportDefiners.keys()) {
-      if (exportDefiners.get(name).has(f.rel)) continue; // its own defining file isn't fan-in
-      if (f.idents.has(name)) fanIn.set(name, (fanIn.get(name) || 0) + 1);
+    for (const word of f.words.split(' ')) {
+      const definers = exportDefiners.get(word);
+      if (definers && !definers.has(f.rel)) fanIn.set(word, (fanIn.get(word) || 0) + 1); // its own file isn't fan-in
     }
   }
 
-  let count = 0;
+  const rows = [];
   for (const f of perFile) {
-    const fileTodo = f.todos;
     for (const u of f.units) {
-      // A non-exported unit keeps an honest zero.
-      const units = u.exported ? (fanIn.get(u.name) ?? 0) : 0;
-      // Weight favours complex, widely-referenced, TODO-laden, larger units.
-      const weight = u.complexity * 6 + units * 10 + fileTodo * 8 + Math.min(40, Math.round(f.loc / 10));
-      upsertFunction({
+      // A non-exported unit keeps an honest zero. Weight favours complex, widely-referenced, TODO-laden, larger units.
+      const callers = u.exported ? (fanIn.get(u.name) ?? 0) : 0;
+      const weight = u.complexity * 6 + callers * 10 + f.todos * 8 + Math.min(40, Math.round(f.loc / 10));
+      rows.push({
         path: f.rel,
         name: u.name,
         kind: u.kind,
@@ -182,16 +130,27 @@ export async function catalog({ logger = log.for('cataloger') } = {}) {
         startLine: u.startLine,
         loc: f.loc,
         complexity: u.complexity,
-        fanIn: units,
-        todos: fileTodo,
+        fanIn: callers,
+        todos: f.todos,
         weight,
       });
-      count++;
     }
   }
+  // Written a few hundred at a time, and only the ones that are not already in the catalogue as they are.
+  let changed = 0;
+  const once = [...new Map(rows.map((r) => [`${r.path}\0${r.name}`, r])).values()]; // two of the same name in a file are one line
+  for (let i = 0; i < once.length; i += 400) {
+    changed += upsertFunctions(once.slice(i, i + 400));
+    await breathe();
+  }
+  const count = rows.length;
+
+  // What was deleted or renamed since the last look is not work any more: the planner went on choosing it,
+  // and the task failed on a file that is not there. Only after a look that saw something.
+  if (count) forgetGoneFunctions(rows.map((r) => [r.path, r.name]));
 
   const counts = countFunctionsByStatus();
-  const summary = `Catalogued ${count} unit(s) across ${files.length} files · ${counts.pending} pending, ${counts.improved} improved`;
+  const summary = `Catalogued ${count} unit(s) across ${files.length} files (${read} read, ${changed} unit(s) changed) · ${counts.pending} pending, ${counts.improved} improved`;
   logger.info?.(summary);
-  return { files: files.length, functions: count, counts, summary };
+  return { files: files.length, functions: count, read, changed, counts, summary };
 }

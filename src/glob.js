@@ -6,7 +6,9 @@
  */
 const cache = new Map();
 
-function compile(glob) {
+const compile = (glob) => new RegExp(`^${source(glob)}$`);
+
+function source(glob) {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
@@ -28,17 +30,13 @@ function compile(glob) {
       const end = glob.indexOf('}', i);
       if (end === -1) re += '\\{';
       else {
-        re += `(?:${glob
-          .slice(i + 1, end)
-          .split(',')
-          .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-          .join('|')})`;
+        re += `(?:${glob.slice(i + 1, end).split(',').map(source).join('|')})`;
         i = end;
       }
     } else if ('.+^$()|[]\\'.includes(c)) re += '\\' + c;
     else re += c;
   }
-  return new RegExp(`^${re}$`);
+  return re;
 }
 
 /** @param {string} p POSIX-style, repo-relative path (no leading `./`). */

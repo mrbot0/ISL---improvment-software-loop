@@ -318,7 +318,7 @@ export function evaluateSignals(dep) {
  * unwatched deployment as a success would quietly inflate the very number this module exists to
  * report honestly.
  */
-export function checkBakeWindows() {
+export async function checkBakeWindows() {
   let breached = 0;
   let closed = 0;
   let open = [];
@@ -336,7 +336,7 @@ export function checkBakeWindows() {
         .run(verdict.reasons.join('; ').slice(0, 500), JSON.stringify(verdict.evidence), dep.id);
       breached++;
       try {
-        onBreach(dep, verdict);
+        await onBreach(dep, verdict);
       } catch (err) {
         lg.warn(`breach handling for deployment #${dep.id} failed: ${err.message}`);
       }
@@ -371,7 +371,7 @@ function agentsOf(depId) {
  * of every agent that authored the shipped commits — the same treatment a human rejection gets,
  * because a change that broke after shipping is at least as strong a signal.
  */
-function onBreach(dep, verdict) {
+async function onBreach(dep, verdict) {
   const commits = db.prepare('SELECT * FROM deployment_commits WHERE deployment_id = ? ORDER BY id DESC').all(dep.id);
   const islCommits = commits.filter((c) => c.by_isl);
   const agents = agentsOf(dep.id);
@@ -400,7 +400,7 @@ function onBreach(dep, verdict) {
   const target = islCommits[0] || commits[0];
   let reverted = null;
   if (isAutoRevertEnabled() && target) {
-    const r = revertCommit({ sha: target.sha });
+    const r = await revertCommit({ sha: target.sha });
     if (r.ok) {
       reverted = r.sha;
       db.prepare('UPDATE deployments SET reverted_sha = ?, resolved_at = ? WHERE id = ?').run(r.sha, now(), dep.id);

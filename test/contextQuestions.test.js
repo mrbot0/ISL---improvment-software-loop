@@ -1,7 +1,5 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb } from '../src/db.js';
@@ -12,6 +10,7 @@ import {
   countPendingQuestions,
   clearAllContext,
 } from '../src/context/contextDb.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * THE ONE THING IN THIS SUBSYSTEM THAT CANNOT BE RE-DERIVED.
@@ -36,7 +35,7 @@ import {
  */
 
 before(() => {
-  openProjectDb(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-questions-')), 'p.sqlite'));
+  openProjectDb(path.join(tempDir('questions'), 'p.sqlite'));
 });
 
 // A human answer is deliberately immortal — it survives any rebuild — so it survives into the next

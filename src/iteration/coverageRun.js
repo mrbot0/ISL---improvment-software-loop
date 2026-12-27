@@ -1,11 +1,15 @@
+import { projectRoots } from '../core/projectRoots.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, ACTIVE_PROJECT_ID, PRODUCT_DIRS } from '../config.js';
-import { createSandbox, removeWorktree, run, headCommit, git } from '../sandbox/worktree.js';
+import { DATA_DIR, ACTIVE_PROJECT_ID } from '../config.js';
+import { createSandbox, removeWorktree, headCommit, overlayWorkingTree } from '../sandbox/worktree.js';
 import { projectCache } from '../core/projectCache.js';
-import { REPO_ROOT } from '../config.js';
+import { emit } from '../bus.js';
+import { log } from '../logger.js';
 import { getSetting, setSetting } from '../db.js';
-import { isToolMissing } from './langRunners.js';
+import { containerPath } from '../sandbox/container.js';
+import { runSuite } from '../sandbox/runSuite.js';
+import { toolMissing, whyNotRun } from './langRunners.js';
 
 /**
  * REAL PER-LINE COVERAGE (ISL_IMPROVE "New high-value functions", P1).
@@ -32,6 +36,8 @@ import { isToolMissing } from './langRunners.js';
 
 const NODE = process.execPath;
 const SETTING_KEY = 'coverage.lastRun';
+const ERROR_KEY = 'coverage.lastError';
+const lg = log.for('coverage');
 const toPosix = (p) => p.split(path.sep).join('/');
 
 const outDirFor = (id) => path.join(DATA_DIR, 'coverage', String(ACTIVE_PROJECT_ID ?? 'default'), id);
@@ -275,85 +281,78 @@ export function coverageBlockers(sandboxRoot, dirs) {
   return out;
 }
 
+/**
+ * Run an adapter's suite and say where its report is, and relative to what.
+ *
+ * It is a test suite like any other, so it goes through the same single entrance: measuring it straight
+ * on this machine would execute outside the container the very code that was just tested inside it.
+ */
+export async function measureWith(adapter, sandbox, out, timeoutMs) {
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true });
+  const [bin, args] = adapter.cmd(adapter.root, out);
+  const res = await runSuite(sandbox, { id: adapter.id, bin, args, cwd: adapter.root }, { timeoutMs, out });
+  // The report names files as the runner saw them, and in a container the worktree is somewhere else.
+  return res.isolated
+    ? { res, repoBase: containerPath('.'), projectBase: containerPath(adapter.projectDir) }
+    : { res, repoBase: sandbox, projectBase: adapter.root };
+}
+
 /* ──────────────────────────────── the run ─────────────────────────────────── */
 
-/**
- * Mirror the working tree's uncommitted changes into the sandbox.
- *
- * The sandbox is created at HEAD, which is reproducible but is NOT what the operator is looking at:
- * with a dirty checkout — say, a batch of test fixes not yet committed — a HEAD-only run would
- * measure a codebase nobody has, and report it as the truth. Tracked modifications, additions and
- * deletions are replayed here so the number describes the code as it actually is; `dirty` is
- * recorded in the result so the provenance is never ambiguous.
- *
- * Untracked files are deliberately excluded: `git status --untracked-files=no` avoids walking every
- * node_modules in the repo (tens of thousands of files), and a brand-new uncommitted source file
- * changing a coverage percentage is not worth that cost.
- */
-function overlayWorkingTree(sandbox) {
-  let entries;
-  try { entries = git(['status', '--porcelain', '--untracked-files=no']).split('\n').filter(Boolean); }
-  catch { return { dirty: false, applied: 0 }; }
-
-  let applied = 0;
-  for (const line of entries) {
-    const status = line.slice(0, 2);
-    // Renames report "old -> new"; only the destination matters for the file contents.
-    const rel = line.slice(3).replace(/^"|"$/g, '').split(' -> ').pop();
-    if (!rel) continue;
-    const target = path.join(sandbox, rel);
-    try {
-      if (status.includes('D')) {
-        fs.rmSync(target, { force: true });
-      } else {
-        const src = path.join(REPO_ROOT, rel);
-        if (!fs.existsSync(src)) continue;
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.copyFileSync(src, target);
-      }
-      applied++;
-    } catch { /* one unreadable path must not abort the whole measurement */ }
-  }
-  return { dirty: applied > 0, applied };
-}
-
-/** Directories worth measuring: the product dirs' nearest project roots, deduped. */
-function candidateDirs(sandboxRoot, explicit) {
-  if (explicit?.length) return explicit;
-  const dirs = new Set(['.']);
-  for (const d of PRODUCT_DIRS) {
-    // Walk up from a source dir (backend/server) to the nearest dir holding a manifest.
-    let cur = d;
-    while (cur && cur !== '.') {
-      if (has(path.join(sandboxRoot, cur), 'package.json', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'setup.cfg')) {
-        dirs.add(cur);
-        break;
-      }
-      cur = path.posix.dirname(toPosix(cur));
-    }
-  }
-  return [...dirs];
-}
+/** The projects to measure: the ones asked for, or every one in the repository. */
+const candidateDirs = (sandboxRoot, explicit) => (explicit?.length ? explicit : [...new Set(['.', ...projectRoots(sandboxRoot)])]);
 
 /**
  * Measure per-line coverage by running the target's suite in a sandbox at HEAD, with the working
  * tree's uncommitted changes replayed on top (see `overlayWorkingTree`).
  *
+ * Never throws. A run that breaks half way is kept apart from the last measurement, which is still the
+ * best one there is: see `lastCoverageError`. `coverage.measured` says it is over, however it ended.
+ *
  * @param {{ dirs?: string[], timeoutMs?: number, includeWorkingTree?: boolean }} opts
  * @returns {Promise<{available, reason?, commit, dirty, measuredAt, runners, files, totals}>}
  */
-export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTree = true } = {}) {
+export async function runCoverage(opts = {}) {
+  const job = _run.set({});
+  let result;
+  let error = null;
+  try {
+    result = await measure(opts);
+  } catch (err) {
+    error = err.message || String(err);
+    result = { available: false, reason: error, files: {}, totals: null };
+    lg.error(`the coverage measurement broke: ${error}`);
+  }
+  if (_run.peek() === job) {
+    try { setSetting(ERROR_KEY, error && { message: error, at: Date.now() }); } catch { /* the event below still says it */ }
+  }
+  emit('coverage.measured', { available: result.available, pct: result.totals?.pct ?? null, reason: result.reason ?? null, error });
+  return result;
+}
+
+/** Why the last run broke, or null when the last run got to its end. */
+export const lastCoverageError = () => getSetting(ERROR_KEY, null);
+
+/** A suite takes minutes. If another project was opened meanwhile, `db` is that project's: nothing is saved there. */
+function keep(result) {
+  if (!_run.peek()) return result;
+  setSetting(SETTING_KEY, JSON.stringify(result));
+  return _memo.set(result);
+}
+
+async function measure({ dirs, timeoutMs = 900_000, includeWorkingTree = true } = {}) {
   let sandbox = null;
   const runners = [];
   const merged = new Map(); // repo-relative file → { lines, covered }
 
   try {
-    sandbox = createSandbox([], 'HEAD');
+    sandbox = await createSandbox([], 'HEAD');
   } catch (err) {
     return unavailable(`could not create the sandbox worktree: ${err.message}`);
   }
 
-  const overlay = includeWorkingTree ? overlayWorkingTree(sandbox) : { dirty: false, applied: 0 };
+  const overlay = includeWorkingTree ? await overlayWorkingTree(sandbox) : { dirty: false, applied: 0 };
   const targets = candidateDirs(sandbox, dirs);
   const blockers = coverageBlockers(sandbox, targets);
 
@@ -363,11 +362,7 @@ export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTre
       if (!adapter) continue;
 
       const out = outDirFor(`${adapter.id}-${dir.replace(/[^\w.-]+/g, '_')}`);
-      fs.rmSync(out, { recursive: true, force: true });
-      fs.mkdirSync(out, { recursive: true });
-
-      const [bin, args] = adapter.cmd(adapter.root, out);
-      const res = await run(bin, args, { cwd: adapter.root, timeoutMs });
+      const { res, repoBase } = await measureWith(adapter, sandbox, out, timeoutMs);
 
       // A red suite still produces a coverage report for whatever DID run, so the report is read
       // regardless of exit code — but the caller is told the suite failed, because coverage
@@ -375,10 +370,10 @@ export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTre
       let files = [];
       let readError = null;
       try {
-        files = adapter.read(out, sandbox).filter((f) => f.file && f.lines > 0);
+        files = adapter.read(out, repoBase).filter((f) => f.file && f.lines > 0);
       } catch (err) {
-        readError = isToolMissing(res.output)
-          ? `${adapter.id} is not installed on this host`
+        readError = toolMissing(res)
+          ? whyNotRun(res, adapter.id)
           : `no readable coverage report (${err.code === 'ENOENT' ? 'report not produced' : err.message})`;
       }
 
@@ -441,11 +436,9 @@ export async function runCoverage({ dirs, timeoutMs = 900_000, includeWorkingTre
       },
       files,
     };
-    setSetting(SETTING_KEY, JSON.stringify(result));
-    _memo.set(result);
-    return result;
+    return keep(result);
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
 }
 
@@ -464,8 +457,7 @@ function unavailable(reason, runners = [], blockers = []) {
     files: {},
     totals: null,
   };
-  try { setSetting(SETTING_KEY, JSON.stringify(result)); } catch { /* never fail a run over its own bookkeeping */ }
-  _memo.set(result);
+  try { keep(result); } catch { /* never fail a run over its own bookkeeping */ }
   return result;
 }
 
@@ -474,6 +466,8 @@ function unavailable(reason, runners = [], blockers = []) {
 // Project-STAMPED, so one project's coverage numbers can never be served for another — the setting
 // this reads is per-project, but the memo in front of it was not.
 const _memo = projectCache('coverage');
+/** The run in progress: `peek()` answers null once another project is open. */
+const _run = projectCache('coverage-run');
 
 /** The last measured coverage, or null when none was ever run for this project. */
 export function lastCoverage() {

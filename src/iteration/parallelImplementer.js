@@ -1,9 +1,15 @@
-import { createSandbox, removeWorktree, changedFiles, copyFiles, stageProductAndDiff } from '../sandbox/worktree.js';
-import { planWaves, describeWaves, parallelism } from '../core/scheduler.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { escalationFor, modelForAgent, recordAttempt } from '../core/modelAssignments.js';
+import { createSandbox, removeWorktree, changedFiles, copyFiles, git, stageProductAndDiff } from '../sandbox/worktree.js';
+import { planWaves, describeWaves, parallelism, whyWaiting } from '../core/scheduler.js';
 import { mapLimit } from '../core/semaphore.js';
+import { closeDuel, openDuel, settle } from './duel.js';
 import { runTask, changeNote, readSource } from './implementer.js';
 import { checkScope, scopeGateMode } from './scopeGate.js';
 import { checkConflictMarkers } from './conflictGate.js';
+import { fileAtBase } from './sandboxTools.js';
+import { newDuplicateMembers } from './staticAnalysis.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 
@@ -34,7 +40,7 @@ import { log } from '../logger.js';
 const defectKey = (d) => `${d.kind}:${d.file}:${d.name}`;
 
 /** Come si nomina il colpevole in un log leggibile da un umano. */
-const blame = (d) => (d.by ? `task ${d.by.index} "${d.by.title}" [${d.by.agent}]` : 'origine non attribuita');
+const blame = (d) => (d.by ? `task ${d.by.index} "${d.by.title}" [${d.by.agent}]` : 'origin unknown');
 
 /**
  * Passa i gate deterministici sull'accumulatore e attribuisce ciò che trova.
@@ -48,7 +54,7 @@ const blame = (d) => (d.by ? `task ${d.by.index} "${d.by.title}" [${d.by.agent}]
  * @param {{wave:number, owners:Map, ledger:Map, iterationId:any, logger:any}} ctx
  * @returns {{checked:boolean, fresh:Array}}  `fresh` = i difetti comparsi in QUESTA onda
  */
-function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
+async function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
   /*
    * TUTTO DENTRO IL try, non solo la prima riga.
    *
@@ -65,7 +71,7 @@ function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
    * peggio della sua assenza.
    */
   try {
-    const diff = stageProductAndDiff(accumulator).diff;
+    const { diff } = await stageProductAndDiff(accumulator);
     if (!diff) return { checked: true, fresh: [] };
 
     const found = [];
@@ -90,9 +96,16 @@ function auditWave(accumulator, { wave, owners, ledger, iterationId, logger }) {
       }
     }
 
+    // No mode here: a member defined twice loses its first definition whatever the operator prefers.
+    for (const file of (await changedFiles(accumulator)).filter((f) => /\.(js|jsx|mjs|cjs)$/i.test(f))) {
+      for (const d of newDuplicateMembers(file, fileAtBase(accumulator, file), readSource(accumulator, file))) {
+        found.push({ kind: 'duplicate-member', file, name: `${d.cls}.${d.name}` });
+      }
+    }
+
     return { checked: scopeChecked, fresh: attributeFindings(found, { wave, owners, ledger }) };
   } catch (err) {
-    logger?.debug?.(`onda ${wave}: controllo saltato (${err.message})`, { runId: iterationId });
+    logger?.debug?.(`wave ${wave}: check skipped (${err.message})`, { runId: iterationId });
     return { checked: false, fresh: [] };
   }
 }
@@ -119,6 +132,70 @@ export function attributeFindings(found, { wave, owners, ledger }) {
     fresh.push(entry);
   }
   return fresh;
+}
+
+/**
+ * Run one attempt; if it is cut short, put the sandbox back as the attempt found it. Its half-made edits are
+ * reported by nobody: alone in a wave they would land inside the work of the others, and a second attempt
+ * would build on a file that is then left behind.
+ */
+export async function wholeOrNothing(root, attempt) {
+  const read = (f) => { try { return fs.readFileSync(path.join(root, f)); } catch { return null; } };
+  const was = new Map((await changedFiles(root)).map((f) => [f, read(f)]));
+  try {
+    return await attempt();
+  } catch (err) {
+    // Whatever goes wrong here, who called has to hear why the attempt ended: a limit reached is not a git error.
+    const now = await changedFiles(root).catch((e) => { log.error('implement', `could not see what a stopped attempt left: ${e.message}`); return []; });
+    for (const f of new Set([...was.keys(), ...now])) {
+      try {
+        const abs = path.join(root, f);
+        if (was.get(f)) fs.writeFileSync(abs, was.get(f));
+        else if (was.has(f) || fileAtBase(root, f) == null) fs.rmSync(abs, { force: true });
+        else git(['checkout', '-q', 'HEAD', '--', f], root);
+      } catch (e) { log.error('implement', `${f} could not be put back after a stopped attempt: ${e.message}`); }
+    }
+    throw err;
+  }
+}
+
+/**
+ * ONE TASK, WITH THE MODEL ITS MANAGER CHOSE — AND ONE SECOND CHANCE WITH A STRONGER ONE.
+ *
+ * A task that ends without an edit used to be simply lost: `runTask` has always accepted a `repair`
+ * brief for a second attempt, and nothing ever passed one. A second attempt on the SAME model would
+ * mostly repeat the first, so it happens only when a stronger model is installed — and at most once,
+ * because a task that two models could not do is a task to re-plan, not to insist on.
+ *
+ * Every attempt is recorded. That ledger is what the managers read to choose the next time.
+ */
+export async function runWithEscalation({ task, iterationId, taskId = null, signal, logger = null, attempt, choose = modelForAgent, escalate = escalationFor, record = recordAttempt }) {
+  const choice = choose(task.agent, task);
+  const once = async (model, repair) => {
+    if (taskId != null) record({ taskId, iterationId, model });
+    try {
+      return await attempt({ model, ...(repair ? { repair } : {}) });
+    } catch (err) {
+      if (signal?.aborted || err.message === 'interrupted' || ['AbortError', 'EgressDenied', 'BudgetReached'].includes(err.name)) throw err;
+      return { ok: false, summary: err.message, error: err.message, filesChanged: [], steps: 0, tokensIn: 0, tokensOut: 0, model };
+    }
+  };
+
+  const first = await once(choice.model);
+  if (first.ok || signal?.aborted) return first;
+  const stronger = escalate(task.agent, choice.model, { source: choice.source });
+  if (!stronger) return first;
+
+  logger?.info?.(`"${task.title}": ${choice.model} produced nothing — one more attempt with ${stronger}`, { runId: iterationId });
+  emit('impl.escalated', { iterationId, title: task.title, agent: task.agent, from: choice.model, to: stronger, reason: first.error });
+  const second = await once(stronger, { title: task.title, explanation: 'the previous attempt ended without a usable edit', detail: first.error });
+  return {
+    ...second,
+    escalatedFrom: choice.model,
+    steps: (first.steps || 0) + (second.steps || 0),
+    tokensIn: (first.tokensIn || 0) + (second.tokensIn || 0),
+    tokensOut: (first.tokensOut || 0) + (second.tokensOut || 0),
+  };
 }
 
 /**
@@ -158,11 +235,13 @@ export async function implementParallel({
   maxParallel = 2,
   onTaskStart,
   onTaskFinish,
+  onWaveFinish, // awaited: the work of a wave is in the accumulator and nobody is writing there
   signal,
   logger = log.for('implementer'),
 }) {
   const waves = planWaves(tasks, maxParallel);
   const shape = parallelism(waves);
+  const waits = whyWaiting(waves);
   const serialEstimate = tasks.length;
 
   emit('iteration.waves', {
@@ -191,6 +270,8 @@ export async function implementParallel({
   // Cosa le onde già finite hanno REALMENTE cambiato, una riga per task. Non i titoli del piano:
   // i file toccati e il delta delle export. È ciò che le onde successive leggono nel prompt.
   const landed = [];
+  // The other half of what a wave teaches: the tasks that did not make it, and why.
+  const notLanded = []; // { ref, agent, title, why }
 
   for (let w = 0; w < waves.length; w++) {
     if (signal?.aborted) throw new Error('interrupted');
@@ -198,26 +279,33 @@ export async function implementParallel({
     emit('iteration.wave_started', { iterationId, wave: w + 1, total: waves.length, tasks: wave.length });
 
     // Whatever previous waves produced must be visible to this one.
-    const carry = changedFiles(accumulator);
-    // …e insieme ai file, il resoconto di cosa quelle onde hanno fatto a quei file. Le ultime
-    // otto righe: deve stare in un prompt, dove le righe sono poche e contate.
-    const priorWork = landed.slice(-8);
+    const carry = await changedFiles(accumulator);
+    // With the files goes what those waves learned. `handoffBlurb` keeps it short.
+    const learned = {
+      landed: [...landed],
+      notLanded: [...notLanded],
+      defects: [...defects.values()].filter((d) => d.lastSeen === lastAudited),
+    };
+    // Which task of this wave already folded which file. See the fold below.
+    const folded = new Map();
 
     const outcomes = await mapLimit(wave, wave.length, async ({ task, index }) => {
       if (signal?.aborted) throw new Error('interrupted');
 
       // A wave of one doesn't need its own sandbox — work straight in the accumulator.
       const solo = wave.length === 1;
-      const root = solo ? accumulator : createSandbox([], base);
+      const root = solo ? accumulator : await createSandbox([], base);
       if (!solo && carry.length) copyFiles(accumulator, root, carry);
 
       const t0 = Date.now();
       onTaskStart?.({ index, task, wave: w + 1 });
-      emit('impl.task_started', { iterationId, index: index + 1, total: tasks.length, title: task.title, kind: task.kind, agent: task.agent, wave: w + 1 });
+      emit('impl.task_started', { iterationId, taskId: taskIds?.[index] ?? null, index: index + 1, total: tasks.length, title: task.title, kind: task.kind, agent: task.agent, wave: w + 1 });
 
       // The peers this task runs beside: every other task in the iteration. The
       // Context Agent turns this into "what the rest of the fleet is doing now".
       const siblings = tasks.filter((_, j) => j !== index).map((t) => ({ agent: t.agent, title: t.title, area: t.area }));
+      const beside = wave.filter((x) => x.index !== index)
+        .map(({ task: t }) => ({ agent: t.agent, title: t.title, files: [...new Set([...(t.files || []), ...(t.newFiles || [])])] }));
 
       // Lo stato dei file dichiarati PRIMA dell'edit, per poter dire dopo cosa è cambiato. Si
       // cattura adesso perché in un'onda di uno `root` È l'accumulatore: dopo, il "prima" non
@@ -225,8 +313,12 @@ export async function implementParallel({
       const before = new Map();
       for (const rel of new Set([...(task.files || []), ...(task.newFiles || [])])) before.set(rel, readSource(root, rel));
 
+      let duel = null;
       try {
-        const r = await runTask(root, task, { iterationId, signal, iterationBrief, siblings, priorWork });
+        duel = await openDuel({ task, base, root });
+        const attempt = (where, extra) => wholeOrNothing(where, () => runTask(where, task, { iterationId, taskId: taskIds?.[index], signal, iterationBrief, siblings, colleagues: tasks.filter((_, j) => j !== index), handoff: { ...learned, beside }, ...extra }));
+        let r = await runWithEscalation({ task, iterationId, taskId: taskIds?.[index], signal, logger, attempt: (extra) => attempt(root, extra) });
+        if (duel) r = await settle(duel, { first: r, root, task, taskId: taskIds?.[index], iterationId, signal, attempt });
         r.ms = Date.now() - t0;
 
         /*
@@ -241,15 +333,25 @@ export async function implementParallel({
           files: r.filesChanged,
           before: (rel) => (before.has(rel) ? before.get(rel) : solo ? undefined : readSource(accumulator, rel)),
           after: (rel) => readSource(root, rel),
+          said: r.filesChanged.length ? r.summary : null,
         });
 
-        // Fold this task's edits into the accumulator. Safe by construction: no
-        // other task in this wave declared any of these files.
+        // Fold this task's edits into the accumulator. No other task in this wave DECLARED any of
+        // these files, but a task can also change one nobody declared, and two can choose the same.
+        // The second copy would erase the first without a word, so the second task does not land.
+        const taken = solo ? undefined : r.filesChanged.find((f) => folded.has(f));
+        if (taken) {
+          const why = `${taken} was also changed by "${folded.get(taken)}", which ran at the same time and landed first. `
+            + `Nothing of this task was kept: plan it after that one, with ${taken} among its files`;
+          return { ...r, ok: false, note: null, filesChanged: [], summary: why, error: why };
+        }
         if (!solo && r.filesChanged.length) copyFiles(root, accumulator, r.filesChanged);
+        for (const f of r.filesChanged) folded.set(f, task.title);
 
         return r;
       } finally {
-        if (!solo) removeWorktree(root);
+        await closeDuel(duel);
+        if (!solo) await removeWorktree(root);
       }
     });
 
@@ -268,6 +370,7 @@ export async function implementParallel({
       // Solo i task riusciti: un task che non ha scritto niente non ha niente da raccontare, e un
       // resoconto che elenca lavoro mai avvenuto è peggio di un resoconto assente.
       if (r.ok && r.note) landed.push(r.note);
+      if (!r.ok) notLanded.push({ ref: task.ref, agent: task.agent, title: task.title, why: r.error || r.summary });
       tokensIn += r.tokensIn || 0;
       tokensOut += r.tokensOut || 0;
       serialMs += r.ms || 0;
@@ -276,6 +379,7 @@ export async function implementParallel({
       onTaskFinish?.({ index, task, result: r, wave: w + 1, taskId: taskIds?.[index] });
       emit('impl.task_finished', {
         iterationId,
+        taskId: taskIds?.[index] ?? null,
         index: index + 1,
         title: task.title,
         ok: r.ok,
@@ -286,13 +390,15 @@ export async function implementParallel({
       });
     });
 
+    await onWaveFinish?.();
+
     /* --------------------- controllo di fine onda --------------------- */
     for (const { task, index } of wave) {
       for (const f of results[index]?.filesChanged || []) {
         owners.set(f, { wave: w + 1, index: index + 1, agent: task.agent, title: task.title });
       }
     }
-    const audit = auditWave(accumulator, { wave: w + 1, owners, ledger: defects, iterationId, logger });
+    const audit = await auditWave(accumulator, { wave: w + 1, owners, ledger: defects, iterationId, logger });
     if (audit.checked) lastAudited = w + 1;
     if (audit.fresh.length) {
       emit('iteration.wave_defects', {
@@ -310,10 +416,10 @@ export async function implementParallel({
       });
       // Il log è la copia che sopravvive: l'evento è live per la dashboard, questa riga resta.
       logger.warn?.(
-        `onda ${w + 1}/${waves.length}: ${audit.fresh.length} difetto(i) comparsi — ` +
+        `wave ${w + 1}/${waves.length}: ${audit.fresh.length} new defect(s) — ` +
           audit.fresh.slice(0, 5).map((d) => `${d.kind} ${d.name} (${d.file}) ← ${blame(d)}`).join('; ') +
           (audit.fresh.length > 5 ? ', …' : '') +
-          ' · l\'iterazione continua, può ancora essere riparata da un\'onda successiva',
+          ' · the run goes on, a later wave can still repair it',
         { runId: iterationId },
       );
     }
@@ -349,8 +455,8 @@ export async function implementParallel({
         }))
     : [];
   const blameLine = waveDefects.length
-    ? ` · ${waveDefects.length} difetto(i) deterministici ancora presenti, il primo introdotto nell'onda ` +
-      `${waveDefects[0].wave}${waveDefects[0].task ? ` dal task ${waveDefects[0].index} "${waveDefects[0].task}"` : ''}`
+    ? ` · ${waveDefects.length} defect(s) found by the checks still there, the first introduced in wave ` +
+      `${waveDefects[0].wave}${waveDefects[0].task ? ` by task ${waveDefects[0].index} "${waveDefects[0].task}"` : ''}`
     : '';
 
   logger.info?.(
@@ -363,7 +469,7 @@ export async function implementParallel({
   return {
     results,
     touched: [...touched],
-    waves: waves.map((w, i) => ({ wave: i + 1, tasks: w.map((x) => x.index) })),
+    waves: waves.map((w, i) => ({ wave: i + 1, tasks: w.map((x) => x.index), waits: waits.filter((x) => w.some((y) => y.index === x.index)) })),
     summary:
       `${done}/${tasks.length} task(s) applied · ${touched.size} file(s) changed · ${waves.length} wave(s), ` +
       `~${Math.round(savedMs / 1000)}s saved by running in parallel${blameLine}`,

@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PRODUCT_DIRS, REPO_ROOT } from '../config.js';
+import { inferArea } from '../core/decisionNetwork.js';
+import { GENERATED_DIRS, isTestPath } from '../core/projectRoots.js';
+import { fileMemo } from '../core/fileMemo.js';
 import { addFeature } from '../db_iteration.js';
+import { LANGUAGES, isCodeLanguage, languageOf } from '../languages.js';
 
 /**
  * STRUCTURAL BACKLOG SOURCE (ISL_IMPROVE "Architecture Gap", pillar C).
@@ -14,15 +18,15 @@ import { addFeature } from '../db_iteration.js';
  * `reduce-complexity`. This is what makes real architectural improvement possible.
  */
 
-const IGNORE = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.data', '.next', 'vendor', '.terraform']);
-const CODE = /\.(js|mjs|cjs|jsx|ts|tsx|py|rb|php|go|java|cs|vue|svelte)$/;
-const TEST = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/;
+/** Scripts, container files and schemas: what surrounds the product, unless the project is made of nothing else. */
+const isAround = (key) => LANGUAGES[key].family === 'ops' || ['sql', 'prisma', 'graphql'].includes(key);
 // A markup/config file being large isn't a structural smell the agents should refactor.
 const GOD_LINES = 500;
 const COMPLEX = 120;
 const MAX_BYTES = 2_000_000;
 // Branchiness proxy for cyclomatic complexity (cheap, language-agnostic).
 const BRANCH_RE = /\b(if|for|while|switch|catch|case)\b|&&|\|\||\?\.|=>/g;
+const sizeOf = fileMemo((text) => ({ lines: text.split('\n').filter((l) => l.trim()).length, complexity: (text.match(BRANCH_RE) || []).length }));
 
 /**
  * `base` is the root the emitted paths are relative TO. It used to be hardcoded to `REPO_ROOT`,
@@ -40,17 +44,16 @@ function walk(dir, depth, out, base) {
   }
   for (const e of entries) {
     if (e.isDirectory()) {
-      if (IGNORE.has(e.name) || e.name.startsWith('.')) continue;
+      if (GENERATED_DIRS.has(e.name) || e.name.startsWith('.')) continue;
       walk(path.join(dir, e.name), depth + 1, out, base);
-    } else if (e.isFile() && CODE.test(e.name)) {
+    } else if (e.isFile() && isCodeLanguage(languageOf(e.name))) {
       const abs = path.join(dir, e.name);
       try {
         const stat = fs.statSync(abs);
         if (stat.size > MAX_BYTES) continue;
-        const text = fs.readFileSync(abs, 'utf8');
-        const lines = text.split('\n').filter((l) => l.trim()).length;
-        const complexity = (text.match(BRANCH_RE) || []).length;
-        out.push({ file: path.relative(base, abs).split(path.sep).join('/'), lines, complexity, isTest: TEST.test(e.name) });
+        const { lines, complexity } = sizeOf.of(abs, abs, stat);
+        const file = path.relative(base, abs).split(path.sep).join('/');
+        out.push({ file, lines, complexity, isTest: isTestPath(file), around: isAround(languageOf(e.name)) });
       } catch {
         /* unreadable */
       }
@@ -63,7 +66,8 @@ export function scanFiles({ root = REPO_ROOT, dirs = PRODUCT_DIRS } = {}) {
   const files = [];
   const roots = dirs && dirs.length ? dirs.map((d) => path.join(root, d)) : [root];
   for (const r of roots) walk(r, 0, files, root);
-  return files;
+  const product = files.some((f) => !f.around) ? files.filter((f) => !f.around) : files;
+  return product.map(({ around, ...f }) => f);
 }
 
 /** @returns {{ scanned, candidates: Array<{file, lines, complexity, kind, recipe, why}> }} */
@@ -106,8 +110,7 @@ export function seedStructuralBacklog({ max = 5 } = {}) {
       `Target file: ${c.file}`,
       'Acceptance: the FULL existing test suite must pass identically (behaviour preserved), the new code must be wired into real call-sites (no dead code), and the diff must show deletions (the original code moved, not duplicated).',
     ].join('\n');
-    const area = /frontend/.test(c.file) ? 'frontend' : /services/.test(c.file) ? 'services' : 'backend';
-    const id = addFeature({ title, description, area, source: 'structural', priority: c.kind === 'god-file' ? 70 : 55 });
+    const id = addFeature({ title, description, area: inferArea([c.file]), source: 'structural', priority: c.kind === 'god-file' ? 70 : 55 });
     if (id) added++;
   }
   return { added, candidates: candidates.length };

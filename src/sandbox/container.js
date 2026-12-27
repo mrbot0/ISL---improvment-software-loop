@@ -1,132 +1,103 @@
+import { currentEngine, engineSnapshot } from '../core/containerEngine.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { REPO_FACTS } from '../config.js';
+import { ACTIVE_PROJECT_ID } from '../config.js';
+import { getSetting, setSetting } from '../db.js';
 import { log } from '../logger.js';
 
 /**
- * HERMETIC CONTAINERISED VERIFICATION (ISL_IMPROVE enterprise wave, P0).
+ * VERIFICATION IN A CONTAINER.
  *
- * Verification runs in a git worktree whose `node_modules` is junctioned back to the real checkout —
- * documented in `worktree.js` as a performance necessity, and already the reason `cveRemediate` had
- * to bypass `createSandbox` entirely to avoid mutating the operator's actual dependencies. Two
- * consequences follow, and both are real today:
+ * Running a test suite means running code that an agent has just written, in a repository ISL does not
+ * own. When a container engine is up and ISL knows how to give the suite its dependencies, the suite
+ * runs in a container that has a COPY of the worktree and nothing else, with the network off. A copy and
+ * not a mount: the code under test cannot touch the files that are about to be committed, and it works
+ * with an engine that cannot reach this machine's disk.
  *
- *   1. Any test or install with a side effect reaches the developer's machine, and two parallel
- *      iterations share one dependency tree.
- *   2. Of the 53 language adapters, only those already installed on the host can run — so polyglot
- *      support is theoretical on a bare machine.
- *
- * This module runs a verification step inside a per-project container instead: the worktree mounted
- * and nothing else, **network off by default** with opt-in per step for dependency resolution, and a
- * dependency cache keyed by the lockfile so a warm run stays near the current speed.
- *
- * ── The rule that matters most ──────────────────────────────────────────────────────────────────
- * When no container runtime exists, this falls back to running on the host exactly as before — and
- * SAYS SO. `isolationStatus()` reports `isolated: false` with the reason, and that flows into the
- * run record. A verification that quietly ran on the host while the UI implied a sandbox would be
- * worse than no isolation at all, because the operator would trust a guarantee they did not have.
+ * Three rules:
+ *   - It never claims more than it did. Every result says `isolated`, and why not when it is false.
+ *   - Only a missing engine, image or toolchain sends a suite to this machine. Anything the project's own
+ *     files can cause — a dependency that cannot be downloaded, a tree that cannot be copied — is a failed
+ *     check, or the change under test would decide for itself to run outside.
+ *   - WHERE A SUITE RUNS IS NEVER UP TO THE REPOSITORY. The image comes from the table below or from the
+ *     operator's setting. It used to be read from the repository's own devcontainer.json, so a change
+ *     could name an image that does not exist and be run on the host instead.
  */
 
 const lg = log.for('container');
 
-/* --------------------------- runtime detection ---------------------------- */
-
-// A CLI on PATH is not a runtime: `docker` is installed on plenty of machines whose daemon is not
-// running (this one included). Both facts have to be checked, and the daemon probe is what actually
-// decides — so the answer is cached briefly rather than paid on every step of every phase.
-let _probe = null;
-let _probedAt = 0;
-const PROBE_TTL_MS = 60_000;
-
-function probeRuntime() {
-  for (const bin of ['docker', 'podman']) {
-    try {
-      execFileSync(bin, ['info', '--format', '{{.ServerVersion}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 8000 });
-      return { available: true, runtime: bin, reason: null };
-    } catch (err) {
-      const msg = String(err?.stderr || err?.message || '');
-      // Distinguish "not installed" from "installed but not running" — the operator's fix differs.
-      if (/ENOENT|not recognized|not found/i.test(msg)) continue;
-      return { available: false, runtime: bin, reason: `${bin} is installed but its daemon is not reachable` };
-    }
-  }
-  return { available: false, runtime: null, reason: 'no container runtime (docker or podman) is installed' };
-}
-
-/** Is a container runtime usable right now, and if not, why not? */
-export function containerRuntime({ force = false } = {}) {
-  if (!force && _probe && Date.now() - _probedAt < PROBE_TTL_MS) return _probe;
-  _probe = probeRuntime();
-  _probedAt = Date.now();
-  return _probe;
-}
+/* ----------------------------- what can run there ------------------------- */
 
 /**
- * What the operator is actually getting, in words that do not overclaim.
- * Recorded on the run so "was this verified in isolation?" has an auditable answer.
+ * The toolchains whose dependencies ISL can provide without the network being on while code runs.
+ * `fetch` only downloads: neither command executes anything that belongs to the project.
  */
-export function isolationStatus() {
-  const rt = containerRuntime();
-  return rt.available
-    ? { isolated: true, runtime: rt.runtime, detail: `verification runs in a ${rt.runtime} container with the worktree mounted and the network off` }
-    : { isolated: false, runtime: null, detail: `NOT isolated — ${rt.reason}; verification runs directly on this machine, so a test with a side effect can reach it` };
-}
-
-/* ---------------------------- image resolution ---------------------------- */
-
-// Base images by detected toolchain. Deliberately the slim official images: they are what a CI
-// pipeline for that language would use, and pulling a 2GB image to run a unit test is its own
-// failure mode.
-const TOOLCHAIN_IMAGES = {
-  javascript: 'node:22-slim',
-  typescript: 'node:22-slim',
-  python: 'python:3.12-slim',
-  go: 'golang:1.22',
-  rust: 'rust:1-slim',
-  java: 'eclipse-temurin:21-jdk',
-  ruby: 'ruby:3.3-slim',
-  php: 'php:8.3-cli',
-  dotnet: 'mcr.microsoft.com/dotnet/sdk:8.0',
-  csharp: 'mcr.microsoft.com/dotnet/sdk:8.0',
-  elixir: 'elixir:1.16-slim',
+const TOOLCHAINS = {
+  javascript: { image: 'node:22-slim' },
+  go: { image: 'golang:1', cache: '/go/pkg/mod', fetch: () => ({ command: 'go', args: ['mod', 'download'] }) },
+  rust: {
+    image: 'rust:1-slim', cache: '/usr/local/cargo/registry', env: ['CARGO_TARGET_DIR=/tmp/target'],
+    // From `/`, so cargo does not read the project's .cargo/config.toml: it can name a program to run.
+    fetch: (dir) => ({ command: 'cargo', args: ['fetch', '--manifest-path', `${dir}/Cargo.toml`], workdir: '/' }),
+  },
 };
+/** Test adapter id -> toolchain. Everything else runs on this machine, and says so. */
+const SUITE_LANGUAGE = { 'node-test': 'javascript', vitest: 'javascript', jest: 'javascript', mocha: 'javascript', go: 'go', cargo: 'rust', 'cargo-llvm-cov': 'rust' };
+export const languageOfSuite = (id) => SUITE_LANGUAGE[id] ?? null;
+
+const IMAGE_SETTING = 'verification.image';
+/** A plain image reference. It ends up in an argument list, so it can never start with a dash. */
+export const isImageReference = (ref) => typeof ref === 'string' && ref.length <= 255 && /^[a-z0-9][a-z0-9._\-/:]*(:[\w][\w.-]{0,127})?(@sha256:[a-f0-9]{64})?$/i.test(ref);
+export function verificationImage() {
+  let v = null;
+  try { v = getSetting(IMAGE_SETTING, null); } catch { /* the preflight runs with no project open */ }
+  return isImageReference(v) ? v : null;
+}
+export function setVerificationImage(ref) {
+  const v = String(ref ?? '').trim();
+  if (v && !isImageReference(v)) throw new Error(`"${v}" is not an image name`);
+  setSetting(IMAGE_SETTING, v || null);
+  return v || null;
+}
 
 /**
- * The image a project should be verified in, preferring what the repository itself declares.
- *
- * A repo that ships a devcontainer or a Dockerfile has already answered "what does this need to
- * build?" — and its answer is better than any guess from a file extension.
+ * "Isolated or not at all". Off by default: a Node project whose dependencies are installed on this
+ * machine cannot run in a container, and would be left with no tests.
  */
-export function resolveImage(repoRoot, { language = REPO_FACTS?.language } = {}) {
-  // 1. devcontainer — the closest thing to a declared dev environment.
-  for (const rel of ['.devcontainer/devcontainer.json', '.devcontainer.json']) {
-    const p = path.join(repoRoot, rel);
-    if (!fs.existsSync(p)) continue;
-    try {
-      // devcontainer.json permits comments and trailing commas; strip both before parsing.
-      const raw = fs.readFileSync(p, 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/(^|[^:])\/\/.*$/gm, '$1')
-        .replace(/,(\s*[}\]])/g, '$1');
-      const cfg = JSON.parse(raw);
-      if (cfg.image) return { image: cfg.image, source: rel };
-      const dockerFile = cfg.build?.dockerfile || cfg.dockerFile;
-      if (dockerFile) return { build: path.posix.join(path.dirname(rel), dockerFile), source: rel };
-    } catch (err) {
-      lg.warn(`${rel} could not be parsed (${err.message}) — falling back to the toolchain image`);
-    }
+const REQUIRED_SETTING = 'verification.requireIsolation';
+export function isolationRequired() {
+  try { return getSetting(REQUIRED_SETTING, 'false') === 'true'; } catch { return false; }
+}
+export const setIsolationRequired = (on) => { setSetting(REQUIRED_SETTING, on ? 'true' : 'false'); return !!on; };
+
+/** The image a suite runs in: the operator's choice, or the one for its toolchain. */
+export function resolveImage(language, chosen = verificationImage()) {
+  if (chosen) return { image: chosen, source: 'operator' };
+  const known = TOOLCHAINS[language];
+  if (known) return { image: known.image, source: 'toolchain' };
+  return { image: null, source: null, reason: `ISL cannot prepare the dependencies of ${language || 'this'} suites in a container; choose an image that already has them` };
+}
+
+/** What the operator is getting, in words that do not overclaim. */
+export function isolationStatus(engine = engineSnapshot(), chosen = verificationImage(), required = isolationRequired()) {
+  const base = { isolated: false, partial: !!engine.running, required, engineAvailable: !!engine.running, runtime: engine.running ? engine.runtime : null, image: chosen };
+  if (required) {
+    return {
+      ...base,
+      isolated: !!engine.running,
+      detail: engine.running
+        ? 'Only isolated runs are allowed: a suite, a build or a server that cannot run in a container is not run, and neither is the linter.'
+        : `Only isolated runs are allowed and there is no container engine (${engine.reason}), so no test runs at all.`,
+    };
   }
-
-  // 2. a plain Dockerfile at the root.
-  if (fs.existsSync(path.join(repoRoot, 'Dockerfile'))) return { build: 'Dockerfile', source: 'Dockerfile' };
-
-  // 3. the detected toolchain.
-  const image = TOOLCHAIN_IMAGES[String(language || '').toLowerCase()];
-  if (image) return { image, source: `detected toolchain (${language})` };
-
-  return { image: null, source: null, reason: `no devcontainer, no Dockerfile, and no base image is mapped for "${language || 'unknown'}"` };
+  if (!engine.running) return { ...base, detail: `NOT isolated: ${engine.reason}. Tests run directly on this machine, so one with a side effect can reach it.` };
+  return {
+    ...base,
+    detail: chosen
+      ? `Test suites, builds and the boot check run in ${chosen} with the network off, unless their dependencies are installed on this machine. Syntax checks run on this machine.`
+      : 'Partly isolated: suites, builds and servers in Go, Rust and dependency-free Node run in a container with the network off. Everything else, the syntax checks included, runs on this machine.',
+  };
 }
 
 /* ------------------------------ dep caching ------------------------------- */
@@ -158,113 +129,175 @@ export function depCacheKey(repoRoot, projectDir = '.') {
   return found ? h.digest('hex').slice(0, 16) : null;
 }
 
-/** Where a toolchain keeps its downloaded dependencies inside the container. */
-const CACHE_MOUNTS = {
-  javascript: '/root/.npm',
-  typescript: '/root/.npm',
-  python: '/root/.cache/pip',
-  go: '/root/go/pkg/mod',
-  rust: '/usr/local/cargo/registry',
-  java: '/root/.m2',
-  ruby: '/usr/local/bundle',
-  php: '/root/.composer',
-};
-
 /* --------------------------- command construction -------------------------- */
 
-/**
- * Build the runtime argv for one verification step.
- *
- * Exported separately from execution so the exact arguments can be asserted in a test — on a machine
- * with no daemon, the argv IS the testable surface, and "network off by default" is a claim that
- * deserves an assertion rather than a comment.
- *
- * @param {{runtime:string, image:string, worktree:string, projectDir?:string, command:string,
- *          args?:string[], network?:boolean, cacheKey?:string|null, language?:string,
- *          memory?:string, cpus?:string}} spec
- */
-export function buildRunArgs(spec) {
-  const {
-    runtime, image, worktree, projectDir = '.', command, args = [],
-    network = false, cacheKey = null, language = REPO_FACTS?.language,
-    memory = '4g', cpus = '2',
-  } = spec;
+const slashes = (p) => String(p).replace(/\\/g, '/');
+/** Where a step leaves files that ISL wants back, such as a coverage report. */
+const REPORT_DIR = '/isl-report';
+/** A project folder as the container sees it. */
+export const containerPath = (dir = '.') => {
+  const rel = slashes(dir).replace(/^\.\//, '');
+  return rel === '.' || !rel ? '/work' : `/work/${rel}`;
+};
 
-  const workdir = projectDir === '.' ? '/work' : `/work/${String(projectDir).replace(/\\/g, '/').replace(/^\.\//, '')}`;
+/**
+ * The same command, as the container sees it: the worktree is `/work`, and this process's own Node is
+ * just `node`. Null when the program belongs to this machine and cannot exist in there.
+ *
+ * Without this every JavaScript suite was started as `C:\\Program Files\\nodejs\\node.exe`, was not found,
+ * and fell back to the host.
+ */
+export function insideContainer(worktree, command, args = [], out = null) {
+  const root = slashes(worktree).replace(/\/$/, '');
+  // A report path is usually the tail of an option (`--cov-report=lcov:<path>`), so it is replaced in place.
+  const report = (value) => (out && slashes(value).includes(slashes(out)) ? slashes(value).replace(slashes(out), REPORT_DIR) : null);
+  const same = (x, y) => (process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y);
+  const map = (value) => {
+    const v = slashes(value);
+    if (same(v, root)) return '/work';
+    return same(v.slice(0, root.length + 1), `${root}/`) ? `/work/${v.slice(root.length + 1)}` : null;
+  };
+  const cmd = command === process.execPath ? 'node' : path.isAbsolute(command) ? map(command) : command;
+  if (!cmd) return null;
+  // `mvnw.cmd` and `gradlew.bat` are how Windows starts them. In there it is the script beside them, without the ending.
+  // One that is not there fails in there: a project that could answer "not in a container" would choose where its code runs.
+  if (cmd.startsWith('/work/') && /\.(cmd|bat)$/i.test(cmd)) return { command: 'sh', args: [cmd.replace(/\.(cmd|bat)$/i, ''), ...args.map((x) => map(x) ?? String(x))] };
+  return { command: cmd, args: args.map((x) => report(x) ?? map(x) ?? String(x)) };
+}
+
+/**
+ * The engine's arguments for creating the container of one step. Separate from running it so that
+ * "network off" and "nothing of this machine is mounted" are things a test can assert.
+ */
+export function buildCreateArgs({ image, projectDir = '.', command, args = [], network = false, cacheKey = null, language = null, memory = '4g', cpus = '2', workdir = null }) {
+  const kit = TOOLCHAINS[language] || {};
   const out = [
-    'run', '--rm',
-    // Nothing survives the step, and nothing outside the worktree is visible.
+    'create',
+    // Downloading an image is the operator's decision, not a side effect of a test run.
+    '--pull', 'never',
     '--network', network ? 'bridge' : 'none',
-    '--mount', `type=bind,src=${worktree},dst=/work`,
-    '--workdir', workdir,
+    '--security-opt', 'no-new-privileges',
+    '--pids-limit', '1024',
     // A runaway test must not take the operator's machine with it.
     '--memory', memory,
     '--cpus', cpus,
+    '--workdir', workdir || containerPath(projectDir),
     '--env', 'CI=true',
     '--env', 'FORCE_COLOR=0',
   ];
-
-  // The dependency cache is a NAMED VOLUME, not a bind mount: a bind would write installed packages
-  // back into the operator's filesystem, which is exactly the leak this module exists to close.
-  const cacheDir = CACHE_MOUNTS[String(language || '').toLowerCase()];
-  if (cacheKey && cacheDir) out.push('--mount', `type=volume,src=isl-deps-${cacheKey},dst=${cacheDir}`);
-
+  for (const e of kit.env || []) out.push('--env', e);
+  /*
+   * The engine's own volume: downloaded packages are never written to the operator's disk. Only the step
+   * that downloads may write to it. A suite that could would leave a doctored package for the next run,
+   * the one that compares the change with the version before it included.
+   */
+  if (cacheKey && kit.cache) out.push('--mount', `type=volume,src=isl-deps-${cacheKey},dst=${kit.cache}${network ? '' : ',readonly'}`);
   out.push(image, command, ...args);
   return out;
 }
 
+const ENGINE_MS = 60_000;
+
+const MAX_REPORT_BYTES = 64 * 1024 * 1024;
+/** What came out of a container was written by the code under test: plain files of a sane size, nothing else. */
+function keepPlainFiles(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) keepPlainFiles(p);
+    else if (!e.isFile() || fs.statSync(p).size > MAX_REPORT_BYTES) fs.rmSync(p, { force: true });
+  }
+}
+
 /**
- * Run one verification step, hermetically when possible and honestly when not.
+ * One step in a container of its own, removed afterwards. Null when the engine did not create it: that
+ * happens before anything of the project is involved, so the code under test cannot cause it.
+ */
+async function inContainer(engine, worktree, step, timeoutMs, hostRun, out = null) {
+  const made = await hostRun(engine, buildCreateArgs(step), { timeoutMs: ENGINE_MS });
+  const id = /^[0-9a-f]{12,64}$/m.exec(made.output || '')?.[0];
+  if (made.exitCode !== 0 || !id) return null;
+  try {
+    const copied = await hostRun(engine, ['cp', `${worktree}${path.sep}.`, `${id}:/work`], { timeoutMs: 2 * ENGINE_MS });
+    if (copied.exitCode !== 0) return { exitCode: 1, output: `the code could not be copied into the container\n${copied.output || ''}`, ms: copied.ms };
+    if (out) await hostRun(engine, ['cp', `${out}${path.sep}.`, `${id}:${REPORT_DIR}`], { timeoutMs: ENGINE_MS });
+    const ran = await hostRun(engine, ['start', '--attach', id], { timeoutMs });
+    if (out) {
+      await hostRun(engine, ['cp', `${id}:${REPORT_DIR}/.`, out], { timeoutMs: ENGINE_MS });
+      keepPlainFiles(out);
+    }
+    return ran;
+  } finally {
+    // Also what stops it after a timeout: killing the client leaves the container running.
+    await hostRun(engine, ['rm', '--force', id], { timeoutMs: ENGINE_MS });
+  }
+}
+
+const _commandInImage = new Set();
+/** Asked of a FRESH container that never sees the worktree, so the code under test has no say in it. */
+async function commandInImage(engine, image, command, hostRun) {
+  const key = `${engine}\0${image}\0${command}`;
+  // Only a yes is remembered: after a no, somebody may have downloaded the image.
+  if (!_commandInImage.has(key)) {
+    const probe = await hostRun(engine, ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'sh', image, '-c', 'command -v "$1"', 'sh', command], { timeoutMs: 60_000 });
+    if (probe.spawnError || probe.exitCode !== 0) return false;
+    _commandInImage.add(key);
+  }
+  return true;
+}
+
+/** Dependencies linked from the real checkout: they exist on this machine only, built for it. */
+const hasLinkedModules = (worktree, projectDir) => ['.', projectDir].some((d) => {
+  try { return fs.lstatSync(path.join(worktree, d, 'node_modules')).isSymbolicLink(); } catch { return false; }
+});
+
+const _fetched = new Set();
+
+/**
+ * Run one verification step, in a container when possible.
  *
- * Returns the same `{ exitCode, output, ms }` shape as the host runner, plus `isolated` and — when
- * it is false — `isolationReason`. Callers that ignore those two fields still work exactly as
- * before; callers that report to a human should not ignore them.
+ * Returns what the host runner returns, plus `isolated` and, when it is false, `isolationReason`. With
+ * `requireIsolation` on, a step that cannot be isolated comes back `refused` and nothing was executed.
  *
- * @param {{worktree:string, projectDir?:string, command:string, args?:string[], network?:boolean,
- *          timeoutMs?:number, language?:string}} spec
+ * @param {{worktree:string, projectDir?:string, command:string, args?:string[], timeoutMs?:number, language?:string|null, out?:string|null}} spec
+ *   `out`: an empty folder of this machine that receives the files the step writes for ISL;
+ *   `here`: what to do on this machine instead of the command, for a step that is more than one
  * @param {(cmd:string, args:string[], opts:object) => Promise<{exitCode:number,output:string,ms:number}>} hostRun
- *   the existing host runner, used verbatim as the fallback
  */
 export async function runVerification(spec, hostRun) {
-  const { worktree, projectDir = '.', command, args = [], network = false, timeoutMs = 300_000, language } = spec;
-  const cwd = projectDir === '.' ? worktree : path.join(worktree, projectDir);
+  const { worktree, projectDir = '.', command, args = [], timeoutMs = 300_000, language = null, out = null, here = null } = spec;
+  const onHost = async (isolationReason) => (isolationRequired()
+    ? { exitCode: -1, spawnError: true, refused: true, output: `not run: ${isolationReason}`, ms: 0, isolated: false, isolationReason }
+    : { ...(await (here ? here() : hostRun(command, args, { cwd: path.join(worktree, projectDir), timeoutMs }))), isolated: false, isolationReason });
 
-  const rt = containerRuntime();
-  if (!rt.available) {
-    const r = await hostRun(command, args, { cwd, timeoutMs });
-    return { ...r, isolated: false, isolationReason: rt.reason };
+  const rt = await currentEngine();
+  if (!rt.running) return onHost(rt.reason);
+  if (hasLinkedModules(worktree, projectDir)) return onHost('its dependencies are installed on this machine, for this machine');
+  const img = resolveImage(language);
+  if (!img.image) return onHost(img.reason);
+  const inside = insideContainer(worktree, command, args, out);
+  if (!inside) return onHost(`${path.basename(command)} belongs to this machine and does not exist in a container`);
+  if (!inside.command.startsWith('/work/') && !(await commandInImage(rt.bin, img.image, inside.command, hostRun))) {
+    return onHost(`${img.image} is not on this machine, or does not contain ${inside.command}`);
   }
 
-  const img = resolveImage(worktree, { language });
-  if (!img.image) {
-    // A Dockerfile that still needs building is a real case, but building it silently on the
-    // critical path of a verification step is not something to do behind the operator's back.
-    const reason = img.build
-      ? `${img.source} defines a Dockerfile that has not been built into an image yet`
-      : img.reason;
-    const r = await hostRun(command, args, { cwd, timeoutMs });
-    return { ...r, isolated: false, isolationReason: reason };
+  const lock = depCacheKey(worktree, projectDir);
+  const cacheKey = lock && `${String(ACTIVE_PROJECT_ID ?? 'none').replace(/[^a-z0-9_.-]/gi, '-')}-${lock}`;
+  const step = { image: img.image, projectDir, cacheKey, language };
+  const isolated = { isolated: true, runtime: rt.runtime, image: img.image, imageSource: img.source };
+  const noContainer = () => {
+    lg.warn(`${rt.runtime} could not create a container from ${img.image}`);
+    return onHost(`${rt.runtime} could not create a container from ${img.image}`);
+  };
+
+  const fetch = TOOLCHAINS[language]?.fetch?.(containerPath(projectDir));
+  if (fetch && cacheKey && !_fetched.has(`${language}:${cacheKey}`)) {
+    const got = await inContainer(rt.bin, worktree, { ...step, ...fetch, network: true }, timeoutMs, hostRun);
+    if (!got) return noContainer();
+    // The project's own files decide what is downloaded, so this is their failure and not a way out.
+    if (got.exitCode !== 0) return { ...got, ...isolated, output: `the dependencies could not be downloaded\n${got.output || ''}` };
+    _fetched.add(`${language}:${cacheKey}`);
   }
 
-  const runArgs = buildRunArgs({
-    runtime: rt.runtime,
-    image: img.image,
-    worktree,
-    projectDir,
-    command,
-    args,
-    network,
-    cacheKey: depCacheKey(worktree, projectDir),
-    language,
-  });
-
-  const r = await hostRun(rt.runtime, runArgs, { cwd: worktree, timeoutMs });
-  // An image that is not present locally fails before the step ever runs. Falling back is right —
-  // refusing to verify at all would be worse — but it must be reported as a non-isolated run.
-  if (r.exitCode !== 0 && /Unable to find image|manifest unknown|pull access denied/i.test(r.output || '')) {
-    lg.warn(`image ${img.image} is not available — falling back to host verification`);
-    const host = await hostRun(command, args, { cwd, timeoutMs });
-    return { ...host, isolated: false, isolationReason: `the image ${img.image} could not be pulled` };
-  }
-  return { ...r, isolated: true, runtime: rt.runtime, image: img.image, imageSource: img.source };
+  const r = await inContainer(rt.bin, worktree, { ...step, ...inside }, timeoutMs, hostRun, out);
+  return r ? { ...r, ...isolated } : noContainer();
 }

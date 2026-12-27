@@ -1,205 +1,161 @@
-import { useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
 import { useResource } from '../hooks.js';
-import { CardHead, Empty, SeverityPill, Spinner, ago } from '../components/ui.jsx';
+import { CardHead, Empty, PageHeader, Spinner, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
+import { useAction } from '../components/ship/useAction.js';
+import { FINDING_KIND, SEVERITY, word } from '../components/ship/words.js';
+import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
-/** LLMs sometimes return list items as objects; coerce anything to readable text. */
+const CLOUDS = { gcp: 'GCP', aws: 'AWS' };
+const LEVEL = { high: 'bg-rose-500/15 text-rose-300', medium: 'bg-amber-500/15 text-amber-300', low: 'bg-slate-500/15 text-slate-400' };
+
+/** A model sometimes answers with objects where sentences were asked for. */
 const str = (x) => {
   if (x == null) return '';
-  if (typeof x === 'string') return x;
   if (typeof x !== 'object') return String(x);
-  if (x.risk && x.mitigation) return `${x.risk} — ${x.mitigation}`;
-  return x.step || x.title || x.name || x.description || x.change || x.text || Object.values(x).filter((v) => typeof v === 'string').join(' — ') || JSON.stringify(x);
+  if (x.risk && x.mitigation) return `${x.risk}: ${x.mitigation}`;
+  return x.step || x.title || x.name || x.description || x.change || x.text || Object.values(x).filter((v) => typeof v === 'string').join(' ') || JSON.stringify(x);
 };
 
-/**
- * Cloud / deployment surface. Distinct tabs for Terraform (IaC + drift against
- * landed code), GCP and AWS (detected resources + the release strategy the
- * Deployment manager defines for each).
- */
+/** Where the project is released, and whether its infrastructure still fits the code. */
 export default function Cloud({ toast }) {
-  const [tab, setTab] = useState('terraform');
-  const [busy, setBusy] = useState(null);
-
+  const [tab, setTab] = useFilter('show', 'terraform');
+  const [busy, run] = useAction();
   const res = useResource('cloud', api.cloudReport, { interval: SAFETY_NET_MS });
-  const { data, refetch: load } = res;
 
-  if (!data) return <div className="p-4"><Resource {...res} rows={4} emptyTitle="No cloud report yet" /></div>;
-
-  const det = data.detection;
-  const run = (key, fn, msg) => async () => {
-    setBusy(key);
-    toast?.(msg, { type: 'info' });
-    try {
-      await fn();
-      setTimeout(load, 5000);
-    } catch (e) {
-      toast?.(e.message, { type: 'error' });
-    } finally {
-      setBusy(null);
-    }
+  // These work in the background and finish with an event that refreshes the page.
+  const start = async (name, fn) => {
+    const r = await run(name, fn);
+    if (r) toast?.(r.busy ? tr('It is already working on it') : tr('Started. The result shows up here when it is ready.'), { type: 'info' });
   };
-
-  const TABS = [
-    ['terraform', `Terraform${det.terraform.fileCount ? ` (${det.terraform.fileCount})` : ''}`],
-    ['gcp', `GCP${det.gcp.active ? ' ●' : ''}`],
-    ['aws', `AWS${det.aws.active ? ' ●' : ''}`],
-  ];
+  const resolve = async (id) => { await run(`f${id}`, () => api.resolveTerraform(id)); res.refetch(); };
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Stat label="Cloud target" value={det.clouds.length ? det.clouds.map((c) => c.toUpperCase()).join(' + ') : '—'} />
-        <Stat label="Terraform files" value={det.terraform.fileCount} />
-        <Stat label="IaC resources" value={det.terraform.resourceCount} />
-        <Stat label="TF findings" value={data.terraformFindings.length} tone={data.terraformFindings.length ? 'warn' : 'ok'} />
-      </div>
-
-      <div className="flex gap-1">
-        {TABS.map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} className={`rounded-lg px-3 py-1.5 text-[12px] ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'terraform' && <Terraform det={det} findings={data.terraformFindings} busy={busy} run={run} load={load} />}
-      {tab === 'gcp' && <CloudTab cloud="gcp" det={det.gcp} plan={data.plans.gcp} busy={busy} run={run} />}
-      {tab === 'aws' && <CloudTab cloud="aws" det={det.aws} plan={data.plans.aws} busy={busy} run={run} />}
-    </div>
-  );
-}
-
-function Terraform({ det, findings, busy, run, load }) {
-  return (
-    <div className="space-y-4">
-      <div className="card p-4">
-        <div className="mb-2 flex items-center gap-2">
-          <span className="card-title">Infrastructure as Code</span>
-          <div className="flex-1" />
-          <button disabled={busy} onClick={run('tf', api.terraformCheck, 'Checking whether landed code needs Terraform changes…')} className="btn-primary">
-            {busy === 'tf' ? <Spinner /> : '▶'} Check drift vs code
-          </button>
-        </div>
-        {det.terraform.present ? (
-          <>
-            <div className="flex flex-wrap gap-1.5">
-              {det.terraform.providers.map((p) => <span key={p} className="pill bg-violet-500/15 text-violet-300">{p}</span>)}
-              <span className="pill bg-ink-800 text-slate-400">{det.terraform.resourceCount} resources</span>
-            </div>
-            {det.terraform.resourceTypes.length > 0 && (
-              <div className="mt-2 text-[11px] text-slate-500">{det.terraform.resourceTypes.slice(0, 16).join(', ')}{det.terraform.resourceTypes.length > 16 ? '…' : ''}</div>
-            )}
-            <div className="mt-3 max-h-52 space-y-0.5 overflow-y-auto rounded-lg border border-ink-800 bg-ink-950/40 p-2">
-              {det.terraform.files.map((f) => (
-                <div key={f} className="font-mono text-[11px] text-slate-400">📄 {f}</div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <Empty icon="🏗" title="No Terraform in this project" hint="If the project uses another IaC tool, the deploy strategy still covers it." />
-        )}
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-          <span className="card-title">Terraform drift findings ({findings.length})</span>
-        </div>
-        <div className="divide-y divide-ink-800">
-          {findings.map((f) => (
-            <div key={f.id} className="flex items-start gap-3 px-3 py-2.5">
-              <SeverityPill severity={f.severity} />
-              <div className="min-w-0 flex-1">
-                <div className="text-[12px] text-slate-300">{f.message}</div>
-                {f.suggestion && <div className="mt-0.5 text-[11px] text-emerald-300/80">→ {f.suggestion}</div>}
-                <div className="mt-0.5 font-mono text-[10px] text-slate-600">{f.relPath || '(general)'} · {f.kind} · {ago(f.ts)}</div>
+      <PageHeader title={tr('Where it is released')} subtitle={tr('What ISL found in the project about cloud and infrastructure, and how to release it there.')} />
+      <Resource {...res} isEmpty={(d) => !d?.detection} emptyIcon="cloud" emptyTitle={tr('Nothing to show')} rows={4}>
+        {(d) => {
+          const { terraform = {}, clouds = [] } = d.detection;
+          const findings = d.terraformFindings || [];
+          return (
+            <div className="space-y-4">
+              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <Stat label={tr('Cloud found')} value={clouds.length ? clouds.map((c) => c.toUpperCase()).join(' + ') : '—'} />
+                <Stat label={tr('Terraform files')} value={terraform.fileCount ?? terraform.files?.length ?? 0} />
+                <Stat label={tr('Resources described')} value={terraform.resourceCount ?? 0} />
+                <Stat label={tr('To put right')} value={findings.length} warn={findings.length > 0} />
+              </dl>
+              <div role="group" aria-label={tr('Sections')} className="flex gap-1">
+                {[['terraform', 'Terraform'], ...Object.entries(CLOUDS)].map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`rounded-lg px-3 py-1.5 text-[12px] ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>{label}</button>
+                ))}
               </div>
-              <button onClick={() => api.resolveTerraform(f.id).then(load)} className="btn-ghost">Resolve</button>
+              {tab === 'terraform'
+                ? <Infrastructure terraform={terraform} findings={findings} busy={busy} onCheck={() => start('tf', api.terraformCheck)} onResolve={resolve} />
+                : <Strategy key={tab} cloud={CLOUDS[tab]} found={d.detection[tab] || {}} plan={d.plans?.[tab]} busy={busy} onDefine={() => start('plan', () => api.defineStrategy(tab))} />}
             </div>
-          ))}
-          {!findings.length && <Empty icon="✓" title="No infrastructure drift" hint="Landed code changes are consistent with the Terraform. Every commit is checked automatically." />}
-        </div>
-      </div>
+          );
+        }}
+      </Resource>
     </div>
   );
 }
 
-function CloudTab({ cloud, det, plan, busy, run }) {
-  const label = cloud.toUpperCase();
+function Infrastructure({ terraform: t, findings, busy, onCheck, onResolve }) {
+  const types = t.resourceTypes || [];
   return (
-    <div className="space-y-4">
-      <div className="card p-4">
-        <div className="mb-2 flex items-center gap-2">
-          <span className="card-title">{label} deployment surface</span>
-          {det.active ? <span className="pill bg-emerald-500/15 text-emerald-300">detected</span> : <span className="pill bg-ink-800 text-slate-400">not detected</span>}
-          <div className="flex-1" />
-          <button disabled={busy} onClick={run(`s-${cloud}`, () => api.defineStrategy(cloud), `Defining the ${label} release strategy…`)} className="btn-primary">
-            {busy === `s-${cloud}` ? <Spinner /> : '✦'} {plan ? 'Redefine' : 'Define'} release strategy
-          </button>
-        </div>
-        {det.signals.length ? (
-          <ul className="list-disc space-y-0.5 pl-5 text-[12px] text-slate-400">
-            {det.signals.map((s, i) => <li key={i}>{str(s)}</li>)}
-          </ul>
-        ) : (
-          <p className="text-[12px] text-slate-500">No {label}-specific signals detected. You can still define a strategy for deploying to {label}.</p>
-        )}
-      </div>
+    <>
+      <section className="card">
+        <CardHead title={tr('Infrastructure in the project')}>
+          {t.present && <button type="button" disabled={!!busy} onClick={onCheck} className="btn-primary">{busy === 'tf' ? <Spinner /> : <Icon name="play" />} {tr('Compare with the code')}</button>}
+        </CardHead>
+        {!t.present
+          ? <Empty icon="box" title={tr('No Terraform in this project')} hint={tr('That is fine. You can still ask for a release plan: ISL reads whatever the project uses.')} />
+          : (
+            <div className="space-y-2 p-3 text-[11px] text-slate-400">
+              <p>{tr('Providers: {names}', { names: (t.providers || []).join(', ') || '—' })}</p>
+              {types.length > 0 && <p className="break-words text-slate-500">{types.slice(0, 16).join(', ')}{types.length > 16 ? '…' : ''}</p>}
+              <ul className="max-h-52 space-y-0.5 overflow-y-auto rounded-lg border border-ink-800 bg-ink-950/40 p-2 font-mono">
+                {(t.files || []).map((f) => <li key={f} className="break-all"><Icon name="file" /> {f}</li>)}
+              </ul>
+            </div>
+          )}
+      </section>
+      <section className="card">
+        <CardHead title={tr('Where infrastructure and code disagree')} />
+        {findings.length === 0
+          ? <Empty icon="check" title={tr('Nothing to put right')} hint={t.present ? tr('Every commit is compared with the infrastructure by itself.') : null} />
+          : (
+            <ul className="divide-y divide-ink-800">
+              {findings.map((f) => (
+                <li key={f.id} className="flex flex-wrap items-start gap-3 px-3 py-2.5">
+                  <span className={`pill ${LEVEL[f.severity] || LEVEL.low}`}>{word(SEVERITY, f.severity)}</span>
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="text-[12px] text-slate-300">{say(f.message)}</p>
+                    {f.suggestion && <p className="mt-0.5 text-[11px] text-emerald-300">{f.suggestion}</p>}
+                    <p className="mt-0.5 break-all text-[11px] text-slate-500">{[f.relPath, f.kind && word(FINDING_KIND, f.kind), f.ts && ago(f.ts)].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  <button type="button" disabled={!!busy} onClick={() => onResolve(f.id)} className="btn-ghost">{tr('Mark as solved')}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+      </section>
+    </>
+  );
+}
 
-      {plan ? (
-        <div className="card p-4">
-          <div className="mb-2 flex items-center gap-2">
-            <span className="card-title">Release strategy · {plan.strategy}</span>
-            <span className="pill bg-ink-800 text-slate-400">{plan.environment}</span>
-<span className="text-[10px] text-slate-600">{ago(plan.ts)}</span>
+function Strategy({ cloud, found, plan: p, busy, onDefine }) {
+  const signals = found.signals || [];
+  return (
+    <>
+      <section className="card">
+        <CardHead title={tr('What ISL found about {cloud}', { cloud })}>
+          <button type="button" disabled={!!busy} onClick={onDefine} className="btn-primary">{busy === 'plan' ? <Spinner /> : <Icon name="spark" />} {p ? tr('Write the plan again') : tr('Write a release plan')}</button>
+        </CardHead>
+        <div className="p-3 text-[12px] text-slate-400">
+          {signals.length
+            ? <ul className="list-disc space-y-0.5 pl-5">{signals.map((s, i) => <li key={i}>{str(s)}</li>)}</ul>
+            : <p>{tr('No trace of {cloud} in this project. You can ask for a plan anyway.', { cloud })}</p>}
+        </div>
+      </section>
+      {p ? (
+        <section className="card">
+          <CardHead title={tr('Release plan')}><span className="text-[11px] text-slate-500">{[p.strategy, p.environment, p.ts && ago(p.ts)].filter(Boolean).join(' · ')}</span></CardHead>
+          <div className="space-y-3 p-3 text-[12px] text-slate-300">
+            {p.summary && <p className="text-[13px] leading-relaxed">{str(p.summary)}</p>}
+            <Part title={tr('Before you start')} items={p.prerequisites} />
+            <Part title={tr('Steps')} items={p.steps} ordered />
+            <Part title={tr('Changes to the infrastructure')} items={p.terraform} />
+            <Part title={tr('How to go back')} items={p.rollback ? [p.rollback] : []} />
+            <Part title={tr('Risks')} items={p.risks} />
           </div>
-          {plan.summary && <p className="text-[13px] leading-relaxed text-slate-300">{str(plan.summary)}</p>}
+        </section>
+      ) : <Empty icon="rocket" title={tr('No release plan yet')} hint={tr('ISL writes one for {cloud} from what the project really contains: the steps, the risks and how to go back.', { cloud })} />}
+    </>
+  );
+}
 
-          {plan.prerequisites?.length > 0 && (
-            <Section title="Prerequisites">
-              <ul className="list-disc space-y-0.5 pl-5 text-[12px] text-slate-400">{plan.prerequisites.map((s, i) => <li key={i}>{str(s)}</li>)}</ul>
-            </Section>
-          )}
-          {plan.steps?.length > 0 && (
-            <Section title="Deploy steps">
-              <ol className="list-decimal space-y-1 pl-5 text-[12px] text-slate-300">{plan.steps.map((s, i) => <li key={i}>{str(s)}</li>)}</ol>
-            </Section>
-          )}
-          {plan.terraform?.length > 0 && (
-            <Section title="Infrastructure changes this release needs">
-              <ul className="list-disc space-y-0.5 pl-5 text-[12px] text-violet-300/90">{plan.terraform.map((s, i) => <li key={i}>{str(s)}</li>)}</ul>
-            </Section>
-          )}
-          {plan.rollback && (
-            <Section title="Rollback">
-              <p className="text-[12px] text-slate-300">{str(plan.rollback)}</p>
-            </Section>
-          )}
-          {plan.risks?.length > 0 && (
-            <Section title="Risks">
-              <ul className="list-disc space-y-0.5 pl-5 text-[12px] text-amber-300/80">{plan.risks.map((s, i) => <li key={i}>{str(s)}</li>)}</ul>
-            </Section>
-          )}
-        </div>
-      ) : (
-        <Empty icon="🚀" title={`No ${label} release strategy yet`} hint={`Press “Define release strategy” — the Deployment manager will produce a concrete, ${label}-specific plan grounded in this project's stack and IaC.`} />
-      )}
+function Part({ title, items, ordered }) {
+  if (!items?.length) return null;
+  const List = ordered ? 'ol' : 'ul';
+  return (
+    <div>
+      <h3 className="text-[11px] font-medium text-slate-500">{title}</h3>
+      {items.length === 1 && !ordered
+        ? <p className="mt-1">{str(items[0])}</p>
+        : <List className={`mt-1 space-y-1 pl-5 ${ordered ? 'list-decimal' : 'list-disc'}`}>{items.map((s, i) => <li key={i}>{str(s)}</li>)}</List>}
     </div>
   );
 }
 
-const Section = ({ title, children }) => (
-  <div className="mt-3">
-    <div className="stat-label">{title}</div>
-    <div className="mt-1">{children}</div>
-  </div>
-);
-
-const Stat = ({ label, value, tone }) => (
+const Stat = ({ label, value, warn }) => (
   <div className="card p-3">
-    <div className="stat-label">{label}</div>
-    <div className={`stat mt-1 ${tone === 'warn' ? 'text-amber-400' : tone === 'ok' ? 'text-emerald-400' : 'text-white'}`}>{value}</div>
+    <dt className="text-[11px] text-slate-500">{label}</dt>
+    <dd className={`stat mt-1 ${warn ? 'text-amber-400' : 'text-white'}`}>{value}</dd>
   </div>
 );

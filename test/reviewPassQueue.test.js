@@ -8,6 +8,7 @@ import { openProjectDb, initCoreSchema, closeProjectDb, db } from '../src/db.js'
 import { setSetting, upsertAgent } from '../src/db.js';
 import { WORKER_ID, enqueue as enqueueJob } from '../src/core/workQueue.js';
 import { Orchestrator } from '../src/orchestrator.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * LA CODA DELLE PASSATE DI REVISIONE SOPRAVVIVE AL PROCESSO.
@@ -46,7 +47,7 @@ const makeOrchestrator = (deps = {}) => {
 };
 
 before(() => {
-  dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-revq-')), 'p.sqlite');
+  dbFile = path.join(tempDir('revq'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
   upsertAgent({ id: AGENT, name: 'Reviewer', objective: 'review', systemPrompt: 'review' });

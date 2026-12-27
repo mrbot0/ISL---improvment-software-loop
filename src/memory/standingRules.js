@@ -1,123 +1,114 @@
 /**
- * REGOLE PERMANENTI — ciò che ISL ha imparato rompendo software vero.
+ * STANDING RULES — what ISL learned by breaking real software.
  *
- * Le lezioni in `lessons.js` sono REATTIVE: si insegnano dopo un fallimento, indicizzate sul codice
- * del classificatore. Queste sono PREVENTIVE. Entrano in ogni prompt di pianificazione e di
- * implementazione, sempre, perché il fallimento che descrivono non si presenta come un errore da
- * classificare: si presenta come una run verde.
+ * The lessons in `lessons.js` are REACTIVE: they are taught after a failure, indexed by the code of the
+ * classifier. These are PREVENTIVE. They go into every planning and implementation prompt, always, because
+ * the failure they describe does not show up as an error to classify: it shows up as a green run.
  *
- * Ogni regola qui è stata pagata. Le quattro voci sono le quattro rotture che ISL ha prodotto su
- * un'applicazione in produzione, tutte con la pipeline al verde e il reviewer soddisfatto — una di
- * esse con 95 su 100. Nessuna era un bug di sintassi, nessuna un test rosso, nessuna un boot fallito.
+ * Every rule here was paid for. They are breakages ISL caused in an application people were using, all with
+ * the pipeline green and the reviewer satisfied, one of them with 95 out of 100. None was a syntax error,
+ * none a red test, none a failed start.
  *
- * NIENTE QUI NOMINA QUEL PROGETTO. Una regola scritta come "attenzione a SearchBar.jsx" non insegna
- * nulla: vale per un file di un repository e ISL ne governa molti. Quello che si ripete non è il
- * file, è la FORMA dell'errore — un simbolo letto dove non è legato, un limite scritto due volte in
- * due punti, un controllo di sicurezza che in caso di guasto lascia passare, una stringa che esiste
- * in una lingua sola. Quelle forme ricorrono in qualsiasi linguaggio e qualsiasi dominio.
+ * NOTHING HERE NAMES THAT PROJECT. A rule about one file teaches nothing, and ISL looks after many
+ * repositories. What comes back is not the file, it is the SHAPE of the mistake: a symbol read where it is
+ * not bound, a limit written twice, a safety check that lets everything through when it breaks.
  *
- * Il criterio per aggiungerne una: un difetto che è ARRIVATO ALL'UTENTE attraversando tutti i gate.
- * Se un gate deterministico l'avrebbe preso, la sede giusta è il gate, non un prompt — un modello a
- * cui si chiede di ricordare venti regole ne rispetta poche. Sono quattro, e restano poche.
+ * To add one: a defect that REACHED PEOPLE through every gate. If a deterministic gate would have caught it,
+ * the gate is the right place, not a prompt: a model asked to remember twenty rules keeps few of them.
  */
 
 export const STANDING_RULES = [
   {
     id: 'scope-binding',
-    title: 'Un simbolo va legato nell’unità che lo usa',
-    /** Ciò che finisce nel prompt. Seconda persona, imperativo, con il perché. */
+    title: 'A symbol is bound in the unit that uses it',
+    /** What goes into the prompt: second person, imperative, with the reason. */
     rule: [
-      'OGNI NOME CHE USI DEVE ESSERE LEGATO NELL’AMBITO IN CUI LO SCRIVI. Che sia un import, un',
-      'parametro, una variabile o il risultato di un hook: se lo leggi in una funzione o in un',
-      'componente, deve essere legato LÌ, non in un fratello e non nel genitore. Copiare una riga da',
-      'un componente che aveva l’hook dentro uno che non ce l’ha produce codice che compila, supera i',
-      'test che non toccano quel ramo, avvia il servizio senza un lamento, e va in eccezione appena',
-      'un utente apre quel pannello. È già successo: una modifica valutata 95 su 100 ha reso',
-      'inutilizzabile la barra di ricerca di un sito in produzione.',
+      'EVERY NAME YOU USE MUST BE BOUND IN THE SCOPE WHERE YOU WRITE IT. An import, a parameter, a',
+      'variable, the result of a call: if you read it in a function, it must be bound THERE, not in a',
+      'sibling and not in the caller. Copying a line from a function that had the name into one that',
+      'does not gives code that builds, passes the tests that do not reach that branch, starts without',
+      'a complaint, and fails the moment someone uses that part. It has happened: a change graded 95',
+      'out of 100 made the search of a running product unusable.',
     ].join('\n'),
     audience: ['planner', 'implementer'],
   },
   {
     id: 'single-source-limit',
-    title: 'Un limite si scrive una volta sola',
+    title: 'A limit is written once',
     rule: [
-      'QUANDO DUE PUNTI DEL CODICE DEVONO CONCORDARE SU UN NUMERO, DERIVANE UNO DALL’ALTRO. Il tetto',
-      'del body di una richiesta e la dimensione massima per elemento; il numero di elementi accettati',
-      'dal validatore e quello che il client invia; il timeout del chiamante e quello del chiamato.',
-      'Due costanti scritte a mano in due file non restano d’accordo: la prima modifica che tocca una',
-      'sola delle due crea un limite che il client supera e il server rifiuta, e il fallimento non',
-      'assomiglia a un limite superato — assomiglia a una connessione interrotta a metà. È già',
-      'successo: un tetto sul corpo della richiesta più basso della somma degli allegati che lo stesso',
-      'endpoint dichiarava di accettare ha interrotto ogni invio a metà, e la funzione è rimasta rotta',
-      'per giorni perché l’errore diceva "richiesta annullata" e non "troppo grande". Calcola il',
-      'valore dipendente da quello autorevole, nello stesso modulo, con un commento che lo dice.',
+      'WHEN TWO PLACES IN THE CODE HAVE TO AGREE ON A NUMBER, DERIVE ONE FROM THE OTHER. The largest',
+      'request accepted and the largest item in it; how many items the validator takes and how many the',
+      'client sends; the timeout of the caller and that of the called. Two constants typed in two files',
+      'do not stay in agreement: the first change that touches only one creates a limit the client',
+      'exceeds and the server refuses, and the failure does not look like a limit, it looks like a',
+      'connection cut half way. It has happened: a cap on the request, lower than the sum of the',
+      'attachments the same endpoint said it accepted, stopped every upload, and it stayed broken for',
+      'days because the error said "request cancelled" and not "too large". Compute the dependent value',
+      'from the authoritative one, in the same module, with a comment that says so.',
     ].join('\n'),
     audience: ['planner', 'implementer'],
   },
   {
     id: 'fail-closed',
-    title: 'Un controllo di sicurezza che si guasta deve bloccare',
+    title: 'A safety check that breaks must block',
     rule: [
-      'MODERAZIONE, AUTORIZZAZIONE E VALIDAZIONE VANNO IN FAIL-CLOSED. Se il controllo non ha potuto',
-      'esprimersi — la rete è caduta, il servizio ha risposto 500, la richiesta è andata in timeout —',
-      'l’esito è RIFIUTO, non passaggio. Un catch che ingoia l’errore e prosegue trasforma ogni',
-      'disservizio in un’assenza totale di controllo, e nessun test lo vede perché nei test la rete',
-      'funziona. È già successo: un filtro immagini che falliva in apertura ha lasciato pubblicare la',
-      'foto di un’arma. Se un rifiuto in caso di guasto è inaccettabile per il prodotto, quella è una',
-      'decisione di prodotto: dichiarala nel task e rendila visibile all’utente, non implicita in un catch.',
+      'MODERATION, AUTHORISATION AND VALIDATION FAIL CLOSED. If the check could not answer (the network',
+      'is down, the service returned an error, the request timed out) the outcome is a REFUSAL, not a',
+      'pass. A handler that swallows the error and goes on turns every outage into no check at all, and',
+      'no test sees it because in the tests the network works. It has happened: an image filter that',
+      'let everything through when it failed published a picture that was never allowed. If refusing',
+      'during an outage is not acceptable for the product, that is a product decision: state it in the',
+      'task and show it to the user, do not leave it implied in an error handler.',
     ].join('\n'),
     audience: ['planner', 'implementer', 'security'],
   },
   {
     id: 'user-strings-localised',
-    title: 'Il testo che l’utente legge passa dal sistema di traduzione',
+    title: 'What people read goes through the translation system',
     rule: [
-      'NESSUNA STRINGA VISIBILE ALL’UTENTE VA SCRITTA IN CHIARO NEL CODICE, e la chiave che introduci',
-      'deve esistere in TUTTE le lingue già presenti nel progetto, nella forma che il resolver del',
-      'progetto sa leggere. Aggiungerla a una lingua sola non produce un errore: produce un’interfaccia',
-      'che ricade nella lingua di sviluppo per tutti gli altri utenti, il che sembra funzionante a chi',
-      'scrive il codice e non lo è per chi lo usa. Vale anche per il testo generato: se il sistema ha',
-      'una lingua attiva, passala al modello e chiedi esplicitamente l’output in quella lingua —',
-      'altrimenti risponderà nella lingua del prompt, che è quella di chi ha scritto il prompt.',
+      'IN A PROJECT THAT HAS TRANSLATIONS, NO TEXT A PERSON READS IS WRITTEN IN THE CODE, and the key you',
+      'add must exist in ALL the languages the project already has, in the form its own lookup can read.',
+      'Adding it to one language only does not raise an error: it gives an interface that falls back to',
+      'the language of the developers for everyone else, which looks fine to whoever writes the code and',
+      'is not for whoever uses it. The same holds for generated text: if there is an active language,',
+      'pass it to the model and ask for the output in that language, otherwise it answers in the',
+      'language of the prompt.',
     ].join('\n'),
     audience: ['planner', 'implementer', 'frontend', 'ux'],
   },
   {
     id: 'layout-contract',
-    title: 'Cambiare il modello di layout riapre il contratto di ogni figlio',
+    title: 'Changing the layout model reopens the contract of every child',
     rule: [
-      'SE CAMBI IL CONTENITORE, RIDICHIARA IL DIMENSIONAMENTO DI OGNI FIGLIO. Passare da una griglia',
-      'a una riga flessibile, invertire la direzione, cambiare il display: in tutti questi casi le',
-      'regole che davano dimensione ai figli smettono di valere, e i valori di default che subentrano',
-      'sono quasi sempre "dimensionati sul contenuto". Il risultato non è una pagina rotta che salta',
-      'all’occhio: è una colonna che si restringe, un pannello che lascia metà schermo vuoto, un',
-      'campo di input spinto sotto la piega. Compila, i test passano, l’applicazione si avvia. È già',
-      'successo: un task che doveva aggiungere la modifica dei messaggi ha riscritto il contenitore',
-      'della pagina e ha dimenticato di dichiarare che la colonna della conversazione doveva',
-      'espandersi; si è ridotta a un terzo della larghezza e il campo di scrittura è finito fuori',
-      'schermo. Se il task non riguarda il layout, NON riscrivere il contenitore: fai la modifica',
-      'dentro la struttura che trovi.',
+      'IF YOU CHANGE THE CONTAINER, STATE THE SIZE OF EVERY CHILD AGAIN. Going from a grid to a row,',
+      'turning the direction round, changing how it is displayed: the rules that gave the children their',
+      'size no longer hold, and the defaults that take over almost always mean "as large as the',
+      'content". The result is not a broken page anyone notices: it is a column that shrinks, a panel',
+      'that leaves half the screen empty, an input pushed out of sight. It builds, the tests pass, the',
+      'application starts. It has happened: a task that was to let people edit messages rewrote the',
+      'container of the page and did not say that the column of the conversation had to grow; it shrank',
+      'to a third of the width and the place to write ended off the screen. If the task is not about the',
+      'layout, do NOT rewrite the container: make the change inside the structure you find.',
     ].join('\n'),
     audience: ['planner', 'frontend', 'ux'],
   },
 ];
 
 /**
- * Le regole per un destinatario, pronte da concatenare in un prompt.
+ * The rules for an audience, ready to be joined to a prompt.
  *
- * `audience` è un filtro, non una gerarchia: un agente di sicurezza non ha bisogno delle regole
- * sulle traduzioni, e ogni riga che non gli serve indebolisce quelle che gli servono.
+ * `audience` is a filter, not a hierarchy: a security agent does not need the rules on translations, and
+ * every line that is of no use to it weakens the ones that are.
  */
 export function rulesFor(audience = 'implementer') {
-  // Più destinatari in una chiamata sola, non due chiamate concatenate: un task frontend è sia
-  // "implementer" sia "frontend", e sommare due risultati ripete la regola che sta in entrambi.
-  // Una regola ripetuta nello stesso prompt non pesa il doppio — segnala solo che nessuno ha riletto.
+  // Several audiences in one call, not two calls joined: a frontend task is both "implementer" and
+  // "frontend", and adding two results repeats the rule that is in both.
   const wanted = new Set([audience].flat().filter(Boolean));
   const picked = STANDING_RULES.filter((r) => r.audience.some((a) => wanted.has(a)));
   if (!picked.length) return '';
   return [
-    'REGOLE PERMANENTI — ognuna deriva da un difetto che ha raggiunto gli utenti passando per una',
-    'pipeline completamente verde. Non sono preferenze di stile.',
+    'STANDING RULES — each one comes from a defect that reached people through a completely green',
+    'pipeline. They are not preferences of style.',
     '',
     ...picked.map((r) => `• ${r.title.toUpperCase()}\n${r.rule}`),
   ].join('\n');

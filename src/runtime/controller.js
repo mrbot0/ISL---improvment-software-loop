@@ -2,14 +2,15 @@ import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { getSetting, setSetting } from '../db.js';
 import {
+  dockerReady,
   dockerStatus,
   down,
   followLogs,
-  logsTail,
   services,
   targetDir,
   up,
   WORK_BRANCH,
+  NO_COMPOSE,
   getComposeFile,
   setComposeFile,
   discoverComposeFiles,
@@ -19,6 +20,14 @@ import { ERROR_PATTERNS, applyFix, diagnoseAndFix } from './opsAgent.js';
 
 const MAX_LOG_LINES = 500;
 const MAX_HEAL_ATTEMPTS = 3;
+
+/** Where a started stack answers: what each service of the compose file opened on this machine. */
+export function whereItAnswers(list) {
+  const open = list
+    .map((s) => ({ name: s.name, ports: [...new Set(String(s.ports || '').split(',').filter(Boolean))] }))
+    .filter((s) => s.ports.length);
+  return open.length ? open.map((s) => `${s.name} ${s.ports.map((p) => `:${p}`).join(' ')}`).join(', ') : 'no port open on this machine';
+}
 
 /**
  * Runs the target project's stack for one selected target (main | work), streams its logs,
@@ -54,6 +63,8 @@ class RuntimeController {
       workBranch: WORK_BRANCH,
       composeFile: getComposeFile(),
       composeFiles: discoverComposeFiles(),
+      // Not an error: many projects are libraries or tools and have nothing to run.
+      note: getComposeFile() ? null : NO_COMPOSE,
       logs: this.logBuffer.slice(-MAX_LOG_LINES),
     };
   }
@@ -159,12 +170,24 @@ class RuntimeController {
     if (this._healTimer.unref) this._healTimer.unref();
   }
 
+  /** There is no stack to act on. That is an answer, not a failure. */
+  _nothingToStart() {
+    this.logFollower?.stop();
+    this.logFollower = null;
+    this.services = [];
+    this.lastError = null;
+    this._log(NO_COMPOSE);
+    this._setState('stopped', { note: NO_COMPOSE });
+    return this.status();
+  }
+
   async up() {
     if (this.busy) return { busy: true };
+    if (!getComposeFile()) return this._nothingToStart();
     this.busy = true;
     this.healAttempts = 0;
     this.lastError = null;
-    const d = dockerStatus();
+    const d = await dockerReady();
     if (!d.running) {
       this.busy = false;
       this.lastError = d.error;
@@ -185,7 +208,7 @@ class RuntimeController {
 
       if (r.ok) {
         this._setState('up');
-        this._log(`stack is up on ${this.target} — frontend :5173, backend :4000`);
+        this._log(`stack is up on ${this.target} — ${whereItAnswers(this.services)}`);
         this._startFollowing();
       } else {
         this.lastError = `compose up exited ${r.exitCode}`;
@@ -199,6 +222,7 @@ class RuntimeController {
   }
 
   async down() {
+    if (!getComposeFile()) return this._nothingToStart();
     this.logFollower?.stop();
     this.logFollower = null;
     this._log(`docker compose down (${this.target})…`);
@@ -209,12 +233,17 @@ class RuntimeController {
   }
 
   async restart() {
+    if (!getComposeFile()) return this._nothingToStart();
     await this.down();
     return this.up();
   }
 
   /** Diagnose the current failure and, if fixable, apply + restart. Bounded. */
   async heal(reason, extraLogs = '') {
+    if (!getComposeFile()) {
+      this._nothingToStart();
+      return;
+    }
     if (this.healAttempts >= MAX_HEAL_ATTEMPTS) {
       this._log(`gave up after ${MAX_HEAL_ATTEMPTS} heal attempts — needs a human`, 'error');
       this._setState('error', { error: 'auto-heal exhausted' });

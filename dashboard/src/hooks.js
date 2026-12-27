@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { forgetComments } from './components/lineComments.js';
+import { forgetDrafts } from './components/project/drafts.js';
 import { api } from './api.js';
+import { forgetPrefs, openPrefs, takePrefs, usePref } from './prefs.js';
+import { turnOffPush } from './push.js';
 
 /**
  * Authentication gate. Resolves the current user from the session cookie on
@@ -25,18 +29,27 @@ export function useAuth() {
     refresh();
   }, [refresh]);
 
-  const login = useCallback(async (email, password) => {
-    const r = await api.login(email, password);
+  useEffect(() => {
+    window.addEventListener('isl:enrol', refresh);
+    return () => window.removeEventListener('isl:enrol', refresh);
+  }, [refresh]);
+
+  const login = useCallback(async (email, password, more) => {
+    const r = await api.login(email, password, more);
     setUser(r.user);
     return r;
   }, []);
 
   const logout = useCallback(async () => {
+    await turnOffPush().catch(() => { /* the service of the browser may not answer: signing out does not wait for it */ });
     try {
       await api.logout();
     } catch {
       /* ignore */
     }
+    forgetDrafts(); // the next person at this tab must not find them
+    forgetComments();
+    forgetPrefs();
     setUser(null);
   }, []);
 
@@ -68,7 +81,7 @@ export function useLocalStorage(key, initial) {
  * Returns [view, setView].
  */
 export function useHashRoute(fallback) {
-  const read = () => (location.hash.replace(/^#\/?/, '') || fallback);
+  const read = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || fallback); // the filters after it are the page's own
   const [view, setViewState] = useState(read);
   useEffect(() => {
     const onHash = () => setViewState(read());
@@ -77,20 +90,40 @@ export function useHashRoute(fallback) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const setView = useCallback((v) => {
-    if (v !== read()) location.hash = `/${v}`;
-    setViewState(v);
+    const [path, filters] = v.split('?');
+    if (path !== read() || filters) location.hash = `/${v}`;
+    setViewState(path);
   }, []);
   return [view, setView];
 }
 
 /** Apply a theme to <html> and persist it. */
 export function useTheme() {
-  const [theme, setTheme] = useLocalStorage('isl.theme', 'dark');
+  const [theme, setTheme] = useLocalStorage('isl.theme', 'system');
+  const light = useMedia('(prefers-color-scheme: light)');
+  const shown = theme === 'system' ? (light ? 'light' : 'dark') : theme;
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
-  const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), [setTheme]);
-  return [theme, toggle, setTheme];
+    document.documentElement.setAttribute('data-theme', shown);
+  }, [shown]);
+  const toggle = useCallback(() => setTheme(shown === 'dark' ? 'light' : 'dark'), [setTheme, shown]);
+  return { theme, shown, toggle, setTheme };
+}
+
+/** What the system says, now and when it changes: the night theme of a computer comes on by itself in the evening. */
+function useMedia(query) {
+  const ask = () => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null);
+  return useSyncExternalStore((tell) => { const m = ask(); m?.addEventListener?.('change', tell); return () => m?.removeEventListener?.('change', tell); }, () => !!ask()?.matches);
+}
+
+/** Contrast and colours. Who never chose a contrast gets the one their system asks for. */
+export function useLook() {
+  const more = useMedia('(prefers-contrast: more)');
+  const [contrast, setContrast] = usePref('contrast', null);
+  const [palette, setPalette] = usePref('palette', 'default');
+  const strong = contrast ?? (more ? 'high' : 'normal');
+  useEffect(() => { document.documentElement.setAttribute('data-contrast', strong); }, [strong]);
+  useEffect(() => { document.documentElement.setAttribute('data-palette', palette); }, [palette]);
+  return { contrast: strong, setContrast, palette, setPalette };
 }
 
 /**
@@ -109,8 +142,8 @@ export function useTheme() {
  * @param {object} setters       { setTheme, setDensity, setLocale } — applied when the server differs
  */
 export function usePreferences(user, setters = {}) {
-  const [prefs, setPrefs] = useState(null);
   const applied = useRef(false);
+  if (user) openPrefs(user.id);
 
   useEffect(() => {
     if (!user || applied.current) return;
@@ -119,7 +152,7 @@ export function usePreferences(user, setters = {}) {
       .then((r) => {
         if (cancelled || !r?.prefs) return;
         applied.current = true;
-        setPrefs(r.prefs);
+        takePrefs(r.prefs);
         // Apply only what the server actually holds: an unset preference must not overwrite a local
         // choice with a default the user never made.
         if (r.prefs.theme && setters.setTheme) setters.setTheme(r.prefs.theme);
@@ -131,11 +164,11 @@ export function usePreferences(user, setters = {}) {
   }, [user?.id]);
 
   const save = useCallback((patch) => {
-    setPrefs((p) => ({ ...(p || {}), ...patch }));
+    takePrefs(patch);
     api.savePreferences(patch).catch(() => { /* best-effort: the local value still applies */ });
   }, []);
 
-  return [prefs, save];
+  return save;
 }
 
 /**
@@ -160,6 +193,7 @@ export function useDensity() {
 export function useKeyboard(map, deps = []) {
   useEffect(() => {
     const onKey = (e) => {
+      if (e.altKey) return; // Alt with a letter belongs to the browser and to the system
       const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
       const mod = e.ctrlKey || e.metaKey;
       const combo = `${mod ? 'mod+' : ''}${e.key.toLowerCase()}`;
@@ -191,10 +225,15 @@ const _cache = new Map(); // key -> { data, ts }
 const _inflight = new Map(); // key -> promise
 const _subs = new Map(); // key -> Set<refetch fn>  (for live invalidation)
 
-export function useResource(key, fetcher, { interval = 0, enabled = true } = {}) {
+export function useResource(key, fetcher, { interval = 0, enabled = true, keep = false } = {}) {
   const [, force] = useState(0);
   const cached = _cache.get(key);
-  const stateRef = useRef({ data: cached?.data ?? null, loading: !cached, error: null });
+  const stateRef = useRef(null);
+  const latest = useRef(null); // the request this hook is waiting for; an older answer is ignored
+  // Another key is another question: the previous answer must not be shown under it, not even for a moment.
+  // `keep`: the key asks for more of the same list, so what is on the page stays until the rest arrives.
+  const until = () => (keep ? stateRef.current?.data ?? null : null);
+  if (stateRef.current?.key !== key) stateRef.current = { key, data: cached?.data ?? until(), loading: !cached, error: null };
 
   const run = useCallback(() => {
     if (!enabled) return;
@@ -202,12 +241,13 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
     if (!p) {
       p = Promise.resolve()
         .then(fetcher)
-        .then((data) => { _cache.set(key, { data, ts: Date.now() }); return data; })
-        .finally(() => _inflight.delete(key));
+        .then((data) => { if (_inflight.get(key) === p) _cache.set(key, { data, ts: Date.now() }); return data; })
+        .finally(() => { if (_inflight.get(key) === p) _inflight.delete(key); });
       _inflight.set(key, p);
     }
-    p.then((data) => { stateRef.current = { data, loading: false, error: null }; force((n) => n + 1); })
-      .catch((error) => { stateRef.current = { ...stateRef.current, loading: false, error }; force((n) => n + 1); });
+    latest.current = p;
+    const settle = (next) => { if (latest.current === p) { stateRef.current = { key, ...next }; force((n) => n + 1); } };
+    p.then((data) => settle({ data, loading: false, error: null }), (error) => settle({ ...stateRef.current, loading: false, error }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
 
@@ -215,7 +255,7 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
     if (!enabled) return;
     // Instant paint from cache, then refresh.
     const c = _cache.get(key);
-    stateRef.current = { data: c?.data ?? null, loading: !c, error: null };
+    stateRef.current = { key, data: c?.data ?? until(), loading: !c, error: null };
     run();
     // Subscribe so a WS-driven invalidateResource(key) refetches this mounted view live.
     if (!_subs.has(key)) _subs.set(key, new Set());
@@ -223,12 +263,14 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
     const t = interval ? setInterval(run, interval) : null;
     return () => {
       if (t) clearInterval(t);
+      latest.current = null;
       _subs.get(key)?.delete(run);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, interval, enabled]);
 
-  return { ...stateRef.current, refetch: run };
+  const { data, loading, error } = stateRef.current;
+  return { data, loading, error, refetch: run };
 }
 
 /**
@@ -238,9 +280,11 @@ export function useResource(key, fetcher, { interval = 0, enabled = true } = {})
  */
 export function invalidateResource(key) {
   const wildcard = key.endsWith('*') ? key.slice(0, -1) : null;
-  for (const k of [..._cache.keys(), ..._subs.keys()]) {
-    if (wildcard ? k.startsWith(wildcard) : k === key) {
+  for (const k of new Set([..._cache.keys(), ..._subs.keys(), ..._inflight.keys()])) {
+    if (wildcard !== null ? k.startsWith(wildcard) : k === key) {
       _cache.delete(k);
+      // A request already under way was sent before the change, so its answer is about the past.
+      _inflight.delete(k);
       _subs.get(k)?.forEach((fn) => fn());
     }
   }

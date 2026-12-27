@@ -1,91 +1,120 @@
-import { AreaChart, BarChart, Kpi, accentHex } from '../components/charts.jsx';
-import { AGENT_META, StatusPill, ago } from '../components/ui.jsx';
+import { api } from '../api.js';
+import { useResource } from '../hooks.js';
+import { SAFETY_NET_MS } from '../liveKeys.js';
+import { BarChart, Kpi } from '../components/charts.jsx';
+import { Panel, compact, num, took } from '../components/metrics/parts.jsx';
+import { Resource } from '../components/Resource.jsx';
+import { AGENT_META, PageHeader, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
+import Period, { lastDays, usePeriod } from '../components/Period.jsx';
+import { SavedTable } from '../components/Saved.jsx';
+import { getLocale, t as tr } from '../i18n.js';
 
-const fmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n ?? 0));
-const secs = (ms) => (ms ? `${(ms / 1000).toFixed(1)}s` : '—');
+/** What a call to a model was made for. The name is the one the server records with the call. */
+const PURPOSE = {
+  implement: 'Writing the changes', plan: 'Planning', survey: 'Looking for work', review: 'Review', security: 'Security', workbench: 'Boot check',
+  research: 'Research', context: 'Understanding the project', chat: 'Chat with Alfred', agent: 'Single agents', embed: 'Search by meaning',
+  summary: 'Summaries', compliance: 'Best practices', deploy: 'Release', ops: 'Repairs', reliability: 'Reliability',
+};
+const RUN_STATE = { running: ['Running', 'text-sky-300'], error: ['error', 'text-rose-300'], done: ['Done', 'text-slate-400'] };
 
-export default function Telemetry({ metrics, runs }) {
-  if (!metrics) return null;
+function money(amount, currency) {
+  try {
+    return new Intl.NumberFormat(getLocale(), { style: 'currency', currency }).format(amount);
+  } catch {
+    return `${num(amount)} ${currency || ''}`.trim(); // the currency is free text on the server
+  }
+}
 
-  const effRows = metrics.byAgent
-    .map((a) => {
-      const decided = a.applied + a.rejected;
-      return { label: a.agentId, value: decided ? Math.round((a.applied / decided) * 100) : 0, accent: AGENT_META[a.agentId]?.accent || 'slate' };
-    })
-    .sort((a, b) => b.value - a.value);
-
-  const volRows = metrics.byAgent
-    .map((a) => ({ label: a.agentId, value: a.proposals, accent: AGENT_META[a.agentId]?.accent || 'slate' }))
-    .sort((a, b) => b.value - a.value);
-
+/**
+ * What the models are consuming, and how close that is to the limit.
+ *
+ * It counts every call ISL made. The figures it used to show came from the agents started by hand alone,
+ * so with only the loop working they said that nothing had been spent.
+ */
+export default function Telemetry({ runs = [] }) {
+  const [days] = usePeriod();
+  const res = useResource(`governance-cost:${days}`, () => api.costGovernance(days), { interval: SAFETY_NET_MS, keep: true });
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="LLM calls" value={metrics.runs.llmCalls} accent="teal" icon="⚡" />
-        <Kpi label="Tokens in" value={fmt(metrics.runs.tokensIn)} sub="prompt" accent="sky" />
-        <Kpi label="Tokens out" value={fmt(metrics.runs.tokensOut)} sub="generated" accent="violet" />
-        <Kpi label="Avg run" value={secs(metrics.runs.avgDurationMs)} sub={`${metrics.runs.total} runs`} accent="amber" />
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="card p-4">
-          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Throughput · 24h</h3>
-          <AreaChart data={metrics.timeline} series={[{ key: 'proposals', accent: 'sky' }, { key: 'runs', accent: 'violet' }]} height={140} />
-        </div>
-        <div className="card p-4">
-          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Agent effectiveness · % of decided proposals that landed</h3>
-          <BarChart rows={effRows} />
-        </div>
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="card p-4">
-          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Proposal volume by agent</h3>
-          <BarChart rows={volRows} />
-        </div>
-
-        <div className="card flex flex-col">
-          <h3 className="border-b border-ink-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Recent runs</h3>
-          <div className="min-h-0 flex-1 overflow-auto">
-            <table className="w-full text-[11px]">
-              <thead className="sticky top-0 bg-ink-900 text-left text-[10px] uppercase text-slate-600">
-                <tr>
-                  <th className="px-3 py-1.5">#</th>
-                  <th className="px-2 py-1.5">agent</th>
-                  <th className="px-2 py-1.5">status</th>
-                  <th className="px-2 py-1.5 text-right">steps</th>
-                  <th className="px-2 py-1.5 text-right">tokens</th>
-                  <th className="px-2 py-1.5 text-right">dur</th>
-                  <th className="px-3 py-1.5 text-right">when</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink-800/60">
-                {runs.map((r) => (
-                  <tr key={r.id} className="hover:bg-ink-800/40">
-                    <td className="px-3 py-1.5 font-mono text-slate-600">{r.id}</td>
-                    <td className="px-2 py-1.5">
-                      <span className="mr-1">{AGENT_META[r.agentId]?.emoji}</span>
-                      <span className="text-slate-300">{r.agentId}</span>
-                    </td>
-                    <td className="px-2 py-1.5">
-                      <span className={r.status === 'error' ? 'text-rose-400' : r.status === 'running' ? 'text-sky-400' : 'text-slate-400'}>
-                        {r.status}
-                      </span>
-                    </td>
-                    <td className="px-2 py-1.5 text-right font-mono text-slate-400">{r.steps}</td>
-                    <td className="px-2 py-1.5 text-right font-mono text-slate-400">{fmt((r.tokensIn || 0) + (r.tokensOut || 0))}</td>
-                    <td className="px-2 py-1.5 text-right font-mono text-slate-400">{secs(r.durationMs)}</td>
-                    <td className="px-3 py-1.5 text-right text-slate-600">{ago(r.startedAt)}</td>
-                  </tr>
-                ))}
-                {!runs.length && (
-                  <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-600">No runs yet.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-4">
+      <PageHeader title={tr('Cost & tokens')} subtitle={tr('What the models have consumed, and on what.')}><Period /></PageHeader>
+      <Resource {...res} rows={4} isEmpty={(d) => !d?.state?.calls && !d?.breakdown?.byModel?.length} emptyIcon="cost" emptyTitle={tr('No model has been called yet in this period')} emptyHint={tr('Tokens, time and cost appear here as soon as a run starts.')}>
+        {(d) => <Usage d={d} days={days} />}
+      </Resource>
+      {runs.length > 0 && <AgentRuns runs={runs} />}
     </div>
+  );
+}
+
+function Usage({ d, days }) {
+  const s = d.state;
+  const month = s.period === 'month';
+  const priced = s.unpricedCalls < s.calls;
+  const b = s.budget || {};
+  const tokenCap = b.hardTokens ?? b.softTokens;
+  const costCap = b.hardCost ?? b.softCost;
+  const ofLimit = (used, cap) => tr('{n}% of the limit', { n: num(Math.round((used / cap) * 100)) });
+  const byModel = (d.breakdown?.byModel || []).map((r) => ({ label: r.key, value: r.tokens, accent: 'sky' }));
+  const byPurpose = (d.breakdown?.byPurpose || []).map((r) => ({ label: tr(PURPOSE[r.key] || r.key), value: r.tokens, accent: 'violet' }));
+  return (
+    <>
+      {(s.hardBreached || s.softBreached) && (
+        <div role="alert" className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[12px] ${s.hardBreached ? 'border-rose-900/50 bg-rose-950/20 text-rose-300' : 'border-amber-900/50 bg-amber-950/30 text-amber-300'}`}>
+          <span className="min-w-0 flex-1 basis-60">{s.hardBreached ? tr('The spending limit is reached: no new run starts until the period ends or the limit is raised.') : tr('Close to the spending limit: ISL is using lighter models until the period ends.')}</span>
+          <a href="#/governance" className="btn-ghost">{tr('Change the limits')}</a>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label={month ? tr('Tokens this month') : tr('Tokens today')} value={compact(s.tokens)} sub={tokenCap ? ofLimit(s.tokens, tokenCap) : costCap ? null : tr('no limit set')} accent={s.hardBreached ? 'rose' : s.softBreached ? 'amber' : 'sky'} icon="bolt" />
+        <Kpi label={tr('Calls to the models')} value={num(s.calls)} accent="slate" icon="model" />
+        <Kpi label={tr('Time spent by the models')} value={took(s.ms)} accent="slate" icon="clock" />
+        <Kpi label={tr('Cost')} value={priced ? money(s.cost, s.currency) : '—'} sub={!priced ? tr('no price is set for these models') : costCap ? ofLimit(s.cost, costCap) : null} accent="slate" icon="cost" />
+      </div>
+      {/* The forecast is a straight line from the start of the period: early on it would be a guess. */}
+      {Date.now() - s.since > 6 * 3600_000 && s.forecast?.tokens > 0 && (
+        <p className="text-[12px] text-slate-400">{month ? tr('At this pace it will be about {n} tokens by the end of the month.', { n: compact(s.forecast.tokens) }) : tr('At this pace it will be about {n} tokens by the end of the day.', { n: compact(s.forecast.tokens) })}</p>
+      )}
+      {priced && s.unpricedCalls > 0 && <p className="text-[12px] text-amber-300">{tr('{n} of {m} calls went to a model without a price: the cost above does not include them.', { n: num(s.unpricedCalls), m: num(s.calls) })}</p>}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title={tr('Tokens by kind of work')} note={lastDays(days)}><BarChart rows={byPurpose} format={compact} label={tr('Tokens by kind of work')} /></Panel>
+        <Panel title={tr('Tokens by model')} note={lastDays(days)}><BarChart rows={byModel} format={compact} label={tr('Tokens by model')} /></Panel>
+      </div>
+    </>
+  );
+}
+
+function AgentRuns({ runs }) {
+  return (
+    <Panel title={tr('Agents started one by one')}>
+      <SavedTable name={tr('Agents started one by one')}>
+        <table className="table min-w-[560px]">
+          <thead>
+            <tr>
+              <th>{tr('Agent')}</th>
+              <th>{tr('Outcome')}</th>
+              <th className="num">{tr('Steps')}</th>
+              <th className="num">{tr('Tokens')}</th>
+              <th className="num">{tr('Duration')}</th>
+              <th className="num">{tr('When')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((r) => {
+              const [label, colour] = RUN_STATE[r.status] || [r.status, 'text-slate-400'];
+              return (
+                <tr key={r.id}>
+                  <td><Icon name={AGENT_META[r.agentId]?.icon} /> {r.agentId}</td>
+                  <td><span className={colour}>{tr(label)}</span></td>
+                  <td className="num">{num(r.steps)}</td>
+                  <td className="num">{compact((r.tokensIn || 0) + (r.tokensOut || 0))}</td>
+                  <td className="num">{r.durationMs ? took(r.durationMs) : '—'}</td>
+                  <td className="num"><span className="text-slate-500">{ago(r.startedAt)}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </SavedTable>
+    </Panel>
   );
 }

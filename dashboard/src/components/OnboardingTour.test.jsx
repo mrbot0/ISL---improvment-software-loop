@@ -20,10 +20,12 @@ const { default: OnboardingTour } = await import('./OnboardingTour.jsx');
 
 const allDone = () => {
   apiMock.preferences.mockResolvedValue({ prefs: {} });
-  apiMock.projects.mockResolvedValue([{ id: 'p1' }]);
-  apiMock.context.mockResolvedValue({ ready: true });
-  apiMock.knowledge.mockResolvedValue({ embedded: 500 });
-  apiMock.scope.mockResolvedValue({ themes: {} });
+  // The shapes the server really sends. This file used to invent its own, and three of the five steps
+  // were never ticked in the real product while every test here was green.
+  apiMock.projects.mockResolvedValue({ list: [{ id: 'p1' }], active: { id: 'p1' } });
+  apiMock.context.mockResolvedValue({ profile: { summary: 'a shop' }, questions: [], pending: 0 });
+  apiMock.knowledge.mockResolvedValue({ query: 'probe', results: [], stats: { embedded: 500, documents: 500 } });
+  apiMock.scope.mockResolvedValue({ chosen: true, themes: {} });
   apiMock.state.mockResolvedValue({ iteration: { controller: { looping: true, todayCount: 3 } } });
 };
 
@@ -40,7 +42,7 @@ describe('OnboardingTour', () => {
   });
 
   it('appears when a prerequisite is missing, and names it', async () => {
-    apiMock.context.mockResolvedValue({ ready: false, entries: [] });
+    apiMock.context.mockResolvedValue({ profile: null, questions: [], pending: 0 });
     render(<OnboardingTour />);
     expect(await screen.findByText(/Getting ISL working/)).toBeTruthy();
     expect(screen.getByText(/Build the context/)).toBeTruthy();
@@ -50,7 +52,8 @@ describe('OnboardingTour', () => {
 
   // An optional step alone must not summon the tour.
   it('does not appear for a missing OPTIONAL step', async () => {
-    apiMock.knowledge.mockResolvedValue({ embedded: 0, mode: 'lexical' });
+    apiMock.knowledge.mockResolvedValue({ results: [], stats: { embedded: 0 } });
+    apiMock.scope.mockResolvedValue({ chosen: false, themes: {} });
     render(<OnboardingTour />);
     await waitFor(() => expect(apiMock.state).toHaveBeenCalled());
     expect(screen.queryByText(/Getting ISL working/)).toBeNull();
@@ -58,7 +61,7 @@ describe('OnboardingTour', () => {
 
   it('stays hidden once dismissed, without even running the checks', async () => {
     apiMock.preferences.mockResolvedValue({ prefs: { tourDismissed: true } });
-    apiMock.context.mockResolvedValue({ ready: false, entries: [] });
+    apiMock.context.mockResolvedValue({ profile: null, questions: [], pending: 0 });
     render(<OnboardingTour />);
     await waitFor(() => expect(apiMock.preferences).toHaveBeenCalled());
     expect(screen.queryByText(/Getting ISL working/)).toBeNull();
@@ -66,9 +69,9 @@ describe('OnboardingTour', () => {
   });
 
   it('persists the dismissal server-side', async () => {
-    apiMock.context.mockResolvedValue({ ready: false, entries: [] });
+    apiMock.context.mockResolvedValue({ profile: null, questions: [], pending: 0 });
     render(<OnboardingTour />);
-    fireEvent.click(await screen.findByText('dismiss'));
+    fireEvent.click(await screen.findByText('Dismiss'));
     expect(apiMock.savePreferences).toHaveBeenCalledWith({ tourDismissed: true });
     expect(screen.queryByText(/Getting ISL working/)).toBeNull();
   });
@@ -82,7 +85,7 @@ describe('OnboardingTour', () => {
 
   it('navigates to the view a step needs', async () => {
     const onNavigate = vi.fn();
-    apiMock.context.mockResolvedValue({ ready: false, entries: [] });
+    apiMock.context.mockResolvedValue({ profile: null, questions: [], pending: 0 });
     render(<OnboardingTour onNavigate={onNavigate} />);
     fireEvent.click(await screen.findByText(/Build the context/));
     expect(onNavigate).toHaveBeenCalledWith('context');

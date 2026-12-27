@@ -1,159 +1,116 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ago, Empty } from '../components/ui.jsx';
+import { useEffect, useRef } from 'react';
+import { pageOf } from '../pages.js';
+import { Empty, PageHeader, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
+import Chips from '../components/runs/Chips.jsx';
+import PushChoice from '../components/runs/PushChoice.jsx';
+import NoticeChoice, { grouped, useQuiet } from '../components/runs/NoticeChoice.jsx';
+import { KIND, targetOf } from '../components/runs/noticeTarget.js';
+import { t as tr } from '../i18n.js';
+import { useFilter } from '../filters.js';
+import { say } from '../serverText.js';
 
-/**
- * Notification centre — the durable feed (ISL_Frontend §15, P1).
- *
- * A toast is the wrong container for anything you might need later: it is gone in four seconds and
- * unrecoverable. The events this dashboard produces that MATTER — a change blocked by policy, a
- * refused self-approval, a model call the egress boundary stopped, a budget that halted the loop —
- * are precisely the ones an operator is not looking at the screen for.
- *
- * Two things make a feed usable rather than merely present: **filtering** (severity and kind, so
- * "show me what was blocked" is one click) and **acting on an item** (each notification links to the
- * view where the thing can actually be dealt with). A feed you can only scroll is a log.
- */
-const SEV = {
-  info: { dot: 'bg-sky-400', text: 'text-slate-300', label: 'info' },
-  warn: { dot: 'bg-amber-400', text: 'text-amber-300', label: 'warning' },
-  error: { dot: 'bg-rose-400', text: 'text-rose-300', label: 'error' },
-  critical: { dot: 'bg-rose-500', text: 'text-rose-200', label: 'critical' },
+export { targetOf };
+
+const SEVERITY = {
+  critical: { label: 'Critical', dot: 'bg-rose-500', text: 'text-rose-200' },
+  error: { label: 'Errors', dot: 'bg-rose-400', text: 'text-rose-300' },
+  warn: { label: 'Warnings', dot: 'bg-amber-400', text: 'text-amber-300' },
+  info: { label: 'Information', dot: 'bg-sky-400', text: 'text-slate-200' },
+};
+// One place in the server writes "warning" instead of "warn".
+const severityOf = (n) => (n.severity === 'warning' ? 'warn' : SEVERITY[n.severity] ? n.severity : 'info');
+
+const nameOf = (tab) => pageOf(tab).tabs.find((t) => t.id === tab).label;
+const goTo = (target) => {
+  const [tab, id] = target.split('/');
+  if (tab !== 'iterations') return tr('Go to: {page}', { page: tr(nameOf(tab)) });
+  return id ? tr('Open run #{id}', { id }) : tr('Go to: {page}', { page: tr('Runs') });
 };
 
-const KIND_ICON = {
-  iteration: '◆', regression: '⚠', rollback: '↩', promotion: '⬆', system: '⚙',
-  governance: '⚖', security: '🔒', compliance: '📋', context: '📚', deploy: '☁',
-};
-
-/** Where an operator goes to act on this. */
-const KIND_VIEW = {
-  governance: 'governance', security: 'security', regression: 'reliability', rollback: 'reliability',
-  promotion: 'deploy', iteration: 'iterations', compliance: 'compliance', context: 'context', deploy: 'cloud',
-  // `system` covers interruptions and restarts, which are investigated on the runs view.
-  system: 'runs', review: 'review',
-};
-
+/** What happened while nobody was looking. A toast is gone in seconds; this stays. */
 export default function Notifications({ notifications, actions, onNavigate }) {
   const list = notifications?.list || [];
-  const [sev, setSev] = useState('all');
-  const [kind, setKind] = useState('all');
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const unread = notifications?.unread || 0;
+  const [severity, setSeverity] = useFilter('severity', 'all');
+  const [kind, setKind] = useFilter('about', 'all');
+  const [onlyUnread, setOnlyUnread] = useFilter('unread', false);
 
-  // Opening the tab clears the badge. The per-item unread shading stays until the next load, so the
-  // operator can still see what was new when they arrived — clearing it instantly would erase the
-  // one piece of information they came for.
+  // Being here is reading them, so the badge goes out at once. What was new keeps its mark until you
+  // leave: it is the one thing a person comes to see.
+  const fresh = useRef(new Set());
+  for (const n of list) if (!n.read) fresh.current.add(n.id);
+  const isNew = (n) => (n.ids || [n.id]).some((id) => fresh.current.has(id));
   useEffect(() => {
-    if (notifications?.unread > 0) actions.readNotifications();
+    if (unread > 0) Promise.resolve(actions?.readNotifications?.()).catch(() => { /* the badge stays on, and that says it */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [unread]);
 
-  const kinds = useMemo(() => [...new Set(list.map((n) => n.kind))].sort(), [list]);
-  const filtered = list.filter(
-    (n) => (sev === 'all' || n.severity === sev) && (kind === 'all' || n.kind === kind) && (!unreadOnly || !n.read),
-  );
-  const counts = useMemo(
-    () => list.reduce((a, n) => ({ ...a, [n.severity]: (a[n.severity] || 0) + 1 }), {}),
-    [list],
-  );
-
-  /**
-   * Resolve a notification to a view name.
-   *
-   * Links are written by the backend either as a plain view (`review`) or as `subject:id`
-   * (`iteration:206`) — the id identifies the thing, not a route. Passing the raw string through
-   * would both render "open iteration:206 →" and navigate nowhere, so the subject is mapped and the
-   * id dropped.
-   */
-  const targetView = (n) => {
-    const raw = String(n.link || '').trim();
-    const base = raw.includes(':') ? raw.split(':')[0] : raw;
-    return KIND_VIEW[base] || KIND_VIEW[n.kind] || (base && !raw.includes(':') ? base : null);
-  };
-
-  const go = (n) => {
-    const view = targetView(n);
-    if (view && onNavigate) onNavigate(view);
-  };
+  const count = (id) => list.filter((n) => severityOf(n) === id).length;
+  const kinds = [...new Set(list.map((n) => n.kind))].sort();
+  const [quiet] = useQuiet();
+  const shown = grouped(list.filter((n) => (severity === 'all' || severityOf(n) === severity) && (kind === 'all' || n.kind === kind) && (!onlyUnread || isNew(n))));
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <div className="card flex h-full flex-col">
-        <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-4 py-2.5">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Notifications</h2>
-          <span className="text-[10px] text-slate-600">{filtered.length} of {list.length}</span>
-          <div className="flex-1" />
-          <label className="flex cursor-pointer items-center gap-1 text-[11px] text-slate-500">
-            <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />
-            unread only
+    <div className="mx-auto max-w-3xl space-y-4">
+      <PageHeader title={tr('Notifications')} subtitle={tr('what happened while you were away')} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Chips
+          label={tr('Severity')}
+          value={severity}
+          onChange={setSeverity}
+          options={[{ id: 'all', label: tr('All') }, ...Object.entries(SEVERITY).filter(([id]) => count(id) > 0).map(([id, s]) => ({ id, label: tr(s.label), count: count(id) }))]}
+        />
+        <div className="ml-auto flex items-center gap-3">
+          {kinds.length > 1 && (
+            <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label={tr('About')} className="input w-auto">
+              <option value="all">{tr('About anything')}</option>
+              {kinds.map((k) => <option key={k} value={k}>{KIND[k] ? tr(KIND[k].label) : k}</option>)}
+            </select>
+          )}
+          <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-400">
+            <input type="checkbox" checked={onlyUnread} onChange={(e) => setOnlyUnread(e.target.checked)} className="accent-brand" /> {tr('Only unread')}
           </label>
         </div>
+      </div>
 
-        {/* Filters. Severity first — "what went wrong" is the question people arrive with. */}
-        <div className="flex flex-wrap items-center gap-1 border-b border-ink-800 px-4 py-2">
-          {['all', 'critical', 'error', 'warn', 'info'].map((s) => (
-            <button
-              key={s}
-              onClick={() => setSev(s)}
-              className={`rounded-md px-2 py-0.5 text-[11px] ${sev === s ? 'bg-ink-700 text-white' : 'text-slate-500 hover:text-slate-300'}`}
-            >
-              {s === 'all' ? 'all severities' : (SEV[s]?.label || s)}
-              {s !== 'all' && counts[s] ? <span className="ml-1 opacity-60">{counts[s]}</span> : null}
-            </button>
-          ))}
-          {kinds.length > 1 && (
-            <>
-              <span className="mx-1 text-slate-700">·</span>
-              <button onClick={() => setKind('all')} className={`rounded-md px-2 py-0.5 text-[11px] ${kind === 'all' ? 'bg-ink-700 text-white' : 'text-slate-500 hover:text-slate-300'}`}>all kinds</button>
-              {kinds.map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setKind(k)}
-                  className={`rounded-md px-2 py-0.5 text-[11px] ${kind === k ? 'bg-ink-700 text-white' : 'text-slate-500 hover:text-slate-300'}`}
-                >
-                  {KIND_ICON[k] || '•'} {k}
-                </button>
-              ))}
-            </>
-          )}
-        </div>
+      <NoticeChoice />
+      <PushChoice />
 
-        <div className="min-h-0 flex-1 overflow-auto">
-          {!filtered.length ? (
-            <div className="px-4 py-10">
-              <Empty
-                icon="◔"
-                title={list.length ? 'Nothing matches these filters' : 'Nothing yet'}
-                hint={list.length ? 'Widen the severity or kind filter.' : 'Landed changes, blocked changes, policy decisions and CVE findings appear here.'}
-              />
-            </div>
-          ) : (
-            <ul className="divide-y divide-ink-800/60">
-              {filtered.map((n) => {
-                const s = SEV[n.severity] || SEV.info;
-                const target = targetView(n);
-                return (
-                  <li key={n.id} className={`flex items-start gap-3 px-4 py-3 ${n.read ? '' : 'bg-ink-800/30'}`}>
-                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${s.dot}`} title={s.label} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-slate-600" title={n.kind}>{KIND_ICON[n.kind] || '•'}</span>
-                        <span className={`text-[12px] font-medium ${s.text}`}>{n.title}</span>
-                        {!n.read && <span className="pill bg-sky-500/15 text-sky-300">new</span>}
-                        <span className="ml-auto shrink-0 text-[10px] text-slate-600">{ago(n.ts)}</span>
-                      </div>
-                      {n.body && <p className="mt-0.5 text-[11px] text-slate-500">{n.body}</p>}
-                      {target && onNavigate && (
-                        <button onClick={() => go(n)} className="mt-1 text-[11px] text-sky-400 hover:text-sky-300">
-                          open {target} →
-                        </button>
-                      )}
+      <div className="card">
+        {!shown.length ? (
+          <Empty
+            icon="bell"
+            title={list.length ? tr('Nothing matches these filters') : tr('Nothing yet')}
+            hint={list.length ? tr('Change the filters to see the others.') : tr('Landed changes, blocked changes and security warnings will show up here.')}
+          />
+        ) : (
+          <ul className="divide-y divide-ink-800/60">
+            {shown.map((n) => {
+              const s = SEVERITY[severityOf(n)];
+              const target = targetOf(n);
+              return (
+                <li key={n.id} className={`flex items-start gap-3 px-4 py-3 ${isNew(n) ? 'bg-ink-800/30' : ''}`}>
+                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${s.dot}`} role="img" aria-label={tr(s.label)} title={tr(s.label)} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-slate-500"><Icon name={KIND[n.kind]?.icon || 'dot'} /></span>
+                      <span className={`min-w-0 flex-1 basis-48 break-words text-[13px] font-medium ${s.text}`}>{say(n.title)}</span>
+                      {n.count > 1 && <span className="pill bg-ink-800 text-slate-300" title={tr('The first one: {when}', { when: ago(n.first) })}>×{n.count}<span className="sr-only"> {tr('{n} equal notifications', { n: n.count })}</span></span>}
+                      {quiet.kinds?.includes(n.kind) && <span className="pill bg-slate-500/15 text-slate-400">{tr('left out')}</span>}
+                      {isNew(n) && <span className="pill bg-sky-500/15 text-sky-300">{tr('unread')}</span>}
+                      <span className="shrink-0 text-[11px] text-slate-500">{ago(n.ts)}</span>
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                    {n.body && <p className="mt-0.5 break-words text-[12px] text-slate-400">{say(n.body)}</p>}
+                    {target && onNavigate && (
+                      <button type="button" onClick={() => onNavigate(target)} className="mt-1 text-[12px] text-sky-300 hover:underline">{goTo(target)}</button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </div>
   );

@@ -163,6 +163,11 @@ export function stripNonCode(src) {
   return out;
 }
 
+const PARAMS = String.raw`(?:[^()]|\((?:[^()]|\([^()]*\))*\))*`; // two levels of parentheses inside
+const METHOD_WITH_CALLS = new RegExp(String.raw`(?:^|[\s,{;])(?!(?:if|for|while|switch|with|catch)\b)([A-Za-z_$][\w$]*)\s*\((${PARAMS})\)\s*\{`, 'g');
+const ARROW_WITH_CALLS = new RegExp(String.raw`\((${PARAMS})\)\s*=>`, 'g');
+const DEFAULT_CALL = new RegExp(String.raw`[\w$.]+\(${PARAMS}\)`, 'g');
+
 /** Names this module can legitimately use. Deliberately over-permissive: it hunts for the name that is nowhere. */
 export function boundNames(code) {
   const n = new Set();
@@ -191,6 +196,14 @@ export function boundNames(code) {
     n.add(m[1]);
     add(m[2]);
   }
+  /*
+   * The same forms with a call inside the parameter list, `open(items = list({ limit: 3 }), then) {`:
+   * the patterns above stop at the first closing parenthesis. The functions the defaults call are not
+   * bound here, and `if (missing(x)) {` is not a method, or a missing helper would look defined.
+   */
+  const names = (params) => add(params.replace(DEFAULT_CALL, ''));
+  for (const m of code.matchAll(METHOD_WITH_CALLS)) { n.add(m[1]); names(m[2]); }
+  for (const m of code.matchAll(ARROW_WITH_CALLS)) names(m[1]);
   return n;
 }
 
@@ -215,9 +228,10 @@ export function calledNames(code, { minLength = 1 } = {}) {
    * space before the parenthesis, so the adjacency rule above does not catch it either. It was the
    * last source of false positives on healthy code: 17 files out of 220, every one of them this.
    */
-  for (const m of code.matchAll(/(^|[^.\w$?])([a-zA-Z_$][\w$]*)\((s\))?/gm)) {
-    if (m[3]) continue;
-    if (m[2].length >= minLength) out.add(m[2]);
+  // Looked at, not consumed: in `wrap(helper(x))` the parenthesis of the first call comes before the second.
+  for (const m of code.matchAll(/(?<=^|[^.\w$?])([a-zA-Z_$][\w$]*)\((s\))?/gm)) {
+    if (m[2]) continue;
+    if (m[1].length >= minLength) out.add(m[1]);
   }
   return out;
 }
@@ -229,29 +243,80 @@ export function calledNames(code, { minLength = 1 } = {}) {
  * consultava, quindi il gate continuava a segnalarlo.
  */
 
-/** Class members declared more than once in the same class body. */
+/** Where the bracket opened at `i` closes, or the end of the text. `=>` does not close a `<`. */
+function closing(code, i) {
+  const open = code[i];
+  const close = { '(': ')', '{': '}', '[': ']', '<': '>' }[open];
+  let depth = 0;
+  for (let j = i; j < code.length; j++) {
+    if (code[j] === open) depth++;
+    else if (code[j] === close && !(close === '>' && code[j - 1] === '=')) { if (--depth === 0) return j; }
+  }
+  return code.length;
+}
+
+/**
+ * Does the member whose parameters open at `i` have a body? In TypeScript the same name is written several
+ * times without one, to say which arguments go with which result: those are not copies.
+ */
+function hasBody(code, i) {
+  let typeNext = false; //  a `{` here would open an object type, not the body
+  for (let j = closing(code, i) + 1; j < code.length; j++) {
+    const c = code[j];
+    if (c === '\n') {
+      if (!typeNext && !/^\s*[{:|&=]/.test(code.slice(j))) return false;
+    } else if (/\s/.test(c)) {
+      continue;
+    } else if (c === ';' || c === '}') {
+      return false;
+    } else if (c === '{') {
+      if (!typeNext) return true;
+      j = closing(code, j);
+      typeNext = false;
+    } else if (c === '(' || c === '[' || c === '<') {
+      j = closing(code, j);
+      typeNext = false;
+    } else {
+      typeNext = /[:|&]/.test(c) || (c === '>' && code[j - 1] === '=');
+    }
+  }
+  return false;
+}
+
+const MEMBER = /^\s*((?:(?:public|private|protected|override|static|async|abstract|declare|readonly)\s+)*)(get\s+|set\s+)?\*?\s*(#?[A-Za-z_$][\w$]*)\s*\??\s*(?=[(<])/;
+
+/**
+ * Class members declared more than once in the same class body.
+ *
+ * A getter with its setter, and a static member with an instance one of the same name, are two members:
+ * neither replaces the other.
+ */
 export function duplicateClassMembers(code) {
   const dupes = [];
   for (const cls of code.matchAll(/\bclass\s+([A-Za-z_$][\w$]*)[^{]*\{/g)) {
     const start = cls.index + cls[0].length;
-    let depth = 1;
-    let i = start;
-    while (i < code.length && depth > 0) {
-      if (code[i] === '{') depth++;
-      else if (code[i] === '}') depth--;
-      i++;
-    }
-    const body = code.slice(start, i - 1);
+    const body = code.slice(start, closing(code, start - 1));
     // Only members at depth 1 of the class body.
     const seen = new Map();
     let d = 0;
+    let at = 0;
     for (const line of body.split('\n')) {
-      const m = d === 0 && /^\s*(?:static\s+)?(?:async\s+)?(?:get\s+|set\s+)?([A-Za-z_$][\w$]*)\s*\(/.exec(line);
+      const m = d === 0 && MEMBER.exec(line);
       if (m && !/^\s*(?:if|for|while|switch|catch|return)\b/.test(line)) {
-        const name = m[1];
-        if (seen.has(name)) dupes.push({ cls: cls[1], name, first: seen.get(name), second: line.trim().slice(0, 60) });
-        else seen.set(name, line.trim().slice(0, 60));
+        let open = at + m[0].length;
+        if (body[open] === '<') open = closing(body, open) + 1;
+        if (body[open] === '(' && hasBody(body, open)) {
+          const name = m[3];
+          const key = `${/\bstatic\b/.test(m[1]) ? 'static ' : ''}${name}`;
+          const kind = (m[2] || 'method').trim();
+          const text = line.trim().slice(0, 60);
+          const earlier = seen.get(key) || [];
+          const clash = earlier.find((e) => e.kind === kind || e.kind === 'method' || kind === 'method');
+          if (clash) dupes.push({ cls: cls[1], name, first: clash.text, second: text });
+          else seen.set(key, [...earlier, { kind, text }]);
+        }
       }
+      at += line.length + 1;
       d += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
       if (d < 0) d = 0;
     }
@@ -259,3 +324,39 @@ export function duplicateClassMembers(code) {
   return dupes;
 }
 
+/**
+ * The same in Python, where the second `def` silently replaces the first. A decorated one is left out:
+ * `@name.setter`, `@overload` and the like repeat a name on purpose.
+ */
+export function duplicatePythonMethods(src) {
+  const code = String(src).replace(/("{3}|'{3})[\s\S]*?\1/g, (m) => m.replace(/[^\n]/g, '')).replace(/^\s*#.*$/gm, '');
+  const dupes = [];
+  const open = []; // the classes this line is inside of
+  let decorated = false;
+  for (const line of code.split('\n')) {
+    if (!line.trim()) continue;
+    const depth = /^[ \t]*/.exec(line)[0].length;
+    while (open.length && depth <= open.at(-1).depth) open.pop();
+    const cls = open.at(-1);
+    if (cls) cls.body ??= depth;
+    const m = /^[ \t]*(?:async\s+)?(def|class)\s+(\w+)/.exec(line);
+    if (m?.[1] === 'def' && cls && depth === cls.body && !decorated) {
+      const text = line.trim().slice(0, 60);
+      if (cls.seen.has(m[2])) dupes.push({ cls: cls.name, name: m[2], first: cls.seen.get(m[2]), second: text });
+      else cls.seen.set(m[2], text);
+    }
+    if (m?.[1] === 'class') open.push({ name: m[2], depth, body: null, seen: new Map() });
+    // A decorator may take several lines: it lasts until the def or class it is about.
+    decorated = m ? false : decorated || /^\s*@/.test(line);
+  }
+  return dupes;
+}
+
+/** The duplicate members a change introduces in one file. What was already there is not its fault. */
+export function newDuplicateMembers(file, before, after) {
+  const find = /\.([cm]?[jt]s|[jt]sx)$/i.test(file) ? (src) => duplicateClassMembers(stripNonCode(src))
+    : /\.pyi?$/i.test(file) ? duplicatePythonMethods : null;
+  if (!find || !after) return [];
+  const known = new Set(before ? find(before).map((d) => `${d.cls}.${d.name}`) : []);
+  return find(after).filter((d) => !known.has(`${d.cls}.${d.name}`));
+}

@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { REPO_ROOT, SECRET_GLOBS, ACTIVE_PROJECT_ID } from '../config.js';
-import { matchesAny } from '../glob.js';
+import { isSecret } from './offLimits.js';
+import { noteModel } from './modelContext.js';
 import { SECRET_RULES, highEntropyLiterals } from '../iteration/securityGate.js';
 import { appendEgress, getPlatformSetting, setPlatformSetting, audit } from '../platform/platformDb.js';
 import { notifyOnce } from '../db_iteration.js';
@@ -42,7 +43,7 @@ import { notifyOnce } from '../db_iteration.js';
 const POLICY_KEY = 'egress.policy';
 
 export const EGRESS_MODES = {
-  'local-only': 'Only models on this machine. Any remote destination is refused.',
+  'local-only': 'Only models on this machine. A model on any other machine is refused.',
   'approved-vendors': 'Remote calls allowed only to explicitly approved hosts.',
   any: 'No destination restriction. Redaction and the ledger still apply.',
 };
@@ -58,6 +59,9 @@ const DEFAULT_POLICY = {
   // Storing payloads makes the ledger a second copy of the source code. Off unless asked for.
   capturePayloads: false,
   redact: true,
+  // The research asks search engines short questions about the kind of product, never code. It is not a call to a
+  // model, so the choice above does not decide it: this does, and the page shows both.
+  webSearch: true,
 };
 
 export function egressPolicy() {
@@ -72,6 +76,7 @@ export function setEgressPolicy(patch = {}, actor = 'system') {
   if (!EGRESS_MODES[next.mode]) throw new Error(`unknown egress mode: ${next.mode}`);
   next.approvedHosts = (next.approvedHosts || []).map((h) => String(h).trim().toLowerCase()).filter(Boolean);
   next.forbiddenGlobs = (next.forbiddenGlobs || []).map(String).filter(Boolean);
+  next.webSearch = next.webSearch !== false;
   setPlatformSetting(POLICY_KEY, next);
   // Loosening the data boundary is itself an auditable act.
   audit('egress.policy_changed', { actor, detail: next });
@@ -82,6 +87,46 @@ export function setEgressPolicy(patch = {}, actor = 'system') {
 /* ------------------------------- destination ------------------------------- */
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', '[::1]']);
+
+/**
+ * Models that a LOCAL Ollama forwards to a remote service. The URL says localhost, the prompt leaves
+ * the machine. Ollama reports the real host per model; the `cloud` tag is the fallback for a model
+ * that was never listed. Filled in by the model detection, read here on every call.
+ */
+const CLOUD_TAG = /[:-]cloud$/i;
+const _locations = new Map(); // model id → remote host, or null when it is known to run here
+const locationOf = (id) => (_locations.has(id) ? _locations.get(id) : _locations.get(`${id}:latest`));
+/** Replaces what is known. Call it only with a list Ollama really returned: "no answer" is not "none". */
+export function noteRemoteModels(models = []) {
+  _locations.clear();
+  for (const m of models) _locations.set(String(m.id).toLowerCase(), m.remote ? m.remoteHost || 'ollama.com' : null);
+}
+export function remoteHostOf(model) {
+  const id = String(model || '').toLowerCase();
+  return locationOf(id) || (CLOUD_TAG.test(id) ? 'ollama.com' : null);
+}
+
+/**
+ * Find out where a model runs before the first prompt goes to it — ISL may be asked for a model that
+ * was never listed, or before the first detection. If Ollama cannot say, the call does not happen:
+ * the alternative is finding out after the source code has left.
+ *
+ * @param {string} model
+ * @param {(body:object) => Promise<Response>} ask  posts to `/api/show`; retrying is the caller's business
+ */
+export async function locateModel(model, ask) {
+  const id = String(model || '').toLowerCase();
+  if (!id || locationOf(id) !== undefined || CLOUD_TAG.test(id)) return;
+  let info;
+  try {
+    info = await (await ask({ model })).json();
+  } catch (err) {
+    if (/\b404\b/.test(err.message)) return; // not installed: the call itself will say so, and nothing is sent
+    throw new Error(`fetch failed: Ollama did not say where ${model} runs (${err.message})`);
+  }
+  _locations.set(id, info.remote_host || (info.remote_model ? 'ollama.com' : null));
+  noteModel(id, info.model_info);
+}
 
 /** Classify a URL as local or remote by its RESOLVED host, not by the provider's name. */
 export function classifyHost(urlOrHost) {
@@ -149,7 +194,7 @@ function tripwireFingerprints() {
         if (!IGNORE_DIR.has(e.name)) walk(path.join(dir, e.name), childRel, depth + 1);
         continue;
       }
-      if (!matchesAny(childRel, globs)) continue;
+      if (!isSecret(childRel, globs)) continue;
       let content = '';
       try {
         if (fs.statSync(path.join(dir, e.name)).size > 256_000) continue; // a huge key file is not a key
@@ -206,13 +251,13 @@ export class EgressDenied extends Error {
  * someone is interrupted about it. Best-effort: notifying must never be the reason a denial fails
  * to happen.
  */
-function announceDenial(reason, destination, host) {
+function announceDenial(reason, destination, host, web = false) {
   try {
     notifyOnce({
       kind: 'governance',
       severity: 'warn',
-      title: `Model call refused by the egress policy (${host})`,
-      body: `${reason}. Destination classified as ${destination}. Change the policy or the provider in ⚖ Governance → Data egress.`,
+      title: web ? `Web search refused by the egress policy (${host})` : `Model call refused by the egress policy (${host})`,
+      body: `${reason}. Destination classified as ${destination}. Change the policy or the provider in Governance → Data egress.`,
       link: 'governance',
     });
   } catch { /* the control matters, the announcement does not */ }
@@ -229,12 +274,16 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
  * @param {string} o.model
  * @param {string} o.url       the endpoint being called — classified to decide local vs remote
  * @param {string[]} o.parts   the text pieces being sent (message contents, embedding inputs)
+ * @param {boolean} o.web      a question to a search engine: `webSearch` decides if it may leave, not the mode
  * @returns {{parts: string[], destination: string, redactions: number, ledgerId: number|null}}
  * @throws {EgressDenied} when policy refuses the call — callers must let this propagate.
  */
-export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = null, url = '', parts = [] }) {
+export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = null, url = '', parts = [], web = false }) {
   const policy = egressPolicy();
-  const { host, destination } = classifyHost(url);
+  const at = classifyHost((provider === 'ollama' && remoteHostOf(model)) || url);
+  const { host } = at;
+  // A search engine passes the question on: one that runs on this machine sends it out all the same.
+  const destination = web ? 'remote' : at.destination;
   const texts = parts.map((p) => String(p ?? ''));
 
   const record = (decision, reason, finalTexts, redactions, tripwires) => {
@@ -252,7 +301,12 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
   };
 
   // 1. Destination policy — evaluated before anything else, and failing closed.
-  if (destination === 'remote') {
+  if (web && policy.webSearch === false) {
+    const reason = 'the operator turned web searches off';
+    record('deny', reason, texts, 0, []);
+    throw new EgressDenied(reason);
+  }
+  if (destination === 'remote' && !web) {
     if (policy.mode === 'local-only') {
       const reason = `policy is local-only and ${host} is not on this machine`;
       record('deny', reason, texts, 0, []);
@@ -285,7 +339,7 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
   if (hits.length) {
     const reason = `content from ${hits.join(', ')} would have been sent (forbidden file)`;
     record('deny', reason, redacted, redactions, hits);
-    announceDenial(reason, destination, host);
+    announceDenial(reason, destination, host, web);
     throw new EgressDenied(reason);
   }
 

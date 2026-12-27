@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
+import { t as tr } from '../i18n.js';
 
 /**
  * First-run guided tour (ISL_Frontend §15, P2).
@@ -22,7 +24,7 @@ import { api } from '../api.js';
 const DISMISS_KEY = 'tourDismissed';
 
 /** Each step names what it needs, how to get it, and how to tell whether it is already true. */
-const STEPS = [
+export const STEPS = [
   {
     id: 'project',
     title: 'Point ISL at a codebase',
@@ -30,7 +32,7 @@ const STEPS = [
     view: 'projects',
     check: async () => {
       const r = await api.projects().catch(() => null);
-      return Array.isArray(r) ? r.length > 0 : (r?.projects?.length || 0) > 0;
+      return (r?.list?.length || 0) > 0;
     },
   },
   {
@@ -40,7 +42,7 @@ const STEPS = [
     view: 'context',
     check: async () => {
       const r = await api.context().catch(() => null);
-      return !!r && (r.ready === true || (r.entries || r.documents || []).length > 0);
+      return !!r?.profile; // the profile is what building the context writes
     },
   },
   {
@@ -51,24 +53,25 @@ const STEPS = [
     optional: true,
     check: async () => {
       const r = await api.knowledge('probe').catch(() => null);
-      return (r?.embedded || 0) > 0 || r?.mode === 'hybrid';
+      return (r?.stats?.embedded || 0) > 0;
     },
   },
   {
     id: 'scope',
     title: 'Set the improvement focus',
+    optional: true,
     body: 'Decide what the fleet should work on — UX, frontend, backend, security. Left alone, ISL defaults to user-visible work rather than writing tests forever.',
     view: 'scope',
     check: async () => {
-      const r = await api.scope?.().catch(() => null);
-      return !!r; // the scope always exists; visiting it is what matters, so this step is informational
+      const r = await api.scope().catch(() => null);
+      return r?.chosen === true; // a default focus always exists: what counts is that somebody chose
     },
   },
   {
     id: 'loop',
     title: 'Arm the loop',
     body: 'ISL starts proposing and landing changes on its own work branch. Your main branch is never touched, and risky changes wait for you in the approval inbox.',
-    view: 'iterations',
+    view: 'overview',
     check: async () => {
       const r = await api.state().catch(() => null);
       return !!(r?.iteration?.controller?.looping || (r?.iteration?.controller?.todayCount || 0) > 0);
@@ -110,29 +113,29 @@ export default function OnboardingTour({ onNavigate }) {
   return (
     <div className="mb-3 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
       <div className="flex items-center gap-2">
-        <span className="text-[13px] font-medium text-sky-200">Getting ISL working</span>
-        <span className="text-[11px] text-slate-500">{doneCount} of {STEPS.length} done</span>
+        <span className="text-[13px] font-medium text-sky-200">{tr('Getting ISL working')}</span>
+        <span className="text-[11px] text-slate-500">{tr('{n} of {m} done', { n: doneCount, m: STEPS.length })}</span>
         <div className="flex-1" />
-        <button onClick={dismiss} className="text-[11px] text-slate-500 hover:text-slate-300" title="Do not show this again">dismiss</button>
+        <button onClick={dismiss} className="text-[11px] text-slate-500 hover:text-slate-300" title={tr('Do not show this again')}>{tr('Dismiss')}</button>
       </div>
       <p className="mt-1 text-[11px] text-slate-400">
-        These build on each other: skipping one does not break ISL, it makes it work on a codebase it does not understand.
+        {tr('These build on each other: skipping one does not break ISL, it makes it work on a codebase it does not understand.')}
       </p>
       <ol className="mt-2 space-y-1.5">
         {STEPS.map((s) => {
           const done = state.done.has(s.id);
           return (
             <li key={s.id} className="flex items-start gap-2 text-[12px]">
-              <span className={`mt-0.5 shrink-0 ${done ? 'text-emerald-400' : 'text-slate-600'}`}>{done ? '✓' : '○'}</span>
+              <span className={`mt-0.5 shrink-0 ${done ? 'text-emerald-400' : 'text-slate-600'}`}>{done ? <Icon name="check" /> : <Icon name="circle" />}</span>
               <div className="min-w-0 flex-1">
                 <button
                   onClick={() => onNavigate?.(s.view)}
                   className={`text-left ${done ? 'text-slate-500 line-through decoration-slate-700' : 'text-slate-200 hover:text-white'}`}
                 >
-                  {s.title}
-                  {s.optional && <span className="ml-1 text-[10px] text-slate-600">optional</span>}
+                  {tr(s.title)}
+                  {s.optional && <span className="ml-1 text-[10px] text-slate-600">{tr('optional')}</span>}
                 </button>
-                {!done && <p className="text-[11px] text-slate-500">{s.body}</p>}
+                {!done && <p className="text-[11px] text-slate-500">{tr(s.body)}</p>}
               </div>
             </li>
           );

@@ -3,33 +3,12 @@ import path from 'node:path';
 import { emit } from '../bus.js';
 import { getProposal, setProposalStatus } from '../db.js';
 import { REPO_ROOT } from '../config.js';
-import { createSandbox, removeWorktree, run } from './worktree.js';
+import { createSandbox, removeWorktree } from './worktree.js';
+import { runSuite } from './runSuite.js';
+import { projectsTouched } from '../core/projectRoots.js';
+import { lintCommandFor, parseCheckAll, testCommandFor, toolMissing, whyNotRun } from '../iteration/langRunners.js';
+import { surfaceOfFile } from '../iteration/regression.js';
 import { log } from '../logger.js';
-
-const NODE = process.execPath;
-
-/** Public exports + routes declared in a source string — the regression surface. */
-function surfaceOf(content) {
-  const out = new Set();
-  let m;
-  const reCjs = /(?:module\.)?exports\.([A-Za-z0-9_]+)\s*=/g;
-  while ((m = reCjs.exec(content))) out.add(m[1]);
-  const block = content.match(/module\.exports\s*=\s*\{([\s\S]*?)\}/);
-  if (block) for (const part of block[1].split(',')) {
-    const nm = part.split(':')[0].trim();
-    if (/^[A-Za-z0-9_]+$/.test(nm)) out.add(nm);
-  }
-  const reEsm = /export\s+(?:async\s+)?(?:const|function|class|let)\s+([A-Za-z0-9_]+)/g;
-  while ((m = reEsm.exec(content))) out.add(m[1]);
-  for (const grp of content.match(/export\s*\{([^}]*)\}/g) || [])
-    for (const part of grp.replace(/export\s*\{|\}/g, '').split(',')) {
-      const nm = part.split(/\s+as\s+/)[0].trim();
-      if (/^[A-Za-z0-9_]+$/.test(nm)) out.add(nm);
-    }
-  const reRoute = /\b(?:router|app)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]/g;
-  while ((m = reRoute.exec(content))) out.add(`${m[1].toUpperCase()} ${m[2]}`);
-  return out;
-}
 
 /**
  * Regression guard for a proposal: does any changed file remove a public export
@@ -42,72 +21,54 @@ function surfaceRegression(files) {
   for (const f of files) {
     const abs = path.join(REPO_ROOT, f.path);
     if (!fs.existsSync(abs)) continue; // new file — nothing to regress
-    const before = surfaceOf(fs.readFileSync(abs, 'utf8'));
-    const after = surfaceOf(f.newContent);
+    const before = surfaceOfFile(f.path, fs.readFileSync(abs, 'utf8'));
+    const after = surfaceOfFile(f.path, f.newContent);
     for (const sym of before) if (!after.has(sym)) removed.push(`${f.path}#${sym}`);
   }
   return removed;
 }
-const ESLINT = 'node_modules/eslint/bin/eslint.js';
-const VITEST = 'node_modules/vitest/vitest.mjs';
+/**
+ * Check a set of drafts in a sandbox: cheapest first, stopping at the first failure — once a file does
+ * not parse, the test output tells you nothing you don't know.
+ *
+ * This used to know two folders (`backend`, `frontend`), one parser and one test runner, so a proposal
+ * for anything else was marked "verified" with no check at all. It now asks the same adapters the
+ * iterations use.
+ */
+async function* checksFor(sandbox, paths) {
+  // What actually catches the dominant failure of a model: a whole-file rewrite that got truncated.
+  const started = Date.now();
+  const parsed = await parseCheckAll(sandbox, paths);
+  if (parsed.issues.length || parsed.checkedLangs.length) {
+    yield { name: 'syntax', ok: !parsed.issues.length, exitCode: parsed.issues.length ? 1 : 0, ms: Date.now() - started, output: parsed.issues.join('\n') };
+  }
 
-const LINT_TARGETS = { backend: ['src', 'tests'], frontend: ['src'] };
-
-/** node --check understands CommonJS and ESM, but not JSX. */
-const parseable = (p) => /\.(js|mjs|cjs)$/.test(p);
+  const ran = new Set();
+  for (const dir of projectsTouched(sandbox, paths)) {
+    for (const [kind, command] of [['lint', lintCommandFor(sandbox, dir)], ['test', testCommandFor(sandbox, dir)]]) {
+      if (!command || ran.has(`${kind}:${command.cwd}`)) continue;
+      ran.add(`${kind}:${command.cwd}`);
+      const name = `${dir === '.' ? '' : `${dir}:`}${kind}`;
+      if (kind === 'lint' && command.id === 'eslint' && !hasFlatConfig(command.cwd)) {
+        yield skipped(name, 'no eslint flat config in this project');
+        continue;
+      }
+      const res = await runSuite(sandbox, command);
+      yield toolMissing(res)
+        ? skipped(name, whyNotRun(res, command.id))
+        : { name, ok: res.exitCode === 0, exitCode: res.exitCode, ms: res.ms, output: tail(res.output), isolated: res.isolated };
+    }
+  }
+}
 
 /**
- * ESLint 9 only reads flat config. This repo still ships `.eslintrc.cjs`, so
- * `eslint src` exits non-zero at HEAD with "couldn't find a config file" — for
- * every input, good or bad. Treating that as a verification failure would reject
- * every proposal an agent ever makes, so we only lint where a flat config exists
- * and lean on the parse check plus the test suite otherwise.
+ * ESLint 9 only reads flat config: with an `.eslintrc` it exits non-zero for every input, good or bad,
+ * which would reject every proposal an agent ever makes.
  */
 const hasFlatConfig = (projectDir) =>
   ['eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs'].some((f) => fs.existsSync(path.join(projectDir, f)));
 
-/**
- * Build the check plan for a proposal. Ordered cheapest-first, and we fail fast:
- * once a file does not parse, the test output tells you nothing you don't know.
- *
- * Tools are invoked via their JS entrypoints through `process.execPath` rather
- * than `npm test`, so no shell is involved (see run() in worktree.js).
- */
-function planFor(paths) {
-  const checks = [];
-
-  // 1. Every changed file must at least parse. This is what actually catches the
-  //    dominant LLM failure mode: a whole-file rewrite that got truncated.
-  for (const p of paths) {
-    if (parseable(p)) checks.push({ name: `parse:${path.basename(p)}`, parseOnly: p, timeoutMs: 20_000 });
-  }
-
-  // 2. Then the owning project's lint (if configured) and full test suite.
-  const projects = new Set();
-  for (const p of paths) {
-    if (p.startsWith('backend/')) projects.add('backend');
-    else if (p.startsWith('frontend/')) projects.add('frontend');
-  }
-  for (const project of projects) {
-    checks.push({ name: `${project}:lint`, project, bin: ESLINT, args: [...LINT_TARGETS[project], '--no-error-on-unmatched-pattern'], needsFlatConfig: true, timeoutMs: 120_000 });
-    checks.push({ name: `${project}:test`, project, bin: VITEST, args: ['run'], timeoutMs: 300_000 });
-  }
-  return checks;
-}
-
-/** Resolve a check into a runnable argv, or a `skip` reason. */
-function resolveCheck(check, sandbox) {
-  if (check.parseOnly) {
-    return { cmd: NODE, args: ['--check', path.join(sandbox, check.parseOnly)], cwd: sandbox };
-  }
-  const cwd = path.join(sandbox, check.project);
-  if (check.needsFlatConfig && !hasFlatConfig(cwd)) {
-    return { skip: 'no eslint flat config in this project' };
-  }
-  const bin = path.join(cwd, check.bin);
-  if (!fs.existsSync(bin)) return { skip: `${check.bin} not installed` };
-  return { cmd: NODE, args: [bin, ...check.args], cwd };
-}
+const skipped = (name, why) => ({ name, ok: true, skipped: true, exitCode: 0, ms: 0, output: `skipped: ${why}` });
 
 /**
  * Verify a proposal in an isolated git worktree. The user's working tree is
@@ -134,33 +95,22 @@ export async function verifyFiles(files, { baseCommit = 'HEAD', onProgress } = {
     return { ok: false, checks: [{ name: 'regression', ok: false, exitCode: 1, ms: 0, output }] };
   }
 
-  const checks = planFor(paths);
-  if (!checks.length) {
-    return { ok: true, skipped: true, checks: [], note: 'No automated checks cover these paths.' };
-  }
-
   let sandbox;
   const results = [];
   try {
-    sandbox = createSandbox(files, baseCommit);
-    for (const check of checks) {
-      const resolved = resolveCheck(check, sandbox);
-      if (resolved.skip) {
-        results.push({ name: check.name, ok: true, skipped: true, exitCode: 0, ms: 0, output: `skipped: ${resolved.skip}` });
-        onProgress?.({ check: check.name, ok: true, skipped: true, ms: 0 });
-        continue;
-      }
-      const { exitCode, output, ms } = await run(resolved.cmd, resolved.args, { cwd: resolved.cwd, timeoutMs: check.timeoutMs });
-      const ok = exitCode === 0;
-      results.push({ name: check.name, ok, exitCode, ms, output: tail(output) });
-      onProgress?.({ check: check.name, ok, ms });
-      if (!ok) break; // fail fast: a lint error makes the test result meaningless
+    sandbox = await createSandbox(files, baseCommit);
+    for await (const check of checksFor(sandbox, paths)) {
+      results.push(check);
+      onProgress?.({ check: check.name, ok: check.ok, skipped: check.skipped, ms: check.ms });
+      if (!check.ok) break;
     }
   } catch (err) {
     results.push({ name: 'sandbox', ok: false, exitCode: -1, ms: 0, output: err.message });
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
+  // Nothing ran is not the same as everything passed, and whoever approves has to be able to tell.
+  if (!results.some((r) => !r.skipped)) return { ok: true, skipped: true, checks: results, note: 'No automated checks cover these paths.' };
   return { ok: results.every((r) => r.ok), checks: results };
 }
 

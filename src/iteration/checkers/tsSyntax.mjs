@@ -96,7 +96,8 @@ if (ts) {
 /* ── esbuild, which every Vite project already carries ─────────────────────── */
 const esbuild = fromRepo('esbuild');
 if (esbuild) {
-  const loader = ext === '.tsx' ? 'tsx' : ext === '.ts' ? 'ts' : ext === '.jsx' ? 'jsx' : 'js';
+  // A `.js` file gets here only when it has JSX in it.
+  const loader = ext === '.tsx' ? 'tsx' : ['.ts', '.mts', '.cts'].includes(ext) ? 'ts' : 'jsx';
   try {
     esbuild.transformSync(source, { loader, sourcefile: file });
     process.exit(0);

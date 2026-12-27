@@ -49,21 +49,18 @@ registerSchema(() => {
     confidence   INTEGER,
     patch        TEXT,                     -- JSON: the concrete change to apply
     apply_to     TEXT NOT NULL DEFAULT 'none', -- agent | control | manager | none
-    status       TEXT NOT NULL DEFAULT 'open', -- open | applied | dismissed
+    status       TEXT NOT NULL DEFAULT 'open', -- open | applied | dismissed | expired
+    topic        TEXT,                     -- what a DERIVED signal is about; null when a model proposed it
     updated_at   INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_sig_status ON improvement_signals(status);
   `);
-  // Idempotent migration for DBs created before patch/apply_to existed.
-  const cols = new Set(db.prepare('PRAGMA table_info(improvement_signals)').all().map((c) => c.name));
-  if (!cols.has('patch')) db.exec('ALTER TABLE improvement_signals ADD COLUMN patch TEXT');
-  if (!cols.has('apply_to')) db.exec("ALTER TABLE improvement_signals ADD COLUMN apply_to TEXT NOT NULL DEFAULT 'none'");
 });
 
 const now = () => Date.now();
 
 /** Collapse a raw error message to a stable signature for clustering. */
-export function signatureOf(message) {
+function signatureOf(message) {
   return String(message || '')
     .toLowerCase()
     .replace(/\b0x[0-9a-f]+\b/g, '0x#')
@@ -138,7 +135,8 @@ export function errorsByAgent({ sinceMs = 0 } = {}) {
 export const countErrors = ({ sinceMs = 0 } = {}) =>
   db.prepare('SELECT COUNT(*) n FROM error_events WHERE ts >= ?').get(sinceMs).n;
 
-export function resolveErrorsBySignature(signature) {
+/** The errors behind a cluster are dealt with. The same ones happening again make a new cluster. */
+function resolveErrorsBySignature(signature) {
   return Number(db.prepare('UPDATE error_events SET resolved = 1 WHERE signature = ? AND resolved = 0').run(signature).changes);
 }
 
@@ -162,6 +160,11 @@ export function recordAnomaly(a) {
 export const listAnomalies = ({ onlyOpen = true, limit = 100 } = {}) =>
   db.prepare(`SELECT * FROM anomalies ${onlyOpen ? 'WHERE resolved = 0' : ''} ORDER BY id DESC LIMIT ?`).all(limit);
 
+/** The condition behind these kinds of anomaly is over. */
+export function resolveAnomalies(kinds) {
+  return Number(db.prepare(`UPDATE anomalies SET resolved = 1 WHERE resolved = 0 AND kind IN (${kinds.map(() => '?').join(',')})`).run(...kinds).changes);
+}
+
 export const countAnomalies = ({ sinceMs = 0 } = {}) =>
   db.prepare('SELECT COUNT(*) n FROM anomalies WHERE ts >= ? AND resolved = 0').get(sinceMs).n;
 
@@ -177,11 +180,19 @@ const P = (v) => {
   }
 };
 
+/**
+ * Give a piece of advice once: the same agent, kind and topic update the open one.
+ * @param {object} s  `quietMs`: how long an answer already given (applied or dismissed) stays valid.
+ * @returns {number|null} the signal, or null when the operator has already answered it
+ */
 export function upsertSignal(s) {
-  // Dedupe open signals for the same agent+kind so we advise once, not each tick.
-  const existing = db
-    .prepare("SELECT id FROM improvement_signals WHERE status = 'open' AND IFNULL(agent_id,'') = IFNULL(?,'') AND kind = ?")
-    .get(s.agentId ?? null, s.kind);
+  const same = "IFNULL(agent_id,'') = IFNULL(?,'') AND kind = ? AND IFNULL(topic,'') = IFNULL(?,'')";
+  const key = [s.agentId ?? null, s.kind, s.topic ?? null];
+  const existing = db.prepare(`SELECT id FROM improvement_signals WHERE status = 'open' AND ${same}`).get(...key);
+  if (!existing && s.quietMs) {
+    const answered = db.prepare(`SELECT id FROM improvement_signals WHERE status IN ('applied','dismissed') AND updated_at > ? AND ${same}`).get(now() - s.quietMs, ...key);
+    if (answered) return null;
+  }
   if (existing) {
     db.prepare('UPDATE improvement_signals SET recommendation = ?, evidence = ?, confidence = ?, patch = ?, apply_to = ?, updated_at = ? WHERE id = ?').run(
       s.recommendation,
@@ -196,11 +207,18 @@ export function upsertSignal(s) {
   }
   const r = db
     .prepare(
-      `INSERT INTO improvement_signals (ts, agent_id, kind, recommendation, evidence, confidence, patch, apply_to, status, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+      `INSERT INTO improvement_signals (ts, agent_id, kind, recommendation, evidence, confidence, patch, apply_to, topic, status, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
     )
-    .run(now(), s.agentId ?? null, s.kind, s.recommendation, s.evidence ?? null, s.confidence ?? null, J(s.patch), s.applyTo || 'none', now());
+    .run(now(), s.agentId ?? null, s.kind, s.recommendation, s.evidence ?? null, s.confidence ?? null, J(s.patch), s.applyTo || 'none', s.topic ?? null, now());
   return Number(r.lastInsertRowid);
+}
+
+/** Close the derived signals that are no longer true, so the list is about now. */
+export function expireSignals(stillTrue) {
+  const keep = new Set(stillTrue);
+  const open = db.prepare("SELECT id FROM improvement_signals WHERE status = 'open' AND topic IS NOT NULL").all();
+  for (const { id } of open) if (!keep.has(id)) setSignalStatus(id, 'expired');
 }
 
 const rowToSignal = (r) => ({
@@ -212,6 +230,7 @@ const rowToSignal = (r) => ({
   confidence: r.confidence,
   patch: P(r.patch),
   applyTo: r.apply_to,
+  topic: r.topic ?? null,
   status: r.status,
   ts: r.ts,
   updatedAt: r.updated_at,
@@ -230,4 +249,8 @@ export function getSignal(id) {
 
 export function setSignalStatus(id, status) {
   db.prepare('UPDATE improvement_signals SET status = ?, updated_at = ? WHERE id = ?').run(status, now(), id);
+  // Answering "this error keeps happening" deals with the errors so far; otherwise they would raise the
+  // same signal again at the next event.
+  const topic = getSignal(id)?.topic ?? '';
+  if (status !== 'expired' && topic.startsWith('error:')) resolveErrorsBySignature(topic.slice('error:'.length));
 }

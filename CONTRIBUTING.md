@@ -53,8 +53,8 @@ For backend work:
 npm run dev     # node --watch src/server.js
 ```
 
-On first access: email `ADMIN_EMAIL` (default `admin@example.com`) and any password of at least 8
-characters — the first sign-in *sets* that password and claims the account.
+On first access: choose *I have an invitation code*, then type `ADMIN_EMAIL` (default `admin@example.com`), the
+code that ISL wrote in its window and in `.data/first-sign-in.txt`, and a password of at least 8 characters.
 
 ---
 
@@ -88,7 +88,27 @@ npm test                        # backend — node:test over test/*.test.js
 cd dashboard && npx vitest run  # dashboard — vitest + testing-library
 npm run test:all                # both
 npm run check:routes            # does every endpoint the dashboard calls exist on the server?
+npm run catalog --prefix dashboard   # every shared component in every state, on its own page
+npm run check:look -- --against origin/main   # which of those states look different from another commit
 ```
+
+Some tests open a **real browser**: the Edge, Chrome or Chromium of the machine, without a window and
+with nothing to download (`src/core/browser.js`). Where there is none they are skipped, and they say
+so. `test/dashboardBrowser.test.js` starts a real server with a busy project, signs in with the
+keyboard, and opens every page on a wide screen and on a phone, in both themes and both languages: it
+fails on a page error, an empty page, text that is hard to read or covered, a page wider than the
+screen, a control too small for a finger. `ISL_SHOTS=<folder>` keeps the pictures.
+
+The same test watches **which fields the pages read** in the answers of the server, and fails on one that was never sent: it
+is how a field renamed on the server is noticed, since there are no types to say so. A field that may rightly be missing
+goes in the list of `test/helpers/readsOfAnswers.js`, with the reason.
+
+`dashboard/catalog/pieces.jsx` is the **catalogue of the components**. A component exported by one of
+the shared files has to be there, or `dashboard/src/catalog.test.jsx` fails; `test/catalog.test.js`
+measures every state in the browser. No reference picture is kept in the repository, because two
+machines draw letters in two ways: `check:look` builds the catalogue of the other commit and yours,
+photographs both on the same machine and writes a page with before, after and difference. On a pull
+request the same page is attached to the workflow as `what-looks-different`.
 
 `npm run check:routes` reports in two directions. `MISSING`: the dashboard calls a route the server
 does not serve — always a defect, and an insidious one, because the client's error path renders an
@@ -161,6 +181,9 @@ runs, then you move it to `enforce`.
   goes through the live bindings in `src/config.js` and the swappable DB handle in `src/db.js`,
   because the active project changes at runtime. A constant captured at import time breaks
   multi-project support silently.
+- **A project may be open in another process.** With teams (`src/platform/teams.js`) several processes write in
+  `platform.db`: read, decide and write in one statement or one transaction, never from a value kept in memory. What is
+  about ISL and not about a project is served by the main process only: the list is `HERE` in that file.
 - **Comments**: Italian and English coexist in the codebase. Write in the language of the file you
   are changing, and keep technical terms in English. What matters is that the comment explains
   *why*: the code already says *what* it does.

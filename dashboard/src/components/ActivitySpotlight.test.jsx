@@ -25,12 +25,12 @@ describe('ActivitySpotlight', () => {
   it('shows the run id and current phase', () => {
     render(<ActivitySpotlight activeRun={run()} iteration={null} />);
     expect(screen.getByText('#42')).toBeTruthy();
-    expect(screen.getByText('review')).toBeTruthy();
+    expect(screen.getByText('Review')).toBeTruthy();
   });
 
-  it("shows 'starting' before the first phase is known", () => {
+  it("shows 'Starting' before the first phase is known", () => {
     render(<ActivitySpotlight activeRun={run({ phase: null })} iteration={null} />);
-    expect(screen.getByText('starting')).toBeTruthy();
+    expect(screen.getByText('Starting')).toBeTruthy();
   });
 
   it('surfaces the phase summary when one is reported', () => {
@@ -60,12 +60,12 @@ describe('ActivitySpotlight', () => {
   it('falls back to the controller when the store has no run yet', () => {
     render(<ActivitySpotlight activeRun={null} iteration={{ controller: { running: true, current: 9 } }} />);
     expect(screen.getByText('#9')).toBeTruthy();
-    expect(screen.getByText('starting')).toBeTruthy();
+    expect(screen.getByText('Starting')).toBeTruthy();
   });
 
   it('still announces a run whose id is not known yet', () => {
     render(<ActivitySpotlight activeRun={null} iteration={{ controller: { running: true, current: null } }} />);
-    expect(screen.getByText('run')).toBeTruthy();
+    expect(screen.getByText('Running')).toBeTruthy();
   });
 
   // Clocks are absent in the controller fallback; showing "0s" would be a fabricated measurement.

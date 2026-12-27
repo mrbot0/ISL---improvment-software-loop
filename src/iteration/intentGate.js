@@ -25,11 +25,12 @@
  *      says. A weighted mean lets four mechanical checks outvote the one judgement call.
  */
 
+// The titles are in the language the agents write in (core/language.js), so each list has its Italian verbs too.
 /** Verbs that mean "there should be MORE of this afterwards, not less". */
-const ADDITIVE = /\b(add|implement|resolve|wire|introduce|support|enable|complete|finish|handle|apply|use|restore|fix)\b/i;
+const ADDITIVE = /\b(?:(?:add|implement|resolve|wire|introduce|support|enable|complete|finish|handle|apply|use|restore|fix)\b|(?:aggiung|implement|risolv|colleg|introdu|support|abilit|complet|gesti|applic|usa|ripristin|corregg|sistem)\w*)/i;
 
 /** Verbs that legitimately mean "there should be less". A deletion is the point of these. */
-const SUBTRACTIVE = /\b(remove|delete|drop|strip|prune|clean\s*up|deprecate|unused|dead\s*code|simplif|inline|consolidat)\b/i;
+const SUBTRACTIVE = /\b(?:(?:remove|delete|drop|strip|prune|clean\s*up|deprecate|unused|dead\s*code|inline)\b|(?:simplif|consolidat|rimuov|rimozion|elimin|cancell|togli|pulisc|pulizia|semplific|inutilizzat|dismett|codice\s*morto)\w*)/i;
 
 /**
  * Identifiers a task names, taken from its title and rationale.

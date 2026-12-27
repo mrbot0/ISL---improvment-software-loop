@@ -1,8 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createTwoFilesPatch } from 'diff';
-import { DENY_GLOBS, MAX_READ_BYTES, REPO_ROOT, SECRET_GLOBS } from '../config.js';
+import { notForThisAgent } from '../agents/specialists.js';
+import { DENY_GLOBS, MAX_READ_BYTES, REPO_ROOT } from '../config.js';
+import { isSecret, offLimits } from '../core/offLimits.js';
+import { GENERATED_DIRS, exampleGlob, repoShape } from '../core/projectRoots.js';
 import { matchesAny } from '../glob.js';
+import { MEASURE_TOOL, NEWS_TOOL, sayMissed } from '../iteration/sandboxTools.js';
+import { lineHistory, listFiles, outlineOf, referencesTo, replaceTexts, withEndingsOf } from './codeTools.js';
+import { readDocs } from './libraryDocs.js';
+import { notesFor } from '../iteration/libraryNews.js';
 
 /** Repo-relative, forward-slashed. The only path format tools ever speak. */
 const rel = (abs) => path.relative(REPO_ROOT, abs).split(path.sep).join('/');
@@ -21,12 +28,14 @@ function resolveInScope(p, scope, { write = false } = {}) {
   if (relPath.startsWith('..') || path.isAbsolute(relPath)) {
     throw new ToolError(`path escapes the repository: ${p}`);
   }
-  if (matchesAny(relPath, DENY_GLOBS)) {
+  const closed = offLimits(REPO_ROOT, relPath);
+  if (closed === 'outside') throw new ToolError(`path escapes the repository: ${p}`);
+  if (closed === 'denied') {
     throw new ToolError(`path is on the global denylist: ${relPath}`);
   }
   // Secrets are unreadable, not merely unwritable: everything an agent reads is fed
   // to the model, echoed into the event stream, and persisted in the run history.
-  if (matchesAny(relPath, SECRET_GLOBS)) {
+  if (closed === 'secret') {
     throw new ToolError(`refusing to ${write ? 'write to' : 'read'} a secret file: ${relPath}`);
   }
   if (scope?.exclude?.length && matchesAny(relPath, scope.exclude)) {
@@ -42,19 +51,7 @@ function resolveInScope(p, scope, { write = false } = {}) {
 }
 
 /** Pruned by name before the glob check — cheaper, and stops us descending into huge trees. */
-const SKIP_DIRS = new Set([
-  'node_modules',
-  '.git',
-  '.claude',
-  'dist',
-  'build',
-  'coverage',
-  '.data',
-  '_archive',
-  'graphify-out',
-  'logs',
-  'uploads',
-]);
+const SKIP_DIRS = new Set([...GENERATED_DIRS, '.git', '.claude', '.data', 'uploads']);
 
 /** Walk the repo once, cheaply, skipping denylisted trees. */
 function walk(dirAbs, out = [], depth = 0) {
@@ -69,7 +66,7 @@ function walk(dirAbs, out = [], depth = 0) {
     const abs = path.join(dirAbs, e.name);
     const r = rel(abs);
     if (matchesAny(r, DENY_GLOBS) || matchesAny(r + '/', DENY_GLOBS)) continue;
-    if (matchesAny(r, SECRET_GLOBS)) continue; // never even name a secret to the model
+    if (isSecret(r)) continue; // never even name a secret to the model
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name)) continue;
       walk(abs, out, depth + 1);
@@ -101,7 +98,7 @@ export const TOOL_SCHEMAS = [
       parameters: {
         type: 'object',
         properties: {
-          glob: { type: 'string', description: 'Optional filter, e.g. "backend/src/routes/*.js"' },
+          glob: { type: 'string', get description() { return `Optional filter, e.g. "${exampleGlob(repoShape(REPO_ROOT))}"`; } },
         },
       },
     },
@@ -167,6 +164,34 @@ export const TOOL_SCHEMAS = [
   {
     type: 'function',
     function: {
+      name: 'line_history',
+      description: 'Which change wrote a line, when, and what it said about itself. Ask before removing something that looks odd: it may be there on purpose.',
+      parameters: {
+        type: 'object',
+        properties: { path: { type: 'string' }, line: { type: 'integer' }, end_line: { type: 'integer' } },
+        required: ['path', 'line'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_docs',
+      description:
+        'Read the documentation of a library, one page at a time: the copy installed with the project ("package"), or an official page of the web when the operator allows it ("url").',
+      parameters: {
+        type: 'object',
+        properties: {
+          package: { type: 'string', description: 'Name of the library as the project declares it.' },
+          url: { type: 'string', description: 'https address of an official documentation page.' },
+          find: { type: 'string', description: 'Show the part that speaks of this.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'verify_change',
       description:
         'Test your drafted change(s) in an isolated sandbox BEFORE proposing: runs a parse check, lint and the test suite. ' +
@@ -214,11 +239,17 @@ export const TOOL_SCHEMAS = [
           path: { type: 'string', description: 'Repo-relative path of an existing file' },
           old_string: { type: 'string', description: 'Exact text to replace (must be unique in the file)' },
           new_string: { type: 'string', description: 'Replacement text' },
+          edits: {
+            type: 'array',
+            description: 'Several replacements of this file at once, instead of old_string and new_string: all of them are applied, or none.',
+            items: { type: 'object', properties: { old_string: { type: 'string' }, new_string: { type: 'string' } }, required: ['old_string', 'new_string'] },
+          },
           title: { type: 'string', description: 'One-line summary (required on the first edit to this file)' },
           rationale: { type: 'string', description: 'Why this change matters (required on the first edit to this file)' },
           severity: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] },
+          confidence: { type: 'integer', description: 'Your confidence this is correct and mergeable, 0-100.' },
         },
-        required: ['path', 'old_string', 'new_string'],
+        required: ['path'],
       },
     },
   },
@@ -270,10 +301,19 @@ export const TOOL_SCHEMAS = [
   },
 ];
 
+/** The tools of one agent: everybody's, and those of the job it has. */
+export const toolSchemasFor = (agentId, extra = []) => [
+  ...TOOL_SCHEMAS.slice(0, -1),
+  ...(agentId === 'performance' ? [{ ...MEASURE_TOOL, function: { ...MEASURE_TOOL.function, name: 'measure_change' } }] : []),
+  ...(['dependencies', 'upgrade'].includes(agentId) ? [NEWS_TOOL] : []),
+  ...extra,
+  TOOL_SCHEMAS.at(-1),
+];
+
 /* ------------------------------ implementations ---------------------------- */
 
 /**
- * @param {object} ctx  { scope, agentId, runId, maxProposals, onProposal }
+ * @param {object} ctx  { scope, agentId, runId, maxProposals, onProposal, more }
  * Returns a map of tool name → async (args) => string (the observation shown to the model).
  */
 const clampConfidence = (v, prev) => {
@@ -289,15 +329,7 @@ export function makeTools(ctx) {
 
   return {
     async list_files({ glob }) {
-      let files = scopedFiles(ctx.scope);
-      if (glob) files = files.filter((f) => matchesAny(f, [glob]));
-      if (!files.length) return 'No files match. Try a broader glob, or call list_files with no arguments.';
-      const shown = files.slice(0, 300);
-      return (
-        `${files.length} file(s) in scope:\n` +
-        shown.join('\n') +
-        (files.length > shown.length ? `\n… ${files.length - shown.length} more (narrow with a glob)` : '')
-      );
+      return listFiles(scopedFiles(ctx.scope), glob);
     },
 
     async read_file(args) {
@@ -335,50 +367,29 @@ export function makeTools(ctx) {
     async outline({ path: p }) {
       const { abs, rel: r } = resolveInScope(p, ctx.scope);
       if (!fs.existsSync(abs)) return `File does not exist: ${r}`;
-      const lines = fs.readFileSync(abs, 'utf8').split('\n');
-      const out = [];
-      lines.forEach((line, i) => {
-        const ln = i + 1;
-        let m;
-        if ((m = line.match(/^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)/))) out.push(`${ln}: function ${m[1]}(${m[2]})`);
-        else if ((m = line.match(/^\s*(?:export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\(([^)]*)\)\s*=>/))) out.push(`${ln}: const ${m[1]} = (${m[2]}) =>`);
-        else if ((m = line.match(/^\s*(?:export\s+)?class\s+([A-Za-z0-9_]+)/))) out.push(`${ln}: class ${m[1]}`);
-        else if ((m = line.match(/\b(?:router|app)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]/))) out.push(`${ln}: ${m[1].toUpperCase()} ${m[2]}`);
-        else if ((m = line.match(/^\s*(?:module\.)?exports\.([A-Za-z0-9_]+)\s*=/))) out.push(`${ln}: exports.${m[1]}`);
-      });
-      return out.length ? `=== outline of ${r} (${lines.length} lines) ===\n${out.join('\n')}` : `No named declarations found in ${r}.`;
+      return outlineOf(r, fs.readFileSync(abs, 'utf8'));
     },
 
     async find_references({ symbol }) {
-      if (!symbol || typeof symbol !== 'string') return 'symbol is required';
-      const needle = symbol.trim();
-      // Word-boundary match for identifiers; substring for route paths.
-      const isIdent = /^[A-Za-z0-9_]+$/.test(needle);
-      const re = isIdent ? new RegExp(`\\b${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`) : null;
-      const files = scopedFiles(ctx.scope);
-      const hits = [];
-      let files_touched = 0;
-      for (const f of files) {
-        let content;
-        try {
-          content = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
-        } catch {
-          continue;
-        }
-        if (content.includes('\u0000')) continue;
-        let fileHit = false;
-        content.split('\n').forEach((line, i) => {
-          if (hits.length >= 60) return;
-          const match = re ? re.test(line) : line.includes(needle);
-          if (match) {
-            hits.push(`${f}:${i + 1}: ${line.trim().slice(0, 160)}`);
-            fileHit = true;
-          }
-        });
-        if (fileHit) files_touched++;
-      }
-      if (!hits.length) return `No references to "${needle}" found in your scope. It may be unused, or defined outside your scope.`;
-      return `${hits.length} reference(s) to "${needle}" across ${files_touched} file(s) — this is the blast radius:\n${hits.join('\n')}`;
+      return referencesTo(REPO_ROOT, scopedFiles(ctx.scope), symbol);
+    },
+
+    async line_history({ path: p, line, end_line }) {
+      return lineHistory(REPO_ROOT, resolveInScope(p, ctx.scope).rel, line, end_line ?? line);
+    },
+
+    async read_docs(args) {
+      return readDocs(REPO_ROOT, args);
+    },
+
+    async release_notes({ package: name }) {
+      return notesFor(name);
+    },
+
+    async measure_change(args) {
+      const drafts = [...proposed.values()];
+      if (!drafts.length) return 'You have no drafted changes yet. Draft one, then measure it.';
+      return ctx.measure ? ctx.measure(drafts, args) : 'Nothing can be measured in this run.';
     },
 
     async verify_change() {
@@ -446,18 +457,21 @@ export function makeTools(ctx) {
       );
     },
 
-    async propose_change({ path: p, new_content, title, rationale, severity = 'medium', confidence }) {
+    async propose_change({ path: p, new_content: written, title, rationale, severity = 'medium', confidence }) {
       if (!plan) return 'Submit a plan first (submit_plan) — decide the critical change and weigh its trade-offs before editing.';
       if (proposed.size >= ctx.maxProposals && !proposed.has(p)) {
         return `You have reached your limit of ${ctx.maxProposals} proposals for this run. Call finish() now.`;
       }
-      if (typeof new_content !== 'string' || !new_content.trim()) {
+      if (typeof written !== 'string' || !written.trim()) {
         return 'new_content must be the complete, non-empty file content.';
       }
       const { abs, rel: r } = resolveInScope(p, ctx.scope, { write: true });
+      const notMine = ctx.agentId && notForThisAgent(ctx.agentId, r, { isNew: !fs.existsSync(abs) });
+      if (notMine) return `REFUSED: ${r}: ${notMine}.`;
 
       const exists = fs.existsSync(abs);
       const oldContent = exists ? fs.readFileSync(abs, 'utf8') : '';
+      const new_content = exists ? withEndingsOf(oldContent, written) : written; // or every line would look changed
       if (exists && oldContent === new_content) {
         return `Your proposed content for ${r} is identical to the current file. Nothing to change.`;
       }
@@ -487,31 +501,28 @@ export function makeTools(ctx) {
       );
     },
 
-    async stage_edit({ path: p, old_string, new_string, title, rationale, severity, confidence }) {
+    async stage_edit({ path: p, old_string, new_string, edits: list, title, rationale, severity, confidence }) {
       if (!plan) return 'Submit a plan first (submit_plan) — decide the critical change and weigh its trade-offs before editing.';
       if (proposed.size >= ctx.maxProposals && !proposed.has(p)) {
         return `You have reached your limit of ${ctx.maxProposals} proposals for this run. Call finish() now.`;
       }
-      if (typeof old_string !== 'string' || !old_string) return 'old_string is required and must be non-empty.';
       const { abs, rel: r } = resolveInScope(p, ctx.scope, { write: true });
+      const notMine = ctx.agentId && notForThisAgent(ctx.agentId, r, { isNew: !fs.existsSync(abs) });
+      if (notMine) return `REFUSED: ${r}: ${notMine}.`;
       if (!fs.existsSync(abs)) return `File does not exist: ${r}. Use propose_change to create a new file.`;
 
       const draft = proposed.get(r);
       const oldContent = draft ? draft.oldContent : fs.readFileSync(abs, 'utf8');
       const current = draft ? draft.newContent : oldContent; // apply successive edits to the evolving draft
 
-      const count = current.split(old_string).length - 1;
-      if (count === 0) {
-        return `old_string was not found in the current draft of ${r}. Read the file (or your latest draft) and copy the exact text — including whitespace.`;
-      }
-      if (count > 1) {
-        return `old_string appears ${count} times in ${r}. Add more surrounding context so it matches exactly once.`;
-      }
+      const wanted = Array.isArray(list) && list.length ? list : [{ old_string, new_string }];
+      const got = replaceTexts(current, wanted);
+      if (got.text === undefined) return (wanted.length > 1 ? `Edit ${got.at + 1} of ${wanted.length} did not work, so NONE was made. ` : '') + sayMissed(r, got);
       if (!draft && (!title || !rationale)) {
         return `This is your first edit to ${r} — provide title and rationale so the proposal has a summary.`;
       }
 
-      const newContent = current.replace(old_string, new_string ?? '');
+      const newContent = got.text;
       proposed.set(r, {
         path: r,
         newContent,
@@ -521,11 +532,10 @@ export function makeTools(ctx) {
         rationale: rationale || draft?.rationale,
         severity: severity || draft?.severity || 'medium',
         confidence: clampConfidence(confidence, draft?.confidence),
+        edits: (draft?.edits || 0) + wanted.length,
       });
       ctx.onProposal?.(r);
-      const edits = (draft?.edits || 0) + 1;
-      proposed.get(r).edits = edits;
-      return `Edit ${edits} applied to ${r} (draft now ${newContent.split('\n').length} lines). Stage more edits, or verify_change then finish.`;
+      return `Edit ${proposed.get(r).edits} applied to ${r} (draft now ${newContent.split('\n').length} lines). Stage more edits, or verify_change then finish.`;
     },
 
     async critique_change() {
@@ -552,6 +562,15 @@ export function makeTools(ctx) {
     /** Not exposed to the model — the runner drains these once the loop ends. */
     __collect: () => [...proposed.values()],
     __plan: () => plan,
+    /** What a run that is taken up again has to find as it was. */
+    __state: () => ({ proposed: [...proposed.values()], plan, verifyCount, critiqueCount }),
+    __restore: (was) => {
+      for (const d of was?.proposed || []) proposed.set(d.path, d);
+      plan = was?.plan ?? null;
+      verifyCount = was?.verifyCount ?? 0;
+      critiqueCount = was?.critiqueCount ?? 0;
+    },
+    ...ctx.more,
   };
 }
 

@@ -30,6 +30,10 @@ vi.mock('../components/Toast.jsx', () => ({ useToast: () => vi.fn(), ToastHost: 
  * is the precondition for the audit meaning anything.
  */
 const VIEWS = [
+  ['Inbox', () => import('./Inbox.jsx')],
+  ['Compare', () => import('./Compare.jsx')],
+  ['System', () => import('./System.jsx')],
+  ['Models', () => import('./Models.jsx')],
   ['Runs', () => import('./Runs.jsx')],
   ['Backlog', () => import('./Backlog.jsx')],
   ['Services', () => import('./Services.jsx')],
@@ -60,14 +64,17 @@ const VIEWS = [
   ['Compliance', () => import('./Compliance.jsx')],
   ['Health', () => import('./Health.jsx')],
   ['Reliability', () => import('./Reliability.jsx')],
+  ['Projects', () => import('./Projects.jsx')],
+  ['Settings', () => import('./Settings.jsx')],
+  ['Admin', () => import('./Admin.jsx')],
 ];
 
 /**
  * NOT audited, and why — listed so the gap is visible rather than implied by absence.
  *
- * `Admin`, `Governance`, `Projects` and `Settings` are gated on server config or a live session, so
- * under a stub they render a permission or setup state; auditing that is not auditing the view.
- * `Workbench` and `Flow` are driven by a live event stream rather than a fetch.
+ * `Governance` is gated on a live session, so under a stub it renders a permission state; its panels are
+ * audited one by one in `components/rules/rules.test.jsx`. `Workbench` and `Flow` are driven by a live
+ * event stream rather than a fetch, and `Repair` and `SchemaPanel` are parts of `Runtime`.
  *
  * Everything else in the dashboard is below.
  */

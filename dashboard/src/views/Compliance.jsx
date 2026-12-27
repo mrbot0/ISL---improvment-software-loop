@@ -1,223 +1,175 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
+import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
-import { useResource } from '../hooks.js';
-import { CardHead, Empty, SeverityPill, Spinner, ago } from '../components/ui.jsx';
+import { Empty, PageHeader, SeverityPill, Spinner, ago } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
+import { useAction, useRights } from '../components/rules/hooks.js';
+import { Note, Panel } from '../components/rules/parts.jsx';
+import TeamRules from '../components/rules/TeamRules.jsx';
+import { cutShort } from '../components/project/contextJob.js';
+import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
-/**
- * Compliance: how well the project's code respects best practices, per language.
- * The check runs against the best-practices knowledge base and works for every
- * language ISL recognises — including ABAP, Apex and COBOL. A second tab browses
- * the knowledge base itself.
- */
-export default function Compliance({ codeStats, toast }) {
-  const [tab, setTab] = useState('report');
+const TABS = [['report', 'Where the code breaks them'], ['rules', 'The rules'], ['interface', 'Interface']];
+
+/** The rules good code follows, for every language ISL recognises, and the places where this project does not. */
+export default function Compliance({ codeStats, events, toast }) {
+  const [tab, setTab] = useFilter('show', 'report');
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex gap-1">
-        {[['report', 'Compliance'], ['rules', 'Best-practice rules'], ['frontend', 'Frontend a11y/i18n']].map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} className={`rounded-lg px-3 py-1.5 text-[12px] ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>
-            {label}
-          </button>
+      <PageHeader title={tr('Best practices')} subtitle={tr('The rules good code follows, and where this project breaks them.')} />
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('Section')}>
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${tab === id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{tr(label)}</button>
         ))}
       </div>
-      {tab === 'report' && <Report codeStats={codeStats} toast={toast} />}
-      {tab === 'rules' && <Rules codeStats={codeStats} toast={toast} />}
-      {tab === 'frontend' && <FrontendAudit toast={toast} />}
+      {tab === 'report' && <Report codeStats={codeStats} events={events} toast={toast} />}
+      {tab === 'rules' && <TeamRules codeStats={codeStats} toast={toast} />}
+      {tab === 'interface' && <Interface toast={toast} />}
     </div>
   );
 }
 
-function Report({ codeStats, toast }) {
-  const [busy, setBusy] = useState(false);
-  const res = useResource('compliance', api.compliance, { interval: SAFETY_NET_MS });
-  const { data, refetch: load } = res;
+/** The end of a check is announced. This is for when the announcement is lost. */
+const GIVE_UP_MS = 5 * 60_000;
+
+function Report({ codeStats, events, toast }) {
+  const [waiting, setWaiting] = useState(null); // the last run when the check was started
+  const res = useResource('compliance', () => api.compliance(), { interval: waiting ? 5000 : SAFETY_NET_MS });
+  const [busy, act] = useAction(toast);
+  const { can } = useRights();
+  const { data } = res;
+  const last = data?.lastRun;
+
+  const checks = (events || []).filter((e) => e.type === 'compliance.checked').length;
+  const cut = waiting ? null : cutShort(events, 'compliance.checked');
+
+  useEffect(() => { if (waiting && ((last?.id ?? null) !== waiting.id || checks > waiting.checks)) setWaiting(null); }, [waiting, last?.id, checks]);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => setWaiting(null), GIVE_UP_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
 
   const run = async () => {
-    setBusy(true);
-    toast?.('Auditing code against best practices per language… (~1–2 min)', { type: 'info' });
-    try {
-      await api.complianceCheck();
-      setTimeout(load, 6000);
-    } catch (e) {
-      toast?.(e.message, { type: 'error' });
-    } finally {
-      setBusy(false);
-    }
+    const answer = await act(() => api.complianceCheck());
+    if (!answer) return;
+    setWaiting({ id: last?.id ?? null, checks });
+    toast?.(answer.busy ? tr('A check is already running') : tr('Check started. It takes a minute or two.'), { type: 'info' });
   };
+  const resolve = async (f) => { if (await act(() => api.resolveCompliance(f.id))) res.refetch(); };
 
-  if (!data) return <div className="p-4"><Resource {...res} rows={5} emptyTitle="No compliance report yet" emptyHint="Run an audit to grade this codebase against its language best practices." /></div>;
-
-  const score = data.lastRun?.score;
-  const codeLangs = (codeStats?.byLanguage || []).filter((l) => l.pct != null);
+  const languages = (codeStats?.byLanguage || []).filter((l) => l.pct != null);
+  const score = last?.score;
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Stat label="Compliance score" value={score != null ? score : '—'} suffix={score != null ? '/100' : ''} tone={score == null ? 'muted' : score >= 80 ? 'ok' : score >= 60 ? 'warn' : 'bad'} />
-        <Stat label="Open violations" value={data.openViolations} tone={data.openViolations ? 'warn' : 'ok'} />
-        <Stat label="Languages checked" value={data.lastRun?.languages?.length ?? 0} />
-        <Stat label="Last run" value={data.lastRun ? ago(data.lastRun.ts) : 'never'} tone="muted" />
-      </div>
-
-      <div className="card">
-        <CardHead title="Compliance by language">
-<button disabled={busy} onClick={run} className="btn-primary">{busy ? <Spinner /> : '▶'} Run compliance check</button>
-        </CardHead>
-        <div className="flex flex-wrap gap-2 p-3">
-          {codeLangs.length ? codeLangs.map((l) => {
-            const v = data.byLanguage.find((b) => b.language === l.key);
-            return (
-              <span key={l.key} className={`pill ${!v ? 'bg-ink-800 text-slate-400' : v.severe ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}`}>
-                {l.lang}{v ? ` · ${v.violations}` : ' · ok'}
-              </span>
-            );
-          }) : <span className="text-[11px] text-slate-600">No code languages detected — build context first.</span>}
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-          <span className="card-title">Violations ({data.findings.length})</span>
-        </div>
-        <div className="divide-y divide-ink-800">
-          {data.findings.map((f) => (
-            <div key={f.id} className="flex items-start gap-3 px-3 py-2.5">
-              <SeverityPill severity={f.severity} />
-              <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-medium text-slate-200">{f.title}</div>
-                <div className="text-[11px] text-slate-400">{f.message}</div>
-                <div className="mt-0.5 font-mono text-[10px] text-slate-600">{f.relPath}{f.line ? `:${f.line}` : ''} · {f.language} · {f.category}</div>
-              </div>
-              <button onClick={() => api.resolveCompliance(f.id).then(load)} className="btn-ghost">Resolve</button>
+    <Resource {...res} rows={5} isEmpty={(d) => !d?.findings} emptyTitle={tr('No figures yet')}>
+      {(d) => (
+        <div className="space-y-3">
+          <Panel
+            title={tr('Result of the last check')}
+            subtitle={tr('A model reads a few files for each language and compares them with the rules. It is a sample, not the whole project.')}
+            action={can('loop.run') && <button type="button" className="btn-primary" disabled={busy || !!waiting} onClick={run}>{waiting ? <><Spinner /> {tr('Checking…')}</> : <><Icon name="play" /> {tr('Check now')}</>}</button>}
+          >
+            {cut && <Note tone="warn">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</Note>}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Figure label={tr('Score')} value={score ?? '—'} tone={score == null ? '' : score >= 80 ? 'text-emerald-400' : score >= 60 ? 'text-amber-400' : 'text-rose-400'} />
+              <Figure label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} tone={d.openViolations ? 'text-amber-400' : ''} />
+              <Figure label={tr('Files read')} value={last?.filesChecked ?? '—'} />
+              <Figure label={tr('Last check')} value={last?.ts ? ago(last.ts) : tr('never')} />
             </div>
-          ))}
-          {!data.findings.length && <Empty icon="📋" title="No violations" hint="Run a compliance check to audit the code against best practices for every language in the project." />}
+            {languages.length > 0 ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {languages.map((l) => {
+                  const found = d.byLanguage?.find((b) => b.language === l.key);
+                  const checked = !!last?.languages?.includes?.(l.key);
+                  return (
+                    <li key={l.key} className={`rounded-lg px-2 py-1 text-[11px] ${found ? (found.severe ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300') : checked ? 'bg-emerald-500/15 text-emerald-300' : 'bg-ink-800/60 text-slate-400'}`}>
+                      {l.lang}: {found ? (found.violations === 1 ? tr('1 problem') : tr('{n} problems', { n: found.violations })) : checked ? tr('no problems') : tr('not checked')}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="text-[12px] text-slate-500">{tr('No programming language was recognised yet. Build the context of the project first.')}</p>}
+          </Panel>
+
+          <Panel title={tr('Where the code breaks the rules')}>
+            {!d.findings.length && (last
+              ? <Empty icon="check" title={tr('No problems found')} hint={tr('In the files read by the last check.')} />
+              : <Empty icon="clipboard" title={tr('Never checked')} hint={tr('Start a check to see where the code breaks the rules.')} />)}
+            <ul className="divide-y divide-ink-800">
+              {d.findings.map((f) => (
+                <li key={f.id} className="flex items-start gap-3 py-2.5">
+                  <SeverityPill severity={f.severity} />
+                  <div className="min-w-0 flex-1">
+                    {f.title && <div className="break-words text-[12px] font-medium text-slate-200">{f.title}</div>}
+                    <div className="break-words text-[12px] text-slate-400">{f.message}</div>
+                    {f.relPath && <div className="mt-0.5 break-all font-mono text-[11px] text-slate-500">{f.relPath}{f.line ? `:${f.line}` : ''}</div>}
+                  </div>
+                  {can('backlog.write') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => resolve(f)} aria-label={tr('Mark as solved: {title}', { title: f.title || f.message })}>{tr('Solved')}</button>}
+                </li>
+              ))}
+            </ul>
+          </Panel>
         </div>
-      </div>
-    </div>
+      )}
+    </Resource>
   );
 }
 
-function Rules({ codeStats, toast }) {
-  const [lang, setLang] = useState('');
-  // Keyed by language, so switching filters paints from cache instead of blanking the list.
-  const res = useResource(`best-practices:${lang || 'all'}`, () => api.bestPractices(lang ? { language: lang } : {}), { interval: SAFETY_NET_MS });
-  const data = res.data;
-
-  if (!data) return <div className="p-4"><Resource {...res} rows={5} emptyTitle="No best practices for this language" /></div>;
-
-  const CAT = {
-    security: 'bg-rose-500/15 text-rose-300',
-    performance: 'bg-amber-500/15 text-amber-300',
-    reliability: 'bg-sky-500/15 text-sky-300',
-    maintainability: 'bg-teal-500/15 text-teal-300',
-    style: 'bg-slate-500/15 text-slate-400',
-    testing: 'bg-violet-500/15 text-violet-300',
-  };
-
-  return (
-    <div className="space-y-3">
-      <div className="card">
-        <div className="card-head">
-        <span className="card-title">Knowledge base · {data.byLanguage.reduce((a, b) => a + b.count, 0)} rules across {data.byLanguage.length} languages</span>
-<select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded border border-ink-700 bg-ink-950 px-2 py-1 text-[11px]">
-            <option value="">all languages</option>
-            {data.byLanguage.map((b) => <option key={b.language} value={b.language}>{b.language} ({b.count})</option>)}
-          </select>
-        </div>
-        <div className="max-h-[60vh] divide-y divide-ink-800 overflow-y-auto">
-          {data.list.map((p) => (
-            <div key={p.id} className="px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="pill bg-ink-800 text-slate-400">{p.language}</span>
-                <span className={`pill ${CAT[p.category] || CAT.style}`}>{p.category}</span>
-                <span className="text-[12px] font-medium text-slate-200">{p.title}</span>
-                <span className={`ml-auto pill ${p.severity === 'critical' ? 'bg-rose-600/25 text-rose-200' : p.severity === 'high' ? 'bg-orange-500/20 text-orange-300' : 'bg-slate-500/15 text-slate-400'}`}>{p.severity}</span>
-      </div>
-              <div className="mt-1 text-[11px] text-slate-400">{p.rule}</div>
-              {p.rationale && <div className="mt-0.5 text-[10px] text-slate-600">{p.rationale}{p.source ? ` · ${p.source}` : ''}</div>}
-            </div>
-          ))}
-          {!data.list.length && <Empty title="No rules" />}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const Stat = ({ label, value, suffix, tone }) => (
-  <div className="card p-3">
+const Figure = ({ label, value, tone }) => (
+  <div className="rounded-lg bg-ink-800/40 px-3 py-2">
     <div className="stat-label">{label}</div>
-    <div className={`stat mt-1 ${tone === 'bad' ? 'text-rose-400' : tone === 'warn' ? 'text-amber-400' : tone === 'ok' ? 'text-emerald-400' : 'text-white'}`}>
-      {value}<span className="text-sm text-slate-600">{suffix}</span>
-    </div>
+    <div className={`mt-0.5 text-lg font-semibold tabular-nums ${tone || 'text-white'}`}>{value}</div>
   </div>
 );
 
-const KIND_META = {
-  'img-no-alt': { label: 'Images missing alt', tone: 'text-amber-300' },
-  'click-non-interactive': { label: 'onClick on non-interactive (no role)', tone: 'text-rose-300' },
-  'anchor-no-href': { label: 'Links without href', tone: 'text-amber-300' },
-  'hardcoded-string': { label: 'Un-translated UI strings', tone: 'text-sky-300' },
-};
+const KINDS = [
+  ['click-non-interactive', 'Clickable things a keyboard cannot reach'],
+  ['img-no-alt', 'Images without a description'],
+  ['anchor-no-href', 'Links that lead nowhere'],
+  ['hardcoded-string', 'Text that is not translated'],
+];
 
-/**
- * Frontend a11y/i18n audit — ISL applies its own accessibility and internationalisation gates to
- * the TARGET app. Deterministic static scan; the worst files can be seeded as real backlog work.
- */
-function FrontendAudit({ toast }) {
-  const [data, setData] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [seeding, setSeeding] = useState(false);
-  const load = () => api.frontendAudit().then(setData).catch((e) => toast?.(e.message, { type: 'error' }));
-  useEffect(() => { setBusy(true); load().finally(() => setBusy(false)); }, []);
-
+/** What makes the interface of the project hard to use for somebody. Reading the source only, so it takes a moment. */
+function Interface({ toast }) {
+  const res = useResource('frontend-audit', () => api.frontendAudit());
+  const [busy, act] = useAction(toast);
+  const { can } = useRights();
+  const files = res.data?.files || [];
   const seed = async () => {
-    setSeeding(true);
-    try {
-      const r = await api.seedFrontendAudit(5);
-      toast?.(`Seeded ${r.added} accessibility/i18n task(s) into the backlog`, { type: 'success' });
-    } catch (e) {
-      toast?.(e.message, { type: 'error' });
-    } finally {
-      setSeeding(false);
-    }
+    const answer = await act(() => api.seedFrontendAudit(5));
+    if (answer) toast?.(!answer.added ? tr('These files were already in the backlog') : answer.added === 1 ? tr('1 task added to the backlog') : tr('{n} tasks added to the backlog', { n: answer.added }), { type: answer.added ? 'success' : 'info' });
   };
-
-  if (busy && !data) return <div className="grid h-40 place-items-center text-slate-500"><Spinner /></div>;
-  if (!data) return <Empty icon="○" title="No audit yet" hint="Scan the target frontend for accessibility and i18n gaps." />;
-
-  const t = data.totals || {};
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-4">
-        {['click-non-interactive', 'img-no-alt', 'anchor-no-href', 'hardcoded-string'].map((k) => (
-          <div key={k} className="card p-3">
-            <div className="stat-label">{KIND_META[k].label}</div>
-            <div className={`stat mt-1 ${t[k] ? KIND_META[k].tone : 'text-slate-600'}`}>{t[k] || 0}</div>
-          </div>
+    <Panel
+      title={tr('Can everybody use it?')}
+      subtitle={tr('Looks for what stops a person who uses a keyboard, a screen reader or another language. It reads JSX, TSX, Vue and Svelte files.')}
+      action={files.length > 0 && can('backlog.write') && <button type="button" className="btn-primary" disabled={busy} onClick={seed}>{busy ? <Spinner /> : <Icon name="plus" />} {files.length === 1 ? tr('Add the file to the backlog') : tr('Add the worst {n} files to the backlog', { n: Math.min(5, files.length) })}</button>}
+    >
+      <Resource {...res} rows={4} isEmpty={(d) => d?.scanned == null} emptyTitle={tr('No figures yet')}>
+        {(d) => (!d.scanned ? <Note>{tr('No interface file of these kinds was found in the project, so there is nothing to check here.')}</Note> : (
+          <>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {KINDS.map(([k, label]) => <Figure key={k} label={tr(label)} value={d.totals?.[k] || 0} tone={d.totals?.[k] ? 'text-amber-400' : 'text-slate-500'} />)}
+            </div>
+            {!files.length && <Empty icon="check" title={tr('No problems found')} hint={d.scanned === 1 ? tr('1 file read.') : tr('{n} files read.', { n: d.scanned })} />}
+            {files.length > 0 && (
+              <ul className="max-h-96 divide-y divide-ink-800 overflow-y-auto">
+                {files.map((f) => (
+                  <li key={f.file} className="flex items-baseline gap-3 py-1.5 text-[12px]">
+                    <span className="w-24 shrink-0 tabular-nums text-slate-400">{f.count === 1 ? tr('1 problem') : tr('{n} problems', { n: f.count })}</span>
+                    <span className="min-w-0 flex-1 break-all font-mono text-slate-300">{f.file}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         ))}
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-        <span className="card-title">Worst files ({data.scanned} scanned · {t.total || 0} findings)</span>
-<button onClick={seed} disabled={seeding} className="btn-primary" title="Add the top 5 files as accessibility/i18n backlog tasks">
-            {seeding ? <Spinner /> : '＋'} Seed top 5 to backlog
-          </button>
-        </div>
-        <div className="max-h-[50vh] divide-y divide-ink-800 overflow-y-auto">
-          {(data.files || []).map((f, i) => (
-            <div key={i} className="flex items-center gap-3 px-3 py-2 text-[12px]">
-              <span className="pill bg-ink-800 text-slate-400">{f.count}</span>
-              <span className="min-w-0 flex-1 truncate font-mono text-slate-300">{f.file}</span>
-      </div>
-          ))}
-          {!data.files.length && <Empty icon="✓" title="No a11y/i18n issues found" hint="The target frontend passes ISL's static accessibility and i18n checks." />}
-        </div>
-      </div>
-    </div>
+      </Resource>
+    </Panel>
   );
 }

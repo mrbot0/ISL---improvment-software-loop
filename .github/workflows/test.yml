@@ -1,0 +1,82 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Reads the code and nothing else: a pull request from a stranger runs here too.
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server · ${{ matrix.os }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  dashboard:
+    name: Dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the look of the components is compared with the branch this goes to
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            dashboard/package-lock.json
+      - run: npm ci
+      # The tests compare the pages with the sentences and the answers of the server.
+      - run: npm ci
+        working-directory: .
+      - run: npm test
+      - run: npm run build
+      # Every page and every component, in a real browser: signing in, reading, contrast, sizes, the keyboard.
+      # And the answers of a real server beside the ones the pages expect. The other jobs do not have these packages.
+      - run: node --test test/dashboardBrowser.test.js test/catalog.test.js test/dashboardContract.test.js
+        working-directory: .
+        env:
+          ISL_SHOTS: ${{ runner.temp }}/pictures
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-of-the-failure
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+      # What looks different from the branch this goes to. It only shows: whoever reviews it decides.
+      - if: github.event_name == 'pull_request'
+        run: npm run check:look -- --against "origin/$BASE"
+        working-directory: .
+        env:
+          BASE: ${{ github.base_ref }}
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: what-looks-different
+          path: dashboard/catalog-report
+          if-no-files-found: ignore

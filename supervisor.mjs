@@ -55,7 +55,7 @@ function launch() {
   const child = spawn(
     process.execPath,
     [`--max-old-space-size=${HEAP_MB}`, '--expose-gc', SERVER],
-    { cwd: __dirname, stdio: 'inherit', env: process.env, windowsHide: true },
+    { cwd: __dirname, stdio: 'inherit', env: { ...process.env, ISL_SUPERVISED: '1' }, windowsHide: true },
   );
 
   child.on('exit', (code, signal) => {

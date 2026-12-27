@@ -1,18 +1,33 @@
+import { say } from './serverText.js';
+import { addressOf, shownTeam } from './team.js';
+
 const json = async (res) => {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(body.error || `HTTP ${res.status}`);
+    const err = new Error(say(body.error || body.reason) || `HTTP ${res.status}`);
+    err.raw = body.error; // as the server wrote it, for the code that has to recognise it
     err.status = res.status;
+    if (Array.isArray(body.errors)) err.errors = body.errors;
+    if (body.needsCode) err.needsCode = true;
+    // The rule changed while the page was open: whoever holds the session shows the way to set it up.
+    if (body.mustEnrol) window.dispatchEvent(new Event('isl:enrol'));
+    // The team this page was looking at went home: where it can be opened again is what is left to show.
+    if (body.noTeam && shownTeam()) location.replace(addressOf(null, '#/projects'));
     throw err;
   }
   return body;
 };
 
-const get = (url) => fetch(url).then(json);
+/** The project the page is showing: a click on its rows is about that one, whatever was opened meanwhile. */
+let shown = null;
+export const showing = (project) => { shown = project ?? null; };
+const about = () => { const id = shown || shownTeam(); return id ? { 'x-isl-project': id } : {}; };
+
+const get = (url) => fetch(url, shownTeam() ? { headers: { 'x-isl-project': shownTeam() } } : undefined).then(json);
 const send = (method) => (url, body) =>
   fetch(url, {
     method,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...about() },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then(json);
 
@@ -21,14 +36,48 @@ const put = send('PUT');
 const patch = send('PATCH');
 const del = send('DELETE');
 
+/** The query of a page of a list, with only what was asked for. */
+const page = (of) => {
+  const q = new URLSearchParams(Object.entries(of).filter(([, v]) => v)).toString();
+  return q && `?${q}`;
+};
+
 export const api = {
   state: () => get('/api/state'),
   health: () => get('/api/health'),
-  metrics: () => get('/api/metrics'),
+  inbox: () => get('/api/inbox'),
+  setIsolation: (body) => put('/api/isolation', body),
   managers: () => get('/api/managers'),
+  managersHistory: (days) => get('/api/managers/history?' + new URLSearchParams({ days })),
+  manager: (name) => get(`/api/managers/${encodeURIComponent(name)}`),
+  askManager: (name, question) => get(`/api/managers/${encodeURIComponent(name)}/answer?` + new URLSearchParams({ question })),
+  managerSettings: () => get('/api/managers/settings'),
+  saveManagerSettings: (patch) => post('/api/managers/settings', patch),
+  tryThreshold: (key, value) => get('/api/managers/try?' + new URLSearchParams({ key, value })),
+  decideAdvice: (id, body) => post(`/api/managers/advice/${id}`, body),
+  today: () => get('/api/managers/today'),
+  setManagerEnabled: (name, enabled) => post(`/api/managers/${encodeURIComponent(name)}/enabled`, { enabled }),
   logs: (q = {}) => get('/api/logs?' + new URLSearchParams(q)),
 
   updateAgent: (id, body) => patch(`/api/agents/${id}`, body),
+  // What it is told to be, version by version, and how sure it says it is next to how it went.
+  agentPrompts: (id) => get(`/api/agents/${id}/prompts`),
+  agentInstructions: (id) => get(`/api/agents/${id}/instructions`),
+  tryAgentPrompt: (id, systemPrompt) => post(`/api/agents/${id}/prompts/trial`, { systemPrompt }),
+  endAgentTrial: (id, keep) => post(`/api/agents/${id}/prompts/trial/end`, { keep }),
+  restoreAgentPrompt: (id, version) => post(`/api/agents/${id}/prompts/${version}/restore`, {}),
+  calibration: () => get('/api/calibration'),
+  // What was said during a run, word for word.
+  conversations: (of) => get('/api/conversations?' + new URLSearchParams(of)),
+  conversation: (id) => get(`/api/conversations/${id}`),
+  writingLanguage: () => get('/api/writing-language'),
+  languages: () => get('/api/languages'),
+  languageWords: (code) => get(`/api/languages/${code}`),
+  saveLanguage: (code, words) => put(`/api/languages/${code}`, words),
+  translateLanguage: (code, sentences) => post(`/api/languages/${code}/translate`, sentences),
+  stopLanguage: (code) => post(`/api/languages/${code}/stop`),
+  removeLanguage: (code) => del(`/api/languages/${code}`),
+  setWritingLanguage: (language) => post('/api/writing-language', { language }),
   runAgent: (id, instruction) => post(`/api/agents/${id}/run`, { instruction }),
 
   // The single control plane — one loop, one switch.
@@ -43,9 +92,9 @@ export const api = {
   treeAnalyse: () => get('/api/tree/clean'),
   treeClean: (paths) => post('/api/tree/clean', { paths }),
   controlRun: () => post('/api/control/run'),
+  runEstimate: () => get('/api/control/estimate'),
   controlRestart: (id) => post(`/api/control/restart/${id}`),
   controlConfig: (body) => post('/api/control/config', body),
-  restartable: () => get('/api/control/restartable'),
 
   // Failed-runs board: error / interrupted / empty / rolled_back runs to triage.
   problemRuns: (status) => get('/api/runs/problems' + (status ? '?' + new URLSearchParams({ status }) : '')),
@@ -59,41 +108,40 @@ export const api = {
   backlogClaims: () => get('/api/backlog/claims'),
   reclaimBacklog: (body) => post('/api/backlog/reclaim', body || {}),
 
-  settings: (body) => post('/api/orchestrator/settings', body),
-
   proposal: (id) => get(`/api/proposals/${id}`),
   approve: (id, note) => post(`/api/proposals/${id}/approve`, { note }),
   reject: (id, reason) => post(`/api/proposals/${id}/reject`, { reason }),
   reverify: (id) => post(`/api/proposals/${id}/reverify`),
 
-  messages: () => get('/api/chat/messages'),
-  clearMessages: () => del('/api/chat/messages'),
+  chatThreads: (q = '') => get('/api/chat/threads?' + new URLSearchParams({ q })),
+  chatThread: (id) => get(`/api/chat/threads/${id}`),
+  renameChat: (id, title) => patch(`/api/chat/threads/${id}`, { title }),
+  deleteChat: (id) => del(`/api/chat/threads/${id}`),
 
   // iteration engine
   // The path stays a literal and the query is built beside it: an endpoint hidden inside a
   // template interpolation cannot be checked against the server's routes.
-  events: (limit) => get('/api/events' + (limit ? `?${new URLSearchParams({ limit })}` : '')),
-  iterations: (limit) => get('/api/iterations' + (limit ? `?${new URLSearchParams({ limit })}` : '')),
+  events: (limit, before) => get('/api/events' + page({ limit, before })),
+  iterations: (limit, before) => get('/api/iterations' + page({ limit, before })),
+  proposals: (of = {}) => get('/api/proposals' + page(of)),
   iteration: (id) => get(`/api/iterations/${id}`),
-  runIteration: () => post('/api/iterations/run'),
-  iterStart: () => post('/api/iteration/loop/start'),
-  iterStop: () => post('/api/iteration/loop/stop'),
-  iterCancel: () => post('/api/iteration/loop/cancel'),
-  iterSettings: (body) => post('/api/iteration/loop/settings', body),
+  iterationEvents: (id) => get(`/api/iterations/${id}/events`),
   backlog: () => get('/api/backlog'),
-  kpi: () => get('/api/kpi'),
   setKpi: (body) => post('/api/kpi', body),
   // Per-user preferences: scoped to the session server-side, never by a user id in the request.
   preferences: () => get('/api/preferences'),
   savePreferences: (body) => put('/api/preferences', body),
-  notifications: () => get('/api/notifications'),
   readNotifications: () => post('/api/notifications/read'),
-  deploy: () => get('/api/deploy'),
+  pushDevices: () => get('/api/notifications/devices'),
+  addPushDevice: (body) => post('/api/notifications/devices', body),
+  changePushDevice: (id, body) => put(`/api/notifications/devices/${id}`, body),
+  removePushDevice: (id) => del(`/api/notifications/devices/${id}`),
+  tryPushDevice: (id) => post(`/api/notifications/devices/${id}/try`),
   promote: (upTo, opts = {}) => post('/api/deploy/promote', { ...(upTo ? { upTo } : {}), ...opts }),
-  plans: () => get('/api/plans'),
   filesTree: (p = '', ref = 'main') => get('/api/files/tree?' + new URLSearchParams({ path: p, ref })),
   fileRead: (p, ref = 'main') => get('/api/files/read?' + new URLSearchParams({ path: p, ref })),
   fileWrite: (p, content) => post('/api/files/write', { path: p, content }),
+  filesSearch: (q, ref = 'main') => get('/api/files/search?' + new URLSearchParams({ q, ref })),
   filesStatus: () => get('/api/files/status'),
   fileDiff: (p) => get('/api/files/diff?' + new URLSearchParams({ path: p })),
   runtime: () => get('/api/runtime'),
@@ -109,29 +157,46 @@ export const api = {
   runtimeServiceLogs: (name, lines = 200) => get(`/api/runtime/service/${encodeURIComponent(name)}/logs?lines=${lines}`),
   runtimeSchema: () => get('/api/runtime/schema'),
   runtimeSchemaIntegrity: () => get('/api/runtime/schema/integrity'),
-  runtimeComposeFiles: () => get('/api/runtime/compose-files'),
   runtimeSetCompose: (file) => post('/api/runtime/compose', { file }),
   runtimeBrowse: (dir = '') => get('/api/runtime/browse?' + new URLSearchParams({ dir })),
   addFeature: (body) => post('/api/backlog/features', body),
+  repairFromError: (body) => post('/api/backlog/from-error', body),
+  libraries: () => get('/api/backlog/libraries'),
+  planUpgrade: (body) => post('/api/backlog/upgrade', body),
+  createAgent: (body) => post('/api/agents', body),
+  deleteAgent: (id) => del(`/api/agents/${id}`),
   updateFeature: (id, body) => patch(`/api/backlog/features/${id}`, body),
+  updateFeatures: (ids, body) => patch('/api/backlog/features', { ids, ...body }),
   deleteFeature: (id) => del(`/api/backlog/features/${id}`),
   report: () => get('/api/report'),
 
   /* ------------------------------- auth -------------------------------- */
-  login: (email, password) => post('/api/auth/login', { email, password }),
+  login: (email, password, more = {}) => post('/api/auth/login', { email, password, ...more }),
   logout: () => post('/api/auth/logout'),
   me: () => get('/api/auth/me'),
   changePassword: (currentPassword, newPassword) => post('/api/auth/password', { currentPassword, newPassword }),
+  secondFactor: () => get('/api/auth/second-factor'),
+  // Keys for scripts. The new one is in the answer, and nowhere else.
+  keys: () => get('/api/auth/keys'),
+  makeKey: (body) => post('/api/auth/keys', body),
+  removeKey: (id) => del(`/api/auth/keys/${id}`),
+  startSecondFactor: (password) => post('/api/auth/second-factor/start', { password }),
+  turnOnSecondFactor: (code) => post('/api/auth/second-factor/on', { code }),
+  renewRecoveryCodes: (password, code) => post('/api/auth/second-factor/codes', { password, code }),
+  turnOffSecondFactor: (password, code) => post('/api/auth/second-factor/off', { password, code }),
 
   /* ----------------------------- projects ------------------------------ */
   projects: () => get('/api/projects'),
-  activeProject: () => get('/api/projects/active'),
+  projectsOverview: () => get('/api/projects/overview'),
   switchProject: (id) => post('/api/projects/active', { id }),
+  startTeam: (id) => post(`/api/projects/${encodeURIComponent(id)}/team`),
+  stopTeam: (id) => del(`/api/projects/${encodeURIComponent(id)}/team`),
   createProject: (body) => post('/api/projects', body),
   updateProject: (id, body) => patch(`/api/projects/${id}`, body),
   archiveProject: (id) => post(`/api/projects/${id}/archive`),
   changeSource: (id, codePath) => post(`/api/projects/${id}/source`, { codePath }),
   validatePath: (path) => post('/api/projects/validate-path', { path }),
+  browseFolders: (dir = '') => get('/api/projects/browse?' + new URLSearchParams({ dir })),
 
   /* ------------------------------ admin -------------------------------- */
   adminOverview: () => get('/api/admin/overview'),
@@ -139,10 +204,24 @@ export const api = {
   createUser: (body) => post('/api/admin/users', body),
   updateUser: (id, body) => patch(`/api/admin/users/${id}`, body),
   deleteUser: (id) => del(`/api/admin/users/${id}`),
+  inviteAgain: (id) => post(`/api/admin/users/${id}/invite`),
+  resetSecondFactor: (id) => del(`/api/admin/users/${id}/second-factor`),
+  adminSecurity: () => get('/api/admin/security'),
+  setAdminSecurity: (body) => put('/api/admin/security', body),
   audit: (limit = 200) => get('/api/admin/audit?' + new URLSearchParams({ limit })),
   adminSessions: () => get('/api/admin/sessions'),
   revokeUserSessions: (id) => post(`/api/admin/users/${id}/revoke-sessions`),
   adminSystem: () => get('/api/admin/system'),
+  slowRequests: () => get('/api/admin/slow-requests'),
+
+  // Copies of the databases, and how long things are kept
+  backups: () => get('/api/admin/backups'),
+  createBackup: () => post('/api/admin/backups'),
+  setBackupSettings: (body) => put('/api/admin/backups/settings', body),
+  deleteBackup: (name) => del(`/api/admin/backups/${encodeURIComponent(name)}`),
+  restoreBackup: (name) => post(`/api/admin/backups/${encodeURIComponent(name)}/restore`),
+  setRetention: (body) => put('/api/admin/retention', body),
+  cleanNow: () => post('/api/admin/retention/clean'),
 
   // Database explorer (admin, read-only)
   databases: () => get('/api/admin/databases'),
@@ -158,6 +237,9 @@ export const api = {
   /* ----------------------------- context ------------------------------- */
   context: () => get('/api/context'),
   contextBuild: (force = false) => post('/api/context/build', { force }),
+  glossary: () => get('/api/context/glossary'),
+  defineTerm: (term, definition) => post('/api/context/glossary', { term, definition }),
+  forgetTerm: (term) => post('/api/context/glossary/forget', { term }),
   contextIngest: () => post('/api/context/ingest'),
   contextVerify: () => post('/api/context/verify'),
   answerQuestion: (id, answer) => post(`/api/context/questions/${id}`, { answer }),
@@ -167,12 +249,24 @@ export const api = {
   resolveFinding: (id) => post(`/api/context/findings/${id}/resolve`),
   contextSituation: () => get('/api/context/situation'),
   decisions: () => get('/api/decisions'),
-  healthIndex: () => get('/api/health-index'),
+  healthIndex: (days) => get('/api/health-index?' + new URLSearchParams(days ? { days } : {})),
   healthSnapshot: () => post('/api/health-index/snapshot', {}),
   // Models & LLM
   models: () => get('/api/models'),
   detectModels: () => post('/api/models/detect', {}),
   setModelConfig: (body) => post('/api/models/config', body),
+  // Which model each agent works with, who decided it, and the operator's own choice.
+  modelAssignments: () => get('/api/models/assignments'),
+  looks: () => get('/api/looks'),
+  lookPicture: (id) => `/api/looks/${id}/picture`,
+  setLookPages: (pages) => post('/api/looks/pages', { pages }),
+  modelsBench: () => get('/api/models/bench'),
+  startBench: (models) => post('/api/models/bench', { models }),
+  stopBench: () => post('/api/models/bench/stop'),
+  compareModels: (days) => get('/api/models/compare?' + new URLSearchParams({ days })),
+  setModelDuels: (enabled) => post('/api/models/assignments/duels', { enabled }),
+  setModelAuto: (enabled) => post('/api/models/assignments/auto', { enabled }),
+  pinModel: (agent, model) => post(`/api/models/assignments/${agent}`, { model }),
   resetModelConfig: () => post('/api/models/reset', {}),
   testModel: (model, embedding = false) => post('/api/models/test', { model, embedding }),
   // Obtaining a model, and handing it to the agents once it has proved it answers.
@@ -197,6 +291,7 @@ export const api = {
   seedStructural: (max = 5) => post('/api/structural/seed', { max }),
   dependencies: () => get('/api/dependencies'),
   scanDependencies: () => post('/api/dependencies/scan', {}),
+  allowDependencyLookup: (on) => post('/api/dependencies/lookup', { on }),
   remediation: () => get('/api/dependencies/remediate'),
   startRemediation: (projectDir) => post('/api/dependencies/remediate', projectDir ? { projectDir } : {}),
   blastRadius: (file) => get('/api/blast-radius?' + new URLSearchParams({ file })),
@@ -208,6 +303,8 @@ export const api = {
   measuredCoverage: () => get('/api/coverage/measured'),
   measureCoverage: () => post('/api/coverage/measure', {}),
   impact: () => get('/api/impact'),
+  projectMap: () => get('/api/project-map'),
+  dependencyGraph: () => get('/api/dependency-graph'),
   backlogDuplicates: () => get('/api/backlog/duplicates'),
   dedupBacklog: () => post('/api/backlog/dedup', {}),
   frontendAudit: () => get('/api/frontend-audit'),
@@ -222,14 +319,17 @@ export const api = {
   flaky: () => get('/api/flaky'),
   setFlakyRetries: (retries) => post('/api/flaky/retries', { retries }),
   scanFlaky: (body = {}) => post('/api/flaky/scan', body),
+  setFlakyQuarantine: (on) => post('/api/flaky/quarantine', { on }),
+  releaseFlakyTest: (id) => post('/api/flaky/release', { id }),
   regressionCommits: () => get('/api/regression/commits'),
   bisectResult: () => get('/api/regression/bisect'),
   startBisect: (body = {}) => post('/api/regression/bisect', body),
   revertCommit: (sha) => post('/api/regression/revert', { sha }),
   digest: (hours = 24) => get('/api/digest?' + new URLSearchParams({ hours })),
+  digestSince: (since) => get(`/api/digest?since=${since}`),
   changelog: () => get('/api/changelog'),
   reviewQueue: (status = '') => get('/api/review-queue' + (status ? '?' + new URLSearchParams({ status }) : '')),
-  decideReview: (id, verdict) => post(`/api/review-queue/${id}/decide`, { verdict }),
+  decideReview: (id, verdict, note) => post(`/api/review-queue/${id}/decide`, note ? { verdict, note } : { verdict }),
   autoPromote: () => get('/api/auto-promote'),
   setAutoPromote: (enabled) => post('/api/auto-promote/enabled', { enabled }),
   runAutoPromote: () => post('/api/auto-promote/run', { force: true }),
@@ -243,7 +343,42 @@ export const api = {
   // Governance (enterprise controls)
   // Cost governance. The hard cap here is what stops iterations starting, so the screen that
   // shows it is the one an operator reaches from the "iterations stopped" notification.
-  costGovernance: () => get('/api/governance/cost'),
+  costGovernance: (days) => get('/api/governance/cost?' + new URLSearchParams(days ? { days } : {})),
+
+  // ── the rules a change has to pass, and how much the fleet may do alone ─────
+  coverageGate: () => get('/api/coverage-gate'), // { mode, minPct, modes, defaultMinPct }
+  setCoverageGate: (body) => post('/api/coverage-gate', body), // { mode?, minPct? }
+  scopeGate: () => get('/api/scope-gate'), // { mode, modes }
+  setScopeGate: (mode) => post('/api/scope-gate', { mode }),
+  mutationCheck: () => get('/api/mutation-check'), // { mode, modes }
+  setMutationCheck: (mode) => post('/api/mutation-check', { mode }),
+  autonomy: () => get('/api/autonomy'), // { mode, health, guardDrop, … }
+  setAutonomy: (guardDrop) => post('/api/autonomy', { guardDrop }),
+  modelRouting: () => get('/api/models/routing'), // { config }
+  setModelRouting: (body) => post('/api/models/routing', body), // a partial config, or { reset: true }
+  policy: () => get('/api/governance/policy'), // { policy, outcomes, conditions }
+  setPolicy: (policy) => post('/api/governance/policy', policy),
+  simulatePolicy: (policy) => post('/api/governance/policy/simulate', { policy }),
+  roles: () => get('/api/governance/roles'), // { roles, capabilities, grants, you }
+  grantRole: (userId, role) => post('/api/governance/roles', { userId, role }),
+  revokeRole: (userId) => del(`/api/governance/roles/${encodeURIComponent(userId)}`),
+  evalSet: () => get('/api/governance/eval'), // { set, baseline }
+  freezeEvalSet: () => post('/api/governance/eval/freeze', {}),
+  compareConfigs: (candidate) => post('/api/governance/eval/compare', { candidate }),
+  checkProtected: (files) => post('/api/governance/protected/check', { files }),
+  sealAudit: (note) => post('/api/governance/audit/seal', { note }),
+  verifyEvidence: (pack) => post('/api/governance/evidence/verify', { pack }),
+
+  // ── what consumers outside the repository depend on ─────────────────────────
+  contract: () => get('/api/contract'), // { counts, … }
+  /** Without `head`, `base` is compared with the files on disk. */
+  contractDiff: (base = 'HEAD', head) => get('/api/contract/diff?' + new URLSearchParams(head ? { base, head } : { base })),
+  similarChanges: (q) => get('/api/similar-changes?' + new URLSearchParams({ q })), // { query, changes }
+
+  // ── work that never reached the main branch ─────────────────────────────────
+  unlanded: (branch) => get('/api/deploy/unlanded' + (branch ? '?' + new URLSearchParams({ branch }) : '')),
+  recoveryPatch: (branch) => get('/api/deploy/recovery-patch' + (branch ? '?' + new URLSearchParams({ branch }) : '')),
+  parkBranch: (body) => post('/api/deploy/park', body), // { dryRun?, force? }
   setCostBudget: (body) => post('/api/governance/cost/budget', body),
   setCostRates: (body) => post('/api/governance/cost/rates', body),
   qualityGates: () => get('/api/governance/gates'),
@@ -254,8 +389,12 @@ export const api = {
   scanRepoSecrets: () => post('/api/governance/secrets/scan', {}),
   licences: () => get('/api/governance/licences'),
   scanLicences: () => post('/api/governance/licences/scan', {}),
+  billOfMaterials: () => get('/api/governance/bill-of-materials'),
+  apiDescription: () => get('/api/openapi.json'),
+  settingsFile: () => get('/api/governance/settings-file'),
+  previewSettingsFile: (file) => post('/api/governance/settings-file/preview', { file }),
+  importSettingsFile: (file, parts) => post('/api/governance/settings-file', { file, parts }),
   // Data egress: which models ISL may talk to, and the tamper-evident record of what it sent.
-  governanceCost: () => get('/api/governance/cost'),
   egress: () => get('/api/governance/egress'),
   setEgress: (body) => post('/api/governance/egress', body),
   egressLedger: (limit = 100) => get(`/api/governance/egress/ledger?limit=${limit}`),
@@ -269,12 +408,27 @@ export const api = {
   webhooks: () => get('/api/governance/webhooks'),
   addWebhook: (body) => post('/api/governance/webhooks', body),
   deleteWebhook: (id) => del(`/api/governance/webhooks/${id}`),
+  updateWebhook: (id, patch) => put(`/api/governance/webhooks/${id}`, patch),
+  testWebhook: (id) => post(`/api/governance/webhooks/${id}/test`),
+  webhookDeliveries: (id) => get(`/api/governance/webhooks/${id}/deliveries`),
+  resendDelivery: (id) => post(`/api/governance/deliveries/${id}/again`),
+  trackers: () => get('/api/governance/trackers'),
+  addTracker: (body) => post('/api/governance/trackers', body),
+  updateTracker: (id, patch) => put(`/api/governance/trackers/${id}`, patch),
+  deleteTracker: (id) => del(`/api/governance/trackers/${id}`),
+  lookAtTracker: (id) => post(`/api/governance/trackers/${id}/look`),
+  takeOutsideItem: (id) => post(`/api/governance/trackers/items/${id}/take`),
+  setMailServer: (body) => put('/api/governance/webhooks/mail', body),
+  setDigestSending: (body) => put('/api/governance/webhooks/digest', body),
+  setInsideHosts: (hosts) => put('/api/governance/webhooks/inside', { hosts }),
+  injections: () => get('/api/governance/injections'),
+  dismissInjection: (id) => del(`/api/governance/injections/${id}`),
   toolchain: () => get('/api/toolchain'),
   scope: () => get('/api/scope'),
   setScope: (body) => post('/api/scope', body),
   resetScope: () => post('/api/scope/reset', {}),
   goal: () => get('/api/goal'),
-  setGoal: (text, area = '') => post('/api/goal', { text, area }),
+  setGoal: (text, area = '', figure = {}) => post('/api/goal', { text, area, ...figure }),
 
   /* --------------------------- cloud / deploy -------------------------- */
   cloudReport: () => get('/api/deploy/cloud'),
@@ -300,6 +454,9 @@ export const api = {
   /* --------------------------- shared memory --------------------------- */
   memory: (scope) => get('/api/memory' + (scope ? '?' + new URLSearchParams({ scope }) : '')),
   addMemory: (body) => post('/api/memory', body),
+  editMemory: (id, body) => patch(`/api/memory/${id}`, body),
+  search: (q) => get(`/api/search?q=${encodeURIComponent(q)}`),
+  undo: (token) => post(`/api/undo/${token}`),
   pinMemory: (id, pinned) => post(`/api/memory/${id}/pin`, { pinned }),
   deleteMemory: (id) => del(`/api/memory/${id}`),
 
@@ -317,17 +474,19 @@ export const api = {
 };
 
 /**
- * Streams one chat turn. Yields `{type:'token'|'tool'|'done'|'error', ...}`.
+ * Streams one chat turn. Yields `{type:'start'|'token'|'tool'|'done'|'error', ...}`.
+ * `thread`: the conversation, or none for a new one. `instead`: the message this one takes the place of, with what
+ * came after it. `view`: what is open on the page.
  * The server speaks NDJSON so partial lines must be buffered across chunks.
  */
-export async function* chatStream(message, signal, images = []) {
+export async function* chatStream(message, { signal, images = [], thread, instead, view } = {}) {
   const res = await fetch('/api/chat', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ message, images }),
+    headers: { 'content-type': 'application/json', ...about() },
+    body: JSON.stringify({ message, images, thread, instead, view }),
     signal,
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `HTTP ${res.status}`);
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -351,17 +510,25 @@ export function connectEvents(onEvent, onStatus) {
   let ws;
   let closed = false;
   let retry = 500;
+  // How far this page has read, so that after a break it gets what it missed and not only what comes next.
+  let read = null; // { boot, seq }
 
   const open = () => {
     if (closed) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    const asks = new URLSearchParams({ ...(shownTeam() && { project: shownTeam() }), ...(read && { boot: read.boot, after: read.seq }) }).toString();
+    ws = new WebSocket(`${proto}://${location.host}/ws${asks && `?${asks}`}`);
 
     ws.onopen = () => {
       retry = 500;
       onStatus?.('online');
     };
-    ws.onmessage = (e) => onEvent(JSON.parse(e.data));
+    ws.onmessage = (e) => {
+      const event = JSON.parse(e.data);
+      if (event.type === 'hello') read = event.boot ? { boot: event.boot, seq: event.seq } : null;
+      else if (read && event.seq) read.seq = event.seq;
+      onEvent(event);
+    };
     ws.onclose = () => {
       onStatus?.('offline');
       if (closed) return;

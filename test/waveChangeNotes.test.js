@@ -55,9 +55,9 @@ test('il delta dice comparse, sparizioni e cambi di firma', () => {
   const after = 'export function formatDateTime(d, tz) {}\nexport const parse = (src) => src;\n';
   const notes = surfaceNotes(before, after);
   assert.deepEqual(notes, [
-    "rimossa l'export `formatDate`",
-    "aggiunta l'export `formatDateTime`",
-    'firma cambiata: `parse(src)`',
+    "removed export `formatDate`",
+    "added export `formatDateTime`",
+    'new signature: `parse(src)`',
   ]);
 });
 
@@ -70,8 +70,8 @@ test('un file riformattato ma con la stessa superficie non produce rumore', () =
 });
 
 test('file nuovo e file rimosso si distinguono', () => {
-  assert.deepEqual(surfaceNotes(null, 'export const q = 1;'), ['nuovo file, esporta `q`']);
-  assert.deepEqual(surfaceNotes('export const q = 1;', null), ['file rimosso']);
+  assert.deepEqual(surfaceNotes(null, 'export const q = 1;'), ['new file, exports `q`']);
+  assert.deepEqual(surfaceNotes('export const q = 1;', null), ['file removed']);
 });
 
 test('la riga di resoconto nomina agente, task e delta', () => {
@@ -84,8 +84,8 @@ test('la riga di resoconto nomina agente, task e delta', () => {
     after: () => after,
   });
   assert.match(note, /^- \[resilience\] Timeout su ogni chiamata HTTP → src\/http\.js: /);
-  assert.match(note, /rimossa l'export `ping`/);
-  assert.match(note, /firma cambiata: `send\(url, body, timeoutMs\)`/);
+  assert.match(note, /removed export `ping`/);
+  assert.match(note, /new signature: `send\(url, body, timeoutMs\)`/);
 });
 
 test('quando il "prima" non è noto si riporta solo il file, mai una firma inventata', () => {
@@ -109,7 +109,7 @@ test('i file non-codice e la coda lunga restano brevi', () => {
     maxFiles: 2,
   });
   // Il Markdown non ha superficie pubblica; gli altri quattro file non devono allungare la riga.
-  assert.equal(note, '- [docs] Aggiorna la guida → README.md · a.js: nuovo file, esporta `q` · +4 altri file');
+  assert.equal(note, '- [docs] Aggiorna la guida → README.md · a.js: new file, exports `q` · +4 more files');
 });
 
 test('un task che non ha toccato niente non ha resoconto', () => {
@@ -143,8 +143,8 @@ test('sul filesystem, esattamente come lo compone un\'onda', () => {
     });
     assert.equal(
       note,
-      '- [resilience] Timeout e retry → src/http.js: firma cambiata: `send(url, body, timeoutMs)`' +
-        ' · src/legacy.js: file rimosso · src/new.js: nuovo file, esporta `retry`',
+      '- [resilience] Timeout e retry → src/http.js: new signature: `send(url, body, timeoutMs)`' +
+        ' · src/legacy.js: file removed · src/new.js: new file, exports `retry`',
     );
   } finally {
     fs.rmSync(sandbox, { recursive: true, force: true });
@@ -162,7 +162,7 @@ test('export { f }: una firma cambiata non resta muta', () => {
   const dopo = 'function send(url, body, timeoutMs) { return 1; }\nexport { send };';
   const note = surfaceNotes(prima, dopo);
   assert.equal(note.length, 1);
-  assert.match(note[0], /firma cambiata/);
+  assert.match(note[0], /new signature/);
   assert.match(note[0], /timeoutMs/);
 });
 

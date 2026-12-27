@@ -29,13 +29,13 @@ export function checkConflictMarkers(diff) {
   for (const line of String(diff || '').split('\n')) {
     if (line.startsWith('+++ b/')) { file = line.slice(6).trim(); continue; }
     if (line.startsWith('+++ ') || line.startsWith('--- ')) continue;
-    if (MARKER.test(line)) findings.push({ file: file || '(sconosciuto)', line: line.slice(1, 40) });
+    if (MARKER.test(line)) findings.push({ file: file || '(unknown file)', line: line.slice(1, 40) });
   }
-  if (!findings.length) return { veto: false, findings, summary: 'nessun marcatore di conflitto' };
+  if (!findings.length) return { veto: false, findings, summary: 'no conflict markers' };
   const files = [...new Set(findings.map((f) => f.file))];
   return {
     veto: true,
     findings,
-    summary: `marcatori di conflitto non risolti in ${files.length} file: ${files.slice(0, 3).join(', ')}`,
+    summary: `unresolved conflict markers in ${files.length} file(s): ${files.slice(0, 3).join(', ')}`,
   };
 }

@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, PRODUCT_DIRS } from '../config.js';
-import { scanFiles } from './structuralScan.js';
+import { isTestPath, repoFiles } from '../core/projectRoots.js';
+import { languageOf } from '../languages.js';
+import { findSchemaFiles } from '../runtime/schemaAgent.js';
 import { createSandbox, removeWorktree, git } from '../sandbox/worktree.js';
 
 /**
@@ -42,11 +44,39 @@ const EXPORT_RES = [
   /export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/g,
 ];
 const EXPORT_LIST_RE = /export\s*\{([^}]+)\}/g;
-// Python / Go / Java public surfaces, so this is not a JavaScript-only gate.
-const PY_DEF_RE = /^\s*(?:def|class)\s+([A-Za-z_]\w*)/gm;
-const GO_FUNC_RE = /^\s*func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)/gm;
+const COMMONJS_LIST_RE = /module\.exports\s*=\s*\{([^{}]*)\}/g;
 
-const isTest = (f) => /(\.test\.|\.spec\.|(^|\/)__tests__\/|(^|\/)tests?\/)/.test(f);
+/** What the other languages let a consumer see: the names in the first group that matched. */
+const PUBLIC_SYMBOLS = {
+  python: [/^\s*(?:async\s+)?(?:def|class)\s+([A-Za-z]\w*)/gm],
+  go: [/^func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)/gm, /^type\s+([A-Z]\w*)/gm],
+  java: [/\bpublic\s+(?:[\w@]+\s+)*(?:class|interface|enum|record)\s+(\w+)/g, /\bpublic\s+(?:[\w<>[\],.?@]+\s+)+(\w+)\s*\(/g],
+  kotlin: [/^(?!.*\b(?:private|internal)\b)[ \t]*(?:@?\w+[ \t]+)*?(?:class|interface|object|fun)\s+(?:<[^>]*>\s*)?(?:\w+\.)?(\w+)/gm],
+  rust: [/^\s*pub\s+(?:(?:async|unsafe|const|extern\s+"\w+")\s+)*(?:fn|struct|enum|trait|type|mod|static|const)\s+(\w+)/gm],
+  swift: [/\b(?:public|open)\s+(?:\w+\s+)*?(?:func|class|struct|enum|protocol|actor|var|let)\s+(\w+)/g],
+  ruby: [/^\s*(?:def\s+(?:self\.)?|class\s+|module\s+)([A-Za-z]\w*)/gm],
+  php: [/^\s*(?:(?:abstract|final)\s+)*(?:class|interface|trait|enum)\s+(\w+)/gm, /\bpublic\s+(?:static\s+)?function\s+(\w+)/g, /^function\s+(\w+)/gm],
+  dart: [/^(?:abstract\s+)?(?:class|mixin|enum)\s+([A-Za-z]\w*)/gm],
+};
+PUBLIC_SYMBOLS.csharp = PUBLIC_SYMBOLS.java;
+
+/** Routes declared outside JavaScript: `[pattern, (match) => [method, path]]`. */
+const ROUTE_FORMS = {
+  python: [[/@\w[\w.]*\.(get|post|put|patch|delete|route|websocket)\(\s*['"]([^'"]*)['"]/g, (m) => [m[1] === 'route' ? 'ANY' : m[1], m[2]]]],
+  go: [
+    [/\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)\(\s*"(\/[^"]*)"/g, (m) => [m[1], m[2]]],
+    [/\.Handle(?:Func)?\(\s*"(?:([A-Z]+) )?(\/[^"]*)"/g, (m) => [m[1] || 'ANY', m[2]]],
+  ],
+  java: [[/@(Get|Post|Put|Patch|Delete|Request)Mapping\(\s*(?:(?:value|path)\s*=\s*)?\{?\s*"([^"]*)"/g, (m) => [m[1] === 'Request' ? 'ANY' : m[1], m[2]]]],
+  csharp: [
+    [/\[Http(Get|Post|Put|Patch|Delete)\(\s*"([^"]*)"/g, (m) => [m[1], m[2]]],
+    [/\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]*)"/g, (m) => [m[1], m[2]]],
+  ],
+};
+ROUTE_FORMS.kotlin = ROUTE_FORMS.java;
+
+const SCRIPT = /\.(js|mjs|cjs|jsx|ts|tsx|vue|svelte)$/;
+const MAX_BYTES = 2_000_000;
 
 /** HTTP routes declared in a source file, plus any router mounts it performs. */
 function extractRoutes(rel, src) {
@@ -66,22 +96,28 @@ function extractRoutes(rel, src) {
   return { routes, mounts };
 }
 
+/** The same, for the languages whose frameworks declare routes another way. */
+export const extractOtherRoutes = (rel, src) => (ROUTE_FORMS[languageOf(rel)] || [])
+  .flatMap(([re, read]) => [...src.matchAll(re)].map((m) => {
+    const [method, p] = read(m);
+    return { file: rel, method: method.toUpperCase(), path: p.startsWith('/') ? p : `/${p}` };
+  }));
+
 /** The public symbols a module offers its importers. */
-function extractExports(rel, src) {
+export function extractExports(rel, src) {
   const names = new Set();
   const push = (n) => { if (n && /^[A-Za-z_$][\w$]*$/.test(n) && n !== 'default') names.add(n); };
-  for (const re of EXPORT_RES) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(src))) push(m[1]);
+  if (!SCRIPT.test(rel)) {
+    for (const re of PUBLIC_SYMBOLS[languageOf(rel)] || []) for (const m of src.matchAll(re)) push(m[1]);
+    return [...names].sort();
   }
-  EXPORT_LIST_RE.lastIndex = 0;
-  let m;
-  while ((m = EXPORT_LIST_RE.exec(src))) {
+  for (const re of EXPORT_RES) for (const m of src.matchAll(re)) push(m[1]);
+  for (const m of src.matchAll(EXPORT_LIST_RE)) {
     for (const part of m[1].split(',')) push(part.trim().split(/\s+as\s+/).pop().trim());
   }
-  if (rel.endsWith('.py')) { PY_DEF_RE.lastIndex = 0; while ((m = PY_DEF_RE.exec(src))) push(m[1]); }
-  if (rel.endsWith('.go')) { GO_FUNC_RE.lastIndex = 0; while ((m = GO_FUNC_RE.exec(src))) push(m[1]); }
+  for (const m of src.matchAll(COMMONJS_LIST_RE)) {
+    for (const part of m[1].split(',')) push(part.split(':')[0].trim());
+  }
   return [...names].sort();
 }
 
@@ -130,38 +166,60 @@ function extractGraphql(src) {
 
 /* -------------------------------- snapshot --------------------------------- */
 
+/** The schema whose models keep their plain names: these places first, then the one nearest the root. */
+const MAIN_SCHEMA = ['backend/prisma_new/schema.prisma', 'backend/prisma/schema.prisma', 'prisma/schema.prisma'];
+
+/**
+ * Every database schema of the checkout. A repository can hold several, and the same model name in two
+ * of them is two tables, so the models of the others carry their folder.
+ */
+function snapshotSchemas(root) {
+  const db = { models: {}, enums: {} };
+  const rels = findSchemaFiles(root).map((abs) => path.relative(root, abs).split(path.sep).join('/'));
+  const rank = (rel) => { const i = MAIN_SCHEMA.indexOf(rel); return i < 0 ? MAIN_SCHEMA.length + rel.split('/').length : i; };
+  rels.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const main = rels.length ? path.posix.dirname(rels[0]) : null;
+  for (const rel of rels) {
+    const dir = path.posix.dirname(rel);
+    const name = (n) => (dir === main ? n : `${dir}: ${n}`);
+    try {
+      const parsed = extractPrisma(fs.readFileSync(path.join(root, rel), 'utf8'));
+      for (const [n, fields] of Object.entries(parsed.models)) db.models[name(n)] = fields;
+      for (const [n, values] of Object.entries(parsed.enums)) db.enums[name(n)] = values;
+    } catch { /* an unparseable schema must not break the gate */ }
+  }
+  return db;
+}
+
 /**
  * The full public surface of a checkout.
  * @param {string} root  a repository root — the real one, or a sandbox worktree at another commit
  */
 export function snapshotContract(root = REPO_ROOT, dirs = PRODUCT_DIRS) {
-  const snapshot = { routes: {}, mounts: {}, exports: {}, db: { models: {}, enums: {} }, graphql: {} };
+  const snapshot = { routes: {}, mounts: {}, exports: {}, db: snapshotSchemas(root), graphql: {} };
+  const inside = (f) => !dirs?.length || dirs.some((d) => d === '.' || f.startsWith(`${d}/`));
 
-  for (const f of scanFiles({ root, dirs })) {
-    if (isTest(f.file)) continue; // a test's exports are not a public contract
+  for (const file of repoFiles(root)) {
+    const graphql = /\.(graphql|gql)$/.test(file);
+    // A test's exports are not a public contract.
+    if (!inside(file) || isTestPath(file) || !(graphql || SCRIPT.test(file) || PUBLIC_SYMBOLS[languageOf(file)])) continue;
     let src;
-    try { src = fs.readFileSync(path.join(root, f.file), 'utf8'); } catch { continue; }
+    try {
+      const abs = path.join(root, file);
+      if (fs.statSync(abs).size > MAX_BYTES) continue;
+      src = fs.readFileSync(abs, 'utf8');
+    } catch { continue; }
 
-    if (/\.(js|mjs|cjs|jsx|ts|tsx)$/.test(f.file)) {
-      const { routes, mounts } = extractRoutes(f.file, src);
+    if (graphql) { Object.assign(snapshot.graphql, extractGraphql(src)); continue; }
+    if (/\.[cm]?[jt]sx?$/.test(file)) {
+      const { routes, mounts } = extractRoutes(file, src);
       for (const r of routes) snapshot.routes[`${r.method} ${r.path}`] = r.file;
       for (const mo of mounts) snapshot.mounts[`${mo.prefix} → ${mo.router}`] = mo.file;
+    } else {
+      for (const r of extractOtherRoutes(file, src)) snapshot.routes[`${r.method} ${r.path}`] = r.file;
     }
-    const exp = extractExports(f.file, src);
-    if (exp.length) snapshot.exports[f.file] = exp;
-    if (/\.graphql$/.test(f.file)) Object.assign(snapshot.graphql, extractGraphql(src));
-  }
-
-  // The schema lives outside the product dirs in most layouts, so it is looked up directly.
-  for (const rel of ['backend/prisma_new/schema.prisma', 'backend/prisma/schema.prisma', 'prisma/schema.prisma']) {
-    const abs = path.join(root, rel);
-    if (!fs.existsSync(abs)) continue;
-    try {
-      const parsed = extractPrisma(fs.readFileSync(abs, 'utf8'));
-      Object.assign(snapshot.db.models, parsed.models);
-      Object.assign(snapshot.db.enums, parsed.enums);
-      break;
-    } catch { /* an unparseable schema must not break the gate */ }
+    const exp = extractExports(file, src);
+    if (exp.length) snapshot.exports[file] = exp;
   }
   return snapshot;
 }
@@ -278,12 +336,12 @@ export function diffContracts(base, head) {
  * The base side is read from a sandbox worktree — the same mechanism the pipeline and the coverage
  * run use — so nothing touches the operator's checkout.
  *
- * @returns {{ok:boolean, reason?:string, base?:string, diff?:object}}
+ * @returns {Promise<{ok:boolean, reason?:string, base?:string, diff?:object}>}
  */
-export function contractDiffAgainst(baseCommit = 'HEAD') {
+export async function contractDiffAgainst(baseCommit = 'HEAD') {
   let sandbox = null;
   try {
-    sandbox = createSandbox([], baseCommit);
+    sandbox = await createSandbox([], baseCommit);
   } catch (err) {
     return { ok: false, reason: `could not read the base commit: ${err.message}` };
   }
@@ -297,14 +355,17 @@ export function contractDiffAgainst(baseCommit = 'HEAD') {
     // dangerous possible output for a gate: "we didn't check" disguised as "we checked and it's
     // fine". Refuse instead. (This is not hypothetical — it is what a hardcoded relative-path base
     // in `scanFiles` produced the first time this ran.)
-    const size = (s) => Object.keys(s.routes).length + Object.keys(s.exports).length + Object.keys(s.db.models).length;
+    const size = (s) => [s.routes, s.exports, s.db.models, s.graphql].reduce((n, part) => n + Object.keys(part).length, 0);
+    if (size(before) === 0 && size(after) === 0) {
+      return { ok: false, reason: 'no public surface (routes, exported symbols, database models) could be read in this project, so there is nothing to compare — this is not "no breaking changes"' };
+    }
     if (size(before) === 0 && size(after) > 0) {
       return { ok: false, reason: `the base commit ${resolveRef(baseCommit).slice(0, 8)} yielded an empty contract surface — the comparison would be meaningless, so it is refused rather than reported as "no breaking changes"` };
     }
 
     return { ok: true, base: resolveRef(baseCommit), diff: diffContracts(before, after) };
   } finally {
-    removeWorktree(sandbox);
+    await removeWorktree(sandbox);
   }
 }
 
@@ -318,14 +379,17 @@ const resolveRef = (ref) => {
  * A breaking contract change ALWAYS routes to a human, whatever the agent has earned — unless the
  * task explicitly declared it was making one, in which case it is still surfaced but does not
  * override the normal classification. Deliberate breaking changes are legitimate; silent ones are not.
+ *
+ * `planned` is a break the plan of a run declared. A model wrote that plan, so it is said to be on purpose
+ * and a person still decides: otherwise declaring a break would be the way round this gate.
  */
-export function contractVerdict(diff, { declaredBreaking = false } = {}) {
+export function contractVerdict(diff, { declaredBreaking = false, planned = false } = {}) {
   if (!diff || !diff.counts) return { needsReview: false, reasons: [] };
   const reasons = [];
   if (diff.counts.breaking) {
     const top = diff.breaking.slice(0, 3).map((b) => `${b.kind}: ${b.subject}`);
     reasons.push(
-      declaredBreaking
+      declaredBreaking || planned
         ? `${diff.counts.breaking} declared breaking contract change(s) — ${top.join('; ')}`
         : `UNDECLARED breaking contract change(s) (${diff.counts.breaking}) — ${top.join('; ')}`,
     );

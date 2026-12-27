@@ -54,10 +54,20 @@ const DURABLE = new Set([
   'iteration.wave_defects',
   'impl.task_started',
   'impl.task_finished',
+  'impl.escalated',
+  'impl.duel',
+  'impl.asked',
+  'impl.answered',
+  'backlog.handed_over',
+  'backlog.taken_in',
+  /* a manager (or the operator) changed the model an agent works with */
+  'models.assigned',
+  'bench.finished',
   'impl.tool',
   'survey.started',
   'survey.finished',
   'research.finished',
+  'search.unreadable',
   'workbench.check',
   'workbench.healing',
   'workbench.healed',
@@ -65,14 +75,12 @@ const DURABLE = new Set([
   /* the loop itself: starting, stopping, and the reasons it stands still */
   'control.loop',
   'control.tick',
-  'orchestrator.started',
-  'orchestrator.stopped',
-  'orchestrator.tick',
   'config.changed',
 ]);
 
 export function emit(type, payload = {}) {
-  const event = { type, ts: Date.now(), ...payload };
+  // The name comes last: a listener that passes on what it received must not send that event a second time.
+  const event = { ts: Date.now(), ...payload, type };
   if (DURABLE.has(type)) {
     try {
       event.id = recordEvent(type, payload.runId ?? null, payload.agentId ?? null, payload);

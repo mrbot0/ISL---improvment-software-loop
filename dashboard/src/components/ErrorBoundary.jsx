@@ -1,5 +1,7 @@
 import { Component } from 'react';
 import { isStaleChunkError, reloadForNewBuild } from '../lazyView.js';
+import { t as tr } from '../i18n.js';
+import Icon from './Icon.jsx';
 
 /**
  * Route-level ERROR BOUNDARY (ISL_Frontend §4). A crash in one view (a bad render, an
@@ -39,17 +41,18 @@ export class ErrorBoundary extends Component {
       return (
         <div className="grid h-full place-items-center p-8 text-center" role="alert">
           <div className="max-w-md">
-            <div className="text-3xl">{stale ? '↻' : '💥'}</div>
+            <div className="text-3xl">{stale ? <Icon name="restart" /> : <Icon name="alert" />}</div>
             <div className="mt-2 text-[14px] font-semibold text-white">
-              {stale ? 'This page is from an older build' : 'This view hit an error'}
+              {stale ? tr('This page is from an older version') : tr('This page ran into an error')}
             </div>
             <p className="mt-1 break-words text-[12px] text-slate-500">
               {stale
-                ? 'ISL was updated while this tab was open, so part of it is no longer on the server. Reloading picks up the new version — nothing is lost.'
-                : String(this.state.error?.message || this.state.error).slice(0, 240)}
+                ? tr('ISL was updated while this tab was open. Reload to get the new version: nothing is lost.')
+                : tr('The rest of ISL keeps working. If it happens again, this is what went wrong:')}
             </p>
-            <button onClick={this.reset} className="btn-primary mt-4">
-              {stale ? 'Reload the page' : 'Reload view'}
+            {!stale && <p className="mt-1 break-words font-mono text-[11px] text-slate-400">{String(this.state.error?.message || this.state.error).slice(0, 240)}</p>}
+            <button type="button" onClick={this.reset} className="btn-primary mt-4">
+              {stale ? tr('Reload the page') : tr('Reload view')}
             </button>
           </div>
         </div>

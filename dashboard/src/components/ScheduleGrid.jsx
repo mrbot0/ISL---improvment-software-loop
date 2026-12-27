@@ -1,189 +1,144 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api.js';
-import { CardHead, Empty, Spinner } from './ui.jsx';
+import { invalidateResource, useResource } from '../hooks.js';
+import { SAFETY_NET_MS } from '../liveKeys.js';
+import { getLocale, t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
+import Icon from './Icon.jsx';
+import { when } from './metrics/parts.jsx';
+import { Resource } from './Resource.jsx';
 
-/**
- * Scheduler & windows visualiser (ISL_Frontend §15, P2).
- *
- * The window is four numbers — enabled, start hour, end hour, days — and reading four numbers is not
- * the same as knowing when the fleet will actually do maintenance work. The failure this prevents is
- * specific and easy to walk into: an **overnight window** (22 → 05) does not mean "Monday 22:00 to
- * Tuesday 05:00 if Monday is selected"; the early-morning hours belong to the PREVIOUS day's
- * selection. A grid makes that visible in a glance and a sentence never does.
- *
- * The grid recomputes membership with the same rule the server uses, rather than trusting a
- * summary, so what is painted is what will fire.
- */
-
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const DAYS = [1, 2, 3, 4, 5, 6, 0]; // Monday first; 0 is Sunday, as on the server
+const hour = (h) => `${String(h).padStart(2, '0')}:00`;
+// 1 January 2023 was a Sunday.
+const dayName = (d, weekday = 'short') => new Date(2023, 0, 1 + d).toLocaleDateString(getLocale(), { weekday });
 
-const TASK_LABEL = {
-  deps: 'Dependency scan',
-  coverage: 'Seed coverage tasks',
-  structural: 'Seed refactor tasks',
-  health: 'Health snapshot',
-  crossProject: 'Cross-project transfer',
-  embeddings: 'Build embeddings',
-};
+const TASKS = [
+  { id: 'deps', label: 'Look for vulnerable dependencies' },
+  { id: 'coverage', label: 'Add missing tests to the backlog' },
+  { id: 'structural', label: 'Add files to split to the backlog' },
+  { id: 'health', label: 'Record the health of the code' },
+  { id: 'crossProject', label: 'Share what was learned between projects' },
+  { id: 'embeddings', label: 'Update the search by meaning' },
+];
 
 /**
- * Mirrors `inWindow` in improvementWindows.js, including the overnight case where the day check
- * applies to the side the hour falls on. Duplicating a rule is normally a smell; here the
- * alternative is a grid that paints something other than what fires, which is worse than duplication.
+ * The same rule as `inWindow` in core/improvementWindows.js. After midnight the hours belong to the day
+ * before: this is what nobody guesses from "22 to 5", and why there is a picture.
  */
-function isInWindow({ enabled, startHour, endHour, days }, day, hour) {
+export function isOpen({ enabled, startHour, endHour, days = [] }, day, h) {
   if (!enabled) return false;
-  if (startHour < endHour) return days.includes(day) && hour >= startHour && hour < endHour;
-  if (hour >= startHour) return days.includes(day);
-  const prevDay = (day + 6) % 7;
-  return hour < endHour && days.includes(prevDay);
+  if (startHour < endHour) return days.includes(day) && h >= startHour && h < endHour;
+  if (h >= startHour) return days.includes(day);
+  return h < endHour && days.includes((day + 6) % 7);
 }
 
+/** When the heavier upkeep may run. Every change here is saved at once: there is nothing to confirm. */
 export default function ScheduleGrid({ toast }) {
-  const [s, setS] = useState(null);
+  const res = useResource('schedule', api.schedule, { interval: SAFETY_NET_MS });
+  return <Resource {...res} rows={4} isEmpty={(s) => !s?.tasks}>{(s) => <Schedule s={s} toast={toast} />}</Resource>;
+}
+
+function Schedule({ s, toast }) {
   const [busy, setBusy] = useState(false);
   const now = new Date();
 
-  const load = () => api.schedule().then(setS).catch(() => {});
-  // `useEffect(load, [])` passes load's RETURN VALUE to React as the cleanup function. `load`
-  // returns a promise, and React calls it on unmount — "destroy is not a function", every time the
-  // view is left. The arrow discards the return value, which is all the effect ever wanted.
-  useEffect(() => { load(); }, []);
-
-  const save = async (patch) => {
+  const act = async (fn) => {
     setBusy(true);
-    try { setS(await api.setSchedule(patch)); toast?.('Schedule updated', { type: 'success' }); load(); }
-    catch (e) { toast?.(e.message, { type: 'error' }); } finally { setBusy(false); }
+    try {
+      await fn();
+      invalidateResource('schedule');
+    } catch (e) {
+      toast?.(e.message, { type: 'error' });
+    } finally {
+      setBusy(false);
+    }
   };
+  const save = (patch) => act(async () => { await api.setSchedule(patch); toast?.(tr('Saved'), { type: 'success' }); });
+  const runNow = () => act(async () => {
+    const { ran = [] } = await api.runScheduleNow();
+    const failed = ran.filter((r) => String(r.detail).startsWith('failed'));
+    if (failed.length) toast?.(tr('{n} of {m} did not start: {why}', { n: failed.length, m: ran.length, why: say(failed[0].detail) }), { type: 'error' });
+    else toast?.(ran.length === 1 ? tr('1 job started') : tr('{n} jobs started', { n: ran.length }), { type: ran.length ? 'success' : 'info' });
+  });
 
-  if (!s) return <div className="grid h-32 place-items-center"><Spinner /></div>;
-
-  const overnight = s.startHour >= s.endHour;
-  const enabledTasks = Object.entries(s.tasks || {}).filter(([, on]) => on);
+  const chosen = TASKS.filter((t) => s.tasks[t.id]);
+  const hours = DAYS.reduce((n, d) => n + HOURS.filter((h) => isOpen(s, d, h)).length, 0);
+  const state = !s.enabled ? tr('Not in use') : s.inWindow ? tr('Open now') : s.nextWindow ? tr('Opens {when}', { when: when(s.nextWindow, { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) : tr('Closed for now');
+  const clock = (name, key) => (
+    <label className="flex items-center gap-2 text-[12px] text-slate-400">
+      {name}
+      <select value={s[key]} disabled={busy} onChange={(e) => save({ [key]: Number(e.target.value) })} className="input w-auto py-1">
+        {HOURS.map((h) => <option key={h} value={h}>{hour(h)}</option>)}
+      </select>
+    </label>
+  );
 
   return (
-    <div className="space-y-3">
-      <div className="card">
-        <div className="card-head flex-wrap gap-y-1">
-          <span className="card-title">Maintenance window</span>
-          <span className={`pill ml-2 ${s.enabled ? (s.inWindow ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-600/20 text-slate-400') : 'bg-slate-600/20 text-slate-500'}`}>
-            {!s.enabled ? 'disabled' : s.inWindow ? 'open now' : 'closed'}
-          </span>
-          {s.enabled && !s.inWindow && s.nextWindow && (
-            <span className="ml-2 text-[11px] text-slate-500">next opens {new Date(s.nextWindow).toLocaleString()}</span>
-          )}
-          <div className="flex-1" />
-          <button
-            onClick={async () => { setBusy(true); try { const r = await api.runScheduleNow(); toast?.(`Ran ${r.ran?.length ?? 0} task(s) now`, { type: 'success' }); load(); } catch (e) { toast?.(e.message, { type: 'error' }); } finally { setBusy(false); } }}
-            disabled={busy}
-            className="btn-ghost text-[11px]"
-            title="Run every enabled task immediately, ignoring the window"
-          >
-            ▶ run now
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 px-3 py-3 text-[12px]">
-          <label className="flex cursor-pointer items-center gap-2 text-slate-400">
-            <input type="checkbox" checked={!!s.enabled} disabled={busy} onChange={(e) => save({ enabled: e.target.checked })} />
-            enabled
-          </label>
-          <label className="flex items-center gap-1 text-slate-400">
-            from
-            <select value={s.startHour} disabled={busy} onChange={(e) => save({ startHour: Number(e.target.value) })} className="rounded bg-ink-900 px-1 py-0.5 text-slate-200">
-              {HOURS.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-            </select>
-          </label>
-          <label className="flex items-center gap-1 text-slate-400">
-            to
-            <select value={s.endHour} disabled={busy} onChange={(e) => save({ endHour: Number(e.target.value) })} className="rounded bg-ink-900 px-1 py-0.5 text-slate-200">
-              {HOURS.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-            </select>
-          </label>
-          {/* The counter-intuitive case, named rather than left to be discovered. */}
-          {overnight && (
-            <span className="text-[11px] text-amber-300/80" title="The hours after midnight belong to the previous day's selection">
-              ⓘ overnight window — the early hours count against the previous day
-            </span>
-          )}
-        </div>
-
-        {/* The grid. Rows are days, columns are hours; a painted cell will fire. */}
-        <div className="overflow-x-auto px-3 pb-3">
-          <table className="w-full min-w-[560px] border-separate border-spacing-0.5">
-            <thead>
-              <tr>
-                <th className="w-10" />
-                {HOURS.map((h) => (
-                  <th key={h} className="text-[10px] font-normal text-slate-600">{h % 3 === 0 ? String(h).padStart(2, '0') : ''}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {DAY_NAMES.map((name, day) => {
-                const selected = (s.days || []).includes(day);
-                return (
-                  <tr key={day}>
-                    <td>
-                      <button
-                        onClick={() => save({ days: selected ? s.days.filter((d) => d !== day) : [...s.days, day] })}
-                        disabled={busy}
-                        className={`w-9 rounded px-1 py-0.5 text-[10px] ${selected ? 'bg-ink-700 text-slate-200' : 'text-slate-600 hover:text-slate-400'}`}
-                        title={selected ? 'Click to exclude this day' : 'Click to include this day'}
-                      >
-                        {name}
-                      </button>
-                    </td>
-                    {HOURS.map((h) => {
-                      const on = isInWindow(s, day, h);
-                      const isNow = day === now.getDay() && h === now.getHours();
-                      return (
-                        <td key={h} className="p-0">
-                          <div
-                            title={`${name} ${String(h).padStart(2, '0')}:00 — ${on ? 'window open' : 'closed'}`}
-                            className={`h-4 rounded-sm ${on ? 'bg-emerald-500/60' : 'bg-ink-800'} ${isNow ? 'ring-1 ring-sky-400' : ''}`}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <div className="mt-1 flex gap-3 text-[10px] text-slate-600">
-            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-emerald-500/60" />window open</span>
-            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-ink-800 ring-1 ring-sky-400" />now</span>
-          </div>
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-slate-300">
+          <input type="checkbox" className="accent-emerald-500" checked={!!s.enabled} disabled={busy} onChange={(e) => save({ enabled: e.target.checked })} />
+          {tr('Use the quiet hours')}
+        </label>
+        <span className={`text-[12px] ${s.enabled && s.inWindow ? 'text-emerald-300' : 'text-slate-500'}`}>{state}</span>
+        <div className="flex-1" />
+        {clock(tr('From'), 'startHour')}
+        {clock(tr('Until'), 'endHour')}
       </div>
 
-      <div className="card">
-        <div className="card-head">
-          <span className="card-title">Tasks</span><span className="ml-2 text-[10px] text-slate-600">each fires at most once per calendar day, inside the window</span>
-        </div>
-        <div className="divide-y divide-ink-800">
-          {Object.keys(TASK_LABEL).map((key) => {
-            const on = !!s.tasks?.[key];
-            const last = s.lastRuns?.[key];
-            return (
-              <div key={key} className="flex items-center gap-3 px-3 py-2 text-[12px]">
-                <input type="checkbox" checked={on} disabled={busy} onChange={(e) => save({ tasks: { [key]: e.target.checked } })} />
-                <span className={`min-w-0 flex-1 ${on ? 'text-slate-200' : 'text-slate-600'}`}>{TASK_LABEL[key]}</span>
-                {/* "Never" is a real answer and is said plainly — an empty cell would read as a
-                    rendering gap rather than as information. */}
-                <span className="text-[10px] text-slate-600">{last ? `last fired ${last}` : 'never fired'}</span>
-              </div>
-            );
-          })}
-        </div>
-        {!enabledTasks.length && (
-          <div className="px-3 py-4">
-            <Empty icon="○" title="No task enabled" hint="The window can be open and still do nothing — a task must be selected above." />
-          </div>
-        )}
+      <div role="group" aria-label={tr('Days')} className="flex flex-wrap gap-1.5">
+        {DAYS.map((d) => {
+          const on = s.days.includes(d);
+          // The server reads "no day" as "every day", so the last one cannot be taken away.
+          const last = on && s.days.length === 1;
+          return (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={on}
+              aria-label={dayName(d, 'long')}
+              disabled={busy || last}
+              title={last ? tr('At least one day has to stay') : undefined}
+              onClick={() => save({ days: on ? s.days.filter((x) => x !== d) : [...s.days, d] })}
+              className={`rounded-lg border px-2.5 py-1 text-[12px] transition-colors ${on ? 'border-ink-600 bg-ink-800 font-medium text-white' : 'border-ink-700 text-slate-500 hover:text-slate-300'}`}
+            >
+              {dayName(d)}
+            </button>
+          );
+        })}
       </div>
+
+      {s.enabled && (
+        <div className="overflow-x-auto">
+          <div role="img" aria-label={hours === 1 ? tr('Open 1 hour a week') : tr('Open {n} hours a week', { n: hours })} className="grid min-w-[520px] gap-0.5" style={{ gridTemplateColumns: '2.5rem repeat(24, minmax(0, 1fr))' }}>
+            <span />
+            {HOURS.map((h) => <span key={h} className="text-[10px] text-slate-500">{h % 3 === 0 ? String(h).padStart(2, '0') : ''}</span>)}
+            {DAYS.map((d) => [
+              <span key={d} className="text-[11px] text-slate-500">{dayName(d)}</span>,
+              ...HOURS.map((h) => <span key={`${d}-${h}`} className={`h-4 rounded-sm ${isOpen(s, d, h) ? 'bg-emerald-500/60' : 'bg-ink-800'} ${d === now.getDay() && h === now.getHours() ? 'ring-1 ring-sky-400' : ''}`} />),
+            ])}
+          </div>
+          {s.startHour >= s.endHour && <p className="mt-2 text-[11px] text-slate-500">{tr('The hours after midnight belong to the day before.')}</p>}
+        </div>
+      )}
+
+      <fieldset className="space-y-1" disabled={busy}>
+        <legend className="mb-1 text-[12px] font-medium text-slate-300">{tr('What to do, once a day each')}</legend>
+        {TASKS.map((t) => {
+          const last = s.lastRuns?.[t.id]?.split('-').map(Number);
+          return (
+            <label key={t.id} className="flex cursor-pointer flex-wrap items-center gap-x-2 text-[12px] text-slate-300">
+              <input type="checkbox" className="accent-emerald-500" checked={!!s.tasks[t.id]} onChange={(e) => save({ tasks: { [t.id]: e.target.checked } })} />
+              <span className="min-w-0 flex-1">{tr(t.label)}</span>
+              <span className="text-[11px] text-slate-500">{last ? tr('last time {when}', { when: when(new Date(last[0], last[1] - 1, last[2]), { dateStyle: 'medium' }) }) : tr('never done')}</span>
+            </label>
+          );
+        })}
+      </fieldset>
+      <button type="button" className="btn-ghost" disabled={busy || !chosen.length} onClick={runNow}><Icon name="play" /> {tr('Do them all now')}</button>
+      {!chosen.length && <p className="text-[12px] text-amber-300">{tr('Nothing is selected, so nothing happens in the quiet hours.')}</p>}
     </div>
   );
 }

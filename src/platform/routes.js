@@ -1,35 +1,38 @@
+import { accessOf, can } from './rbac.js';
 import fs from 'node:fs';
-import { authCfg, resolveProjectConfig } from '../config.js';
+import { resolveProjectConfig } from '../config.js';
 import { log } from '../logger.js';
+import { emit } from '../bus.js';
 import { survey } from '../iteration/surveyor.js';
 import { buildContext } from '../context/contextManager.js';
 import {
-  authenticate,
-  changePassword,
-  createSession,
-  destroySession,
   createUser,
   updateUser,
   deleteUser,
   listUsers,
   getUser,
-  getUserByEmail,
   listSessions,
   countActiveSessions,
-  destroyUserSessions,
 } from './users.js';
 import { ollama } from '../config.js';
 import { countPractices } from '../bestpractices/bestPracticesDb.js';
-import { listProjects, getProject, createProject, updateProject, archiveProject } from './projects.js';
-import { activateProject, getActiveProject } from './activeProject.js';
+import { projectsOverview } from './projectsOverview.js';
+import { listProjects, getProject, createProject, updateProject, archiveProject, browseFolders } from './projects.js';
+import { activateProject, findFiles, getActiveProject, whetherItCanOpen } from './activeProject.js';
+import { listTeams, shownBy, startTeam, stopTeam, teamsWorking } from './teams.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
+import { slowRequests } from './slowRequests.js';
 import { listDatabases, listTables, readTable, runQuery } from './dbExplorer.js';
-import {
-  requireAuth,
-  requireAdmin,
-  setSessionCookie,
-  clearSessionCookie,
-} from './authMiddleware.js';
+import { requireAuth, requireAdmin } from './authMiddleware.js';
+import { languageWords, listLanguages, removeLanguage, saveLanguage, stopTranslating, translateLanguage } from './languages.js';
+import { gone } from './undo.js';
+import { listLimit } from './limits.js';
+import { mountAuthRoutes } from './routes/authRoutes.js';
+import { mountDataRoutes } from './routes/dataRoutes.js';
+import { mountDeviceRoutes } from './routes/deviceRoutes.js';
+
+/** The version that is running, from the one place that states it. */
+const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
 const wrap = (fn) => (req, res) => {
   new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
@@ -44,60 +47,48 @@ const wrap = (fn) => (req, res) => {
  * before a DB swap) and the managers (re-primed after).
  */
 export function mountPlatformRoutes(app, ctx = {}) {
-  const { controller, reanalyzeManagers } = ctx;
+  const { controller, reanalyzeManagers, restart } = ctx;
 
-  /* ------------------------------- auth --------------------------------- */
+  mountAuthRoutes(app, { wrap });
+  mountDataRoutes(app, { wrap, controller, restart });
+  mountDeviceRoutes(app, { wrap });
 
-  app.post(
-    '/api/auth/login',
-    wrap((req, res) => {
-      const { email, password } = req.body ?? {};
-      const result = authenticate(email, password);
-      if (!result.ok) return res.status(401).json({ error: result.error });
-      const token = createSession(result.user.id, {
-        ip: req.ip,
-        agent: req.headers['user-agent'] || null,
-      });
-      setSessionCookie(res, token, authCfg.sessionTtlMs);
-      res.json({ user: result.user, claimed: !!result.claimed });
-    }),
-  );
+  /* ------------------------------ languages ------------------------------ */
 
-  app.post(
-    '/api/auth/logout',
-    wrap((req, res) => {
-      destroySession(req.sessionToken);
-      clearSessionCookie(res);
-      res.json({ ok: true });
-    }),
-  );
-
-  app.get(
-    '/api/auth/me',
-    wrap((req, res) => {
-      if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-      res.json({ user: req.user });
-    }),
-  );
-
-  app.post(
-    '/api/auth/password',
-    requireAuth,
-    wrap((req, res) => {
-      const { currentPassword, newPassword } = req.body ?? {};
-      res.json(changePassword(req.user.id, currentPassword, newPassword));
-    }),
-  );
+  // Reading them needs no account: the page to sign in is written in a language too.
+  app.get('/api/languages', wrap((req, res) => res.json({ languages: listLanguages({ detailed: req.user?.role === 'admin' }) })));
+  app.get('/api/languages/:code', wrap((req, res) => res.json(languageWords(req.params.code))));
+  app.put('/api/languages/:code', requireAdmin, wrap((req, res) => {
+    const saved = saveLanguage(req.params.code, req.body ?? {});
+    audit('language.saved', { actor: req.user.email, target: req.params.code, detail: { sentences: saved.language.sentences } });
+    res.json(saved);
+  }));
+  app.post('/api/languages/:code/translate', requireAdmin, wrap((req, res) => {
+    const started = translateLanguage(req.params.code, req.body ?? {});
+    audit('language.translated', { actor: req.user.email, target: req.params.code, detail: started });
+    res.json(started);
+  }));
+  app.post('/api/languages/:code/stop', requireAdmin, wrap((req, res) => res.json(stopTranslating(req.params.code))));
+  app.delete('/api/languages/:code', requireAdmin, wrap((req, res) => {
+    audit('language.removed', { actor: req.user.email, target: req.params.code });
+    res.json(gone(req, removeLanguage(req.params.code)));
+  }));
 
   /* ------------------------------ projects ------------------------------ */
 
   app.get(
     '/api/projects',
     requireAuth,
-    wrap((_req, res) => {
-      res.json({ list: listProjects({ includeArchived: true }), active: getActiveProject()?.project ?? null });
+    wrap((req, res) => {
+      const active = getProject(shownBy(req)) ?? getActiveProject()?.project ?? null;
+      // `active`: the one the page is showing. `open`: the one this server has open, that opening another one replaces.
+      res.json({ list: listProjects({ includeArchived: true }), active, access: active ? accessOf(active.id, req.user) : null, open: getActiveProject()?.project?.id ?? null, teams: listTeams() });
     }),
   );
+
+  app.get('/api/projects/overview', requireAuth, wrap((req, res) => {
+    res.json({ projects: projectsOverview(req.user, { working: [...teamsWorking(), ...(controller?.state?.().running ? [getActiveProject().project.id] : [])] }) });
+  }));
 
   app.get(
     '/api/projects/active',
@@ -112,10 +103,17 @@ export function mountPlatformRoutes(app, ctx = {}) {
     requireAuth,
     wrap((req, res) => {
       const { id } = req.body ?? {};
-      if (!getProject(id)) return res.status(404).json({ error: `Unknown project: ${id}` });
+      const project = getProject(id);
+      if (!project) return res.status(404).json({ error: `Unknown project: ${id}` });
+      if (project.archived) return res.status(409).json({ error: 'This project is archived: bring it back before you open it' });
+      if (!can(id, req.user, 'loop.run')) {
+        audit('access.denied', { actor: req.user.email, target: `open project ${id}`, detail: { needs: 'loop.run' } });
+        return res.status(403).json({ error: 'your role in that project does not allow opening it for the fleet' });
+      }
       if (controller?.state?.().running) {
         return res.status(409).json({ error: 'An iteration is running — cancel it before switching projects.' });
       }
+      whetherItCanOpen(project);
       // Switching is an incidental stop (we must swap DB handles), NOT the operator
       // turning the loop off — don't persist it as "off", and re-arm on the new project
       // if it was running, so the loop keeps going.
@@ -128,26 +126,37 @@ export function mountPlatformRoutes(app, ctx = {}) {
     }),
   );
 
+  // A team of its own for one more project, next to the one that is open: see `teams.js`.
+  const mayRun = (req) => {
+    if (can(req.params.id, req.user, 'loop.run')) return;
+    audit('access.denied', { actor: req.user.email, target: `team of ${req.params.id}`, detail: { needs: 'loop.run' } });
+    throw Object.assign(new Error('your role in that project does not allow opening it for the fleet'), { status: 403 });
+  };
+  app.post('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); res.json(await startTeam(req.params.id, req.user.email)); }));
+  app.delete('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); await stopTeam(req.params.id, req.user.email); res.json({ stopped: true }); }));
+
+  /** The list of projects is on pages other people have open too. */
+  const changed = (res, project) => { emit('project.changed'); res.json(project); };
   app.post(
     '/api/projects',
     requireAdmin,
     wrap((req, res) => {
       const { name, codePath, baseBranch, description, color } = req.body ?? {};
       const project = createProject({ name, codePath, baseBranch, description, color, createdBy: req.user.email });
-      res.json(project);
+      changed(res, project);
     }),
   );
 
   app.patch(
     '/api/projects/:id',
     requireAdmin,
-    wrap((req, res) => res.json(updateProject(req.params.id, req.body ?? {}))),
+    wrap((req, res) => changed(res, updateProject(req.params.id, req.body ?? {}))),
   );
 
   app.post(
     '/api/projects/:id/archive',
     requireAdmin,
-    wrap((req, res) => res.json(archiveProject(req.params.id))),
+    wrap((req, res) => changed(res, archiveProject(req.params.id))),
   );
 
   // Change a project's source folder. This is destructive: the backlog is reset
@@ -192,6 +201,11 @@ export function mountPlatformRoutes(app, ctx = {}) {
     }),
   );
 
+  // Choosing that folder without typing it: the folders of this machine, one at a time.
+  app.get('/api/projects/browse', requireAdmin, wrap(async (req, res) => res.json(await browseFolders(req.query.dir))));
+
+  app.get('/api/files/search', requireAuth, wrap(async (req, res) => res.json(await findFiles(req.query.q, req.query.ref))));
+
   // Inspect a candidate folder for the create form: does it exist, and what
   // layout does ISL detect there? Lets the admin see what they'll get.
   app.post(
@@ -234,16 +248,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.patch(
     '/api/admin/users/:id',
     requireAdmin,
-    wrap((req, res) => {
-      const target = getUser(req.params.id);
-      if (!target) return res.status(404).json({ error: 'Unknown user' });
-      // Don't let an admin lock themselves out by demoting/disabling the last admin.
-      if (target.role === 'admin' && (req.body?.role === 'user' || req.body?.status === 'disabled')) {
-        const admins = listUsers().filter((u) => u.role === 'admin' && u.status !== 'disabled');
-        if (admins.length <= 1) return res.status(400).json({ error: 'Cannot demote or disable the last active administrator' });
-      }
-      res.json(updateUser(req.params.id, req.body ?? {}, req.user.email));
-    }),
+    wrap((req, res) => res.json(updateUser(req.params.id, req.body ?? {}, req.user.email, { keepToken: req.sessionToken }))),
   );
 
   app.delete(
@@ -253,10 +258,6 @@ export function mountPlatformRoutes(app, ctx = {}) {
       const target = getUser(req.params.id);
       if (!target) return res.status(404).json({ error: 'Unknown user' });
       if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account' });
-      if (target.role === 'admin') {
-        const admins = listUsers().filter((u) => u.role === 'admin' && u.status !== 'disabled');
-        if (admins.length <= 1) return res.status(400).json({ error: 'Cannot delete the last administrator' });
-      }
       res.json({ deleted: deleteUser(req.params.id, req.user.email) });
     }),
   );
@@ -264,22 +265,15 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.get(
     '/api/admin/audit',
     requireAdmin,
-    wrap((req, res) => res.json(listAudit(Number(req.query.limit) || 200))),
+    wrap((req, res) => res.json(listAudit(listLimit(req.query.limit, 200, 1000)))),
   );
 
   app.get('/api/admin/sessions', requireAdmin, wrap((_req, res) => res.json(listSessions())));
 
-  app.post('/api/admin/users/:id/revoke-sessions', requireAdmin, wrap((req, res) => {
-    const target = getUser(req.params.id);
-    if (!target) return res.status(404).json({ error: 'Unknown user' });
-    destroyUserSessions(req.params.id);
-    res.json({ ok: true });
-  }));
-
   app.get('/api/admin/system', requireAdmin, wrap((_req, res) => {
     const users = listUsers();
     res.json({
-      version: '2.0.0',
+      version: VERSION,
       node: process.version,
       uptimeSec: Math.round(process.uptime()),
       memoryMB: Math.round(process.memoryUsage().rss / 1048576),
@@ -291,6 +285,8 @@ export function mountPlatformRoutes(app, ctx = {}) {
       ollama: { model: ollama.model, chatModel: ollama.chatModel, host: ollama.host },
     });
   }));
+
+  app.get('/api/admin/slow-requests', requireAdmin, wrap((_req, res) => res.json(slowRequests())));
 
   /* --------------------------- database explorer ------------------------- */
   // Read-only inspection of every ISL database. Admin-only, SELECT-only.

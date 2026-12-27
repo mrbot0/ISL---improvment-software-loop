@@ -1,249 +1,150 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api.js';
-import ScheduleGrid from '../components/ScheduleGrid.jsx';
-import { accentHex } from '../components/charts.jsx';
-import { Spinner } from '../components/ui.jsx';
+import { useState } from 'react';
 import ModelsPanel from '../components/ModelsPanel.jsx';
+import { Segmented } from '../components/Menu.jsx';
+import ScheduleGrid from '../components/ScheduleGrid.jsx';
+import ScoreForm from '../components/metrics/ScoreForm.jsx';
+import { DraftForm, Field, NumberField, numbers, useDraft } from '../components/metrics/draft.jsx';
+import LanguageChoice from '../components/LanguageChoice.jsx';
+import WritingLanguage from '../components/metrics/WritingLanguage.jsx';
+import { num } from '../components/metrics/parts.jsx';
+import { PageHeader } from '../components/ui.jsx';
+import { t as tr, useLocale } from '../i18n.js';
+import { useLook } from '../hooks.js';
 
-const Section = ({ title, desc, children }) => (
-  <div className="card p-5">
-    <h3 className="text-sm font-semibold text-white">{title}</h3>
-    {desc && <p className="mt-0.5 text-[11px] text-slate-500">{desc}</p>}
-    <div className="mt-4">{children}</div>
-  </div>
-);
-
-const Field = ({ label, hint, children }) => (
-  <label className="block">
-    <span className="mb-1 block text-[11px] font-medium text-slate-400">{label}</span>
-    {children}
-    {hint && <span className="mt-1 block text-[10px] text-slate-600">{hint}</span>}
-  </label>
-);
-
-const Toggle = ({ on, onClick, label }) => (
-  <button role="switch" aria-checked={on} aria-label={label} onClick={onClick} className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? 'bg-emerald-500' : 'bg-ink-700'}`}>
-    <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
-  </button>
-);
-
-const WEIGHTS = [
-  { key: 'weight.review', label: 'Review', accent: 'sky' },
-  { key: 'weight.security', label: 'Security', accent: 'rose' },
-  { key: 'weight.regression', label: 'Regression', accent: 'amber' },
-  { key: 'weight.test', label: 'Test', accent: 'emerald' },
+/** The groups, in the order a person sets ISL up. `text` says what the group is for, in one sentence. */
+const GROUPS = [
+  { id: 'pace', title: 'Pace and size of the work', text: 'How often ISL starts a run, and how much each run takes on.' },
+  { id: 'models', title: 'Models', text: 'Which model does which part of the work. A change applies from the next call, without a restart.' },
+  { id: 'window', title: 'Quiet hours', text: 'Heavier upkeep that is better done when nobody is working. Off until you turn it on.' },
+  { id: 'score', title: 'How a run is judged', text: 'How the score of a run is made, and how low is too low.' },
+  { id: 'proposals', title: 'Proposals of single agents', text: 'An agent you start by hand does not commit anything: it leaves a proposal that waits for you.' },
+  { id: 'words', title: 'What the agents write', text: 'The language of what they leave for you to read. It is the same for everybody in the project.' },
+  { id: 'look', title: 'Appearance', text: 'How ISL looks to you. It follows your account on every computer.' },
 ];
 
 /**
- * The full Settings page: everything that used to hide in the header dropdown,
- * plus iteration controls, KPI weights, model/health info, theme, and a danger
- * zone — one place to configure the whole system.
+ * Everything that can be set, in one column. Each group saves by itself and sends only what was changed
+ * in it, so saving one never undoes another, here or in a second window.
  */
-export default function Settings({ orchestrator, iteration, actions, theme, toggleTheme, toast }) {
-  const ctrl = iteration?.controller;
-  const [health, setHealth] = useState(null);
-  const [maxPending, setMaxPending] = useState(orchestrator?.fleet?.maxPending ?? 20);
-  const [applyMode, setApplyMode] = useState(orchestrator?.applyMode ?? 'branch');
-  const [iterInterval, setIterInterval] = useState(ctrl?.intervalSeconds ?? 120);
-  const [parallel, setParallel] = useState(ctrl?.parallel?.maxTasks ?? 2);
-  const [improvements, setImprovements] = useState(ctrl?.batch?.improvements ?? 3);
-  const [features, setFeatures] = useState(ctrl?.batch?.features ?? 2);
-  const [kpi, setKpi] = useState(iteration?.kpi || {});
-  const [kpiDirty, setKpiDirty] = useState(false);
-  const [busy, setBusy] = useState(false);
+export default function Settings({ orchestrator, iteration, actions, theme, setTheme, toast }) {
+  const control = iteration?.controller || orchestrator;
+  const [unsaved, setUnsaved] = useState({});
+  const mark = (id) => (dirty) => setUnsaved((u) => (!!u[id] === dirty ? u : { ...u, [id]: dirty }));
 
-  useEffect(() => {
-    api.health().then(setHealth).catch(() => {});
-  }, []);
-  useEffect(() => {
-    if (!kpiDirty) setKpi(iteration?.kpi || {});
-  }, [iteration?.kpi, kpiDirty]);
-
-  const guard = async (fn) => {
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-    }
-  };
-  const setK = (k, v) => {
-    setKpi((d) => ({ ...d, [k]: v }));
-    setKpiDirty(true);
+  const body = {
+    pace: <Pace control={control} onSave={actions.setControl} onDirty={mark('pace')} />,
+    models: <ModelsPanel toast={toast} onDirty={mark('models')} />,
+    window: <ScheduleGrid toast={toast} />,
+    score: <ScoreForm kpi={iteration?.kpi} onSave={actions.setKpi} onDirty={mark('score')} />,
+    proposals: <Proposals fleet={control?.fleet} onSave={actions.settings} onDirty={mark('proposals')} />,
+    words: <WritingLanguage toast={toast} />,
+    look: <Look theme={theme} setTheme={setTheme} />,
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3 pb-8">
-      {/* The one pipeline */}
-      <Section
-        title="The pipeline"
-        desc="One loop: plan a batch → route each task to its specialist → implement in parallel → grade → boot the app → commit. There is no second engine to configure."
-      >
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Interval (s)" hint="between iterations">
-            <input type="number" min="30" value={iterInterval} onChange={(e) => setIterInterval(+e.target.value)} className="input" />
-          </Field>
-          <Field label="Work branch" hint="where passing iterations land">
-            <input value={ctrl?.workBranch || ''} readOnly className="input opacity-70" />
-          </Field>
-          <Field label="Today" hint="daily cap">
-            <input value={`${ctrl?.todayCount ?? 0} / ${ctrl?.maxPerDay ?? 50}`} readOnly className="input opacity-70" />
-          </Field>
-        </div>
-        <div className="mt-4 flex items-center gap-2">
-          <button className="btn-primary" disabled={busy} onClick={() => guard(() => actions.setControl({ intervalSeconds: iterInterval }))}>save</button>
-          {ctrl?.looping ? (
-            <button className="btn-danger" onClick={() => guard(actions.stopLoop)}>■ stop</button>
-          ) : (
-            <button className="btn-ghost" onClick={() => guard(actions.startLoop)}>▶ start loop</button>
-          )}
-          <button className="btn-ghost" disabled={ctrl?.running} onClick={() => guard(actions.runIteration)}>↻ run one</button>
-          <span className="text-[11px] text-slate-500">
-            {ctrl?.looping ? 'running' : 'stopped'}
-            {ctrl?.restartable?.length ? ` · ${ctrl.restartable.length} restartable` : ''}
-          </span>
-        </div>
-      </Section>
-
-      <ModelsPanel toast={toast} />
-
-      <ImprovementWindows toast={toast} />
-
-      {/* Parallelism & batch */}
-      <Section
-        title="Parallelism & batch size"
-        desc="Tasks that touch no common file run at the same time, each in its own sandbox. The model itself stays behind a semaphore, so widening this never oversubscribes the GPU — it lets one task run its tests while another thinks."
-      >
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Tasks in parallel" hint="1 = strictly serial. 2–3 is the sweet spot on one GPU.">
-            <input type="number" min="1" max="6" value={parallel} onChange={(e) => setParallel(+e.target.value)} className="input" />
-          </Field>
-          <Field label="Improvements per iteration" hint="hotspot functions to fix each run">
-            <input type="number" min="0" max="8" value={improvements} onChange={(e) => setImprovements(+e.target.value)} className="input" />
-          </Field>
-          <Field label="Features per iteration" hint="backlog features to build each run">
-            <input type="number" min="0" max="6" value={features} onChange={(e) => setFeatures(+e.target.value)} className="input" />
-          </Field>
-        </div>
-        <div className="mt-4 flex items-center gap-2">
-          <button
-            className="btn-primary"
-            disabled={busy}
-            onClick={() => guard(() => actions.setControl({ parallelism: parallel, improvements, features }))}
-          >
-            save
-          </button>
-          <span className="text-[11px] text-slate-500">
-            in flight now: {ctrl?.parallel?.llmInFlight ?? 0} generation(s), {ctrl?.parallel?.llmQueued ?? 0} queued
-          </span>
-        </div>
-      </Section>
-
-      {/* Review fleet */}
-      <Section
-        title="Review fleet"
-        desc="The specialists can also be run one-off as a review pass: they produce proposals for you to approve instead of committing. This no longer has a loop of its own."
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Max pending" hint="the pipeline pauses past this review backlog">
-            <input type="number" min="1" value={maxPending} onChange={(e) => setMaxPending(+e.target.value)} className="input" />
-          </Field>
-          <Field label="Apply mode" hint="branch = commit to agents/*; direct = working tree">
-            <select value={applyMode} onChange={(e) => setApplyMode(e.target.value)} className="input">
-              <option value="branch">branch (safe)</option>
-              <option value="direct">direct</option>
-            </select>
-          </Field>
-        </div>
-        <div className="mt-4 flex items-center gap-2">
-          <button className="btn-primary" disabled={busy} onClick={() => guard(() => actions.settings({ maxPending, applyMode }))}>save</button>
-          <span className="text-[11px] text-slate-500">{ctrl?.fleet?.pending ?? 0} awaiting review</span>
-        </div>
-      </Section>
-
-      {/* Score weights */}
-      <Section title="Score weights & thresholds" desc="How an iteration's total score is computed. Applies to the next iteration.">
-        <div className="space-y-3">
-          {WEIGHTS.map((w) => {
-            const val = Number(kpi[w.key]) || 0;
-            return (
-              <div key={w.key}>
-                <div className="mb-1 flex justify-between text-[12px]">
-                  <span className="text-slate-300">{w.label}</span>
-                  <span className="font-mono" style={{ color: accentHex(w.accent) }}>{Math.round(val * 100)}%</span>
-                </div>
-                <input type="range" min="0" max="1" step="0.05" value={val} onChange={(e) => setK(w.key, +e.target.value)} className="w-full" style={{ accentColor: accentHex(w.accent) }} />
-              </div>
-            );
-          })}
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <Field label="Rollback threshold"><input type="number" min="0" max="100" value={kpi.rollback_threshold ?? 60} onChange={(e) => setK('rollback_threshold', +e.target.value)} className="input" /></Field>
-          <Field label="Improvements / iter"><input type="number" min="0" max="6" value={kpi.improvements_per_iter ?? 2} onChange={(e) => setK('improvements_per_iter', +e.target.value)} className="input" /></Field>
-          <Field label="Features / iter"><input type="number" min="0" max="4" value={kpi.features_per_iter ?? 1} onChange={(e) => setK('features_per_iter', +e.target.value)} className="input" /></Field>
-        </div>
-        <div className="mt-4 flex items-center gap-2">
-          <button className="btn-primary" disabled={!kpiDirty || busy} onClick={() => guard(async () => { await actions.setKpi(kpi); setKpiDirty(false); })}>save KPI</button>
-          {kpiDirty && <span className="text-[11px] text-amber-400">unsaved</span>}
-        </div>
-      </Section>
-
-      {/* Appearance */}
-      <Section title="Appearance" desc="Personalise the console.">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-[13px] text-slate-200">Theme</div>
-            <div className="text-[11px] text-slate-500">currently {theme}</div>
-          </div>
-          <div className="flex items-center gap-2 text-[12px] text-slate-400">
-            <span>dark</span>
-            <Toggle on={theme === 'light'} onClick={toggleTheme} label="Toggle light theme" />
-            <span>light</span>
-          </div>
-        </div>
-      </Section>
-
-      {/* System / model */}
-      <Section title="System" desc="Runtime and model information.">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-[12px]">
-          <Row label="Ollama" value={health?.ollama?.ok ? 'reachable' : health?.ollama?.error || '…'} ok={health?.ollama?.ok} />
-          <Row label="Model" value={health?.ollama?.model || '…'} mono />
-          <Row label="Chat model" value={health?.ollama?.chatModel || '…'} mono />
-          <Row label="Branch" value={health?.repo?.branch || '…'} mono />
-          <Row label="HEAD" value={health?.repo?.head || '…'} mono />
-          <Row label="Working tree" value={health?.repo?.dirty ? 'dirty' : 'clean'} ok={!health?.repo?.dirty} />
-        </dl>
-        <div className="mt-4 flex gap-2">
-          <button className="btn-ghost" onClick={actions.refetch}>↻ refresh state</button>
-          <button className="btn-ghost" onClick={() => api.report().then((r) => {
-            const url = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }));
-            const a = document.createElement('a'); a.href = url; a.download = 'isl-agents-report.json'; a.click(); URL.revokeObjectURL(url);
-          })}>⭳ export report</button>
-        </div>
-      </Section>
+    <div className="mx-auto max-w-3xl space-y-4 pb-8">
+      <PageHeader title={tr('Settings')} subtitle={tr('Each group is saved by itself.')} />
+      <Index unsaved={unsaved} />
+      {GROUPS.map((g) => (
+        <section key={g.id} id={`settings-${g.id}`} aria-labelledby={`settings-${g.id}-title`} className="card scroll-mt-4 p-4 sm:p-5">
+          <h3 id={`settings-${g.id}-title`} tabIndex={-1} className="text-[13px] font-semibold text-white focus:outline-none">{tr(g.title)}</h3>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr(g.text)}</p>
+          <div className="mt-4">{body[g.id]}</div>
+        </section>
+      ))}
     </div>
   );
 }
 
-const Row = ({ label, value, ok, mono }) => (
-  <div className="flex items-center justify-between border-b border-ink-800/60 pb-1.5">
-    <dt className="text-slate-500">{label}</dt>
-    <dd className={`flex items-center gap-1.5 ${mono ? 'font-mono text-[11px]' : ''} ${ok === undefined ? 'text-slate-300' : ok ? 'text-emerald-400' : 'text-rose-400'}`}>
-      {ok !== undefined && <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-rose-400'}`} />}
-      {value}
-    </dd>
-  </div>
-);
-
-/**
- * Scheduled improvement windows. The controls now live in ScheduleGrid, which adds the week × hour
- * view — four numbers do not tell you when maintenance actually fires, and an overnight window
- * (22 → 05) puts the early hours on the PREVIOUS day's selection, which no sentence makes obvious.
- */
-function ImprovementWindows({ toast }) {
+/** Buttons and not links: the address after `#` is the page, and a link would leave it. */
+function Index({ unsaved }) {
+  const go = (id) => {
+    document.getElementById(`settings-${id}`)?.scrollIntoView?.({ block: 'start' });
+    document.getElementById(`settings-${id}-title`)?.focus({ preventScroll: true });
+  };
   return (
-    <Section title="Scheduled improvement windows" desc="Run heavier passes during quiet hours — each task at most once per day, rate-limited and dedup-safe. Off by default.">
-      <ScheduleGrid toast={toast} />
-    </Section>
+    <nav aria-label={tr('Groups of settings')} className="flex flex-wrap gap-1.5">
+      {GROUPS.map((g) => (
+        <button key={g.id} type="button" onClick={() => go(g.id)} className="rounded-lg border border-ink-700 px-2.5 py-1 text-[12px] text-slate-300 transition-colors hover:bg-ink-800 hover:text-white">
+          {tr(g.title)}
+          {unsaved[g.id] && <span className="ml-1.5 text-amber-300">· {tr('not saved')}</span>}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function Pace({ control, onSave, onDirty }) {
+  const draft = useDraft(control && {
+    intervalSeconds: control.intervalSeconds,
+    parallelism: control.parallel?.maxTasks,
+    improvements: control.batch?.improvements,
+    features: control.batch?.features,
+  });
+  return (
+    <DraftForm draft={draft} onDirty={onDirty} onSave={(changed) => onSave(numbers(changed))}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <NumberField draft={draft} name="intervalSeconds" min={30} label={tr('Seconds between two runs')} hint={tr('How long ISL waits before starting the next run. At least 30.')} />
+        <NumberField draft={draft} name="parallelism" min={1} max={6} label={tr('Tasks at the same time')} hint={tr('How many tasks of a run go on together, when they touch different files. 2 or 3 is a good start.')} />
+        <NumberField draft={draft} name="improvements" min={0} max={8} label={tr('Improvements per run')} hint={tr('How many existing functions each run tries to make better.')} />
+        <NumberField draft={draft} name="features" min={0} max={6} label={tr('Backlog items per run')} hint={tr('How many items each run takes from the backlog.')} />
+      </div>
+      {control?.workBranch && (
+        <p className="text-[12px] text-slate-500">
+          {tr('Accepted changes are saved on the branch {branch}. Your own branch is not touched.', { branch: control.workBranch })}
+          {control.todayCount != null && <> {control.todayCount === 1 ? tr('1 run started today.') : tr('{n} runs started today.', { n: num(control.todayCount) })}</>}
+        </p>
+      )}
+    </DraftForm>
+  );
+}
+
+function Proposals({ fleet, onSave, onDirty }) {
+  const draft = useDraft({ maxPending: fleet?.maxPending, applyMode: fleet?.applyMode ?? '' });
+  const save = ({ maxPending, applyMode }) => onSave({
+    ...(maxPending === undefined ? {} : { maxPending: Number(maxPending) }),
+    ...(applyMode ? { applyMode } : {}),
+  });
+  return (
+    <DraftForm draft={draft} onDirty={onDirty} onSave={save}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <NumberField draft={draft} name="maxPending" min={1} label={tr('Proposals before a warning')} hint={tr('With more than these waiting for you, ISL tells you. The runs go on anyway.')} />
+        <Field label={tr('Where an approved proposal goes')} hint={tr('It applies to the proposals approved from now on.')}>
+          {(ids) => (
+            <select {...ids} className="input" value={draft.value('applyMode')} onChange={(e) => draft.set('applyMode', e.target.value)}>
+              {!fleet?.applyMode && <option value="">{tr('Leave it as it is')}</option>}
+              <option value="branch">{tr('On a branch of its own (recommended)')}</option>
+              <option value="direct">{tr('In your working folder, without a commit')}</option>
+            </select>
+          )}
+        </Field>
+      </div>
+      {fleet?.pending != null && <p className="text-[12px] text-slate-500">{fleet.pending === 1 ? tr('1 proposal is waiting for you now.') : tr('{n} proposals are waiting for you now.', { n: num(fleet.pending) })}</p>}
+    </DraftForm>
+  );
+}
+
+function Look({ theme, setTheme }) {
+  const [locale, setLocale] = useLocale();
+  const { contrast, setContrast, palette, setPalette } = useLook();
+  return (
+    <div className="-mx-2 space-y-3">
+      <div>
+        <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[{ value: 'system', label: tr('As the system') }, { value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />
+        <p className="px-2 text-[11px] text-slate-500">{tr('Dark or light background, or the one your computer uses at the moment.')}</p>
+      </div>
+      <div>
+        <Segmented label={tr('Contrast')} value={contrast} onChange={setContrast} options={[{ value: 'normal', label: tr('Normal') }, { value: 'high', label: tr('High') }]} />
+        <p className="px-2 text-[11px] text-slate-500">{tr('With high contrast the words and the borders are stronger.')}</p>
+      </div>
+      <div>
+        <Segmented label={tr('Colours')} value={palette} onChange={setPalette} options={[{ value: 'default', label: tr('Green and red') }, { value: 'colourblind', label: tr('Blue and orange') }]} />
+        <p className="px-2 text-[11px] text-slate-500">{tr('Blue for what is going well and orange for what is not: easier to tell apart for who does not see green and red.')}</p>
+      </div>
+      <div>
+        <LanguageChoice value={locale} onChange={setLocale} />
+        <p className="px-2 text-[11px] text-slate-500">{tr('The language of the menus and of the messages. What the agents write stays as they wrote it.')}</p>
+      </div>
+    </div>
   );
 }

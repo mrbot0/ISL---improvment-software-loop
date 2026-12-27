@@ -3,7 +3,7 @@ import { ABSORBED, ABSORBED_LABELS, MERGED_ROUTES, resolveRoute, rollUpBadges, r
 import { navCatalog } from './nav.js';
 
 /**
- * The merge removed eight nav entries by folding them into five pages. The risk is not that the tab
+ * Thirty pages became fifteen by folding the ones that answered the same question. The risk is not that the tab
  * shell breaks — that is visible immediately — but that a link somewhere quietly stops arriving:
  * a bookmark, a notification, an `onNavigate` call in a view nobody opened during testing.
  */
@@ -11,7 +11,9 @@ describe('resolveRoute', () => {
   it('sends an old top-level id to its new page and tab', () => {
     expect(resolveRoute('flow')).toEqual({ page: 'runs', tab: 'flow' });
     expect(resolveRoute('telemetry')).toEqual({ page: 'health', tab: 'telemetry' });
-    expect(resolveRoute('repair')).toEqual({ page: 'workbench', tab: 'repair' });
+    expect(resolveRoute('repair')).toEqual({ page: 'runtime', tab: 'repair' });
+    expect(resolveRoute('workbench')).toEqual({ page: 'runtime', tab: 'workbench' });
+    expect(resolveRoute('proposals')).toEqual({ page: 'inbox', tab: 'proposals' });
   });
 
   it('reads the explicit sub-route the tab shell writes', () => {
@@ -26,9 +28,13 @@ describe('resolveRoute', () => {
     expect(resolveRoute('runs/nonsense')).toEqual({ page: 'runs', tab: 'runs' });
   });
 
-  it('leaves an unmerged page alone', () => {
-    expect(resolveRoute('overview')).toEqual({ page: 'overview', tab: null });
-    expect(resolveRoute('backlog')).toEqual({ page: 'backlog', tab: null });
+  it('opens the first tab of a page called by its own name', () => {
+    expect(resolveRoute('overview')).toEqual({ page: 'overview', tab: 'overview' });
+    expect(resolveRoute('settings')).toEqual({ page: 'settings', tab: 'settings' });
+  });
+
+  it('gives an id nobody knows no tab, so the caller can tell', () => {
+    expect(resolveRoute('nowhere')).toEqual({ page: 'nowhere', tab: null });
   });
 
   it('survives empty and nullish input', () => {
@@ -89,8 +95,8 @@ describe('rollUpBadges', () => {
     expect(rollUpBadges({ compliance: 4, governance: 3, security: 1 })).toEqual({ security: 8 });
   });
 
-  it('passes unmerged counts through untouched', () => {
-    expect(rollUpBadges({ proposals: 2, cloud: 1 })).toEqual({ proposals: 2, cloud: 1 });
+  it('leaves alone the count of a page that hosts itself', () => {
+    expect(rollUpBadges({ runs: 2, settings: 1 })).toEqual({ runs: 2, settings: 1 });
   });
 
   it('treats a missing or non-numeric count as zero', () => {

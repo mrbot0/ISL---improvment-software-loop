@@ -1,7 +1,7 @@
-import path from 'node:path';
-import { WORK_BRANCH, PRODUCT_DIRS, AGENT_IDENTITY } from '../config.js';
-import { git, createSandbox, removeWorktree, moveBranch, run } from '../sandbox/worktree.js';
-import { testCommandFor } from './langRunners.js';
+import { WORK_BRANCH, AGENT_IDENTITY } from '../config.js';
+import { git, createSandbox, removeWorktree, moveBranch } from '../sandbox/worktree.js';
+import { runSuite } from '../sandbox/runSuite.js';
+import { testCommandFor, testFileCommand, toolMissing, whyNotRun } from './langRunners.js';
 import { log } from '../logger.js';
 
 /**
@@ -37,26 +37,22 @@ export function fleetCommits({ branch = WORK_BRANCH, limit = 25 } = {}) {
 }
 
 /**
- * Run the verify command inside a worktree checked out at `sha`.
- * @returns {Promise<{ok:boolean, exitCode:number, output:string}>}  ok = exit code 0
+ * Run the project's suite as it was at `sha`.
+ *
+ * `ok` is true, false, or NULL when nothing could be measured there: no suite, or its tool is not
+ * installed. Those used to count as "good" and "bad" respectively, and a bisect that counts what it
+ * could not measure accuses a commit at random.
  */
-async function verifyAt(sha, { projectDir = '.', command, args, timeoutMs = 240_000 } = {}) {
-  const dir = createSandbox([], sha); // detached worktree at sha, node_modules linked
+async function verifyAt(sha, { projectDir = '.', timeoutMs = 240_000 } = {}) {
+  const dir = await createSandbox([], sha);
   try {
-    let bin = command;
-    let cmdArgs = args;
-    let cwd = path.join(dir, projectDir);
-    if (!bin) {
-      const detected = testCommandFor(dir, projectDir);
-      if (!detected) return { ok: true, exitCode: 0, output: '(no test suite detected — treated as good)' };
-      bin = detected.bin;
-      cmdArgs = detected.args;
-      cwd = detected.cwd;
-    }
-    const res = await run(bin, cmdArgs, { cwd, timeoutMs });
+    const suite = testCommandFor(dir, projectDir);
+    if (!suite) return { ok: null, why: 'no test suite' };
+    const res = await runSuite(dir, suite, { timeoutMs });
+    if (toolMissing(res)) return { ok: null, why: whyNotRun(res, suite.id) };
     return { ok: res.exitCode === 0, exitCode: res.exitCode, output: (res.output || '').slice(-1500) };
   } finally {
-    removeWorktree(dir);
+    await removeWorktree(dir);
   }
 }
 
@@ -66,7 +62,7 @@ async function verifyAt(sha, { projectDir = '.', command, args, timeoutMs = 240_
  * common case; the boundary it returns is the first commit at which verify fails.
  *
  * @param {{branch?:string, verify?:object, limit?:number, onStep?:function}} opts
- *   verify: { projectDir, command, args, timeoutMs } passed to verifyAt (omit → auto test suite)
+ *   verify: { projectDir, timeoutMs } passed to verifyAt
  * @returns {Promise<{culprit, checked, steps, commits}>}
  */
 export async function bisectRegression({ branch = WORK_BRANCH, verify = {}, limit = 25, onStep } = {}) {
@@ -90,7 +86,10 @@ export async function bisectRegression({ branch = WORK_BRANCH, verify = {}, limi
     try {
       res = await verifyAt(c.sha, verify);
     } catch (e) {
-      res = { ok: true, exitCode: -1, output: `verify errored (${e.message}) — treated as good` };
+      res = { ok: null, why: e.message };
+    }
+    if (res.ok === null) {
+      return { culprit: null, checked, steps, commits: newestFirst, reason: `could not be measured at ${c.shortSha}: ${res.why}` };
     }
     checked.push({ sha: c.shortSha, iterationId: c.iterationId, ok: res.ok, exitCode: res.exitCode });
     if (res.ok) {
@@ -124,25 +123,26 @@ export async function bisectRegression({ branch = WORK_BRANCH, verify = {}, limi
  *
  * If yes, the failure is PRE-EXISTING — an earlier commit broke it, not the change under review.
  * That distinction matters twice: the current agent shouldn't be blamed for it, and the real
- * culprit is worth bisecting for. Runs in an isolated worktree, so nothing live is touched.
+ * culprit is worth bisecting for. Runs in an isolated worktree, so nothing live is touched. With `file`, only that
+ * test is asked.
  */
-export async function failsAtBase({ projectDir = '.', baseCommit } = {}) {
+export async function failsAtBase({ projectDir = '.', baseCommit, file = null } = {}) {
   if (!baseCommit) return false;
   let dir;
   try {
-    dir = createSandbox([], baseCommit);
+    dir = await createSandbox([], baseCommit);
   } catch {
     return false; // can't check → don't claim pre-existing
   }
   try {
-    const detected = testCommandFor(dir, projectDir);
-    if (!detected) return false;
-    const { exitCode } = await run(detected.bin, detected.args, { cwd: detected.cwd, timeoutMs: 300_000 });
-    return exitCode !== 0;
+    const detected = file ? testFileCommand(dir, file) : testCommandFor(dir, projectDir);
+    if (!detected) return false; // for a file: it is new, so nobody broke it before
+    const res = await runSuite(dir, detected);
+    return !toolMissing(res) && res.exitCode !== 0;
   } catch {
     return false;
   } finally {
-    removeWorktree(dir);
+    await removeWorktree(dir);
   }
 }
 
@@ -170,12 +170,13 @@ export function startBisect(opts = {}) {
  * Revert a single commit on the work branch, cleanly, without checking the branch out in the
  * main repo. Uses a detached worktree at the branch tip; on a revert conflict it aborts and
  * reports (the change is too entangled to auto-undo — a human must).
- * @returns {{ok:boolean, sha?:string, reason?:string}}
+ * @returns {Promise<{ok:boolean, sha?:string, reason?:string}>}
  */
-export function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
+export async function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
   if (!sha) return { ok: false, reason: 'no sha given' };
-  const dir = createSandbox([], branch); // worktree at the branch tip
+  const dir = await createSandbox([], branch); // worktree at the branch tip
   try {
+    const tip = git(['rev-parse', 'HEAD'], dir);
     try {
       git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'revert', '--no-edit', sha], dir);
     } catch (e) {
@@ -183,10 +184,10 @@ export function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
       return { ok: false, reason: `revert did not apply cleanly: ${String(e.message).split('\n')[0]}` };
     }
     const newSha = git(['rev-parse', 'HEAD'], dir);
-    moveBranch(branch, newSha); // advance the branch ref to the revert commit
+    try { moveBranch(branch, newSha, tip); } catch (e) { return { ok: false, reason: e.message }; } // somebody landed something in the meantime
     lg.info(`reverted ${sha.slice(0, 8)} on ${branch} → ${newSha.slice(0, 8)}`);
     return { ok: true, sha: newSha };
   } finally {
-    removeWorktree(dir);
+    await removeWorktree(dir);
   }
 }

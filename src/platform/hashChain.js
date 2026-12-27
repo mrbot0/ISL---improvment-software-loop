@@ -25,6 +25,26 @@ export const chainHash = (prevHash, canonical) =>
   crypto.createHash('sha256').update(`${prevHash} ${canonical}`).digest('hex');
 
 /**
+ * Add a row after the last one. More than one process writes here, one for each project at work: between reading the
+ * last row and writing after it, another may have written. Then nothing is added, and the link is made again.
+ * @returns {{id:number, row_hash:string}}
+ */
+export function appendChained(db, table, row, { canonical, seals = null }) {
+  const names = Object.keys(row);
+  const last = db.prepare(`SELECT row_hash FROM ${table} WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1`);
+  const add = db.prepare(`INSERT INTO ${table} (${names.join(', ')}, prev_hash, row_hash) SELECT ${names.map(() => '?').join(', ')}, ?, ?
+    WHERE (SELECT row_hash FROM ${table} WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1) IS ?`);
+  for (let tries = 0; tries < 200; tries++) {
+    const seen = last.get()?.row_hash ?? null;
+    const before = seen ?? headHash(db, table, seals);
+    const hash = chainHash(before, canonical(row));
+    const done = add.run(...names.map((n) => row[n]), before, hash, seen);
+    if (done.changes) return { id: Number(done.lastInsertRowid), row_hash: hash };
+  }
+  throw new Error(`the record ${table} is being written by too many at once`);
+}
+
+/**
  * The hash the next appended row must chain onto.
  * @param {object} db          a node:sqlite handle
  * @param {string} table

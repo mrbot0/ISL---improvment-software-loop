@@ -21,35 +21,70 @@
  */
 export const EVENT_KEYS = {
   // ── the iteration pipeline ────────────────────────────────────────────────
-  'iteration.started': ['iterations', 'iteration:*', 'runs:*', 'backlog'],
+  'iteration.started': ['iterations*', 'iteration:*', 'runs:*', 'backlog', 'backlog-claims', 'inbox'],
   'iteration.phase': ['iteration:*'],
-  'iteration.task': ['iteration:*'],
+  'impl.task_started': ['iteration:*'],
+  'impl.task_finished': ['iteration:*', 'conversations:*', 'conversation:*'],
   'iteration.replayed': ['iteration:*', 'runs:*'],
-  'iteration.plan': ['iterations', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
-  'iteration.finished': ['iterations', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index', 'context:situation'],
+  'iteration.plan': ['iterations*', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
+  'iteration.finished': ['iterations*', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index:*', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost:*', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*', 'project-map', 'dependency-graph', 'models-compare:*', 'projects-overview'],
+  'review.decided': ['review:*', 'insight:review', 'inbox', 'auto-promote'],
+  'impl.answered': ['conversations:*'],
+  'backlog.handed_over': ['backlog'],
+  'backlog.taken_in': ['backlog', 'governance-trackers'],
+  'agent.started': ['conversations:*'],
+  'agent.finished': ['conversations:*', 'conversation:*', 'prompts:*', 'agent-reads:*'],
+  'impl.duel': ['iteration:*', 'model-assignments'],
+  'survey.finished': ['backlog', 'scope'],
+  'research.finished': ['backlog', 'inbox'],
 
   // ── the control plane ─────────────────────────────────────────────────────
-  'control.loop': ['runs:*'],
+  'control.loop': ['runs:*', 'health'],
   'control.tick': ['runs:*'],
-  'control.restart_all_done': ['runs:*', 'iterations'],
+  'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
+  'languages.changed': ['languages'],
+  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks'],
+  'coverage.measured': ['coverage-measured', 'coverage', 'impact', 'project-map'],
+
+  // ── models ────────────────────────────────────────────────────────────────
+  'models.assigned': ['models', 'model-assignments'],
+  'models.detected': ['models', 'models-installed', 'model-assignments', 'health'],
+  'model.adopted': ['models', 'models-installed', 'model-assignments', 'model-pulls', 'health'],
+  'model.pull': ['model-pulls'],
+  'bench.progress': ['models-bench'],
+  'bench.finished': ['models-bench'],
 
   // ── everything else that changes data a view is showing ───────────────────
-  'deploy.promoted': ['deploy', 'dora', 'health-index'],
-  'dora.deployed': ['dora'],
-  'dora.breach': ['dora', 'reliability:*'],
-  'backlog.changed': ['backlog'],
-  'feature.changed': ['backlog'],
-  'runtime.changed': ['runtime'],
-  'runtime.status': ['runtime'],
-  'services.changed': ['services'],
-  'context.built': ['context:*'],
-  'reliability.signal': ['reliability:*'],
-  'reliability.error': ['reliability:*'],
-  'bisect.finished': ['reliability:*'],
-  'memory.changed': ['memory'],
-  'proposal.created': ['proposals'],
-  'proposal.decided': ['proposals', 'decisions'],
-  'project.switched': ['*'], // a different codebase — nothing cached is about it any more
+  'deploy.promoted': ['dora:*', 'health-index:*', 'inbox', 'health', 'unlanded', 'auto-promote', 'files:*', 'services'],
+  'deploy.parked': ['inbox', 'health', 'unlanded'],
+  'deploy.strategy': ['cloud'],
+  'deploy.tf_checked': ['cloud'],
+  'dora.deployed': ['dora:*'],
+  'dora.breach': ['dora:*', 'reliability:*', 'inbox'],
+  'runtime.state': ['runtime', 'runtime-schema'],
+  'runtime.service': ['runtime'],
+  'repair.diagnosed': ['repair'],
+  'repair.finished': ['repair'],
+  'context.built': ['context:*', 'inbox', 'services'],
+  'context.answered': ['context:*', 'inbox'],
+  'context.glossary': ['context:glossary'],
+  'services.tried': ['services'],
+  'docs.verified': ['context:*'],
+  'compliance.checked': ['compliance'],
+  'reliability.distilled': ['reliability:*', 'memory'],
+  'reliability.applied': ['reliability:*', 'inbox'],
+  'file.saved': ['files:*', 'services', 'health'],
+  'proposal.created': ['proposals:*', 'inbox'],
+  'proposal.approved': ['prompts:*', 'proposals:*', 'calibration', 'decisions', 'inbox', 'proposal:*'],
+  'proposal.rejected': ['prompts:*', 'proposals:*', 'calibration', 'decisions', 'inbox', 'proposal:*'],
+  'proposal.applied': ['prompts:*', 'proposals:*', 'health', 'proposal:*'],
+  'proposal.apply_failed': ['proposals:*', 'inbox', 'proposal:*'],
+  'verify.finished': ['proposals:*', 'proposal:*', 'inbox'],
+  // A different codebase, or the same one from another folder: nothing cached is about it any more.
+  'project.activated': ['*'],
+  'project.source_changed': ['*'],
+  'project.changed': ['projects', 'projects-overview'],
+  'team.changed': ['projects', 'projects-overview'],
 };
 
 /**
@@ -58,18 +93,21 @@ export const EVENT_KEYS = {
  * lookup is on a different field and pretending otherwise would make both harder to read.
  */
 export const MANAGER_KEYS = {
-  Risk: ['security:risk'],
-  Reliability: ['reliability:*'],
-  Deployment: ['deploy', 'dora'],
-  Context: ['context:*'],
+  Risk: ['security:risk', 'inbox'],
+  Reliability: ['reliability:*', 'inbox'],
+  Deployment: ['dora:*'],
+  Context: ['context:status', 'context:situation', 'inbox'],
   Operations: ['runtime', 'services'],
-  Insights: ['health-index'],
+  Insights: ['health-index:*'],
 };
+
+/** Whatever a manager says changes its own page, and the page of the day. */
+const ANY_MANAGER_KEYS = (name) => [`manager:${name}`, 'today'];
 
 /** Every resource key an event invalidates. Unknown events invalidate nothing — deliberately. */
 export function keysForEvent(ev) {
   if (!ev?.type) return [];
-  if (ev.type === 'manager.brief') return MANAGER_KEYS[ev.manager] || [];
+  if (ev.type === 'manager.brief') return !ev.manager ? [] : [...ANY_MANAGER_KEYS(ev.manager), ...(MANAGER_KEYS[ev.manager] || [])];
   return EVENT_KEYS[ev.type] || [];
 }
 

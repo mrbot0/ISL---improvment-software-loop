@@ -1,8 +1,13 @@
 import fs from 'node:fs';
 import { projectCache } from '../core/projectCache.js';
+import { isTestPath } from '../core/projectRoots.js';
 import path from 'node:path';
 import { PRODUCT_DIRS, REPO_ROOT } from '../config.js';
 import { scanFiles } from './structuralScan.js';
+import { buildImportGraph } from './importGraph.js';
+import { surfaceOfFile } from './regression.js';
+import { unitsOf } from './codeUnits.js';
+import { languageOf } from '../languages.js';
 
 /**
  * CHANGE BLAST-RADIUS ANALYSIS (ISL_IMPROVE "New high-value functions", P0).
@@ -14,47 +19,19 @@ import { scanFiles } from './structuralScan.js';
  *   2. it hands the implementer the exact list of callers it must not break.
  *
  * The signal is a deterministic reverse-dependency graph built from the target repo's own
- * imports (import/from/require) — no LLM, no guessing. Language-agnostic-ish, JS/TS-first with
- * Python `def`/import support; unknown languages simply yield an empty (harmless) radius.
+ * imports (see importGraph.js for how each language says it) — no LLM, no guessing. A language it
+ * does not read yields an empty (harmless) radius.
  */
 
-const TEST_RE = /(\.test\.|\.spec\.|(^|\/)__tests__\/)/;
-const IMPORT_RE = /(?:from\s*|require\s*\(\s*|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g;
-// Python: `from x import y` / `import x` — captured separately (dotted module paths).
-const PY_IMPORT_RE = /^\s*(?:from\s+([.\w]+)\s+import|import\s+([.\w]+))/gm;
 const SENSITIVE_RE = /(auth|login|session|token|password|secret|payment|billing|invoice|ledger|checkout|migration|permission|(^|\/)role|security)/i;
 const ROUTE_RE = /(route|controller|(^|\/)api(\/|\.)|endpoint|handler|middleware)/i;
 
 const toPosix = (p) => p.split(path.sep).join('/');
-const stripExt = (p) => p.replace(/\.(js|mjs|cjs|jsx|ts|tsx|vue|svelte|py)$/, '');
 
-/** A module key: repo-relative posix path, extension and trailing /index removed. */
-function moduleKey(relPosix) {
-  return stripExt(relPosix).replace(/\/index$/, '');
-}
-
-/** Resolve a relative import specifier from `fromRel` to a repo-relative module key (or null). */
-function resolveSpec(fromRel, spec) {
-  if (!spec || !spec.startsWith('.')) return null; // package import → not a local dependency
-  const fromDir = path.posix.dirname(fromRel);
-  const resolved = path.posix.normalize(path.posix.join(fromDir, spec));
-  return moduleKey(resolved);
-}
-
-/** Top-level / exported symbol names of a source file (its public surface). */
-function extractSymbols(src) {
-  const names = new Set();
-  let m;
-  const push = (n) => { if (n && /^[A-Za-z_$][\w$]*$/.test(n) && n !== 'default') names.add(n); };
-  const reFn = /export\s+(?:default\s+)?(?:async\s+)?function\*?\s+([A-Za-z_$][\w$]*)/g;
-  while ((m = reFn.exec(src))) push(m[1]);
-  const reDecl = /export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/g;
-  while ((m = reDecl.exec(src))) push(m[1]);
-  const reNamed = /export\s*\{([^}]+)\}/g;
-  while ((m = reNamed.exec(src))) m[1].split(',').forEach((s) => push(s.trim().split(/\s+as\s+/).pop().trim()));
-  const rePy = /^\s*def\s+([A-Za-z_]\w*)/gm;
-  while ((m = rePy.exec(src))) push(m[1]);
-  return [...names];
+/** What other code can use of a file. */
+function exportsOf(rel, src) {
+  const names = [...surfaceOfFile(rel, src)].filter((n) => !n.includes(' ') && n !== 'default');
+  return names.length ? names : [...new Set(unitsOf(src, languageOf(rel)).filter((u) => u.exported).map((u) => u.name))];
 }
 
 // The reverse-dependency graph is expensive (reads every code file), so it's cached briefly and
@@ -63,31 +40,7 @@ function extractSymbols(src) {
 // remembered to call the invalidator.
 const _graph = projectCache('blast-graph', { ttlMs: 60_000 });
 
-function buildGraph() {
-  const files = scanFiles({ root: REPO_ROOT, dirs: PRODUCT_DIRS });
-  const byTarget = new Map(); // moduleKey → Set<importer relPosix>
-  for (const f of files) {
-    let src;
-    try { src = fs.readFileSync(path.join(REPO_ROOT, f.file), 'utf8'); } catch { continue; }
-    const seen = new Set();
-    let m;
-    IMPORT_RE.lastIndex = 0;
-    while ((m = IMPORT_RE.exec(src))) {
-      const key = resolveSpec(f.file, m[1]);
-      if (key) seen.add(key);
-    }
-    PY_IMPORT_RE.lastIndex = 0;
-    while ((m = PY_IMPORT_RE.exec(src))) {
-      const spec = (m[1] || m[2] || '').replace(/\./g, '/');
-      if (spec) { const key = resolveSpec(f.file, spec.startsWith('.') ? spec : './' + spec); if (key) seen.add(key); }
-    }
-    for (const key of seen) {
-      if (!byTarget.has(key)) byTarget.set(key, new Set());
-      byTarget.get(key).add(f.file);
-    }
-  }
-  return { byTarget };
-}
+const buildGraph = () => buildImportGraph(scanFiles({ root: REPO_ROOT, dirs: PRODUCT_DIRS }), (rel) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'));
 
 function graph() {
   return _graph.get(buildGraph);
@@ -98,6 +51,9 @@ export function invalidateBlastGraph() {
   _graph.invalidate();
 }
 
+/** Every file that uses this one, tests left out. */
+export const dependentsOf = (rel) => graph().dependentsOf(rel).filter((f) => !isTestPath(f));
+
 /**
  * The blast radius of changing one file.
  * @returns {{file, exists, exports, exportCount, dependents, dependentCount, tests, testCount,
@@ -107,11 +63,11 @@ export function blastRadius(relFile) {
   const rel = toPosix(String(relFile || ''));
   let src = null;
   try { src = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'); } catch { /* missing/new file */ }
-  const importers = [...(graph().byTarget.get(moduleKey(rel)) || [])].filter((f) => toPosix(f) !== rel);
-  const tests = importers.filter((f) => TEST_RE.test(f));
-  const dependents = importers.filter((f) => !TEST_RE.test(f));
+  const importers = graph().dependentsOf(rel);
+  const tests = importers.filter(isTestPath);
+  const dependents = importers.filter((f) => !isTestPath(f));
   const routes = dependents.filter((f) => ROUTE_RE.test(f));
-  const exportsList = src ? extractSymbols(src) : [];
+  const exportsList = src ? exportsOf(rel, src) : [];
   const sensitive = SENSITIVE_RE.test(rel);
   const count = dependents.length;
   const risk = sensitive || count >= 12 ? 'high' : count >= 4 ? 'medium' : 'low';

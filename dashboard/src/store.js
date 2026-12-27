@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, connectEvents } from './api.js';
+import { api, connectEvents, showing } from './api.js';
+import { startFrom, tell } from './live.js';
+import { mergeFlowEvents } from './components/runs/flowEvents.js';
 
 const MAX_EVENTS = 500;
 const MAX_LOGS = 1000;
+
+/** The stored lines and the ones that arrived since, each once. Both come oldest first. */
+function together(stored = [], live = []) {
+  const key = (l) => l.id ?? `${l.ts}|${l.source}|${l.message}`;
+  const have = new Set(stored.map(key));
+  return [...stored, ...live.filter((l) => !have.has(key(l)))].sort((a, b) => a.ts - b.ts);
+}
 
 /**
  * Single source of truth for the whole dashboard. Does the initial REST snapshot,
@@ -10,23 +19,32 @@ const MAX_LOGS = 1000;
  * applied directly for zero-latency UX, while anything that mutates a DB row
  * triggers a debounced refetch so derived data (metrics, manager briefs) stays exact.
  */
-export function useDashboardStore({ onUnauthorized } = {}) {
+export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
+  // The latest callback, so the socket is not reopened every time the caller renders.
+  const listener = useRef(onEvent);
+  listener.current = onEvent;
   const [snapshot, setSnapshot] = useState(null);
   const [events, setEvents] = useState([]);
   // The run in flight, tracked incrementally (see the event handler) rather than folded from the
   // bounded event log, which forgets `iteration.started` long before a run ends.
   const [activeRun, setActiveRun] = useState(null);
   const [logs, setLogs] = useState([]);
-  const [thoughts, setThoughts] = useState({});
   const [wsStatus, setWsStatus] = useState('offline');
   const [error, setError] = useState(null);
+  const project = useRef(null);
 
   const refetch = useCallback(async () => {
     try {
       const s = await api.state();
       setSnapshot(s);
-      setEvents(s.events || []);
-      setLogs(s.logs || []);
+      // Joined, not replaced: some events are only told and never stored, and they are part of what happened.
+      // What came from another project is not.
+      const same = project.current == null || project.current === s.project;
+      if (project.current !== s.project) startFrom(s.events);
+      project.current = s.project;
+      showing(s.project);
+      setEvents((had) => mergeFlowEvents(s.events, same ? had : []).slice(-MAX_EVENTS));
+      setLogs((had) => together(s.logs, same ? had : []).slice(-MAX_LOGS));
       setError(null);
     } catch (e) {
       if (e.status === 401) return onUnauthorized?.();
@@ -86,17 +104,13 @@ export function useDashboardStore({ onUnauthorized } = {}) {
 
       // Control-plane heartbeat / hello: patch the control slice. One loop, one shape.
       if (evt.type === 'state' || evt.type === 'hello') {
-        setSnapshot((s) => (s ? { ...s, control: evt.state, orchestrator: evt.state } : s));
+        setSnapshot((s) => (s ? { ...s, control: evt.state } : s));
         return;
       }
 
-      // Live reasoning trace — kept out of the event log, tail only.
-      if (evt.type === 'agent.token') {
-        if (evt.kind !== 'thinking') return;
-        setThoughts((t) => ({ ...t, [evt.agentId]: ((t[evt.agentId] || '') + evt.text).slice(-280) }));
-        return;
-      }
-      if (evt.type === 'agent.started') setThoughts((t) => ({ ...t, [evt.agentId]: '' }));
+      // What each agent is thinking and doing is kept apart: it changes at every word (live.js).
+      tell(evt);
+      if (/\.token$/.test(evt.type)) return;
 
       // Structured logs stream.
       if (evt.type === 'log') {
@@ -104,15 +118,8 @@ export function useDashboardStore({ onUnauthorized } = {}) {
         return;
       }
 
-      // Implementer token stream → live thought on the running iteration.
-      if (evt.type === 'impl.token') {
-        if (evt.kind !== 'thinking') return;
-        setThoughts((t) => ({ ...t, __iteration: ((t.__iteration || '') + evt.text).slice(-280) }));
-        return;
-      }
-      if (evt.type === 'iteration.started') setThoughts((t) => ({ ...t, __iteration: '' }));
-
       // Everything else is a semantic event for the activity feed.
+      listener.current?.(evt);
       setEvents((prev) => [...prev, evt].slice(-MAX_EVENTS));
 
       if (
@@ -120,6 +127,7 @@ export function useDashboardStore({ onUnauthorized } = {}) {
         evt.type.startsWith('verify.') ||
         evt.type.startsWith('manager.') ||
         evt.type.startsWith('iteration.') ||
+        evt.type.startsWith('deploy.') ||
         evt.type === 'agent.finished' ||
         evt.type === 'config.changed'
       ) {
@@ -169,23 +177,22 @@ export function useDashboardStore({ onUnauthorized } = {}) {
     restartIteration: (id) => act(() => api.controlRestart(id)),
     setControl: (body) => act(() => api.controlConfig(body)),
 
-    settings: (body) => act(() => api.settings(body)),
+    settings: (body) => act(() => api.controlConfig(body)),
     setKpi: (body) => act(() => api.setKpi(body)),
     readNotifications: () => act(api.readNotifications),
-    promote: (upTo) => act(() => api.promote(upTo)),
+    promote: (upTo, opts) => act(() => api.promote(upTo, opts)),
   };
 
   return {
     ready: !!snapshot,
+    project: snapshot?.project,
     error,
     setError,
     wsStatus,
     events,
     activeRun,
     logs,
-    thoughts,
     control: snapshot?.control,
-    orchestrator: snapshot?.control, // legacy alias — same object, one loop
     agents: snapshot?.agents || [],
     proposals: snapshot?.proposals || [],
     runs: snapshot?.runs || [],

@@ -1,6 +1,15 @@
+import { overrideOf } from './accessPolicy.js';
+import { emit } from '../bus.js';
+import path from 'node:path';
+import { benchBoard, startBench, stopBench } from '../bench/bench.js';
+import { assignmentsSnapshot, pinModel, setAutoAssign, setDuels } from '../core/modelAssignments.js';
+import { compareModels } from '../core/modelComparison.js';
+import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/modelRouting.js';
 import { log } from '../logger.js';
 import { mountCodeIntelRoutes } from './routes/codeIntelRoutes.js';
-import { mountGovernanceRoutes } from './routes/governanceRoutes.js';
+import { mountOpenRoutes } from './routes/openRoutes.js';
+import { mountTrackerRoutes } from './routes/trackerRoutes.js';
+import { announceRuleChanges, mountGovernanceRoutes } from './routes/governanceRoutes.js';
 import {
   onboardingStatus,
   buildContext,
@@ -10,23 +19,28 @@ import {
 import { ingestDocuments } from '../context/ingest.js';
 import { refreshCodeStats } from '../context/codeScan.js';
 import { listDocuments, getDocument, listFindings, resolveFinding } from '../context/contextDb.js';
-import { reliabilityReport, distillImprovements, setSignalStatus, applySignal } from '../reliability/reliabilityManager.js';
+import { rightsFor } from '../reliability/signalRights.js';
+import { allowed } from './routes/managerRoutes.js';
+import { reliabilityReport, distillImprovements, setSignalStatus, applySignal, undoSignal } from '../reliability/reliabilityManager.js';
 import { researchProposals } from '../iteration/researcher.js';
 import { landedCommits, describeCommits, commitDetail } from '../summary.js';
 import { listPractices, practicesByLanguage, addPractice, deletePractice } from '../bestpractices/bestPracticesDb.js';
-import { runComplianceCheck, complianceReport } from '../bestpractices/complianceManager.js';
+import { startComplianceCheck, complianceReport } from '../bestpractices/complianceManager.js';
 import { resolveComplianceFinding } from '../bestpractices/complianceDb.js';
 import { deployReport, defineReleaseStrategy, checkTerraformDrift } from '../deploy/deployManager.js';
 import { resolveTerraformFinding } from '../deploy/deployDb.js';
-import { listMemory, memoryStats, remember, pinMemory, deleteMemory } from '../memory/memoryDb.js';
+import { listMemory, memoryStats, remember, pinMemory, deleteMemory, editMemory } from '../memory/memoryDb.js';
+import { gone, undo } from './undo.js';
+import { searchRecords } from './search.js';
 import { lessonImpact } from '../memory/lessonImpact.js';
 import { situationSnapshot, areaMap } from '../context/contextAgent.js';
 import { networkSnapshot } from '../core/decisionNetwork.js';
-import { getLastDependencyScan, startDependencyScan, isDependencyScanRunning } from '../deploy/depScan.js';
+import { allowLookup, getLastDependencyScan, lookupAllowed, startDependencyScan, isDependencyScanRunning } from '../deploy/depScan.js';
 import { startRemediation, getLastRemediation, isRemediationRunning } from '../deploy/cveRemediate.js';
 import { fleetCommits, startBisect, getLastBisect, isBisectRunning, revertCommit } from '../iteration/bisect.js';
 import { getChangeBudget, setChangeBudget } from '../iteration/changeBudget.js';
-import { listFlakyEvents, flakyStats, getFlakyRetries, setFlakyRetries, startFlakyScan, getLastFlakyScan, isFlakyScanRunning } from '../iteration/flaky.js';
+import { listFlakyEvents, listFlakyTests, flakyStats, getFlakyRetries, setFlakyRetries, quarantineOn, setQuarantine, releaseFlakyTest, startFlakyScan, getLastFlakyScan, isFlakyScanRunning } from '../iteration/flaky.js';
+import { MODES as MUTATION_MODES, mutationMode, setMutationMode } from '../iteration/mutationCheck.js';
 import { coverageGateMode, setCoverageGateMode, coverageGateFloor, setCoverageGateFloor, DEFAULT_MIN_PCT } from '../iteration/changedLineCoverage.js';
 import { scopeGateMode, setScopeGateMode } from '../iteration/scopeGate.js';
 import { analyseTree, applyCleanup } from '../workbench/treeCleaner.js';
@@ -41,6 +55,7 @@ import { crossProjectPlan, applyCrossProjectTransfer } from '../core/crossProjec
 import { scheduleStatus, setSchedule, runWindowNow } from '../core/improvementWindows.js';
 import { queryIndex, knowledgeStats, startEmbeddingBuild, similarChanges } from '../context/knowledgeIndex.js';
 import { buildDigest } from '../iteration/digest.js';
+import { goalAnswer, setGoal } from '../iteration/goal.js';
 import { generateChangelog } from '../iteration/changelog.js';
 import { listReviewQueue, decideReview, reviewStats } from '../core/reviewQueue.js';
 import { can, roleFor } from './rbac.js';
@@ -54,8 +69,8 @@ import {
   getBakeWindowMinutes, setBakeWindowMinutes, isAutoRevertEnabled, setAutoRevertEnabled,
 } from '../deploy/dora.js';
 import { getScope, setScope, resetScope, scopeBrief, focusShare, THEMES, THEME_KEYS, themeForAgent } from '../core/scope.js';
-import { detectModels, getDetected, getModelConfig, setModelConfig, resetModelConfig, effectiveModels, testModel } from '../core/models.js';
-import { getSetting, setSetting, db } from '../db.js';
+import { detectModels, detectedWithContext, getDetected, getModelConfig, setModelConfig, resetModelConfig, effectiveModels, testModel } from '../core/models.js';
+import { getSetting, db } from '../db.js';
 
 const wrap = (fn) => (req, res) => {
   new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
@@ -78,12 +93,25 @@ function background(key, fn, label) {
   return { started: true };
 }
 
+/** What a request may give as the id of a commit. Git would take `--force` as an option and check something else. */
+const COMMIT_ID = /^[0-9a-f]{4,64}$/i;
+
+/** A project folder named in a request: relative and inside the repository, or null. */
+const projectDirFrom = (value) => {
+  const dir = String(value || '.').replace(/\\/g, '/');
+  return path.isAbsolute(dir) || dir.split('/').includes('..') ? null : dir;
+};
+
 export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // Code-intelligence endpoints live in their own module (health, structure, coverage, impact,
   // blast radius, refactor preview, a11y audit, dedup, toolchain capability).
   mountCodeIntelRoutes(app, { wrap });
   // Enterprise governance: quality gates, protected paths, secret scan, licences, webhooks.
+  app.use(announceRuleChanges);
   mountGovernanceRoutes(app, { wrap });
+  // What other programs read: measures, the description of the API, settings and components as files.
+  mountOpenRoutes(app, { wrap });
+  mountTrackerRoutes(app, { wrap });
 
   const refresh = () => reanalyzeManagers?.();
 
@@ -158,11 +186,13 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // The Decision Network: the learned (agent × area) competence graph driving routing.
   app.get('/api/decisions', wrap((_req, res) => res.json(networkSnapshot())));
 
-  // Dependency & CVE scan: known vulnerabilities in the target app's dependencies (npm audit).
+  // Known vulnerabilities in the target app's dependencies (npm audit, and osv.dev for everything else).
   // Slow + needs network, so the result is cached and refreshed by a background trigger.
   app.get('/api/dependencies', wrap((_req, res) => {
-    res.json({ scan: getLastDependencyScan(), running: isDependencyScanRunning() });
+    res.json({ scan: getLastDependencyScan(), running: isDependencyScanRunning(), lookup: lookupAllowed() });
   }));
+  // Sending the names of the packages to osv.dev is a decision about what leaves the machine.
+  app.post('/api/dependencies/lookup', wrap((req, res) => res.json({ lookup: allowLookup(req.body?.on === true, req.user?.email || req.user?.id || 'system') })));
   app.post('/api/dependencies/scan', wrap((_req, res) => {
     const started = startDependencyScan();
     res.json({ started, running: true });
@@ -183,16 +213,21 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.get('/api/regression/commits', wrap((_req, res) => res.json({ commits: fleetCommits({ limit: 25 }) })));
   app.get('/api/regression/bisect', wrap((_req, res) => res.json({ result: getLastBisect(), running: isBisectRunning() })));
   app.post('/api/regression/bisect', wrap((req, res) => {
-    const { command, args, projectDir, limit } = req.body || {};
-    const verify = command ? { command: String(command), args: Array.isArray(args) ? args : String(args || '').split(' ').filter(Boolean), projectDir: projectDir || '.' } : { projectDir: projectDir || '.' };
+    // The suite the project declares, and nothing else: a command taken from the request would let
+    // anybody who may press "find the culprit" run any program on this machine.
+    const projectDir = projectDirFrom(req.body?.projectDir);
+    if (!projectDir) return res.status(400).json({ error: 'projectDir must be inside the repository' });
+    const verify = { projectDir };
+    const limit = req.body?.limit;
     const started = startBisect({ verify, limit: Math.min(30, Math.max(4, Number(limit) || 25)) });
     res.json({ started, running: true });
   }));
-  app.post('/api/regression/revert', wrap((req, res) => {
+  app.post('/api/regression/revert', wrap(async (req, res) => {
     const sha = String(req.body?.sha || '').trim();
     if (!sha) return res.status(400).json({ error: 'sha required' });
-    const r = revertCommit({ sha });
-    if (!r.ok) return res.status(409).json(r);
+    if (!COMMIT_ID.test(sha)) return res.status(400).json({ error: `unknown commit ${sha}` });
+    const r = await revertCommit({ sha });
+    if (!r.ok) return res.status(409).json({ ...r, error: r.error || r.reason });
     res.json(r);
   }));
 
@@ -202,29 +237,33 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // Digest: a plain-language "what improved" summary over a time window (default 24h).
   app.get('/api/digest', wrap((req, res) => {
     const hours = Math.min(24 * 90, Math.max(1, Number(req.query?.hours) || 24));
-    res.json(buildDigest({ hours }));
+    const from = Number(req.query?.since);
+    const since = Number.isFinite(from) && from > 0 ? Math.max(from, Date.now() - 90 * 86_400_000) : undefined;
+    res.json(buildDigest({ hours: since ? Math.max(1, Math.round((Date.now() - since) / 3_600_000)) : hours, since }));
   }));
 
   // Knowledge index: BM25 retrieval over code symbols + shared memory — grounded search for the
   // agents and Alfred (the symbol-graph + lexical half of RAG; no embedding model required).
+  // The exact words, in everything that was written down. The log quotes code: only who may read code finds it.
+  app.get('/api/search', wrap((req, res) => res.json({ results: searchRecords(req.query?.q, { log: can(ACTIVE_PROJECT_ID, req.user, 'code.read') }) })));
   app.get('/api/knowledge', wrap(async (req, res) => {
     const q = String(req.query?.q || '').trim();
-    if (!q) return res.json({ query: '', results: [], stats: knowledgeStats() });
+    if (!q) return res.json({ query: '', results: [], stats: await knowledgeStats() });
     const r = await queryIndex(q, { k: 10 });
-    res.json({ ...r, stats: knowledgeStats() });
+    res.json({ ...r, stats: await knowledgeStats() });
   }));
-  app.post('/api/knowledge/embed', wrap((_req, res) => {
+  app.post('/api/knowledge/embed', wrap(async (_req, res) => {
     const started = startEmbeddingBuild();
-    res.json({ started, stats: knowledgeStats() });
+    res.json({ started, stats: await knowledgeStats() });
   }));
   app.get('/api/similar-changes', wrap(async (req, res) => {
     const q = String(req.query?.q || '').trim();
-    res.json(q ? await similarChanges(q, { k: 6 }) : { query: '', changes: [] });
+    res.json(q ? await similarChanges(q, { k: 6, attempts: true }) : { query: '', changes: [] });
   }));
 
   // Scheduled improvement windows: heavier passes (CVE scan, seeds, health, transfer) in quiet hours.
   app.get('/api/schedule', wrap((_req, res) => res.json(scheduleStatus())));
-  app.post('/api/schedule', wrap((req, res) => { setSchedule(req.body || {}); res.json(scheduleStatus()); }));
+  app.post('/api/schedule', wrap((req, res) => { setSchedule(req.body || {}); emit('config.changed', { what: 'schedule' }); res.json(scheduleStatus()); }));
   app.post('/api/schedule/run-now', wrap((_req, res) => res.json(runWindowNow())));
 
   // Cross-project learning transfer: promote proven patterns from one project to stack-compatible
@@ -237,8 +276,10 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
 
   // Flaky-test detection & quarantine: a failing suite that passes on retry is a flake, not a
   // regression — it must not reject good changes. Surface the flakes + tune the retry guard.
-  app.get('/api/flaky', wrap((_req, res) => res.json({ events: listFlakyEvents(), stats: flakyStats(), retries: getFlakyRetries(), scan: getLastFlakyScan(), running: isFlakyScanRunning() })));
+  app.get('/api/flaky', wrap((_req, res) => res.json({ events: listFlakyEvents(), stats: flakyStats(), tests: listFlakyTests(), quarantine: quarantineOn(), retries: getFlakyRetries(), scan: getLastFlakyScan(), running: isFlakyScanRunning() })));
   app.post('/api/flaky/retries', wrap((req, res) => res.json({ retries: setFlakyRetries(req.body?.retries) })));
+  app.post('/api/flaky/quarantine', wrap((req, res) => res.json({ quarantine: setQuarantine(req.body?.on !== false) })));
+  app.post('/api/flaky/release', wrap((req, res) => (releaseFlakyTest(req.body?.id) ? res.json({ released: true }) : res.status(404).json({ error: 'Test not found' }))));
   /* ── Models: obtain one, then hand it to the agents ───────────────────────── */
   app.get('/api/models/pulls', wrap((_req, res) => res.json({
     ...pullStatus(),
@@ -270,7 +311,11 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // produces a diff to review, applied through the same path as any other change.
   app.get('/api/repair', wrap((_req, res) => res.json({ last: lastDiagnosis() })));
   app.post('/api/repair/diagnose', wrap(async (_req, res) => res.json(await diagnose())));
-  app.post('/api/repair/run', wrap(async (req, res) => res.json(await repair({ commit: req.body?.commit || 'HEAD' }))));
+  app.post('/api/repair/run', wrap(async (req, res) => {
+    const commit = String(req.body?.commit || 'HEAD');
+    if (commit !== 'HEAD' && !COMMIT_ID.test(commit)) return res.status(400).json({ error: `unknown commit ${commit}` });
+    res.json(await repair({ commit }));
+  }));
 
   /*
    * Auto-fix a commit that is blocking a promotion.
@@ -323,13 +368,14 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     try {
       // `from` names the assembled branch: the approved commits live there, cut from the base, not
       // on the work branch. The fast-forward itself is unchanged.
-      const promoted = promoteToMain(built.tip, { stash: !!req.body?.stash, from: built.branch });
-      dropPromotionBranch(built.branch);
+      const promoted = promoteToMain(built.tip, { stash: !!req.body?.stash, from: built.branch, ...overrideOf(req) });
       res.json({ ...promoted, plan: { applied: built.applied, shas: built.shas } });
     } catch (err) {
-      // The branch is left in place deliberately: it holds the assembled work, and discarding it
-      // because the fast-forward was refused would throw away the only copy.
-      res.json({ ok: false, error: err.message, branch: built.branch, hint: `the assembled commits are on ${built.branch}` });
+      res.json({ ok: false, error: err.message });
+    } finally {
+      // Refused or not. What it holds are copies of commits that are still on the work branch, and the next
+      // attempt assembles them again: every refusal used to leave one more branch behind.
+      dropPromotionBranch(built.branch);
     }
   }));
 
@@ -349,6 +395,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.post('/api/deploy/verify', wrap(async (req, res) => {
     const sha = String(req.body?.sha || '').trim();
     if (!sha) return res.status(400).json({ error: 'sha is required' });
+    if (!COMMIT_ID.test(sha)) return res.status(400).json({ error: `unknown commit ${sha}` });
     res.json(await verifyAtCommit(sha));
   }));
 
@@ -398,6 +445,13 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     res.json({ mode, minPct });
   }));
 
+  // Whether the tests notice a mistake put in the code on purpose. See mutationCheck.js.
+  app.get('/api/mutation-check', wrap((_req, res) => res.json({ mode: mutationMode(), modes: MUTATION_MODES })));
+  app.post('/api/mutation-check', wrap((req, res) => {
+    if (!MUTATION_MODES.includes(req.body?.mode)) return res.status(400).json({ error: 'mode must be off, advisory or enforce' });
+    res.json({ mode: setMutationMode(req.body.mode) });
+  }));
+
   /*
    * Identificatori usati e legati da nessuna parte, sui soli file toccati dalla modifica.
    *
@@ -424,13 +478,15 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   app.get('/api/tree/clean', wrap((_req, res) => res.json(analyseTree())));
   app.post('/api/tree/clean', wrap((req, res) => {
     const paths = Array.isArray(req.body?.paths) ? req.body.paths : [];
-    if (!paths.length) return res.status(400).json({ error: 'indica quali percorsi ripulire' });
+    if (!paths.length) return res.status(400).json({ error: 'say which paths to clean up' });
     res.json(applyCleanup(paths, { dryRun: !!req.body?.dryRun }));
   }));
 
   app.post('/api/flaky/scan', wrap((req, res) => {
-    const { projectDir, runs } = req.body || {};
-    const started = startFlakyScan({ projectDir: projectDir || '.', runs: Math.min(8, Math.max(2, Number(runs) || 4)) });
+    const { runs } = req.body || {};
+    const projectDir = projectDirFrom(req.body?.projectDir);
+    if (!projectDir) return res.status(400).json({ error: 'projectDir must be inside the repository' });
+    const started = startFlakyScan({ projectDir, runs: Math.min(8, Math.max(2, Number(runs) || 4)) });
     res.json({ started, running: true });
   }));
 
@@ -459,7 +515,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     ...doraMetrics({ days: Math.min(365, Math.max(1, Number(req.query?.days) || 30)) }),
     recent: listDeployments(25),
   })));
-  app.post('/api/dora/check', wrap((_req, res) => res.json(checkBakeWindows())));
+  app.post('/api/dora/check', wrap(async (_req, res) => res.json(await checkBakeWindows())));
   app.post('/api/dora/bake-window', wrap((req, res) => { setBakeWindowMinutes(req.body?.minutes); res.json({ minutes: getBakeWindowMinutes() }); }));
   app.post('/api/dora/auto-revert', wrap((req, res) => { setAutoRevertEnabled(req.body?.enabled); res.json({ enabled: isAutoRevertEnabled() }); }));
   app.post('/api/dora/:id/resolve', wrap((req, res) => res.json(resolveBreach(Number(req.params.id), { revertedSha: req.body?.sha || null }))));
@@ -479,8 +535,9 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
       return res.status(403).json({ error: 'your role in this project cannot decide reviews', role: roleFor(ACTIVE_PROJECT_ID, req.user) });
     }
     try {
-      const item = decideReview(Number(req.params.id), verdict, by);
+      const item = decideReview(Number(req.params.id), verdict, by, { note: req.body?.note });
       if (!item) return res.status(404).json({ error: 'not found or already decided' });
+      emit('review.decided', { reviewId: item.id, status: item.status });
       res.json(item);
     } catch (err) {
       // 409, not 403: the identity IS permitted to approve changes — just not this one.
@@ -491,15 +548,64 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
 
   // MODELS & LLM — detect what's actually available and let the operator pick per role, live.
   app.get('/api/models', wrap((_req, res) => {
-    res.json({ detected: getDetected(), config: getModelConfig(), effective: effectiveModels() });
+    res.json({ detected: detectedWithContext(), config: getModelConfig(), effective: effectiveModels() });
   }));
   app.post('/api/models/detect', wrap(async (_req, res) => {
     res.json({ detected: await detectModels(), config: getModelConfig(), effective: effectiveModels() });
   }));
   app.post('/api/models/config', wrap((req, res) => {
-    res.json({ config: setModelConfig(req.body || {}), effective: effectiveModels() });
+    const config = setModelConfig(req.body || {});
+    audit('models.config_changed', { actor: req.user?.email, detail: req.body || {} });
+    emit('config.changed', { what: 'models' });
+    res.json({ config, effective: effectiveModels() });
   }));
-  app.post('/api/models/reset', wrap((_req, res) => res.json({ config: resetModelConfig(), effective: effectiveModels() })));
+  app.post('/api/models/reset', wrap((req, res) => {
+    const config = resetModelConfig();
+    audit('models.config_reset', { actor: req.user?.email });
+    emit('config.changed', { what: 'models' });
+    res.json({ config, effective: effectiveModels() });
+  }));
+  app.get('/api/models/compare', wrap((req, res) => {
+    const days = Math.min(365, Math.max(1, Math.floor(Number(req.query?.days)) || 30));
+    res.json(compareModels({ days }));
+  }));
+  // The same exercises for every model, with a mark.
+  app.get('/api/models/bench', wrap((_req, res) => res.json(benchBoard())));
+  app.post('/api/models/bench', wrap((req, res) => {
+    const started = startBench({ models: req.body?.models, by: req.user?.email });
+    audit('models.bench', { actor: req.user?.email, detail: { models: started.models } });
+    res.json(started);
+  }));
+  app.post('/api/models/bench/stop', wrap((req, res) => {
+    const r = stopBench();
+    if (r.stopped) audit('models.bench_stopped', { actor: req.user?.email, detail: { models: r.models } });
+    res.json(r);
+  }));
+  // WHO CHOSE WHICH MODEL FOR WHICH AGENT, and the operator's override.
+  app.get('/api/models/assignments', wrap((_req, res) => res.json(assignmentsSnapshot())));
+  app.post('/api/models/assignments/auto', wrap((req, res) => {
+    const snapshot = setAutoAssign(!!req.body?.enabled);
+    audit('models.auto_assign', { actor: req.user?.email, detail: { enabled: snapshot.auto } });
+    res.json(snapshot);
+  }));
+  app.post('/api/models/assignments/duels', wrap((req, res) => {
+    const snapshot = setDuels(!!req.body?.enabled);
+    audit('models.duels', { actor: req.user?.email, detail: { enabled: snapshot.duels } });
+    res.json(snapshot);
+  }));
+  app.post('/api/models/assignments/:agent', wrap((req, res) => {
+    const model = String(req.body?.model || '').trim() || null;
+    const snapshot = pinModel(req.params.agent, model, { by: req.user?.email });
+    audit(model ? 'models.pinned' : 'models.unpinned', { actor: req.user?.email, target: req.params.agent, detail: { model } });
+    res.json(snapshot);
+  }));
+  app.get('/api/models/routing', wrap((_req, res) => res.json({ config: getRoutingConfig() })));
+  app.post('/api/models/routing', wrap((req, res) => {
+    const config = req.body?.reset ? resetRoutingConfig() : setRoutingConfig(req.body || {});
+    audit('models.routing_changed', { actor: req.user?.email, detail: config });
+    emit('config.changed', { what: 'model-routing' });
+    res.json({ config });
+  }));
   app.post('/api/models/test', wrap(async (req, res) => {
     const id = String(req.body?.model || '').trim();
     if (!id) return res.status(400).json({ error: 'model required' });
@@ -526,24 +632,20 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     } catch { /* history not ready */ }
     res.json({
       scope,
+      chosen: getSetting('improvementScope', null) !== null, // somebody set it, as opposed to the defaults
       share: Object.fromEntries(THEME_KEYS.map((k) => [k, Math.round(share[k] * 100)])),
       actual,
       themes: THEMES,
       brief: scopeBrief(scope),
     });
   }));
-  app.post('/api/scope', wrap((req, res) => res.json({ scope: setScope(req.body || {}), brief: scopeBrief() })));
-  app.post('/api/scope/reset', wrap((_req, res) => res.json({ scope: resetScope(), brief: scopeBrief() })));
+  const scopeAnswer = (res, scope) => { emit('config.changed', { what: 'scope' }); res.json({ scope, brief: scopeBrief() }); };
+  app.post('/api/scope', wrap((req, res) => scopeAnswer(res, setScope(req.body || {}))));
+  app.post('/api/scope/reset', wrap((_req, res) => scopeAnswer(res, resetScope())));
 
   // Goal-setting: the operator's current objective the fleet plans toward.
-  app.get('/api/goal', wrap((_req, res) => res.json(getSetting('projectGoal', null) || { text: '', area: '' })));
-  app.post('/api/goal', wrap((req, res) => {
-    const text = String(req.body?.text || '').slice(0, 400).trim();
-    const area = ['backend', 'frontend', 'services', 'infra', ''].includes(req.body?.area) ? req.body.area : '';
-    const goal = text ? { text, area, setAt: Date.now() } : null;
-    setSetting('projectGoal', goal);
-    res.json(goal || { text: '', area: '' });
-  }));
+  app.get('/api/goal', wrap((_req, res) => res.json(goalAnswer())));
+  app.post('/api/goal', wrap((req, res) => res.json(setGoal(req.body || {}))));
   app.post('/api/context/findings/:id/resolve', wrap((req, res) => {
     resolveFinding(Number(req.params.id));
     refresh();
@@ -577,16 +679,15 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     if (!language || !title || !rule) throw new Error('language, title and rule are required');
     res.json({ id: addPractice({ language, category: category || 'maintainability', title, rule, severity, rationale }) });
   }));
-  app.delete('/api/bestpractices/:id', wrap((req, res) => res.json({ deleted: deletePractice(Number(req.params.id)) })));
+  app.delete('/api/bestpractices/:id', wrap((req, res) => res.json(gone(req, deletePractice(Number(req.params.id))))));
 
   /* ---------------------------- compliance ------------------------------ */
   app.get('/api/compliance', wrap((_req, res) => res.json(complianceReport())));
   app.post('/api/compliance/check', wrap((req, res) => {
     const languages = Array.isArray(req.body?.languages) ? req.body.languages : null;
-    res.json(background('compliance', async () => {
-      await runComplianceCheck({ languages });
-      refresh();
-    }, 'compliance check'));
+    const job = startComplianceCheck({ languages });
+    job?.then(refresh);
+    res.json(job ? { started: true } : { started: false, busy: true });
   }));
   app.post('/api/compliance/findings/:id/resolve', wrap((req, res) => {
     resolveComplianceFinding(Number(req.params.id));
@@ -629,13 +730,31 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     if (!title?.trim()) throw new Error('title is required');
     const id = remember({ scope: scope || 'global', kind: kind || 'lesson', title, content, source: 'operator' });
     refresh();
+    emit('config.changed', { what: 'memory' });
     res.json({ id });
   }));
   app.post('/api/memory/:id/pin', wrap((req, res) => {
     pinMemory(Number(req.params.id), req.body?.pinned !== false);
+    emit('config.changed', { what: 'memory' });
     res.json({ ok: true });
   }));
-  app.delete('/api/memory/:id', wrap((req, res) => res.json({ deleted: deleteMemory(Number(req.params.id)) })));
+  app.delete('/api/memory/:id', wrap((req, res) => {
+    const answer = gone(req, deleteMemory(Number(req.params.id)));
+    emit('config.changed', { what: 'memory' });
+    res.json(answer);
+  }));
+  app.patch('/api/memory/:id', wrap((req, res) => {
+    editMemory(Number(req.params.id), req.body ?? {});
+    emit('config.changed', { what: 'memory' });
+    res.json({ ok: true });
+  }));
+  // Whatever the deletions above and in `server.js` took away, for the person who asked for them.
+  app.post('/api/undo/:token', wrap((req, res) => {
+    undo(req.user, req.params.token);
+    refresh();
+    emit('config.changed', { what: 'undo' });
+    res.json({ ok: true });
+  }));
 
   /* ------------------------------ research ------------------------------ */
   // On-demand: search the web for the best features for this project's stack and
@@ -669,11 +788,19 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     wrap(async (req, res) => {
       const action = req.params.action;
       const id = Number(req.params.id);
+      if ((action === 'apply' || action === 'undo') && !allowed(req.user, rightsFor(id, { undo: action === 'undo' }))) {
+        return res.status(403).json({ error: 'your role in this project does not allow what this correction changes' });
+      }
       if (action === 'apply') {
         // Actually apply the fix (update the agent / run params / manager), not just mark it.
-        const r = await applySignal(id);
+        const r = await applySignal(id, { by: req.user?.email });
         refresh();
         return res.json({ ok: true, applied: r.applied ?? null });
+      }
+      if (action === 'undo') {
+        await undoSignal(id, { by: req.user?.email });
+        refresh();
+        return res.json({ ok: true });
       }
       if (action === 'dismiss') {
         setSignalStatus(id, 'dismissed');

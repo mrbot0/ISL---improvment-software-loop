@@ -1,5 +1,6 @@
-import { git } from '../sandbox/worktree.js';
+import { projectRoots } from '../core/projectRoots.js';
 import { db } from '../db.js';
+import { reviewRowOf } from '../core/reviewQueue.js';
 import { log } from '../logger.js';
 
 /**
@@ -40,7 +41,8 @@ const RUN_SUBJECT = /\[ai-iter#(\d+)\]/i;
  *
  * Two things still block, because neither is undone by a later commit:
  *   - a security finding, since a secret that entered history stays in history;
- *   - nothing else. Conflicts with your own edits are now resolved by stashing them around the
+ *   - the no of a person. A change that still waits for one is a warning: whoever releases may be that person.
+ * Nothing else. Conflicts with your own edits are now resolved by stashing them around the
  *     fast-forward, so they are a warning about what will happen, not a wall.
  */
 export const RISKS = {
@@ -67,6 +69,18 @@ export const RISKS = {
     label: 'the security scan flagged it',
     fixable: false,
     why: 'a secret or a weakened control was reported and not cleared — and unlike a broken test, a secret that enters history is not undone by a later commit',
+  },
+  'review-rejected': {
+    blocks: true,
+    label: 'a person rejected it',
+    fixable: false,
+    why: 'someone read this change and said no, and it is still on the work branch — undo it before promoting past it',
+  },
+  'review-pending': {
+    blocks: false,
+    label: 'nobody has decided on it yet',
+    fixable: false,
+    why: 'the change is in the review queue because of its risk — read it before you promote past it',
   },
   'untested-change': {
     blocks: false,
@@ -114,6 +128,11 @@ function assess(sha, subject, run, conflictFiles, threshold) {
   const add = (code, detail) => risks.push({ code, detail, ...RISKS[code] });
 
   if (conflictFiles?.length) add('conflict', `you have edited ${conflictFiles.join(', ')}`);
+
+  let decision = null;
+  try { decision = reviewRowOf(sha, subject)?.status ?? null; } catch { /* a project without a queue has no decisions */ }
+  if (decision === 'rejected') add('review-rejected', 'rejected in the review queue');
+  if (decision === 'pending') add('review-pending', 'still in the review queue');
 
   if (!run) {
     add('unknown-origin', 'no [ai-iter#N] in the subject');
@@ -222,7 +241,9 @@ export function assessPromotion({ commits = [], conflicts = {} } = {}) {
     // promote it without realising.
     note: blockedAt
       ? `Promotion is a fast-forward, so only a contiguous prefix can land. ${safeCount} commit(s) are safe; the ${safeCount + 1}th (${blockedAt.sha}) is not, and nothing after it can be promoted without it.`
-      : 'Every commit ahead passes the checks recorded for it.',
+      : assessed.some((c) => c.risks.length)
+        ? 'Nothing stops the promotion, but some commits carry a warning.'
+        : 'Every commit ahead passes the checks recorded for it.',
   };
 }
 
@@ -238,67 +259,56 @@ export function assessPromotion({ commits = [], conflicts = {} } = {}) {
  * Runs entirely in a detached worktree; the operator's checkout is not touched.
  */
 export async function verifyAtCommit(sha, { signal } = {}) {
-  // `runVerified` lives in worktree.js, not container.js — importing it from the wrong module gave
-  // "runVerified is not a function" at the moment the operator pressed verify.
-  const { createSandbox, removeWorktree, runVerified } = await import('../sandbox/worktree.js');
+  const { createSandbox, removeWorktree } = await import('../sandbox/worktree.js');
+  const { runSuite } = await import('../sandbox/runSuite.js');
   const { verifyLocalExecution } = await import('../workbench/workbench.js');
-  const { testCommandFor, isToolMissing } = await import('./langRunners.js');
+  const { testCommandFor, toolMissing, whyNotRun } = await import('./langRunners.js');
 
   let sandbox = null;
-  const started = Date.now();
+  const since = Date.now();
   try {
-    sandbox = createSandbox([], sha);
+    sandbox = await createSandbox([], sha);
   } catch (err) {
     return { ok: false, error: `could not create a worktree at ${String(sha).slice(0, 8)}: ${err.message}` };
   }
 
   try {
     const suites = [];
-    // The same directories the pipeline tests: the repo root plus each top-level project.
-    const dirs = new Set(['.']);
-    try {
-      for (const line of git(['ls-tree', '--name-only', sha]).split('\n')) {
-        const d = line.trim();
-        if (d && !d.includes('.')) dirs.add(d);
-      }
-    } catch { /* fall back to the root alone */ }
-
+    const dirs = projectRoots(sandbox);
+    if (!dirs.includes('.')) dirs.unshift('.');
     for (const dir of dirs) {
       const suite = testCommandFor(sandbox, dir);
       if (!suite) continue;
-      const res = await runVerified({ worktree: sandbox, projectDir: dir, command: suite.bin, args: suite.args, timeoutMs: 300_000 })
-        .catch((e) => ({ exitCode: 127, output: String(e.message) }));
-      if (isToolMissing(res.output)) { suites.push({ dir, id: suite.id, skipped: true, reason: `${suite.id} not installed` }); continue; }
+      const res = await runSuite(sandbox, suite);
+      if (toolMissing(res)) { suites.push({ dir, id: suite.id, skipped: true, reason: whyNotRun(res, suite.id) }); continue; }
       suites.push({ dir, id: suite.id, ok: res.exitCode === 0, exitCode: res.exitCode, output: res.exitCode === 0 ? undefined : String(res.output || '').slice(-2000) });
     }
 
     const boots = await verifyLocalExecution({ sandboxRoot: sandbox, iterationId: null, signal }).catch((e) => ({ ok: false, summary: e.message, checks: {} }));
     const red = suites.filter((s) => !s.ok && !s.skipped);
+    const ran = suites.filter((s) => !s.skipped).length;
+    const started = boots.checked !== false;
+    const at = String(sha).slice(0, 8);
 
     return {
       ok: red.length === 0 && boots.ok,
       sha: String(sha).slice(0, 8),
-      ms: Date.now() - started,
+      ms: Date.now() - since,
       // Stated separately: "no suite exists here" and "every suite passed" are not the same claim,
       // and reporting the first as the second is how a gate certifies something it never checked.
-      suitesRun: suites.filter((s) => !s.skipped).length,
+      suitesRun: ran,
+      nothingChecked: !ran && !started,
       suites,
       boots: { ok: boots.ok, summary: boots.summary, score: boots.score },
       summary: red.length
-        ? `${red.length} suite(s) fail at ${String(sha).slice(0, 8)}: ${red.map((s) => `${s.dir} (${s.id})`).join(', ')}`
+        ? `${red.length} suite(s) fail at ${at}: ${red.map((s) => `${s.dir} (${s.id})`).join(', ')}`
         : !boots.ok
-          ? `the app does not come up at ${String(sha).slice(0, 8)} — ${boots.summary}`
-          : suites.filter((s) => !s.skipped).length
-            ? `verified at ${String(sha).slice(0, 8)}: ${suites.filter((s) => !s.skipped).length} suite(s) green and the app boots`
-            : `the app boots at ${String(sha).slice(0, 8)}, but no test suite was found to run`,
+          ? `the app does not come up at ${at} — ${boots.summary}`
+          : ran
+            ? started ? `verified at ${at}: ${ran} suite(s) green and the app boots` : `verified at ${at}: ${ran} suite(s) green. There is nothing here that ISL knows how to start`
+            : started ? `the app boots at ${at}, but no test suite was found to run` : `nothing could be checked at ${at}: there are no tests ISL can run and nothing it knows how to start`,
     };
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
   }
-}
-
-/** A one-line verdict for a single commit, for the API and the tooltip. */
-export function riskSummary(commit) {
-  if (!commit.risks.length) return 'no recorded risk';
-  return commit.risks.map((r) => r.label).join(' · ');
 }

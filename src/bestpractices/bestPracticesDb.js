@@ -1,4 +1,5 @@
 import { pdb } from '../platform/platformDb.js';
+import { takeOut } from '../platform/undo.js';
 import { SEED_PRACTICES } from './seed.js';
 import { EXTENDED_PRACTICES } from './seedExtended.js';
 import { DEPTH_PRACTICES } from './seedDepth.js';
@@ -90,13 +91,13 @@ export function practicesByLanguage() {
   return rows.map((r) => ({ language: r.language, count: r.n }));
 }
 
+/** @throws an error with status 409 when the language already has a practice with this title */
 export function addPractice(p) {
   const r = pdb
     .prepare('INSERT OR IGNORE INTO best_practices (language, category, title, rule, severity, rationale, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(p.language, p.category, p.title, p.rule, p.severity || 'medium', p.rationale || null, p.source || 'custom');
+  if (!r.changes) throw Object.assign(new Error(`there is already a practice called "${p.title}" for ${p.language}`), { status: 409 });
   return Number(r.lastInsertRowid);
 }
 
-export function deletePractice(id) {
-  return Number(pdb.prepare('DELETE FROM best_practices WHERE id = ?').run(id).changes) > 0;
-}
+export const deletePractice = (id) => takeOut(pdb, 'best_practices', 'id = ?', id);

@@ -1,11 +1,13 @@
-import { ollama } from './config.js';
+import path from 'node:path';
+import { can } from './platform/rbac.js';
+import { ACTIVE_PROJECT_ID, REPO_ROOT, ollama } from './config.js';
+import { describeShape, exampleGlob, repoShape } from './core/projectRoots.js';
 import { chat as ollamaChat, toolArgs } from './ollama.js';
 import {
-  addMessage,
   getAgent,
+  getAllManagerBriefs,
   getProposal,
   listAgents,
-  listMessages,
   listProposals,
   listRuns,
   updateAgent,
@@ -17,13 +19,21 @@ import { verifyProposal } from './sandbox/verifier.js';
 import { onboardingStatus, projectContextBlurb, buildContext } from './context/contextManager.js';
 import { getCodeStats } from './context/codeScan.js';
 import { queryIndex } from './context/knowledgeIndex.js';
-import { complianceReport, runComplianceCheck } from './bestpractices/complianceManager.js';
+import { DATA_RULE, toolAnswer } from './core/untrusted.js';
+import { complianceReport, startComplianceCheck } from './bestpractices/complianceManager.js';
 import { reliabilityReport } from './reliability/reliabilityManager.js';
 import { landedCommits } from './summary.js';
 import { researchProposals } from './iteration/researcher.js';
 import { listProjects, getProject } from './platform/projects.js';
-import { activateProject, getActiveProject } from './platform/activeProject.js';
+import { activateProject, getActiveProject, whetherItCanOpen } from './platform/activeProject.js';
+import { followAdvice } from './platform/routes/managerRoutes.js';
+import { decideAdvice } from './managers/advice.js';
+import { questionsFor } from './managers/duties.js';
+import { runningManagers as managers } from './managers/index.js';
 import { log } from './logger.js';
+import { getIteration, listIterations, listPhases, listTasks } from './db_iteration.js';
+import { roomForTalk, tokensIn, usualContext } from './core/modelContext.js';
+import { addToThread, cardsOf, namedIn, openThread, saidIn } from './chatThreads.js';
 
 const SYSTEM = `
 You are Alfred — the operations assistant for ISL, an autonomous software-improvement platform.
@@ -41,11 +51,23 @@ BEHAVIOUR
 - approve_proposal LANDS CODE, and switch_project changes the runtime for everyone. Only call these
   when the operator explicitly asked for that exact action. If a proposal failed verification, say so
   and make them confirm before approving anyway.
-- The project may be in ANY language (JavaScript, Python, Java, Go, ABAP, Apex, COBOL, …). Do not
-  assume a stack — read the context and code composition.
+- What the active project is made of is stated at the end of this message, read from its files. Do not
+  assume any other language, framework, folder or service.
 - When you change an agent's scope/objective, restate the new value so the operator can catch a mistake.
+- Name a proposal or a run with its number after a hash, as in #12: the operator then gets a card with its buttons.
+- When the message says "this" (this run, this proposal), it is what the operator has open, stated at the end.
 - Be concise. The operator reads you in a sidebar, not a report. Answer in the operator's language.
 `.trim();
+
+/** The standing instructions, then the project as its own files and its profile describe it. */
+export function systemPrompt() {
+  const name = getActiveProject()?.project?.name || path.basename(REPO_ROOT);
+  return [
+    `${SYSTEM}\n${DATA_RULE}`,
+    `ACTIVE PROJECT: ${name}\n${describeShape(repoShape(REPO_ROOT))}`,
+    projectContextBlurb() || 'This project has no profile yet: what it is for is unknown until build_context has run. Say so instead of guessing.',
+  ].join('\n\n');
+}
 
 const TOOLS = [
   {
@@ -80,7 +102,7 @@ const TOOLS = [
           include_globs: {
             type: 'array',
             items: { type: 'string' },
-            description: 'Files the agent may modify, e.g. ["backend/src/routes/stripe.js"]',
+            get description() { return `Files the agent may modify, as globs of folders that exist, e.g. ["${exampleGlob(repoShape(REPO_ROOT))}"]`; },
           },
           exclude_globs: { type: 'array', items: { type: 'string' } },
           max_proposals: { type: 'integer', description: 'Proposals per run, 1-5' },
@@ -189,6 +211,14 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'get_run',
+      description: 'One run of the loop: its plan, what each check said, its score, and why it failed if it did. Without a number: the last runs.',
+      parameters: { type: 'object', properties: { run_id: { type: 'integer' } } },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'recent_activity',
       description: 'The last few agent runs and what they concluded.',
       parameters: { type: 'object', properties: { limit: { type: 'integer' } } },
@@ -273,6 +303,37 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'list_managers',
+      description: 'What every agent manager says now: its state, its advice (with ids) and the questions it can answer.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ask_manager',
+      description: 'Ask a manager one of the questions it can answer (see list_managers). The answer is computed from the data.',
+      parameters: { type: 'object', properties: { manager: { type: 'string' }, question: { type: 'string', description: 'The key of the question' } }, required: ['manager', 'question'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'decide_advice',
+      description: 'Follow, postpone or close an advice of a manager. "follow" also does what the advice says. Only when the operator explicitly asked for it.',
+      parameters: {
+        type: 'object',
+        properties: {
+          advice_id: { type: 'integer' }, decision: { type: 'string', enum: ['follow', 'postpone', 'close'] },
+          reason: { type: 'string', description: 'Needed to close: the words of the operator' }, days: { type: 'integer', description: 'For postpone' },
+        },
+        required: ['advice_id', 'decision'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'list_projects',
       description: 'All projects ISL manages, and which one is active.',
       parameters: { type: 'object', properties: {} },
@@ -318,7 +379,7 @@ const HANDLERS = {
       if (exclude_globs) patch.scope.exclude = exclude_globs;
     }
     if (!Object.keys(patch).length) return 'Nothing to change — no fields supplied.';
-    const a = updateAgent(agent_id, patch);
+    const a = updateAgent(agent_id, patch, { by: 'chat' });
     return `Updated. ${J({ id: a.id, enabled: a.enabled, objective: a.objective, scope: a.scope, maxProposals: a.maxProposals })}`;
   },
 
@@ -374,11 +435,11 @@ const HANDLERS = {
     });
   },
 
-  approve_proposal: ({ proposal_id, note }) => {
+  approve_proposal: async ({ proposal_id, note }) => {
     const p = getProposal(proposal_id);
     if (!p) return `No such proposal: ${proposal_id}`;
     try {
-      const r = approveProposal(proposal_id, { note: note || 'approved via chat' });
+      const r = await approveProposal(proposal_id, { note: note || 'approved via chat' });
       return `Approved and landed #${proposal_id} → ${r.apply.ref} (mode: ${r.apply.mode}).`;
     } catch (err) {
       return `Could not approve #${proposal_id}: ${err.message}`;
@@ -395,6 +456,20 @@ const HANDLERS = {
     if (!getProposal(proposal_id)) return `No such proposal: ${proposal_id}`;
     const v = await verifyProposal(proposal_id);
     return `Re-verified #${proposal_id}: ${v.ok ? 'PASS' : 'FAIL'}. ${J(v.checks?.map((c) => ({ [c.name]: c.ok })) ?? [])}`;
+  },
+
+  get_run: ({ run_id }) => {
+    if (!run_id) return J(listIterations(8).map((r) => ({ id: r.id, status: r.status, title: r.planTitle, score: r.scores.total, files: r.filesChanged, failure: r.failure?.title })));
+    const r = getIteration(run_id, { withDiff: true });
+    if (!r) return `No such run: ${run_id}`;
+    return J({
+      id: r.id, status: r.status, title: r.planTitle, scores: r.scores, lowest_total: r.scoreRule?.bar,
+      files: r.filesChanged, churn: `+${r.additions}/-${r.deletions}`, commit: r.commitSha,
+      steps: listPhases(r.id).map((p) => ({ step: p.phase, status: p.status, score: p.score, says: p.summary })),
+      tasks: listTasks(r.id).map((t) => ({ title: t.title, agent: t.agent, status: t.status, files: t.files })),
+      failure: r.failure && { title: r.failure.title, explanation: r.failure.explanation, remedy: r.failure.remedy }, error: r.error,
+      diff: r.diff?.length > 6000 ? `${r.diff.slice(0, 6000)}\n…[the rest is in the dashboard]` : r.diff,
+    });
   },
 
   recent_activity: ({ limit = 8 }) =>
@@ -428,6 +503,7 @@ const HANDLERS = {
       results: results.map((r) => ({
         kind: r.kind,
         title: r.title,
+        ...(r.line ? { symbol: r.symbol ?? undefined, lines: `${r.line}-${r.endLine}` } : {}),
         symbols: r.symbols?.slice(0, 6),
         snippet: r.kind === 'memory' ? r.snippet : undefined,
         score: r.score,
@@ -456,13 +532,13 @@ const HANDLERS = {
   },
 
   run_compliance_check: () => {
-    runComplianceCheck({}).catch((e) => log.error('chat', `compliance check failed: ${e.message}`));
+    if (!startComplianceCheck()) return 'A best-practice compliance check is already running; ask get_compliance shortly.';
     return 'Started a best-practice compliance check across the project languages. It runs in the background; ask get_compliance shortly.';
   },
 
   run_research: () => {
     researchProposals({ count: 8 }).catch((e) => log.error('chat', `research failed: ${e.message}`));
-    return 'Started online feature research (incl. similar apps, frontend & backend). Idea proposals will appear on the Proposals page shortly.';
+    return 'Started online feature research, including what similar projects offer. Idea proposals will appear on the Proposals page shortly.';
   },
 
   build_context: () => {
@@ -488,15 +564,41 @@ const HANDLERS = {
     });
   },
 
+  list_managers: () =>
+    J(getAllManagerBriefs().map((b) => ({
+      name: b.name, enabled: b.enabled !== false, status: b.status, says: b.headline,
+      advice: (b.advice || []).map((a) => ({ id: a.id, text: a.text, does: a.action?.do ?? null })),
+      can_answer: questionsFor(b.name),
+    }))),
+
+  ask_manager: ({ manager, question }) => {
+    const m = managers()?.byName?.[manager];
+    if (!m) return `Unknown manager: ${manager}`;
+    if (!questionsFor(manager).some((q) => q.key === question)) return `${manager} cannot answer that. It can answer: ${questionsFor(manager).map((q) => q.key).join(', ')}`;
+    return m.answerTo(question)?.summary ?? 'It has nothing to say about this yet.';
+  },
+
+  decide_advice: async ({ advice_id, decision, reason, days }, { user } = {}) => {
+    const by = user?.email || 'chat';
+    if (decision === 'follow') {
+      const { said, advice } = await followAdvice(advice_id, { user, by });
+      return said || `Marked as done: ${advice.text}`;
+    }
+    const a = decideAdvice(advice_id, { decision, reason, days, by });
+    return `${decision === 'close' ? 'Closed' : 'Put off'}: ${a.text}`;
+  },
+
   list_projects: () =>
     J({
       active: getActiveProject()?.project?.id ?? null,
       projects: listProjects({ includeArchived: false }).map((p) => ({ id: p.id, name: p.name, path: p.codePath, contextReady: p.contextReady })),
     }),
 
-  switch_project: ({ project_id }) => {
+  switch_project: ({ project_id }, { user } = {}) => {
     if (!getProject(project_id)) return `Unknown project: ${project_id}`;
+    if (!can(project_id, user, 'loop.run')) return 'Refused: the signed-in user may not open that project for the fleet.';
     if (controller.state().running) return 'An iteration is running — cancel it before switching projects.';
+    whetherItCanOpen(getProject(project_id));
     const wasRunning = controller.desiredRunning === true || controller.state().looping;
     controller.stop({ persist: false }); // incidental stop for the DB swap, not an operator stop
     const active = activateProject(project_id);
@@ -505,77 +607,173 @@ const HANDLERS = {
   },
 };
 
+/** Asking Alfred must not be a way around one's own role: same capabilities as the buttons. */
+export const TOOL_CAPS = {
+  configure_agent: 'scope.write',
+  run_agent: 'loop.run',
+  control_loop: 'loop.run',
+  approve_proposal: 'review.decide',
+  reject_proposal: 'review.decide',
+  reverify_proposal: 'loop.run',
+  run_compliance_check: 'loop.run',
+  run_research: 'loop.run',
+  build_context: 'loop.run',
+  switch_project: 'loop.run',
+  decide_advice: 'scope.write',
+};
+
 /**
- * Handle one operator turn. Streams assistant tokens through `onToken` and
- * surfaces each tool call through `onTool` so the UI can show what it did.
+ * What the assistant is given to work with. The descriptions of all the tools are some three thousand tokens: read
+ * without noticing by a model that reads thirty thousand, and half of what a small one can hold. There it gets the
+ * ones that answer most questions, and one more that hands out the others by subject.
  */
-export async function handleChatTurn(userText, { images = [], onToken, onTool, signal } = {}) {
-  addMessage('user', userText, images.length ? { images: images.length } : {});
+const SUBJECTS = {
+  agents: ['configure_agent', 'run_agent', 'recent_activity'],
+  loop: ['control_loop', 'run_research', 'get_shipped_summary', 'get_reliability'],
+  proposals: ['approve_proposal', 'reject_proposal', 'reverify_proposal'],
+  project: ['get_project_context', 'build_context', 'get_code_composition', 'get_compliance', 'run_compliance_check', 'list_projects', 'switch_project'],
+  managers: ['list_managers', 'ask_manager', 'decide_advice'],
+};
+const SHARE_FOR_TOOLS = 0.2;
+const MORE_TOOLS = {
+  type: 'function',
+  function: {
+    name: 'more_tools',
+    description: `Get the tools of a subject. ${Object.entries(SUBJECTS).map(([k, names]) => `${k}: ${names.join(', ')}`).join('; ')}.`,
+    parameters: { type: 'object', properties: { subject: { type: 'string', enum: Object.keys(SUBJECTS) } }, required: ['subject'] },
+  },
+};
+const bySubject = new Set(Object.values(SUBJECTS).flat());
 
-  // Replay a SHORT recent history — enough for continuity, small enough to keep
-  // the prompt (and therefore the first-token latency) low. Alfred is a fast
-  // command surface, not a long conversation.
-  const history = listMessages(10)
-    .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => ({ role: m.role, content: m.content }));
+/** @param {number} reads  how many tokens the model reads at once  @param {string[]} asked  the subjects it asked for */
+export function toolsFor(reads, asked = []) {
+  if (tokensIn(JSON.stringify(TOOLS).length) <= reads * SHARE_FOR_TOOLS) return TOOLS;
+  const wanted = new Set(asked.flatMap((s) => SUBJECTS[s] || []));
+  return [...TOOLS.filter((t) => !bySubject.has(t.function.name) || wanted.has(t.function.name)), MORE_TOOLS];
+}
 
-  const ctx = projectContextBlurb();
-  const messages = [{ role: 'system', content: ctx ? `${SYSTEM}\n\n${ctx}` : SYSTEM }, ...history];
+const short = (text, most) => (text.length <= most ? text : `${text.slice(0, Math.ceil(most * 0.6))}\n[…]\n${text.slice(-Math.floor(most * 0.4))}`);
 
-  // Attach imported images to the current (last) user message. Ollama expects
-  // raw base64 (no data: prefix). Only vision-capable chat models will use them.
-  if (images.length) {
-    const stripped = images.map((s) => String(s).replace(/^data:[^;]+;base64,/, ''));
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === 'user') {
-        messages[i] = { ...messages[i], images: stripped };
-        break;
-      }
-    }
+/** As much of the conversation as fits, from the end. An old answer that is very long is remembered in short. */
+export function rememberedFrom(said, room) {
+  const out = [];
+  for (const m of [...said].reverse()) {
+    const content = short(m.content, out.length ? 2000 : room);
+    room -= content.length;
+    if (room < 0 && out.length) break;
+    out.unshift({ role: m.role, content });
   }
-  const usedTools = [];
+  while (out.length > 1 && out[0].role !== 'user') out.shift();
+  return out;
+}
 
-  for (let step = 0; step < 6; step++) {
+/** What the operator has open, in words the model can use. The page sends only where it is: the rest is read here. */
+export function lookingAt(view) {
+  if (!view || typeof view !== 'object') return null;
+  const lines = [];
+  const page = /^[a-z][a-z-]{0,40}$/.test(view.page) ? view.page : null;
+  const [run] = cardsOf(view.run ? [{ kind: 'run', id: Number(view.run) }] : []);
+  const [proposal] = cardsOf(view.proposal ? [{ kind: 'proposal', id: Number(view.proposal) }] : []);
+  if (page) lines.push(`the page "${page}" of the dashboard`);
+  // Not the titles: a model wrote them, and here they would be read as something ISL says.
+  if (run) lines.push(`run #${run.id} (${run.status}${run.score != null ? `, score ${run.score}` : ''}): get_run says what it is`);
+  if (proposal) lines.push(`proposal #${proposal.id} (${proposal.status}): get_proposal says what it is`);
+  return lines.length ? `WHAT THE OPERATOR HAS OPEN NOW: ${lines.join('; ')}.` : null;
+}
+
+/** The numbered things a tool brought back or was asked about: an answer that names them gets their card. */
+const SEEN = {
+  get_proposal: ({ proposal_id }) => [['proposal', proposal_id]], approve_proposal: ({ proposal_id }) => [['proposal', proposal_id]],
+  reject_proposal: ({ proposal_id }) => [['proposal', proposal_id]], reverify_proposal: ({ proposal_id }) => [['proposal', proposal_id]],
+  list_proposals: (_args, result) => idsIn(result).map((id) => ['proposal', id]),
+  get_run: ({ run_id }, result) => (run_id ? [['run', run_id]] : idsIn(result).map((id) => ['run', id])),
+};
+const idsIn = (json) => { try { return JSON.parse(json).map((x) => x.id); } catch { return []; } };
+
+/**
+ * One turn: what the operator says, the tools the assistant uses, and its answer.
+ * @param {{ thread?: number, view?: object, onStart?: Function, onToken?: Function, onTool?: Function }} opts
+ *   `onToken` gets the answer as it is written, `onTool` each tool as it is used.
+ */
+export async function handleChatTurn(userText, { thread, view = null, images = [], onStart, onToken, onTool, signal, user = null } = {}) {
+  const project = ACTIVE_PROJECT_ID;
+  let talk = thread ?? openThread(user, null, userText);
+  const asked = addToThread(talk, 'user', userText, images.length ? { images: images.length } : {});
+  onStart?.({ thread: talk, message: asked });
+
+  const reads = usualContext(ollama.chatModel);
+  const subjects = [];
+  const system = [systemPrompt(), lookingAt(view)].filter(Boolean).join('\n\n');
+  const fixed = system.length + JSON.stringify(toolsFor(reads)).length;
+  const earlier = saidIn(talk).filter((m) => m.role === 'user' || m.role === 'assistant');
+  // Half of what is left: the other half is for what the tools bring back.
+  const messages = [{ role: 'system', content: system }, ...rememberedFrom(earlier, Math.min(24_000, roomForTalk(ollama.chatModel, fixed, 4000) / 2))];
+
+  // The images go with what was just said, without the "data:" in front. Only a model that sees uses them.
+  if (images.length) {
+    const last = messages.findLastIndex((m) => m.role === 'user');
+    messages[last] = { ...messages[last], images: images.map((s) => String(s).replace(/^data:[^;]+;base64,/, '')) };
+  }
+
+  const usedTools = [];
+  // The same number is something else in another project: each thing is remembered with the project it was read in.
+  const seen = [];
+  const noted = (list, where = project) => { for (const { kind, id } of list) seen.push({ kind, id: Number(id), project: where }); };
+  noted(earlier.slice(-6).flatMap((m) => m.meta.refs || []));
+  noted([...(view?.run ? [{ kind: 'run', id: view.run }] : []), ...(view?.proposal ? [{ kind: 'proposal', id: view.proposal }] : [])]);
+  const finish = (content) => {
+    // The project changed on the way: its database is another one, and the conversation goes on there.
+    if (ACTIVE_PROJECT_ID !== project) { talk = openThread(user, null, userText); addToThread(talk, 'user', userText); }
+    const refs = namedIn(content, seen.filter((x) => x.project === ACTIVE_PROJECT_ID));
+    const id = addToThread(talk, 'assistant', content, { tools: usedTools, ...(refs.length ? { refs } : {}) });
+    return { id, thread: talk, content, tools: usedTools, cards: cardsOf(refs) };
+  };
+
+  for (let step = 0; step < 8; step++) {
     const { content, toolCalls } = await ollamaChat({
       messages,
-      tools: TOOLS,
+      tools: toolsFor(reads, subjects),
       model: ollama.chatModel,
+      purpose: 'chat',
       think: false, // the operator wants an answer, not a monologue
       temperature: 0.4,
-      // Alfred's turns are short and tool-driven; a small context window makes
-      // prompt processing markedly faster than the 32k the iteration engine uses.
-      numCtx: 4096,
       signal,
       onToken: (t, kind) => kind === 'content' && onToken?.(t),
     });
 
     messages.push({ role: 'assistant', content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
-
-    if (!toolCalls.length) {
-      const answer = content.trim();
-      addMessage('assistant', answer, { tools: usedTools });
-      return { content: answer, tools: usedTools };
-    }
+    if (!toolCalls.length) return finish(content.trim());
 
     for (const call of toolCalls) {
       const name = call.function?.name;
       const args = toolArgs(call);
+      if (name === 'more_tools') { // a matter between the model and ISL: nothing the operator needs to see
+        const known = Object.hasOwn(SUBJECTS, args.subject);
+        if (known) subjects.push(args.subject);
+        messages.push({ role: 'tool', tool_name: name, content: known ? `You can now use: ${SUBJECTS[args.subject].join(', ')}.` : `Subjects: ${Object.keys(SUBJECTS).join(', ')}` });
+        continue;
+      }
       onTool?.({ name, args });
       usedTools.push({ name, args });
 
-      let result;
+      let result, refused = false;
       try {
-        result = HANDLERS[name] ? await HANDLERS[name](args) : `Unknown tool: ${name}`;
+        const where = ACTIVE_PROJECT_ID;
+        const needs = TOOL_CAPS[name];
+        if (needs && !can(ACTIVE_PROJECT_ID, user, needs)) {
+          refused = true;
+          result = `Refused: the signed-in user's role does not allow this (${needs}). Tell them, and do not try another way.`;
+        } else {
+          result = Object.hasOwn(HANDLERS, name) ? await HANDLERS[name](args, { user }) : `Unknown tool: ${name}`;
+          noted((SEEN[name]?.(args, result) ?? []).map(([kind, id]) => ({ kind, id })).filter((x) => Number.isInteger(Number(x.id))), where);
+        }
       } catch (err) {
         result = `Error: ${err.message}`;
       }
-      messages.push({ role: 'tool', tool_name: name, content: String(result) });
+      messages.push({ role: 'tool', tool_name: name, content: toolAnswer(name, args, result, refused) });
     }
   }
-
-  const fallback = 'I hit the tool-call limit for this turn. Ask me again, more narrowly.';
-  addMessage('assistant', fallback, { tools: usedTools });
-  return { content: fallback, tools: usedTools };
+  return finish('I hit the tool-call limit for this turn. Ask me again, more narrowly.');
 }
 
 export { TOOLS as CHAT_TOOLS };

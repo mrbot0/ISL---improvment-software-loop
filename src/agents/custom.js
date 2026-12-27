@@ -1,0 +1,45 @@
+import { FIRST_THEME_OWNER, managerNames } from '../core/modelAssignments.js';
+import { THEMES } from '../core/scope.js';
+import { addAgent, db, getAgent } from '../db.js';
+import { takeOut } from '../platform/undo.js';
+import { BUILT_IN } from './specialists.js';
+
+/**
+ * AN AGENT SOMEBODY ADDS TO A PROJECT.
+ *
+ * It says what it is about; how agents work here — the tools, the limits, the review — is the same for all of them and
+ * is not its to change. From then on it is one of them: the planner can give it work, it has a manager, a model, a
+ * record of what landed.
+ */
+const bad = (message) => Object.assign(new Error(message), { status: 400 });
+const text = (v, most) => String(v ?? '').trim().slice(0, most);
+const globs = (v) => [...new Set((Array.isArray(v) ? v : []).map((g) => text(g, 200).replace(/\\/g, '/').replace(/^\.?\//, '')).filter((g) => g && !g.split('/').includes('..')))].slice(0, 40);
+
+export function createAgent({ name, description, instructions, theme, owner, include, exclude } = {}) {
+  const called = text(name, 60);
+  const id = called.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+  const about = text(description, 200);
+  const said = text(instructions, 20_000);
+  if (id.length < 2) throw bad('Give the agent a name.');
+  if (!about) throw bad('Say in one line what it is for: that is how the work is given to it.');
+  if (said.length < 40) throw bad('Write what it should look for and what a good change is, in at least a couple of lines.');
+  if (BUILT_IN.includes(id) || getAgent(id)) throw bad('There is already an agent with this name.');
+  const kind = Object.hasOwn(THEMES, theme) ? theme : 'backend';
+  const files = globs(include);
+  addAgent({
+    id, name: called, description: about, objective: about, systemPrompt: said, maxProposals: 1,
+    scope: { include: files.length ? files : ['**/*'], exclude: globs(exclude) },
+    custom: { theme: kind, owner: managerNames().includes(owner) ? owner : FIRST_THEME_OWNER[kind] },
+  });
+  return getAgent(id);
+}
+
+/** Only the ones somebody added. The ones that come with ISL can be switched off, and would come back at the next start. */
+export function removeAgent(id) {
+  const agent = getAgent(id);
+  if (!agent) throw Object.assign(new Error('Unknown agent'), { status: 404 });
+  if (!agent.custom) throw bad('This agent comes with ISL: you can switch it off, not delete it.');
+  const itself = takeOut(db, 'agents', 'id = ?', id);
+  const versions = takeOut(db, 'agent_prompts', 'agent_id = ?', id);
+  return { deleted: itself.deleted, putBack: () => { itself.putBack(); versions.putBack(); } };
+}

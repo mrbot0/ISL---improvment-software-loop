@@ -79,7 +79,7 @@ export async function describeCommits(ids, { signal } = {}) {
     'bullet points a reviewer can trust. Do not invent changes not present in the diffs.';
   const user = `Summarise what these ${picked.length} commit(s) actually improved:\n\n${blocks.join('\n\n---\n\n')}`;
 
-  const { text } = await llmText({ system, user, temperature: 0.3, signal });
+  const { text } = await llmText({ purpose: 'summary', system, user, temperature: 0.3, signal });
   return { summary: text, count: picked.length, commits: picked.map((i) => (i.commitSha || '').slice(0, 8)) };
 }
 

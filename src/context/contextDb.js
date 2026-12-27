@@ -250,12 +250,14 @@ export const listQuestions = () =>
   db.prepare('SELECT * FROM context_questions ORDER BY ord, id').all().map(rowToQ);
 
 export function answerQuestion(id, answer) {
-  db.prepare('UPDATE context_questions SET answer = ?, source = ?, updated_at = ? WHERE id = ?').run(
+  const { changes } = db.prepare('UPDATE context_questions SET answer = ?, source = ?, updated_at = ? WHERE id = ?').run(
     answer,
     answer && answer.trim() ? 'user' : 'pending',
     now(),
     id,
   );
+  // A build writes the questions again, with new ids: the page may still be showing the old ones.
+  if (!changes) throw Object.assign(new Error('This question is no longer there: ISL has updated its list.'), { status: 404 });
   return rowToQ(db.prepare('SELECT * FROM context_questions WHERE id = ?').get(id));
 }
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CODE_DIRS, REPO_ROOT, REPO_FACTS } from '../config.js';
+import { CODE_DIRS, REPO_ROOT, modelFor } from '../config.js';
+import { SURVEY } from '../core/answerShapes.js';
 import { llmJson } from './llm.js';
 import { evidenceFromHistory } from './proposalEvidence.js';
 import { rulesFor } from '../memory/standingRules.js';
@@ -8,6 +9,11 @@ import { llmGate } from '../core/semaphore.js';
 import { addFeature, topFunctions, listFeatures, countFeaturesByStatus } from '../db_iteration.js';
 import { inventoryServices } from '../services/inventory.js';
 import { vetTaskPaths } from './pathGuard.js';
+import { findTestFile, isTestPath } from './implementer.js';
+import { briefingFor } from '../context/fleetBriefing.js';
+import { inferArea } from '../core/decisionNetwork.js';
+import { describeShape, repoShape } from '../core/projectRoots.js';
+import { isCodeLanguage, languageOf } from '../languages.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 
@@ -21,18 +27,18 @@ import { log } from '../logger.js';
  *
  * This replaces guessing with looking. Periodically (every N runs) the Surveyor
  * reads the ACTUAL code, gathers concrete evidence — real hotspots, real TODOs at
- * real line numbers, routes with no test, integration seams that are missing a
+ * real line numbers, big files with no test, integration seams that are missing a
  * timeout — and turns THAT into backlog items, each pinned to a file that exists.
  * Nothing it proposes can reference a path the repo doesn't have, because every
  * proposal is vetted against the real tree before it's accepted.
  */
 
-const SKIP = /node_modules|\.min\.|\.test\.|\.spec\.|__mocks__/;
+const SKIP_DIR = /^(\..*|node_modules|dist|build|out|coverage|vendor|target|venv|__pycache__|__mocks__)$/;
 const lg = log.for('surveyor');
 
 /** Walk the code dirs, bounded, collecting file paths. */
 function walk(dir, out = [], depth = 0) {
-  if (depth > 6) return out;
+  if (depth > 12) return out;
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -40,10 +46,9 @@ function walk(dir, out = [], depth = 0) {
     return out;
   }
   for (const e of entries) {
-    if (e.name.startsWith('.') || /node_modules|dist|build|coverage/.test(e.name)) continue;
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, out, depth + 1);
-    else if (/\.(js|jsx|mjs|cjs)$/.test(e.name) && !SKIP.test(p)) out.push(p);
+    if (e.isDirectory()) { if (!SKIP_DIR.test(e.name)) walk(p, out, depth + 1); }
+    else if (isCodeLanguage(languageOf(e.name)) && !e.name.includes('.min.')) out.push(p);
   }
   return out;
 }
@@ -59,9 +64,8 @@ async function gatherEvidence() {
   const files = CODE_DIRS.flatMap((d) => walk(path.join(REPO_ROOT, d)));
 
   const todos = []; // {file, line, text}
-  const swallowed = []; // {file, line}  empty catch blocks
-  const testedBasenames = new Set(); // which source files have a colocated test
-  const sourceFiles = []; // {file, loc, hasTest:false placeholder}
+  const swallowed = []; // {file, line}  errors caught and thrown away
+  const sourceFiles = []; // {file, loc}
 
   let scanned = 0;
   for (const abs of files) {
@@ -73,36 +77,27 @@ async function gatherEvidence() {
     }
     const r = rel(abs);
 
-    // A test file records what it covers (by the name it imports / mirrors).
-    if (/__tests__|\.test\.|\.spec\./.test(r)) {
-      const base = path.basename(r).replace(/\.(test|spec)\./, '.').replace(/\.(js|jsx|mjs)$/, '');
-      testedBasenames.add(base);
-      continue;
-    }
-
+    if (isTestPath(r)) continue;
     sourceFiles.push({ file: r, loc: src.split('\n').length });
 
     const lines = src.split('\n');
     lines.forEach((line, i) => {
-      const m = line.match(/(?:\/\/|\/\*|\*)\s*(TODO|FIXME|HACK|XXX)\b:?\s*(.*)/i);
+      const m = line.match(/(?:\/\/|\/\*|\*|#|--|;)\s*(TODO|FIXME|HACK|XXX)\b:?\s*(.*)/i);
       if (m && todos.length < 40) todos.push({ file: r, line: i + 1, text: (m[2] || '').trim().slice(0, 120) });
     });
-    for (const m of src.matchAll(/catch\s*\([^)]*\)\s*\{\s*\}/g)) {
+    for (const m of src.matchAll(/catch\s*(?:\([^)]*\))?\s*\{\s*\}|\bexcept\b[^:\n]*:\s*pass\b/g)) {
       if (swallowed.length < 20) swallowed.push({ file: r, line: src.slice(0, m.index).split('\n').length });
     }
 
     if (++scanned % 50 === 0) await new Promise((res) => setImmediate(res));
   }
 
-  // Coverage gaps: substantial source files whose basename has no matching test.
-  const coverageGaps = sourceFiles
-    .filter((f) => f.loc >= 60)
-    .filter((f) => {
-      const base = path.basename(f.file).replace(/\.(js|jsx|mjs)$/, '');
-      return !testedBasenames.has(base);
-    })
-    .filter((f) => /routes\/|lib\/|services\/|middleware\/|store\/|hooks\//.test(f.file))
-    .slice(0, 25);
+  // Coverage gaps: the biggest source files with no test file of their own.
+  const coverageGaps = [];
+  for (const f of sourceFiles.filter((x) => x.loc >= 60).sort((a, b) => b.loc - a.loc).slice(0, 200)) {
+    if (coverageGaps.length >= 25) break;
+    if (!findTestFile(REPO_ROOT, f.file)) coverageGaps.push(f);
+  }
 
   // Hotspots straight from the catalogue (already grounded in real code).
   const hotspots = topFunctions(20)
@@ -122,7 +117,7 @@ async function gatherEvidence() {
 function evidenceBrief(ev) {
   const block = (title, rows) => (rows.length ? `${title}:\n${rows.join('\n')}` : '');
   return [
-    `Repository: ${REPO_FACTS.language} · ${ev.sourceCount} source files · services integration health ${ev.servicesHealth}/100.`,
+    `Repository: ${ev.sourceCount} source files${ev.seamFindings.length && ev.servicesHealth != null ? ` · integration health ${ev.servicesHealth}/100` : ''}.\n${describeShape(repoShape(REPO_ROOT))}`,
     block(
       'HOTSPOTS (heaviest real functions — candidates for a focused refactor or a test)',
       ev.hotspots.map((h) => `- ${h.file}#${h.name} — complexity ${h.complexity}, fan-in ${h.fanIn}${h.todos ? `, ${h.todos} TODO` : ''}`),
@@ -132,15 +127,15 @@ function evidenceBrief(ev) {
       ev.todos.map((t) => `- ${t.file}:${t.line} — ${t.text || '(no text)'}`),
     ),
     block(
-      'COVERAGE GAPS (substantial files with no colocated test)',
+      'COVERAGE GAPS (substantial files with no test file of their own)',
       ev.coverageGaps.map((c) => `- ${c.file} (${c.loc} lines)`),
     ),
     block(
-      'SWALLOWED ERRORS (empty catch blocks)',
+      'SWALLOWED ERRORS (caught and thrown away)',
       ev.swallowed.map((s) => `- ${s.file}:${s.line}`),
     ),
     block(
-      'INTEGRATION SEAMS (from the service mesh)',
+      'INTEGRATION SEAMS (between this project and what it calls)',
       ev.seamFindings.map((f) => `- ${f.file}${f.line ? `:${f.line}` : ''} — ${f.detail}`),
     ),
   ]
@@ -172,9 +167,9 @@ export async function survey({ maxNew = 12, signal, logger = lg } = {}) {
    * nel planner e qui era rimasto.
    */
   const system = `
-You are a staff engineer doing a codebase review of THIS project (${REPO_FACTS.language}). What it
-is and what must never break is described by the evidence and the briefing below — not by anything
-you may assume from a name. Below is HARD EVIDENCE gathered from the actual repository — real
+You are a staff engineer doing a codebase review of THIS project. What it
+is and what must never break is described by the evidence and, when there is one, the briefing below —
+not by anything you may assume from a name. Below is HARD EVIDENCE gathered from the actual repository — real
 files, real line numbers, real gaps. Turn the most valuable of it into concrete, buildable
 backlog items.
 
@@ -185,11 +180,11 @@ Prefer, in order: a missing test for untested business logic; a real TODO/FIXME 
 swallowed error that hides a real failure; an integration seam missing a timeout or contract; a
 genuine refactor of a hotspot that is measurably too complex. Each item is ONE focused change.
 
-Return ONLY JSON: {"items":[{"title","description","file","area","priority","kind"}]} where
-area is "backend"|"frontend"|"services"|"docs", priority is 1-100 (higher = more valuable),
-kind is "test"|"fix"|"refactor"|"feature".`.trim();
+Return ONLY JSON: {"items":[{"title","description","file","priority","kind"}]} where
+priority is 1-100 (higher = more valuable), kind is "test"|"fix"|"refactor"|"feature".`.trim();
 
   const user = [
+    briefingFor('surveyor'),
     evidenceBrief(ev),
     /*
      * La storia, non solo il codice.
@@ -208,12 +203,14 @@ kind is "test"|"fix"|"refactor"|"feature".`.trim();
 
   let items = [];
   let usage = { promptTokens: 0, evalTokens: 0 };
+  let failure = null;
   try {
-    const r = await llmGate.run(() => llmJson({ system, user, temperature: 0.4, signal }), signal);
+    const r = await llmGate.run(() => llmJson({ system, user, model: modelFor('research'), purpose: 'survey', temperature: 0.4, schema: SURVEY, signal }), signal);
     usage = r.usage || usage;
     items = Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data) ? r.data : [];
   } catch (err) {
     if (err.message === 'interrupted') throw err;
+    failure = err.message;
     logger.warn?.(`survey LLM failed: ${err.message}`);
   }
 
@@ -237,7 +234,7 @@ kind is "test"|"fix"|"refactor"|"feature".`.trim();
       title: String(it.title).slice(0, 160),
       // Pin the real target file into the description so the planner inherits it.
       description: `Target: ${target}\n${String(it.description || '').slice(0, 700)}`,
-      area: ['backend', 'frontend', 'services', 'docs'].includes(it.area) ? it.area : null,
+      area: inferArea([target]),
       source: 'survey',
       priority: Math.min(100, Math.max(1, Number(it.priority) || 55)),
     });
@@ -246,7 +243,8 @@ kind is "test"|"fix"|"refactor"|"feature".`.trim();
 
   const counts = countFeaturesByStatus();
   const summary =
-    `Surveyed ${ev.sourceCount} files → ${added} grounded backlog item(s)` +
+    (failure ? `Read ${ev.sourceCount} files, but the model did not answer (${failure}) → ` : `Surveyed ${ev.sourceCount} files → `) +
+    `${added} grounded backlog item(s)` +
     (rejected ? `, ${rejected} rejected (unreal/duplicate)` : '') +
     ` · backlog now ${counts.pending} pending`;
   emit('survey.finished', { added, rejected, evidence: { hotspots: ev.hotspots.length, todos: ev.todos.length, coverageGaps: ev.coverageGaps.length } });

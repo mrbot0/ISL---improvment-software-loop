@@ -1,9 +1,9 @@
 import {
   getQualityGates, setQualityGates,
-  getProtectedPaths, setProtectedPaths, protectedViolations,
-  scanRepoSecrets, licenceInventory,
-  listWebhooks, addWebhook, deleteWebhook, WEBHOOK_EVENTS,
+  getProtectedPaths, setProtectedPaths, protectedPathsSaved, protectedViolations,
+  scanRepoSecrets,
 } from '../../core/governance.js';
+import { licenceInventory } from '../../core/licences.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
 import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
   listAudit, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
@@ -15,12 +15,42 @@ import { buildGoldenSet, getGoldenSet, scoreConfig, compareConfigs } from '../..
 import { getChangeBudget } from '../../iteration/changeBudget.js';
 import { healthReport } from '../../iteration/healthIndex.js';
 import { listReviewQueue } from '../../core/reviewQueue.js';
-import { ACTIVE_PROJECT_ID } from '../../config.js';
+import { projectAreas } from '../../context/contextAgent.js';
+import { loopAgents } from '../../agents/specialists.js';
+import { ACTIVE_PROJECT_ID, llm, ollama } from '../../config.js';
+import { db } from '../../db.js';
+import { emit } from '../../bus.js';
+import { insideHosts, setInsideHosts } from '../../core/outbound.js';
+import { KINDS, mailServer, setMailServer } from '../../connect/channels.js';
+import { digestSending, setDigestSending } from '../../connect/digestSender.js';
+import { WEBHOOK_EVENTS, addWebhook, changeWebhook, deliveriesOf, removeWebhook, sendAgain, tryWebhook, webhooksFor } from '../../connect/webhooks.js';
+import { gone } from '../undo.js';
+import { dismissInjection, listInjections } from '../../core/untrusted.js';
+import { remoteByDefault } from '../../core/modelPlace.js';
+import { sealToFile } from '../archive.js';
+import { listLimit, sinceDays } from '../limits.js';
+import { requireAdmin } from '../authMiddleware.js';
 
 /** A denominator that fails must not take the whole cost report with it. */
 const safeCount = (fn) => { try { return fn() || 0; } catch { return 0; } };
-import { ollama, llm } from '../../config.js';
-import { providerActive } from '../../openaiProvider.js';
+
+const landedSince = (since) =>
+  db.prepare("SELECT COUNT(*) AS n FROM iterations WHERE status = 'committed' AND COALESCE(finished_at, started_at) >= ?").get(since).n;
+
+/** How much the health score moved since then: from the last snapshot before it, or the first one after. */
+function healthMoveSince(since) {
+  const from = db.prepare('SELECT score FROM health_snapshots WHERE ts < ? ORDER BY id DESC LIMIT 1').get(since)
+    || db.prepare('SELECT score FROM health_snapshots WHERE ts >= ? ORDER BY id LIMIT 1').get(since);
+  return from ? healthReport({ limit: 1 }).score - from.score : 0;
+}
+
+/** The row a seal stops at. Null is the newest one, so a value that is not a row must not become null. */
+function sealUpTo({ upToId = null } = {}) {
+  if (upToId === null || (Number.isInteger(upToId) && upToId > 0)) return upToId;
+  throw Object.assign(new Error('upToId must be a positive number or null'), { status: 400 });
+}
+
+const actorOf = (req) => req.user?.email || req.user?.id || 'system';
 
 /**
  * GOVERNANCE ROUTES — the enterprise controls: quality gates, protected paths, a repo-wide secret
@@ -32,16 +62,40 @@ import { providerActive } from '../../openaiProvider.js';
 let secretCache = null;
 let licenceCache = null;
 
+const RULE_ADDRESS = /^\/api\/(governance\/(gates|protected|settings-file|trackers|webhooks|egress|policy|roles|cost\/(budget|rates))|autonomy|coverage-gate|scope-gate|change-budget)(\/[\w@.-]+)?$/;
+const ONLY_ASKS = /\/(check|seal|preview|simulate)$/;
+
+/** A rule that changes is announced: the other open pages show it, and what was worked out with the old one is dropped. */
+export function announceRuleChanges(req, res, next) {
+  if (req.method !== 'GET' && RULE_ADDRESS.test(req.path) && !ONLY_ASKS.test(req.path)) {
+    // Before the answer leaves: whoever made the change asks again as soon as it arrives.
+    const send = res.json.bind(res);
+    res.json = (body) => { if (res.statusCode < 400) emit('config.changed', { what: 'rules' }); return send(body); };
+  }
+  next();
+}
+
 export function mountGovernanceRoutes(app, { wrap }) {
   // Quality gates — the organisation's bar for a change, independent of any model's opinion.
   app.get('/api/governance/gates', wrap((_req, res) => res.json(getQualityGates())));
-  app.post('/api/governance/gates', wrap((req, res) => res.json(setQualityGates(req.body || {}))));
+  app.post('/api/governance/gates', wrap((req, res) => {
+    const gates = setQualityGates(req.body || {});
+    audit('governance.gates_changed', { actor: actorOf(req), detail: gates });
+    res.json(gates);
+  }));
 
-  // Protected paths — globs the fleet may never touch autonomously.
-  app.get('/api/governance/protected', wrap((_req, res) => res.json({ paths: getProtectedPaths() })));
-  app.post('/api/governance/protected', wrap((req, res) => res.json({ paths: setProtectedPaths(req.body?.paths) })));
+  // Protected paths — globs the fleet may never touch autonomously. `saved` tells which of the two it is: the
+  // list of the operator, which refuses a change, or the built-in one, which makes it wait for a person.
+  app.get('/api/governance/protected', wrap((_req, res) => res.json({ paths: getProtectedPaths(), saved: protectedPathsSaved() })));
+  app.post('/api/governance/protected', wrap((req, res) => {
+    const { paths } = req.body || {};
+    if (paths !== null && !Array.isArray(paths)) return res.status(400).json({ error: 'paths must be a list, or null to go back to the built-in one' });
+    const now = { paths: setProtectedPaths(paths), saved: protectedPathsSaved() };
+    audit('governance.protected_paths_changed', { actor: actorOf(req), detail: now });
+    res.json(now);
+  }));
   app.post('/api/governance/protected/check', wrap((req, res) => {
-    res.json({ violations: protectedViolations(Array.isArray(req.body?.files) ? req.body.files : []) });
+    res.json({ violations: protectedViolations(Array.isArray(req.body?.files) ? req.body.files : []), saved: protectedPathsSaved() });
   }));
 
   // Repo-wide secret scan — credentials committed BEFORE ISL arrived, not just in the current diff.
@@ -59,16 +113,55 @@ export function mountGovernanceRoutes(app, { wrap }) {
   }));
 
   // Webhooks — let ISL notify the existing ops stack instead of demanding a watched dashboard.
-  app.get('/api/governance/webhooks', wrap((_req, res) => res.json({ hooks: listWebhooks(), events: WEBHOOK_EVENTS })));
-  app.post('/api/governance/webhooks', wrap((req, res) => res.json(addWebhook(req.body || {}))));
-  app.delete('/api/governance/webhooks/:id', wrap((req, res) => res.json({ removed: deleteWebhook(req.params.id) })));
+  app.get('/api/governance/webhooks', wrap((req, res) => {
+    const mail = mailServer();
+    res.json({
+      hooks: webhooksFor({ writer: can(ACTIVE_PROJECT_ID, req.user, 'governance.write') }), events: WEBHOOK_EVENTS, kinds: Object.keys(KINDS),
+      insideHosts: insideHosts(), digest: digestSending(), mailReady: !!mail.host, mail: req.user?.role === 'admin' ? mail : null,
+    });
+  }));
+  app.post('/api/governance/webhooks', wrap(async (req, res) => {
+    const added = await addWebhook(req.body || {});
+    audit('governance.webhook_added', { actor: actorOf(req), target: String(added.id), detail: { kind: req.body?.kind || 'webhook', name: req.body?.name || null } });
+    res.json(added);
+  }));
+  // The server the emails are sent through. It belongs to who runs ISL, like the hosts inside the network.
+  app.put('/api/governance/webhooks/mail', requireAdmin, wrap((req, res) => res.json(setMailServer(req.body || {}, actorOf(req)))));
+  app.put('/api/governance/webhooks/digest', wrap((req, res) => {
+    const next = setDigestSending(req.body || {});
+    audit('governance.digest_changed', { actor: actorOf(req), detail: { every: next.every, hour: next.hour, weekday: next.weekday } });
+    res.json(next);
+  }));
+  // The computers of this network that may be called. It opens the network of whoever runs ISL, so it is for an administrator.
+  app.put('/api/governance/webhooks/inside', requireAdmin, wrap((req, res) => {
+    const hosts = setInsideHosts(req.body?.hosts);
+    audit('governance.inside_hosts_changed', { actor: actorOf(req), detail: { hosts } });
+    res.json({ insideHosts: hosts });
+  }));
+  app.put('/api/governance/webhooks/:id', wrap(async (req, res) => {
+    const { id, enabled } = await changeWebhook(req.params.id, req.body || {});
+    audit('governance.webhook_changed', { actor: actorOf(req), target: String(id), detail: { changed: Object.keys(req.body || {}), enabled } });
+    res.json({ id, enabled });
+  }));
+  app.delete('/api/governance/webhooks/:id', wrap((req, res) => {
+    const answer = gone(req, removeWebhook(req.params.id));
+    if (answer.deleted) audit('governance.webhook_removed', { actor: actorOf(req), target: String(req.params.id) });
+    res.json(answer);
+  }));
+  app.post('/api/governance/webhooks/:id/test', wrap(async (req, res) => res.json(await tryWebhook(req.params.id))));
+  app.get('/api/governance/webhooks/:id/deliveries', wrap((req, res) => res.json({ list: deliveriesOf(req.params.id) })));
+  app.post('/api/governance/deliveries/:id/again', wrap(async (req, res) => res.json(await sendAgain(req.params.id))));
+
+  // What the agents read that was written to give them orders, or hidden from who reads.
+  app.get('/api/governance/injections', wrap((_req, res) => res.json({ list: listInjections() })));
+  app.delete('/api/governance/injections/:id', wrap((req, res) => { dismissInjection(req.params.id); res.json({ list: listInjections() }); }));
 
   /* ------------------------------ egress firewall ------------------------------ */
 
   // The data boundary: which models ISL may talk to, and the immutable record of what it sent.
   app.get('/api/governance/egress', wrap((_req, res) => {
     const policy = egressPolicy();
-    const active = providerActive();
+    const active = remoteByDefault();
     const current = classifyHost(active ? llm.baseUrl : ollama.host);
     res.json({
       policy,
@@ -97,7 +190,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.get('/api/governance/egress/ledger', wrap((req, res) => {
     res.json({
       entries: listEgress({
-        limit: Math.min(500, Math.max(1, Number(req.query?.limit) || 100)),
+        limit: listLimit(req.query?.limit, 100),
         decision: req.query?.decision || null,
         destination: req.query?.destination || null,
       }),
@@ -110,8 +203,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   // never be truncated — is not operable, and deleting rows outright would break verification
   // permanently. Sealing keeps continuity provable across the gap.
   app.post('/api/governance/egress/seal', wrap((req, res) => {
-    const actor = req.user?.email || req.user?.id || 'system';
-    res.json(sealEgressSegment({ upToId: Number(req.body?.upToId) || null, actor, note: req.body?.note || null }));
+    res.json(sealToFile('egress_ledger', sealEgressSegment, { upToId: sealUpTo(req.body), actor: actorOf(req), note: req.body?.note || null }));
   }));
 
   // Redaction preview — paste a prompt, see exactly what would leave. The only honest way for an
@@ -128,14 +220,13 @@ export function mountGovernanceRoutes(app, { wrap }) {
   // introduced are reported separately rather than counted as verified.
   app.get('/api/governance/audit', wrap((req, res) => {
     res.json({
-      entries: listAudit(Math.min(500, Math.max(1, Number(req.query?.limit) || 100))),
+      entries: listAudit(listLimit(req.query?.limit, 100)),
       chain: verifyAuditChain(),
     });
   }));
 
   app.post('/api/governance/audit/seal', wrap((req, res) => {
-    const actor = req.user?.email || req.user?.id || 'system';
-    res.json(sealAuditSegment({ upToId: Number(req.body?.upToId) || null, actor, note: req.body?.note || null }));
+    res.json(sealToFile('audit', sealAuditSegment, { upToId: sealUpTo(req.body), actor: actorOf(req), note: req.body?.note || null }));
   }));
 
   // Which landed changes can be evidenced.
@@ -183,7 +274,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
     if (!can(ACTIVE_PROJECT_ID, req.user, 'governance.write')) {
       return res.status(403).json({ error: 'your role in this project cannot freeze an evaluation set' });
     }
-    res.json(buildGoldenSet({ limit: Math.min(500, Number(req.body?.limit) || 200) }));
+    res.json(buildGoldenSet({ limit: listLimit(req.body?.limit, 200) }));
   }));
 
   /**
@@ -200,17 +291,19 @@ export function mountGovernanceRoutes(app, { wrap }) {
   /* ---------------------------- cost & capacity governance --------------------------- */
 
   // What ISL has consumed this period, whether a budget threshold is breached, and the forecast.
-  app.get('/api/governance/cost', wrap((_req, res) => {
+  app.get('/api/governance/cost', wrap((req, res) => {
     const state = budgetState();
-    // The two numbers a sponsor asks for, against real denominators from this project.
-    const landed = safeCount(() => listReviewQueue({ limit: 500 }).filter((i) => i.status === 'approved' || i.status === 'auto').length);
-    const health = safeCount(() => healthReport()?.delta ?? 0);
+    // The limits count from the start of the day or of the month; the charts can look further back.
+    const since = sinceDays(req.query?.days);
+    // The two numbers a sponsor asks for. Tokens, changes and health all count from the start of the period.
+    const landed = safeCount(() => landedSince(state.since));
+    const health = safeCount(() => healthMoveSince(state.since));
     res.json({
       state,
       rates: getRates(),
       breakdown: {
-        byPurpose: usageBreakdown({ groupBy: 'purpose' }),
-        byModel: usageBreakdown({ groupBy: 'model' }),
+        byPurpose: usageBreakdown({ groupBy: 'purpose', since }),
+        byModel: usageBreakdown({ groupBy: 'model', since }),
       },
       efficiency: efficiency({ landedChanges: landed, healthDelta: health }),
     });
@@ -236,7 +329,9 @@ export function mountGovernanceRoutes(app, { wrap }) {
   /* --------------------------------- policy-as-code --------------------------------- */
 
   app.get('/api/governance/policy', wrap((_req, res) => {
-    res.json({ policy: getPolicy(), outcomes: OUTCOMES, conditions: CONDITIONS });
+    // The names a rule can use, so that nobody has to remember how ISL spells them.
+    const known = { agents: loopAgents(), area: projectAreas().slice(0, 40) };
+    res.json({ policy: getPolicy(), outcomes: OUTCOMES, conditions: CONDITIONS, known });
   }));
 
   app.post('/api/governance/policy', wrap((req, res) => {
@@ -256,7 +351,8 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.post('/api/governance/policy/simulate', wrap((req, res) => {
     const draft = req.body?.policy || req.body;
     // Replay against the real queue: each past item carries the facts the evaluator needs.
-    const past = listReviewQueue({ limit: Math.min(500, Number(req.body?.limit) || 200) }).map((i) => ({
+    const queue = listReviewQueue({ limit: listLimit(req.body?.limit, 200) });
+    const past = queue.map((i) => ({
       id: i.id,
       title: i.title,
       status: i.status,
@@ -268,11 +364,12 @@ export function mountGovernanceRoutes(app, { wrap }) {
       agentTrust: i.trustLevel,
       filesChanged: i.filesChanged,
       additions: i.additions,
-      // The queue does not store the file list, so path rules cannot be simulated from history —
-      // stated in the response rather than silently reporting "no matches".
-      files: [],
+      files: i.files || [],
     }));
-    res.json({ ...simulate(draft, past), pathRulesSimulatable: false });
+    // The changes from before the queue kept the file names: a path rule cannot match those, and the answer
+    // says how many they are instead of reporting "no matches".
+    const withoutFiles = queue.filter((i) => !i.files).length;
+    res.json({ ...simulate(draft, past), withoutFiles, pathRulesSimulatable: withoutFiles < queue.length });
   }));
 
   /* -------------------------- roles & separation of duties -------------------------- */

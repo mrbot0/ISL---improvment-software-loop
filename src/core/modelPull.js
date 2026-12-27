@@ -139,8 +139,10 @@ export async function adoptModel(name, { roles = ROLE_KEYS, verify = true, alsoC
   const model = String(name || '').trim();
   if (!model) return { adopted: false, error: 'no model name given' };
 
-  const wanted = (Array.isArray(roles) ? roles : [roles]).filter((r) => ROLE_KEYS.includes(r));
-  if (!wanted.length) return { adopted: false, error: 'no valid role named' };
+  const asked = Array.isArray(roles) ? roles : [roles];
+  const wanted = asked.filter((r) => ROLE_KEYS.includes(r));
+  const chatOnly = alsoChat && !asked.length;
+  if (!wanted.length && !chatOnly) return { adopted: false, error: 'no valid role named' };
 
   let test = null;
   if (verify) {
@@ -156,12 +158,12 @@ export async function adoptModel(name, { roles = ROLE_KEYS, verify = true, alsoC
     }
   }
 
-  const patch = Object.fromEntries(wanted.map((r) => [r, model]));
+  const patch = { roles: Object.fromEntries(wanted.map((r) => [r, model])) };
   if (alsoChat) patch.chat = model;
   const config = setModelConfig(patch);
   applyModelConfig(); // live bindings — the next call uses it, no restart
 
-  lg.info(`adopted ${model} for ${wanted.join(', ')}${alsoChat ? ' + chat' : ''}`);
+  lg.info(`adopted ${model} for ${[...wanted, ...(alsoChat ? ['chat'] : [])].join(', ')}`);
   emit('model.adopted', { model, roles: wanted, chat: !!alsoChat });
   return { adopted: true, model, roles: wanted, tested: test, config };
 }

@@ -1,215 +1,184 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api.js';
-import { invalidateResource } from '../hooks.js';
+import { invalidateResource, useResource } from '../hooks.js';
 import { Empty, Spinner, ago } from './ui.jsx';
 import DiffViewer from './DiffViewer.jsx';
+import { asEntry, asInstructions, useLineComments } from './lineComments.js';
+import { useReviewKeys } from './runs/reviewKeys.js';
+import Icon from './Icon.jsx';
+import { Resource } from './Resource.jsx';
+import { RISK, TRUST, Tag } from './runs/pills.jsx';
+import { reasonsOf } from './runs/reviewReasons.js';
+import { nFiles } from './runs/words.js';
+import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
-/**
- * Approval inbox — a purpose-built surface for the human review loop (ISL_Frontend §15, P1).
- *
- * The queue list answers "what is waiting?". It does not answer the question a reviewer actually
- * has, which is "should I approve THIS?" — and that needs the diff, what depends on the files it
- * touches, why it was held, and whether this reviewer is even eligible to decide. Reading a list,
- * clicking through to a diff, and clicking back is the wrong shape for work you do twenty times in a
- * row, so this is keyboard-driven: j/k to move, a/r to decide, without the hands leaving the keys.
- *
- * The eligibility check is the important one. Segregation of duties is enforced server-side and
- * returns 409, but making someone discover a control by hitting it is a poor way to explain a rule —
- * so the reason is shown BEFORE they act, on the item, with the buttons disabled.
- */
-const RISK = { high: 'bg-rose-500/15 text-rose-300', medium: 'bg-amber-500/15 text-amber-300', low: 'bg-slate-600/20 text-slate-400' };
-const TRUST = { proven: 'bg-emerald-500/15 text-emerald-300', trusted: 'bg-sky-500/15 text-sky-300', probation: 'bg-slate-600/20 text-slate-400' };
+const same = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Who caused a change cannot approve it. The server refuses it anyway; saying so before the click is kinder. */
+const isMine = (item, user) => same(item.authoredBy, user?.email || user?.id);
 
-/** Why this reviewer may not decide this item — null when they may. */
-function ineligibility(item, user) {
-  if (!item) return null;
-  const me = (user?.email || user?.id || '').trim().toLowerCase();
-  const author = (item.authoredBy || '').trim().toLowerCase();
-  if (author && me && author === me) {
-    return 'You originated this change. Segregation of duties: the identity that authored a change cannot approve it.';
-  }
-  return null;
-}
+const RANK = { high: 0, medium: 1, low: 2 };
+/** The riskiest first; among equals, the one that has waited longest. */
+export const byRisk = (a, b) => (RANK[a.risk] ?? 3) - (RANK[b.risk] ?? 3) || a.id - b.id;
 
+const iApproved = (item, user) => !!item.approvals?.given.some((g) => same(g.by, user?.email || user?.id));
+
+const refusal = (e) => {
+  if (e.status === 409 && /already approved/.test(e.message)) return tr('You already approved it. The approvals still missing must come from other people.');
+  if (e.status === 409) return tr('You started this change, so somebody else has to decide it.');
+  if (e.status === 403) return tr('Your role cannot decide reviews in this project. Ask whoever manages it.');
+  if (e.status === 404) return tr('Somebody already decided this change.');
+  return tr('Not decided: {why}', { why: e.message });
+};
+
+/** The changes that wait for a person: why each one waits, what it does, and the decision. */
 export default function ReviewInbox({ items = [], user, toast }) {
-  const [idx, setIdx] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [detail, setDetail] = useState(null); // { id, loading, diff }
-  const [showHelp, setShowHelp] = useState(false);
-  const listRef = useRef(null);
+  const [selected, setSelected] = useState(null);
+  const [decided, setDecided] = useState(() => new Set());
+  const [refused, setRefused] = useState({}); // item id → why the server said no
+  const [busy, setBusy] = useState(null); // { id, verdict }
+  // Kept here by id, not in the panel: the panel goes away when another change is opened or the list refreshes.
+  const [notes, setNotes] = useState({});
 
-  const pending = items.filter((i) => i.status === 'pending');
-  const current = pending[Math.min(idx, pending.length - 1)] || null;
-  const blocked = ineligibility(current, user);
+  const waiting = items.filter((i) => i.status === 'pending' && !decided.has(i.id)).sort(byRisk);
+  // The choice is kept by id. By position, a change that arrives while you read would take the place of
+  // the one on screen, and the buttons would decide that instead.
+  if (selected == null && waiting.length) setSelected(waiting[0].id);
+  const current = waiting.find((i) => i.id === selected);
+  useReviewKeys({ ids: waiting.map((i) => i.id), current: selected, onSelect: setSelected });
 
-  // Load the selected change's diff. The queue carries no diff (it would make the list payload
-  // enormous), so it is fetched per selection.
-  useEffect(() => {
-    if (!current?.iterationId) return setDetail(null);
-    let cancelled = false;
-    setDetail({ id: current.iterationId, loading: true });
-    api.iteration(current.iterationId)
-      .then((it) => { if (!cancelled) setDetail({ id: current.iterationId, diff: it?.diff || it?.iteration?.diff || '' }); })
-      .catch(() => { if (!cancelled) setDetail({ id: current.iterationId, diff: '' }); });
-    return () => { cancelled = true; };
-  }, [current?.iterationId]);
-
-  const decide = async (verdict) => {
-    if (!current || busy) return;
-    if (blocked) return toast?.(blocked, { type: 'warn' });
-    setBusy(true);
+  const decide = async (item, verdict, comments) => {
+    setBusy({ id: item.id, verdict });
+    setRefused(({ [item.id]: _, ...rest }) => rest);
     try {
-      await api.decideReview(current.id, verdict);
-      invalidateResource('review:queue');
-      toast?.(verdict === 'approve' ? 'Change approved' : 'Change rejected', { type: verdict === 'approve' ? 'success' : 'warn' });
-      setIdx((i) => Math.min(i, Math.max(0, pending.length - 2)));
+      const written = comments.list;
+      const note = verdict === 'reject' && [notes[item.id]?.trim(), written.length ? asInstructions(written) : ''].filter(Boolean).join('\n');
+      const answer = await (note ? api.decideReview(item.id, verdict, note) : api.decideReview(item.id, verdict));
+      if (answer?.status === 'pending') {
+        toast?.(answer.approvals.missing === 1 ? tr('Your approval is recorded. One more person has to approve it.') : tr('Your approval is recorded. {n} more people have to approve it.', { n: answer.approvals.missing }), { type: 'success' });
+        return;
+      }
+      setNotes(({ [item.id]: _, ...rest }) => rest);
+      const at = waiting.findIndex((i) => i.id === item.id);
+      setSelected((waiting[at + 1] || waiting[at - 1])?.id ?? null);
+      setDecided((d) => new Set(d).add(item.id));
+      // Approved, but not perfect: what was written next to the lines is work to do, not a reason to refuse.
+      if (verdict === 'approve' && written.length) await api.addFeature(asEntry(written, item.title));
+      comments.clear();
+      toast?.(verdict === 'approve' ? tr('Change approved') : tr('Change rejected'), { type: 'success' });
     } catch (e) {
-      // A 409 is the segregation-of-duties control firing, not a failure — say which.
-      toast?.(e.message || 'Failed', { type: 'error' });
+      setRefused((r) => ({ ...r, [item.id]: refusal(e) }));
     } finally {
-      setBusy(false);
+      setBusy(null);
+      invalidateResource('review:*');
     }
   };
 
-  // Keyboard driving. Ignored while typing so the shortcuts cannot fire from a search box.
-  useEffect(() => {
-    const onKey = (e) => {
-      const t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const k = e.key.toLowerCase();
-      if (k === 'j' || e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, pending.length - 1)); }
-      else if (k === 'k' || e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)); }
-      else if (k === 'a') { e.preventDefault(); decide('approve'); }
-      else if (k === 'r') { e.preventDefault(); decide('reject'); }
-      else if (k === '?') { e.preventDefault(); setShowHelp((s) => !s); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pending.length, current?.id, busy, blocked]);
-
-  // Keep the selected row visible when moving by keyboard.
-  useEffect(() => {
-    listRef.current?.querySelector('[data-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [idx]);
-
-  if (!pending.length) {
-    return <div className="card"><div className="px-3 py-10"><Empty icon="✓" title="Nothing awaiting review" hint="Risky or low-trust changes appear here. Trusted agents' low-risk work auto-lands." /></div></div>;
+  if (!waiting.length) {
+    return <div className="card"><Empty icon="check" title={tr('No change is waiting for you')} hint={tr('Risky changes, and those of agents still on trial, wait here. The others go ahead on their own.')} /></div>;
   }
 
   return (
-    <div className="card overflow-hidden">
-      <div className="card-head flex-wrap gap-y-1">
-        <span className="card-title">Approval inbox</span>
-        <span className="ml-2 text-[11px] text-slate-500">{idx + 1} of {pending.length}</span>
-        <div className="flex-1" />
-        <button onClick={() => setShowHelp((s) => !s)} className="btn-ghost text-[11px]" title="Keyboard shortcuts">⌨ j/k · a/r · ?</button>
-      </div>
+    <div className="card overflow-hidden lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+      <ul className="max-h-[40vh] divide-y divide-ink-800 overflow-y-auto border-b border-ink-800 lg:max-h-[75vh] lg:border-b-0 lg:border-r" aria-label={tr('Changes to review')}>
+        {waiting.map((item) => {
+          const reasons = reasonsOf(item);
+          return (
+            <li key={item.id}>
+              <button type="button" onClick={() => setSelected(item.id)} aria-current={item.id === selected || undefined} className={`block w-full px-3 py-2.5 text-left ${item.id === selected ? 'bg-ink-800/70' : 'hover:bg-ink-800/40'}`}>
+                <span className="flex items-center gap-2">
+                  <Tag of={RISK} is={item.risk} />
+                  {isMine(item, user) && <span className="pill bg-amber-500/15 text-amber-300">{tr('yours')}</span>}
+                  <span className="ml-auto text-[11px] text-slate-500">{ago(item.createdAt)}</span>
+                </span>
+                <span className="mt-1 line-clamp-2 text-[12px] font-medium text-slate-200">{item.title}</span>
+                <span className="mt-0.5 line-clamp-2 text-[11px] text-slate-400">{reasons[0].text}{reasons.length > 1 && ` ${reasons.length === 2 ? tr('And 1 more reason.') : tr('And {n} more reasons.', { n: reasons.length - 1 })}`}</span>
+                {refused[item.id] && <span className="mt-1 block text-[11px] text-rose-300"><Icon name="x" /> {refused[item.id]}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
 
-      {showHelp && (
-        <div className="border-b border-ink-800 bg-ink-950/60 px-3 py-2 text-[11px] text-slate-400">
-          <b className="text-slate-300">j</b> / <b className="text-slate-300">↓</b> next · <b className="text-slate-300">k</b> / <b className="text-slate-300">↑</b> previous ·
-          <b className="text-slate-300"> a</b> approve · <b className="text-slate-300">r</b> reject · <b className="text-slate-300">?</b> toggle this help
+      {current ? (
+        <Change key={current.id} item={current} mine={isMine(current, user)} approved={iApproved(current, user)} refusal={refused[current.id]} busy={busy} onDecide={decide} note={notes[current.id] || ''} onNote={(text) => setNotes((all) => ({ ...all, [current.id]: text }))} />
+      ) : (
+        <div className="grid place-items-center gap-2 p-6 text-center" role="status">
+          <p className="text-[13px] text-slate-300">{tr('Somebody else decided the change you were reading.')}</p>
+          <button type="button" onClick={() => setSelected(waiting[0].id)} className="btn-primary">{tr('Go to the next one')}</button>
         </div>
       )}
+    </div>
+  );
+}
 
-      <div className="grid gap-0 lg:grid-cols-[minmax(0,320px)_1fr]">
-        {/* The queue */}
-        <div ref={listRef} className="max-h-[65vh] divide-y divide-ink-800 overflow-y-auto border-b border-ink-800 lg:border-b-0 lg:border-r">
-          {pending.map((it, i) => {
-            const selected = i === idx;
-            const mine = !!ineligibility(it, user);
-            return (
-              <button
-                key={it.id}
-                data-selected={selected}
-                onClick={() => setIdx(i)}
-                className={`block w-full px-3 py-2 text-left ${selected ? 'bg-ink-800/70' : 'hover:bg-ink-900'}`}
-              >
-                <div className="flex items-center gap-2">
-                  <span className={`pill ${RISK[it.risk] || RISK.low}`}>{it.risk}</span>
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-slate-200">{it.title}</span>
-                  {mine && <span className="pill bg-amber-500/15 text-amber-300" title="You authored this — you cannot approve it">yours</span>}
-                </div>
-                <div className="mt-0.5 flex flex-wrap gap-x-2 text-[10px] text-slate-600">
-                  <span className="font-mono">{it.commitSha?.slice(0, 8) || `#${it.iterationId}`}</span>
-                  <span>{it.agent}</span>
-                  <span>+{it.additions}/−{it.deletions}</span>
-                  <span>{ago(it.createdAt)}</span>
-                </div>
-              </button>
-            );
-          })}
+function Change({ item, mine, approved, refusal: refused, busy, onDecide, note, onNote }) {
+  const comments = useLineComments(`review:${item.id}`);
+  const deciding = busy?.id === item.id ? busy.verdict : null;
+  const blocked = !!busy || mine;
+  const rules = item.policy?.matched || [];
+  return (
+    <div className="flex min-w-0 flex-col">
+      <div className="space-y-2.5 border-b border-ink-800 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tag of={RISK} is={item.risk} />
+          <Tag of={TRUST} is={item.trustLevel} />
+          <span className="text-[11px] text-slate-500">
+            {[item.agent, nFiles(item.filesChanged ?? 0), `+${item.additions ?? 0}/−${item.deletions ?? 0}`].filter(Boolean).join(' · ')} {item.commitSha && <code className="font-mono">{item.commitSha.slice(0, 8)}</code>}
+          </span>
         </div>
+        <h3 className="text-[14px] font-semibold text-white">{item.title}</h3>
 
-        {/* The change */}
-        <div className="flex min-h-0 flex-col">
-          {current && (
-            <>
-              <div className="border-b border-ink-800 px-3 py-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`pill ${RISK[current.risk] || RISK.low}`}>{current.risk}</span>
-                  {current.sensitive && <span className="pill bg-rose-500/15 text-rose-300">sensitive</span>}
-                  <span className={`pill ${TRUST[current.trustLevel] || TRUST.probation}`}>{current.trustLevel}</span>
-                  <span className="min-w-0 flex-1 truncate text-[13px] text-slate-100">{current.title}</span>
-                </div>
-                <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-slate-600">
-                  <span className="font-mono">{current.commitSha?.slice(0, 10) || ''}</span>
-                  <span>{current.agent}</span>
-                  <span>{current.filesChanged} file(s) · +{current.additions}/−{current.deletions}</span>
-                  {/* Null authoredBy means the autonomous loop originated it — worth stating, since
-                      it is why anyone eligible may decide. */}
-                  <span>origin: {current.authoredBy || 'autonomous loop'}</span>
-                </div>
-
-                {current.reasons?.length > 0 && (
-                  <div className="mt-1.5 text-[11px] text-slate-400">held because: {current.reasons.join(' · ')}</div>
-                )}
-
-                {/* Which organisational rule held it, and under which policy version. */}
-                {current.policy?.matched?.length > 0 && (
-                  <div className="mt-1 text-[11px] text-sky-300/90">
-                    policy v{current.policy.version}: {current.policy.matched.map((m) => m.id).join(', ')}
-                    {current.policy.blocked && <span className="ml-1 text-rose-300">· blocked from auto-promotion</span>}
-                    {current.policy.approvals > 1 && <span className="ml-1 text-slate-400">· requires {current.policy.approvals} approvals</span>}
-                  </div>
-                )}
-
-                {blocked && (
-                  <div className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-200">
-                    ⚖ {blocked}
-                  </div>
-                )}
-
-                <div className="mt-2 flex gap-2">
-                  <button
-                    disabled={busy || !!blocked}
-                    onClick={() => decide('approve')}
-                    className="rounded-md bg-emerald-600/80 px-3 py-1 text-[12px] text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
-                    title={blocked || 'Approve (a)'}
-                  >
-                    {busy ? <Spinner /> : '✓'} Approve <span className="opacity-60">a</span>
-                  </button>
-                  <button
-                    disabled={busy || !!blocked}
-                    onClick={() => decide('reject')}
-                    className="rounded-md bg-rose-600/70 px-3 py-1 text-[12px] text-white hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
-                    title={blocked || 'Reject (r)'}
-                  >
-                    ✕ Reject <span className="opacity-60">r</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="min-h-0 flex-1" style={{ height: '52vh' }}>
-                {detail?.loading
-                  ? <div className="grid h-full place-items-center"><Spinner /></div>
-                  : <DiffViewer diff={detail?.diff || ''} />}
-              </div>
-            </>
+        <div>
+          <h4 className="text-[11px] text-slate-500">{tr('Why it is waiting')}</h4>
+          <ul className="mt-0.5 space-y-1">
+            {reasonsOf(item).map((r, i) => (
+              <li key={i} className="text-[12px] text-slate-300">{r.text}{r.detail && <span className="block break-words text-[11px] text-slate-500">{say(r.detail)}</span>}</li>
+            ))}
+          </ul>
+          {(item.policy?.blocked || item.manualRelease) && <p className="mt-1 text-[12px] text-rose-300">{tr('A rule keeps this change from ever being released on its own.')}</p>}
+          {item.approvals?.required > 1 && (
+            <p className="mt-1 text-[12px] text-amber-300">
+              {tr('Your rules ask for {n} approvals.', { n: item.approvals.required })} {item.approvals.missing === 1 ? tr('One is missing.') : tr('{n} are missing.', { n: item.approvals.missing })}
+              {item.approvals.given.length > 0 && <> {tr('Approved so far by: {names}.', { names: item.approvals.given.map((g) => g.by).join(', ') })}</>}
+            </p>
           )}
+          {rules.length > 0 && item.policy?.version != null && <p className="mt-1 text-[11px] text-slate-500">{tr('Version {n} of your rules', { n: item.policy.version })}</p>}
         </div>
+
+        {mine && !refused && <p className="rounded-lg border border-amber-900/50 bg-amber-950/30 px-2.5 py-1.5 text-[12px] text-amber-300">{tr('You started this change, so somebody else has to decide it.')}</p>}
+        {refused && <p role="alert" className="rounded-lg border border-rose-900/50 bg-rose-950/30 px-2.5 py-1.5 text-[12px] text-rose-300">{refused}</p>}
+
+        {approved && !refused && <p className="text-[12px] text-slate-400">{tr('You already approved it. The approvals still missing must come from other people.')}</p>}
+
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-medium text-slate-400">{tr('If you reject it, why? (optional)')}</span>
+          <textarea className="input" rows={2} maxLength={1000} value={note} disabled={mine} onChange={(e) => onNote(e.target.value)} />
+          <span className="mt-1 block text-[11px] text-slate-500">{tr('The agent reads it before its next work, so say what to do instead.')}</span>
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={blocked || approved} data-review="approve" onClick={() => onDecide(item, 'approve', comments)} className="btn-primary">{deciding === 'approve' ? <Spinner /> : <Icon name="check" />} {tr('Approve')}</button>
+          <button type="button" disabled={blocked} data-review="reject" onClick={() => onDecide(item, 'reject', comments)} className="btn-danger">{deciding === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
+        </div>
+        {comments.list.length > 0 && (
+          <p role="status" className="text-[12px] text-sky-300">
+            {comments.list.length === 1 ? tr('1 comment on the lines.') : tr('{n} comments on the lines.', { n: comments.list.length })} {tr('If you reject the change, the agent reads them as the reason. If you approve it, they become an entry of the backlog.')}
+          </p>
+        )}
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          {tr('The change is already on the work branch. If you reject it, it is not released on its own and the agent learns to avoid it, but the code stays there until you undo it.')}
+        </p>
+      </div>
+      <div className="h-[55vh] min-h-0">
+        {item.iterationId ? <Diff run={item.iterationId} comments={mine ? null : comments} /> : <Empty icon="file" title={tr('No run is linked to this change, so there is no diff to show.')} />}
       </div>
     </div>
   );
+}
+
+/** A diff that could not be loaded says so: an empty panel would look like a change with nothing in it. */
+function Diff({ run, comments }) {
+  const res = useResource(`iteration:${run}`, () => api.iteration(run));
+  return res.data ? <DiffViewer diff={res.data.diff} comments={comments} /> : <div className="p-4"><Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id: run })} /></div>;
 }

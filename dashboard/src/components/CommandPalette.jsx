@@ -1,167 +1,198 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useFocusTrap } from '../useFocusTrap.js';
+import { t as tr } from '../i18n.js';
 import { ABSORBED_LABELS, MERGED_ROUTES } from '../merged.js';
+import { pageOf } from '../pages.js';
+import { say } from '../serverText.js';
+import { targetOf } from './runs/noticeTarget.js';
+import { ago } from './ui.jsx';
+import Icon from './Icon.jsx';
+
+const KIND = {
+  view: { icon: 'right', label: 'Pages' },
+  action: { icon: 'bolt', label: 'Actions' },
+  proposal: { icon: 'proposal', label: 'Proposals' },
+  iteration: { icon: 'runs', label: 'Runs' },
+  code: { icon: 'file', label: 'Code' },
+  lesson: { icon: 'memory', label: 'Lessons' },
+  change: { icon: 'branch', label: 'Landed changes' },
+  backlog: { icon: 'list', label: 'Backlog' },
+  notification: { icon: 'bell', label: 'Notifications' },
+  log: { icon: 'terminal', label: 'Logs' },
+  record: { icon: 'scale', label: 'Record' },
+};
+const MAX_SHOWN = 60;
 
 /**
- * Ctrl/Cmd-K command palette: fuzzy-jump to any view, run an action, search live data
- * (proposals, iterations, backlog) — and search the hybrid KNOWLEDGE INDEX (the codebase's
- * files/symbols plus the fleet's learned lessons and past changes), so grounded search is one
- * keystroke away from anywhere instead of buried inside a page. Keyboard-first.
+ * Ctrl/Cmd-K: go to any page, run an action, find a run or a proposal, and search the knowledge index
+ * (the project's files and symbols, the fleet's lessons, past changes) from anywhere.
+ *
+ * `tabs` names the tabs this user can open; without it, every tab that is not a page of its own.
  */
-export default function CommandPalette({ open, onClose, nav, actions, data, onNavigate }) {
+export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LABELS, actions, data, onNavigate, onOpenProposal }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
-  const trapRef = useFocusTrap(open, onClose);
   const [knowledge, setKnowledge] = useState(null);
+  const [records, setRecords] = useState([]);
   const [searching, setSearching] = useState(false);
-  const inputRef = useRef(null);
+  const trapRef = useFocusTrap(open, onClose);
+  const listRef = useRef(null);
+  const id = useId();
 
   useEffect(() => {
-    if (open) {
-      setQ('');
-      setActive(0);
-      setKnowledge(null);
-      setTimeout(() => inputRef.current?.focus(), 10);
-    }
+    if (!open) return;
+    setQ('');
+    setActive(0);
+    setKnowledge(null);
+    setRecords([]);
   }, [open]);
 
-  // Debounced knowledge lookup — the codebase is far larger than the local lists, so it is the
-  // answer to "where is X handled?" that the palette could not give before.
+  // The words themselves, in everything ISL wrote down: quick, so it does not wait for the search in the code.
   useEffect(() => {
-    if (!open || q.trim().length < 3) { setKnowledge(null); return undefined; }
-    const t = setTimeout(async () => {
+    if (!open || q.trim().length < 2) { setRecords([]); return undefined; }
+    let current = true;
+    const timer = setTimeout(async () => {
+      const found = await api.search(q.trim()).catch(() => null);
+      if (current) setRecords(found?.results || []);
+    }, 150);
+    return () => { current = false; clearTimeout(timer); };
+  }, [q, open]);
+
+  // The codebase is far larger than the local lists, so "where is X handled?" is asked to the server.
+  useEffect(() => {
+    if (!open || q.trim().length < 3) { setKnowledge(null); setSearching(false); return undefined; }
+    let current = true; // an answer to an earlier query must not replace the one for this one
+    const timer = setTimeout(async () => {
       setSearching(true);
-      try { setKnowledge(await api.knowledge(q.trim())); } catch { setKnowledge(null); } finally { setSearching(false); }
+      const found = await api.knowledge(q.trim()).catch(() => null);
+      if (!current) return;
+      setKnowledge(found);
+      setSearching(false);
     }, 350);
-    return () => clearTimeout(t);
+    return () => { current = false; clearTimeout(timer); };
   }, [q, open]);
 
   const items = useMemo(() => {
-    const list = [];
-    /*
-     * Views. `keywords` carries the route id alongside the label, because the label is what the
-     * page is called TODAY and the query is usually what it was called when the operator learned
-     * it: "telemetry" now reads "Cost & tokens", "health" reads "Metrics", "deploy" reads
-     * "Promote". Matching the label alone answers "no such page" to a page that is right there.
-     */
-    for (const n of nav) list.push({ kind: 'view', label: `Go to ${n.label}`, keywords: n.id, hint: 'view', run: () => onNavigate(n.id) });
-    // Pages that became tabs inside another page. Without these, merging removed eight
-    // destinations from the palette, and typing the name someone has always used would find
-    // nothing — indistinguishable from the feature having been deleted.
-    for (const [id, label] of Object.entries(ABSORBED_LABELS)) {
-      list.push({ kind: 'view', label: `Go to ${label}`, keywords: id, hint: `in ${MERGED_ROUTES[id].page}`, run: () => onNavigate(id) });
-    }
-    // Actions
-    for (const a of actions) list.push({ kind: 'action', label: a.label, hint: a.hint || 'action', run: a.run });
-    // Live data search (only when there's a query)
     const query = q.trim().toLowerCase();
-    if (query) {
-      for (const p of data.proposals || []) {
-        if (p.title.toLowerCase().includes(query)) list.push({ kind: 'proposal', label: `#${p.id} ${p.title}`, hint: 'proposal', run: () => onNavigate('proposals') });
-      }
-      for (const it of data.iterations || []) {
-        if ((it.planTitle || '').toLowerCase().includes(query)) list.push({ kind: 'iteration', label: `Iteration #${it.id}: ${it.planTitle}`, hint: `score ${it.scores?.total ?? '—'}`, run: () => onNavigate('iterations') });
-      }
-      for (const f of data.features || []) {
-        if (f.title.toLowerCase().includes(query)) list.push({ kind: 'feature', label: f.title, hint: 'backlog', run: () => onNavigate('backlog') });
-      }
+    /*
+     * `keywords` holds the route id and the English name beside the translated label: the query is often
+     * what the page was called when the person learned it — "telemetry" reads "Cost & tokens" today.
+     */
+    const list = [
+      ...nav.map((n) => ({ kind: 'view', icon: n.icon, label: tr(n.label), keywords: `${n.id} ${n.label}`, run: () => onNavigate(n.id) })),
+      ...Object.entries(tabs).map(([tab, label]) => {
+        const host = pageOf(tab);
+        return { kind: 'view', icon: host?.tabs.find((x) => x.id === tab)?.icon, label: tr(label), keywords: `${tab} ${label}`, hint: host ? tr(host.label) : MERGED_ROUTES[tab]?.page, run: () => onNavigate(tab) };
+      }),
+      ...actions.map((a) => ({ kind: 'action', label: a.label, hint: a.hint, run: a.run })),
+    ];
+    if (!query) return list;
+
+    for (const p of data.proposals || []) list.push({ kind: 'proposal', key: `proposal:${p.id}`, label: `#${p.id} ${p.title}`, run: () => (onOpenProposal ? onOpenProposal(p.id) : onNavigate('proposals')) });
+    for (const it of data.iterations || []) {
+      if (it.planTitle) list.push({ kind: 'iteration', key: `run:${it.id}`, label: `#${it.id} ${it.planTitle}`, hint: it.scores?.total != null ? String(it.scores.total) : undefined, run: () => onNavigate(`iterations/${it.id}`) });
     }
 
-    if (!query) return list;
-    // Simple subsequence fuzzy match + rank by match position.
-    // Ranked on the label so the visible text still drives the order, but matched on the label plus
-    // its keywords so an old name finds the page it moved into.
-    const hay = (it) => `${it.label} ${it.keywords || ''}`.toLowerCase();
-    const scored = list
-      .map((it) => ({ it, i: it.label.toLowerCase().indexOf(query), h: hay(it).indexOf(query) }))
-      .filter((x) => x.h !== -1 || fuzzy(hay(x.it), query))
-      .sort((a, b) => (a.i === -1 ? 999 : a.i) - (b.i === -1 ? 999 : b.i));
-    const local = scored.map((x) => x.it);
+    // Ranked by the visible label, matched on the label plus its keywords.
+    const rank = (it) => {
+      const label = it.label.toLowerCase();
+      const at = label.indexOf(query);
+      if (at !== -1) return at;
+      const all = `${label} ${(it.keywords || '').toLowerCase()}`;
+      if (all.includes(query)) return 500;
+      return ['view', 'action'].includes(it.kind) && fuzzy(all, query) ? 900 : null;
+    };
+    const local = list.map((it) => ({ it, r: rank(it) })).filter((x) => x.r !== null).sort((a, b) => a.r - b.r).map((x) => x.it);
 
-    // Knowledge hits go last — they answer "where is this in the code?" rather than "take me there".
-    const know = (knowledge?.results || []).slice(0, 8).map((r) => ({
-      kind: r.kind === 'memory' ? 'lesson' : r.kind === 'change' ? 'change' : 'code',
-      label: r.title,
-      hint: r.kind === 'memory' ? (r.snippet || 'lesson') : r.kind === 'change' ? `${r.sha || ''} score ${r.changeScore ?? '—'}` : (r.symbols?.slice(0, 4).join(' · ') || 'file'),
-      run: () => onNavigate(r.kind === 'memory' ? 'memory' : r.kind === 'change' ? 'summary' : 'explorer'),
-    }));
-    return [...local, ...know];
-  }, [q, nav, actions, data, onNavigate, knowledge]);
+    // Last: these answer "where is this in the code?", not "take me there".
+    const found = (knowledge?.results || []).slice(0, 8).map((r) => (
+      r.kind === 'memory' ? { kind: 'lesson', label: r.title, hint: r.snippet, run: () => onNavigate('memory') }
+        : r.kind === 'change' ? { kind: 'change', label: r.title, hint: r.sha, run: () => onNavigate('summary') }
+          : { kind: 'code', label: r.title, hint: r.symbol ? `${r.symbol} · ${r.line}` : r.symbols?.slice(0, 4).join(' · '), run: () => onNavigate('explorer') }));
+    // What the page already had is not shown twice.
+    const there = new Set(local.map((it) => it.key).filter(Boolean));
+    const written = records.map((r) => recordItem(r, onNavigate, onOpenProposal)).filter((it) => !there.has(it.key));
+    return [...local, ...written, ...found].slice(0, MAX_SHOWN);
+  }, [q, nav, tabs, actions, data, onNavigate, onOpenProposal, knowledge, records]);
 
-  useEffect(() => {
-    if (active >= items.length) setActive(0);
-  }, [items, active]);
+  const at = Math.min(active, Math.max(0, items.length - 1));
+  useEffect(() => { listRef.current?.querySelector('[data-active]')?.scrollIntoView?.({ block: 'nearest' }); }, [at, items]);
 
   if (!open) return null;
 
   const choose = (it) => {
-    it?.run();
+    if (!it) return;
     onClose();
+    it.run();
+  };
+  const onKeyDown = (e) => {
+    const move = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (move !== undefined && items.length) { e.preventDefault(); setActive((move + items.length) % items.length); } else if (e.key === 'Enter') { e.preventDefault(); choose(items[at]); }
   };
 
-  /*
-   * The palette had focus-on-open and Escape but no dialog role and no trap, so Tab from the
-   * results list walked out into the page behind it. It is the one overlay reached by keyboard
-   * shortcut rather than by clicking, which makes it the one most likely to be driven entirely
-   * without a mouse.
-   */
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 pt-[12vh] backdrop-blur-sm"
-      onClick={onClose}
-      ref={trapRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Command palette"
-      tabIndex={-1}
-    >
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-ink-700 bg-ink-900 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <input
-          ref={inputRef}
-          // The search field, not the first button — the palette exists to be typed into.
-          data-autofocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, items.length - 1)); }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-            else if (e.key === 'Enter') { e.preventDefault(); choose(items[active]); }
-            else if (e.key === 'Escape') onClose();
-          }}
-          placeholder="Go to a page, run an action, or search the codebase…"
-          className="w-full border-b border-ink-800 bg-transparent px-4 py-3.5 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none"
-        />
-        <ul className="max-h-80 overflow-auto py-1">
-          {!items.length && <li className="px-4 py-6 text-center text-xs text-slate-600">No matches.</li>}
-          {items.slice(0, 40).map((it, i) => (
-            <li key={i}>
-              <button
-                onMouseEnter={() => setActive(i)}
-                onClick={() => choose(it)}
-                className={`flex w-full items-center gap-3 px-4 py-2 text-left text-[13px] ${i === active ? 'bg-ink-800 text-white' : 'text-slate-300'}`}
-              >
-                <span className="text-[10px] uppercase tracking-wide text-slate-600">{KIND[it.kind] || '›'}</span>
-                <span className="flex-1 truncate">{it.label}</span>
-                <span className="text-[10px] text-slate-600">{it.hint}</span>
-              </button>
+    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-3 pt-[12vh] backdrop-blur-sm" onClick={onClose} ref={trapRef} role="dialog" aria-modal="true" aria-label={tr('Search or run…')} tabIndex={-1}>
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-ink-700 bg-ink-900" style={{ boxShadow: 'var(--elev-3)' }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2.5 border-b border-ink-800 px-4 text-slate-500">
+          <Icon name="search" />
+          <input
+            data-autofocus
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={`${id}-list`}
+            aria-activedescendant={items.length ? `${id}-${at}` : undefined}
+            aria-label={tr('Search or run…')}
+            value={q}
+            onChange={(e) => { setQ(e.target.value); setActive(0); }}
+            onKeyDown={onKeyDown}
+            placeholder={tr('Go to a page, run an action, or search the codebase…')}
+            className="w-full bg-transparent py-3.5 text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none"
+          />
+        </div>
+        <ul ref={listRef} id={`${id}-list`} role="listbox" aria-label={tr('Results')} className="max-h-[50vh] overflow-auto p-1.5">
+          {items.map((it, i) => (
+            <li
+              key={`${it.kind}-${it.label}-${i}`}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === at}
+              data-active={i === at ? '' : undefined}
+              onMouseMove={() => i !== at && setActive(i)}
+              onClick={() => choose(it)}
+              className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] ${i === at ? 'bg-ink-800 text-white' : 'text-slate-300'}`}
+            >
+              <span className="text-slate-500" title={tr(KIND[it.kind].label)}><Icon name={it.icon || KIND[it.kind].icon} /></span>
+              <span className="min-w-0 flex-1 truncate">{it.label}</span>
+              {it.hint && <span className="max-w-[45%] truncate text-[11px] text-slate-500">{it.hint}</span>}
             </li>
           ))}
         </ul>
-        <div className="flex items-center gap-3 border-t border-ink-800 px-4 py-2 text-[10px] text-slate-600">
-          <span><kbd className="rounded bg-ink-800 px-1">↑↓</kbd> navigate</span>
-          <span><kbd className="rounded bg-ink-800 px-1">↵</kbd> select</span>
-          <span><kbd className="rounded bg-ink-800 px-1">esc</kbd> close</span>
-          <div className="flex-1" />
-          {searching && <span>searching the codebase…</span>}
-          {!searching && knowledge?.stats && <span>{knowledge.stats.documents} docs · {knowledge.mode || 'lexical'}</span>}
+        {!items.length && <p className="px-4 pb-6 pt-4 text-center text-[12px] text-slate-500">{searching ? tr('Searching the codebase…') : tr('Nothing matches')}</p>}
+        <div className="flex items-center gap-3 border-t border-ink-800 px-4 py-2 text-[11px] text-slate-500" role="status">
+          <span><kbd>↑↓</kbd> {tr('move')}</span>
+          <span><kbd>↵</kbd> {tr('open')}</span>
+          <span><kbd>Esc</kbd> {tr('close')}</span>
+          <span className="flex-1 text-right">{searching ? tr('Searching the codebase…') : knowledge?.stats ? tr('{n} documents indexed', { n: knowledge.stats.documents }) : ''}</span>
         </div>
       </div>
     </div>
   );
 }
 
-const KIND = { view: 'go', action: 'run', proposal: 'prop', iteration: 'iter', feature: 'feat', code: 'code', lesson: 'lesson', change: 'change' };
+/** Where each thing found is opened: at the thing itself, not at the page that lists it. */
+function recordItem(r, onNavigate, onOpenProposal) {
+  const item = { key: `${r.kind}:${r.id}`, hint: ago(r.at) };
+  const find = (page, more = '') => () => onNavigate(`${page}?${more}find=${encodeURIComponent(r.title.slice(0, 80))}`);
+  switch (r.kind) {
+    case 'run': return { ...item, kind: 'iteration', label: `#${r.id} ${r.title || tr('no plan')}`, run: () => onNavigate(`iterations/${r.id}`) };
+    case 'proposal': return { ...item, kind: 'proposal', label: `#${r.id} ${r.title}`, run: () => (onOpenProposal ? onOpenProposal(r.id) : onNavigate('proposals')) };
+    case 'backlog': return { ...item, kind: 'backlog', label: r.title, run: find('backlog', `status=${r.status}&`) };
+    case 'notification': return { ...item, kind: 'notification', label: say(r.title), run: () => onNavigate(targetOf({ link: r.link, kind: r.about }) || 'notifications') };
+    case 'log': return { ...item, kind: 'log', label: r.title, hint: `${r.source} · ${ago(r.at)}`, run: find('logs') };
+    default: return { ...item, kind: 'record', label: [r.title, r.target].filter(Boolean).join(' · '), hint: `${r.actor || ''} · ${ago(r.at)}`, run: () => onNavigate('governance?show=record') };
+  }
+}
 
 function fuzzy(str, q) {
   let i = 0;

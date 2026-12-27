@@ -91,9 +91,6 @@ export function latestPlan(cloud) {
   return r ? rowToPlan(r) : null;
 }
 
-export const listPlansForCloud = (cloud, limit = 10) =>
-  db.prepare('SELECT * FROM deploy_plans WHERE cloud = ? ORDER BY id DESC LIMIT ?').all(cloud, limit).map(rowToPlan);
-
 /* ----------------------------- tf findings -------------------------------- */
 
 export function addTerraformFinding(f) {

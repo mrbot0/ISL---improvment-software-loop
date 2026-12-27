@@ -1,101 +1,98 @@
-import { useEffect, useRef, useState } from 'react';
-import { Empty, ago } from './ui.jsx';
+import { useState } from 'react';
+import { ago } from './ui.jsx';
+import Icon from './Icon.jsx';
+import { Panel } from './metrics/parts.jsx';
+import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
-/** How each durable event renders. Token streams never reach this component. */
-const RENDER = {
-  'agent.started': (e) => [`▶`, 'text-emerald-400', `${e.agentName ?? e.agentId} started`, e.instruction && `“${e.instruction}”`],
-  'agent.finished': (e) => [
-    e.status === 'error' ? '✕' : '■',
-    e.status === 'error' ? 'text-rose-400' : 'text-slate-500',
-    `${e.agentName ?? e.agentId} finished · ${e.proposals} proposal${e.proposals === 1 ? '' : 's'} · ${e.steps} steps`,
-    e.summary,
-  ],
-  'agent.tool_call': (e) => ['·', 'text-slate-600', `${e.agentId} → ${e.tool}()`, formatArgs(e.args)],
-  'agent.error': (e) => ['✕', 'text-rose-400', `${e.agentId ?? 'fleet'} error`, e.error],
-  'proposal.created': (e) => ['◆', 'text-sky-400', `proposal #${e.proposalId}: ${e.title}`, `${e.path} (+${e.additions}/−${e.deletions})`],
-  'verify.started': (e) => ['⟳', 'text-sky-500', e.inline ? `${e.agentId} self-verifying` : `verifying #${e.proposalId}`, e.paths?.join(', ')],
-  'verify.finished': (e) => [
-    e.ok ? '✓' : '✕',
-    e.ok ? 'text-emerald-400' : 'text-rose-400',
-    e.inline
-      ? `${e.agentId} self-verify ${e.ok ? 'passed' : 'failed'}`
-      : `#${e.proposalId} verification ${e.ok ? 'passed' : 'failed'}`,
-    e.failed && `failed at ${e.failed}`,
-  ],
-  'proposal.approved': (e) => ['✓', 'text-emerald-300', `approved #${e.proposalId}`, e.wasVerified ? '' : 'despite failing verification'],
-  'proposal.rejected': (e) => ['✕', 'text-slate-500', `rejected #${e.proposalId}`, e.note],
-  'proposal.applied': (e) => ['⬆', 'text-emerald-300', `landed #${e.proposalId}`, `→ ${e.ref}`],
-  'proposal.apply_failed': (e) => ['✕', 'text-rose-400', `could not land #${e.proposalId}`, e.error],
-  'orchestrator.started': (e) => ['▶', 'text-emerald-400', `loop started`, `every ${e.intervalSeconds}s`],
-  'orchestrator.stopped': () => ['■', 'text-slate-500', 'loop stopped', ''],
-  'orchestrator.tick': (e) =>
-    e.skipped ? ['·', 'text-amber-500', `tick skipped: ${e.skipped}`, e.pending != null ? `${e.pending} pending` : ''] : null,
-  'config.changed': (e) => ['⚙', 'text-violet-400', 'config changed', JSON.stringify(e.note ?? e).slice(0, 90)],
-  'agent.queued': (e) => ['·', 'text-slate-600', `${e.agentId} queued`, e.trigger],
+const ok = 'text-emerald-300', bad = 'text-rose-300', wait = 'text-amber-300', plain = 'text-slate-500', news = 'text-sky-300';
+
+/** How a run ended, as a sentence. */
+function ended(e) {
+  const id = e.iterationId;
+  switch (e.status) {
+    case 'committed':
+    case 'promoted': return ['check', ok, e.total == null ? tr('Run #{id} kept its changes', { id }) : tr('Run #{id} kept its changes, with a score of {score}', { id, score: e.total })];
+    case 'rolled_back': return ['undo', wait, tr('The changes of run #{id} were undone', { id })];
+    case 'empty': return ['circle', plain, tr('Run #{id} found nothing to change', { id })];
+    case 'interrupted': return ['stop', plain, tr('Run #{id} was interrupted', { id })];
+    default: return ['x', bad, tr('Run #{id} ended with an error', { id }), e.error];
+  }
+}
+
+/** The loop says why it stands still. The checks that find nothing to say are left out. */
+function tick(e) {
+  if (e.skipped === 'daily_cap') return ['clock', wait, tr('The runs allowed for today are finished')];
+  if (e.skipped === 'budget') return ['clock', wait, tr('The limit on spending is reached')];
+  if (e.salvaging) return ['restart', news, tr('Run #{id} starts again from where it stopped', { id: e.salvaging })];
+  return null;
+}
+
+/**
+ * The events worth telling, and how. `[icon, colour, sentence, detail]`, or nothing.
+ *
+ * What a person wants here is what happened to the work. The single steps of an agent, which are most of
+ * the events, are on the live page: listing them here buried the end of a run under its tool calls.
+ */
+const TELL = {
+  'iteration.started': (e) => ['play', news, tr('Run #{id} started', { id: e.iterationId })],
+  'iteration.finished': ended,
+  'impl.task_finished': (e) => (e.ok ? ['check', plain, tr('Task done: {title}', { title: e.title })] : ['x', wait, tr('Task not done: {title}', { title: e.title }), e.reason]),
+  'bench.finished': (e) => (e.error
+    ? ['alert', wait, tr('The exercises for the models stopped'), say(e.error)]
+    : ['chart', plain, e.stopped ? tr('The exercises for the models were stopped') : tr('The models finished the exercises'), (e.models || []).join(', ')]),
+  'impl.duel': (e) => ['scale', plain, tr('Two models did "{title}": the one of {model} was kept', { title: e.title, model: e.kept }), say(e.why)],
+  'control.loop': (e) => (e.running ? ['play', ok, tr('The loop was started')] : ['stop', plain, tr('The loop was stopped')]),
+  'control.tick': tick,
+  'proposal.created': (e) => ['proposal', news, tr('New proposal: {title}', { title: e.title }), e.path],
+  'proposal.approved': (e) => ['check', ok, tr('Proposal approved: {title}', { title: e.title ?? `#${e.proposalId}` })],
+  'proposal.rejected': (e) => ['x', plain, tr('Proposal refused: {title}', { title: e.title ?? `#${e.proposalId}` }), e.note],
+  'proposal.applied': (e) => ['up', ok, tr('Proposal applied: {title}', { title: e.title ?? `#${e.proposalId}` }), e.ref],
+  'proposal.apply_failed': (e) => ['x', bad, tr('Proposal #{id} could not be applied', { id: e.proposalId }), e.error],
+  'review.decided': (e) => (e.status === 'approved' ? ['check', ok, tr('A change was approved')]
+    : e.status === 'pending' ? ['check', plain, tr('A change was approved, and waits for more people')]
+      : ['x', plain, tr('A change was refused')]),
+  'deploy.promoted': (e) => ['rocket', ok, e.count === 1 ? tr('1 commit released on {branch}', { branch: e.branch }) : tr('{n} commits released on {branch}', { n: e.count, branch: e.branch })],
+  'agent.started': (e) => ['play', plain, tr('{name} started', { name: e.agentName ?? e.agentId }), e.instruction],
+  'agent.finished': (e) => (e.status === 'error' ? ['x', bad, tr('{name} stopped with an error', { name: e.agentName ?? e.agentId }), e.summary] : ['check', plain, tr('{name} finished', { name: e.agentName ?? e.agentId }), e.summary]),
+  'agent.error': (e) => (e.agentId ? ['x', bad, tr('{name} stopped with an error', { name: e.agentId }), e.error] : ['x', bad, tr('An agent stopped with an error'), e.error]),
+  'survey.finished': (e) => (e.added > 0 ? ['search', news, e.added === 1 ? tr('1 task added to the backlog') : tr('{n} tasks added to the backlog', { n: e.added })] : null),
+  'research.finished': (e) => (e.proposals > 0 ? ['bulb', news, e.proposals === 1 ? tr('1 new idea from the research') : tr('{n} new ideas from the research', { n: e.proposals })] : null),
+  'backlog.handed_over': (e) => ['list', news, tr('{from} left work for {to}', { from: e.from, to: e.to }), e.title],
+  'search.unreadable': (e) => ['alert', wait, tr('{engine} could not be read', { engine: e.engine }), e.why],
+  'models.assigned': (e) => ['model', plain, tr('{agent} now works with {model}', { agent: e.agent, model: e.model }), e.reason],
+  'context.built': () => ['book', plain, tr('The context of the project was rebuilt')],
+  'config.changed': (e) => ['sliders', plain, e.what === 'rules' ? tr('A rule of the project was changed') : tr('A setting was changed'), typeof e.note === 'string' ? e.note : null],
 };
 
-const formatArgs = (args) => {
-  if (!args) return '';
-  const s = Object.entries(args)
-    .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
-    .join(' ');
-  return s.length > 90 ? s.slice(0, 90) + '…' : s;
-};
-
-export default function ActivityFeed({ events }) {
-  const [pinned, setPinned] = useState(true);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (pinned && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [events, pinned]);
-
-  const onScroll = () => {
-    const el = ref.current;
-    if (el) setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
-  };
-
-  const rows = events.map((e) => ({ e, r: RENDER[e.type]?.(e) })).filter((x) => x.r);
+/** What happened lately, newest first. */
+export default function ActivityFeed({ events = [], short = 8 }) {
+  const [all, setAll] = useState(false);
+  const rows = [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    const said = TELL[e.type]?.(e);
+    if (said) rows.push({ key: e.id ?? `${e.type}-${e.ts}-${i}`, ts: e.ts, said });
+  }
+  const shown = all ? rows : rows.slice(0, short);
 
   return (
-    <section className="card flex min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Activity</h2>
-        <div className="flex-1" />
-        {!pinned && (
-          <button
-            className="text-[10px] text-slate-500 hover:text-slate-300"
-            onClick={() => {
-              setPinned(true);
-              if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-            }}
-          >
-            ↓ jump to latest
-          </button>
-        )}
-      </div>
-
-      <div ref={ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-3 py-2">
-        {!rows.length ? (
-          <Empty>No activity yet.</Empty>
-        ) : (
-          <ul className="space-y-1">
-            {rows.map(({ e, r }) => {
-              const [glyph, tint, title, detail] = r;
-              return (
-                <li key={e.id ?? `${e.type}-${e.ts}-${Math.random()}`} className="flex gap-2 text-[11px] leading-relaxed">
-                  <span className={`shrink-0 font-mono ${tint}`}>{glyph}</span>
-                  <div className="min-w-0 flex-1">
-                    <span className="text-slate-300">{title}</span>
-                    {detail && <span className="ml-1.5 break-words text-slate-600">{detail}</span>}
-                  </div>
-                  <time className="shrink-0 font-mono text-[10px] text-slate-700">{ago(e.ts)}</time>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </section>
+    <Panel title={tr('What happened lately')} level={2}>
+      {!rows.length ? <p className="text-[12px] text-slate-500">{tr('Nothing yet. Runs, tasks and decisions show up here as they happen.')}</p> : (
+        <ul className={`space-y-2 ${all ? 'max-h-[60vh] overflow-y-auto' : ''}`}>
+          {shown.map(({ key, ts, said: [icon, colour, sentence, detail] }) => (
+            <li key={key} className="flex gap-2.5 text-[12px] leading-relaxed">
+              <span className={`mt-0.5 shrink-0 ${colour}`}><Icon name={icon} /></span>
+              <div className="min-w-0 flex-1">
+                <span className="break-words text-slate-300">{sentence}</span>
+                {detail && <div className="truncate text-[11px] text-slate-500" title={say(String(detail))}>{say(String(detail))}</div>}
+              </div>
+              <time className="shrink-0 text-[11px] text-slate-500" dateTime={ts ? new Date(ts).toISOString() : undefined}>{ago(ts)}</time>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > short && <button type="button" className="btn-ghost mt-3" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? tr('Show less') : tr('Show all ({n})', { n: rows.length })}</button>}
+    </Panel>
   );
 }

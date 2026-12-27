@@ -79,8 +79,8 @@ describe('Live flow', () => {
         orchestrator={orch} iteration={iterating} activeRun={active}
       />,
     );
-    expect(screen.getByText(/task 1\/2 · quality/)).toBeInTheDocument();
-    expect(screen.getByText(/task 1 landed · 3 file\(s\)/)).toBeInTheDocument();
+    expect(screen.getByText('Task 1 of 2 · quality')).toBeInTheDocument();
+    expect(screen.getByText('Task 1 landed · 3 files')).toBeInTheDocument();
   });
 
   it('folds a burst of tool calls into one line with a count', () => {
@@ -119,7 +119,7 @@ describe('Live flow', () => {
         orchestrator={orch} iteration={iterating} activeRun={active}
       />,
     );
-    expect(screen.getByText(/task 2 failed/)).toBeInTheDocument();
+    expect(screen.getByText('Task 2 did not land')).toBeInTheDocument();
     expect(screen.getByText('the file was not found')).toBeInTheDocument();
   });
 
@@ -132,8 +132,8 @@ describe('Live flow', () => {
         orchestrator={orch} iteration={{ controller: { running: false }, recent: [] }} activeRun={null}
       />,
     );
-    expect(screen.getByText('standing by')).toBeInTheDocument();
-    expect(screen.getByText(/another process holds the loop/)).toBeInTheDocument();
+    expect(screen.getByText('Standing by')).toBeInTheDocument();
+    expect(screen.getByText(/Another process is running the loop/)).toBeInTheDocument();
   });
 
   it('shows a phase result but not a bare "phase running" line', () => {
@@ -148,14 +148,14 @@ describe('Live flow', () => {
         orchestrator={orch} iteration={iterating} activeRun={active}
       />,
     );
-    expect(screen.getByText('review done · 82')).toBeInTheDocument();
+    expect(screen.getByText('Review: done, score 82')).toBeInTheDocument();
     // The summary appears in BOTH the per-phase table and the timeline, and that is intended: the
     // table describes THIS run and disappears with it, while the timeline is the chronological
     // record that outlives it. Unlike the static phase blurb — which was the same sentence twice
     // and was removed — this is a result specific to the run.
     expect(screen.getAllByText('looks sound').length).toBeGreaterThanOrEqual(1);
     // A phase merely starting must not produce a line of its own; the table already shows it live.
-    expect(screen.queryByText(/phase review$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Review: (?!done)/)).not.toBeInTheDocument();
   });
 
   it('never drops a phase failure', () => {
@@ -165,7 +165,7 @@ describe('Live flow', () => {
         orchestrator={orch} iteration={iterating} activeRun={active}
       />,
     );
-    expect(screen.getByText('phase test failed')).toBeInTheDocument();
+    expect(screen.getByText('Tests: failed')).toBeInTheDocument();
   });
 });
 
@@ -183,7 +183,7 @@ describe('Flow', () => {
     );
     // The plan title is the answer to "what"; the phase only answers "how far".
     expect(screen.getByText('Harden the payment retry path')).toBeInTheDocument();
-    expect(screen.getAllByText('implement').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Implement').length).toBeGreaterThan(0);
     expect(screen.getByText(/step 4 of 10/)).toBeInTheDocument();
     // The phase name alone means nothing to someone who does not know the pipeline.
     expect(screen.getByText(/specialists are editing files/i)).toBeInTheDocument();
@@ -290,5 +290,21 @@ describe('the timeline reads the events that are actually stored', () => {
     );
     expect(screen.getByText('read_file')).toBeTruthy();
     expect(screen.getByText('src/pay.js')).toBeTruthy();
+  });
+});
+
+describe('what the page used to read from the wrong place', () => {
+  const idle = { controller: { running: false }, recent: [] };
+
+  it('shows the agent at work: control.current is a run, fleet.current is the agent', () => {
+    render(<Flow events={[]} orchestrator={{ current: null, fleet: { queued: [], current: { agentId: 'security' } } }} iteration={idle} activeRun={null} />);
+    expect(screen.getByText('security')).toBeInTheDocument();
+    expect(screen.getByText(/writes proposals/)).toBeInTheDocument();
+  });
+
+  it('says why a proposal was rejected, which the server sends as `note`', () => {
+    render(<Flow events={[{ type: 'proposal.rejected', ts: 5, proposalId: 9, title: 'T', note: 'already done elsewhere' }]} orchestrator={{}} iteration={idle} activeRun={null} />);
+    expect(screen.getByText('Proposal #9 rejected')).toBeInTheDocument();
+    expect(screen.getByText('already done elsewhere')).toBeInTheDocument();
   });
 });

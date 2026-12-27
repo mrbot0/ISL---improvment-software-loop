@@ -1,14 +1,25 @@
+import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, rejectOtherProject, requireSession, sameOrigin } from './platform/accessPolicy.js';
+import { can } from './platform/rbac.js';
+import { listBefore, listLimit } from './platform/limits.js';
+import { hasToEnrol } from './platform/secondFactor.js';
+import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
+import { startHousekeeping } from './platform/housekeeping.js';
+import { builtFiles, smallAnswers } from './platform/compression.js';
+import { timeRequests } from './platform/slowRequests.js';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
-import cors from 'cors';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 
-import { AGENTS_ROOT, REPO_ROOT, autonomy, iteration as iterationCfg, server as serverCfg } from './config.js';
+import { ACTIVE_PROJECT_ID, AGENTS_ROOT, REPO_ROOT, TEAM_OF, autonomy, iteration as iterationCfg, server as serverCfg } from './config.js';
+import { calibration } from './core/calibration.js';
+import { chosenLanguage, readersLanguage, setWritingLanguage, WRITING_LANGUAGES } from './core/language.js';
+import { listConversations, readConversation, reapConversations } from './core/transcript.js';
 import { bus, emit } from './bus.js';
+import { boot, keepEvent, lastSeq, missedSince } from './platform/recentEvents.js';
+import { noticesFor, readNotices } from './platform/notices.js';
 import {
-  clearMessages,
   computeMetrics,
   countPlansByCriticality,
   getAgent,
@@ -16,13 +27,15 @@ import {
   getAllManagerBriefs,
   getProposal,
   listAgents,
+  eventsOfRun,
   listEvents,
   listLogs,
   listManagerMessages,
-  listMessages,
   listProposals,
   listRuns,
+  listPrompts,
   reapStaleRuns,
+  restorePrompt,
   trimLogs,
   trimEvents,
   updateAgent,
@@ -32,23 +45,20 @@ import {
   countFeaturesByStatus,
   countFunctionsByStatus,
   addFeature,
-  countUnreadNotifications,
   deleteFeature,
   getIteration,
   getKpi,
   listFeatures,
-  setFeaturePriority,
-  setFeatureStatus,
+  updateFeatures,
   listIterations,
-  listNotifications,
   listPhases,
   listRestartable,
   listProblemRuns,
   countProblemRuns,
   dismissRun,
   dismissAllProblemRuns,
+  listAgainRuns,
   listTasks,
-  markNotificationsRead,
   reapStaleIterations,
   resetBacklog,
   backlogClaims,
@@ -57,77 +67,98 @@ import {
   topFunctions,
 } from './db_iteration.js';
 import { fileDiff, listTree, readFile, status as fileStatus, writeFile } from './files.js';
-import { seedAgents } from './agents/registry.js';
+import { ownPass } from './agents/instructions.js';
+import { looksOfRun, pagesToLookAt, picture, setPagesToLookAt, whyNotLook } from './workbench/looks.js';
+import { beginTrial, closeTrial, trialOf, wireTrials } from './agents/trials.js';
+import { taskPieces } from './iteration/implementer.js';
+import { createAgent, removeAgent } from './agents/custom.js';
+import { movable, planUpgrade, repairFromError } from './agents/requests.js';
+import { loopAgents } from './agents/specialists.js';
 import { orchestrator } from './orchestrator.js';
 import { controller } from './core/controller.js';
+import { estimateRun } from './core/runEstimate.js';
 import { startImprovementWindows } from './core/improvementWindows.js';
 import { applyModelConfig, detectModels } from './core/models.js';
-import { wireWebhooks } from './core/governance.js';
-import { inventoryServices } from './services/inventory.js';
+import { startDigestSending } from './connect/digestSender.js';
+import { wireTrackers } from './connect/trackers.js';
+import { wirePush } from './connect/push.js';
+import { wireWebhooks } from './connect/webhooks.js';
 import { survey } from './iteration/surveyor.js';
 import { baselineStatus, deployStatus, promoteToMain } from './iteration/promote.js';
 import { checkBakeWindows } from './deploy/dora.js';
-import { isolationStatus } from './sandbox/container.js';
+import { isolationStatus, setIsolationRequired, setVerificationImage } from './sandbox/container.js';
+import { collectInbox } from './platform/inbox.js';
 import { runtimeController } from './runtime/controller.js';
 import { checkSchemaIntegrity, findSchemaFiles, parsePrismaModels } from './runtime/schemaAgent.js';
 import { restartService, rebuildService, serviceLogs, startService, stopService } from './runtime/compose.js';
-import { startManagers } from './managers/index.js';
+import { setManagerEnabled, startManagers, stopManagers } from './managers/index.js';
 import { log } from './logger.js';
 import { requireAdmin } from './platform/authMiddleware.js';
 import { SHUTDOWN_EXIT_CODE } from './core/shutdownCode.js';
 import { approveProposal, applyProposal, rejectProposal } from './apply.js';
 import { verifyProposal } from './sandbox/verifier.js';
 import { handleChatTurn } from './chat.js';
+import { backTo, deleteThread, listThreads, messagesOf, openThread, renameThread } from './chatThreads.js';
 import { health } from './ollama.js';
-import { currentBranch, headCommit, isDirty } from './sandbox/worktree.js';
+import { currentBranch, headCommit, isDirty, repoState } from './sandbox/worktree.js';
 import { seedAdmin, reapSessions } from './platform/users.js';
 import { bootActiveProject, getActiveProject } from './platform/activeProject.js';
 import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
+import { holdByHand, mountManagerRoutes } from './platform/routes/managerRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
-import { getUserPrefs, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
+import { fromTheMainServer, refuseNoTeam, reportToMain, socketToTheirTeam, startTeams, stopTeams, teamsWorking, toTheirTeam } from './platform/teams.js';
+import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
+import { gone, keepForUndo } from './platform/undo.js';
 import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 
 const app = express();
-app.use(cors());
+app.enable('case sensitive routing'); // before the first middleware: the router is built then
+app.disable('x-powered-by');
+app.set('trust proxy', TEAM_OF ? 'loopback' : trustedProxies());
+app.use((req, res, next) => (fromTheMainServer(req.headers) ? next() : res.status(403).end()));
+app.use(toTheirTeam); // before anything reads the request
+app.use(securityHeaders);
+app.use(timeRequests);
+app.use(smallAnswers);
+// No CORS header on purpose: the dashboard is served from here, and nobody else needs to read us.
+app.use(rejectForeignOrigin);
 app.use(express.json({ limit: '4mb' }));
 app.use(attachUser);
 
-// Everything under /api requires a session, except the auth handshake and the
-// health probe. The platform routes (login, projects, admin) are mounted right
-// after so the login endpoint is reachable while unauthenticated.
-const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/health']);
-app.use((req, res, next) => {
-  if (!req.path.startsWith('/api/')) return next();
-  if (PUBLIC_API.has(req.path)) return next();
-  if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-  next();
-});
+// Everything under /api requires a session, except the auth handshake and the health probe; then the
+// caller's role must allow the operation. The platform routes are mounted right after.
+app.use(requireSession);
+app.use(enforceAccess);
+app.use(rejectOtherProject);
+app.use(refuseNoTeam);
 
 // Managers are created at boot (below); this holder lets the project-switch route
 // re-prime them without a forward reference.
 let managersRef = null;
 const reanalyzeManagers = () => managersRef?.all.forEach((m) => m.analyze?.());
-mountPlatformRoutes(app, { controller, reanalyzeManagers });
+mountPlatformRoutes(app, { controller, reanalyzeManagers, restart: () => restart('a backup is being put back') });
 mountFeatureRoutes(app, { reanalyzeManagers });
 
 /**
  * `repo` is read on every /api/state and /api/health, and each field is a synchronous
  * `git` spawn. On the socket-driven refetch path that is three process spawns several
  * times a second — pure event-loop tax for data that changes only when you commit.
- * Cache it briefly; the dashboard never needs it fresher than this.
+ * So the page gets the last answer at once and git is asked again on the side, except after ISL itself has moved
+ * something: then the next question waits for the new answer.
  */
-let repoCache = { at: 0, value: null };
+let repoCache = { root: null, at: 0, value: null, asking: null };
 const repoInfo = () => {
-  const now = Date.now();
-  if (now - repoCache.at < 3000 && repoCache.value) return repoCache.value;
-  repoCache = {
-    at: now,
-    value: { branch: currentBranch(), head: headCommit().slice(0, 8), dirty: isDirty() },
-  };
+  if (repoCache.root !== REPO_ROOT || !repoCache.value) {
+    repoCache = { root: REPO_ROOT, at: Date.now(), value: { branch: currentBranch(), head: headCommit().slice(0, 8), dirty: isDirty() }, asking: null };
+  } else if (Date.now() - repoCache.at > 3000 && !repoCache.asking) {
+    const mine = repoCache;
+    mine.asking = repoState(REPO_ROOT).then((value) => { mine.value = value; mine.at = Date.now(); }).finally(() => { mine.asking = null; });
+  }
   return repoCache.value;
 };
+bus.on('event', (e) => { if (/^(deploy|review|project)\.|^iteration\.(finished|promoted)$/.test(e.type)) repoCache.value = null; });
 
 const ok = (res, data) => res.json(data);
 const wrap = (fn) => (req, res) => {
@@ -139,7 +170,10 @@ const wrap = (fn) => (req, res) => {
 
 /* --------------------------------- state ---------------------------------- */
 
-app.get('/api/health', wrap(async (_req, res) => {
+app.get('/api/health', wrap(async (req, res) => {
+  // Anyone may ask whether ISL is alive. Where the code is and what the loop is doing is for people
+  // who signed in.
+  if (!req.user) return ok(res, { ok: true });
   ok(res, {
     ok: true,
     ollama: await health(),
@@ -154,12 +188,24 @@ app.get('/api/health', wrap(async (_req, res) => {
   });
 }));
 
-app.get('/api/state', wrap(async (_req, res) => {
+// What is waiting for a person, gathered from every page that has something to decide.
+app.get('/api/inbox', wrap((_req, res) => ok(res, collectInbox())));
+
+/* Where the tests of the project run: which image, and whether running outside a container is allowed. */
+app.put('/api/isolation', wrap((req, res) => {
+  const { image, required } = req.body ?? {};
+  if (image !== undefined) setVerificationImage(image);
+  if (required !== undefined) setIsolationRequired(required === true);
+  const status = isolationStatus();
+  audit('isolation.changed', { actor: req.user.email, target: status.image || 'automatic image', detail: { required: status.required } });
+  emit('config.changed', { what: 'isolation' });
+  ok(res, status);
+}));
+
+app.get('/api/state', wrap(async (req, res) => {
   ok(res, {
-    // One control plane. `orchestrator` is kept as an alias so nothing that still
-    // reads the old shape breaks mid-upgrade; it is the same single loop.
+    project: ACTIVE_PROJECT_ID,
     control: controller.state(),
-    orchestrator: controller.state(),
     agents: listAgents(),
     proposals: listProposals({ limit: 40 }),
     runs: listRuns(20),
@@ -167,11 +213,12 @@ app.get('/api/state', wrap(async (_req, res) => {
     // so /api/state only needs a modest seed for a cold load — not the whole tail on
     // every refetch. This is the single biggest slice of a payload that was fetched
     // several times a second during an iteration.
-    events: listEvents(60),
+    events: listEvents(60).map((e) => eventFor(req.user, e)),
     metrics: computeMetrics(),
     managers: { briefs: getAllManagerBriefs(), messages: listManagerMessages(30) },
     plans: { list: listPlans(20), byCriticality: countPlansByCriticality() },
-    logs: listLogs({ limit: 60 }),
+    // A log line can quote the code that failed to parse.
+    logs: can(ACTIVE_PROJECT_ID, req.user, 'code.read') ? listLogs({ limit: 60 }) : [],
     iteration: {
       controller: controller.state(),
       recent: listIterations(15),
@@ -179,7 +226,7 @@ app.get('/api/state', wrap(async (_req, res) => {
       backlog: { functions: countFunctionsByStatus(), features: countFeaturesByStatus() },
       kpi: getKpi(),
     },
-    notifications: { list: listNotifications(30), unread: countUnreadNotifications() },
+    notifications: noticesFor(req.user, 60),
     deploy: deployStatus(),
     baseline: baselineStatus(),
     repo: repoInfo(),
@@ -194,8 +241,7 @@ app.get('/api/state', wrap(async (_req, res) => {
 }));
 
 /* ----------------------------- control plane ------------------------------ */
-// The single loop. These replace the old /api/orchestrator/* and /api/iteration/*
-// pairs, which each drove a separate engine.
+// The single loop, and the only addresses that drive it.
 
 app.get('/api/control', wrap((_req, res) => ok(res, controller.state())));
 app.post('/api/control/start', wrap((_req, res) => ok(res, controller.start())));
@@ -222,18 +268,27 @@ app.post('/api/control/restart-loop', wrap((_req, res) => ok(res, controller.res
  * 4. l'uscita, dopo un istante, con il codice concordato con il supervisore.
  */
 app.post('/api/control/shutdown', requireAdmin, wrap((_req, res) => {
-  const state = controller.stop();
+  const teams = stopTeams(true);
+  const wasLooping = controller.looping;
+  controller.stop();
+  stopManagers();
   const cancelled = controller.cancel();
-  log.warn('control', 'arresto completo richiesto — il supervisore non riavviera il server');
+  log.warn('control', 'full stop requested — the supervisor will not start the server again');
   ok(res, {
     stopping: true,
-    loopWasRunning: !!state?.looping,
+    loopWasRunning: !!wasLooping,
     cancelledIteration: cancelled?.cancelled ?? false,
     exitCode: SHUTDOWN_EXIT_CODE,
-    note: 'Il loop resta fermo anche al prossimo avvio. Per riaccendere: node supervisor.mjs',
+    note: 'The loop stays off at the next start too. To turn ISL on again: node supervisor.mjs',
   });
   // Un attimo perche' la risposta lasci il socket e il log venga scritto, poi si chiude.
-  setTimeout(() => process.exit(SHUTDOWN_EXIT_CODE), 250);
+  setTimeout(() => teams.finally(() => process.exit(SHUTDOWN_EXIT_CODE)), 250);
+}));
+
+// What a run would take, from how the ones before it went.
+app.get('/api/control/estimate', wrap((req, res) => {
+  const n = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(20, Math.max(0, Number(v))));
+  ok(res, estimateRun({ improvements: n(req.query.improvements), features: n(req.query.features) }));
 }));
 
 app.post('/api/control/run', wrap((_req, res) => {
@@ -276,20 +331,26 @@ app.post('/api/runs/restart-all', wrap((req, res) => {
 }));
 
 // Clear a run (or all) from the board — stays in history, just hidden here.
-app.post('/api/runs/:id/dismiss', wrap((req, res) => ok(res, { dismissed: dismissRun(Number(req.params.id)) })));
-app.post('/api/runs/dismiss-all', wrap((_req, res) => ok(res, { dismissed: dismissAllProblemRuns() })));
+app.post('/api/runs/:id/dismiss', wrap((req, res) => {
+  const id = Number(req.params.id);
+  const dismissed = dismissRun(id);
+  ok(res, { dismissed, undo: dismissed ? keepForUndo(req.user, () => listAgainRuns([id])) : null });
+}));
+app.post('/api/runs/dismiss-all', wrap((req, res) => {
+  const ids = dismissAllProblemRuns();
+  ok(res, { dismissed: ids.length, undo: ids.length ? keepForUndo(req.user, () => listAgainRuns(ids)) : null });
+}));
 
 app.post('/api/control/config', wrap((req, res) => {
-  const { intervalSeconds, parallelism, improvements, features } = req.body || {};
+  const { intervalSeconds, parallelism, improvements, features, maxPending, applyMode } = req.body || {};
+  if (applyMode !== undefined) orchestrator.setApplyMode(applyMode); // the only one that can be refused goes first
+  if (maxPending !== undefined) orchestrator.setMaxPending(maxPending);
+  holdByHand({ parallelism, improvements, features });
   if (intervalSeconds !== undefined) controller.setInterval(intervalSeconds);
   if (parallelism !== undefined) controller.setParallelism(parallelism);
   if (improvements !== undefined || features !== undefined) controller.setBatch({ improvements, features });
   ok(res, controller.state());
 }));
-
-/* -------------------------------- services -------------------------------- */
-
-app.get('/api/services', wrap((_req, res) => ok(res, inventoryServices())));
 
 /* -------------------------- backlog analysis ------------------------------ */
 
@@ -342,9 +403,34 @@ app.post('/api/backlog/reclaim', wrap((req, res) => {
 /** Run a codebase survey now (grounded backlog refresh), without touching what's there. */
 app.post('/api/backlog/survey', wrap(async (_req, res) => ok(res, await survey({}))));
 
-app.get('/api/events', wrap((req, res) => ok(res, listEvents(Number(req.query.limit) || 200))));
-app.get('/api/runs', wrap((req, res) => ok(res, listRuns(Number(req.query.limit) || 50))));
-app.get('/api/plans', wrap((req, res) => ok(res, { list: listPlans(Number(req.query.limit) || 50), byCriticality: countPlansByCriticality() })));
+// The events of one run, to watch it again step by step. The old ones are thrown away: then there are none.
+app.get('/api/iterations/:id/events', wrap((req, res) => {
+  const it = getIteration(Number(req.params.id));
+  if (!it) throw Object.assign(new Error('Not found'), { status: 404 });
+  ok(res, eventsOfRun(it).map((e) => eventFor(req.user, e)));
+}));
+app.get('/api/events', wrap((req, res) => ok(res, listEvents(listLimit(req.query.limit, 200), listBefore(req.query.before)).map((e) => eventFor(req.user, e)))));
+// What an agent was told, asked, read and decided, word for word. It quotes the code: only who may read that sees it.
+app.get('/api/conversations', wrap((req, res) => {
+  const [runId, iterationId] = [req.query.run, req.query.iteration].map((v) => (v === undefined ? null : Number(v)));
+  if (runId === null && iterationId === null) return res.status(400).json({ error: 'Say which run' });
+  ok(res, { conversations: listConversations({ runId, iterationId }) });
+}));
+app.get('/api/conversations/:id', wrap((req, res) => {
+  const c = readConversation(Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'That conversation is not kept any more' });
+  ok(res, c);
+}));
+/* The language the agents write in, for what a person reads. */
+const languages = () => ({ chosen: chosenLanguage(), readers: readersLanguage(), languages: WRITING_LANGUAGES });
+app.get('/api/writing-language', wrap((_req, res) => ok(res, languages())));
+app.post('/api/writing-language', wrap((req, res) => {
+  setWritingLanguage(req.body?.language ?? null);
+  emit('config.changed', { what: 'writing-language' });
+  ok(res, languages());
+}));
+app.get('/api/runs', wrap((req, res) => ok(res, listRuns(listLimit(req.query.limit, 50), listBefore(req.query.before)))));
+app.get('/api/plans', wrap((req, res) => ok(res, { list: listPlans(listLimit(req.query.limit, 50), listBefore(req.query.before)), byCriticality: countPlansByCriticality() })));
 
 /* ------------------------------- metrics ---------------------------------- */
 
@@ -352,33 +438,29 @@ app.get('/api/metrics', wrap((_req, res) => ok(res, computeMetrics())));
 
 /* ------------------------------- managers --------------------------------- */
 
-app.get('/api/managers', wrap((_req, res) =>
-  ok(res, { briefs: getAllManagerBriefs(), messages: listManagerMessages(60) }),
-));
+mountManagerRoutes(app, { wrap, managers: () => managersRef, setManagerEnabled, refresh: reanalyzeManagers });
 
 /* ------------------------- iteration engine ------------------------------- */
 
-app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(Number(req.query.limit) || 40))));
+app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(listLimit(req.query.limit, 40), listBefore(req.query.before)))));
 
 app.get('/api/iterations/:id', wrap((req, res) => {
   const it = getIteration(Number(req.params.id), { withDiff: true });
   if (!it) throw Object.assign(new Error('Not found'), { status: 404 });
-  ok(res, { ...it, phases: listPhases(it.id), tasks: listTasks(it.id) });
+  ok(res, { ...it, phases: listPhases(it.id), tasks: listTasks(it.id), looks: looksOfRun(it.id) });
 }));
 
-// Legacy iteration routes now drive the one unified loop.
-app.post('/api/iterations/run', wrap(async (_req, res) => {
-  if (controller.state().running) return ok(res, { busy: true });
-  controller.runOnce('manual'); // fire-and-forget; watch via the socket
-  ok(res, { started: true });
+/* How the pages look, before a change and after it. */
+app.get('/api/looks', wrap((_req, res) => ok(res, { pages: pagesToLookAt(), why: whyNotLook(REPO_ROOT) })));
+app.get('/api/looks/:id/picture', wrap((req, res) => {
+  const png = picture(req.params.id);
+  if (!png) throw Object.assign(new Error('Not found'), { status: 404 });
+  res.set('cache-control', 'private, no-cache').type('png').send(png); // asked again every time: another project has other pictures under the same numbers
 }));
-
-app.post('/api/iteration/loop/start', wrap((_req, res) => ok(res, controller.start())));
-app.post('/api/iteration/loop/stop', wrap((_req, res) => ok(res, controller.stop())));
-app.post('/api/iteration/loop/cancel', wrap((_req, res) => ok(res, controller.cancel())));
-app.post('/api/iteration/loop/settings', wrap((req, res) => {
-  if (req.body?.intervalSeconds !== undefined) controller.setInterval(req.body.intervalSeconds);
-  ok(res, controller.state());
+app.post('/api/looks/pages', wrap((req, res) => {
+  const pages = setPagesToLookAt(req.body?.pages || []);
+  emit('config.changed', { what: 'looks' });
+  ok(res, { pages });
 }));
 
 /* -------------------------- runtime / docker ------------------------------ */
@@ -473,14 +555,14 @@ app.get('/api/deploy', wrap((_req, res) => ok(res, deployStatus())));
 // `stash: true` sets the operator's overlapping edits aside for the fast-forward and restores them
 // afterwards — the manual "commit or stash first" chore, done by the product. Opt-in: it touches the
 // working tree, so it happens only when asked for explicitly.
-app.post('/api/deploy/promote', wrap((req, res) => ok(res, promoteToMain(req.body?.upTo || null, { stash: !!req.body?.stash }))));
+app.post('/api/deploy/promote', wrap((req, res) => ok(res, promoteToMain(req.body?.upTo || null, { stash: !!req.body?.stash, ...overrideOf(req) }))));
 
 /* -------------------------------- backlog --------------------------------- */
 
 app.get('/api/backlog', wrap((_req, res) =>
   ok(res, {
     functions: { counts: countFunctionsByStatus(), top: topFunctions(30) },
-    features: { counts: countFeaturesByStatus(), pending: listFeatures({ status: 'pending', limit: 60 }), all: listFeatures({ limit: 120 }) },
+    features: { counts: countFeaturesByStatus(), pending: listFeatures({ status: 'pending', limit: 60 }), all: ['pending', 'in_progress', 'split', 'deferred', 'done'].flatMap((status) => listFeatures({ status, limit: status === 'pending' ? 120 : 60 })) },
   }),
 ));
 
@@ -492,14 +574,32 @@ app.post('/api/backlog/features', wrap((req, res) => {
   emit('config.changed', { note: 'feature added to backlog' });
   ok(res, { id });
 }));
+/** An error somebody pasted: the agent that looks for causes starts from it. */
+app.post('/api/backlog/from-error', wrap((req, res) => {
+  const made = repairFromError(req.body ?? {});
+  emit('config.changed', { note: 'an error was added to the backlog' });
+  ok(res, made);
+}));
+app.get('/api/backlog/libraries', wrap((_req, res) => ok(res, { libraries: movable() })));
+app.post('/api/backlog/upgrade', wrap(async (req, res) => {
+  const made = await planUpgrade(req.body ?? {});
+  emit('config.changed', { note: 'a move to a new version was added to the backlog' });
+  ok(res, made);
+}));
 app.patch('/api/backlog/features/:id', wrap((req, res) => {
-  const id = Number(req.params.id);
-  if (req.body?.status) setFeatureStatus(id, req.body.status);
-  if (req.body?.priority !== undefined) setFeaturePriority(id, Number(req.body.priority));
+  const { status, priority, area } = req.body ?? {};
+  updateFeatures([req.params.id], { status, priority, area });
   emit('config.changed', { note: 'feature updated' });
   ok(res, { ok: true });
 }));
-app.delete('/api/backlog/features/:id', wrap((req, res) => ok(res, { deleted: deleteFeature(Number(req.params.id)) })));
+app.patch('/api/backlog/features', wrap((req, res) => {
+  const { ids, status, priority, area } = req.body ?? {};
+  if (!Array.isArray(ids) || !ids.length || ids.length > 500) throw new Error('choose from 1 to 500 entries');
+  const { changed, putBack } = updateFeatures(ids, { status, priority, area });
+  emit('config.changed', { note: 'features updated' });
+  ok(res, { changed, undo: changed ? keepForUndo(req.user, putBack) : null });
+}));
+app.delete('/api/backlog/features/:id', wrap((req, res) => ok(res, gone(req, deleteFeature(Number(req.params.id))))));
 
 /* --------------------------------- report --------------------------------- */
 
@@ -523,8 +623,7 @@ app.post('/api/kpi', wrap((req, res) => ok(res, setKpi(req.body ?? {}))));
 
 /* ----------------------------- notifications ------------------------------ */
 
-app.get('/api/notifications', wrap((_req, res) => ok(res, listNotifications(60))));
-app.post('/api/notifications/read', wrap((_req, res) => ok(res, { marked: markNotificationsRead() })));
+app.post('/api/notifications/read', wrap((req, res) => ok(res, { marked: readNotices(req.user) })));
 
 /* ---------------------------- user preferences ---------------------------- */
 
@@ -539,14 +638,53 @@ app.get('/api/logs', wrap((req, res) =>
   ok(res, listLogs({
     level: req.query.level,
     source: req.query.source,
+    run: Number(req.query.run) || undefined,
+    text: req.query.text ? String(req.query.text).slice(0, 200) : undefined,
     sinceId: Number(req.query.since) || 0,
-    limit: Number(req.query.limit) || 300,
+    before: listBefore(req.query.before),
+    limit: listLimit(req.query.limit, 300),
   })),
 ));
 
 /* --------------------------------- agents --------------------------------- */
 
 app.get('/api/agents', wrap((_req, res) => ok(res, listAgents())));
+app.get('/api/calibration', wrap((_req, res) => ok(res, calibration())));
+app.get('/api/agents/:id/prompts', wrap((req, res) => ok(res, { versions: listPrompts(req.params.id), trial: trialOf(req.params.id) })));
+/** Everything it is told before it starts, in the two ways it works: on its own, and on a task of the cycle. */
+app.get('/api/agents/:id/instructions', wrap((req, res) => {
+  const agent = getAgent(req.params.id);
+  if (!agent) throw Object.assign(new Error('Unknown agent'), { status: 404 });
+  ok(res, { alone: ownPass(agent), task: loopAgents().includes(agent.id) ? taskPieces(agent.id) : null });
+}));
+app.post('/api/agents/:id/prompts/:version/restore', wrap((req, res) => {
+  const agent = restorePrompt(req.params.id, Number(req.params.version));
+  emit('config.changed', { what: 'agents', agentId: agent.id });
+  ok(res, agent);
+}));
+
+/** New instructions on half of the passes, and the end of it: by itself when both were judged enough, or by a person. */
+app.post('/api/agents/:id/prompts/trial', wrap((req, res) => {
+  const trial = beginTrial(req.params.id, { systemPrompt: req.body?.systemPrompt, by: req.user?.email || 'operator' });
+  emit('config.changed', { what: 'agents', agentId: req.params.id, note: 'new instructions are being tried' });
+  ok(res, trial);
+}));
+app.post('/api/agents/:id/prompts/trial/end', wrap((req, res) => {
+  const agent = closeTrial(req.params.id, req.body?.keep);
+  emit('config.changed', { what: 'agents', agentId: agent.id });
+  ok(res, agent);
+}));
+
+app.post('/api/agents', wrap((req, res) => {
+  const agent = createAgent(req.body ?? {});
+  emit('config.changed', { what: 'agents', agentId: agent.id, note: 'agent added' });
+  ok(res, agent);
+}));
+app.delete('/api/agents/:id', wrap((req, res) => {
+  const answer = gone(req, removeAgent(req.params.id));
+  emit('config.changed', { what: 'agents', agentId: req.params.id, note: 'agent removed' });
+  ok(res, answer);
+}));
 
 app.patch('/api/agents/:id', wrap((req, res) => {
   if (!getAgent(req.params.id)) throw Object.assign(new Error('Unknown agent'), { status: 404 });
@@ -560,26 +698,11 @@ app.post('/api/agents/:id/run', wrap((req, res) => {
   ok(res, orchestrator.enqueue(req.params.id, { trigger: 'manual', instruction: instruction || null }));
 }));
 
-/* --------------------------- orchestrator (legacy) ------------------------- */
-// There is only one loop now. These aliases drive it, so an older client that still
-// speaks the orchestrator dialect controls the same engine rather than a second one.
-
-app.post('/api/orchestrator/start', wrap((_req, res) => ok(res, controller.start())));
-app.post('/api/orchestrator/stop', wrap((_req, res) => ok(res, controller.stop())));
-app.post('/api/orchestrator/cancel', wrap((_req, res) => ok(res, controller.cancel())));
-app.post('/api/orchestrator/settings', wrap((req, res) => {
-  const { intervalSeconds, maxPending, applyMode } = req.body ?? {};
-  if (intervalSeconds !== undefined) controller.setInterval(intervalSeconds);
-  if (maxPending !== undefined) orchestrator.setMaxPending(maxPending);
-  if (applyMode !== undefined) orchestrator.setApplyMode(applyMode);
-  ok(res, controller.state());
-}));
-
 /* -------------------------------- proposals -------------------------------- */
 
 app.get('/api/proposals', wrap((req, res) => {
   const status = req.query.status ? String(req.query.status).split(',') : undefined;
-  ok(res, listProposals({ status, agentId: req.query.agentId, limit: Number(req.query.limit) || 100 }));
+  ok(res, listProposals({ status, agentId: req.query.agentId, limit: listLimit(req.query.limit, 100), before: listBefore(req.query.before) }));
 }));
 
 app.get('/api/proposals/:id', wrap((req, res) => {
@@ -588,17 +711,17 @@ app.get('/api/proposals/:id', wrap((req, res) => {
   ok(res, p);
 }));
 
-app.post('/api/proposals/:id/approve', wrap((req, res) => {
+app.post('/api/proposals/:id/approve', wrap(async (req, res) => {
   const { note, autoApply = true } = req.body ?? {};
-  ok(res, approveProposal(Number(req.params.id), { note, autoApply }));
+  ok(res, await approveProposal(Number(req.params.id), { note, autoApply }));
 }));
 
 app.post('/api/proposals/:id/reject', wrap((req, res) => {
   ok(res, rejectProposal(Number(req.params.id), req.body?.reason ?? ''));
 }));
 
-app.post('/api/proposals/:id/apply', wrap((req, res) => {
-  ok(res, applyProposal(Number(req.params.id), { mode: req.body?.mode }));
+app.post('/api/proposals/:id/apply', wrap(async (req, res) => {
+  ok(res, await applyProposal(Number(req.params.id), { mode: req.body?.mode }));
 }));
 
 app.post('/api/proposals/:id/reverify', wrap(async (req, res) => {
@@ -607,14 +730,19 @@ app.post('/api/proposals/:id/reverify', wrap(async (req, res) => {
 
 /* ---------------------------------- chat ----------------------------------- */
 
-app.get('/api/chat/messages', wrap((_req, res) => ok(res, listMessages(100))));
-app.delete('/api/chat/messages', wrap((_req, res) => ok(res, { cleared: clearMessages() })));
+app.get('/api/chat/threads', wrap((req, res) => ok(res, listThreads(req.user, { q: req.query.q }))));
+app.get('/api/chat/threads/:id', wrap((req, res) => ok(res, messagesOf(req.user, req.params.id))));
+app.patch('/api/chat/threads/:id', wrap((req, res) => ok(res, renameThread(req.user, req.params.id, req.body?.title))));
+app.delete('/api/chat/threads/:id', wrap((req, res) => ok(res, gone(req, deleteThread(req.user, req.params.id)))));
 
 /** Streams the assistant reply as NDJSON so the UI can render tokens as they land. */
 app.post('/api/chat', wrap(async (req, res) => {
   const text = String(req.body?.message ?? '').trim();
   const images = Array.isArray(req.body?.images) ? req.body.images.slice(0, 4) : [];
   if (!text && !images.length) throw new Error('message is required');
+  // Before the answer starts, so that somebody else's conversation is refused with an error and not with a stream.
+  const thread = openThread(req.user, req.body?.thread, text || '(image)');
+  if (req.body?.instead) backTo(thread, req.body.instead);
 
   res.writeHead(200, {
     'content-type': 'application/x-ndjson; charset=utf-8',
@@ -632,12 +760,16 @@ app.post('/api/chat', wrap(async (req, res) => {
 
   try {
     const result = await handleChatTurn(text, {
+      thread,
+      view: req.body?.view,
+      onStart: (m) => send({ type: 'start', ...m }),
+      user: req.user,
       images,
       signal: ac.signal,
       onToken: (t) => send({ type: 'token', text: t }),
       onTool: (t) => send({ type: 'tool', name: t.name, args: t.args }),
     });
-    send({ type: 'done', content: result.content, tools: result.tools });
+    send({ type: 'done', ...result });
   } catch (err) {
     if (!ac.signal.aborted) send({ type: 'error', error: err.message });
   }
@@ -646,21 +778,42 @@ app.post('/api/chat', wrap(async (req, res) => {
 
 /* ------------------------- static dashboard (prod) -------------------------- */
 
-const dashboardDist = path.join(AGENTS_ROOT, 'dashboard', 'dist');
+const dashboardDist = process.env.ISL_DASHBOARD_DIST || path.join(AGENTS_ROOT, 'dashboard', 'dist'); // the tests serve the pages as they are now
 if (fs.existsSync(dashboardDist)) {
+  app.use(builtFiles(dashboardDist));
   app.use(express.static(dashboardDist));
   app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dashboardDist, 'index.html')));
 }
 
+/**
+ * What Express answers by itself is a page with the stack in it: a body that is not JSON or a `%zz` in the
+ * address showed the folders of this machine, also to somebody who had not signed in.
+ */
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) log.error('server', err.stack || err.message);
+  res.status(status).json({ error: status === 413 ? 'That is too large to send.' : status === 500 ? 'Something went wrong inside ISL. The log says what.' : 'The request could not be read.' });
+});
+
 /* --------------------------------- server ---------------------------------- */
 
 const httpServer = http.createServer(app);
-const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+const wss = new WebSocketServer({ noServer: true });
+httpServer.on('upgrade', (req, socket, head) => {
+  if (!/^\/ws(\?|$)/.test(req.url) || !fromTheMainServer(req.headers)) { socket.destroy(); return; }
+  if (!socketToTheirTeam(req, socket, head)) wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+});
+
+/** Who is behind a socket. A session that still has to set up its second factor is told nothing. */
+const liveUser = (cookie) => { const user = userFromCookieHeader(cookie); return hasToEnrol(user) ? null : user; };
 
 wss.on('connection', (ws, req) => {
   // Gate the live socket behind the same session cookie the REST API uses.
-  const user = userFromCookieHeader(req.headers?.cookie);
-  if (!user) {
+  ws.cookie = req.headers?.cookie;
+  // An error in here would leave the socket open, and the heartbeat below writes to every open one.
+  try { ws.user = sameOrigin(req.headers) ? liveUser(ws.cookie) : null; } catch { ws.user = null; }
+  if (!ws.user) {
     try {
       ws.close(4401, 'Not authenticated');
     } catch {
@@ -676,12 +829,17 @@ wss.on('connection', (ws, req) => {
   ws.on('pong', () => {
     ws.missed = 0;
   });
-  ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: controller.state() }));
-  const onEvent = (event) => {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(event));
-  };
-  bus.on('event', onEvent);
-  ws.on('close', () => bus.off('event', onEvent));
+  // A page that comes back says up to where it had read, and gets the rest before anything new.
+  const asked = new URL(req.url, 'http://isl').searchParams;
+  const missed = asked.has('after') ? missedSince(asked.get('boot'), asked.get('after')) : null;
+  ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: controller.state(), boot, seq: lastSeq() - (missed?.length ?? 0), missed: missed?.length ?? null }));
+  missed?.forEach((event) => tell(ws, event));
+});
+
+const tell = (ws, event) => { if (ws.user && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ ...eventFor(ws.user, event), seq: event.seq })); };
+bus.on('event', (raw) => {
+  const event = keepEvent(raw);
+  for (const ws of wss.clients) tell(ws, event);
 });
 
 // Protocol-level keepalive. A browser WebSocket has no idle timeout of its own, so a
@@ -710,6 +868,13 @@ setInterval(() => {
 // and cheap so it can go out even between the event loop's busier moments.
 setInterval(() => {
   if (!wss.clients.size) return;
+  // The session is asked for again: it can have ended (signed out, suspended, password changed), or the role
+  // can be another one, while the socket stayed open.
+  for (const ws of wss.clients) {
+    if (!ws.user) continue;
+    try { ws.user = liveUser(ws.cookie); } catch { continue; /* the database is busy: ask at the next round */ }
+    if (!ws.user) ws.close(4401, 'Not authenticated');
+  }
   let payload;
   try {
     payload = JSON.stringify({ type: 'state', ts: Date.now(), state: controller.state() });
@@ -722,11 +887,12 @@ setInterval(() => {
 // Platform boot MUST run first: it opens the active project's SQLite database
 // (nothing below can touch the DB until a project is active) and seeds the
 // bootstrap admin. seedAgents() now happens inside project activation.
-seedAdmin();
+const firstSignIn = TEAM_OF ? null : seedAdmin();
 seedBestPractices();
 const activated = bootActiveProject();
 const { seeded, repaired } = activated.seed;
 const reaped = reapStaleRuns();
+reapConversations();
 const reapedIters = reapStaleIterations();
 const managers = startManagers();
 managersRef = managers;
@@ -736,12 +902,21 @@ reapSessions();
 setInterval(() => { trimLogs(5000); trimEvents(20000); }, 10 * 60_000).unref();
 setInterval(() => reapSessions(), 30 * 60_000).unref();
 
+// A copy of the databases every day, and what is too old goes away.
+if (!TEAM_OF) startHousekeeping({ busy: () => controller.state().running || teamsWorking().length > 0 });
+if (restoredAtStart) {
+  const { ok, backup, by, ids, error } = restoredAtStart;
+  audit(ok ? 'backup.restored' : 'backup.restore_failed', { actor: by, target: backup, detail: { ids, error } });
+  if (ok) log.info('server', `the backup ${backup} was put back`);
+  else log.error('server', `the backup ${backup} was not put back, and nothing was changed: ${error}`);
+}
+
 // POST-DEPLOY GUARDRAIL. Each promotion opens a bake window; this is what actually looks at it.
 // One minute is short relative to the default 30-minute window, so a breach is caught while the
 // change is still fresh in the operator's mind — and each pass is three cheap local reads.
-setInterval(() => {
+setInterval(async () => {
   try {
-    const r = checkBakeWindows();
+    const r = await checkBakeWindows();
     if (r.breached) log.warn('dora', `${r.breached} deployment(s) breached their bake window`);
   } catch (err) {
     log.warn('dora', `bake-window check failed: ${err.message}`);
@@ -756,9 +931,12 @@ startImprovementWindows();
 applyModelConfig();
 detectModels().catch(() => {});
 
-// Outbound webhooks: subscribe the dispatcher to the bus. Without this the Governance → Webhooks
-// tab saves URLs that are never called — the feature looked configured and did nothing.
+// Who is told when something happens, and the summary that is sent at a chosen hour.
 wireWebhooks();
+wirePush();
+wireTrackers();
+wireTrials();
+startDigestSending();
 
 // MEMORY WATCHDOG. A long autonomous run slowly accretes heap (LLM buffers, diffs, the
 // sqlite WAL). An actual OOM crash cannot be caught by the handlers above — the process just
@@ -766,15 +944,22 @@ wireWebhooks();
 // get near the V8 heap ceiling, exit CLEANLY (code 0) — the supervisor restarts us in seconds
 // and the loop auto-resumes (its desired state is persisted). A planned blink, not a crash.
 const MEM_LIMIT_MB = Number(process.env.ISL_MEM_LIMIT_MB) || 1400;
+
+/** Leave cleanly: the supervisor starts ISL again, and the loop goes on if it was going. */
+function restart(why) {
+  log.info('server', `starting again: ${why}`);
+  controller.stop({ persist: false }); // don't record the blink as an operator stop
+  stopManagers();
+  try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best-effort */ }
+  const closed = new Promise((r) => { httpServer.close(r); setTimeout(r, 4000).unref(); });
+  Promise.all([closed, stopTeams()]).finally(() => process.exit(0));
+}
 setInterval(() => {
   const rssMB = Math.round(process.memoryUsage().rss / 1048576);
   if (rssMB >= MEM_LIMIT_MB) {
     console.error(`[memory-watchdog] RSS ${rssMB}MB ≥ ${MEM_LIMIT_MB}MB — restarting cleanly to reclaim memory`);
     try { log.warn('server', `memory watchdog: RSS ${rssMB}MB ≥ ${MEM_LIMIT_MB}MB — clean restart`); } catch { /* ignore */ }
-    controller.stop({ persist: false }); // don't record the blink as an operator stop
-    try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best-effort */ }
-    httpServer.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 4000).unref();
+    restart('memory');
   } else if (rssMB >= MEM_LIMIT_MB * 0.8) {
     // Approaching the limit — nudge GC if the process was started with --expose-gc.
     try { global.gc?.(); } catch { /* ignore */ }
@@ -789,14 +974,16 @@ httpServer.on('error', (err) => {
   if (err?.code === 'EADDRINUSE' && bindAttempts < 10) {
     bindAttempts++;
     console.error(`[server] port ${serverCfg.port} busy (attempt ${bindAttempts}/10) — retrying in 1s`);
-    setTimeout(() => { try { httpServer.close(); } catch { /* not open */ } httpServer.listen(serverCfg.port); }, 1000);
+    setTimeout(() => { try { httpServer.close(); } catch { /* not open */ } httpServer.listen(serverCfg.port, serverCfg.host); }, 1000);
     return;
   }
   console.error(`[server] listen failed: ${err?.message} — exiting for the supervisor to restart`);
   process.exit(1);
 });
 
-httpServer.listen(serverCfg.port, () => {
+const whereToListen = TEAM_OF ? [0, '127.0.0.1'] : [serverCfg.port, serverCfg.host];
+httpServer.listen(...whereToListen, () => {
+  if (TEAM_OF) return atWork();
   console.log(`\n  ISL — Improvement Software Loop`);
   console.log(`  ├─ project    ${getActiveProject()?.project?.name ?? '—'} (${REPO_ROOT})`);
   console.log(`  ├─ api        http://localhost:${serverCfg.port}/api/health`);
@@ -808,6 +995,12 @@ httpServer.listen(serverCfg.port, () => {
   const bl = baselineStatus();
   console.log(`  ├─ baseline   ${bl.baseBranch} (${bl.trackedFiles} tracked files)${bl.aligned ? '' : '  ⚠ NOT the checked-out branch!'}`);
   if (bl.warning) console.log(`  ├─ ⚠ WARNING  ${bl.warning}`);
+  if (firstSignIn) {
+    console.log('  ├─ first sign in  choose "I have an invitation code" and use');
+    console.log(`  │               ${firstSignIn.email}   ${firstSignIn.inviteCode}`);
+    console.log(`  │               (also written in ${firstSignIn.file}, until somebody uses it)`);
+  }
+  if (restoredAtStart) console.log(`  ├─ ${restoredAtStart.ok ? 'restored   ' : '⚠ NOT restored '} ${restoredAtStart.backup}${restoredAtStart.error ? `: ${restoredAtStart.error}` : ''}`);
   if (repaired?.length) console.log(`  ├─ repaired   scope of ${repaired.join(', ')} — it pointed at directories this branch does not have`);
   const c = controller.state();
   console.log(`  ├─ pipeline   work branch ${c.workBranch} · ${c.parallel.maxTasks} task(s) in parallel · ${c.batch.improvements} impr + ${c.batch.features} feat per run`);
@@ -815,6 +1008,11 @@ httpServer.listen(serverCfg.port, () => {
   if (c.restartable.length) console.log(`  ├─ restartable ${c.restartable.length} failed run(s) can be resumed from their changes`);
   console.log(`  └─ apply mode ${orchestrator.state().applyMode}\n`);
   log.info('server', `control plane up on :${serverCfg.port}`, { data: { agents: listAgents().length } });
+  startTeams();
+  return atWork();
+});
+
+function atWork() {
 
   // The loop AUTO-RESUMES if it was armed before this restart: an autonomous plane
   // that stops the moment its host restarts isn't autonomous. `desiredRunning` is the
@@ -823,16 +1021,18 @@ httpServer.listen(serverCfg.port, () => {
   const desired = controller.desiredRunning;
   if (desired === true || (desired === null && (autonomy.autostartLoop || iterationCfg.autostart))) {
     controller.start();
-    if (desired === true) console.log('  ├─ loop        auto-resumed (it was running before the restart)');
+    if (desired === true) console.log(`  ├─ loop        auto-resumed${TEAM_OF ? ` for ${getActiveProject().project.name}` : ''} (it was running before the restart)`);
   }
-});
+  reportToMain({ port: httpServer.address().port, working: () => controller.state().running, leave: (forGood) => { if (forGood) { controller.stop(); controller.cancel(); } shutdown(); } });
+}
 
 const shutdown = () => {
   // A shutdown is not the operator stopping the loop — don't persist it as "off", so
   // the loop re-arms on the next boot.
   controller.stop({ persist: false });
-  httpServer.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 3000).unref();
+  stopManagers();
+  const closed = new Promise((r) => { httpServer.close(r); setTimeout(r, 3000).unref(); });
+  Promise.all([closed, stopTeams()]).finally(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

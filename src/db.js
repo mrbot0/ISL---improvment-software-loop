@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './config.js';
+import { PROJECT_STEPS, migrate } from './migrations.js';
+import { openDatabase } from './sqlite.js';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -35,12 +36,34 @@ export function registerSchema(fn) {
 export function openProjectDb(dbPath) {
   closeProjectDb();
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  _handle = new DatabaseSync(dbPath);
-  _handle.exec('PRAGMA journal_mode = WAL');
-  _handle.exec('PRAGMA foreign_keys = ON');
-  initCoreSchema();
-  for (const fn of _schemaInits) fn();
+  _handle = openDatabase(dbPath);
+  try {
+    migrate(_handle, PROJECT_STEPS, `The database of this project (${dbPath})`);
+    initCoreSchema();
+    for (const fn of _schemaInits) fn();
+  } catch (err) {
+    closeProjectDb(); // half ready is not open
+    throw err;
+  }
   return _handle;
+}
+
+let writing = false;
+/** Many writes as one: all of them or none, and the disk is asked once. `work` must not wait for anything. */
+export function inOneWrite(work) {
+  if (writing) return work();
+  _handle.exec('BEGIN IMMEDIATE');
+  writing = true;
+  try {
+    const result = work();
+    _handle.exec('COMMIT');
+    return result;
+  } catch (err) {
+    _handle.exec('ROLLBACK');
+    throw err;
+  } finally {
+    writing = false;
+  }
 }
 
 export function closeProjectDb() {
@@ -59,7 +82,6 @@ export function initCoreSchema() {
 CREATE TABLE IF NOT EXISTS agents (
   id            TEXT PRIMARY KEY,
   name          TEXT NOT NULL,
-  emoji         TEXT NOT NULL DEFAULT '',
   description   TEXT NOT NULL DEFAULT '',
   objective     TEXT NOT NULL DEFAULT '',
   system_prompt TEXT NOT NULL DEFAULT '',
@@ -67,7 +89,11 @@ CREATE TABLE IF NOT EXISTS agents (
   exclude_globs TEXT NOT NULL DEFAULT '[]',
   enabled       INTEGER NOT NULL DEFAULT 1,
   max_proposals INTEGER NOT NULL DEFAULT 2,
-  updated_at    INTEGER NOT NULL
+  updated_at    INTEGER NOT NULL,
+  prompt_version INTEGER,                   -- the version of the instructions in use
+  max_tokens    INTEGER,                    -- the most it may use in one job; null = worked out from the usual
+  custom        TEXT,                       -- JSON {owner, theme}: added by a person; null = it comes with ISL
+  trial         TEXT                        -- JSON {version, since}: instructions being tried on half of the passes
 );
 
 CREATE TABLE IF NOT EXISTS runs (
@@ -80,7 +106,24 @@ CREATE TABLE IF NOT EXISTS runs (
   error        TEXT,
   steps        INTEGER NOT NULL DEFAULT 0,
   started_at   INTEGER NOT NULL,
-  finished_at  INTEGER
+  finished_at  INTEGER,
+  tokens_in    INTEGER NOT NULL DEFAULT 0,
+  tokens_out   INTEGER NOT NULL DEFAULT 0,
+  llm_calls    INTEGER NOT NULL DEFAULT 0,
+  prompt_version INTEGER                    -- which version of the agent's instructions it followed
+);
+CREATE INDEX IF NOT EXISTS idx_runs_started ON runs(started_at);
+CREATE INDEX IF NOT EXISTS idx_runs_finished ON runs(finished_at);
+
+CREATE TABLE IF NOT EXISTS agent_prompts (
+  agent_id      TEXT NOT NULL,
+  version       INTEGER NOT NULL,
+  system_prompt TEXT NOT NULL,
+  objective     TEXT NOT NULL DEFAULT '',
+  by            TEXT NOT NULL,              -- 'isl' for the ones that come with it, or who wrote it
+  note          TEXT,
+  created_at    INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, version)
 );
 
 CREATE TABLE IF NOT EXISTS proposals (
@@ -101,9 +144,14 @@ CREATE TABLE IF NOT EXISTS proposals (
   applied_ref   TEXT,                       -- branch name or 'working-tree'
   review_note   TEXT,
   created_at    INTEGER NOT NULL,
-  updated_at    INTEGER NOT NULL
+  updated_at    INTEGER NOT NULL,
+  confidence    INTEGER                     -- agent self-rated 0-100, nullable
 );
 CREATE INDEX IF NOT EXISTS idx_proposals_status ON proposals(status);
+CREATE INDEX IF NOT EXISTS idx_proposals_agent ON proposals(agent_id, status);
+CREATE INDEX IF NOT EXISTS idx_proposals_created ON proposals(created_at);
+-- A row holds whole files: what the figures are counted from is all in here, so they never open it.
+CREATE INDEX IF NOT EXISTS idx_proposals_figures ON proposals(updated_at, status, agent_id);
 
 CREATE TABLE IF NOT EXISTS events (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -115,13 +163,23 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts DESC);
 
+-- The conversations with the assistant (src/chatThreads.js). Without an owner: from when everybody shared one.
+CREATE TABLE IF NOT EXISTS chat_threads (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner      TEXT,
+  title      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS messages (
   id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread   INTEGER,
   role     TEXT NOT NULL,      -- user | assistant | tool
   content  TEXT NOT NULL,
   meta     TEXT NOT NULL DEFAULT '{}',
   ts       INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread, id);
 
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
@@ -184,26 +242,6 @@ CREATE TABLE IF NOT EXISTS logs (
 CREATE INDEX IF NOT EXISTS idx_logs_ts ON logs(id DESC);
 CREATE INDEX IF NOT EXISTS idx_logs_level ON logs(level);
 `);
-
-/**
- * Idempotent column migrations. node:sqlite has no "ADD COLUMN IF NOT EXISTS",
- * so we diff against table_info and add what is missing. Safe to run every boot.
- */
-function ensureColumns(table, columns) {
-  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-  for (const [name, decl] of Object.entries(columns)) {
-    if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${decl}`);
-  }
-}
-
-ensureColumns('runs', {
-  tokens_in: 'INTEGER NOT NULL DEFAULT 0',
-  tokens_out: 'INTEGER NOT NULL DEFAULT 0',
-  llm_calls: 'INTEGER NOT NULL DEFAULT 0',
-});
-ensureColumns('proposals', {
-  confidence: 'INTEGER', // agent self-rated 0-100, nullable
-});
 }
 
 const now = () => Date.now();
@@ -236,31 +274,135 @@ export function setSetting(key, value) {
 const rowToAgent = (r) => ({
   id: r.id,
   name: r.name,
-  emoji: r.emoji,
   description: r.description,
   objective: r.objective,
   systemPrompt: r.system_prompt,
   scope: { include: P(r.include_globs, []), exclude: P(r.exclude_globs, []) },
   enabled: !!r.enabled,
   maxProposals: r.max_proposals,
+  maxTokens: r.max_tokens ?? null,
+  custom: P(r.custom, null),
+  promptVersion: r.prompt_version ?? null,
   updatedAt: r.updated_at,
 });
 
+/* ------------------------- versions of the instructions ------------------------- */
+
+const BY_ISL = 'isl';
+const activePrompt = (id) => db.prepare('SELECT p.* FROM agents a JOIN agent_prompts p ON p.agent_id = a.id AND p.version = a.prompt_version WHERE a.id = ?').get(id);
+
+function addPrompt(agentId, { systemPrompt, objective, by, note = null }) {
+  const version = db.prepare('SELECT COALESCE(MAX(version), 0) + 1 v FROM agent_prompts WHERE agent_id = ?').get(agentId).v;
+  db.prepare('INSERT INTO agent_prompts (agent_id, version, system_prompt, objective, by, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(agentId, version, systemPrompt, objective, by, note, now());
+  return version;
+}
+
+function usePrompt(agentId, p) {
+  // Other instructions in use: what was being tried was tried against the ones before.
+  db.prepare('UPDATE agents SET system_prompt = ?, objective = ?, prompt_version = ?, updated_at = ?, trial = NULL WHERE id = ?').run(p.system_prompt, p.objective, p.version, now(), agentId);
+}
+
+/**
+ * The versions of an agent's instructions, newest first, with what came out of each: how many passes followed it, and
+ * how many of their proposals were accepted or refused.
+ */
+export function listPrompts(agentId) {
+  const active = getAgent(agentId)?.promptVersion;
+  return db.prepare(
+    `SELECT p.*, (SELECT COUNT(*) FROM runs r WHERE r.agent_id = p.agent_id AND r.prompt_version = p.version) AS runs,
+            COUNT(CASE WHEN pr.status IN ('approved', 'applied') THEN 1 END) AS accepted, COUNT(CASE WHEN pr.status = 'rejected' THEN 1 END) AS rejected
+       FROM agent_prompts p
+       LEFT JOIN runs ru ON ru.agent_id = p.agent_id AND ru.prompt_version = p.version
+       LEFT JOIN proposals pr ON pr.run_id = ru.id
+      WHERE p.agent_id = ? GROUP BY p.version ORDER BY p.version DESC`,
+  ).all(agentId).map((p) => ({
+    version: p.version, systemPrompt: p.system_prompt, objective: p.objective, by: p.by, note: p.note, createdAt: p.created_at,
+    active: p.version === active, runs: p.runs, accepted: p.accepted, rejected: p.rejected,
+  }));
+}
+
+const trialRow = (agentId) => {
+  const a = db.prepare('SELECT trial, prompt_version FROM agents WHERE id = ?').get(agentId);
+  const t = P(a?.trial, null);
+  return t && a.prompt_version ? { ...t, against: a.prompt_version } : null;
+};
+/** Two versions of the instructions share the passes from now on: the one in use, and this one. */
+export function startTrial(agentId, { systemPrompt, by }) {
+  const version = addPrompt(agentId, { systemPrompt, objective: getAgent(agentId).objective, by });
+  db.prepare('UPDATE agents SET trial = ?, updated_at = ? WHERE id = ?').run(J({ version, since: now() }), now(), agentId);
+}
+export function endTrial(agentId, keepNew) {
+  const t = trialRow(agentId);
+  if (t && keepNew) restorePrompt(agentId, t.version);
+  else db.prepare('UPDATE agents SET trial = NULL, updated_at = ? WHERE id = ?').run(now(), agentId);
+}
+/** The two sides of a trial since it began: how many passes, and what people decided on their proposals. */
+export function currentTrial(agentId) {
+  const t = trialRow(agentId);
+  if (!t) return null;
+  const side = (version) => ({
+    version,
+    ...db.prepare(
+      `SELECT COUNT(DISTINCT r.id) AS runs, COUNT(CASE WHEN p.status IN ('approved', 'applied') THEN 1 END) AS accepted, COUNT(CASE WHEN p.status = 'rejected' THEN 1 END) AS rejected
+         FROM runs r LEFT JOIN proposals p ON p.run_id = r.id WHERE r.agent_id = ? AND r.prompt_version = ? AND r.started_at >= ?`,
+    ).get(agentId, version, t.since),
+  });
+  return { since: t.since, before: side(t.against), after: side(t.version) };
+}
+/** Which version the next pass follows: during a trial, the one that has had fewer. */
+function versionForNextRun(agentId) {
+  const t = currentTrial(agentId);
+  return t ? (t.after.runs <= t.before.runs ? t.after : t.before).version : db.prepare('SELECT prompt_version v FROM agents WHERE id = ?').get(agentId)?.v ?? null;
+}
+/** The instructions a pass follows. Null when they are those of its agent, as almost always. */
+export function promptOfRun(runId) {
+  const p = db.prepare('SELECT p.system_prompt, p.objective FROM runs r JOIN agents a ON a.id = r.agent_id JOIN agent_prompts p ON p.agent_id = r.agent_id AND p.version = r.prompt_version WHERE r.id = ? AND r.prompt_version IS NOT a.prompt_version').get(runId);
+  return p ? { systemPrompt: p.system_prompt, objective: p.objective } : null;
+}
+
+/** An agent a person adds. Its instructions are theirs from the first version on. */
+export function addAgent(a, { by = 'operator' } = {}) {
+  db.prepare(
+    `INSERT INTO agents (id, name, description, objective, system_prompt, include_globs, exclude_globs, enabled, max_proposals, updated_at, custom)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+  ).run(a.id, a.name, a.description, a.objective, a.systemPrompt, J(a.scope.include), J(a.scope.exclude), a.maxProposals ?? 1, now(), J(a.custom));
+  usePrompt(a.id, { system_prompt: a.systemPrompt, objective: a.objective, version: addPrompt(a.id, { systemPrompt: a.systemPrompt, objective: a.objective, by }) });
+}
+
+/** Follow an earlier version again. Nothing is deleted: the one left behind can be taken back the same way. */
+export function restorePrompt(agentId, version) {
+  const p = db.prepare('SELECT * FROM agent_prompts WHERE agent_id = ? AND version = ?').get(agentId, version);
+  if (!p) throw Object.assign(new Error('That version of the instructions is not there'), { status: 404 });
+  usePrompt(agentId, p);
+  return getAgent(agentId);
+}
+
+/**
+ * The instructions that come with ISL. A new edition becomes a version, and is followed at once unless somebody here
+ * has written their own: those stay in use, and the new edition waits in the list.
+ */
+function seedPrompt(a, objectiveNow) {
+  const inUse = activePrompt(a.id);
+  const lastOfIsl = db.prepare('SELECT * FROM agent_prompts WHERE agent_id = ? AND by = ? ORDER BY version DESC LIMIT 1').get(a.id, BY_ISL);
+  const systemPrompt = a.systemPrompt ?? '';
+  if (lastOfIsl?.system_prompt === systemPrompt && inUse) return;
+  const version = lastOfIsl?.system_prompt === systemPrompt ? lastOfIsl.version : addPrompt(a.id, { systemPrompt, objective: objectiveNow, by: BY_ISL });
+  if (!inUse || inUse.by === BY_ISL) usePrompt(a.id, { system_prompt: systemPrompt, objective: objectiveNow, version });
+}
+
 export function upsertAgent(a) {
   db.prepare(
-    `INSERT INTO agents (id, name, emoji, description, objective, system_prompt,
+    `INSERT INTO agents (id, name, description, objective, system_prompt,
                          include_globs, exclude_globs, enabled, max_proposals, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
-       emoji = excluded.emoji,
        description = excluded.description,
-       system_prompt = excluded.system_prompt,
        updated_at = excluded.updated_at`,
   ).run(
     a.id,
     a.name,
-    a.emoji ?? '',
     a.description ?? '',
     a.objective ?? '',
     a.systemPrompt ?? '',
@@ -270,6 +412,7 @@ export function upsertAgent(a) {
     a.maxProposals ?? 2,
     now(),
   );
+  seedPrompt(a, db.prepare('SELECT objective FROM agents WHERE id = ?').get(a.id).objective);
 }
 
 export const listAgents = () =>
@@ -281,23 +424,35 @@ export function getAgent(id) {
 }
 
 /** Runtime-editable fields — this is what the dashboard and the chatbot mutate. */
-export function updateAgent(id, patch) {
+function tokenLimit(v) {
+  if (v === null || v === '' || v === 0) return null; // none chosen
+  const n = Math.round(Number(v));
+  if (!(n >= 10_000)) throw Object.assign(new Error('the limit of an agent is at least 10000 tokens'), { status: 400 });
+  return n;
+}
+
+export function updateAgent(id, patch, { by = 'operator', note = null } = {}) {
   const cur = getAgent(id);
   if (!cur) throw new Error(`Unknown agent: ${id}`);
+  const objective = typeof patch.objective === 'string' ? patch.objective : cur.objective;
+  const systemPrompt = typeof patch.systemPrompt === 'string' && patch.systemPrompt.trim() ? patch.systemPrompt.slice(0, 40_000) : cur.systemPrompt;
+  if (objective !== cur.objective || systemPrompt !== cur.systemPrompt) {
+    usePrompt(id, { system_prompt: systemPrompt, objective, version: addPrompt(id, { systemPrompt, objective, by, note }) });
+  }
   const next = {
-    objective: patch.objective ?? cur.objective,
     enabled: patch.enabled ?? cur.enabled,
     maxProposals: patch.maxProposals ?? cur.maxProposals,
+    maxTokens: patch.maxTokens === undefined ? cur.maxTokens : tokenLimit(patch.maxTokens),
     include: patch.scope?.include ?? cur.scope.include,
     exclude: patch.scope?.exclude ?? cur.scope.exclude,
   };
   db.prepare(
-    `UPDATE agents SET objective = ?, enabled = ?, max_proposals = ?,
+    `UPDATE agents SET enabled = ?, max_proposals = ?, max_tokens = ?,
        include_globs = ?, exclude_globs = ?, updated_at = ? WHERE id = ?`,
   ).run(
-    next.objective,
     next.enabled ? 1 : 0,
     next.maxProposals,
+    next.maxTokens,
     J(next.include),
     J(next.exclude),
     now(),
@@ -310,10 +465,14 @@ export function updateAgent(id, patch) {
 
 export function createRun(agentId, trigger, instruction = null) {
   const r = db
-    .prepare('INSERT INTO runs (agent_id, status, trigger, instruction, started_at) VALUES (?, ?, ?, ?, ?)')
-    .run(agentId, 'running', trigger, instruction, now());
+    .prepare('INSERT INTO runs (agent_id, status, trigger, instruction, started_at, prompt_version) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(agentId, 'running', trigger, instruction, now(), versionForNextRun(agentId));
   return Number(r.lastInsertRowid);
 }
+
+/** A pass that was cut short goes on: it is the same run, not a new one. */
+export const reopenRun = (id) =>
+  db.prepare("UPDATE runs SET status = 'running', error = NULL, finished_at = NULL WHERE id = ?").run(id).changes > 0;
 
 export function finishRun(id, { status, summary = null, error = null, steps = 0, tokensIn = 0, tokensOut = 0, llmCalls = 0 }) {
   db.prepare(
@@ -322,10 +481,13 @@ export function finishRun(id, { status, summary = null, error = null, steps = 0,
   ).run(status, summary, error, steps, tokensIn, tokensOut, llmCalls, now(), id);
 }
 
-export const listRuns = (limit = 50) =>
+/** The rows of a list come newest first, a page at a time: `before` is the last id of the page above. */
+const NEWEST = Number.MAX_SAFE_INTEGER;
+
+export const listRuns = (limit = 50, before = NEWEST) =>
   db
-    .prepare('SELECT * FROM runs ORDER BY id DESC LIMIT ?')
-    .all(limit)
+    .prepare('SELECT * FROM runs WHERE id < ? ORDER BY id DESC LIMIT ?')
+    .all(before, limit)
     .map((r) => ({
       id: r.id,
       agentId: r.agent_id,
@@ -338,6 +500,7 @@ export const listRuns = (limit = 50) =>
       tokensIn: r.tokens_in,
       tokensOut: r.tokens_out,
       llmCalls: r.llm_calls,
+      promptVersion: r.prompt_version ?? null,
       startedAt: r.started_at,
       finishedAt: r.finished_at,
       durationMs: r.finished_at ? r.finished_at - r.started_at : null,
@@ -425,9 +588,9 @@ export function getProposal(id, opts) {
   return r ? rowToProposal(r, opts) : null;
 }
 
-export function listProposals({ status, agentId, limit = 100 } = {}) {
-  const where = [];
-  const args = [];
+export function listProposals({ status, agentId, limit = 100, before = NEWEST } = {}) {
+  const where = ['id < ?'];
+  const args = [before];
   if (status) {
     const list = Array.isArray(status) ? status : [status];
     where.push(`status IN (${list.map(() => '?').join(',')})`);
@@ -437,7 +600,7 @@ export function listProposals({ status, agentId, limit = 100 } = {}) {
     where.push('agent_id = ?');
     args.push(agentId);
   }
-  const sql = `SELECT * FROM proposals ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`;
+  const sql = `SELECT * FROM proposals WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`;
   return db
     .prepare(sql)
     .all(...args, limit)
@@ -493,8 +656,8 @@ const rowToPlan = (r) => ({
   createdAt: r.created_at,
 });
 
-export const listPlans = (limit = 50) =>
-  db.prepare('SELECT * FROM plans ORDER BY id DESC LIMIT ?').all(limit).map(rowToPlan);
+export const listPlans = (limit = 50, before = NEWEST) =>
+  db.prepare('SELECT * FROM plans WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit).map(rowToPlan);
 
 const CRITICALITY_RANK = { critical: 3, high: 2, medium: 1, low: 0 };
 export const countPlansByCriticality = () => {
@@ -513,7 +676,7 @@ export function getAgentLessons(agentId, limit = 5) {
   const rejected = db
     .prepare("SELECT title, review_note FROM proposals WHERE agent_id = ? AND status = 'rejected' AND review_note IS NOT NULL AND review_note != '' ORDER BY id DESC LIMIT 3")
     .all(agentId);
-  for (const r of rejected) lessons.push(`A proposal "${r.title}" was rejected: ${String(r.review_note).slice(0, 160)}`);
+  for (const r of rejected) lessons.push(`A proposal "${r.title}" was rejected: ${String(r.review_note).slice(0, 600)}`);
 
   const failed = db
     .prepare("SELECT title, verification FROM proposals WHERE agent_id = ? AND status = 'failed' ORDER BY id DESC LIMIT 3")
@@ -558,30 +721,14 @@ export function recordEvent(type, runId, agentId, payload) {
   return Number(r.lastInsertRowid);
 }
 
-export const listEvents = (limit = 200) =>
-  db
-    .prepare('SELECT * FROM events ORDER BY id DESC LIMIT ?')
-    .all(limit)
-    .map((r) => ({ id: r.id, type: r.type, runId: r.run_id, agentId: r.agent_id, ts: r.ts, ...P(r.payload, {}) }))
-    .reverse();
+const eventRow = (r) => ({ id: r.id, type: r.type, runId: r.run_id, agentId: r.agent_id, ts: r.ts, ...P(r.payload, {}) });
+export const listEvents = (limit = 200, before = NEWEST) =>
+  db.prepare('SELECT * FROM events WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit).map(eventRow).reverse();
 
-/* ------------------------------- messages --------------------------------- */
-
-export function addMessage(role, content, meta = {}) {
-  const r = db
-    .prepare('INSERT INTO messages (role, content, meta, ts) VALUES (?, ?, ?, ?)')
-    .run(role, content, J(meta), now());
-  return Number(r.lastInsertRowid);
-}
-
-export const listMessages = (limit = 100) =>
-  db
-    .prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?')
-    .all(limit)
-    .map((r) => ({ id: r.id, role: r.role, content: r.content, meta: P(r.meta, {}), ts: r.ts }))
-    .reverse();
-
-export const clearMessages = () => db.prepare('DELETE FROM messages').run().changes;
+/** What is kept of one run of the loop, in order. */
+export const eventsOfRun = ({ id, startedAt, finishedAt }, most = 4000) =>
+  db.prepare("SELECT * FROM events WHERE ts BETWEEN ? AND ? AND json_extract(payload, '$.iterationId') = ? ORDER BY id LIMIT ?")
+    .all(startedAt - 1000, (finishedAt ?? Date.now()) + 5000, id, most).map(eventRow);
 
 /* ---------------------------- manager briefs ------------------------------ */
 
@@ -593,11 +740,6 @@ export function publishManagerBrief(name, brief) {
 }
 
 const rowToBrief = (r) => ({ ...P(r.brief, {}), name: r.name, updatedAt: r.updated_at });
-
-export const getManagerBrief = (name) => {
-  const r = db.prepare('SELECT * FROM manager_briefs WHERE name = ?').get(name);
-  return r ? rowToBrief(r) : null;
-};
 
 export const getAllManagerBriefs = () =>
   db.prepare('SELECT * FROM manager_briefs ORDER BY name').all().map(rowToBrief);
@@ -635,9 +777,10 @@ export function writeLog({ level, source, message, agentId = null, runId = null,
   return Number(r.lastInsertRowid);
 }
 
-export function listLogs({ level, source, sinceId = 0, limit = 300 } = {}) {
-  const where = ['id > ?'];
-  const args = [sinceId];
+/** @param {{ run?: number }} q  only the lines of one run of the loop (an agent started by itself has runs of its own) */
+export function listLogs({ level, source, text, run, sinceId = 0, before = NEWEST, limit = 300 } = {}) {
+  const where = ['id > ?', 'id < ?'];
+  const args = [sinceId, before];
   if (level && level !== 'all') {
     // level filter is a floor: warn shows warn+error
     const order = { debug: 0, info: 1, warn: 2, error: 3 };
@@ -646,9 +789,17 @@ export function listLogs({ level, source, sinceId = 0, limit = 300 } = {}) {
     where.push(`level IN (${allowed.map(() => '?').join(',')})`);
     args.push(...allowed);
   }
+  if (run) {
+    where.push('run_id = ? AND agent_id IS NULL');
+    args.push(run);
+  }
   if (source) {
     where.push('source = ?');
     args.push(source);
+  }
+  if (text) {
+    where.push("instr(lower(source || ' ' || message), lower(?)) > 0");
+    args.push(text);
   }
   return db
     .prepare(`SELECT * FROM logs WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`)
@@ -684,32 +835,50 @@ export const trimEvents = (keep = 20000) =>
 /**
  * Aggregate numbers for the dashboard's charts and KPI tiles. One round-trip
  * of cheap COUNT/SUM/GROUP BY queries — the UI polls this alongside the socket.
+ *
+ * `days` looks only at what happened in that many days. Without it the totals are of the whole history, which is right
+ * for a page and wrong for a judgment: an agent that failed all last spring would never be seen getting better.
  */
-export function computeMetrics({ sinceMs = 24 * 3600_000 } = {}) {
+/**
+ * Figures that several readers want at the same time. A round of the managers asks for them a dozen times, and
+ * so does every page that is open: they are worked out once, and again only when something they are made of has
+ * changed. That is looked up in a few steps of an index, whoever wrote the change.
+ */
+const FIGURES_MS = 60_000; // they are about the last days: time alone changes them, slowly
+const figures = new Map();
+export function whileUnchanged(name, compute) {
+  const s = db.prepare(`SELECT (SELECT MAX(id) FROM proposals) || '.' || (SELECT MAX(updated_at) FROM proposals) AS p,
+    (SELECT MAX(id) FROM runs) || '.' || COALESCE((SELECT MAX(finished_at) FROM runs), 0) AS r, (SELECT COUNT(*) FROM agents) AS a`).get();
+  const of = `${s.p}|${s.r}|${s.a}`;
+  const kept = figures.get(name);
+  if (kept && kept.of === of && kept.handle === _handle && now() - kept.at < FIGURES_MS) return kept.value;
+  const value = compute();
+  figures.set(name, { of, handle: _handle, at: now(), value });
+  return value;
+}
+
+export const computeMetrics = ({ sinceMs = 24 * 3600_000, days = null } = {}) => whileUnchanged(`metrics:${sinceMs}:${days}`, () => countMetrics(sinceMs, days));
+
+function countMetrics(sinceMs, days) {
   const since = now() - sinceMs;
+  const from = days ? now() - days * 86_400_000 : 0;
 
   const proposalsByStatus = Object.fromEntries(
-    db.prepare('SELECT status, COUNT(*) n FROM proposals GROUP BY status').all().map((r) => [r.status, r.n]),
+    db.prepare('SELECT status, COUNT(*) n FROM proposals WHERE updated_at >= ? GROUP BY +status').all(from).map((r) => [r.status, r.n]),
   );
 
-  const byAgent = db
+  const drafted = new Map(db
     .prepare(
-      `SELECT a.id AS agent_id,
-              COUNT(p.id) AS proposals,
-              SUM(CASE WHEN p.status='applied' THEN 1 ELSE 0 END) AS applied,
-              SUM(CASE WHEN p.status='rejected' THEN 1 ELSE 0 END) AS rejected,
-              SUM(CASE WHEN p.status IN ('verified','failed','verifying') THEN 1 ELSE 0 END) AS pending
-         FROM agents a LEFT JOIN proposals p ON p.agent_id = a.id
-        GROUP BY a.id`,
+      `SELECT agent_id, COUNT(*) AS proposals,
+              SUM(status = 'applied') AS applied, SUM(status = 'rejected') AS rejected,
+              SUM(status IN ('verified','failed','verifying')) AS pending
+         FROM proposals WHERE updated_at >= ? GROUP BY +agent_id`, // the plus sign: by date, in an index that has it all, not agent by agent
     )
-    .all()
-    .map((r) => ({
-      agentId: r.agent_id,
-      proposals: r.proposals || 0,
-      applied: r.applied || 0,
-      rejected: r.rejected || 0,
-      pending: r.pending || 0,
-    }));
+    .all(from).map((r) => [r.agent_id, r]));
+  const byAgent = db.prepare('SELECT id FROM agents ORDER BY id').all().map(({ id }) => {
+    const r = drafted.get(id);
+    return { agentId: id, proposals: r?.proposals ?? 0, applied: r?.applied ?? 0, rejected: r?.rejected ?? 0, pending: r?.pending ?? 0 };
+  });
 
   const runStats = db
     .prepare(
@@ -719,17 +888,17 @@ export function computeMetrics({ sinceMs = 24 * 3600_000 } = {}) {
               COALESCE(SUM(tokens_out),0) AS tokens_out,
               COALESCE(SUM(llm_calls),0) AS llm_calls,
               COALESCE(AVG(CASE WHEN finished_at IS NOT NULL THEN finished_at - started_at END),0) AS avg_ms
-         FROM runs`,
+         FROM runs WHERE started_at >= ?`,
     )
-    .get();
+    .get(from);
 
   const verify = db
     .prepare(
       `SELECT SUM(CASE WHEN status IN ('verified','approved','applied') THEN 1 ELSE 0 END) AS passed,
               SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed
-         FROM proposals`,
+         FROM proposals WHERE updated_at >= ?`,
     )
-    .get();
+    .get(from);
 
   // Hourly proposal + run counts for the last 24h (time-series for the area chart).
   const buckets = [];

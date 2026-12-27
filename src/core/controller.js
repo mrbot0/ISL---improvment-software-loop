@@ -1,12 +1,13 @@
 import { iteration as cfg, autonomy } from '../config.js';
 import { emit, bus } from '../bus.js';
-import { log } from '../logger.js';
+import { insideARun, log } from '../logger.js';
 import { getSetting, setSetting, countPending } from '../db.js';
 import { countTodayIterations, getKpi, setKpi, listRestartable, listSalvageable } from '../db_iteration.js';
-import { runIteration, restartIteration } from '../iteration/engine.js';
+import { refuseOverBudget, runIteration, restartIteration } from '../iteration/engine.js';
 import { orchestrator } from '../orchestrator.js';
 import { llmGate } from './semaphore.js';
-import { headCommit } from '../sandbox/worktree.js';
+import { BudgetReached } from './costMeter.js';
+import { headToShow } from '../sandbox/worktree.js';
 import { acquireLeadership, releaseLeadership, leadershipStatus, queueStats, WORKER_ID } from './workQueue.js';
 
 /** The role that owns the iteration loop. Exactly one process may hold it. */
@@ -32,6 +33,11 @@ const LEADER_TTL_MS = 15 * 60_000;
  * implementer wears (see iteration/implementer.js), and they can still be run
  * one-off, on demand, when you want a review pass rather than a change.
  */
+/** Why a run was cut short: nothing moved for too long. */
+class Stalled extends Error {
+  name = 'Stalled';
+}
+
 class UnifiedController {
   constructor() {
     this.timer = null;
@@ -39,6 +45,12 @@ class UnifiedController {
     this.abort = null;
     this.current = null; // iterationId
     this.lastResult = null;
+    // The limit on spending can be reached half-way through a run, and a run can use more than all the ones before it.
+    bus.on('event', (evt) => {
+      if (evt?.type !== 'budget.reached' || !this.abort || this.abort.signal.aborted) return;
+      log.warn('control', `stopping iteration #${this.current}: ${evt.reason}`);
+      this.abort.abort(new BudgetReached(evt.reason));
+    });
   }
 
   /* -------------------------------- settings ------------------------------- */
@@ -58,6 +70,7 @@ class UnifiedController {
 
   state() {
     const kpi = getKpi();
+    const fleet = orchestrator.state();
     return {
       looping: this.looping,
       running: this.running,
@@ -66,7 +79,7 @@ class UnifiedController {
       workBranch: cfg.workBranch,
       todayCount: countTodayIterations(),
       maxPerDay: cfg.maxPerDay,
-      headCommit: headCommit().slice(0, 8),
+      headCommit: headToShow().slice(0, 8),
 
       // Who is actually driving. With one server this is always this process; it stops being
       // rhetorical the moment a second one exists.
@@ -98,8 +111,9 @@ class UnifiedController {
       fleet: {
         pending: countPending(),
         maxPending: this.maxPending,
-        current: orchestrator.state().current,
-        queued: orchestrator.state().queued,
+        applyMode: fleet.applyMode,
+        current: fleet.current,
+        queued: fleet.queued,
       },
     };
   }
@@ -174,6 +188,12 @@ class UnifiedController {
       return;
     }
 
+    // The limit on spending is a throttle too: the loop goes on by itself in the next period.
+    try { refuseOverBudget(); } catch (err) {
+      emit('control.tick', { skipped: 'budget', reason: err.message });
+      return;
+    }
+
     // Backpressure is advisory only. The pipeline commits its own work to the work
     // branch — it does not add to the human review queue — so a backlog of one-off
     // proposals must NOT stop it. We surface the pressure but keep producing, because
@@ -193,7 +213,7 @@ class UnifiedController {
     const [salvage] = listSalvageable(1);
     if (salvage) {
       emit('control.tick', { salvaging: salvage.id, filesChanged: salvage.filesChanged, attempt: (salvage.restarts || 0) + 1 });
-      log.info('control', `picking #${salvage.id} back up — it was cut short by a server restart with ${salvage.filesChanged} file(s) already changed`);
+      log.info('control', `picking #${salvage.id} back up — it was cut short with ${salvage.filesChanged} file(s) already changed`);
       await this.restart(salvage.id);
       return;
     }
@@ -222,7 +242,7 @@ class UnifiedController {
       watchdog = setTimeout(() => {
         if (this.abort) {
           log.warn('control', `${label} made no progress for ${cfg.maxMinutes} min — aborting (it appears hung)`);
-          this.abort.abort();
+          this.abort.abort(new Stalled());
         }
       }, idleMs);
       if (watchdog.unref) watchdog.unref();
@@ -273,7 +293,7 @@ class UnifiedController {
 
   /** Run exactly one iteration now. */
   runOnce(trigger = 'manual') {
-    return this._execute((signal) => runIteration({ trigger, signal }), 'iteration');
+    return this._execute((signal) => insideARun(() => runIteration({ trigger, signal })), 'iteration');
   }
 
   /**
@@ -281,7 +301,7 @@ class UnifiedController {
    * The engine decides where to resume based on why it died.
    */
   restart(id) {
-    return this._execute((signal) => restartIteration(id, { signal }), `restart of #${id}`);
+    return this._execute((signal) => insideARun(() => restartIteration(id, { signal })), `restart of #${id}`);
   }
 
   /**

@@ -1,749 +1,392 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-// `lazy`, but a chunk that was redeployed out from under an open tab reloads the page instead of
-// leaving a dead view. Every view here is a separate hashed chunk, so this affects all of them.
-import { lazyView } from './lazyView.js';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDashboardStore } from './store.js';
-import { useHashRoute, useKeyboard, useTheme, useDensity, useAuth, usePreferences, invalidateResource } from './hooks.js';
-import { keysForEvent } from './liveKeys.js';
+import { useHashRoute, useKeyboard, useTheme, useLook, useDensity, useAuth, useLocalStorage, usePreferences, useResource, invalidateResource } from './hooks.js';
+import { SAFETY_NET_MS, keysForEvent } from './liveKeys.js';
 import { api } from './api.js';
+import { isSilent } from './quiet.js';
+import { onPushLink, turnOffPush } from './push.js';
+import { showTeam, shownTeam } from './team.js';
+import { usePref } from './prefs.js';
 import { Spinner } from './components/ui.jsx';
 import { useToast } from './components/Toast.jsx';
+import { useConfirm } from './components/ConfirmDialog.jsx';
+import { startRun } from './runEstimate.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
-import TopBarInfo from './components/TopBarInfo.jsx';
-import HealthWidget from './components/HealthWidget.jsx';
 import ActivitySpotlight from './components/ActivitySpotlight.jsx';
 import LiveAnnouncer from './components/LiveAnnouncer.jsx';
 import Chat from './components/Chat.jsx';
 import ProposalDetail from './components/ProposalDetail.jsx';
 import Login from './components/Login.jsx';
-import ProjectSwitcher from './components/ProjectSwitcher.jsx';
+import { MustEnrol } from './components/SecondFactor.jsx';
+import TabbedView from './components/TabbedView.jsx';
+import Sidebar from './components/shell/Sidebar.jsx';
+import Topbar from './components/shell/Topbar.jsx';
+import BottomBar from './components/shell/BottomBar.jsx';
+import { Shortcuts, ShutdownScreen, Splash } from './components/shell/Screens.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { applyDashboardConfig } from './nav.js';
-import { t as tr, useLocale, LOCALES } from './i18n.js';
-import TabbedView from './components/TabbedView.jsx';
-import { resolveRoute, rollUpBadges, routeFor } from './merged.js';
-
-// Route-level CODE-SPLITTING (ISL_Frontend §3): each view is its own lazy chunk, so the
-// initial bundle is a small shell and pages load on demand. Suspense shows a spinner
-// while a chunk streams in.
-const Overview = lazyView(() => import('./views/Overview.jsx'));
-const Flow = lazyView(() => import('./views/Flow.jsx'));
-const Iterations = lazyView(() => import('./views/Iterations.jsx'));
-const Runs = lazyView(() => import('./views/Runs.jsx'));
-const Plans = lazyView(() => import('./views/Plans.jsx'));
-const Backlog = lazyView(() => import('./views/Backlog.jsx'));
-const Managers = lazyView(() => import('./views/Managers.jsx'));
-const Fleet = lazyView(() => import('./views/Fleet.jsx'));
-const Proposals = lazyView(() => import('./views/Proposals.jsx'));
-const Deploy = lazyView(() => import('./views/Deploy.jsx'));
-const Analytics = lazyView(() => import('./views/Analytics.jsx'));
-const Telemetry = lazyView(() => import('./views/Telemetry.jsx'));
-const KPI = lazyView(() => import('./views/KPI.jsx'));
-const Logs = lazyView(() => import('./views/Logs.jsx'));
-const Notifications = lazyView(() => import('./views/Notifications.jsx'));
-const Explorer = lazyView(() => import('./views/Explorer.jsx'));
-const Runtime = lazyView(() => import('./views/Runtime.jsx'));
-const Services = lazyView(() => import('./views/Services.jsx'));
-const Workbench = lazyView(() => import('./views/Workbench.jsx'));
-const Models = lazyView(() => import('./views/Models.jsx'));
-const Repair = lazyView(() => import('./views/Repair.jsx'));
-const SettingsView = lazyView(() => import('./views/Settings.jsx'));
-const Projects = lazyView(() => import('./views/Projects.jsx'));
-const Summary = lazyView(() => import('./views/Summary.jsx'));
-const Context = lazyView(() => import('./views/Context.jsx'));
-const Reliability = lazyView(() => import('./views/Reliability.jsx'));
-const Compliance = lazyView(() => import('./views/Compliance.jsx'));
-const Cloud = lazyView(() => import('./views/Cloud.jsx'));
-const Memory = lazyView(() => import('./views/Memory.jsx'));
-const Decisions = lazyView(() => import('./views/Decisions.jsx'));
-const Security = lazyView(() => import('./views/Security.jsx'));
-const Health = lazyView(() => import('./views/Health.jsx'));
-const Insight = lazyView(() => import('./views/Insight.jsx'));
-const Digest = lazyView(() => import('./views/Digest.jsx'));
-const Scope = lazyView(() => import('./views/Scope.jsx'));
-const Governance = lazyView(() => import('./views/Governance.jsx'));
-const Review = lazyView(() => import('./views/Review.jsx'));
-const Admin = lazyView(() => import('./views/Admin.jsx'));
-import { Logo } from './components/Logo.jsx';
+import { pageOf } from './pages.js';
+import { t as tr, useLocale } from './i18n.js';
+import { resolveRoute, routeFor } from './merged.js';
+import { TAB_VIEWS } from './tabViews.jsx';
 
 /**
- * The navigation, grouped by what the operator is actually doing:
- *   Workspace   — the project you're improving (its code, docs, files)
- *   Improve     — the autonomous loop: its runs, plan, queue, and the proposals to review
- *   Fleet       — the AI workforce: agents, their managers, and the self-monitoring
- *   Deploy      — getting the app running and shipped: health, runtime, promote, cloud
- *   Insight     — metrics, logs and settings
- *   Admin       — users & platform (admin only)
+ * The frame of the application: who is signed in, where they are, and the live state every page reads.
+ * What the pages are is in `pages.js`, how each tab is drawn in `tabViews.jsx`.
  */
-
-/* ─────────────────────────────── auth gate ─────────────────────────────── */
-
 export default function App() {
   const auth = useAuth();
-
-  if (!auth.ready) {
-    return (
-      <div className="grid h-screen place-items-center bg-ink-950">
-        <div className="flex items-center gap-2 text-slate-500"><Spinner /> starting ISL…</div>
-      </div>
-    );
-  }
+  if (!auth.ready) return <Splash>{tr('starting ISL…')}</Splash>;
   if (!auth.user) return <Login onLogin={auth.login} />;
+  if (auth.user.mustEnrol) return <MustEnrol user={auth.user} onDone={auth.refresh} onLogout={auth.logout} />;
   return <Dashboard user={auth.user} onLogout={auth.logout} onUnauthorized={() => auth.setUser(null)} />;
 }
 
-/* ─────────────────────────────── dashboard ─────────────────────────────── */
+const NO_PROJECTS = { list: [], active: null, access: null };
 
 function Dashboard({ user, onLogout, onUnauthorized }) {
-  const store = useDashboardStore({ onUnauthorized });
+  const toast = useToast();
+  /*
+   * Called once for each event as it arrives. It says what the event made stale (`liveKeys.js`), so
+   * every mounted view that uses that data refetches at once, and whether the operator should be told.
+   * Reading the event list instead re-announced old runs at every page load, and then stopped
+   * announcing anything: stored events are numbered and the others are not, and the two were compared.
+   */
+  const quiet = useRef(null);
+  quiet.current = usePref('quiet', null)[0];
+  const store = useDashboardStore({
+    onUnauthorized,
+    onEvent: (e) => {
+      for (const key of keysForEvent(e)) invalidateResource(key);
+      const message = toastFor(e);
+      if (message && !isSilent(quiet.current)) toast(message.text, { type: message.type, title: message.title });
+    },
+  });
+  const { control, proposals, managers, events, wsStatus, iteration, notifications, repo, ready, error, activeRun } = store;
   const [view, setView] = useHashRoute('overview');
-  const [theme, toggleTheme, setTheme] = useTheme();
+  const { theme, shown: shownTheme, toggle: toggleTheme, setTheme } = useTheme();
+  useLook();
   const [density, toggleDensity, setDensity] = useDensity();
   const [locale, setLocale] = useLocale(); // re-render on language change
+  const [collapsed, setCollapsed] = useLocalStorage('isl.sidebar', false);
+  const [openId, setOpenId] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [confirm, confirmUI] = useConfirm();
+  const actions = { ...store.actions, runIteration: () => startRun({ run: store.actions.runIteration, confirm }) };
+  const isAdmin = user.role === 'admin';
 
   // Server-persisted preferences. Local values apply instantly (no theme flash on load); the server
   // corrects them once, and every subsequent change is written through so a second machine agrees.
-  const [, savePrefs] = usePreferences(user, { setTheme, setDensity, setLocale });
-  useEffect(() => { savePrefs({ theme }); }, [theme]);
-  useEffect(() => { savePrefs({ density }); }, [density]);
-  useEffect(() => { savePrefs({ locale }); }, [locale]);
-  const [openId, setOpenId] = useState(null);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false); // mobile drawer
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [projects, setProjects] = useState([]);
-  const [activeProject, setActiveProject] = useState(null);
-  const toast = useToast();
+  const savePrefs = usePreferences(user, { setTheme, setDensity, setLocale });
+  useEffect(() => { savePrefs({ theme }); }, [theme]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { savePrefs({ density }); }, [density]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { savePrefs({ locale }); }, [locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const isAdmin = user.role === 'admin';
+  /* ── the menu, as the administrator shaped it ── */
 
-  /*
-   * ARRESTO COMPLETO DI ISL.
-   *
-   * Due conferme, non una. La prima è la domanda; la seconda chiede di scrivere il nome, perché
-   * questo pulsante non ha un annullamento: quando il server è giù non c'è più interfaccia da cui
-   * riaccenderlo, serve un terminale sulla macchina che lo ospita. Un `confirm()` singolo si
-   * accetta per riflesso, digitare una parola no.
-   *
-   * `shutdownDone` porta la dashboard in uno stato terminale invece di lasciarla tentare
-   * riconnessioni contro un server che non tornerà: senza, l'operatore vedrebbe "connessione persa
-   * — riconnessione in corso…" e non saprebbe se lo spegnimento è riuscito o se qualcosa è rotto.
-   */
-  const [shuttingDown, setShuttingDown] = useState(false);
-  const [shutdownDone, setShutdownDone] = useState(null);
+  const [config, setConfig] = useState(null);
+  const reloadConfig = useCallback(() => api.dashboardConfig().then(setConfig).catch(() => setConfig({ hidden: [], labels: {}, defaultView: 'overview' })), []);
+  useEffect(() => { reloadConfig(); }, [reloadConfig]);
 
-  const requestShutdown = async () => {
-    if (!window.confirm(
-      'Spegnere ISL completamente?\n\n'
-      + '• il loop viene fermato e resta fermo anche al prossimo avvio\n'
-      + "• l'iterazione in corso viene interrotta (il lavoro fatto resta nel checkpoint)\n"
-      + '• il server si chiude e il supervisore NON lo riavvia\n\n'
-      + 'Per riaccenderlo servirà un terminale sulla macchina.',
-    )) return;
-    if (window.prompt('Scrivi ISL per confermare lo spegnimento:')?.trim().toUpperCase() !== 'ISL') return;
-    setShuttingDown(true);
-    try {
-      const r = await actions.shutdown();
-      setShutdownDone(r || {});
-    } catch (e) {
-      /*
-       * Il server può chiudersi prima che la risposta arrivi: la connessione cade e fetch fallisce
-       * anche se lo spegnimento è perfettamente riuscito. Trattarlo come errore direbbe all'operatore
-       * il contrario di quello che è successo, quindi verifichiamo com'è andata davvero — se il
-       * server non risponde più, si è spento.
-       */
-      const stillUp = await api.control().then(() => true).catch(() => false);
-      if (stillUp) {
-        setShuttingDown(false);
-        toast?.error?.(`Arresto non riuscito: ${e.message}`);
-        return;
-      }
-      setShutdownDone({ stopping: true, note: 'Per riaccendere: node supervisor.mjs' });
-    }
-  };
+  const groups = useMemo(() => applyDashboardConfig(isAdmin, config || {}), [isAdmin, config]);
+  const pages = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const { page: pageId, tab: tabId } = resolveRoute(view);
+  const page = pages.find((p) => p.id === pageId);
+  // The page's own first tab may be the one that was hidden, so "default" means the first visible.
+  const wanted = view.includes('/') || view !== pageId ? tabId : page?.tabs.find((t) => t.id === tabId)?.id ?? page?.tabs[0]?.id;
+  const hidden = !!pageOf(tabId) && (!page || !page.tabs.some((t) => t.id === wanted));
 
-  // The admin can hide/rename menu items and set the default view; everyone's nav
-  // reflects that config (re-fetched when the admin saves — see the 'dashboard.config' event).
-  const [dashCfg, setDashCfg] = useState(null);
-  const loadDashCfg = () => api.dashboardConfig().then(setDashCfg).catch(() => setDashCfg({ hidden: [], labels: {}, defaultView: 'overview' }));
-  useEffect(() => { loadDashCfg(); }, []);
+  const go = useCallback((to) => {
+    // Anything `pages.js` knows is a place, under its old name or its new one. Only a stray id falls back.
+    setView(pageOf(resolveRoute(to.split('?')[0]).tab) ? to : 'overview');
+    setDrawerOpen(false);
+  }, [setView]);
 
-  const NAV_GROUPS = applyDashboardConfig(isAdmin, dashCfg || {});
-  const NAV = NAV_GROUPS.flatMap((g) => g.items);
-  const VALID_VIEWS = new Set(NAV.map((n) => n.id));
+  // The notifications of the system: a press on one opens its page, and a browser that rang for somebody else stops.
+  useEffect(() => onPushLink(go), [go]);
+  useEffect(() => { turnOffPush({ keepMine: true }).catch(() => { /* it is tried again the next time */ }); }, [user.id]);
 
-  const { control, metrics, agents, proposals, managers, events, logs, runs, thoughts, repo, wsStatus, iteration, notifications, deploy, plans, codeStats, actions, ready, error } = store;
-  const orch = control;
-
-  /*
-   * `page` is what the nav highlights and what App renders; `tab` is which panel opens inside a
-   * merged page. `resolveRoute` maps all three shapes that exist in the wild — `runs/flow` (written
-   * by the tab shell), `flow` (bookmarks, and `onNavigate('flow')` calls scattered across views),
-   * and plain unmerged ids.
-   */
-  const { page, tab } = resolveRoute(view);
-
-  /*
-   * A destination is valid if the nav has it OR it resolves into a merged page. Validating against
-   * `VALID_VIEWS` alone would send every `go('flow')` in the codebase to Overview the moment Flow
-   * stopped being its own nav entry — a silent redirect that looks like the link is broken.
-   */
-  const go = (v) => {
-    const dest = resolveRoute(v);
-    const ok = VALID_VIEWS.has(v) || VALID_VIEWS.has(dest.page);
-    setView(ok ? v : 'overview');
-    setSidebarOpen(false);
-  };
-
-  // Live, not polled (ISL_Frontend §3/§7): the event that CAUSED a change says what it made stale,
-  // and every mounted view using that data refetches immediately.
-  //
-  // This used to handle two event types and three keys, hard-coded here, while eight views ran their
-  // own timers regardless. The mapping now lives in `liveKeys.js` — an event and the data it
-  // invalidates are one fact, and keeping them together is what stops them drifting.
-  //
-  // Only the LAST event is read, deliberately: a burst arrives as a batched store update, and
-  // walking the whole buffer on every render would invalidate the same keys dozens of times.
-  const lastSeen = useRef(null);
+  // The administrator's landing page, only for someone who arrived without a link to somewhere else.
+  const landed = useRef(false);
   useEffect(() => {
-    const ev = store.events?.[store.events.length - 1];
-    if (!ev || ev === lastSeen.current) return;
-    lastSeen.current = ev;
-    for (const key of keysForEvent(ev)) invalidateResource(key);
-  }, [store.events]);
+    if (!config || landed.current) return;
+    landed.current = true;
+    if (!location.hash.replace(/^#\/?/, '') && config.defaultView && config.defaultView !== 'overview') go(config.defaultView);
+  }, [config, go]);
 
-  // Honour the admin's default landing view — but only when the user arrived without
-  // an explicit route in the URL, so deep links and manual navigation still win.
-  const appliedDefault = useRef(false);
+  const title = page ? tr(page.label) : '';
+
+  // Whatever happened while the socket was down was never announced: nothing cached can be trusted.
+  const wasOnline = useRef(false);
   useEffect(() => {
-    if (!dashCfg || appliedDefault.current) return;
-    appliedDefault.current = true;
-    const hash = location.hash.replace(/^#\/?/, '');
-    // Resolved, not compared literally: an admin who set the landing page to Telemetry before the
-    // merge would otherwise be dropped back on Overview with no indication their setting was lost.
-    if (!hash && dashCfg.defaultView && dashCfg.defaultView !== 'overview' && VALID_VIEWS.has(resolveRoute(dashCfg.defaultView).page)) {
-      setView(dashCfg.defaultView);
-    }
-  }, [dashCfg]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (wsStatus !== 'online') return;
+    if (wasOnline.current) invalidateResource('*');
+    wasOnline.current = true;
+  }, [wsStatus]);
 
+  /* ── doing things ── */
+
+  // What the assistant is told is open, so that "this run" needs no number.
+  const runOnPage = Number(/^iterations\/(\d+)/.exec(view)?.[1]) || (wanted === 'flow' ? activeRun?.id : null);
+  const onPage = { page: wanted || pageId, ...(runOnPage && { run: runOnPage }), ...(openId != null && { proposal: openId }) };
+  const openCard = ({ kind, id }) => {
+    if (kind === 'proposal') setOpenId(id); else go(`iterations/${id}`);
+    setChatOpen(false); // it covers what was just opened, and is as it was when it opens again
+  };
 
   const guard = async (fn, successMsg) => {
     setBusy(true);
     try {
-      await fn();
-      if (successMsg) toast(successMsg, { type: 'success' });
+      const done = await fn();
+      if (successMsg && done !== false) toast(successMsg, { type: 'success' });
     } catch (e) {
-      toast(e.message, { type: 'error', title: 'Action failed' });
+      toast(e.message, { type: 'error', title: tr('Action failed') });
     } finally {
       setBusy(false);
     }
   };
 
-  const loadProjects = useCallback(async () => {
-    try {
-      const { list, active } = await api.projects();
-      setProjects(list);
-      setActiveProject(active);
-    } catch {
-      /* ignore — the switcher just shows what it has */
-    }
-  }, []);
-  useEffect(() => {
-    loadProjects();
-  }, [loadProjects]);
-
+  const loaded = useResource('projects', api.projects, { interval: SAFETY_NET_MS });
+  const lastProjects = useRef(NO_PROJECTS);
+  if (loaded.data) lastProjects.current = loaded.data; // the switcher keeps its list while it is asked again
+  const projects = lastProjects.current;
+  const teamName = shownTeam() && projects.active?.name;
+  useEffect(() => { document.title = [title, teamName, 'ISL'].filter(Boolean).join(' · '); }, [title, teamName]);
+  // A project with a team at work is shown, in this page only. Any other one is opened: the main team moves there, for everybody.
   const switchProject = async (id) => {
+    const now = await api.projects(); // a team that has just arrived is not in the list this page has: opening would move everybody
+    const own = now.teams?.some((t) => t.id === id);
+    if (own || (id === now.open && shownTeam())) { showTeam(own ? id : null); return; }
     await api.switchProject(id);
-    await loadProjects();
+    if (shownTeam()) { showTeam(null); return; }
+    invalidateResource('*');
     await actions.refetch();
   };
-  const guardedSwitch = (id) => guard(() => switchProject(id), 'Project switched');
 
-  // Surface important live events as toasts (deduped by event id/ts).
-  const seen = useRef(0);
-  useEffect(() => {
-    for (const e of events) {
-      const key = e.id ?? e.ts;
-      if (key <= seen.current) continue;
-      seen.current = Math.max(seen.current, key);
-      if (e.type === 'iteration.finished') {
-        const t = e.status === 'committed' ? 'success' : e.status === 'rolled_back' ? 'warn' : e.status === 'error' ? 'error' : 'info';
-        toast(`Iteration #${e.iterationId} ${(e.status || '').replace('_', ' ')}${e.total != null ? ` · score ${e.total}` : ''}`, { type: t, title: 'Iteration finished' });
-      } else if (e.type === 'deploy.promoted') {
-        toast(`Promoted ${e.count} commit(s) to main → ${e.to}`, { type: 'success', title: 'Deployed' });
-      } else if (e.type === 'proposal.created') {
-        toast(`${e.agentId}: ${e.title}`, { type: 'info', title: 'New proposal' });
-      } else if (e.type === 'context.built') {
-        toast(e.ready ? 'Project context is ready' : `Context built — ${e.pending} question(s) need you`, { type: e.ready ? 'success' : 'warn', title: 'Context Manager' });
-      } else if (e.type === 'project.activated') {
-        toast(`Now improving ${e.name}`, { type: 'info', title: 'Project' });
-      } else if (e.type === 'manager.message' && (e.severity === 'critical' || e.severity === 'error')) {
-        toast(e.title || 'Manager alert', { type: 'error', title: `${e.from} → ${e.to}` });
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events]);
+  const exportReport = () => guard(async () => {
+    const blob = new Blob([JSON.stringify(await api.report(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    Object.assign(document.createElement('a'), { href: url, download: `isl-report-${new Date().toISOString().slice(0, 19).replace(/:/g, '')}.json` }).click();
+    URL.revokeObjectURL(url);
+  }, tr('Report downloaded'));
 
-  const exportReport = async () => {
+  const [shuttingDown, setShuttingDown] = useState(false);
+  const [shutdownDone, setShutdownDone] = useState(null);
+  const requestShutdown = async () => {
+    const sure = await confirm({
+      typed: 'ISL',
+      title: tr('Shut down ISL completely?'),
+      message: tr('The loop stops and stays stopped at the next start. A run in progress is interrupted, and its work stays in the checkpoint. The server closes and is not restarted: turning it on again needs a terminal on this machine.'),
+      confirmLabel: tr('Shut down'),
+    });
+    if (!sure) return;
+    setShuttingDown(true);
     try {
-      const report = await api.report();
-      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `isl-report-${new Date().toISOString().slice(0, 19).replace(/:/g, '')}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast('Report downloaded', { type: 'success' });
+      setShutdownDone((await actions.shutdown()) || {});
     } catch (e) {
-      toast(e.message, { type: 'error' });
+      // The server can close before its answer arrives, and then the request fails although the shutdown
+      // worked. Whether it still answers is what tells the two apart.
+      if (await api.control().then(() => true, () => false)) {
+        setShuttingDown(false);
+        toast(e.message, { type: 'error', title: tr('Shutdown failed') });
+      } else setShutdownDone({});
     }
   };
 
   useKeyboard(
     {
-      'mod+k': () => setPaletteOpen((v) => !v),
-      c: () => setChatOpen((v) => !v),
-      t: () => toggleTheme(),
-      escape: () => { setPaletteOpen(false); setOpenId(null); },
-      ...Object.fromEntries(NAV.slice(0, 9).map((n, i) => [String(i + 1), () => go(n.id)])),
+      'mod+k': () => setPaletteOpen((o) => !o),
+      'mod+b': () => setCollapsed((c) => !c),
+      c: () => setChatOpen((o) => !o),
+      t: toggleTheme,
+      '?': () => setShortcutsOpen(true),
+      escape: () => { setPaletteOpen(false); setOpenId(null); setChatOpen(false); setDrawerOpen(false); },
+      ...Object.fromEntries(pages.slice(0, 9).map((n, i) => [String(i + 1), () => go(n.id)])),
     },
-    [toggleTheme],
+    [toggleTheme, pages, go],
   );
 
-  const paletteActions = [
-    { label: control?.looping ? 'Stop the pipeline' : 'Start the pipeline', hint: 'loop', run: () => guard(control?.looping ? actions.stopLoop : actions.startLoop) },
-    { label: 'Restart the loop (recover if stuck)', hint: 'loop', run: () => guard(actions.restartLoop, 'Loop restarted') },
-    { label: 'Run one iteration now', hint: 'iteration', run: () => guard(actions.runIteration, 'Iteration started') },
-    ...(control?.restartable || []).slice(0, 3).map((r) => ({
-      label: `Restart iteration #${r.id} (${r.failure?.kind === 'interruption' ? 'was interrupted' : 'fix the failure'})`,
-      hint: 'restart',
-      run: () => guard(() => actions.restartIteration(r.id), `Restarting #${r.id}`),
-    })),
-    { label: 'Build project context', hint: 'context', run: () => guard(() => api.contextBuild(true), 'Building context…') },
-    { label: 'Promote to main', hint: 'deploy', run: () => guard(actions.promote, 'Promoted to main') },
-    // The deterministic subsystems, reachable without hunting for their page.
-    { label: 'Scan dependencies for CVEs', hint: 'security', run: () => guard(api.scanDependencies, 'Dependency scan started') },
-    { label: 'Compute safe dependency upgrades', hint: 'security', run: () => guard(() => api.startRemediation(), 'Computing safe upgrades…') },
-    { label: 'Seed coverage tests for critical files', hint: 'backlog', run: () => guard(() => api.seedCoverage(5), 'Coverage tasks seeded') },
-    { label: 'Seed structural refactors', hint: 'backlog', run: () => guard(() => api.seedStructural(5), 'Refactor tasks seeded') },
-    { label: 'Seed accessibility / i18n fixes', hint: 'backlog', run: () => guard(() => api.seedFrontendAudit(5), 'A11y tasks seeded') },
-    { label: 'De-duplicate the backlog', hint: 'backlog', run: () => guard(api.dedupBacklog, 'Backlog de-duplicated') },
-    { label: 'Research improvements online', hint: 'research', run: () => guard(api.research, 'Research started') },
-    { label: 'Build knowledge embeddings', hint: 'knowledge', run: () => guard(api.buildEmbeddings, 'Embedding build started') },
-    { label: 'Detect available models', hint: 'models', run: () => guard(api.detectModels, 'Models detected') },
-    { label: 'Take a health snapshot', hint: 'health', run: () => guard(api.healthSnapshot, 'Health snapshot taken') },
-    { label: 'Export report (JSON)', hint: 'export', run: exportReport },
-    { label: `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`, hint: 'theme', run: toggleTheme },
-    { label: `Switch to ${density === 'compact' ? 'comfortable' : 'compact'} density`, hint: 'display', run: toggleDensity },
-    { label: 'Sign out', hint: 'account', run: onLogout },
-  ];
+  /* ── what waits for attention, by tab ── */
 
-  const reviewCount = proposals.filter((p) => ['verified', 'failed', 'verifying'].includes(p.status)).length;
-  const briefs = managers.briefs || [];
-  const alertManagers = briefs.filter((b) => b.status === 'alert').length;
-  const contextBrief = briefs.find((b) => b.name === 'Context');
-  const reliabilityBrief = briefs.find((b) => b.name === 'Reliability');
-  const complianceBrief = briefs.find((b) => b.name === 'Compliance');
-  const deploymentBrief = briefs.find((b) => b.name === 'Deployment');
-  const ideaCount = proposals.filter((p) => p.status === 'idea').length;
-  // Rolled up onto the hosting page: a count keyed to an absorbed id has no nav entry to render on.
-  const badges = rollUpBadges({
-    proposals: reviewCount + ideaCount,
-    managers: alertManagers,
-    notifications: notifications.unread,
-    context: contextBrief?.stats?.pendingQuestions || 0,
-    reliability: reliabilityBrief?.stats?.openAnomalies || 0,
-    compliance: complianceBrief?.stats?.openViolations || 0,
-    cloud: deploymentBrief?.stats?.openTerraformFindings || 0,
-  });
+  const { data: inbox } = useResource('inbox', api.inbox, { interval: SAFETY_NET_MS });
+  const badges = useMemo(() => {
+    const stats = (name) => (managers.briefs || []).find((b) => b.name === name)?.stats || {};
+    const on = (n, tone) => (n > 0 ? { n, tone } : null);
+    return {
+      inbox: on(inbox?.items?.length, inbox?.counts?.urgent ? 'alert' : 'warn'),
+      proposals: on(proposals.filter((p) => ['verified', 'failed', 'verifying', 'idea'].includes(p.status)).length, 'info'),
+      notifications: on(notifications.unread, 'info'),
+      runs: on(control?.restartable?.length, 'warn'),
+      managers: on((managers.briefs || []).filter((b) => b.status === 'alert').length, 'alert'),
+      context: on(stats('Context').pendingQuestions, 'warn'),
+      reliability: on(stats('Reliability').openAnomalies, 'alert'),
+      compliance: on(stats('Compliance').openViolations, 'warn'),
+      cloud: on(stats('Deployment').openTerraformFindings, 'warn'),
+    };
+  }, [inbox, managers, proposals, notifications, control]);
+  const pageBadges = useMemo(() => Object.fromEntries(pages.map((p) => {
+    // The inbox already counts what its sibling tabs hold; adding them up would count things twice.
+    const own = p.id === 'inbox' ? [badges.inbox] : p.tabs.map((t) => badges[t.id]);
+    const some = own.filter(Boolean);
+    if (!some.length) return [p.id, null];
+    return [p.id, { n: some.reduce((s, b) => s + b.n, 0), tone: ['alert', 'warn', 'info'].find((x) => some.some((b) => b.tone === x)) }];
+  })), [pages, badges]);
 
-  /*
-   * Stato terminale, prima di ogni altra cosa.
-   *
-   * Va sopra il controllo su `ready` perché appena il server si chiude `ready` torna falso e la
-   * dashboard mostrerebbe "connessione al piano di controllo…" all'infinito — cioè il messaggio di
-   * un problema, per un'operazione perfettamente riuscita. Qui invece si dice che è spento, e come
-   * si riaccende, che è l'unica cosa che serve sapere da questo momento in poi.
-   */
-  if (shutdownDone) {
-    return (
-      <div className="grid h-screen place-items-center bg-ink-950 p-6">
-        <div className="max-w-md rounded-lg border border-ink-800 bg-ink-900 p-6 text-center">
-          <div className="text-3xl">⏻</div>
-          <h1 className="mt-3 text-lg font-semibold text-slate-200">ISL è spento</h1>
-          <p className="mt-2 text-sm text-slate-400">
-            Il loop è stato fermato e resta fermo anche al prossimo avvio. Il supervisore non
-            riavvierà il server.
-          </p>
-          {shutdownDone.cancelledIteration && (
-            <p className="mt-2 text-xs text-amber-400">
-              L&apos;iterazione in corso è stata interrotta. Il lavoro già prodotto è nel checkpoint
-              e riparte da lì al prossimo avvio.
-            </p>
-          )}
-          <p className="mt-4 text-xs text-slate-500">Per riaccenderlo, da un terminale nella cartella del progetto:</p>
-          <code className="mt-1 block rounded bg-ink-950 px-3 py-2 text-xs text-emerald-300">node supervisor.mjs</code>
-        </div>
-      </div>
-    );
-  }
+  if (shutdownDone) return <ShutdownScreen result={shutdownDone} />;
+  if (!ready) return <Splash>{error || tr('connecting to the control plane…')}</Splash>;
 
-  if (!ready) {
-    return (
-      <div className="grid h-screen place-items-center">
-        <div className="flex items-center gap-2 text-slate-500"><Spinner /> connecting to control plane…</div>
-      </div>
-    );
-  }
+  const context = {
+    // `iterations/206`: the part after the tab names one thing inside it.
+    item: /^\d+$/.test(view.split('/')[1] || '') ? Number(view.split('/')[1]) : null,
+    ...store, user, isAdmin, theme, setTheme, toast, go, switchProject, reloadConfig,
+    activeProject: projects.active, openProposal: setOpenId, openProposalId: openId,
+  };
 
   return (
-    <div className="flex h-screen overflow-hidden">
-      <a href="#main" className="skip-link">{tr('action.skipToContent')}</a>
-      {/* Mobile drawer backdrop */}
-      {sidebarOpen && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
-      {/* ── Sidebar (static on desktop, slide-in drawer on small screens) ── */}
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-56 shrink-0 flex-col border-r border-ink-800 bg-ink-950 transition-transform lg:static lg:z-auto lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="px-4 py-4">
-          <Logo />
-        </div>
+    <div className="flex h-dvh overflow-hidden">
+      <a href="#main" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>{tr('Skip to content')}</a>
 
-        <button
-          onClick={() => setPaletteOpen(true)}
-          className="mx-2 mb-2 flex items-center gap-2 rounded-lg border border-ink-700 px-2.5 py-1.5 text-[11px] text-slate-500 hover:bg-ink-900 hover:text-slate-300"
-        >
-          <span>⌕</span> <span className="flex-1 text-left">Search…</span>
-          <kbd className="rounded bg-ink-800 px-1 text-[9px]">⌘K</kbd>
-        </button>
+      <Sidebar
+        groups={groups}
+        page={pageId}
+        badges={pageBadges}
+        onGo={go}
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapsed={() => setCollapsed((c) => !c)}
+        onSearch={() => { setDrawerOpen(false); setPaletteOpen(true); }}
+        onChat={() => { setDrawerOpen(false); setChatOpen((o) => !o); }}
+        chatOpen={chatOpen}
+        switcher={{ projects: projects.list, active: projects.active, atWork: [projects.open, ...(projects.teams || []).map((t) => t.id)], busy, onSwitch: (id) => guard(() => switchProject(id), tr('Project switched')), onManage: () => go('projects') }}
+        account={{ user, role: projects.access?.role, theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts: () => setShortcutsOpen(true), onLogout, onShutdown: isAdmin ? requestShutdown : null, shuttingDown }}
+      />
 
-        <nav className="flex-1 overflow-y-auto px-2 pb-2">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.title} className="mb-3">
-              <div className="px-3 pb-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-600">{tr('nav.' + group.title)}</div>
-              <div className="space-y-0.5">
-                {group.items.map((n) => (
-                  <button
-                    key={n.id}
-                    onClick={() => go(n.id)}
-                    aria-current={page === n.id ? 'page' : undefined}
-                    title={n.label}
-                    className={`group flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] transition-colors ${
-                      page === n.id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'
-                    }`}
-                  >
-                    <span className={`-ml-1 h-4 w-0.5 rounded-full transition-colors ${page === n.id ? 'bg-brand' : 'bg-transparent'}`} />
-                    <span className="text-slate-500">{n.icon}</span>
-                    <span className="flex-1 text-left">{n.label}</span>
-                    {badges[n.id] > 0 && (
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
-                          n.id === 'managers' || n.id === 'reliability'
-                            ? 'bg-rose-500/25 text-rose-300'
-                            : n.id === 'notifications' || n.id === 'context' || n.id === 'security' || n.id === 'cloud'
-                              ? 'bg-amber-500/25 text-amber-300'
-                              : 'bg-brand/25 text-brand-light'
-                        }`}
-                      >
-                        {badges[n.id]}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        <div className="border-t border-ink-800 p-3">
-          <button
-            onClick={() => setChatOpen((v) => !v)}
-            className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[13px] transition-colors ${
-              chatOpen ? 'bg-brand/15 text-brand-light' : 'text-slate-400 hover:bg-ink-900'
-            }`}
-            title="Alfred — your operations assistant"
-          >
-            <span>🎩</span> Alfred
-          </button>
-
-          {/* account */}
-          <div className="mt-2 flex items-center gap-2 rounded-lg px-2 py-1.5">
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand/20 text-[10px] font-bold text-brand-light">
-              {(user.name || user.email)[0]?.toUpperCase()}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[11px] text-slate-300" title={user.email}>{user.email}</span>
-              <span className="block text-[9px] uppercase tracking-wide text-slate-600">{user.role}</span>
-            </span>
-            <button onClick={onLogout} className="rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-ink-800 hover:text-rose-300" title="Sign out">⏻</button>
-          </div>
-
-          <div className="mt-1 flex items-center gap-2 px-1">
-            <span className="flex items-center gap-1.5 text-[10px] text-slate-600">
-              <span className={`h-1.5 w-1.5 rounded-full ${wsStatus === 'online' ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-              {wsStatus}
-            </span>
-            <div className="flex-1" />
-            <button
-              onClick={() => setLocale(LOCALES[(LOCALES.indexOf(locale) + 1) % LOCALES.length])}
-              className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-500 hover:bg-ink-800 hover:text-slate-300"
-              title="Language / Lingua"
-              aria-label="Change language"
-            >
-              {locale}
-            </button>
-            <button onClick={toggleTheme} className="rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-ink-800 hover:text-slate-300" title={tr('action.toggleTheme') + ' (t)'} aria-label={tr('action.toggleTheme')}>
-              {theme === 'dark' ? '☀' : '☾'}
-            </button>
-          </div>
-
-          {/*
-            ARRESTO COMPLETO — in fondo al menu, lontano dai comandi del loop.
-
-            Non sta accanto a "stop pipeline" di proposito: quello mette in pausa il lavoro e si
-            annulla con un clic, questo spegne il prodotto e da qui in poi serve un terminale sulla
-            macchina per riaccenderlo. Due pulsanti con conseguenze così diverse non vanno messi a
-            portata dello stesso movimento del mouse.
-
-            Solo per amministratori, coerentemente con la rotta che lo serve.
-          */}
-          {isAdmin && (
-            <button
-              onClick={requestShutdown}
-              disabled={shuttingDown}
-              className="mt-2 w-full rounded border border-rose-900/60 px-2 py-1.5 text-[11px] font-semibold text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 disabled:opacity-50"
-              title="Ferma il loop, chiude il server e impedisce al supervisore di riavviarlo"
-            >
-              {shuttingDown ? '⏻ arresto in corso…' : '⏻ spegni ISL'}
-            </button>
-          )}
-        </div>
-      </aside>
-
-      {/* ── Main column ─────────────────────────────────────── */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-ink-800 bg-ink-950/95 px-5 py-2.5 backdrop-blur">
-          <button className="btn-ghost -ml-2 px-2 lg:hidden" aria-label="Toggle menu" onClick={() => setSidebarOpen((v) => !v)}>☰</button>
-          <h1 className="font-display text-base tracking-[0.06em] text-white">{view.toUpperCase()}</h1>
-
-          <ProjectSwitcher projects={projects} active={activeProject} onSwitch={guardedSwitch} onManage={() => go('projects')} busy={busy} />
-
-          <div className="ml-1 flex items-center gap-3 text-[11px]">
-            <Stat label="pending" value={control?.fleet?.pending ?? 0} warn={control?.fleet?.pending >= control?.fleet?.maxPending} />
-            <Stat label="parallel" value={`${control?.parallel?.maxTasks ?? 1}×`} />
-            <Stat label="batch" value={control ? `${control.batch.improvements}+${control.batch.features}` : '—'} />
-            <Stat label="today" value={control ? `${control.todayCount}/${control.maxPerDay}` : '—'} />
-          </div>
-
-          {control?.running && (
-            <span className="flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/10 px-2 py-1 text-[11px] text-brand-light">
-              <Spinner /> iterating
-              <button onClick={() => guard(actions.cancelCurrent)} className="ml-1 hover:text-white" title="Cancel">✕</button>
-            </span>
-          )}
-
-          {!control?.running && control?.restartable?.length > 0 && (
-            <button
-              onClick={() => go('iterations')}
-              className="flex items-center gap-1.5 rounded-lg border border-amber-800/50 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-300 hover:bg-amber-500/20"
-              title="Failed runs that can be restarted from the changes they already made"
-            >
-              ↻ {control.restartable.length} restartable
-            </button>
-          )}
-
-          <div className="flex-1" />
-
-          {control?.fleet?.current && (
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-800/50 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300">
-              <Spinner /> <span className="font-medium">{control.fleet.current.agentId}</span>
-            </div>
-          )}
-
-          <TopBarInfo onNavigate={go} />
-          <button
-            onClick={() => setPaletteOpen(true)}
-            className="hidden items-center gap-1.5 rounded-lg border border-ink-800 px-2 py-1 text-[11px] text-slate-500 hover:border-ink-700 hover:text-slate-300 md:flex"
-            title="Command palette — go anywhere, run anything, search the codebase"
-          >
-            ⌕ <span className="hidden lg:inline">Search</span> <kbd className="rounded bg-ink-800 px-1 text-[9px]">⌘K</kbd>
-          </button>
-          <HealthWidget wsStatus={wsStatus} repo={repo} />
-          <button onClick={exportReport} className="btn-ghost" title="Download JSON report">⭳ export</button>
-          <button onClick={() => guard(actions.runIteration, 'Iteration started')} disabled={busy || control?.running} className="btn-ghost" title="Run one iteration now">
-            ▶ run once
-          </button>
-
-          {control?.looping ? (
-            <>
-              <button
-                onClick={() => guard(actions.restartLoop, 'Loop restarted')}
-                disabled={busy}
-                className="btn-ghost"
-                title="Cancel any stuck iteration and restart the loop"
-              >
-                ↻ restart
-              </button>
-              <button onClick={() => guard(actions.stopLoop)} disabled={busy} className="btn-danger">■ stop pipeline</button>
-            </>
-          ) : (
-            <button onClick={() => guard(actions.startLoop)} disabled={busy} className="btn-primary">▶ start pipeline</button>
-          )}
-        </header>
+        <Topbar
+          title={title}
+          icon={page?.icon}
+          access={projects.access}
+          wsStatus={wsStatus}
+          repo={repo}
+          onMenu={() => setDrawerOpen(true)}
+          onNavigate={go}
+          pipeline={{ control, busy, guard, actions, onExport: exportReport }}
+        />
 
         {wsStatus !== 'online' && (
-          <div className="flex items-center gap-2 border-b border-amber-900/50 bg-amber-950/30 px-5 py-1.5 text-[11px] text-amber-300">
-            <Spinner className="text-amber-400" /> connection lost — reconnecting to the control plane…
+          <div role="status" className="flex items-center gap-2 border-b border-amber-900/50 bg-amber-950/30 px-5 py-1.5 text-[12px] text-amber-300">
+            <Spinner /> {tr('Connection lost. Reconnecting…')}
           </div>
         )}
         {error && (
-          <div className="flex items-center gap-2 border-b border-rose-900/60 bg-rose-950/40 px-5 py-1.5 text-[11px] text-rose-300">
+          <div role="alert" className="flex items-center gap-2 border-b border-rose-900/60 bg-rose-950/40 px-5 py-1.5 text-[12px] text-rose-300">
             {error}
-            <button onClick={actions.refetch} className="underline hover:text-white">retry</button>
+            <button type="button" onClick={actions.refetch} className="underline hover:text-white">{tr('Retry')}</button>
           </div>
         )}
 
-        {/* Shows only while a run is in flight — a permanent "idle" bar would be furniture. */}
-        {/* Everything the spotlight below says visually, said once, politely, for a screen reader.
-            Mounted always so the region exists before its text does — a live region added to the
-            DOM at the same moment as its content is not reliably announced. */}
-        <LiveAnnouncer activeRun={store.activeRun} events={events} />
-        <ActivitySpotlight activeRun={store.activeRun} iteration={iteration} onOpen={() => go('flow')} />
+        {/* The announcer says for a screen reader what the strip below shows. Always mounted: a live
+            region added together with its text is not reliably announced. */}
+        <LiveAnnouncer activeRun={activeRun} events={events} />
+        <ActivitySpotlight activeRun={activeRun} iteration={iteration} onOpen={() => go('flow')} />
 
-        <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto p-4">
-          {/* Keyed by `page`, not `view`: on a merged page a tab change is a change of `view`, and
-              keying by it would unmount the tablist along with the panel — the focus ring would jump
-              off the button just pressed and arrow-key movement would stop after one key. Each tab
-              panel carries its own boundary inside TabbedView, so a crash is still contained. */}
-          <ErrorBoundary key={page}>
-          <Suspense fallback={<div className="grid h-full place-items-center text-slate-500"><Spinner /></div>}>
-          {page === 'overview' && (
-            <Overview metrics={metrics} orchestrator={orch} events={events} agents={agents} proposals={proposals} thoughts={thoughts} onOpenProposal={setOpenId} iteration={iteration} managers={managers} codeStats={codeStats} onNavigate={go} />
-          )}
-          {/*
-            * MERGED PAGES. Each renders the EXISTING view components, unchanged, one per tab —
-            * so no feature is lost in the merge. The old ids (`#/flow`, `#/iterations`, …) still
-            * resolve here through `resolveRoute`, so bookmarks and cross-view `onNavigate` calls
-            * keep working. Only the visible tab mounts: these views poll, and mounting three at
-            * once would triple the request rate to show one.
-            */}
-          {page === 'runs' && (
-            <TabbedView
-              label="Runs"
-              active={tab}
-              onTabChange={(t) => go(routeFor('runs', t))}
-              tabs={[
-                { id: 'runs', label: 'Problems', icon: '⚠', hint: 'runs that ended badly, and what a restart would do', render: () => <Runs control={control} toast={toast} /> },
-                { id: 'iterations', label: 'All runs', icon: '⟳', hint: 'every iteration with its scores, tasks and diff', render: () => <div className="h-full"><Iterations iteration={iteration} control={control} actions={actions} thoughts={thoughts} toast={toast} /></div> },
-                { id: 'flow', label: 'Live', icon: '⇉', hint: 'what the fleet is doing right now', render: () => <div className="h-full"><Flow events={events} orchestrator={orch} iteration={iteration} activeRun={store.activeRun} /></div> },
-              ]}
-            />
-          )}
-          {page === 'plans' && <Plans plans={plans} />}
-          {page === 'summary' && <Summary toast={toast} />}
-          {page === 'context' && <Context toast={toast} />}
-          {page === 'projects' && <Projects user={user} activeId={activeProject?.id} onSwitch={switchProject} toast={toast} />}
-          {page === 'services' && <div className="h-full"><Services managers={managers} /></div>}
-          {page === 'workbench' && (
-            <TabbedView
-              label="Workbench"
-              active={tab}
-              onTabChange={(t) => go(routeFor('workbench', t))}
-              tabs={[
-                { id: 'workbench', label: 'Boot check', icon: '🔧', hint: 'the gate that runs inside an iteration', render: () => <div className="h-full"><Workbench iteration={iteration} managers={managers} events={events} /></div> },
-                { id: 'repair', label: 'Diagnose & repair', icon: '🩻', hint: 'the same check on demand, with a repair attempt', render: () => <Repair toast={toast} /> },
-              ]}
-            />
-          )}
-          {page === 'models' && <Models toast={toast} events={events} />}
-          {page === 'explorer' && <div className="h-full"><Explorer proposals={proposals} onOpenProposal={setOpenId} toast={toast} /></div>}
-          {page === 'runtime' && <div className="h-full"><Runtime /></div>}
-          {page === 'backlog' && <div className="h-full"><Backlog actions={actions} toast={toast} /></div>}
-          {page === 'deploy' && <Deploy deploy={deploy} repo={repo} actions={actions} />}
-          {page === 'cloud' && <Cloud toast={toast} />}
-          {page === 'kpi' && <KPI iteration={iteration} actions={actions} />}
-          {/* `onNavigate` turns each notification into an action: a feed you can only scroll is a log. */}
-          {page === 'notifications' && <Notifications notifications={notifications} actions={actions} onNavigate={go} />}
-          {page === 'managers' && <Managers managers={managers} />}
-          {page === 'reliability' && <Reliability managers={managers} toast={toast} />}
-          {page === 'memory' && (
-            <TabbedView
-              label="Memory"
-              active={tab}
-              onTabChange={(t) => go(routeFor('memory', t))}
-              tabs={[
-                { id: 'memory', label: 'What it knows', icon: '🗃', hint: 'lessons, patterns and pitfalls the fleet has recorded', render: () => <Memory toast={toast} /> },
-                { id: 'decisions', label: 'How it routes', icon: '🧠', hint: 'the learned agent × area competence graph', render: () => <Decisions toast={toast} /> },
-              ]}
-            />
-          )}
-          {/* `user` is needed for the segregation-of-duties check: the inbox must be able to tell
-              the reviewer they authored a change BEFORE they try to approve it. */}
-          {page === 'review' && <Review toast={toast} user={user} />}
-          {page === 'security' && (
-            <TabbedView
-              label="Security and rules"
-              active={tab}
-              onTabChange={(t) => go(routeFor('security', t))}
-              tabs={[
-                { id: 'security', label: 'Gate findings', icon: '🔒', hint: 'what the security gate found on real diffs', render: () => <Security toast={toast} /> },
-                { id: 'compliance', label: 'Best practices', icon: '📋', hint: 'the rule catalogue and where the code breaks it', render: () => <Compliance codeStats={codeStats} toast={toast} /> },
-                { id: 'governance', label: 'Policy', icon: '⚖', hint: 'quality gates, protected paths, egress, licences, webhooks', render: () => <Governance toast={toast} /> },
-              ]}
-            />
-          )}
-          {page === 'health' && (
-            <TabbedView
-              label="Metrics"
-              active={tab}
-              onTabChange={(t) => go(routeFor('health', t))}
-              tabs={[
-                { id: 'health', label: 'Codebase health', icon: '🩹', hint: 'the composite score, tracked over time', render: () => <Health toast={toast} /> },
-                { id: 'analytics', label: 'Run analytics', icon: '▦', hint: 'how the loop is performing across runs', render: () => <Analytics metrics={metrics} iteration={iteration} plans={plans} /> },
-                { id: 'telemetry', label: 'Cost & tokens', icon: '◫', hint: 'what the fleet is spending', render: () => <Telemetry metrics={metrics} runs={runs} /> },
-              ]}
-            />
-          )}
-          {page === 'insight' && <Insight onNavigate={go} />}
-          {page === 'digest' && <Digest />}
-          {page === 'scope' && <Scope toast={toast} />}
-          {page === 'fleet' && <Fleet agents={agents} orchestrator={orch} metrics={metrics} thoughts={thoughts} runs={runs} actions={actions} />}
-          {page === 'proposals' && <div className="h-full"><Proposals proposals={proposals} onOpen={setOpenId} selectedId={openId} /></div>}
-          {page === 'logs' && <div className="h-full"><Logs logs={logs} /></div>}
-          {page === 'settings' && <SettingsView orchestrator={orch} iteration={iteration} actions={actions} theme={theme} toggleTheme={toggleTheme} toast={toast} />}
-          {page === 'admin' && (isAdmin ? <Admin user={user} toast={toast} onConfigSaved={loadDashCfg} onNavigate={go} /> : <div className="p-8 text-center text-slate-500">Administrator access required.</div>)}
-          </Suspense>
+        <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-hidden">
+          {/* Keyed by page: a tab change must not unmount the tab bar and drop the focus on it. Each
+              panel has its own boundary inside TabbedView, so a crash is still contained. */}
+          <ErrorBoundary key={pageId}>
+            {hidden || !page ? (
+              <div className="p-8 text-center text-[13px] text-slate-500">
+                <p>{!pageOf(tabId) ? tr('There is no page at this address.') : !isAdmin && tabId === 'admin' ? tr('Administrator access required.') : tr('This page is hidden by your administrator.')}</p>
+                {pages[0] && <button type="button" className="btn-ghost mt-3" onClick={() => go(pages[0].id)}>{tr('Go to {page}', { page: tr(pages[0].label) })}</button>}
+              </div>
+            ) : page.tabs.length > 1 ? (
+              <TabbedView
+                label={title}
+                active={wanted}
+                onTabChange={(id) => go(routeFor(page.id, id))}
+                tabs={page.tabs.map((t) => ({ ...t, label: tr(t.label), hint: tr(t.hint), badge: badges[t.id], render: () => TAB_VIEWS[t.id](context) }))}
+              />
+            ) : (
+              <div className="h-full overflow-auto p-4 sm:p-5">
+                <Suspense fallback={<div className="grid h-full place-items-center text-slate-500"><Spinner /></div>}>{TAB_VIEWS[page.tabs[0].id](context)}</Suspense>
+              </div>
+            )}
           </ErrorBoundary>
         </main>
+        <BottomBar pages={pages} page={pageId} badges={pageBadges} onGo={go} onMenu={() => setDrawerOpen(true)} />
       </div>
 
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        nav={NAV}
-        actions={paletteActions}
-        data={{ proposals, iterations: iteration?.recent, features: [] }}
+        nav={pages}
+        tabs={Object.fromEntries(pages.flatMap((p) => p.tabs.filter((t) => t.id !== p.id).map((t) => [t.id, t.label])))}
+        actions={paletteActions({ control, actions, guard, theme: shownTheme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true) })}
+        data={{ proposals, iterations: iteration?.recent }}
         onNavigate={go}
+        onOpenProposal={(id) => { go('proposals'); setOpenId(id); }}
       />
 
-      {/* ── Copilot slide-over ──────────────────────────────── */}
-      <div
-        className={`fixed inset-y-0 right-0 z-40 flex w-[420px] max-w-full flex-col border-l border-ink-800 bg-ink-950 shadow-2xl transition-transform duration-200 ${
-          chatOpen ? 'translate-x-0' : 'translate-x-full'
-        }`}
-      >
-        <Chat onStateChange={actions.refetch} onClose={() => setChatOpen(false)} />
+      {chatOpen && <div className="fixed inset-0 z-30 bg-black/40" onClick={() => setChatOpen(false)} aria-hidden="true" />}
+      {/* Kept mounted so a conversation in progress survives closing the panel, but out of reach while closed. */}
+      <div className={`fixed inset-y-0 right-0 z-40 flex w-[420px] max-w-full flex-col border-l border-ink-800 bg-ink-950 transition-transform duration-200 ${chatOpen ? 'translate-x-0' : 'invisible translate-x-full'}`} style={{ boxShadow: chatOpen ? 'var(--elev-3)' : 'none' }}>
+        <Chat key={store.project} onStateChange={actions.refetch} onClose={() => setChatOpen(false)} view={onPage} onOpen={openCard} />
       </div>
-      {chatOpen && <div className="fixed inset-0 z-30 bg-black/40" onClick={() => setChatOpen(false)} />}
 
       {openId != null && <ProposalDetail id={openId} onClose={() => setOpenId(null)} onChanged={actions.refetch} />}
+      {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
+      {confirmUI}
     </div>
   );
 }
 
-const Stat = ({ label, value, warn }) => (
-  <span className="flex items-baseline gap-1">
-    <span className="text-slate-600">{label}</span>
-    <span className={`font-mono font-semibold ${warn ? 'text-amber-400' : 'text-slate-300'}`}>{value ?? '—'}</span>
-  </span>
-);
+/** The events worth interrupting someone for, and what to say. Everything else stays in the feed. */
+export function toastFor(e) {
+  if (e.type === 'iteration.finished') {
+    const type = { committed: 'success', rolled_back: 'warn', error: 'error' }[e.status] || 'info';
+    const outcome = (e.status || '').replace('_', ' ');
+    return { type, title: tr('Run finished'), text: `#${e.iterationId} ${tr(outcome)}${e.total != null ? ` · ${e.total}` : ''}` };
+  }
+  if (e.type === 'deploy.promoted') return { type: 'success', title: tr('Released'), text: `${e.count} → ${e.to}` };
+  if (e.type === 'proposal.created') return { type: 'info', title: tr('New proposal'), text: `${e.agentId}: ${e.title}` };
+  if (e.type === 'context.built') {
+    return { type: e.ready ? 'success' : 'warn', title: tr('Context'), text: e.ready ? tr('Context ready') : tr('{n} questions need you', { n: e.pending }) };
+  }
+  if (e.type === 'project.activated') return { type: 'info', title: tr('Project'), text: e.name };
+  if (e.type === 'manager.message' && ['critical', 'error'].includes(e.severity)) return { type: 'error', title: `${e.from} → ${e.to}`, text: e.title || tr('Needs attention') };
+  return null;
+}
+
+function paletteActions({ control, actions, guard, theme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts }) {
+  const act = (label, hint, fn, done) => ({ label: tr(label), hint: tr(hint), run: () => guard(fn, done && tr(done)) });
+  return [
+    act(control?.looping ? 'Stop the pipeline' : 'Start the pipeline', 'pipeline', control?.looping ? actions.stopLoop : actions.startLoop),
+    act('Restart the loop (recover if stuck)', 'pipeline', actions.restartLoop, 'Loop restarted'),
+    act('Run once now', 'pipeline', actions.runIteration, 'Run started'),
+    ...(control?.restartable || []).slice(0, 3).map((r) => ({
+      label: tr('Restart run #{id}', { id: r.id }), hint: tr('pipeline'), run: () => guard(() => actions.restartIteration(r.id), tr('Run started')),
+    })),
+    act('Build project context', 'project', () => api.contextBuild(true), 'Started'),
+    act('Build knowledge embeddings', 'project', api.buildEmbeddings, 'Started'),
+    act('Research improvements online', 'backlog', api.research, 'Started'),
+    act('Seed coverage tests for critical files', 'backlog', () => api.seedCoverage(5), 'Added to the backlog'),
+    act('Seed structural refactors', 'backlog', () => api.seedStructural(5), 'Added to the backlog'),
+    act('Seed accessibility / i18n fixes', 'backlog', () => api.seedFrontendAudit(5), 'Added to the backlog'),
+    act('De-duplicate the backlog', 'backlog', api.dedupBacklog, 'Done'),
+    act('Scan dependencies for CVEs', 'quality', api.scanDependencies, 'Started'),
+    act('Compute safe dependency upgrades', 'quality', () => api.startRemediation(), 'Started'),
+    act('Take a health snapshot', 'quality', api.healthSnapshot, 'Done'),
+    act('Detect available models', 'models', api.detectModels, 'Done'),
+    act('Promote to main', 'release', actions.promote, 'Released'),
+    { label: tr('Export a report'), hint: tr('JSON, everything on this project'), run: exportReport },
+    { label: tr(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'), hint: tr('Theme'), run: toggleTheme },
+    { label: tr(density === 'compact' ? 'Switch to comfortable density' : 'Switch to compact density'), hint: tr('Density'), run: toggleDensity },
+    { label: tr('Keyboard shortcuts'), hint: '?', run: openShortcuts },
+    { label: tr('Sign out'), hint: tr('Your account'), run: onLogout },
+  ];
+}

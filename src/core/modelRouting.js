@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSetting, setSetting } from '../db.js';
-import { downgradeVerdict } from './modelOutcomes.js';
+import { downgradeVerdict, genreOf } from './modelOutcomes.js';
 import { modelFor, REPO_ROOT } from '../config.js';
 import { getDetected } from './models.js';
 import { log } from '../logger.js';
@@ -153,7 +153,7 @@ export function getRoutingConfig() {
   try {
     saved = getSetting(KEY, null);
   } catch (e) {
-    return { ...normalise({}, false), readable: false, from: 'unreadable', reason: `setting non leggibile (${e.message})` };
+    return { ...normalise({}, false), readable: false, from: 'unreadable', reason: `the saved setting cannot be read (${e.message})` };
   }
   const savedEnabled = typeof saved?.enabled === 'boolean' ? saved.enabled : null;
   const enabled = savedEnabled != null ? savedEnabled : envEnabled != null ? envEnabled : DEFAULTS.enabled;
@@ -221,7 +221,7 @@ const normId = (s) => String(s || '').trim().toLowerCase().replace(/:latest$/, '
 export function sizeLadder(detected = getDetected()) {
   const models = Array.isArray(detected?.models) ? detected.models : [];
   return models
-    .filter((m) => m && m.chat !== false && !m.embedding && Number.isFinite(Number(m.paramsB)) && Number(m.paramsB) > 0)
+    .filter((m) => m && m.chat !== false && !m.embedding && m.tools !== false && !m.remote && Number.isFinite(Number(m.paramsB)) && Number(m.paramsB) > 0)
     .map((m) => ({ id: String(m.id), paramsB: Number(m.paramsB), sizeGB: m.sizeGB ?? null, family: m.family ?? null }))
     .sort((a, b) => a.paramsB - b.paramsB || a.id.localeCompare(b.id));
 }
@@ -320,23 +320,21 @@ export function taskDifficulty(task = null, { root = REPO_ROOT, config = null } 
   // Un task che non dichiara file non e' un task piccolo: e' un task senza segnale. L'assenza di
   // prove non e' una prova di semplicita', e il planner dice che un elenco file vuoto e' il
   // sintomo tipico di una dichiarazione incompleta.
-  if (!files.length) blockers.push('nessun file dichiarato: assenza di segnale, non segnale di semplicita');
-  else if (files.length > cfg.maxFiles) blockers.push(`${files.length} file dichiarati (limite ${cfg.maxFiles})`);
+  if (!files.length) blockers.push('the task names no file, so its size is not known');
+  else if (files.length > cfg.maxFiles) blockers.push(`it changes ${files.length} files (limit ${cfg.maxFiles})`);
 
-  if (!steps.length) blockers.push('nessuno step dichiarato: il piano non ha scritto cosa fare');
-  else if (steps.length > cfg.maxSteps) blockers.push(`${steps.length} step (limite ${cfg.maxSteps})`);
+  if (!steps.length) blockers.push('the plan lists no steps for it');
+  else if (steps.length > cfg.maxSteps) blockers.push(`it has ${steps.length} steps (limit ${cfg.maxSteps})`);
 
-  if (kind === 'feature') blockers.push('kind=feature: una feature inventa struttura che non esiste ancora');
-  if (newFiles.length) blockers.push(`${newFiles.length} file nuovi: nessuna forma esistente da seguire`);
+  if (kind === 'feature') blockers.push('it is a feature, which needs structure that does not exist yet');
+  if (newFiles.length) blockers.push(`it creates ${newFiles.length} new file(s), with no existing shape to follow`);
   if (!cfg.agents.includes(agent)) {
-    blockers.push(`agent=${agent || '(assente)'} non nell'allowlist [${cfg.agents.join(', ')}]`);
+    blockers.push(`agent ${agent || '(none)'} is not one of those allowed a smaller model (${cfg.agents.join(', ') || 'none'})`);
   }
 
-  if (bytes == null) blockers.push('dimensione dei file bersaglio non misurabile');
+  if (bytes == null) blockers.push('the size of its files cannot be measured');
   else if (bytes > cfg.maxTargetBytes) {
-    blockers.push(
-      `${Math.round(bytes / 1024)} KB di sorgente bersaglio (limite ${Math.round(cfg.maxTargetBytes / 1024)} KB)`,
-    );
+    blockers.push(`its files are ${Math.round(bytes / 1024)} KB (limit ${Math.round(cfg.maxTargetBytes / 1024)} KB)`);
   }
 
   return {
@@ -347,6 +345,19 @@ export function taskDifficulty(task = null, { root = REPO_ROOT, config = null } 
 }
 
 /* ----------------------------------- decisione ---------------------------------- */
+
+/**
+ * How many steps a piece of work deserves: a comment does not need those of a new feature, and a feature that touches
+ * five files needs more than a comment. `base` is what an ordinary one gets.
+ */
+export function stepsFor(base, task = null, { root = REPO_ROOT } = {}) {
+  if (!task) return base;
+  const { steps, newFiles, kind, agent, bytes } = taskDifficulty(task, { root, config: DEFAULTS }).signals;
+  const files = new Set([...(task.files || []), ...(task.newFiles || [])]).size;
+  const big = files >= 4 || steps >= 7 || (kind === 'feature' && (files >= 3 || steps >= 5)) || (bytes ?? 0) > 80 * 1024;
+  const small = !big && files === 1 && !newFiles && steps <= 2 && kind !== 'feature' && (agent === 'docs' || (bytes ?? Infinity) <= 12 * 1024);
+  return Math.round(base * (big ? 1.6 : small ? 0.6 : 1));
+}
 
 /** `modelFor` legge binding vivi di `config.js`; se qualcosa non e' inizializzato non deve propagarsi. */
 function safeBaseline(role) {
@@ -368,7 +379,8 @@ function safeBaseline(role) {
  * @param {{detected?:object, config?:object, root?:string}} [opts] override per test e simulazioni
  */
 export function routeDecision(role, task = null, opts = {}) {
-  const baseline = safeBaseline(role);
+  // `opts.baseline`: the model this agent would use at full size, when its manager chose one.
+  const baseline = opts.baseline || safeBaseline(role);
   const out = {
     role: String(role || ''),
     model: baseline,
@@ -384,15 +396,15 @@ export function routeDecision(role, task = null, opts = {}) {
     out.enabled = cfg.enabled;
 
     if (!cfg.enabled) {
-      out.reason = 'routing spento: comportamento di oggi';
+      out.reason = 'smaller models are turned off';
       return out;
     }
     if (JUDGEMENT_ROLES.includes(out.role)) {
-      out.reason = `${out.role} e' una fase di giudizio: taglia piena sempre`;
+      out.reason = `${out.role} judges the work, so it always keeps the usual model`;
       return out;
     }
     if (!DOWNGRADABLE_ROLES.includes(out.role)) {
-      out.reason = `ruolo ${out.role || '(assente)'} non classificato per il routing: taglia piena`;
+      out.reason = `role ${out.role || '(none)'} is not one that may use a smaller model`;
       return out;
     }
 
@@ -402,26 +414,26 @@ export function routeDecision(role, task = null, opts = {}) {
     // deve semplicemente togliersi di mezzo. Lo stesso vale quando la detection non e' ancora
     // passata (cache vuota): il routing non va a cercarla in rete, non ne ha il diritto.
     if (ladder.length < 2) {
-      out.reason = `scala con ${ladder.length} modello/i a paramsB noto: nulla da scegliere`;
+      out.reason = `nothing to choose from: ${ladder.length} installed model(s) of known size`;
       return out;
     }
 
     const base = findRung(ladder, baseline);
     if (!base) {
-      out.reason = `il modello di oggi (${baseline || 'ignoto'}) non e' nella scala: non si puo' sapere se un candidato sia piu' piccolo`;
+      out.reason = `the size of the usual model (${baseline || 'unknown'}) is not known, so no other can be called smaller`;
       return out;
     }
 
     const difficulty = taskDifficulty(task, { root: opts.root ?? REPO_ROOT, config: cfg });
     out.difficulty = difficulty;
     if (difficulty.tier !== 'mechanical') {
-      out.reason = `taglia piena: ${difficulty.blockers[0]}`;
+      out.reason = `usual model: ${difficulty.blockers[0]}`;
       return out;
     }
 
     const cand = pickRung(ladder, base, cfg);
     if (!cand) {
-      out.reason = `nessun gradino sotto ${base.id} (${base.paramsB}B) con almeno ${cfg.minParamsB}B e un risparmio di almeno il ${Math.round((1 - cfg.minSavingRatio) * 100)}%`;
+      out.reason = `no installed model is smaller than ${base.id} (${base.paramsB}B) by at least ${Math.round((1 - cfg.minSavingRatio) * 100)}% and still has ${cfg.minParamsB}B or more`;
       return out;
     }
 
@@ -448,13 +460,15 @@ export function routeDecision(role, task = null, opts = {}) {
         candidate: cand.id,
         baseline: base.id,
         role,
-        genre: difficulty.signals?.agent ?? null,
+        // The ledger is keyed by kind/area. Passing the agent id here matched no row, ever, so the
+        // measured outcomes could not veto a downgrade.
+        genre: genreOf(task),
       });
     } catch {
       verdetto = null;
     }
     if (verdetto?.verdict === 'stop') {
-      out.reason = `declassamento a ${cand.id} escluso dagli esiti: ${verdetto.reason}`;
+      out.reason = `${cand.id} is ruled out by its past results: ${verdetto.reason}`;
       out.outcome = verdetto;
       return out;
     }
@@ -462,7 +476,7 @@ export function routeDecision(role, task = null, opts = {}) {
     out.model = cand.id;
     out.routed = true;
     out.outcome = verdetto;
-    out.reason = `lavoro meccanico (${difficulty.signals.files} file, ${difficulty.signals.steps} step, agent=${difficulty.signals.agent}): ${base.id} ${base.paramsB}B → ${cand.id} ${cand.paramsB}B`;
+    out.reason = `simple task (${difficulty.signals.files} file(s), ${difficulty.signals.steps} step(s), agent ${difficulty.signals.agent}): ${base.id} ${base.paramsB}B → ${cand.id} ${cand.paramsB}B`;
     return out;
   } catch (e) {
     // Qualunque errore qui dentro e' un errore del routing, non del task: si torna al modello di
@@ -470,7 +484,7 @@ export function routeDecision(role, task = null, opts = {}) {
     out.model = baseline;
     out.routed = false;
     out.difficulty = null;
-    out.reason = `routing non applicato (${e.message})`;
+    out.reason = `the choice could not be made (${e.message})`;
     return out;
   }
 }

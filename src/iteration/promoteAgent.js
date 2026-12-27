@@ -1,6 +1,5 @@
-import { iteration as cfg } from '../config.js';
-import { git, revParse, createSandbox, removeWorktree } from '../sandbox/worktree.js';
-import { emit } from '../bus.js';
+import { AGENT_IDENTITY, iteration as cfg } from '../config.js';
+import { git, createSandbox, removeWorktree } from '../sandbox/worktree.js';
 import { log } from '../logger.js';
 
 /**
@@ -74,6 +73,13 @@ export function dependencyGraph(ordered, cwd) {
 }
 
 /**
+ * Replay one commit. With ISL's own identity, as for every commit it makes: git refuses to write one where
+ * nobody configured a name, and that refusal would read as "this commit does not apply".
+ */
+const pick = (sha, dir) =>
+  git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'cherry-pick', '-x', '--empty=drop', sha], dir);
+
+/**
  * Close a set of exclusions over the dependency graph.
  *
  * Excluding a commit without excluding what builds on it is the mistake that makes cherry-picking
@@ -109,7 +115,7 @@ export function excludeWithDependents(ordered, deps, seeds) {
  * @param {Function} opts.isBroken (commit) → reason string, or null to include it
  * @returns {Promise<object>} the plan, the exclusions with reasons, and the rehearsal result
  */
-export async function planPromotion({ commits = [], isBroken, strictDeps = false, maxAttempts = 40, signal } = {}) {
+export async function planPromotion({ commits = [], isBroken, strictDeps = false, signal } = {}) {
   if (!commits.length) return { ok: true, empty: true, plan: [], excluded: [], summary: 'nothing ahead of the base branch' };
 
   // Oldest first: that is the order a cherry-pick has to replay them in.
@@ -118,7 +124,7 @@ export async function planPromotion({ commits = [], isBroken, strictDeps = false
   let sandbox = null;
   let rehearsalBranch = null;
   try {
-    sandbox = createSandbox([], base());
+    sandbox = await createSandbox([], base());
   } catch (err) {
     return { ok: false, error: `could not create a worktree to rehearse in: ${err.message}` };
   }
@@ -196,7 +202,7 @@ export async function planPromotion({ commits = [], isBroken, strictDeps = false
     let attempts = 0;
     for (const c of plan) {
       /*
-       * Every commit is tried. The earlier guard stopped after `maxAttempts` when nothing had
+       * Every commit is tried. The earlier guard stopped after 40 attempts when nothing had
        * applied yet — meant as protection against a hopeless branch, it instead truncated the
        * analysis on the common case where the first several commits are already on the base, and
        * the report then accounted for 42 of 49 commits with no explanation for the other 7.
@@ -214,7 +220,7 @@ export async function planPromotion({ commits = [], isBroken, strictDeps = false
          * as inapplicable rejected commits whose content had already landed — on this branch that was
          * the majority of them.
          */
-        git(['cherry-pick', '-x', '--empty=drop', c.sha], sandbox);
+        pick(c.sha, sandbox);
         // HEAD not moving means the pick was empty and was dropped: its content is already here.
         const now = git(['rev-parse', 'HEAD'], sandbox);
         if (now === head) alreadyPresent.push(c.sha);
@@ -281,7 +287,7 @@ export async function planPromotion({ commits = [], isBroken, strictDeps = false
      * repeatedly. The branch is pure scratch: `applyPlan` rebuilds from the approved list rather
      * than trusting a ref that has been sitting around since a previous request.
      */
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
     if (rehearsalBranch) {
       try { git(['branch', '-D', rehearsalBranch]); } catch { /* already gone with the worktree */ }
     }
@@ -303,12 +309,13 @@ export async function applyPlan(shas = [], { verify = null } = {}) {
 
   let sandbox = null;
   try {
-    sandbox = createSandbox([], base());
+    sandbox = await createSandbox([], base());
   } catch (err) {
     return { ok: false, error: `could not create a worktree: ${err.message}` };
   }
 
   const branch = `isl-promoted-${Date.now()}`;
+  let kept = false;
   try {
     git(['checkout', '-B', branch, base()], sandbox);
     const applied = [];
@@ -317,7 +324,7 @@ export async function applyPlan(shas = [], { verify = null } = {}) {
     for (const sha of shas) {
       try {
         // Same two rules as the rehearsal: an already-present change is dropped, not fatal.
-        git(['cherry-pick', '-x', '--empty=drop', sha], sandbox);
+        pick(sha, sandbox);
         const now = git(['rev-parse', 'HEAD'], sandbox);
         if (now === head) alreadyPresent.push(sha);
         else { applied.push(sha); head = now; }
@@ -349,11 +356,14 @@ export async function applyPlan(shas = [], { verify = null } = {}) {
         error: `all ${alreadyPresent.length} selected commit(s) are already on ${base()} — their changes arrived by another route, so there is nothing to fast-forward`,
       };
     }
+    kept = true;
     return { ok: true, branch, tip, applied: applied.length, shas: applied, alreadyPresent: alreadyPresent.length };
   } catch (err) {
     return { ok: false, error: err.message };
   } finally {
-    if (sandbox) removeWorktree(sandbox);
+    if (sandbox) await removeWorktree(sandbox);
+    // Only when the worktree is gone: git does not delete a branch that is checked out somewhere.
+    if (!kept) dropPromotionBranch(branch);
   }
 }
 

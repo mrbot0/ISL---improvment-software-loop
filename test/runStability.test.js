@@ -1,12 +1,11 @@
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import '../src/db_iteration.js';
 import { openProjectDb, initCoreSchema, db } from '../src/db.js';
 import { finishTask, getKpi, startIteration, startTask } from '../src/db_iteration.js';
 import { Semaphore } from '../src/core/semaphore.js';
+import { tempDir } from './tempDir.js';
 
 /**
  * TWO DEFECTS THAT MADE THE LOOP LOOK WORSE THAN IT WAS.
@@ -29,7 +28,7 @@ import { Semaphore } from '../src/core/semaphore.js';
  */
 
 before(() => {
-  const dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'isl-stab-')), 'p.sqlite');
+  const dbFile = path.join(tempDir('stab'), 'p.sqlite');
   openProjectDb(dbFile);
   initCoreSchema();
 });
@@ -53,6 +52,18 @@ test('a semaphore of one admits a second caller only after the first releases', 
   const fast = gate.run(async () => { order.push('b:start'); });
   await Promise.all([slow, fast]);
   assert.deepEqual(order, ['a:start', 'a:end', 'b:start'], 'the second generation waits for the first');
+});
+
+test('who needs the model that is loaded goes first, and nobody waits for ever', async () => {
+  const gate = new Semaphore(1, 'test');
+  const order = [];
+  const ask = (name, key) => gate.run(async () => { order.push(name); await new Promise((r) => { setTimeout(r, 1); }); }, undefined, key);
+  await Promise.all([ask('a1', 'A'), ask('b1', 'B'), ask('a2', 'A'), ask('b2', 'B'), ask('a3', 'A')]);
+  assert.deepEqual(order, ['a1', 'a2', 'a3', 'b1', 'b2'], 'two models loaded once each, not five times');
+
+  order.length = 0;
+  await Promise.all([ask('b', 'B'), ask('other', 'C'), ...Array.from({ length: 8 }, (_, i) => ask(`b${i}`, 'B'))]);
+  assert.equal(order.indexOf('other'), 5, 'passed four times, then it is its turn');
 });
 
 test('raising the limit lets a queued caller through', async () => {

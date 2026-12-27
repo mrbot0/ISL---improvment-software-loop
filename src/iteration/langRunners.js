@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { owningProject, projectRoots } from '../core/projectRoots.js';
 import { run } from '../sandbox/worktree.js';
 
 /**
@@ -40,10 +41,17 @@ const hasGlob = (root, dir, re) => {
  * verification tool that rejects valid code because of its own installation path is worse than one
  * that is missing. Found end-to-end: the checker worked perfectly when invoked by hand.
  */
-const TS_SYNTAX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'checkers', 'tsSyntax.mjs');
+const checkerScript = (name) => path.join(path.dirname(fileURLToPath(import.meta.url)), 'checkers', name);
+const TS_SYNTAX = checkerScript('tsSyntax.mjs');
+const JS_SYNTAX = checkerScript('jsSyntax.mjs');
+
+const PYTHON_CHECK = 'import sys\ncompile(open(sys.argv[1],"rb").read(),sys.argv[1],"exec",dont_inherit=True)';
+
+/** Python without PyYAML is a missing tool, not a broken YAML file: it says so with its own exit code. */
+const YAML_CHECK = 'import sys\ntry:\n import yaml\nexcept ImportError:\n sys.exit(86)\n# parse only: custom tags (!Ref, !vault) are valid YAML and safe_load refuses them\nlist(yaml.parse(open(sys.argv[1],encoding="utf-8")))';
 
 const CHECKERS = [
-  { id: 'node', ext: /\.(js|mjs|cjs)$/, cmd: (abs) => [NODE, ['--check', abs]] },
+  { id: 'node', ext: /\.(js|mjs|cjs)$/, cmd: (abs, root) => [NODE, [JS_SYNTAX, root, abs]], skipExit: 3 },
   /*
    * TypeScript, TSX and JSX had NO checker at all — `node --check` does not accept them, so a `.tsx`
    * with an unclosed element and a `.ts` that does not parse went through the gate untouched. On a
@@ -52,15 +60,17 @@ const CHECKERS = [
    * caught; the `.jsx` and `.ts` both passed silently.
    */
   { id: 'typescript', ext: /\.(ts|tsx|jsx|mts|cts)$/, cmd: (abs, root) => [NODE, [TS_SYNTAX, root, abs]], skipExit: 3 },
-  { id: 'python', ext: /\.py$/, cmd: (abs) => ['python', ['-m', 'py_compile', abs]], alt: 'python3' },
+  // Not `py_compile`: it writes a __pycache__ beside the file, and the change would carry it.
+  { id: 'python', ext: /\.py$/, cmd: (abs) => ['python', ['-c', PYTHON_CHECK, abs]], alt: 'python3' },
   { id: 'ruby', ext: /\.rb$/, cmd: (abs) => ['ruby', ['-c', abs]] },
   { id: 'php', ext: /\.php$/, cmd: (abs) => ['php', ['-l', abs]] },
   { id: 'go', ext: /\.go$/, cmd: (abs) => ['gofmt', ['-e', abs]] },
   { id: 'shell', ext: /\.(sh|bash)$/, cmd: (abs) => ['bash', ['-n', abs]] },
   { id: 'perl', ext: /\.p[lm]$/, cmd: (abs) => ['perl', ['-c', abs]] },
   { id: 'lua', ext: /\.lua$/, cmd: (abs) => ['luac', ['-p', abs]] },
-  { id: 'yaml', ext: /\.ya?ml$/, cmd: (abs) => ['python', ['-c', `import sys,yaml;yaml.safe_load(open(sys.argv[1],encoding="utf-8"))`, abs]], alt: 'python3' },
-  { id: 'json', ext: /\.json$/, cmd: (abs) => [NODE, ['-e', `JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))`, abs]] },
+  { id: 'yaml', ext: /\.ya?ml$/, cmd: (abs) => ['python', ['-c', YAML_CHECK, abs]], alt: 'python3', skipExit: 86 },
+  // tsconfig and editor settings are JSON with comments: valid for their readers, not for JSON.parse.
+  { id: 'json', ext: { test: (rel) => /\.json$/.test(rel) && !/(^|[\\/])((ts|js)config[^\\/]*|devcontainer|\.eslintrc)\.json$|(^|[\\/])\.vscode[\\/]/.test(rel) }, cmd: (abs) => [NODE, ['-e', `JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))`, abs]] },
   { id: 'terraform', ext: /\.tf$/, cmd: (abs) => ['terraform', ['fmt', '-check=false', abs]] },
   { id: 'dart', ext: /\.dart$/, cmd: (abs) => ['dart', ['analyze', abs]] },
   { id: 'elixir', ext: /\.exs?$/, cmd: (abs) => ['elixir', ['-c', abs]] },
@@ -75,11 +85,13 @@ const CHECKERS = [
 /* ──────────────────────────────── test suites ───────────────────────────────── */
 
 /** Most-specific first: a repo with both gradle and maven should use gradle. */
+const stem = (f) => path.posix.basename(f).replace(/\.[^.]+$/, '');
+/** `one` says how to run a single test file. A suite without it can only run whole. */
 const TEST_SUITES = [
   // JavaScript / TypeScript — prefer the locally installed runner (no network, exact version).
-  { id: 'vitest', detect: (r) => fs.existsSync(path.join(r, 'node_modules/vitest/vitest.mjs')), cmd: (r) => [NODE, [path.join(r, 'node_modules/vitest/vitest.mjs'), 'run']] },
-  { id: 'jest', detect: (r) => fs.existsSync(path.join(r, 'node_modules/jest/bin/jest.js')), cmd: (r) => [NODE, [path.join(r, 'node_modules/jest/bin/jest.js'), '--ci', '--silent']] },
-  { id: 'mocha', detect: (r) => fs.existsSync(path.join(r, 'node_modules/mocha/bin/mocha.js')), cmd: (r) => [NODE, [path.join(r, 'node_modules/mocha/bin/mocha.js')]] },
+  { id: 'vitest', detect: (r) => fs.existsSync(path.join(r, 'node_modules/vitest/vitest.mjs')), cmd: (r) => [NODE, [path.join(r, 'node_modules/vitest/vitest.mjs'), 'run']], one: (f, args) => [...args, f] },
+  { id: 'jest', detect: (r) => fs.existsSync(path.join(r, 'node_modules/jest/bin/jest.js')), cmd: (r) => [NODE, [path.join(r, 'node_modules/jest/bin/jest.js'), '--ci', '--silent']], one: (f, args) => [...args, '--runTestsByPath', f] },
+  { id: 'mocha', detect: (r) => fs.existsSync(path.join(r, 'node_modules/mocha/bin/mocha.js')), cmd: (r) => [NODE, [path.join(r, 'node_modules/mocha/bin/mocha.js')]], one: (f, args) => [...args, f] },
   // Node's built-in runner. Increasingly common precisely because it needs no dependency — which is
   // also why it was invisible here: every detector above looks inside node_modules, so a project
   // using `node --test` reported "no test suite detected" and the grader scored it 100 for running
@@ -98,26 +110,27 @@ const TEST_SUITES = [
       }
     },
     cmd: () => [NODE, ['--test']],
+    one: (f, args) => [...args, f],
   },
   // Python
-  { id: 'pytest', detect: (r) => has(r, 'pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini', 'conftest.py'), cmd: () => ['pytest', ['-q']] },
+  { id: 'pytest', detect: (r) => has(r, 'pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini', 'conftest.py'), cmd: () => ['pytest', ['-q']], one: (f, args) => [...args, f] },
   // JVM
-  { id: 'gradle', detect: (r) => has(r, 'gradlew', 'gradlew.bat', 'build.gradle', 'build.gradle.kts'), cmd: (r) => [gradleBin(r), ['test', '--console=plain', '-q']] },
-  { id: 'maven', detect: (r) => has(r, 'pom.xml'), cmd: (r) => [mvnBin(r), ['-q', '-B', 'test']] },
+  { id: 'gradle', detect: (r) => has(r, 'gradlew', 'gradlew.bat', 'build.gradle', 'build.gradle.kts'), cmd: (r) => [gradleBin(r), ['test', '--console=plain', '-q']], one: (f) => ['test', '--console=plain', '-q', '--tests', stem(f)] },
+  { id: 'maven', detect: (r) => has(r, 'pom.xml'), cmd: (r) => [mvnBin(r), ['-q', '-B', 'test']], one: (f) => ['-q', '-B', `-Dtest=${stem(f)}`, 'test'] },
   // .NET
-  { id: 'dotnet', detect: (r) => has(r, 'global.json') || hasGlob(r, '.', /\.(sln|csproj|fsproj|vbproj)$/), cmd: () => ['dotnet', ['test', '--nologo', '-v', 'q']] },
+  { id: 'dotnet', detect: (r) => has(r, 'global.json') || hasGlob(r, '.', /\.(sln|csproj|fsproj|vbproj)$/), cmd: () => ['dotnet', ['test', '--nologo', '-v', 'q']], one: (f, args) => [...args, '--filter', `FullyQualifiedName~${stem(f)}`] },
   // Go / Rust
-  { id: 'go', detect: (r) => has(r, 'go.mod'), cmd: () => ['go', ['test', './...']] },
-  { id: 'cargo', detect: (r) => has(r, 'Cargo.toml'), cmd: () => ['cargo', ['test', '--quiet']] },
+  { id: 'go', detect: (r) => has(r, 'go.mod'), cmd: () => ['go', ['test', './...']], one: (f) => ['test', `./${path.posix.dirname(f)}`] },
+  { id: 'cargo', detect: (r) => has(r, 'Cargo.toml'), cmd: () => ['cargo', ['test', '--quiet']], one: (f, args) => [...args, ...(/^tests\/[^/]+\.rs$/.test(f) ? ['--test', stem(f)] : [stem(f)])] },
   // Ruby / PHP
-  { id: 'rspec', detect: (r) => has(r, '.rspec') || fs.existsSync(path.join(r, 'spec')), cmd: () => ['rspec', ['--no-color']] },
-  { id: 'rake', detect: (r) => has(r, 'Rakefile'), cmd: () => ['rake', ['test']] },
-  { id: 'phpunit', detect: (r) => has(r, 'phpunit.xml', 'phpunit.xml.dist') || fs.existsSync(path.join(r, 'vendor/bin/phpunit')), cmd: (r) => (fs.existsSync(path.join(r, 'vendor/bin/phpunit')) ? [path.join(r, 'vendor/bin/phpunit'), []] : ['phpunit', []]) },
+  { id: 'rspec', detect: (r) => has(r, '.rspec') || fs.existsSync(path.join(r, 'spec')), cmd: () => ['rspec', ['--no-color']], one: (f, args) => [...args, f] },
+  { id: 'rake', detect: (r) => has(r, 'Rakefile'), cmd: () => ['rake', ['test']], one: (f, args) => [...args, `TEST=${f}`] },
+  { id: 'phpunit', detect: (r) => has(r, 'phpunit.xml', 'phpunit.xml.dist') || fs.existsSync(path.join(r, 'vendor/bin/phpunit')), cmd: (r) => (fs.existsSync(path.join(r, 'vendor/bin/phpunit')) ? [path.join(r, 'vendor/bin/phpunit'), []] : ['phpunit', []]), one: (f, args) => [...args, f] },
   // Mobile / functional / others
-  { id: 'flutter', detect: (r) => has(r, 'pubspec.yaml') && fs.existsSync(path.join(r, 'test')), cmd: () => ['flutter', ['test']] },
-  { id: 'dart', detect: (r) => has(r, 'pubspec.yaml'), cmd: () => ['dart', ['test']] },
-  { id: 'swift', detect: (r) => has(r, 'Package.swift'), cmd: () => ['swift', ['test']] },
-  { id: 'mix', detect: (r) => has(r, 'mix.exs'), cmd: () => ['mix', ['test']] },
+  { id: 'flutter', detect: (r) => has(r, 'pubspec.yaml') && fs.existsSync(path.join(r, 'test')), cmd: () => ['flutter', ['test']], one: (f, args) => [...args, f] },
+  { id: 'dart', detect: (r) => has(r, 'pubspec.yaml'), cmd: () => ['dart', ['test']], one: (f, args) => [...args, f] },
+  { id: 'swift', detect: (r) => has(r, 'Package.swift'), cmd: () => ['swift', ['test']], one: (f, args) => [...args, '--filter', stem(f)] },
+  { id: 'mix', detect: (r) => has(r, 'mix.exs'), cmd: () => ['mix', ['test']], one: (f, args) => [...args, f] },
   { id: 'sbt', detect: (r) => has(r, 'build.sbt'), cmd: () => ['sbt', ['-batch', 'test']] },
   { id: 'stack', detect: (r) => has(r, 'stack.yaml'), cmd: () => ['stack', ['test']] },
   { id: 'cabal', detect: (r) => hasGlob(r, '.', /\.cabal$/), cmd: () => ['cabal', ['test']] },
@@ -163,34 +176,21 @@ function mvnBin(root) {
   return 'mvn';
 }
 
-// A tool is "absent" (skip, don't fail) when the OS can't find the binary.
 /**
  * Did the COMMAND fail to start, as opposed to running and reporting failures?
  *
- * The distinction matters because a missing tool is *skipped* while a real failure is a finding, and
- * getting it backwards in either direction is bad: skip a real failure and a broken change looks
- * clean; fail a missing toolchain and a change is rejected for what the host lacks.
+ * A missing tool is skipped, a real failure is a finding, and mixing them up is bad in both
+ * directions. This used to be answered by looking for phrases ("command not found", "No such file")
+ * in the output — but the output belongs to the code under test. A suite that failed while printing
+ * those words was recorded as "not installed", and the change went through unverified.
  *
- * The old pattern matched `not found` and `No such file` ANYWHERE in the output, so any suite that
- * printed those words in an assertion or a module-resolution error was read as an absent toolchain.
- * Seen on a real run: the coverage gate reported "vitest is not installed on this host" for a
- * directory where vitest was installed and had just executed — the suite had simply printed
- * "Does the file exist?" while failing.
- *
- * These markers are produced by the process spawner or the shell, not by a program's own output:
- *   - `ENOENT` with `spawn`, which is how Node reports an executable that is not there
- *   - the exact cmd.exe and POSIX shell phrasings for an unknown command
- * A test runner printing about a missing *module* no longer counts, because that is the runner
- * working and telling you something true about the code.
+ * `run()` knows the answer for certain, because it is the one that launches the program.
  */
-const isToolMissing = (output = '') => {
-  const s = String(output || '');
-  return /spawn\s+\S+\s+ENOENT/i.test(s)
-    || /\bENOENT\b.*\bspawn\b/i.test(s)
-    || /is not recognized as an internal or external command/i.test(s)
-    || /^[^\n]*:\s*command not found/im.test(s)
-    || /^[^\n]*:\s*[^\n]*: No such file or directory/im.test(s);
-};
+export const toolMissing = (res) => res?.spawnError === true;
+/** The words for a check that did not run. A refusal is a choice of the operator, not a missing tool. */
+export const whyNotRun = (res, id) => (res?.refused
+  ? `${id} was not run: this project only allows isolated runs, and ${res.isolationReason}`
+  : `${id} is not installed on this machine`);
 
 /* ─────────────────────────────────── API ──────────────────────────────────── */
 
@@ -210,7 +210,7 @@ export async function parseCheckAll(sandboxRoot, changedFiles = []) {
     if (!fs.existsSync(abs)) continue;
     const [bin, args] = checker.cmd(abs, sandboxRoot);
     let res = await run(bin, args, { cwd: sandboxRoot, timeoutMs: 25000 }).catch((e) => ({ exitCode: 127, output: String(e.message) }));
-    if (res.exitCode !== 0 && isToolMissing(res.output) && checker.alt) {
+    if (toolMissing(res) && checker.alt) {
       const [, altArgs] = checker.cmd(abs, sandboxRoot);
       res = await run(checker.alt, altArgs, { cwd: sandboxRoot, timeoutMs: 25000 }).catch((e) => ({ exitCode: 127, output: String(e.message) }));
     }
@@ -221,7 +221,7 @@ export async function parseCheckAll(sandboxRoot, changedFiles = []) {
     // promises never to do.
     } else if (checker.skipExit != null && res.exitCode === checker.skipExit) {
       skipped.add(checker.id);
-    } else if (isToolMissing(res.output)) {
+    } else if (toolMissing(res)) {
       skipped.add(checker.id);
     } else {
       /*
@@ -306,6 +306,27 @@ function pick(list, sandboxRoot, projectDir) {
 
 /** The test command for a project directory, or null if no known suite is present. */
 export const testCommandFor = (sandboxRoot, projectDir = '.') => pick(TEST_SUITES, sandboxRoot, projectDir);
+
+/** What each suite can run, by the ending of the file. The suites that are not here read JavaScript. */
+const SUITE_READS = {
+  pytest: /\.py$/, gradle: /\.(java|kt|scala|groovy)$/, maven: /\.(java|kt|scala|groovy)$/, sbt: /\.(scala|java)$/, dotnet: /\.(cs|fs|vb)$/, go: /\.go$/, cargo: /\.rs$/,
+  rspec: /\.rb$/, rake: /\.rb$/, phpunit: /\.php$/, flutter: /\.dart$/, dart: /\.dart$/, swift: /\.swift$/, mix: /\.exs?$/,
+};
+const runs = (suite, file) => (SUITE_READS[suite.id] || /\.([cm]?[jt]sx?|vue|svelte)$/).test(file);
+
+/** The command that runs one test file and nothing else. Null when the suite of its project cannot do that. */
+export function testFileCommand(sandboxRoot, file, { planned = false } = {}) { // `planned`: the file is still to be written
+  const rel = path.posix.normalize(String(file).replace(/\\/g, '/').replace(/^\.?\//, ''));
+  if (rel.startsWith('..') || rel.startsWith('-') || (!planned && !fs.existsSync(path.join(sandboxRoot, rel)))) return null;
+  const owner = owningProject(rel, projectRoots(sandboxRoot)) ?? '.';
+  for (const dir of new Set([owner, '.'])) {
+    // A folder can hold two languages, each with its suite: the one that reads this file is wanted.
+    const suite = pick(TEST_SUITES.filter((s) => runs(s, rel)), sandboxRoot, dir);
+    const one = suite && TEST_SUITES.find((s) => s.id === suite.id).one;
+    if (one) return { ...suite, args: one(dir === '.' ? rel : rel.slice(dir.length + 1), suite.args) };
+  }
+  return null;
+}
 /** The compile/typecheck command, for languages where syntax alone proves nothing. */
 export const buildCommandFor = (sandboxRoot, projectDir = '.') => pick(BUILD_CMDS, sandboxRoot, projectDir);
 /** The lint command (advisory). */
@@ -329,4 +350,3 @@ export const SUPPORTED = {
   lint: LINT_CMDS.map((l) => l.id),
 };
 
-export { isToolMissing };

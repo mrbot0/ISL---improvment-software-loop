@@ -194,6 +194,48 @@ behaviour-preserving, fully-wired change (C). Everything else stays additive.
 
 ## Implementation log (live)
 
+### The rules hold however they are approached ✅ (2026-12-26)
+
+*A pass over the whole platform, looking for places where what ISL says and what ISL does were different.*
+
+**Who can do what.**
+
+- A route typed in capitals (`/API/…`) skipped the login, because Express matches it and the check did not.
+- `src/core/offLimits.js` judges a file by its name on disk. `.ENV`, `.env::$DATA`, `.GIT/hooks` and a link that leads
+  out of the project used to pass every rule written for `.env` and `.git`. The explorer, the agents' tools, the
+  runtime agent, the workbench, the egress firewall and the path guard all ask the same function.
+- Sessions are kept as a SHA-256. A new password ends the other sessions, a suspension ends them all.
+- The data explorer never shows password hashes, session tokens or webhook secrets, whatever the query looks like.
+  A query that calls itself is refused: it would hold the whole server.
+- The compose file has to be a `.yml` or `.yaml` that exists inside the project.
+- `AUTH_SECRET` is gone. It was asked for and never used.
+
+**What a rule stops.** Protected paths, policies, required approvals and saved gates are now applied at the moment of
+release as well as during the run. If git cannot say which files a commit touches, the release waits.
+
+**What a mark means.**
+
+- Tests that could not run used to give 100 and "all test suites pass". They give no mark, and the reason.
+- The start check gave 100 to a project with nothing to start, and lifted the total of every run. It gives no mark.
+- "Verified" on a project with no tests and nothing to start now says that nothing could be checked.
+- Work that failed and is started again is told why it was refused. If the saved patch is incomplete it goes back to the
+  implementation instead of judging half a change.
+
+**Which projects it works on.**
+
+- `src/iteration/codeUnits.js` finds functions, classes and routes in JavaScript, TypeScript, Python, Go, Rust, Java,
+  Kotlin, C#, C and C++, Ruby, PHP, Swift, Scala, Dart, Groovy and Elixir. The catalogue read JavaScript alone, so
+  the planner had nothing to improve anywhere else. Code that was deleted leaves the catalogue.
+- Go, Rust, Java, .NET and Swift projects are compiled before a change can land.
+- The product folders, the main language and the start command are read from the project.
+
+**Speed.** While a view is worked out, git is asked each thing once (`askingGitOnce`). On a repository with 19 commits
+to release, `/api/deploy` went from 4188 ms to 808 ms and `/api/auto-promote` from 1789 ms to 66 ms.
+
+**Not verified.** Real builds of Go, Rust, Java and .NET, and the pytest and Go suites: the tools are not installed on the
+machine this was written on. The vulnerability gate has not met a real critical one, and it only knows npm. A plan
+cannot yet declare that it breaks a public contract on purpose.
+
 ### The four changes that broke the target app, and the gates that now stop them ✅ (2026-08-08)
 
 *Triggered by an operator report — "ISL broke the target app's search bar" — which turned out to be

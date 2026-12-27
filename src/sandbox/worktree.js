@@ -1,10 +1,60 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { gitBin, isPlaceholder, resolveBin } from '../core/resolveBin.js';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
+import { projectRoots } from '../core/projectRoots.js';
+import { projectEnv } from '../core/projectEnv.js';
 import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } from '../config.js';
 
 export function git(args, cwd = REPO_ROOT) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return once([cwd, ...args], () => execFileSync(gitBin(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim());
+}
+
+/**
+ * The same without stopping the server while git works. For what can take seconds on a big project: a checkout, the
+ * state of the tree, a search. The output is as git wrote it; a failure carries git's exit code in `status`.
+ */
+export const gitAsync = (args, cwd = REPO_ROOT) => new Promise((resolve, reject) => {
+  execFile(gitBin(), args, { cwd, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+    if (!err) return resolve(stdout);
+    if (typeof err.code === 'number') err.status = err.code;
+    return reject(Object.assign(err, { stdout, stderr }));
+  });
+});
+
+const madeFrom = new Map(); // checkout → the repository it belongs to
+
+/** Checkouts are made and removed one at a time: they share the list git keeps of them. */
+let checkouts = Promise.resolve();
+const inTurn = (job) => {
+  const mine = checkouts.then(job);
+  checkouts = mine.catch(() => {});
+  return mine;
+};
+
+/*
+ * Starting git takes about a tenth of a second on Windows, and the whole server waits for it. The state of a
+ * release asked it the same few things over and over: more than thirty starts, four seconds in which no page
+ * answered. Everything a view asks is asked in one go, so nothing can change between two equal questions.
+ */
+let answers = null;
+function once(question, ask) {
+  if (!answers) return ask();
+  const key = question.join('\0');
+  if (!answers.has(key)) {
+    try { answers.set(key, { value: ask() }); } catch (error) { answers.set(key, { error }); }
+  }
+  const known = answers.get(key);
+  if (known.error) throw known.error;
+  return known.value;
+}
+
+/** Works out a view asking git each thing once. Only for what reads: after a write, git has to be asked again. */
+export function askingGitOnce(view) {
+  if (answers) return view();
+  answers = new Map();
+  try { return view(); } finally { answers = null; }
 }
 
 export const headCommit = () => {
@@ -14,6 +64,13 @@ export const headCommit = () => {
     return '';
   }
 };
+
+/** The same for who only shows it: asked to git every few seconds at most, because each question stops everything else. */
+let shown = { root: null, at: 0, sha: '' };
+export function headToShow() {
+  if (shown.root !== REPO_ROOT || Date.now() - shown.at > 3000) shown = { root: REPO_ROOT, at: Date.now(), sha: headCommit() };
+  return shown.sha;
+}
 
 export const currentBranch = () => {
   try {
@@ -39,17 +96,25 @@ export const isDirty = () => {
   }
 };
 
+/** Branch, commit and "are there changes" of a checkout, for the pages that ask for them all the time. */
+export async function repoState(root = REPO_ROOT) {
+  const ask = (...args) => gitAsync(args, root).then((out) => out.trim(), () => '');
+  const [branch, head, changes] = await Promise.all([ask('rev-parse', '--abbrev-ref', 'HEAD'), ask('rev-parse', 'HEAD'), ask('status', '--porcelain', '--untracked-files=no')]);
+  return { branch, head: head.slice(0, 8), dirty: changes.length > 0 };
+}
+
 /**
  * node_modules are not tracked by git, so a fresh worktree cannot run the test
  * suite. Link them from the main checkout instead of reinstalling (~1s vs ~60s).
  * Windows junctions work without elevation; everything else gets a symlink.
  */
-function linkNodeModules(worktreePath) {
-  for (const project of ['backend', 'frontend']) {
-    const src = path.join(REPO_ROOT, project, 'node_modules');
+function linkNodeModules(worktreePath, root) {
+  for (const project of projectRoots(root)) {
+    const src = path.join(root, project, 'node_modules');
     const dst = path.join(worktreePath, project, 'node_modules');
     if (!fs.existsSync(src) || fs.existsSync(dst)) continue;
-    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    // A project that exists only in the checkout, not in this commit, gets no folder of its own here.
+    if (!fs.existsSync(path.dirname(dst))) continue;
     try {
       fs.symlinkSync(src, dst, process.platform === 'win32' ? 'junction' : 'dir');
     } catch (err) {
@@ -59,54 +124,70 @@ function linkNodeModules(worktreePath) {
 }
 
 /**
+ * Remove the links, by looking for them in the worktree itself. They point at the operator's real
+ * dependencies, and `git worktree remove` walks into them: one that is missed is a node_modules deleted
+ * from the project. A list of names, or the active project's folders, can be out of date; this cannot.
+ */
+async function unlinkNodeModules(dir, depth = 0) {
+  let entries;
+  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if ((await fs.promises.lstat(p)).isSymbolicLink()) {
+      if (e.name === 'node_modules') await fs.promises.unlink(p);
+    } else if (e.isDirectory() && e.name !== 'node_modules' && e.name !== '.git' && depth < 6) {
+      await unlinkNodeModules(p, depth + 1);
+    }
+  }
+}
+
+/**
  * Create a detached worktree at `commit`, apply `files`, and return its path.
- * The caller must always removeWorktree() in a finally block.
+ * The caller must always `await removeWorktree()` in a finally block.
  *
  * @param {Array<{path:string,newContent:string}>} files
+ * @returns {Promise<string>}
  */
-export function createSandbox(files, commit = 'HEAD') {
+export async function createSandbox(files, commit = 'HEAD') {
+  if (String(commit).startsWith('-')) throw new Error(`"${commit}" is not a commit`); // git would read an option
   fs.mkdirSync(WORKTREE_DIR, { recursive: true });
   const dir = path.join(WORKTREE_DIR, `wt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const root = REPO_ROOT; // while it waits for its turn, another project may be opened
+  madeFrom.set(dir, root);
 
-  git(['worktree', 'add', '--detach', '--quiet', dir, commit]);
+  await inTurn(() => gitAsync(['worktree', 'add', '--detach', '--quiet', dir, commit], root));
   try {
-    linkNodeModules(dir);
+    linkNodeModules(dir, root);
     for (const f of files) {
       const target = path.join(dir, f.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, f.newContent, 'utf8');
     }
   } catch (err) {
-    removeWorktree(dir);
+    await removeWorktree(dir);
     throw err;
   }
   return dir;
 }
 
-export function removeWorktree(dir) {
-  try {
-    // The junctions must go first, or `git worktree remove` walks into node_modules.
-    for (const project of ['backend', 'frontend']) {
-      const link = path.join(dir, project, 'node_modules');
+export async function removeWorktree(dir) {
+  const root = madeFrom.get(dir) ?? REPO_ROOT;
+  madeFrom.delete(dir);
+  // If a link cannot be removed the folder stays: a leftover worktree costs disk, the other mistake
+  // costs somebody their dependencies.
+  try { await unlinkNodeModules(dir); } catch { return; }
+  await inTurn(async () => {
+    try {
+      await gitAsync(['worktree', 'remove', '--force', dir], root);
+    } catch {
       try {
-        if (fs.lstatSync(link).isSymbolicLink() || fs.lstatSync(link).isDirectory()) fs.unlinkSync(link);
+        await fs.promises.rm(dir, { recursive: true, force: true });
+        await gitAsync(['worktree', 'prune'], root);
       } catch {
-        /* not linked */
+        /* best effort — a stale worktree is not worth crashing the server over */
       }
     }
-  } catch {
-    /* ignore */
-  }
-  try {
-    git(['worktree', 'remove', '--force', dir]);
-  } catch {
-    try {
-      fs.rmSync(dir, { recursive: true, force: true });
-      git(['worktree', 'prune']);
-    } catch {
-      /* best effort — a stale worktree is not worth crashing the server over */
-    }
-  }
+  });
 }
 
 /* ---------------------- iteration engine git helpers ---------------------- */
@@ -166,21 +247,33 @@ export function ensureWorkBranch(branch, baseBranch = BASE_BRANCH) {
   }
 }
 
-/** Point a branch ref at a commit. Safe because the branch is not checked out here. */
-export const moveBranch = (branch, sha) => git(['branch', '-f', branch, sha]);
+/**
+ * Point a branch ref at a commit. Safe because the branch is not checked out here. `from` is the commit the new one
+ * was built on: if the branch has moved since, moving it again would silently throw away what somebody else landed.
+ */
+export function moveBranch(branch, sha, from) {
+  const tip = revParse(`refs/heads/${branch}`);
+  if (tip !== from) throw new Error(`${branch} moved while this was being made (it was at ${String(from).slice(0, 8)}, it is at ${tip.slice(0, 8) || 'nothing'}), so the change does not apply as it was checked`);
+  git(['branch', '-f', branch, sha]);
+}
 
 /**
  * Stage the product files an implementer is allowed to touch, and return the
  * resulting diff + line stats. Nothing is committed yet — this feeds the graders.
  */
-export function stageProductAndDiff(dir) {
+export async function stageProductAndDiff(dir) {
   // The product dirs this branch actually has (detected at boot), filtered again
   // against the sandbox — a missing pathspec aborts `git add` outright.
   const specs = PRODUCT_DIRS.filter((p) => fs.existsSync(path.join(dir, p)));
-  git(['add', '-A', '--', ...specs], dir);
-  const diff = git(['diff', '--cached'], dir);
-  const nameOnly = git(['diff', '--cached', '--name-only'], dir);
-  const files = nameOnly ? nameOnly.split('\n').filter(Boolean) : [];
+  // The dependency links are not part of anybody's change. A `node_modules/` line in .gitignore matches
+  // folders only, and a link is not one.
+  await gitAsync(['add', '-A', '--', ...specs, ':(exclude,glob)**/node_modules', ':(exclude,glob)**/node_modules/**'], dir);
+  // Not through `git()`. It trims, and a patch that ends with an empty line of context does not apply once
+  // it has lost it; it stops at 1 MB, and a big change died there. `-z` gives the names as they are: an
+  // accented one came back quoted, and every check that looked for that file did not find it.
+  const read = (...args) => gitAsync(['diff', '--cached', ...args], dir);
+  const [diff, names] = await Promise.all([read(), read('--name-only', '-z')]);
+  const files = names.split('\0').filter(Boolean);
   let additions = 0;
   let deletions = 0;
   for (const line of diff.split('\n')) {
@@ -191,18 +284,43 @@ export function stageProductAndDiff(dir) {
 }
 
 /**
+ * What `git status` says, as `{ code, path }`.
+ *
+ * Six places used to parse the text themselves, and five of them got the first file wrong. `git()`
+ * trims its output, and the line of a modified file STARTS with a space (` M src/a.js`): with that space
+ * gone, cutting the three-character prefix also cut the first letter of the name. The file `rc/a.js`
+ * does not exist, so it was skipped: a parallel task lost one of its files when the wave was merged,
+ * coverage and repair ignored one local change, and a promotion did not see one conflict.
+ *
+ * `-z` also gives the names as they are, with no quoting for spaces or accents.
+ */
+const statusArgs = (untracked) => ['status', '--porcelain', '-z', '--no-renames', `--untracked-files=${untracked ? 'all' : 'no'}`];
+const entriesOf = (out) => out.split('\0').filter(Boolean).map((e) => ({ code: e.slice(0, 2), path: e.slice(3) }));
+
+export function statusEntries({ cwd = REPO_ROOT, untracked = false } = {}) {
+  const args = statusArgs(untracked);
+  const out = once([cwd, ...args], () => execFileSync(gitBin(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }));
+  return entriesOf(out);
+}
+
+/**
  * Every file a worktree has modified relative to its checkout, added or not.
  * This is how a parallel wave knows what to carry between sandboxes.
  */
-export function changedFiles(dir) {
-  const out = git(['status', '--porcelain', '--untracked-files=all'], dir);
-  if (!out) return [];
-  return out
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => line.slice(3).trim()) // strip the XY status prefix
-    .map((p) => p.replace(/^"(.*)"$/, '$1')) // git quotes paths with odd characters
-    .filter((p) => !p.includes('node_modules/'));
+export const changedFiles = async (dir) =>
+  entriesOf(await gitAsync(statusArgs(true), dir)).map((e) => e.path).filter((p) => !/(^|\/)node_modules(\/|$)/.test(p));
+
+/**
+ * Mirror the checkout's uncommitted changes into a sandbox.
+ *
+ * The sandbox is created at a commit, which is reproducible but not what the operator is looking at.
+ * Untracked files stay out: finding them means walking every node_modules in the repository.
+ */
+export async function overlayWorkingTree(sandbox) {
+  let entries;
+  try { entries = entriesOf(await gitAsync(statusArgs(false))); } catch { return { dirty: false, applied: 0 }; }
+  const applied = copyFiles(REPO_ROOT, sandbox, entries.map((e) => e.path)).length;
+  return { dirty: applied > 0, applied };
 }
 
 /**
@@ -249,12 +367,19 @@ export function applyDiff(dir, diff) {
     git(['apply', '--3way', '--whitespace=nowarn', patch], dir);
     return { applied: true };
   } catch (err) {
+    // Fall back to a tolerant apply — better a partial replay than none. The first try may have left files
+    // with conflict marks in them, so it starts again from the commit. `--reject` fails when a piece did not
+    // fit, which is the very case it is here for: what counts is whether something did.
+    const reason = err.message.split('\n')[0];
     try {
-      // Fall back to a tolerant apply — better a partial replay than none.
-      git(['apply', '--reject', '--whitespace=nowarn', patch], dir);
-      return { applied: true, partial: true };
+      git(['reset', '--hard', '--quiet', 'HEAD'], dir);
+      try { git(['apply', '--reject', '--whitespace=nowarn', patch], dir); } catch { /* some pieces did not fit */ }
+      const changes = statusEntries({ cwd: dir, untracked: true }).filter((e) => e.path !== path.basename(patch));
+      const leftovers = changes.filter((e) => e.code === '??' && e.path.endsWith('.rej'));
+      for (const e of leftovers) fs.rmSync(path.join(dir, e.path), { force: true });
+      return changes.some((e) => !leftovers.includes(e) && !/(^|\/)node_modules(\/|$)/.test(e.path)) ? { applied: true, partial: true } : { applied: false, reason };
     } catch {
-      return { applied: false, reason: err.message.split('\n')[0] };
+      return { applied: false, reason };
     }
   } finally {
     fs.rmSync(patch, { force: true });
@@ -262,10 +387,13 @@ export function applyDiff(dir, diff) {
 }
 
 /** Commit the already-staged changes in a worktree. Returns the new SHA. */
-export function commitStaged(dir, message) {
-  git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'commit', '--quiet', '-m', message], dir);
+export async function commitStaged(dir, message) {
+  await gitAsync(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'commit', '--quiet', '-m', message], dir);
   return git(['rev-parse', 'HEAD'], dir);
 }
+
+const HEAD_CHARS = 4_000;
+const TAIL_CHARS = 20_000;
 
 /**
  * Run a command, capture combined output, never throw on non-zero exit.
@@ -277,47 +405,55 @@ export function commitStaged(dir, message) {
 export function run(command, args, { cwd, timeoutMs = 300_000 } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn(command, args, {
-      cwd,
-      env: { ...process.env, CI: 'true', FORCE_COLOR: '0' },
-    });
+    // `spawnError` is the ONLY way to say "the program never ran". Callers skip a check on that and on
+    // nothing else: words in the output can be printed by the very code being checked.
+    const notStarted = (why) => resolve({ exitCode: -1, spawnError: true, output: why, ms: Date.now() - started });
+    const bin = resolveBin(command, { scripts: true });
+    if (!bin || isPlaceholder(bin)) return notStarted(`${command} is not installed on this machine`);
+    let child;
+    try {
+      const env = projectEnv({ FORCE_COLOR: '0' });
+      if (/\.(cmd|bat)$/i.test(bin)) {
+        // Windows runs these only through cmd.exe (gradlew.bat, mvnw.cmd, npm.cmd). Its quoting is not
+        // argv's, so anything beyond a plain flag or path is refused rather than guessed at.
+        const plain = args.map(String);
+        if (plain.some((x) => !/^[\w@+:.,/\\=-]+$/.test(x))) return notStarted(`unsafe argument for ${path.basename(bin)}`);
+        child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `""${bin}" ${plain.join(' ')}"`], { cwd, env, windowsVerbatimArguments: true });
+      } else {
+        child = spawn(bin, args, { cwd, env });
+      }
+    } catch (err) {
+      return notStarted(err.message);
+    }
 
-    let output = '';
+    let head = '';
+    let tail = '';
+    let trimmed = false;
     const cap = (buf) => {
-      if (output.length < 20_000) output += buf.toString();
+      let text = buf.toString();
+      const room = HEAD_CHARS - head.length;
+      if (room > 0) { head += text.slice(0, room); text = text.slice(room); }
+      tail += text;
+      if (tail.length > TAIL_CHARS) { tail = tail.slice(-TAIL_CHARS); trimmed = true; }
     };
+    // Without colours: ISL reads this, and `\x1b[1mSyntaxError` is not a word. FORCE_COLOR=0 is not enough, Python takes it for a yes.
+    const captured = () => stripVTControlCharacters(head + (trimmed ? '\n[… output trimmed …]\n' : '') + tail);
     child.stdout.on('data', cap);
     child.stderr.on('data', cap);
 
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      output += `\n[killed after ${timeoutMs}ms]`;
+      tail += `\n[killed after ${timeoutMs}ms]`;
     }, timeoutMs);
 
     child.on('error', (err) => {
       clearTimeout(timer);
-      resolve({ exitCode: -1, output: `${output}\n${err.message}`, ms: Date.now() - started });
+      // 'error' also fires when a running process could not be killed: only one without a pid never ran.
+      resolve({ exitCode: -1, ...(child.pid ? {} : { spawnError: true }), output: `${captured()}\n${err.message}`, ms: Date.now() - started });
     });
     child.on('close', (exitCode) => {
       clearTimeout(timer);
-      resolve({ exitCode: exitCode ?? -1, output: output.trim(), ms: Date.now() - started });
+      resolve({ exitCode: exitCode ?? -1, output: captured().trim(), ms: Date.now() - started });
     });
   });
-}
-
-/**
- * Run a VERIFICATION step — hermetically in a container when one is available, on this host when it
- * is not, and honest about which of the two actually happened.
- *
- * Separate from `run()` on purpose. `run()` is also used for git plumbing and for driving the
- * runtime itself; routing those through a container would be circular. This is the entry point for
- * the steps that execute the *target project's* code — tests, builds, lint, coverage — which are
- * precisely the ones that can have side effects on the operator's machine.
- *
- * The import is dynamic so `container.js` (which shells out to probe for a daemon) is only loaded
- * when a verification step actually runs, not on every module that touches the worktree.
- */
-export async function runVerified(spec) {
-  const { runVerification } = await import('./container.js');
-  return runVerification(spec, run);
 }

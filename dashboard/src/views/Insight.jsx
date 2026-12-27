@@ -1,201 +1,113 @@
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
-import { AreaChart, Kpi } from '../components/charts.jsx';
-import { PageHeader, Spinner } from '../components/ui.jsx';
+import { SAFETY_NET_MS } from '../liveKeys.js';
+import { AreaChart, BarChart, Kpi } from '../components/charts.jsx';
+import { HEALTH_PARTS, Panel, compact, num, tone, took, when } from '../components/metrics/parts.jsx';
+import { Resource } from '../components/Resource.jsx';
+import { PageHeader } from '../components/ui.jsx';
+import Period, { lastDays, usePeriod } from '../components/Period.jsx';
+import { t as tr } from '../i18n.js';
+
+const day = (ts) => when(ts, { dateStyle: 'medium' });
+const Line = ({ children }) => <p className="text-[12px] leading-relaxed text-slate-400">{children}</p>;
 
 /**
- * ✨ Insight — the one screen that answers "is ISL actually helping?" (ISL_Frontend §15, P1).
+ * Is ISL helping? One screen that answers, and sends to the page that owns each figure.
  *
- * Every number here already existed; the problem was that answering that one question meant visiting
- * five pages and holding the result in your head. This is deliberately a **summary that routes**, not
- * a copy: each panel shows the headline figure and links to the view that owns the detail. Overview
- * answers a different question — "what is happening right now" — and is left alone.
- *
- * Two rules the panels follow, because a summary is exactly where dishonesty hides:
- *   - **A number ISL has not measured is shown as "not measured", never as zero.** Coverage with no
- *     run behind it, a cost with no configured rate, an agreement rate from three samples — each
- *     would read as a fact while being an absence.
- *   - **Every figure says where it came from.** "82% coverage" means nothing without "measured at
- *     commit abc123, two hours ago, suite green".
+ * Two rules, because a summary is where a page starts lying without meaning to: what was never measured
+ * is said to be so and is never a zero, and every figure says where it comes from.
  */
-
-const pct = (v) => (v == null ? null : `${v}%`);
-const tone = (v, good, ok) => (v == null ? 'slate' : v >= good ? 'emerald' : v >= ok ? 'amber' : 'rose');
-
-/** A figure ISL cannot currently measure — said plainly, with what would fix it. */
-function NotMeasured({ what, how }) {
-  return (
-    <div className="text-[11px] text-slate-500">
-      <span className="text-slate-400">{what} is not measured.</span> {how}
-    </div>
-  );
-}
-
-function Panel({ title, onOpen, openLabel, children, hint }) {
-  return (
-    <div className="card">
-      <div className="card-head">
-        <span className="card-title">{title}</span>
-        {hint && <span className="ml-2 text-[10px] text-slate-600">{hint}</span>}
-        <div className="flex-1" />
-        {onOpen && <button onClick={onOpen} className="btn-ghost text-[11px]">{openLabel || 'open'} →</button>}
-      </div>
-      <div className="space-y-2 px-3 py-3">{children}</div>
-    </div>
-  );
-}
-
 export default function Insight({ onNavigate }) {
-  const { data: health } = useResource('insight:health', () => api.healthIndex(), { interval: 30000 });
-  const { data: cov } = useResource('insight:coverage', () => api.coverage(), { interval: 0 });
-  const { data: review } = useResource('insight:review', () => api.reviewQueue(), { interval: 15000 });
-  const { data: deps } = useResource('insight:deps', () => api.dependencies(), { interval: 0 });
-  const { data: cost } = useResource('insight:cost', () => api.governanceCost(), { interval: 30000 });
+  const [days] = usePeriod();
+  const res = useResource(`health-index:${days}`, () => api.healthIndex(days), { interval: SAFETY_NET_MS, keep: true });
+  return (
+    <div className="mx-auto max-w-5xl space-y-4">
+      <PageHeader title={tr('Is it helping?')} subtitle={tr('What has changed in the code while ISL was working on it.')}><Period /></PageHeader>
+      <Resource {...res} rows={5} isEmpty={(h) => h?.score == null}>
+        {(h) => <Answer h={h} days={days} onNavigate={onNavigate} />}
+      </Resource>
+    </div>
+  );
+}
 
-  if (!health) return <div className="grid h-40 place-items-center text-slate-500"><Spinner /></div>;
+/** The answer in words, from the first and the last measurement. Too little data is an answer as well. */
+export function verdict(h) {
+  const first = h.trend?.[0];
+  if (!first || h.trend.length < 2) return { tone: 'slate', text: tr('Too early to say: there is only one measurement of the code so far.') };
+  const values = { from: first.score, to: h.score, date: day(first.ts) };
+  if (h.score > first.score) return { tone: 'emerald', text: tr('The code is healthier: from {from} to {to} points since {date}.', values) };
+  if (h.score < first.score) return { tone: 'rose', text: tr('The code is less healthy: from {from} to {to} points since {date}.', values) };
+  return { tone: 'slate', text: tr('The health of the code is the same as on {date}: {to} points.', values) };
+}
 
-  const trend = (health.trend || []).map((t, i) => ({ t: i, score: t.score }));
-  const measured = cov?.source === 'measured';
-  const stats = review?.stats || {};
-  const eff = cost?.efficiency;
+const EDGE = { emerald: 'border-emerald-700/60', rose: 'border-rose-700/60', slate: '' };
+
+function Answer({ h, days, onNavigate }) {
+  const { data: month } = useResource(`digest:${days * 24}`, () => api.digest(days * 24), { interval: SAFETY_NET_MS, keep: true });
+  const { data: cov } = useResource('coverage', () => api.coverage(), { interval: 0 });
+  const { data: review } = useResource('insight:review', () => api.reviewQueue(), { interval: SAFETY_NET_MS });
+  const { data: deps } = useResource('security:deps', () => api.dependencies(), { interval: 0 });
+  const { data: cost } = useResource('governance-cost:now', () => api.costGovernance(), { interval: SAFETY_NET_MS });
+
+  const go = (to) => () => onNavigate?.(to);
+  const v = verdict(h);
+  const trend = h.trend || [];
+  const measured = cov?.source === 'measured' ? cov.measured : null;
+  const runs = month?.counts;
+  const waiting = review?.stats?.pending;
+  const vulnerable = deps?.scan?.totals;
   const state = cost?.state;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <PageHeader
-        title="✨ Insight"
-        subtitle="Is ISL helping? One screen, from the signals it already measures — each panel links to the page that owns the detail."
-      />
+    <>
+      <section className={`card p-4 ${EDGE[v.tone]}`} aria-label={tr('Is it helping?')}>
+        <p className="text-[13px] font-medium text-white">{v.text}</p>
+        {runs?.total > 0 && <Line>{runs.committed === 1 ? tr('In the last {days} days 1 run kept its changes, out of {m}.', { days, m: num(runs.total) }) : tr('In the last {days} days {n} runs kept their changes, out of {m}.', { days, n: num(runs.committed), m: num(runs.total) })}</Line>}
+      </section>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi
-          label="Codebase health"
-          value={health.score}
-          sub={health.delta != null ? `${health.delta > 0 ? '+' : ''}${health.delta} since first snapshot` : 'no trend yet'}
-          accent={tone(health.score, 70, 45)}
-          icon="🩹"
-        />
-        <Kpi
-          label="Lines covered"
-          value={measured ? pct(cov.measured.totals.pct) : '—'}
-          sub={measured ? `${cov.measured.totals.files} files measured` : 'never measured'}
-          accent={measured ? tone(cov.measured.totals.pct, 60, 30) : 'slate'}
-          icon="📐"
-        />
-        <Kpi
-          label="Awaiting review"
-          value={stats.pending ?? '—'}
-          sub={`${stats.approved ?? 0} approved · ${stats.rejected ?? 0} rejected`}
-          accent={stats.pending ? 'amber' : 'emerald'}
-          icon="☑"
-        />
-        <Kpi
-          label="Tokens / landed change"
-          value={eff?.tokensPerLandedChange != null ? eff.tokensPerLandedChange.toLocaleString() : '—'}
-          sub={eff?.landedChanges ? `${eff.landedChanges} landed this ${state?.period}` : 'nothing landed yet'}
-          accent="teal"
-          icon="⚡"
-        />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label={tr('Codebase health')} value={h.score} sub={tr('out of 100')} accent={tone(h.score)} icon="health" />
+        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? `${num(month.landRate)}%` : '—'} sub={runs?.total ? lastDays(days) : tr('no run yet')} accent={runs?.total ? 'emerald' : 'slate'} icon="check" />
+        <Kpi label={tr('Lines the tests run')} value={measured ? `${num(measured.totals.pct)}%` : '—'} sub={measured ? tr('measured on {date}', { date: day(measured.measuredAt) }) : tr('never measured')} accent={measured ? tone(measured.totals.pct, 60, 30) : 'slate'} icon="ruler" />
+        <Kpi label={tr('Changes waiting for you')} value={waiting ?? '—'} sub={review?.stats ? tr('{n} approved, {m} refused so far', { n: num(review.stats.approved), m: num(review.stats.rejected) }) : null} accent={waiting ? 'amber' : 'slate'} icon="square-check" />
       </div>
 
-      <Panel
-        title="Health trend"
-        hint="the honest composite, snapshot by snapshot"
-        onOpen={() => onNavigate?.('health')}
-        openLabel="health"
-      >
-        {trend.length > 1 ? (
-          <AreaChart data={trend} xKey="t" series={[{ key: 'score', accent: 'emerald', label: 'health' }]} height={110} />
-        ) : (
-          <NotMeasured what="A trend" how="It appears after a second health snapshot is taken." />
-        )}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
-          {Object.entries(health.components || {}).map(([k, v]) => (
-            <span key={k}>{k}: <span className={v >= 70 ? 'text-emerald-400' : v >= 45 ? 'text-amber-400' : 'text-rose-400'}>{v}</span></span>
-          ))}
-        </div>
-      </Panel>
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Panel
-          title="Test coverage"
-          hint={measured ? 'measured' : 'static proxy'}
-          onOpen={() => onNavigate?.('health')}
-          openLabel="coverage"
-        >
-          {measured ? (
-            <>
-              <div className="text-[12px] text-slate-300">
-                {cov.measured.totals.pct}% of lines · {cov.criticalCoverage}% of critical files
-              </div>
-              {/* Provenance, because a coverage number without it is a claim, not a measurement. */}
-              <div className="text-[10px] text-slate-600">
-                measured at {String(cov.measured.commit || '').slice(0, 7)}
-                {cov.measured.dirty ? ` + ${cov.measured.uncommittedFiles} uncommitted file(s)` : ''} ·{' '}
-                {new Date(cov.measured.measuredAt).toLocaleString()} ·{' '}
-                {cov.measured.suiteGreen ? 'suite green' : <span className="text-amber-400">suite RED — these numbers are a floor</span>}
-              </div>
-            </>
-          ) : (
-            <NotMeasured
-              what="Line coverage"
-              how={`The static proxy reports ${cov?.criticalCoverage ?? '—'}% of critical files have a test importing them. Run a measurement on 🩹 Health for real per-line numbers.`}
-            />
-          )}
-          {cov?.gaps?.length > 0 && (
-            <div className="text-[11px] text-slate-500">
-              worst gap: <code className="font-mono text-slate-400">{cov.gaps[0].file}</code>
-              {cov.gaps[0].linePct != null ? ` — ${cov.gaps[0].linePct}% of lines` : ' — no test imports it'}
-            </div>
-          )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title={tr('Health over time')} onOpen={go('health')} openLabel={tr('Codebase health')}>
+          {trend.length > 1
+            ? <AreaChart label={tr('Health score over time')} data={trend} series={[{ key: 'score', accent: tone(h.score), label: tr('Health') }]} max={100} height={110} ends={[day(trend[0].ts), day(trend.at(-1).ts)]} />
+            : <Line>{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</Line>}
         </Panel>
 
-        <Panel
-          title="Security posture"
-          onOpen={() => onNavigate?.('security')}
-          openLabel="security"
-        >
-          {deps?.total != null ? (
-            <div className="text-[12px] text-slate-300">{deps.total} known vulnerability{deps.total === 1 ? '' : 'ies'} across dependencies</div>
-          ) : (
-            <NotMeasured what="Dependency vulnerabilities" how="Run a dependency scan on 🔒 Security." />
-          )}
-          <div className="text-[11px] text-slate-500">
-            The deterministic gates veto secrets and weakened security on every diff, whatever a model scores it.
-          </div>
+        <Panel title={tr('What the health is made of')}>
+          <BarChart label={tr('What the health is made of')} rows={Object.entries(h.components || {}).map(([k, value]) => ({ label: tr(HEALTH_PARTS[k] || k), value, accent: tone(value) }))} max={100} />
+        </Panel>
+
+        <Panel title={tr('Tests')} onOpen={go('health')} openLabel={measured ? tr('What is missing') : tr('Measure')}>
+          {!cov ? null : measured ? (
+            <Line>
+              {tr('The tests run {n}% of the lines. {c}% of the important files are covered.', { n: num(measured.totals.pct), c: num(cov.criticalCoverage) })}
+              {measured.suiteGreen === false && <span className="text-amber-300"> {tr('Some tests failed while measuring, so the real figure is at least this one.')}</span>}
+            </Line>
+          ) : <Line>{tr('Nobody has measured how much of the code the tests run. A test mentions {n}% of the important files.', { n: num(cov.criticalCoverage) })}</Line>}
+          {cov?.gaps?.[0] && <Line>{tr('First file to cover:')} <code className="break-all font-mono text-slate-300">{cov.gaps[0].file}</code></Line>}
+        </Panel>
+
+        <Panel title={tr('Security')} onOpen={go('security')} openLabel={vulnerable ? tr('See them') : tr('Check now')}>
+          <Line>{vulnerable
+            ? vulnerable.total === 0 ? tr('No known vulnerability in the dependencies.') : vulnerable.total === 1 ? tr('1 known vulnerability in the dependencies.') : tr('{n} known vulnerabilities in the dependencies.', { n: num(vulnerable.total) })
+            : tr('The dependencies have never been checked for vulnerabilities.')}</Line>
+          <Line>{tr('A change that contains a secret or weakens a protection is always refused, whatever its score.')}</Line>
+        </Panel>
+
+        <Panel title={tr('What it costs')} onOpen={go('telemetry')} openLabel={tr('Cost & tokens')} className="lg:col-span-2">
+          {state?.calls ? (
+            <Line>{state.period === 'month'
+              ? tr('This month: {tokens} tokens and {time} of model time.', { tokens: compact(state.tokens), time: took(state.ms) })
+              : tr('Today: {tokens} tokens and {time} of model time.', { tokens: compact(state.tokens), time: took(state.ms) })}</Line>
+          ) : <Line>{tr('No model has been called yet in this period')}</Line>}
         </Panel>
       </div>
-
-      <Panel
-        title="Cost & efficiency"
-        hint="the sponsor's two questions"
-        onOpen={() => onNavigate?.('governance')}
-        openLabel="governance"
-      >
-        {state?.calls ? (
-          <>
-            <div className="text-[12px] text-slate-300">
-              {state.calls.toLocaleString()} model call{state.calls === 1 ? '' : 's'} ·{' '}
-              {state.tokens.toLocaleString()} tokens · {Math.round(state.ms / 60000)} min this {state.period}
-            </div>
-            {/* Money is only shown where a rate exists. A local model is free; an unpriced cloud
-                model is UNKNOWN, and reporting €0 for it would be a measurement gap dressed as a fact. */}
-            {state.unpricedCalls > 0 && (
-              <div className="text-[11px] text-amber-300/80">
-                {state.unpricedCalls} of {state.calls} call(s) went to a model with no configured rate — currency cost covers only the priced ones.
-              </div>
-            )}
-            <div className="text-[11px] text-slate-500">
-              {eff?.tokensPerLandedChange != null
-                ? `${eff.tokensPerLandedChange.toLocaleString()} tokens per landed change`
-                : 'No landed change this period — cost per change is not computable yet.'}
-              {eff?.tokensPerHealthPoint != null && ` · ${eff.tokensPerHealthPoint.toLocaleString()} tokens per health point gained`}
-            </div>
-          </>
-        ) : (
-          <NotMeasured what="Model usage" how="It accumulates as the loop runs." />
-        )}
-      </Panel>
-    </div>
+    </>
   );
 }

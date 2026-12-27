@@ -15,10 +15,10 @@ function open(onNavigate = vi.fn()) {
   render(
     <CommandPalette open onClose={() => {}} nav={nav} actions={[]} data={{}} onNavigate={onNavigate} />,
   );
-  return { input: screen.getByPlaceholderText(/Go to a page/i), onNavigate };
+  return { input: screen.getByRole('combobox'), onNavigate };
 }
 
-const labels = () => screen.queryAllByRole('button').map((b) => b.textContent);
+const labels = () => screen.queryAllByRole('option').map((b) => b.textContent);
 
 describe('CommandPalette finds pages by the name people actually type', () => {
   it('finds a merged page by the name it had before the merge', () => {
@@ -50,7 +50,7 @@ describe('CommandPalette finds pages by the name people actually type', () => {
   it('navigates to the absorbed id so the right tab opens', () => {
     const { input, onNavigate } = open();
     fireEvent.change(input, { target: { value: 'repair' } });
-    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent.includes('Diagnose & repair')));
+    fireEvent.click(screen.getAllByRole('option').find((b) => b.textContent.includes('Diagnose & repair')));
     expect(onNavigate).toHaveBeenCalledWith('repair');
   });
 

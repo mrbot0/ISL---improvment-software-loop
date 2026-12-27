@@ -12,8 +12,9 @@ import {
   renew,
 } from './core/workQueue.js';
 import { runAgent } from './agents/runner.js';
+import { canStartIteration } from './core/costMeter.js';
 import { verifyProposal } from './sandbox/verifier.js';
-import { headCommit } from './sandbox/worktree.js';
+import { headCommit, headToShow } from './sandbox/worktree.js';
 import { log } from './logger.js';
 
 /**
@@ -168,7 +169,7 @@ export class Orchestrator {
           }
         : null,
       applyMode: getSetting('applyMode', autonomy.applyMode),
-      headCommit: this.safeHead().slice(0, 8),
+      headCommit: (this.headCommit === headCommit ? headToShow() : this.safeHead()).slice(0, 8),
 
       /**
        * La coda durevole, come la vede chi deve decidere se intervenire.
@@ -261,6 +262,7 @@ export class Orchestrator {
     let drained = 0;
     try {
       for (;;) {
+        if (!canStartIteration().allowed) return { drained, reason: 'budget' }; // they stay in the queue until the limit allows them
         let job;
         try {
           job = claim({ kinds: [JOB_KIND], leaseMs: LEASE_MS });
@@ -320,7 +322,10 @@ export class Orchestrator {
 
     let result;
     try {
-      result = await this.runAgent(agent, { trigger, instruction, signal: abort.signal });
+      result = await this.runAgent(agent, { trigger, instruction, signal: abort.signal, jobId: job.id, lastAttempt: job.attempts >= job.maxAttempts });
+      if (this.current?.cancelled) throw new Error('cancelled');
+      // The model went away in the middle: the job is tried again, and the agent goes on from its last step.
+      if (result?.interrupted) throw new Error(result.error || 'interrupted');
     } catch (err) {
       const cancelled = this.current?.cancelled === true;
       if (cancelled) {
@@ -580,10 +585,9 @@ export class Orchestrator {
   /**
    * Proiezione SOLA LETTURA della coda durevole, limitata a questo kind.
    *
-   * Le transizioni di stato passano tutte dall'API di workQueue.js — qui si legge, e
-   * si legge con un filtro su `kind` e su `status` perché `listJobs()` restituisce
-   * le ultime N righe di OGNI kind e di ogni stato: con settimane di lavori conclusi
-   * in tabella, le righe `ready` non ci sarebbero più dentro.
+   * State changes all go through workQueue.js; this only reads. It filters by `kind` and
+   * `status` because "the last N rows" of a table with weeks of finished jobs in it would
+   * no longer contain the ones that are waiting.
    *
    * Memoizzata per VIEW_TTL_MS: `state()` sta sul percorso caldo (ogni tick del
    * controller, ogni /api/state), e tre query per chiamata non si giustificano.

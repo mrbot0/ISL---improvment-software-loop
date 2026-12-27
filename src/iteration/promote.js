@@ -1,6 +1,10 @@
 import { iteration as cfg } from '../config.js';
-import { git, revParse, branchExists } from '../sandbox/worktree.js';
-import { emit } from '../bus.js';
+import { askingGitOnce, git, revParse, branchExists, statusEntries } from '../sandbox/worktree.js';
+import { getQualityGates } from '../core/governance.js';
+import { approvalsHold, releaseHold, reviewRowOf } from '../core/reviewQueue.js';
+import { getLastDependencyScan } from '../deploy/depScan.js';
+import { audit } from '../platform/platformDb.js';
+import { bus, emit } from '../bus.js';
 import { log } from '../logger.js';
 import { notify } from '../db_iteration.js';
 import { recordDeployment } from '../deploy/dora.js';
@@ -27,16 +31,22 @@ const base = () => cfg.baseBranch;
  * times a second, pinning the event loop and starving the very WebSocket that drives
  * the refetch. The result the user saw: "connection lost", constantly, mid-run.
  *
- * None of what these report changes faster than a commit does. A one-second cache
- * removes the storm without making the UI feel stale.
+ * None of what these report changes faster than a commit does. A cache of a few seconds
+ * removes the storm, and what does change them empties it: without that, the page still listed
+ * the commits it had just released, and another project showed the state of the one before.
  */
+const forget = [];
+bus.on('event', (e) => {
+  if (/^(deploy|review|project)\.|^(iteration\.finished|config\.changed)$/.test(e.type)) for (const clear of forget) clear();
+});
 function cached(fn, ttlMs = 3000) {
   let at = 0;
   let value;
+  forget.push(() => { value = undefined; });
   return () => {
     const now = Date.now();
     if (now - at < ttlMs && value !== undefined) return value;
-    value = fn();
+    value = askingGitOnce(fn);
     at = now;
     return value;
   };
@@ -112,12 +122,7 @@ function canFastForward() {
 /** Tracked files with local modifications, as repo-relative paths. */
 function dirtyFiles() {
   try {
-    return git(['status', '--porcelain', '--untracked-files=no'])
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => l.slice(3).trim().replace(/^"(.*)"$/, '$1'))
-      // A rename shows as "old -> new"; the destination is the one a merge would write.
-      .map((p) => (p.includes(' -> ') ? p.split(' -> ')[1] : p));
+    return statusEntries().map((e) => e.path);
   } catch {
     return [];
   }
@@ -181,6 +186,49 @@ function onBaseBranch() {
   }
 }
 
+/**
+ * Why the gate on critical vulnerabilities stops a release, or null. Without a scan nobody knows, and a gate
+ * that lets through what it could not look at is not a gate.
+ */
+export function vulnerabilityHold() {
+  if (!getQualityGates().blockOnHighCve) return null;
+  const scan = getLastDependencyScan();
+  if (!scan) return 'quality gate blockOnHighCve = on: the dependencies have not been scanned since ISL started. Scan them on the Security page, then release';
+  const n = scan.totals?.critical || 0;
+  if (n) return `quality gate blockOnHighCve = on: ${n} critical vulnerabilit${n === 1 ? 'y is' : 'ies are'} open in the dependencies`;
+  const blind = (scan.projects || []).filter((p) => p.status !== 'ok' || p.loose);
+  const which = [...new Set(blind.map((p) => `${p.dir}: ${p.ecosystem}`))].slice(0, 5).join(', ');
+  if (which) return `quality gate blockOnHighCve = on: some dependencies could not be checked (${which}). The Security page says why`;
+  const unrated = scan.totals?.unrated || 0;
+  return unrated ? `quality gate blockOnHighCve = on: nobody has said how serious some vulnerabilities are (${unrated}), so one of them may be critical` : null;
+}
+
+/** The changes on their way to the base that a policy rule denied, or that too few people approved. */
+function deniedCommits(target) {
+  let lines;
+  try {
+    lines = git(['log', '--format=%H%x1f%s', `${base()}..${target}`]).split('\n').filter(Boolean);
+  } catch (error) {
+    // Not knowing what is about to be released is not the same as knowing that no rule holds it.
+    if (!branchExists(target) && !revParse(target)) return [];
+    log.warn('promote', `the changes on their way to ${base()} could not be read: ${error.message}`);
+    return [{ sha: String(target).slice(0, 8), title: '', reason: 'not readable by git, so nobody can tell whether a rule holds it back' }];
+  }
+  return lines.flatMap((line) => {
+    const [sha, subject = ''] = line.split('\x1f');
+    const row = reviewRowOf(sha, subject);
+    const hold = releaseHold(row);
+    const reason = hold?.override ? hold.reason : approvalsHold(row);
+    return reason ? [{ sha: sha.slice(0, 8), title: subject, reason }] : [];
+  });
+}
+
+/** What a person has to override to release up to `target`, in sentences. */
+function releaseHolds(target = cfg.workBranch) {
+  const vulnerable = vulnerabilityHold();
+  return [...deniedCommits(target).map((d) => `${d.sha} is ${d.reason}`), ...(vulnerable ? [vulnerable] : [])];
+}
+
 function deployStatus_uncached() {
   const baseSha = revParse(base());
   const workSha = revParse(cfg.workBranch);
@@ -206,7 +254,7 @@ function deployStatus_uncached() {
         // TWO dots, not three. `a...b` diffs from the merge-base and answers "what happened on b
         // since they diverged" — which counted 92 files here. `a b` compares the two tips and
         // answers the question actually being asked, "how would the base tree differ": 6 files.
-        const files = git(['diff', '--name-only', base(), cfg.workBranch]).split('\n').filter(Boolean);
+        const files = git(['diff', '--name-only', base(), cfg.workBranch, '--']).split('\n').filter(Boolean);
         return { files: files.length, sample: files.slice(0, 8), identical: files.length === 0 };
       } catch {
         return null; // unreadable — the caller shows the commit count alone rather than a guess
@@ -223,6 +271,8 @@ function deployStatus_uncached() {
     // that landed with a red suite or a non-booting app went through unremarked.
     risk: assessPromotion({ commits: ahead, conflicts: conflictingCommits() }),
     canPromote: ahead.length > 0 && canFastForward() && onBaseBranch() && blockingDirtyFiles().length === 0,
+    // The operator's own rules against this release. They do not make it impossible: they ask for an override.
+    overrideNeeded: ahead.length ? releaseHolds() : [],
     // Surfaced so the dashboard can show WHICH files are in the way rather than "commit or stash".
     blockingFiles: blockingDirtyFiles().slice(0, 20),
     dirtyCount: dirtyFiles().length,
@@ -257,8 +307,11 @@ export const baselineStatus = cached(baselineStatus_uncached);
  *   from the base, and that branch is a perfectly valid fast-forward target. Requiring the target
  *   to be on the work branch rejected exactly the thing the agent exists to produce: 47 commits
  *   cherry-picked successfully and then refused with "is not on the work branch".
+ * @param {boolean} opts.override  release even what the operator's own rules hold back: a change a policy rule
+ *   denied, or any change while a critical vulnerability is open. Written in the audit record.
+ * @param {string}  opts.by     who asked for the override
  */
-export function promoteToMain(upToSha = null, { stash = false, from = null } = {}) {
+export function promoteToMain(upToSha = null, { stash = false, from = null, override = false, by = null } = {}) {
   const source = from || cfg.workBranch;
   const status = deployStatus();
   // An assembled branch is its own justification for promoting: the commits are already on it.
@@ -294,6 +347,14 @@ export function promoteToMain(upToSha = null, { stash = false, from = null } = {
     } catch {
       count = 1;
     }
+  }
+
+  const holds = releaseHolds(target);
+  if (holds.length && !override) {
+    throw Object.assign(
+      new Error(`not released — ${holds.slice(0, 3).join('; ')}${holds.length > 3 ? `; and ${holds.length - 3} more` : ''}. To release anyway, confirm it with an explicit override.`),
+      { status: 409, holds },
+    );
   }
 
   /*
@@ -339,6 +400,7 @@ export function promoteToMain(upToSha = null, { stash = false, from = null } = {
     throw err;
   }
   const after = revParse(base());
+  if (holds.length) audit('deploy.override', { actor: by || 'operator', target: after, detail: { holds } });
 
   if (stashed) {
     try {
@@ -369,15 +431,14 @@ export function promoteToMain(upToSha = null, { stash = false, from = null } = {
         } catch { return stashed.files; }
       })();
       stashed.conflictedFiles = conflicted;
-      log.warn('promote', `i tuoi file sono già in conflitto nella copia di lavoro (${conflicted.join(', ')}) — risolvi lì, poi: git stash drop`);
+      log.warn('promote', `your files are already in conflict in the working copy (${conflicted.join(', ')}) — solve them there, then: git stash drop`);
       notify({
         kind: 'promotion',
-        severity: 'warning',
-        title: `${conflicted.length} file in conflitto da risolvere`,
-        body: `La promozione è riuscita, ma il ripristino delle tue modifiche confligge con essa. `
-          + `I marcatori di conflitto sono GIÀ nei file: ${conflicted.slice(0, 4).join(', ')}${conflicted.length > 4 ? '…' : ''}. `
-          + `Questi file non compilano finché non li risolvi. Poi elimina la copia di sicurezza con `
-          + `\`git stash drop\` ("${stashed.label}"). Non eseguire di nuovo \`git stash pop\`: fallirebbe.`,
+        severity: 'warn',
+        title: `Files in conflict to solve: ${conflicted.length}`,
+        body: `The promotion worked, but your own edits clash with it. The conflict markers are already in these files: `
+          + `${conflicted.slice(0, 4).join(', ')}${conflicted.length > 4 ? '…' : ''}. They do not compile until you solve them. `
+          + `Then delete the safety copy with \`git stash drop\` ("${stashed.label}"). Do not run \`git stash pop\` again: it would fail.`,
       });
     }
   }

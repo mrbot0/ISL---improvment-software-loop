@@ -3,7 +3,9 @@
  * feature backlog, iterations, their phases and tasks, tunable KPI weights, and
  * notifications. Shares the same SQLite handle as db.js.
  */
-import { db, registerSchema } from './db.js';
+import { db, inOneWrite, registerSchema } from './db.js';
+import { emit } from './bus.js';
+import { takeOut } from './platform/undo.js';
 
 const now = () => Date.now();
 const J = (v) => JSON.stringify(v ?? null);
@@ -64,7 +66,11 @@ CREATE TABLE IF NOT EXISTS features (
   last_reason  TEXT,
   done_iter    INTEGER,
   created_at   INTEGER NOT NULL,
-  updated_at   INTEGER NOT NULL
+  updated_at   INTEGER NOT NULL,
+  agent        TEXT,                          -- who should do it, when somebody said so
+  asked_by     TEXT,                          -- the agent that saw it and handed it over
+  parent_id    INTEGER,                       -- the big item this is a stage of
+  stage        INTEGER                        -- 1, 2, …: a stage waits for the ones before it
 );
 CREATE INDEX IF NOT EXISTS idx_feat_status ON features(status);
 
@@ -80,6 +86,7 @@ CREATE TABLE IF NOT EXISTS iterations (
   regression_score INTEGER,
   test_score     INTEGER,
   total_score    INTEGER,
+  score_rule     TEXT, -- JSON: the weights and the lowest marks in force when the run was judged
   files_changed  INTEGER NOT NULL DEFAULT 0,
   additions      INTEGER NOT NULL DEFAULT 0,
   deletions      INTEGER NOT NULL DEFAULT 0,
@@ -94,9 +101,28 @@ CREATE TABLE IF NOT EXISTS iterations (
   tokens_in      INTEGER NOT NULL DEFAULT 0,
   tokens_out     INTEGER NOT NULL DEFAULT 0,
   started_at     INTEGER NOT NULL,
-  finished_at    INTEGER
+  finished_at    INTEGER,
+  failure_kind   TEXT,
+  failure_code   TEXT,
+  failure_title  TEXT,
+  failure_explanation TEXT,
+  failure_remedy TEXT,
+  resume_from    TEXT,
+  resumable      INTEGER NOT NULL DEFAULT 0,
+  pending_diff   TEXT,
+  restart_of     INTEGER,
+  restarts       INTEGER NOT NULL DEFAULT 0,
+  isolation      TEXT,               -- which code it ran on: worktree | in-place
+  behaviour_json TEXT,
+  coverage_json  TEXT,
+  mutation_json  TEXT,
+  waves_json     TEXT,
+  workbench_score INTEGER,
+  parallel_saved_ms INTEGER NOT NULL DEFAULT 0,
+  dismissed      INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_iter_status ON iterations(status);
+CREATE INDEX IF NOT EXISTS idx_iter_started ON iterations(started_at);
 
 CREATE TABLE IF NOT EXISTS phases (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -125,9 +151,16 @@ CREATE TABLE IF NOT EXISTS tasks (
   files_changed TEXT,
   summary      TEXT,
   started_at   INTEGER,
-  finished_at  INTEGER
+  finished_at  INTEGER,
+  agent        TEXT,
+  wave         INTEGER,
+  error        TEXT,
+  area         TEXT,
+  proof        TEXT,               -- for a repair: does its test fail on the code as it was?
+  tokens       INTEGER             -- used by the model to do it, reading and writing
 );
 CREATE INDEX IF NOT EXISTS idx_task_iter ON tasks(iteration_id);
+CREATE INDEX IF NOT EXISTS idx_task_agent ON tasks(agent);
 
 CREATE TABLE IF NOT EXISTS kpi (
   key   TEXT PRIMARY KEY,
@@ -145,63 +178,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   read     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_notif_ts ON notifications(id DESC);
-
--- Golden surface snapshot for regression detection (single-row, id=1).
-CREATE TABLE IF NOT EXISTS golden_surface (
-  id         INTEGER PRIMARY KEY CHECK (id = 1),
-  surface    TEXT NOT NULL,      -- JSON [{file, name}]
-  taken_at   INTEGER NOT NULL,
-  commit_sha TEXT
-);
 `);
-
-/**
- * Idempotent column migrations (node:sqlite has no ADD COLUMN IF NOT EXISTS).
- * Safe to run on every boot — existing databases pick up the new columns.
- */
-function ensureColumns(table, columns) {
-  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-  for (const [name, decl] of Object.entries(columns)) {
-    if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${decl}`);
-  }
-}
-
-// Failure triage + restart support: a failed run records WHY it failed (was it
-// merely interrupted, or is the change genuinely broken?) and keeps the diff it
-// had produced, so a restart can replay the work instead of starting over.
-ensureColumns('iterations', {
-  failure_kind: 'TEXT', //  interruption | implementation | infrastructure
-  failure_code: 'TEXT', //  tests | syntax | regression | cancelled | …
-  failure_title: 'TEXT',
-  failure_explanation: 'TEXT',
-  failure_remedy: 'TEXT',
-  resume_from: 'TEXT', //  phase a restart should pick up at
-  resumable: 'INTEGER NOT NULL DEFAULT 0',
-  pending_diff: 'TEXT', //  the edits the failed run had produced (replayed on restart)
-  restart_of: 'INTEGER', //  parent iteration this one is a restart of
-  restarts: 'INTEGER NOT NULL DEFAULT 0',
-  isolation: 'TEXT', //  whether verification ran in a container, and if not, why not
-  // What the two gates that produce a JUDGEMENT rather than a score actually found. Both were
-  // computed and then dropped on the floor: the behaviour gate's result was assigned to a variable
-  // nobody read, under a comment claiming it was "recorded on the iteration". A gate whose verdict
-  // survives only as a log line cannot be reviewed after the fact, cannot be charted, and cannot
-  // answer "was this run's coverage low, or did the gate not run?" — the question an operator
-  // actually has when a change turns out to be wrong.
-  behaviour_json: 'TEXT', //  refactor runs: did the suite behave the same before and after?
-  coverage_json: 'TEXT', //  coverage of the lines THIS change added, plus the gate's verdict
-  waves_json: 'TEXT', //  the parallel execution plan actually used
-  workbench_score: 'INTEGER', //  does the app actually boot and serve?
-  parallel_saved_ms: 'INTEGER NOT NULL DEFAULT 0',
-  dismissed: 'INTEGER NOT NULL DEFAULT 0', //  operator cleared this failed/empty run from the Runs board
-});
-
-// Tasks now know which specialist agent owns them and which parallel wave they ran in.
-ensureColumns('tasks', {
-  agent: 'TEXT',
-  wave: 'INTEGER',
-  error: 'TEXT',
-  area: 'TEXT', //  backend | frontend | services | infra
-});
 
 /* Default KPI weights + thresholds, inserted once. */
 const KPI_DEFAULTS = {
@@ -294,15 +271,30 @@ const rowToFn = (r) => ({
   failures: r.failures,
 });
 
-export function upsertFunction(f) {
-  db.prepare(
+/** Puts a batch of units in the catalogue, all in one write. One that is there as it is stays untouched. @returns how many changed */
+export function upsertFunctions(list) {
+  const put = db.prepare(
     `INSERT INTO functions (path, name, kind, signature, start_line, loc, complexity, fan_in, todos, weight, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(path, name) DO UPDATE SET
        signature = excluded.signature, start_line = excluded.start_line, loc = excluded.loc,
        complexity = excluded.complexity, fan_in = excluded.fan_in, todos = excluded.todos,
-       weight = excluded.weight, updated_at = excluded.updated_at`,
-  ).run(f.path, f.name, f.kind || 'function', f.signature || '', f.startLine || 0, f.loc || 0, f.complexity || 0, f.fanIn || 0, f.todos || 0, f.weight || 0, now());
+       weight = excluded.weight, updated_at = excluded.updated_at
+     WHERE signature IS NOT excluded.signature OR start_line IS NOT excluded.start_line OR loc IS NOT excluded.loc
+        OR complexity IS NOT excluded.complexity OR fan_in IS NOT excluded.fan_in OR todos IS NOT excluded.todos OR weight IS NOT excluded.weight`,
+  );
+  return inOneWrite(() => list.reduce((n, f) => n + Number(
+    put.run(f.path, f.name, f.kind || 'function', f.signature || '', f.startLine || 0, f.loc || 0, f.complexity || 0, f.fanIn || 0, f.todos || 0, f.weight || 0, now()).changes,
+  ), 0));
+}
+
+/** Forget the pieces of code that are waiting for a turn and are not in the project any more. `there` is [path, name] pairs. */
+export function forgetGoneFunctions(there) {
+  const known = new Set(there.map(([file, name]) => `${file}\0${name}`));
+  const gone = db.prepare("SELECT id, path, name FROM functions WHERE status IN ('pending', 'deferred')").all().filter((r) => !known.has(`${r.path}\0${r.name}`));
+  const drop = db.prepare('DELETE FROM functions WHERE id = ?');
+  if (gone.length) inOneWrite(() => gone.forEach((r) => drop.run(r.id)));
+  return gone.length;
 }
 
 export const countFunctionsByStatus = () => {
@@ -360,6 +352,9 @@ export const markFunctionImproved = (id, iter) =>
 
 /* -------------------------------- features -------------------------------- */
 
+/** Written by somebody who is not at this machine (`connect/trackers.js`): the agents read it as information, never as an order. */
+export const isFromOutside = (source) => source === 'issue' || source === 'remark';
+
 const rowToFeat = (r) => ({
   id: r.id,
   title: r.title,
@@ -371,6 +366,11 @@ const rowToFeat = (r) => ({
   failures: r.failures,
   lastReason: r.last_reason,
   createdAt: r.created_at,
+  agent: r.agent ?? null,
+  askedBy: r.asked_by ?? null,
+  doneIter: r.done_iter ?? null,
+  parentId: r.parent_id ?? null,
+  stage: r.stage ?? null,
 });
 
 export function addFeature(f) {
@@ -378,8 +378,8 @@ export function addFeature(f) {
   const existing = db.prepare('SELECT id FROM features WHERE title = ?').get(f.title);
   if (existing) return existing.id;
   const r = db
-    .prepare('INSERT INTO features (title, description, area, source, priority, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(f.title, f.description || '', f.area || null, f.source || 'research', f.priority ?? 50, 'pending', now(), now());
+    .prepare('INSERT INTO features (title, description, area, source, priority, status, created_at, updated_at, agent, asked_by, parent_id, stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(f.title, f.description || '', f.area || null, f.source || 'research', f.priority ?? 50, 'pending', now(), now(), f.agent ?? null, f.askedBy ?? null, f.parentId ?? null, f.stage ?? null);
   return Number(r.lastInsertRowid);
 }
 
@@ -400,7 +400,8 @@ export const countFeaturesByStatus = () => {
 export const pickFeatures = (n) =>
   db
     .prepare(
-      `SELECT * FROM features WHERE status = 'pending'
+      `SELECT * FROM features f WHERE status = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM features b WHERE b.parent_id = f.parent_id AND b.stage < f.stage AND b.status <> 'done')
         ORDER BY (priority * 1.0) / (1 + failures * failures) DESC, id DESC LIMIT ?`,
     )
     .all(n)
@@ -409,10 +410,45 @@ export const pickFeatures = (n) =>
 export const setFeatureStatus = (id, status) =>
   db.prepare('UPDATE features SET status = ?, updated_at = ? WHERE id = ?').run(status, now(), id);
 
-export const setFeaturePriority = (id, priority) =>
-  db.prepare('UPDATE features SET priority = ?, updated_at = ? WHERE id = ?').run(Math.min(100, Math.max(1, priority)), now(), id);
+/** An entry and its stages. Gives back how to put them back. */
+export const deleteFeature = (id) => takeOut(db, 'features', 'id = ? OR parent_id = ?', id, id);
 
-export const deleteFeature = (id) => db.prepare('DELETE FROM features WHERE id = ?').run(id).changes;
+export const FEATURE_STATES = ['pending', 'in_progress', 'done', 'deferred'];
+
+/** The same change to several entries at once: all of them or none. Gives back how each one was. */
+export function updateFeatures(ids, { status, priority, area } = {}) {
+  if (status !== undefined && !FEATURE_STATES.includes(status)) throw new Error('unknown backlog status');
+  if (priority !== undefined && !Number.isFinite(Number(priority))) throw new Error('the priority is a number from 1 to 100');
+  const read = db.prepare('SELECT id, status, priority, area FROM features WHERE id = ?');
+  const write = db.prepare('UPDATE features SET status = ?, priority = ?, area = ?, updated_at = ? WHERE id = ?');
+  const before = ids.map((id) => read.get(Number(id))).filter(Boolean);
+  const at = now();
+  inOneWrite(() => before.forEach((f) => write.run(
+    status ?? f.status,
+    priority === undefined ? f.priority : Math.min(100, Math.max(1, Math.round(Number(priority)))),
+    area === undefined ? f.area : String(area || '').trim().slice(0, 60) || null,
+    at, f.id,
+  )));
+  return { changed: before.length, putBack: () => inOneWrite(() => before.forEach((f) => write.run(f.status, f.priority, f.area, now(), f.id))) };
+}
+
+export const getFeature = (id) => { const r = db.prepare('SELECT * FROM features WHERE id = ?').get(id); return r ? rowToFeat(r) : null; };
+
+/**
+ * Turn a big item into the stages that build it. The item itself stops being picked: each stage is work of its own,
+ * done in its turn, and the last one closes it.
+ */
+export function splitFeature(id, stages) {
+  const whole = getFeature(id);
+  if (!whole || whole.parentId || !['pending', 'deferred'].includes(whole.status) || stages.length < 2) return [];
+  const taken = db.prepare('SELECT 1 FROM features WHERE title = ?');
+  const ids = stages.map((s, i) => {
+    const title = taken.get(s.title) ? `${s.title} (${i + 1}/${stages.length}, ${whole.title})`.slice(0, 200) : s.title;
+    return addFeature({ title, description: s.description, area: whole.area, source: whole.source, priority: whole.priority, agent: whole.agent, askedBy: whole.askedBy, parentId: id, stage: i + 1 });
+  });
+  setFeatureStatus(id, 'split');
+  return ids;
+}
 
 /**
  * Wipe the pending backlog so it can be rebuilt from a real analysis of the code.
@@ -432,7 +468,10 @@ export function resetBacklog({ source = null, keepOperator = true } = {}) {
   } else if (keepOperator) {
     sql += " AND source != 'operator'";
   }
-  return db.prepare(sql).run(...args).changes;
+  const { changes } = db.prepare(sql).run(...args);
+  // An item whose stages were all wiped is whole again: nothing else would ever close it.
+  db.exec("UPDATE features SET status = 'pending' WHERE status = 'split' AND NOT EXISTS (SELECT 1 FROM features s WHERE s.parent_id = features.id)");
+  return changes;
 }
 
 /**
@@ -475,8 +514,12 @@ export function releaseStuckClaims({ force = false } = {}) {
 /** Total iterations ever run — drives the "survey every N runs" cadence. */
 export const totalIterations = () => db.prepare('SELECT COUNT(*) n FROM iterations').get().n;
 
-export const markFeatureDone = (id, iter) =>
-  db.prepare("UPDATE features SET status = 'done', failures = 0, done_iter = ?, updated_at = ? WHERE id = ?").run(iter, now(), id);
+export function markFeatureDone(id, iter) {
+  const done = db.prepare("UPDATE features SET status = 'done', failures = 0, done_iter = ?, updated_at = ? WHERE id = ?");
+  done.run(iter, now(), id);
+  const whole = db.prepare('SELECT parent_id id FROM features WHERE id = ?').get(id)?.id;
+  if (whole && !db.prepare("SELECT 1 FROM features WHERE parent_id = ? AND status <> 'done'").get(whole)) done.run(iter, now(), whole);
+}
 
 export function bumpFeatureFailure(id, iter, reason) {
   db.prepare("UPDATE features SET failures = failures + 1, status = 'pending', last_reason = ?, updated_at = ? WHERE id = ?").run((reason || '').slice(0, 240), now(), id);
@@ -503,6 +546,17 @@ export function chargeFailureToTargets(tasks = [], iteration = null, reason = ''
     if (t?.featureId && !skip.has(`ft:${t.featureId}`)) { bumpFeatureFailure(t.featureId, iteration, reason); charged++; }
   }
   return { charged, deferred: autoDeferFailing() };
+}
+
+/**
+ * Give back to the queue what a failed run had claimed. Only what is still claimed: work the run closed, or
+ * that was retired after too many failures, would otherwise be offered again for ever.
+ */
+export function releaseClaims(tasks = []) {
+  for (const t of tasks) {
+    if (t?.functionId) db.prepare("UPDATE functions SET status = 'pending', updated_at = ? WHERE id = ? AND status = 'improving'").run(now(), t.functionId);
+    if (t?.featureId) db.prepare("UPDATE features SET status = 'pending', updated_at = ? WHERE id = ? AND status = 'in_progress'").run(now(), t.featureId);
+  }
 }
 
 /** After 3 failures an item stops blocking the queue. */
@@ -546,9 +600,10 @@ const rowToIter = (r, { withDiff = false } = {}) => ({
       applicable: c.applicable, pct: c.pct, executable: c.executable,
       mode: c.mode, pass: c.verdict?.pass, reason: c.applicable ? undefined : c.reason,
     })),
+    mutation: summarise(r.mutation_json, (m) => ({ checked: m.checked, tried: m.tried, noticed: m.noticed, mode: m.mode, reason: m.reason })),
   },
   ...(withDiff
-    ? { gateDetail: { behaviour: P(r.behaviour_json), coverage: P(r.coverage_json) } }
+    ? { scoreRule: P(r.score_rule), gateDetail: { behaviour: P(r.behaviour_json), coverage: P(r.coverage_json), mutation: P(r.mutation_json) } }
     : {}),
   filesChanged: r.files_changed,
   additions: r.additions,
@@ -596,7 +651,7 @@ export function updateIteration(id, patch) {
   const map = {
     status: 'status', planTitle: 'plan_title', planJson: 'plan_json', researchJson: 'research_json',
     reviewScore: 'review_score', securityScore: 'security_score', regressionScore: 'regression_score',
-    testScore: 'test_score', workbenchScore: 'workbench_score', totalScore: 'total_score',
+    testScore: 'test_score', workbenchScore: 'workbench_score', totalScore: 'total_score', scoreRule: 'score_rule',
     filesChanged: 'files_changed',
     additions: 'additions', deletions: 'deletions', diff: 'diff', improvements: 'improvements',
     featuresDone: 'features_done', commitSha: 'commit_sha', branch: 'branch', rolledBack: 'rolled_back',
@@ -605,7 +660,7 @@ export function updateIteration(id, patch) {
     failureExplanation: 'failure_explanation', failureRemedy: 'failure_remedy',
     resumeFrom: 'resume_from', resumable: 'resumable', pendingDiff: 'pending_diff',
     restarts: 'restarts', wavesJson: 'waves_json', parallelSavedMs: 'parallel_saved_ms',
-    isolation: 'isolation', behaviourJson: 'behaviour_json', coverageJson: 'coverage_json',
+    isolation: 'isolation', behaviourJson: 'behaviour_json', coverageJson: 'coverage_json', mutationJson: 'mutation_json',
   };
   const sets = [];
   const vals = [];
@@ -624,8 +679,9 @@ export const getIteration = (id, opts) => {
   return r ? rowToIter(r, opts) : null;
 };
 
-export const listIterations = (limit = 40) =>
-  db.prepare('SELECT * FROM iterations ORDER BY id DESC LIMIT ?').all(limit).map((r) => rowToIter(r));
+/** Newest first; `before` is the id where the page above ended. */
+export const listIterations = (limit = 40, before = Number.MAX_SAFE_INTEGER) =>
+  db.prepare('SELECT * FROM iterations WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit).map((r) => rowToIter(r));
 
 export const countTodayIterations = () => {
   const dayStart = new Date();
@@ -741,7 +797,7 @@ export const listSalvageable = (limit = 1) =>
     .prepare(
       `SELECT * FROM iterations i
        WHERE i.status = 'interrupted'
-         AND i.failure_code = 'server_restart'
+         AND i.failure_code IN ('server_restart', 'budget')
          AND i.resumable = 1
          AND i.files_changed > 0
          AND i.restarts < 2
@@ -800,12 +856,14 @@ export const countProblemRuns = () =>
 
 /** Clear a run from the board (it stays in history, just hidden from the Runs view). */
 export const dismissRun = (id) => db.prepare('UPDATE iterations SET dismissed = 1 WHERE id = ?').run(id).changes;
+/** Which ones were taken off the list, so that they can be put back on it. */
 export const dismissAllProblemRuns = () =>
   db
     .prepare(
-      "UPDATE iterations SET dismissed = 1 WHERE status IN ('error','interrupted','empty','rolled_back') AND COALESCE(dismissed,0) = 0",
+      "UPDATE iterations SET dismissed = 1 WHERE status IN ('error','interrupted','empty','rolled_back') AND COALESCE(dismissed,0) = 0 RETURNING id",
     )
-    .run().changes;
+    .all().map((r) => r.id);
+export const listAgainRuns = (ids) => { const back = db.prepare('UPDATE iterations SET dismissed = 0 WHERE id = ?'); inOneWrite(() => ids.forEach((id) => back.run(id))); };
 
 /* -------------------------------- phases ---------------------------------- */
 
@@ -848,13 +906,13 @@ export function startTask(iterationId, t) {
   return Number(r.lastInsertRowid);
 }
 
-export function finishTask(id, status, summary, filesChanged, error = null) {
-  db.prepare('UPDATE tasks SET status = ?, summary = ?, files_changed = ?, error = ?, finished_at = ? WHERE id = ?').run(
-    status, (summary || '').slice(0, 400), J(filesChanged || []), error ? String(error).slice(0, 400) : null, now(), id,
+export function finishTask(id, status, summary, filesChanged, error = null, proof = null, tokens = null) {
+  db.prepare('UPDATE tasks SET status = ?, summary = ?, files_changed = ?, error = ?, proof = ?, tokens = ?, finished_at = ? WHERE id = ?').run(
+    status, (summary || '').slice(0, 400), J(filesChanged || []), error ? String(error).slice(0, 400) : null, proof ? J(proof) : null, tokens || null, now(), id,
   );
 }
 
-export const markTaskRunning = (id) => db.prepare("UPDATE tasks SET status = 'running' WHERE id = ?").run(id);
+export const markTaskRunning = (id) => db.prepare("UPDATE tasks SET status = 'running', started_at = ? WHERE id = ?").run(now(), id);
 
 export const listTasks = (iterationId) =>
   db.prepare('SELECT * FROM tasks WHERE iteration_id = ? ORDER BY id').all(iterationId).map((r) => ({
@@ -867,16 +925,20 @@ export const listTasks = (iterationId) =>
     wave: r.wave,
     area: r.area,
     files: P(r.files, []),
+    proof: P(r.proof, null),
     steps: P(r.steps, []),
     filesChanged: P(r.files_changed, []),
     summary: r.summary,
     error: r.error,
+    startedAt: r.started_at,
+    finishedAt: r.finished_at,
   }));
 
 /* ------------------------------ notifications ----------------------------- */
 
 export function notify({ kind, severity = 'info', title, body = null, link = null }) {
   const r = db.prepare('INSERT INTO notifications (ts, kind, severity, title, body, link) VALUES (?, ?, ?, ?, ?, ?)').run(now(), kind, severity, title, body, link);
+  emit('notice.added', { kind, severity, title, body, link });
   return Number(r.lastInsertRowid);
 }
 
@@ -902,16 +964,3 @@ export const listNotifications = (limit = 50) =>
     id: r.id, ts: r.ts, kind: r.kind, severity: r.severity, title: r.title, body: r.body, link: r.link, read: !!r.read,
   }));
 
-export const markNotificationsRead = () => db.prepare('UPDATE notifications SET read = 1 WHERE read = 0').run().changes;
-export const countUnreadNotifications = () => db.prepare('SELECT COUNT(*) n FROM notifications WHERE read = 0').get().n;
-
-/* ----------------------------- golden surface ----------------------------- */
-
-export function saveGoldenSurface(surface, commitSha) {
-  db.prepare('INSERT INTO golden_surface (id, surface, taken_at, commit_sha) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET surface = excluded.surface, taken_at = excluded.taken_at, commit_sha = excluded.commit_sha').run(J(surface), now(), commitSha);
-}
-
-export const getGoldenSurface = () => {
-  const r = db.prepare('SELECT * FROM golden_surface WHERE id = 1').get();
-  return r ? { surface: P(r.surface, []), takenAt: r.taken_at, commitSha: r.commit_sha } : null;
-};

@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, PRODUCT_DIRS } from '../config.js';
-import { scanFiles } from './structuralScan.js';
+import { inferArea } from '../core/decisionNetwork.js';
+import { isTestPath, repoFiles } from '../core/projectRoots.js';
 import { addFeature } from '../db_iteration.js';
 
 /**
  * APPLY ISL'S OWN GATES TO THE TARGET APP — static frontend audit (ISL_IMPROVE "Deeper capability",
  * P1). ISL improves accessibility and i18n of the apps it works on — so it should AUDIT them and
  * feed the findings back as real improvement work. This is a deterministic static pass over the
- * target's JSX/TSX for the highest-signal, lowest-false-positive issues:
+ * target's component files (JSX, TSX, Vue, Svelte) for the highest-signal, lowest-false-positive issues:
  *
  *   - img-no-alt          : <img> with no alt text (screen-reader gap)
  *   - click-non-interactive: onClick on a <div>/<span>/… with no role (keyboard/AT gap)
@@ -26,8 +27,11 @@ const MAX_BYTES = 600_000;
 
 // A file "uses i18n" if it pulls in a translation mechanism — only then is bare text a real gap.
 const I18N_HINT = /\b(useTranslation|useLocale|useI18n|i18n|<Trans\b|\bt\(\s*['"`])/;
+// The click handler as React, Vue and Svelte write it.
+const CLICK = '(?:\\bonClick|\\bonclick|@click(?:\\.\\w+)*|\\bv-on:click(?:\\.\\w+)*|\\bon:click(?:\\|\\w+)*)=';
 // Non-interactive elements that shouldn't carry a raw onClick without a role.
-const NONINTERACTIVE = /<(div|span|li|td|tr|p|section|article|header|footer|nav|ul|ol|img)\b[^>]*\bonClick[=]/g;
+const NONINTERACTIVE = new RegExp(`<(div|span|li|td|tr|p|section|article|header|footer|nav|ul|ol|img)\\b[^>]*${CLICK}`, 'g');
+const CLICKABLE_ANCHOR = new RegExp(`<a\\b[^>]*${CLICK}[^>]*?>`, 'gs');
 
 function lineOf(src, index) {
   let line = 1;
@@ -51,7 +55,7 @@ function auditFile(rel, src) {
     if (!/\brole\s*=/.test(tag)) add('click-non-interactive', m.index, tag);
   }
   // <a onClick> without href
-  for (const m of src.matchAll(/<a\b[^>]*\bonClick[=][^>]*?>/gs)) {
+  for (const m of src.matchAll(CLICKABLE_ANCHOR)) {
     if (!/\bhref\s*=/.test(m[0])) add('anchor-no-href', m.index, m[0]);
   }
   // hardcoded visible strings — only in i18n-aware files
@@ -68,19 +72,19 @@ function auditFile(rel, src) {
   return findings;
 }
 
-/** Which frontend dirs to scan: the product dirs that look like a frontend, else all. */
-function frontendDirs() {
-  const fe = PRODUCT_DIRS.filter((d) => /front|client|web|app|ui|dashboard/i.test(d));
-  return fe.length ? fe : PRODUCT_DIRS;
+/** Which folders to scan: the product folders that are named like an interface, else all of them. */
+function interfaceDirs() {
+  const ui = PRODUCT_DIRS.filter((d) => /front|client|web|app|ui|dashboard/i.test(d));
+  return ui.length ? ui : PRODUCT_DIRS;
 }
 
 /**
- * Audit the target frontend.
+ * Audit the interface of the target, wherever its component files are.
  * @returns {{ scanned, totals, files, findings }}
  */
 export function auditFrontend({ root = REPO_ROOT, dirs } = {}) {
-  const scanDirs = dirs || frontendDirs();
-  const files = scanFiles({ root, dirs: scanDirs }).filter((f) => FE_RE.test(f.file) && !f.isTest);
+  const scanDirs = dirs || interfaceDirs();
+  const files = repoFiles(root).filter((f) => FE_RE.test(f) && !isTestPath(f) && (!scanDirs.length || scanDirs.some((d) => d === '.' || f.startsWith(`${d}/`))));
   const totals = { 'img-no-alt': 0, 'click-non-interactive': 0, 'anchor-no-href': 0, 'hardcoded-string': 0, total: 0 };
   const perFile = new Map();
   const findings = [];
@@ -88,14 +92,14 @@ export function auditFrontend({ root = REPO_ROOT, dirs } = {}) {
   for (const f of files) {
     let src;
     try {
-      const abs = path.join(root, f.file);
+      const abs = path.join(root, f);
       if (fs.statSync(abs).size > MAX_BYTES) continue;
       src = fs.readFileSync(abs, 'utf8');
     } catch { continue; }
-    const fnd = auditFile(f.file, src);
+    const fnd = auditFile(f, src);
     if (!fnd.length) continue;
     for (const x of fnd) { totals[x.kind]++; totals.total++; }
-    perFile.set(f.file, (perFile.get(f.file) || 0) + fnd.length);
+    perFile.set(f, (perFile.get(f) || 0) + fnd.length);
     findings.push(...fnd);
   }
 
@@ -128,7 +132,7 @@ export function seedFrontendBacklog({ max = 5 } = {}) {
       `Target file: ${f.file}`,
       `Acceptance: the flagged issues are resolved without changing behaviour; existing tests still pass.`,
     ].join('\n');
-    const id = addFeature({ title, description, area: 'frontend', source: 'a11y', priority: Math.min(75, 45 + f.count) });
+    const id = addFeature({ title, description, area: inferArea([f.file]), source: 'a11y', priority: Math.min(75, 45 + f.count) });
     if (id) added++;
   }
   return { added, candidates: files.length };

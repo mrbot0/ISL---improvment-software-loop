@@ -21,8 +21,40 @@ export const KIND = {
   INFRASTRUCTURE: 'infrastructure',
 };
 
+/*
+ * THE SENTENCES. Whoever reads them may read them in another language, so each one is written whole and
+ * is listed in SENTENCES: the dashboard has a translation for every entry, and a test on each side fails
+ * when one is reworded or added alone. `{name}` marks what is filled in.
+ */
+const TITLE = {
+  cancelled: 'Interrupted — the run was cancelled',
+  budget: 'Interrupted — the limit on spending was reached',
+  stalled: 'Interrupted — nothing was happening any more',
+  interrupted: 'Interrupted — the run was stopped, not rejected',
+  infra: 'Infrastructure error — the machine got in the way',
+  unknown: 'Failed — cause not recognised',
+};
+const CANCELLED = 'This iteration was stopped on purpose, so nothing is known to be wrong with the work it had done. ';
+const EXPLANATION = {
+  budget: 'The models used all that this period allows, so the run was stopped where it was. Nothing is known to be wrong with its work: it is kept, and the loop goes on with it when the limit allows it again.',
+  stalled: 'No step moved for a long time, so the run was stopped: a program or the model was probably stuck. The edits it had made are kept.',
+  cancelledWithWork: `${CANCELLED}The edits it had already made are preserved and can be replayed.`,
+  cancelledEmpty: `${CANCELLED}It had not produced any edits yet.`,
+  unknown: 'The iteration failed during the {phase} phase with an error we do not have a signature for: "{message}". Treated as an implementation problem, so a restart will re-run the change through the graders rather than blindly trusting it.',
+};
+const REMEDY = {
+  fix: 'Restart: the implementer gets its own edits back plus the exact failure, and is told to fix it.',
+  again: 'Restart: the plan is re-implemented from scratch, since no edits survived.',
+  replay: 'Restart: the edits are replayed into a fresh sandbox and the run continues from the "{phase}" phase.',
+  fromTop: 'Restart: nothing was written yet, so the plan is implemented from the top.',
+  machine: 'Fix the underlying machine problem (disk, git, docker), then restart — the run resumes from where it stopped.',
+};
+const fill = (sentence, values) => sentence.replace(/\{(\w+)\}/g, (_, name) => values[name]);
+
 /** Signatures that mean "stopped", not "wrong". */
 const INTERRUPTION = [
+  // First: the reason the reviewer gave ("fetch failed") would match one of the others and hide which step it was.
+  { re: /^the (?:security )?review was not made/i, why: 'No model judged the change, so nobody knows whether it is good. It is kept, and nothing is committed until a review has read it.' },
   { re: /\binterrupted\b|\baborted\b|abort(?:error)?/i, why: 'The run was cancelled — either from the dashboard or because the server was stopped mid-iteration.' },
   // The stale-iteration reaper writes this verbatim. It sets its own verdict, so this signature is
   // belt-and-braces — but the default for an unrecognised message is "implementation error", and
@@ -95,7 +127,7 @@ const IMPLEMENTATION = [
   },
   { re: /regression veto|public (?:api|item)s? removed|removed \d+ public/i, code: 'regression', why: 'The change deleted or renamed something the rest of the codebase still depends on (an exported function or a route). Callers would break.' },
   { re: /test(?:s)? failed|\d+ failed|assertion|expect\(|vitest|jest/i, code: 'tests', why: 'The test suite failed against the change. The edit compiles but it broke behaviour the tests protect.' },
-  { re: /syntaxerror|unexpected token|parse error|cannot parse|unterminated/i, code: 'syntax', why: 'The generated code does not parse. The model produced malformed JavaScript — usually a truncated edit or an unbalanced brace.' },
+  { re: /syntaxerror|unexpected token|parse error|cannot parse|unterminated/i, code: 'syntax', why: 'The generated code does not parse. The model produced malformed code — usually a truncated edit or an unbalanced brace.' },
   { re: /cannot find module|module not found|is not defined|is not a function|referenceerror|typeerror/i, code: 'binding', why: 'The change references something that does not exist — a missing import, a renamed symbol, or a function that was never defined.' },
   { re: /score \d+ < threshold|below threshold|rolled back/i, code: 'quality', why: 'The change was produced, but it scored below the quality bar the graders enforce. It was rolled back on purpose.' },
   { re: /eslint|lint(?:ing)? failed/i, code: 'lint', why: 'The change violates the project lint rules.' },
@@ -115,7 +147,7 @@ const INFRASTRUCTURE = [
  * Classify a failure.
  *
  * @param {Error|string} err
- * @param {{phase?: string, filesChanged?: number, aborted?: boolean}} ctx
+ * @param {{phase?: string, filesChanged?: number, aborted?: boolean, reason?: Error}} ctx
  * @returns {{kind, code, title, explanation, resumable, resumeFrom, remedy}}
  */
 export function classify(err, ctx = {}) {
@@ -124,16 +156,16 @@ export function classify(err, ctx = {}) {
   const hasWork = (ctx.filesChanged ?? 0) > 0;
 
   // An explicit abort beats every heuristic — we know we stopped it.
+  if (ctx.aborted && (ctx.reason?.name === 'BudgetReached' || ctx.reason?.name === 'Stalled')) {
+    const code = ctx.reason.name === 'Stalled' ? 'stalled' : 'budget';
+    return build({ kind: KIND.INTERRUPTION, code, title: TITLE[code], explanation: EXPLANATION[code], phase, hasWork });
+  }
   if (ctx.aborted) {
     return build({
       kind: KIND.INTERRUPTION,
       code: 'cancelled',
-      title: 'Interrupted — the run was cancelled',
-      explanation:
-        'This iteration was stopped on purpose, so nothing is known to be wrong with the work it had done. ' +
-        (hasWork
-          ? 'The edits it had already made are preserved and can be replayed.'
-          : 'It had not produced any edits yet.'),
+      title: TITLE.cancelled,
+      explanation: hasWork ? EXPLANATION.cancelledWithWork : EXPLANATION.cancelledEmpty,
       phase,
       hasWork,
     });
@@ -144,7 +176,7 @@ export function classify(err, ctx = {}) {
       return build({
         kind: KIND.INTERRUPTION,
         code: 'interrupted',
-        title: 'Interrupted — the run was stopped, not rejected',
+        title: TITLE.interrupted,
         explanation: m.why,
         phase,
         hasWork,
@@ -157,7 +189,7 @@ export function classify(err, ctx = {}) {
       return build({
         kind: KIND.IMPLEMENTATION,
         code: m.code,
-        title: `Implementation error — ${implTitle(m.code)}`,
+        title: implTitle(m.code),
         explanation: m.why,
         remedy: m.remedy ?? null,
         phase,
@@ -171,7 +203,7 @@ export function classify(err, ctx = {}) {
       return build({
         kind: KIND.INFRASTRUCTURE,
         code: 'infra',
-        title: 'Infrastructure error — the machine got in the way',
+        title: TITLE.infra,
         explanation: m.why,
         phase,
         hasWork,
@@ -184,39 +216,42 @@ export function classify(err, ctx = {}) {
   return build({
     kind: KIND.IMPLEMENTATION,
     code: 'unknown',
-    title: 'Failed — cause not recognised',
-    explanation:
-      `The iteration failed during the ${phase || 'run'} phase with an error we do not have a signature for: "${message.slice(0, 200)}". ` +
-      'Treated as an implementation problem, so a restart will re-run the change through the graders rather than blindly trusting it.',
+    title: TITLE.unknown,
+    explanation: fill(EXPLANATION.unknown, { phase: phase || 'run', message: message.slice(0, 200) }),
     phase,
     hasWork,
   });
 }
 
-function implTitle(code) {
-  return (
-    {
-      regression: 'the change breaks existing callers',
-      tests: 'the test suite fails',
-      syntax: 'the generated code does not parse',
-      binding: 'the change references something that does not exist',
-      quality: 'the change scored below the quality bar',
-      lint: 'the change violates lint rules',
-      conflict: 'the edit no longer applies to the current code',
-      empty: 'the implementer produced no edits',
-      'refactor-duplication': 'a refactor that duplicated instead of replacing',
-      'security-veto': 'the change weakened security',
-      'dead-code': 'the change added code nothing calls',
-      boot: 'the application no longer starts',
-      'too-big': 'the diff exceeded the change budget',
-      contract: 'the change breaks the public surface',
-      behaviour: 'a refactor changed what the software does',
-      'broke-tests': 'the change broke a test suite that was passing',
-      parse: 'the change produced code that does not compile',
-      unknown: 'cause not recognised',
-    }[code] || code
-  );
-}
+const IMPL_TITLE = {
+  regression: 'the change breaks existing callers',
+  tests: 'the test suite fails',
+  syntax: 'the generated code does not parse',
+  binding: 'the change references something that does not exist',
+  quality: 'the change scored below the quality bar',
+  lint: 'the change violates lint rules',
+  conflict: 'the edit no longer applies to the current code',
+  empty: 'the implementer produced no edits',
+  'refactor-duplication': 'a refactor that duplicated instead of replacing',
+  'security-veto': 'the change weakened security',
+  'dead-code': 'the change added code nothing calls',
+  boot: 'the application no longer starts',
+  'too-big': 'the diff exceeded the change budget',
+  contract: 'the change breaks the public surface',
+  behaviour: 'a refactor changed what the software does',
+  'broke-tests': 'the change broke a test suite that was passing',
+  parse: 'the change produced code that does not compile',
+};
+const implTitle = (code) => `Implementation error — ${IMPL_TITLE[code] || code}`;
+
+/** Every title, explanation and remedy `classify` can write. */
+export const SENTENCES = [...new Set([
+  ...Object.values(TITLE),
+  ...Object.keys(IMPL_TITLE).map(implTitle),
+  ...Object.values(EXPLANATION),
+  ...[...INTERRUPTION, ...IMPLEMENTATION, ...INFRASTRUCTURE].flatMap((m) => [m.why, m.remedy].filter(Boolean)),
+  ...Object.values(REMEDY),
+])];
 
 /**
  * Where a restart should pick up, and what it should carry forward.
@@ -236,17 +271,13 @@ function build({ kind, code, title, explanation, phase, hasWork, remedy: specifi
   let remedy;
   if (kind === KIND.IMPLEMENTATION) {
     resumeFrom = 'implement';
-    remedy = hasWork
-      ? 'Restart: the implementer gets its own edits back plus the exact failure, and is told to fix it.'
-      : 'Restart: the plan is re-implemented from scratch, since no edits survived.';
+    remedy = hasWork ? REMEDY.fix : REMEDY.again;
   } else if (kind === KIND.INTERRUPTION) {
     resumeFrom = hasWork ? phase || 'review' : 'implement';
-    remedy = hasWork
-      ? `Restart: the edits are replayed into a fresh sandbox and the run continues from the "${resumeFrom}" phase.`
-      : 'Restart: nothing was written yet, so the plan is implemented from the top.';
+    remedy = hasWork ? fill(REMEDY.replay, { phase: resumeFrom }) : REMEDY.fromTop;
   } else {
     resumeFrom = phase || 'implement';
-    remedy = 'Fix the underlying machine problem (disk, git, docker), then restart — the run resumes from where it stopped.';
+    remedy = REMEDY.machine;
   }
 
   // A signature that knows its own remedy wins. Several do — "delete the code you replaced",

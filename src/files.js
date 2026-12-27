@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DENY_GLOBS, REPO_ROOT, SECRET_GLOBS, iteration as iterCfg } from './config.js';
+import { DENY_GLOBS, REPO_ROOT, iteration as iterCfg } from './config.js';
+import { isSecret, offLimits } from './core/offLimits.js';
 import { matchesAny } from './glob.js';
-import { git } from './sandbox/worktree.js';
+import { git, statusEntries } from './sandbox/worktree.js';
 import { emit } from './bus.js';
 import { log } from './logger.js';
 
@@ -16,7 +17,8 @@ import { log } from './logger.js';
  * Writes are hard-guarded: no traversal, no .git/node_modules/dist, no secrets.
  */
 
-const WORK = iterCfg.workBranch;
+/** Read when asked: another project can have another branch. */
+const workBranch = () => iterCfg.workBranch;
 
 const toRel = (p) => (p || '').replace(/\\/g, '/').replace(/^\.?\//, '').replace(/\/$/, '');
 
@@ -26,12 +28,12 @@ function safe(relInput, { write = false } = {}) {
   const abs = path.resolve(REPO_ROOT, rel);
   const norm = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
   if (rel && (norm.startsWith('..') || path.isAbsolute(norm))) throw new Error(`path escapes the repository: ${relInput}`);
-  if (norm && (matchesAny(norm, DENY_GLOBS) || matchesAny(norm, SECRET_GLOBS))) throw new Error(`path is not accessible: ${norm}`);
+  if (norm && offLimits(REPO_ROOT, norm)) throw new Error(`path is not accessible: ${norm}`);
   if (write && !norm) throw new Error('cannot write the repository root');
   return { abs, rel: norm };
 }
 
-const SKIP_DIRS = new Set(['node_modules', '.git', '.claude', 'dist', 'build', 'coverage', '.data', '_archive', 'graphify-out', 'logs', 'uploads']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.claude', 'dist', 'build', 'coverage', '.data', 'uploads']);
 
 /**
  * List the immediate children of a directory for the file tree.
@@ -44,7 +46,7 @@ export function listTree(relInput = '', ref = 'main') {
     // git ls-tree of the work branch at this path.
     let out = '';
     try {
-      out = git(['ls-tree', `${WORK}:${rel}`]);
+      out = git(['ls-tree', `${workBranch()}:${rel}`]);
     } catch {
       return { path: rel, ref, entries: [] };
     }
@@ -71,7 +73,7 @@ export function listTree(relInput = '', ref = 'main') {
   for (const d of dirents) {
     if (SKIP_DIRS.has(d.name) || d.name.startsWith('.git')) continue;
     const childRel = rel ? `${rel}/${d.name}` : d.name;
-    if (matchesAny(childRel, SECRET_GLOBS)) continue;
+    if (isSecret(childRel)) continue;
     entries.push({ name: d.name, type: d.isDirectory() ? 'dir' : 'file', path: childRel });
   }
   return { path: rel, ref, entries: sortEntries(entries) };
@@ -87,7 +89,7 @@ export function readFile(relInput, ref = 'main') {
   const { abs, rel } = safe(relInput);
   if (ref === 'work') {
     try {
-      const content = git(['show', `${WORK}:${rel}`]);
+      const content = git(['show', `${workBranch()}:${rel}`]);
       return { path: rel, ref, content, editable: false, exists: true };
     } catch {
       return { path: rel, ref, content: '', editable: false, exists: false, note: 'not present on the work branch' };
@@ -114,21 +116,19 @@ export function writeFile(relInput, content) {
 
 /** Working-tree modifications (tracked changes) + branch context for the Home page. */
 export function status() {
-  let porcelain = '';
+  let entries = [];
   try {
-    porcelain = git(['status', '--porcelain', '--untracked-files=no']);
+    entries = statusEntries();
   } catch {
     /* not a repo */
   }
-  const modified = porcelain
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => ({ code: line.slice(0, 2).trim(), path: line.slice(3).trim() }))
-    .filter((f) => !matchesAny(f.path, DENY_GLOBS) && !matchesAny(f.path, SECRET_GLOBS));
+  const modified = entries
+    .map((e) => ({ code: e.code.trim(), path: e.path }))
+    .filter((f) => !matchesAny(f.path, DENY_GLOBS) && !isSecret(f.path));
 
   let ahead = [];
   try {
-    const out = git(['log', '--oneline', `main..${WORK}`]);
+    const out = git(['log', '--oneline', `${iterCfg.baseBranch}..${workBranch()}`]);
     ahead = out ? out.split('\n').filter(Boolean) : [];
   } catch {
     /* work branch may not exist */
@@ -139,7 +139,7 @@ export function status() {
   } catch {
     /* */
   }
-  return { branch, workBranch: WORK, modified, workAhead: ahead.length };
+  return { branch, workBranch: workBranch(), modified, workAhead: ahead.length };
 }
 
 /** Unified diff of a single working-tree file vs HEAD (for the Home preview). */
