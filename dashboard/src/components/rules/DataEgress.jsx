@@ -20,7 +20,7 @@ const refresh = () => invalidateResource('governance-egress*');
 export const bytes = (n) => (n >= 1024 ? `${(n / 1024).toLocaleString(getLocale(), { maximumFractionDigits: 1 })} kB` : `${n} B`);
 
 /** What may leave this machine, what is removed first, and the list of what already left. */
-export default function DataEgress({ toast, canWrite = true }) {
+export default function DataEgress({ toast, canWrite = true, can = () => true }) {
   const res = useResource('governance-egress', () => api.egress(), { interval: SAFETY_NET_MS });
   return (
     <div className="space-y-3">
@@ -29,7 +29,7 @@ export default function DataEgress({ toast, canWrite = true }) {
           <>
             <Rules data={d} toast={toast} canWrite={canWrite} />
             <Preview toast={toast} />
-            <Ledger data={d} toast={toast} canWrite={canWrite} />
+            {can('audit.read') && <Ledger data={d} toast={toast} canWrite={canWrite} />}
           </>
         )}
       </Resource>

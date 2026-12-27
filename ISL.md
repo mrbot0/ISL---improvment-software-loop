@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-27:** 287 backend modules (~55,300 lines), 43 dashboard views and 177
-components (~25,700 lines), 368 HTTP endpoints, 71 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-27:** 292 backend modules (~56,500 lines), 44 dashboard views and 183
+components (~32,600 lines), 383 HTTP endpoints, 72 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (368 endpoints) + WebSocket
+                               │ REST (383 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -1139,24 +1139,58 @@ without ISL, without the network, and without a build step.
 
 ## 25. RBAC & segregation of duties
 
-Five roles, scoped per project, deliberately **not** hierarchical:
+**What can be allowed is a list, not a ladder.** `platform/capabilities.js` names 22 things somebody may do in a project,
+in five groups, and every route asks for one of them:
+
+| Group | Capabilities |
+|---|---|
+| See | `project.read` `code.read` `audit.read` `evidence.read` |
+| Make things run | `loop.run` `agents.run` `research.run` `services.run` `chat.use` `files.write` |
+| Steer the work | `backlog.write` `context.write` `scope.write` `agents.write` `models.write` |
+| Decide | `review.decide` `deploy.promote` `deploy.revert` |
+| Set the rules | `governance.write` `budget.write` `connections.write` `roles.write` |
+
+A test fails when one of them is asked for by no route: a box to tick that changes nothing is worse than no box. Some need
+another one, and it comes with them: nobody approves a change they cannot read.
+
+Five roles come with ISL, and do not change:
 
 | Role | Can |
 |---|---|
-| `viewer` | Read the project and its code |
-| `operator` | …plus run the loop, edit the backlog and the scope |
-| `approver` | …plus decide reviews and promote |
-| `owner` | …plus change governance and grant roles |
-| `auditor` | Read the audit chain and evidence packs — **and nothing else, including no source** |
+| `viewer` | See everything, the code included |
+| `operator` | …plus make things run and steer the work |
+| `approver` | …plus decide reviews, release and undo |
+| `owner` | …plus set the rules and give roles |
+| `auditor` | See the project, the audit chain and the evidence packs — **and no source** |
 
 `auditor` is why the model is not a ladder: an outside auditor should verify the controls without
 being granted access to the customer's code. Modelling roles as levels would have silently handed it
-to them.
+to them. They open every run, without the change and without the lines the reviewers quoted from it.
+
+**A company makes its own roles** (Admin, Roles): copy the closest one and tick what is missing. A role that somebody has
+cannot be deleted, and one that is changed is changed for everybody who has it, at once.
+
+**Who has which role.** Everybody starts from the usual role of their kind of account: `operator` for a user, `viewer` for a
+read-only one, `owner` everywhere for an administrator. A role given in one project replaces the usual one there, for ever
+or until a day; when the day comes the usual one is back, with nobody having to remember. A **closed** project is seen only
+by who was given a role in it, and by administrators: the others do not find it in the list, nor in an event or a number.
+
+**Looking after ISL itself is not a role in a project.** Five rights can be given one by one to somebody who is not an
+administrator (`platform/rights.js`): people, projects, data, ISL itself, control. Each opens its own parts of the Admin
+page. The way back to an old backup, the databases, the roles of the company and the rule on the second factor stay with
+administrators.
+
+**Nobody gives more than they have.** Not a role that allows something they may not do in that project, not a right they lack,
+not an administrator. Nor do they change, suspend or take over the account of somebody who may do more (`platform/people.js`).
+
+**Is it still you?** A session open for a week says that somebody signed in a week ago. Changing who may do what, restoring or
+deleting a backup asks for the password again when it was last typed more than fifteen minutes ago. Everybody sees where they are signed in, and can
+sign out of one browser at a time.
 
 **One table decides for every route.** `src/platform/accessPolicy.js` sits in front of all of them and maps each
 address to the capability it needs. A route that changes something and is not in the table needs the highest one,
-and a test reads the source and fails when a route has no line. Before it, three groups of routes checked the role
-and about a hundred did not.
+and a test reads the source and fails when a route has no line. The menu leaves out the pages that would only be refused:
+a test signs in with each role in a real browser, opens every page of its menu, and fails if the server says no to anything.
 
 **Getting an account.** Whoever is invited gets a code, shown once to the administrator, that works once and for
 seven days; with it they choose their password. Knowing an address is never enough. The first administrator finds
@@ -1199,7 +1233,7 @@ author cannot bury their own change either. Every refusal is audited and raised 
 > **Outstanding:** OIDC/SAML SSO and SCIM provisioning. Deliberately not stubbed — ISL is the client
 > in an OIDC flow and the server for SCIM, and shipping either unverified against a real identity
 > provider would be the unearned assurance the rest of this layer exists to prevent. The RBAC model
-> is the seam they plug into: group→role mapping targets `project_roles`, SCIM deprovisioning targets
+> is the seam they plug into: group→role mapping targets `project_roles` and the roles of the company, SCIM deprovisioning targets
 > `destroyUserSessions`.
 
 ## 26. Policy-as-code
@@ -1672,17 +1706,17 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-368 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+383 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 53 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
-| `admin` | 27 | users and invitations, second factor, sessions, backups, retention, databases, menu, system, slow requests |
+| `admin` | 36 | people and invitations, their roles, rights, sessions and keys, the roles of the company, second factor, sessions, backups, retention, databases, menu, system, slow requests |
 | `models` | 19 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 13 | plan, promote, drift |
 | `control` | 11 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
-| `auth` · `projects` | 12 each | sign-in, password, second factor, keys for scripts · create, switch, browse, teams, figures |
+| `auth` · `projects` | 15 · 13 | sign-in, password, second factor, keys for scripts, your own sessions · create, switch, browse, close, teams, figures |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages |
 | `runs` · `chat` · `dependencies` · `flaky` · `dora` · `memory` | 5 each | |
@@ -1705,7 +1739,12 @@ POST /api/deploy/promote              release; { upTo, stash, override } — ove
 POST /api/projects/:id/team           give a project a team of its own; DELETE sends it home
 GET  /api/search?q=                   the exact words, in everything ISL has written down
 POST /api/undo/:token                 take back what was just taken away, for ten minutes
-GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (administrators)
+GET  /api/admin/users/:id             one person: what they can open in each project and why, sessions, keys, what they did last
+PUT  /api/admin/users/:id/roles/:project  { role, until }: a role in one project, for ever or until a day; DELETE goes back to the usual one
+POST /api/admin/roles                 { name, description, capabilities }: a role made by the company   (admin)
+PUT  /api/projects/:id/closed         { closed }: only who has a role in it sees the project
+POST /api/auth/confirm                { password }: it is still you, for a quarter of an hour
+GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (who manages the projects)
 GET  /api/files/search?q=             the project's files by name
 POST /api/managers/:name/enabled      turn a manager on or off
 GET  /api/managers/today              what happened, what is stuck, what comes next
@@ -1729,10 +1768,10 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**71 tables.** Platform (`platform.db`):
+**72 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
-`egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` ·
+`egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
 `api_keys` · `push_devices` · `bench_results`
 
 Per project (`agents.db`):
@@ -1819,11 +1858,11 @@ src/
                  planReading · planReview · proof · colleague · searchEngines · libraryNews · goal
                  duel (two models on a critical task) · projectMap · proposalEvidence · changedLineCoverage
                  scopeGate · conflictGate · behaviourGate · staticAnalysis
-  platform/      platformDb · hashChain · rbac · projects · activeProject · users
+  platform/      platformDb · hashChain · capabilities · rbac · rights · people · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes
                  routes/governanceRoutes · dbExplorer · accessPolicy · inbox
                  signIn · passwords · loginGuard · secondFactor · totp · secretBox · securityHeaders
-                 backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/dataRoutes
+                 backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/peopleRoutes · routes/dataRoutes
                  routes/managerRoutes · compression · slowRequests
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
                  projectsOverview · apiDescription · prometheus · routes/{openRoutes,trackerRoutes,deviceRoutes}

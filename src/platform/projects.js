@@ -30,6 +30,7 @@ const rowToProject = (r) =>
     description: r.description,
     color: r.color,
     archived: !!r.archived,
+    closed: !!r.closed,
     contextReady: !!r.context_ready,
     createdBy: r.created_by,
     createdAt: r.created_at,

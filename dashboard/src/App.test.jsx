@@ -15,7 +15,7 @@ vi.mock('./api.js', () => {
   const own = {
     me: async () => ({ user: { id: 'u', email: 'op@example.com', role: 'admin' } }),
     state: async () => shape,
-    projects: async () => ({ list: [{ id: 'a', name: 'Shop' }], active: { id: 'a', name: 'Shop' }, access: { role: 'owner', capabilities: ['loop.run'] } }),
+    projects: async () => ({ list: [{ id: 'a', name: 'Shop' }], active: { id: 'a', name: 'Shop' }, access: { role: 'owner', roleName: 'owner', capabilities: ['project.read', 'code.read', 'loop.run', 'chat.use'] } }),
     dashboardConfig: async () => ({ hidden: ['cloud'], labels: {}, defaultView: 'overview' }),
     preferences: async () => ({}),
   };

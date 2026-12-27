@@ -280,9 +280,9 @@ test('the settings of a project carry the trade of an agent, and not a folder of
 test('only an administrator brings a folder in, and all of it can be taken away and put back', async () => {
   const { removeAgent } = await import('../src/agents/custom.js');
   for (const a of listAgents().filter((x) => x.custom)) removeAgent(a.id);
-  assert.equal(capabilityFor('POST', '/api/agents/plugins/look'), 'scope.write');
-  assert.equal(capabilityFor('POST', '/api/agents/plugins'), 'scope.write');
-  assert.equal(capabilityFor('DELETE', '/api/agents/plugins/night-team'), 'scope.write');
+  assert.equal(capabilityFor('POST', '/api/agents/plugins/look'), 'agents.write');
+  assert.equal(capabilityFor('POST', '/api/agents/plugins'), 'agents.write');
+  assert.equal(capabilityFor('DELETE', '/api/agents/plugins/night-team'), 'agents.write');
   user = { id: 'u2', email: 'dev@example.test', role: 'developer' };
   assert.equal((await call('POST', '/look', { folder: market })).status, 403);
   assert.equal((await call('POST', '', { folder: market })).status, 403);

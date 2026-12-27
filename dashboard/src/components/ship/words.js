@@ -53,9 +53,14 @@ export const FINDING_KIND = { drift: 'out of step', missing: 'missing', security
 export const APPLY_TO = { agent: 'changes an agent', control: 'changes the run limits', manager: 'changes a manager', none: 'advice only' };
 
 export const ROLE = { admin: 'Administrator', user: 'User', viewer: 'View only' };
+export const WHAT_KIND = { admin: 'Does everything, in every project.', user: 'Runs the fleet in the projects that are not closed.', viewer: 'Looks at the projects that are not closed, and changes nothing.' };
 /** Why a backup was made. */
 export const BACKUP_KIND = { auto: 'automatic', manual: 'made by hand', restore: 'made before going back to another' };
-export const USER_STATUS = { active: 'Active', pending: 'Invited', disabled: 'Suspended' };
+export const USER_STATUS = {
+  active: { label: 'Active', pill: 'bg-emerald-500/15 text-emerald-300' },
+  pending: { label: 'Invited', pill: 'bg-amber-500/15 text-amber-300' },
+  disabled: { label: 'Suspended', pill: 'bg-rose-500/15 text-rose-300' },
+};
 
 /** The word for a code, or the code itself when the server sends one this page does not know. */
 export const word = (table, code) => {

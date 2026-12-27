@@ -1,4 +1,5 @@
 import { resolveKey } from './keys.js';
+import { hasRight, rightsOf } from './rights.js';
 import { resolveSession } from './users.js';
 
 export const SESSION_COOKIE = 'isl_session';
@@ -58,6 +59,14 @@ export function requireAdmin(req, res, next) {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required' });
   next();
 }
+
+/** For what an administrator may leave to somebody else: see `rights.js`. `any` is for who has at least one. */
+export const requireRight = (right) => function mayDo(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+  if (req.key) return res.status(403).json({ error: 'a key cannot do this: sign in' });
+  if (right === 'any' ? !rightsOf(req.user).length : !hasRight(req.user, right)) return res.status(403).json({ error: 'You have not been given the right to do this. An administrator can give it.', right });
+  return next();
+};
 
 /** Resolve the user behind a raw Cookie header — used to gate the WebSocket. */
 export function userFromCookieHeader(header) {

@@ -72,11 +72,11 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
         <TaskTimeline waves={it.waves} tasks={it.tasks} savedMs={it.parallelSavedMs} />
         <RunTasks tasks={it.tasks} plan={it.plan} runId={it.id} />
         {it.planTitle && <SimilarChanges key={it.planTitle} title={it.planTitle} runId={it.id} runs={runs} onOpen={onOpen} />}
-        {landed && (it.commitSha || it.baseCommit) && <ContractImpact base={it.baseCommit} commit={it.commitSha} />}
+        {landed && !it.codeHidden && (it.commitSha || it.baseCommit) && <ContractImpact base={it.baseCommit} commit={it.commitSha} />}
         {/* A fixed height: inside a scrolling parent "fill what is left" is nothing, and the diff would vanish. */}
         <div className="h-[70vh] min-h-[320px] overflow-hidden bg-ink-950/60">
           {it.diff ? <DiffViewer diff={it.diff} comments={comments} /> : (
-            <div className="grid h-full place-items-center text-[12px] text-slate-500">{it.status === 'running' ? tr('The run is still going') : tr('No files were changed')}</div>
+            <div className="grid h-full place-items-center text-[12px] text-slate-500">{it.codeHidden ? tr('Your role in this project does not read the code.') : it.status === 'running' ? tr('The run is still going') : tr('No files were changed')}</div>
           )}
         </div>
       </div>

@@ -119,7 +119,7 @@ export default {
   'No users': 'Nessun utente',
   'Last sign-in': 'Ultimo accesso',
   you: 'tu',
-  'Role of {email}': 'Ruolo di {email}',
+ 
   'The last administrator must stay one.': 'L\'ultimo amministratore deve restare tale.',
   'Give access again': 'Ridai l\'accesso',
   'New password': 'Nuova password',

@@ -188,10 +188,9 @@ export default {
   'No role has been given yet': 'Nessun ruolo ancora assegnato',
   'Everybody has the usual one: users run the fleet, viewers only look, administrators do the rest.': 'Ognuno ha quello normale: gli utenti fanno lavorare la flotta, chi ha la sola lettura guarda, gli amministratori fanno il resto.',
   'given by {who}, {when}': 'assegnato da {who}, {when}',
-  'Role of {who}': 'Ruolo di {who}',
+ 
   'Take the role away from {who}': 'Togli il ruolo a {who}',
-  'Only an administrator sees the list of people. Ask one to add somebody here.': 'L’elenco delle persone lo vede solo un amministratore. Chiedi a lui di aggiungere qualcuno.',
-  'The list of people could not be read: {why}': 'Non è stato possibile leggere l’elenco delle persone: {why}',
+ 
   'There is nobody else to give a role to. New people are invited in Admin.': 'Non c’è nessun altro a cui dare un ruolo. Le persone nuove si invitano in Amministrazione.',
   Person: 'Persona',
   'Choose a person': 'Scegli una persona',
@@ -206,10 +205,10 @@ export default {
   'read the code and the changes': 'leggere il codice e le modifiche',
   'start and stop the fleet and the checks': 'avviare e fermare la flotta e i controlli',
   'add and order the work to do': 'aggiungere e ordinare il lavoro da fare',
-  'choose what the fleet works on, when and with which models': 'scegliere su cosa lavora la flotta, quando e con quali modelli',
+ 
   'approve or refuse changes': 'approvare o rifiutare le modifiche',
   'release the changes': 'rilasciare le modifiche',
-  'change the rules of this page': 'cambiare le regole di questa pagina',
+ 
   'give and take away roles': 'dare e togliere ruoli',
   'read the record of what was done': 'leggere il registro di quello che è stato fatto',
   'read the evidence of each change': 'leggere le prove di ogni modifica',

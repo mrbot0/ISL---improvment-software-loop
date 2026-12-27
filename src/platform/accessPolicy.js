@@ -1,8 +1,9 @@
 import { ACTIVE_PROJECT_ID } from '../config.js';
-import { can, roleFor } from './rbac.js';
+import { accessOf, can } from './rbac.js';
 import { refusalFor } from './keys.js';
 import { audit } from './platformDb.js';
 import { hasToEnrol } from './secondFactor.js';
+import { provedLately } from './users.js';
 
 /**
  * WHO MAY DO WHAT, FOR EVERY ROUTE, IN ONE TABLE.
@@ -21,52 +22,65 @@ const RULES = [
   [/^\/api\/(auth|preferences|notifications)(\/|$)/, SELF],
   // Works only with the token given to whoever made the change, so it asks for nothing that change did not.
   [/^\/api\/undo\/[^/]+$/, SELF],
-  [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|eval\/compare)$/, SELF],
-  // Guarded by `requireAdmin` on the route itself.
+  [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|eval\/compare)$/, 'project.read'],
+  // About ISL and not about a project: guarded on the route itself, by `requireAdmin` or `requireRight`.
   [/^\/api\/(admin|control\/shutdown|languages)(\/|$)/, SELF],
   // Switching re-points the whole fleet. The handler also asks for this in the project being OPENED.
   [/^\/api\/projects\/active$/, 'loop.run'],
   [/^\/api\/projects(\/|$)/, SELF],
 
   [/^\/api\/governance\/roles(\/|$)/, 'roles.write'],
+  [/^\/api\/governance\/webhooks\/(mail|inside)$/, SELF], // of ISL: the route asks for the right to change its settings
+  [/^\/api\/governance\/(webhooks|deliveries|trackers)(\/|$)/, 'connections.write'],
+  [/^\/api\/governance\/cost(\/|$)/, 'budget.write'],
+  // What is in the file may need more than this: the route asks for that too, part by part.
+  [/^\/api\/governance\/settings-file$/, 'governance.write'],
   [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|mutation-check|change-budget|dependencies\/lookup)(\/|$)/, 'governance.write'],
   [/^\/api\/managers\/([^/]+\/enabled|settings)$/, 'governance.write'],
 
   [/^\/api\/review-queue\/[^/]+\/decide$/, 'review.decide'],
   [/^\/api\/proposals\/[^/]+\/(approve|reject|apply)$/, 'review.decide'],
-  [/^\/api\/deploy\/(promote|apply-plan|autofix|park)$/, 'deploy.promote'],
-  [/^\/api\/(auto-promote|regression\/revert|tree|dora\/(auto-revert|bake-window|[^/]+\/resolve))(\/|$)/, 'deploy.promote'],
+  [/^\/api\/(regression\/revert|deploy\/park|tree|dora\/(auto-revert|bake-window|[^/]+\/resolve))(\/|$)/, 'deploy.revert'],
+  [/^\/api\/(deploy\/(promote|apply-plan|autofix)|auto-promote)(\/|$)/, 'deploy.promote'],
 
-  // Steering: what the fleet works on, when, and with which model.
+  // Steering: who does the work, with which model, on what and when.
+  [/^\/api\/agents\/[^/]+\/run$/, 'agents.run'],
+  [/^\/api\/agents(\/|$)/, 'agents.write'],
+  [/^\/api\/models(\/|$)/, 'models.write'],
   // What an advice does may need more than this: the route asks for that too.
   [/^\/api\/managers\/advice\/[^/]+$/, 'scope.write'],
-  [/^\/api\/(scope|goal|kpi|flaky\/(retries|quarantine|release))(\/|$)/, 'scope.write'],
-  [/^\/api\/(schedule|writing-language)$/, 'scope.write'],
-  [/^\/api\/models\/(config|reset|adopt|assignments|routing)(\/|$)/, 'scope.write'],
-  [/^\/api\/looks\/pages$/, 'scope.write'],
-  [/^\/api\/agents\/plugins(\/|$)/, 'scope.write'],
-  [/^\/api\/(control\/config|agents(\/[^/]+(\/prompts\/.*)?)?)$/, 'scope.write'],
+  [/^\/api\/schedule\/run-now$/, 'loop.run'],
+  [/^\/api\/flaky\/scan$/, 'loop.run'],
+  [/^\/api\/(scope|goal|kpi|schedule|writing-language|flaky|looks|control\/config)(\/|$)/, 'scope.write'],
 
-  [/^\/api\/(backlog|structural|coverage\/seed|frontend-audit|cross-project|memory|bestpractices)(\/|$)/, 'backlog.write'],
-  [/^\/api\/(context|compliance)\/findings\//, 'backlog.write'],
-  [/^\/api\/context\/glossary(\/|$)/, 'backlog.write'],
+  [/^\/api\/(context\/findings|compliance\/findings)\//, 'backlog.write'],
+  [/^\/api\/(backlog|structural|coverage\/seed|frontend-audit|cross-project)(\/|$)/, 'backlog.write'],
+  // What ISL knows about the project: its words, its lessons, its rules.
+  [/^\/api\/(context|memory|bestpractices|knowledge)(\/|$)/, 'context.write'],
 
-  // Running things: the loop, the agents, the checks, the app.
-  [/^\/api\/(control|iterations|agents|runs|repair|runtime|research|reliability|services|chat|files|schedule|models|proposals|context|compliance|knowledge|health-index|summary|dora|coverage|dependencies|flaky|regression|deploy)(\/|$)/, 'loop.run'],
+  // Running things: the web, the application, the assistant, the files, and the loop with its checks.
+  [/^\/api\/research(\/|$)/, 'research.run'],
+  [/^\/api\/(runtime|services|repair)(\/|$)/, 'services.run'],
+  [/^\/api\/chat(\/|$)/, 'chat.use'],
+  [/^\/api\/files(\/|$)/, 'files.write'],
+  [/^\/api\/(control|iterations|runs|reliability|proposals|compliance|health-index|summary|dora|coverage|dependencies|regression|deploy)(\/|$)/, 'loop.run'],
 ];
 
+/** Reads about the person and about ISL, not about a project. */
+const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'openapi\\.json'].join('|') + ')$');
+const THE_RECORD = /^\/api\/governance\/(audit(\/.*)?|egress\/ledger)$/;
+const THE_EVIDENCE = /^\/api\/governance\/evidence(\/.*)?$/;
 /**
- * Reads that show the RECORD — states, scores, decisions, policies — and no source code. Everything
- * else needs `code.read`, so a new endpoint that returns a diff is closed to an auditor from the day
- * it is written, not from the day somebody notices.
+ * Reads that show states, scores, decisions and policies, and no source code. Everything else needs `code.read`, so a
+ * new endpoint that returns a diff is closed to an auditor from the day it is written, not from the day somebody notices.
  */
 const RECORD_READS = new RegExp('^/api/(' + [
-  'auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications(/devices)?', 'projects(/.*)?', 'dashboard-config', 'health', 'state', 'control(/.*)?',
-  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'auto-promote', 'review-queue', 'inbox',
-  'agents', 'languages(/.*)?', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'openapi\\.json', 'impact', 'project-map', 'dependency-graph', 'decisions',
-  'iterations', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
-  'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'flaky', 'health-index', 'reliability', 'regression/.*',
-  'deploy(/cloud)?', 'dora', 'services', 'events', 'search',
+  'projects/active', 'notifications', 'state', 'control(/.*)?',
+  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'mutation-check', 'auto-promote', 'review-queue', 'inbox',
+  'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
+  'iterations(/\\d+)?', 'similar-changes', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
+  'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'flaky', 'health-index', 'reliability', 'regression/.*',
+  'deploy(/(cloud|unlanded))?', 'dora', 'services', 'events', 'search',
 ].join('|') + ')$');
 
 /** The folders of the whole machine, not of a project. The route also asks for an administrator. */
@@ -83,10 +97,15 @@ const isRead = (method) => method === 'GET' || method === 'HEAD' || method === '
 export const normalPath = (p) => (String(p || '').toLowerCase().replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/');
 const isApi = (path) => path === '/api' || path.startsWith('/api/');
 
-/** The capability a request needs, or null when being signed in is enough. */
+/** The capability a request needs in the open project, or null when it is not about one. */
 export function capabilityFor(method, rawPath) {
   const path = normalPath(rawPath);
-  if (isRead(method)) return MACHINE_READS.test(path) ? 'governance.write' : RECORD_READS.test(path) ? null : 'code.read';
+  if (isRead(method)) {
+    if (ABOUT_ISL.test(path)) return null; // the folders of the machine included: the route asks for the right to manage projects
+    if (THE_RECORD.test(path)) return 'audit.read';
+    if (THE_EVIDENCE.test(path)) return 'evidence.read';
+    return RECORD_READS.test(path) ? 'project.read' : 'code.read';
+  }
   const rule = RULES.find(([re]) => re.test(path));
   return rule ? rule[1] : 'governance.write';
 }
@@ -119,9 +138,25 @@ export function enforceAccess(req, res, next) {
     return res.status(403).json({ error: refused });
   }
   if (!cap || can(ACTIVE_PROJECT_ID, req.user, cap)) return next();
-  const role = roleFor(ACTIVE_PROJECT_ID, req.user);
+  const { role, roleName } = accessOf(ACTIVE_PROJECT_ID, req.user);
   audit('access.denied', { actor: req.user.email, target: `${req.method} ${req.path}`, detail: { needs: cap, role } });
-  return res.status(403).json({ error: `your role in this project (${role}) does not allow this`, needs: cap, role });
+  return res.status(403).json({ error: role ? `your role in this project (${roleName}) does not allow this` : CLOSED_TO_YOU, needs: cap, role });
+}
+const CLOSED_TO_YOU = 'this project is open only to who was given a role in it';
+
+/**
+ * WHAT A PAGE LEFT OPEN MUST NOT BE ABLE TO DO.
+ *
+ * A session that has been open for a week says that somebody signed in a week ago, not that the person at the keyboard
+ * now is them. Who may do what, the way back to an old copy of the data, and taking copies away ask for the password
+ * again when it was last typed more than a quarter of an hour ago.
+ */
+const WEIGHTY = [/^\/api\/admin\/(users|roles|security)(\/|$)/, /^\/api\/governance\/roles(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
+export const asksForPassword = (method, path) => !isRead(method) && WEIGHTY.some((re) => re.test(normalPath(path)));
+
+export function requireFreshPassword(req, res, next) {
+  if (!req.user || !asksForPassword(req.method, req.path) || provedLately(req.sessionToken)) return next();
+  return res.status(403).json({ error: 'Type your password again to do this.', needsPassword: true });
 }
 
 /**
@@ -144,11 +179,6 @@ export function sameOrigin(headers = {}) {
 }
 
 /**
- * What a live event may carry to this user. Events hold tool arguments and drafts — source code — so a
- * role without `code.read` is told THAT something happened and refreshes its own views; it does not
- * receive the content through a side door.
- */
-/**
  * Whether a release goes ahead against the rules of the project, and who says so. Setting a rule aside weighs
  * as much as changing it, so it takes the same right; the release itself writes it in the audit record.
  */
@@ -160,8 +190,15 @@ export function overrideOf(req) {
   return { override: true, by: req.user?.email || req.user?.id };
 }
 
+/**
+ * What a live event may carry to this user. Events hold tool arguments and drafts — source code — so a
+ * role without `code.read` is told THAT something happened and refreshes its own views; it does not
+ * receive the content through a side door.
+ */
 export function eventFor(user, event) {
   if (can(ACTIVE_PROJECT_ID, user, 'code.read')) return event;
+  // The list of the projects is on every page. Nothing else of a closed project leaves it, not even that it happened.
+  if (!can(ACTIVE_PROJECT_ID, user, 'project.read') && !/^(project|team)\.changed$/.test(event.type)) return null;
   const { id, type, ts, iterationId, agentId, proposalId, status, phase } = event;
   return { id, type, ts, iterationId, agentId, proposalId, status, phase };
 }

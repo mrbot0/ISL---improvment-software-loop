@@ -22,7 +22,7 @@ export default function TeamRules({ codeStats, toast }) {
   const [language, setLanguage] = useFilter('language');
   const [adding, setAdding] = useState(false);
   const { can } = useRights();
-  const canWrite = can('backlog.write');
+  const canWrite = can('context.write');
   const [busy, act] = useAction(toast);
   const res = useResource(`best-practices:${language || 'all'}`, () => api.bestPractices(language ? { language } : {}));
   const refresh = () => invalidateResource('best-practices:*');

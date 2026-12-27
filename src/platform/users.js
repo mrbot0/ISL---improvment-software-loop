@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pdb, audit } from './platformDb.js';
 import { DATA_DIR, authCfg } from '../config.js';
 import { hashPassword, passwordProblem } from './passwords.js';
+import { checkRights } from './rights.js';
 
 const now = () => Date.now();
 const id = () => crypto.randomBytes(9).toString('hex');
@@ -20,6 +21,7 @@ const rowToUser = (r) =>
     email: r.email,
     name: r.name,
     role: r.role,
+    rights: r.rights ? JSON.parse(r.rights) : [],
     status: r.status,
     hasPassword: !!r.pass_hash,
     secondFactor: !!r.totp_since,
@@ -35,20 +37,21 @@ export const getUserByEmail = (email) =>
   rowToUser(pdb.prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').toLowerCase()));
 
 /** Without a password the account waits for the person: the answer has the code to give them, this time only. */
-export function createUser({ email, name = '', role = 'user', password = null, status, createdBy = 'system' }) {
+export function createUser({ email, name = '', role = 'user', rights = [], password = null, status, createdBy = 'system' }) {
   const em = String(email || '').trim().toLowerCase();
   if (!em || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw new Error('A valid email is required');
   if (getUserByEmail(em)) throw new Error('A user with that email already exists');
   checkRole(role);
   if (password) checkPassword(password);
+  const may = checkRights(rights);
   const uid = id();
   const passHash = password ? hashPassword(password) : null;
   const st = status || (passHash ? 'active' : 'pending');
   pdb.prepare(
-    `INSERT INTO users (id, email, name, role, status, pass_hash, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(uid, em, name || '', role, st, passHash, now(), now());
-  audit('user.created', { actor: createdBy, target: em, detail: { role, status: st } });
+    `INSERT INTO users (id, email, name, role, rights, status, pass_hash, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(uid, em, name || '', role, JSON.stringify(may), st, passHash, now(), now());
+  audit('user.created', { actor: createdBy, target: em, detail: { role, ...(may.length ? { rights: may } : {}), status: st } });
   const inviteCode = st === 'pending' ? newInvite(uid) : null;
   return { ...getUser(uid), ...(inviteCode ? { inviteCode } : {}) };
 }
@@ -76,16 +79,19 @@ export function updateUser(uid, patch = {}, actor = 'system', { keepToken = null
   // 'pending' lets whoever has the invitation choose the password: nobody goes back to it from here.
   if (patch.status != null && patch.status !== cur.status && !['active', 'disabled'].includes(patch.status)) throw fail(400, 'The status must be active or disabled');
   if (patch.password != null) checkPassword(patch.password);
+  if (patch.name != null && typeof patch.name !== 'string') throw fail(400, 'The name must be text');
   const next = {
-    name: patch.name ?? cur.name,
+    name: (patch.name ?? cur.name).trim().slice(0, 120),
     role: patch.role ?? cur.role,
+    rights: patch.rights == null ? cur.rights : checkRights(patch.rights),
     status: patch.status ?? cur.status,
   };
   if (next.status === 'active' && !cur.hasPassword) next.status = 'pending';
   if (next.role !== 'admin' || next.status === 'disabled') keepAnAdministrator(cur, 'Cannot demote or disable the last active administrator');
-  pdb.prepare('UPDATE users SET name = ?, role = ?, status = ?, updated_at = ? WHERE id = ?').run(
+  pdb.prepare('UPDATE users SET name = ?, role = ?, rights = ?, status = ?, updated_at = ? WHERE id = ?').run(
     next.name,
     next.role,
+    JSON.stringify(next.rights),
     next.status,
     now(),
     uid,
@@ -114,6 +120,7 @@ export function deleteUser(uid, actor = 'system') {
   if (!cur) return false;
   keepAnAdministrator(cur, 'Cannot delete the last administrator');
   pdb.prepare('DELETE FROM users WHERE id = ?').run(uid); // cascades sessions
+  pdb.prepare('DELETE FROM project_roles WHERE user_id = ?').run(uid);
   audit('user.deleted', { actor, target: cur.email });
   return true;
 }
@@ -229,6 +236,14 @@ export function destroySession(token) {
   if (token) pdb.prepare('DELETE FROM sessions WHERE token = ?').run(stored(token));
 }
 
+/** Did whoever holds this session type the password a short while ago? */
+const PROOF_LASTS = 15 * 60_000;
+export function provedLately(token) {
+  const s = token && pdb.prepare('SELECT created_at, proved_at FROM sessions WHERE token = ?').get(stored(token));
+  return !!s && now() - (s.proved_at ?? s.created_at) < PROOF_LASTS;
+}
+export const proveSession = (token) => { pdb.prepare('UPDATE sessions SET proved_at = ? WHERE token = ?').run(now(), stored(token)); };
+
 /** The keys of their scripts, which would be a way back in, and the browsers that are told things with the page closed. */
 function forgetTheirDevices(uid) {
   pdb.prepare('DELETE FROM api_keys WHERE user_id = ?').run(uid);
@@ -245,24 +260,36 @@ export function reapSessions() {
   return Number(pdb.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now()).changes);
 }
 
-/** Active sessions for the admin panel — safe fields only, never the raw token. */
-export function listSessions() {
+/** Enough of the fingerprint to say which one, and of no use to anybody who wanted to be it. */
+const nameOf = (token) => token.slice(HASHED.length, HASHED.length + 16);
+
+/** The sessions that are open, never with their token. @param {{userId?:string, current?:string}} of  `current`: the token of who asks */
+export function listSessions({ userId = null, current = null } = {}) {
   return pdb
     .prepare(
-      `SELECT s.user_id, s.created_at, s.expires_at, s.ip, s.agent, u.email, u.role
+      `SELECT s.token, s.user_id, s.created_at, s.expires_at, s.ip, s.agent, u.email, u.role
        FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.expires_at > ? ORDER BY s.created_at DESC`,
+       WHERE s.expires_at > ? AND (? IS NULL OR s.user_id = ?) ORDER BY s.created_at DESC`,
     )
-    .all(now())
+    .all(now(), userId, userId)
     .map((r) => ({
+      id: nameOf(r.token),
       userId: r.user_id,
       email: r.email,
       role: r.role,
       createdAt: r.created_at,
       expiresAt: r.expires_at,
       ip: r.ip,
-      agent: (r.agent || '').slice(0, 80),
+      agent: (r.agent || '').slice(0, 300), // a browser says its own name after the first eighty letters
+      current: !!current && r.token === stored(current),
     }));
+}
+
+/** One browser only: the others of that person stay signed in. */
+export function endSession(uid, sessionId) {
+  const token = pdb.prepare('SELECT token FROM sessions WHERE user_id = ?').all(uid).map((r) => r.token).find((t) => nameOf(t) === sessionId);
+  if (!token) throw fail(404, 'This session is already over.');
+  pdb.prepare('DELETE FROM sessions WHERE token = ?').run(token);
 }
 
 export const countActiveSessions = () => pdb.prepare('SELECT COUNT(*) n FROM sessions WHERE expires_at > ?').get(now()).n;

@@ -15,6 +15,28 @@ export const Splash = ({ children }) => (
 );
 
 /**
+ * The project that is open is closed to this person. Everything else of the application is about that project, so there
+ * is nothing to draw around it: what is left is who to ask, a project with a team they may see, and the way out.
+ */
+export const ClosedToYou = ({ projects, onShow, onLogout, children }) => (
+  <main className="min-h-dvh bg-ink-950 p-4 sm:p-6">
+    <div className="card mx-auto mt-[8vh] max-w-md p-6 text-center">
+      <div className="text-3xl text-slate-500"><Icon name="lock" /></div>
+      <h1 className="mt-3 text-lg font-semibold text-slate-200">{tr('The open project is not for everybody')}</h1>
+      <p className="mt-2 text-[13px] leading-relaxed text-slate-400">{tr('Only who was given a role in it can see it. Ask who sets its rules, or an administrator, to give you one.')}</p>
+      {projects.length > 0 && (
+        <>
+          <p className="mt-4 text-[12px] text-slate-500">{tr('Meanwhile you can look at:')}</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">{projects.map((p) => <button key={p.id} type="button" className="btn-ghost" onClick={() => onShow(p.id)}>{p.name}</button>)}</div>
+        </>
+      )}
+      <button type="button" className="btn-primary mt-5" onClick={onLogout}>{tr('Sign out')}</button>
+    </div>
+    {children && <div className="mt-8">{children}</div>}
+  </main>
+);
+
+/**
  * After ISL was shut down on purpose. A final state and not an error: without it the page would keep
  * saying "reconnecting" to a server that is off because someone asked for it.
  */

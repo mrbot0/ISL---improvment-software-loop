@@ -8,9 +8,8 @@ import { useResource } from '../../hooks.js';
  */
 export function useRights() {
   const { data } = useResource('governance-roles', () => api.roles());
-  const role = data?.you?.role;
-  const mine = data?.capabilities?.[role];
-  return { role, can: (capability) => !mine || mine.includes(capability) };
+  const mine = data?.you?.capabilities;
+  return { role: data?.you?.role, roleName: data?.you?.roleName, can: (capability) => !mine || mine.includes(capability) };
 }
 
 /** Runs one request at a time and shows its failure. Resolves to undefined when it failed. */

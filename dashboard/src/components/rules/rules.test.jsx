@@ -28,14 +28,16 @@ import SettingsFile from './SettingsFile.jsx';
 import Trackers from './Trackers.jsx';
 import Webhooks from './Webhooks.jsx';
 import { gapOf } from './policyDraft.js';
+import { CAPABILITY_GROUPS, ROLE_CAPS } from '../../../../src/platform/capabilities.js';
 
 const at = 1760000000000;
-const RIGHTS = {
-  viewer: ['project.read'],
-  operator: ['project.read', 'loop.run', 'backlog.write'],
-  owner: ['project.read', 'code.read', 'loop.run', 'backlog.write', 'scope.write', 'review.decide', 'deploy.promote', 'governance.write', 'roles.write', 'audit.read', 'evidence.read'],
-};
-const rolesFor = (role) => ({ projectId: 'p', roles: Object.keys(RIGHTS), capabilities: RIGHTS, grants: [{ userId: 'u1', role: 'operator', grantedAt: at, grantedBy: 'boss@example.com', email: 'ann@example.com', name: 'Ann' }], you: { role, canDecide: role === 'owner' } });
+const rolesFor = (role, more = {}) => ({
+  projectId: 'p', closed: false, roles: [...Object.keys(ROLE_CAPS), 'release'], names: { ...Object.fromEntries(Object.keys(ROLE_CAPS).map((r) => [r, r])), release: 'Release manager' },
+  capabilities: { ...ROLE_CAPS, release: ['project.read', 'deploy.promote'] }, groups: CAPABILITY_GROUPS,
+  grants: [{ userId: 'u1', role: 'operator', grantedAt: at, grantedBy: 'boss@example.com', until: null, ended: false, email: 'ann@example.com', name: 'Ann' }],
+  people: [{ id: 'u1', name: 'Ann', email: 'ann@example.com', kind: 'user' }, { id: 'u2', name: '', email: 'bob@example.com', kind: 'user' }],
+  you: { role, roleName: role, capabilities: ROLE_CAPS[role], canDecide: role === 'owner' }, ...more,
+});
 const rule = { id: 'big-changes', when: { minFilesChanged: 5 }, then: 'review', reason: '' };
 const chain = { ok: true, rows: 3, unchainedLegacy: 2 };
 const pack = { subject: { iterationId: 7 }, approval: { status: 'approved', decidedBy: 'ann@example.com' }, verification: { phases: [{ phase: 'test', status: 'ok' }], scores: { total: 88 } }, integrity: { auditChain: chain, egressChain: { ok: false, brokenAt: 4, reason: 'row edited' } }, digest: 'abc123' };
@@ -239,29 +241,43 @@ it('says what the built-in list does, and what a saved one does', async () => {
 });
 
 describe('roles', () => {
-  it('are given by who may give them', async () => {
+  it('are given by who may give them, also until a day, and the ones of the company too', async () => {
     H.api.grantRole = vi.fn(async () => ({}));
     render(<Roles toast={vi.fn()} />);
     type(await screen.findByLabelText('Person'), 'u2');
-    type(screen.getByLabelText('Role'), 'viewer');
+    type(screen.getByLabelText('Role'), 'release');
+    type(screen.getByLabelText('Until (optional)'), '2099-01-31');
     click('Give the role');
-    await waitFor(() => expect(H.api.grantRole).toHaveBeenCalledWith('u2', 'viewer'));
+    await waitFor(() => expect(H.api.grantRole).toHaveBeenCalledWith('u2', 'release', '2099-01-31'));
   });
 
-  it('show no button to who cannot give them', async () => {
+  it('are changed in place, and one that ended is said to have', async () => {
+    H.api.grantRole = vi.fn(async () => ({}));
+    serve({ roles: rolesFor('owner', { grants: [{ userId: 'u1', role: 'approver', grantedAt: at, grantedBy: 'boss@example.com', until: at + 1, ended: true, email: 'ann@example.com', name: 'Ann' }] }) });
+    render(<Roles toast={vi.fn()} />);
+    expect(await screen.findByText(/^ended/)).toBeInTheDocument();
+    click('Change the role of Ann');
+    fireEvent.change(screen.getAllByLabelText('Role')[0], { target: { value: 'viewer' } });
+    click('Save');
+    await waitFor(() => expect(H.api.grantRole).toHaveBeenCalledWith('u1', 'viewer', null));
+  });
+
+  it('show nothing to press to who cannot give them, only what each one allows', async () => {
     serve({}, 'operator');
     render(<Roles toast={vi.fn()} />);
     expect(await screen.findByText('Ann')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getAllByRole('button').every((b) => b.hasAttribute('aria-pressed'))).toBe(true);
     expect(screen.queryByRole('combobox')).toBeNull();
-    expect(H.api.users).not.toHaveBeenCalled();
+    click('Release manager');
+    expect(within(screen.getByText('release the changes').closest('li')).getByLabelText('yes')).toBeInTheDocument();
+    expect(within(screen.getByText('read the code and the changes').closest('li')).getByLabelText('no')).toBeInTheDocument();
   });
 
-  it('say that an administrator is needed when the list of people is refused', async () => {
-    serve({ users: forbidden() });
+  it('close the project to who has none', async () => {
+    H.api.closeProject = vi.fn(async () => ({ closed: true }));
     render(<Roles toast={vi.fn()} />);
-    expect(await screen.findByText(/Only an administrator sees the list of people/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Role of Ann')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Close it' }));
+    await waitFor(() => expect(H.api.closeProject).toHaveBeenCalledWith('p', true));
   });
 });
 
@@ -393,7 +409,7 @@ describe('the places a message goes to', () => {
   it('is tried, switched off, corrected and shows what it was sent', async () => {
     serve({ webhooks: answer, testWebhook: { status: 'failed', answer: 'HTTP 503' }, updateWebhook: {}, languages: { languages: [] }, webhookDeliveries: { list: [{ id: 9, at, event: 'promotion', title: 'Shop: released', status: 'failed', tries: 6, answer: 'HTTP 503' }] }, resendDelivery: { status: 'sent' } });
     const toast = vi.fn();
-    const { container } = render(<Webhooks toast={toast} isAdmin />);
+    const { container } = render(<Webhooks toast={toast} mayConfigure />);
     expect(await screen.findByText(/2 messages to try again/)).toBeTruthy();
     click('Try Team chat');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('It did not arrive: HTTP 503', { type: 'error' }));
@@ -428,7 +444,7 @@ describe('the places a message goes to', () => {
 
   it('the summary has an hour, and the mail server a password that goes in only', async () => {
     serve({ webhooks: answer, setDigestSending: {}, setMailServer: {}, languages: { languages: [] } });
-    render(<Webhooks toast={vi.fn()} isAdmin />);
+    render(<Webhooks toast={vi.fn()} mayConfigure />);
     type(await screen.findByLabelText('Send the summary'), 'week');
     type(screen.getByLabelText('Hour'), '18');
     expect(screen.getByText(/No address asks for the summary/)).toBeTruthy();

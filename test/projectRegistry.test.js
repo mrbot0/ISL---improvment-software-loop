@@ -142,9 +142,8 @@ test('a page of another site cannot send ISL to look at a folder', async () => {
   assert.deepEqual([await from('same-site'), await from('cross-site')], [403, 403], 'the application under improvement is another port of localhost');
 });
 
-test('only an administrator looks at the folders of the machine', async () => {
+test('only who looks after the projects looks at the folders of the machine', async () => {
   assert.equal((await browse(root, member)).status, 403);
-  assert.equal(capabilityFor('GET', '/api/projects/browse'), 'governance.write');
   assert.equal(capabilityFor('GET', '/api/projects'), null, 'the list of projects stays open to who is signed in');
 });
 

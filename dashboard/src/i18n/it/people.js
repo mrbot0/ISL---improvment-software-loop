@@ -1,0 +1,68 @@
+/** People, roles and rights: who may do what in a project, and with ISL itself. */
+export default {
+  // What can be allowed (rights.js)
+  See: 'Vedere', 'Make things run': 'Far lavorare', 'Steer the work': 'Guidare il lavoro', Decide: 'Decidere', 'Set the rules': 'Fissare le regole',
+  'give a task to a single agent': 'dare un compito a un singolo agente',
+  'look for ideas online': 'cercare idee in rete',
+  'start, stop and repair the application': 'avviare, fermare e riparare l\'applicazione',
+  'ask the assistant': 'chiedere all\'assistente',
+  'change the files by hand': 'modificare i file a mano',
+  'correct what ISL knows about the project': 'correggere ciò che ISL sa del progetto',
+  'choose what the fleet works on, and when': 'scegliere su cosa lavora la flotta, e quando',
+  'switch agents on and off, and change their instructions': 'accendere e spegnere gli agenti, e cambiare le loro istruzioni',
+  'choose the models': 'scegliere i modelli',
+  'undo a change that was made or released': 'annullare una modifica fatta o rilasciata',
+  'change the rules a change must pass': 'cambiare le regole che una modifica deve superare',
+  'set the spending limits': 'fissare i limiti di spesa',
+  'connect other tools': 'collegare altri strumenti',
+  'No role': 'Nessun ruolo',
+  'Invites people, suspends them and gives them roles. Never more than they may do themselves.': 'Invita le persone, le sospende e assegna i ruoli. Mai più di quanto può fare lei stessa.',
+  'Adds projects, changes them and archives them.': 'Aggiunge progetti, li modifica e li archivia.',
+  Data: 'Dati', 'Makes backups and decides how long the data is kept.': 'Fa le copie di sicurezza e decide per quanto tempo si tengono i dati.',
+  'ISL itself': 'ISL stesso', 'Changes the menu, the languages and the mail server, and shuts ISL down.': 'Cambia il menu, le lingue e il server di posta, e spegne ISL.',
+  Control: 'Controllo', 'Sees who did what, who is signed in and the state of the server.': 'Vede chi ha fatto cosa, chi è collegato e lo stato del server.',
+  'Does everything, in every project.': 'Fa tutto, in ogni progetto.',
+  'Runs the fleet in the projects that are not closed.': 'Fa lavorare la flotta nei progetti che non sono chiusi.',
+  'Looks at the projects that are not closed, and changes nothing.': 'Guarda i progetti che non sono chiusi, e non cambia niente.',
+
+  // Admin: the list, one person
+  'people, roles, menu, databases, sessions': 'persone, ruoli, menu, database, sessioni',
+  'Find a person': 'Cerca una persona', 'Kind of account': 'Tipo di account', 'Every kind': 'Tutti i tipi', 'Looks after something': 'Si occupa di qualcosa', 'Any status': 'Qualsiasi stato',
+  'looks after: {what}': 'si occupa di: {what}', 'Nobody like this': 'Nessuno così', 'Change the words or the filters.': 'Cambia le parole o i filtri.', 'Also looks after': 'Si occupa anche di',
+  'All the people': 'Tutte le persone', 'last signed in {time}': 'ultimo accesso {time}', 'never signed in': 'mai entrata', 'second factor on': 'secondo fattore attivo', 'no second factor': 'senza secondo fattore',
+  'This person may do more than you: only an administrator can change this account.': 'Questa persona può fare più di te: solo un amministratore può modificare questo account.',
+  'Where they are signed in': 'Dove è collegata', 'Sign out everywhere': 'Scollega ovunque', 'Signed out there': 'Scollegata da lì', 'Nowhere now.': 'Da nessuna parte, ora.', 'What they did last': 'Le ultime cose che ha fatto',
+  Account: 'Account', 'What this person is in every project, before a role of their own, and what they may do with ISL itself.': 'Cos\'è questa persona in ogni progetto, prima di un ruolo suo, e cosa può fare con ISL stesso.',
+  'In the projects': 'Nei progetti', 'A role given here is good for one project. Without one, people have the usual role of their kind of account.': 'Un ruolo dato qui vale per un solo progetto. Senza, le persone hanno quello solito del loro tipo di account.',
+  'No project you can see.': 'Nessun progetto che tu possa vedere.', closed: 'chiuso', 'given, {until}': 'assegnato, {until}', 'given to this person': 'assegnato a questa persona',
+  'administrators do everything, in every project': 'gli amministratori fanno tutto, in ogni progetto', 'the usual one, from the kind of account': 'quello solito, dal tipo di account', 'the project is closed to who has no role in it': 'il progetto è chiuso a chi non ha un ruolo',
+  'Change the role in {project}': 'Cambia il ruolo in {project}', 'The usual one: {role}': 'Quello solito: {role}', 'None: the project is closed': 'Nessuno: il progetto è chiuso',
+  'Choose a role': 'Scegli un ruolo', 'Until (optional)': 'Fino al (facoltativo)', 'After that day the usual role is back, also when it allows more.': 'Dopo quel giorno torna il ruolo solito, anche se permette di più.',
+
+  // Admin: the roles
+  'A role says what somebody may do in a project. It is given in the page of a person, or in Policy, Roles. The five that come with ISL do not change: copy the one that is closest, and tick what is missing.': 'Un ruolo dice cosa può fare qualcuno in un progetto. Si assegna nella scheda di una persona, oppure in Policy, Ruoli. I cinque di ISL non cambiano: copia quello più vicino e spunta ciò che manca.',
+  'made here': 'creato qui', 'allows {n} things of {all}': 'permette {n} cose su {all}', 'given to nobody': 'non ce l\'ha nessuno', '1 person has it': 'ce l\'ha 1 persona', '{n} people have it': 'ce l\'hanno {n} persone',
+  'Copy {name}': 'Copia {name}', 'Change {name}': 'Modifica {name}', 'Delete {name}': 'Elimina {name}', 'Delete the role {name}?': 'Eliminare il ruolo {name}?', 'Nobody has it now. This cannot be undone.': 'Adesso non ce l\'ha nessuno. Non si può annullare.',
+  'What each role may do': 'Cosa può fare ogni ruolo', 'What it allows': 'Cosa permette', 'A new role, from “{role}”': 'Un ruolo nuovo, partendo da “{role}”',
+  '1 person has it: the change is good for them at once.': 'Ce l\'ha 1 persona: la modifica vale subito per lei.', '{n} people have it: the change is good for them at once.': 'Ce l\'hanno {n} persone: la modifica vale subito per loro.',
+  'For example: release manager': 'Per esempio: responsabile dei rilasci', 'What it is for (optional)': 'A cosa serve (facoltativo)', 'Something else that is ticked needs it': 'Serve a un\'altra cosa spuntata', 'Create the role': 'Crea il ruolo',
+  'Role created': 'Ruolo creato', 'The role has changed for everybody who has it': 'Il ruolo è cambiato per tutti quelli che ce l\'hanno',
+
+  // Policy, Roles
+  'Who sees this project': 'Chi vede questo progetto',
+  'Closed: only the people below and the administrators. For the others it is not even in the list.': 'Chiuso: solo le persone qui sotto e gli amministratori. Per gli altri non è nemmeno nell\'elenco.',
+  'Open: everybody has the usual role of their kind of account. Users run the fleet, viewers only look.': 'Aperto: tutti hanno il ruolo solito del loro tipo di account. Gli utenti fanno lavorare la flotta, chi è in sola lettura guarda e basta.',
+  'Open it to everybody': 'Aprilo a tutti', 'Close it': 'Chiudilo', 'Everybody sees the project again': 'Il progetto è di nuovo visibile a tutti', 'Only who has a role sees the project': 'Il progetto lo vede solo chi ha un ruolo', 'Only who has a role in it sees this project': 'Questo progetto lo vede solo chi ha un ruolo',
+  'The project is closed: without a role this person does not see it any more.': 'Il progetto è chiuso: senza un ruolo questa persona non lo vede più.', 'Only administrators see the project.': 'Il progetto lo vedono solo gli amministratori.',
+  'Change the role of {who}': 'Cambia il ruolo di {who}', 'A company can make its own roles, in Admin, Roles.': 'Un\'azienda può creare i suoi ruoli, in Amministrazione, Ruoli.',
+  'Your role does not allow changing this part.': 'Il tuo ruolo non permette di cambiare questa parte.',
+
+  // Your own account, and what is refused
+  'Is it still you?': 'Sei ancora tu?', 'This changes who may do what. Type your password again: for a quarter of an hour it is not asked any more.': 'Questa operazione è delicata. Scrivi di nuovo la tua password: per un quarto d\'ora non viene più chiesta.',
+  'Where you are signed in': 'Dove sei collegato', 'If you do not recognise one, sign out of it and change your password.': 'Se non ne riconosci una, scollegala e cambia la password.',
+  'Unknown browser': 'Browser sconosciuto', 'this one': 'questo', 'Sign out of {place}': 'Scollega {place}',
+  'This page is for who looks after ISL.': 'Questa pagina è per chi si occupa di ISL.', 'Your role in this project does not read the code.': 'Il tuo ruolo in questo progetto non legge il codice.', 'Your role in this project does not open this page.': 'Il tuo ruolo in questo progetto non apre questa pagina.',
+  'The open project is not for everybody': 'Il progetto aperto non è per tutti', 'Only who was given a role in it can see it. Ask who sets its rules, or an administrator, to give you one.': 'Lo vede solo chi ha ricevuto un ruolo. Chiedine uno a chi decide le sue regole, o a un amministratore.', 'Meanwhile you can look at:': 'Intanto puoi guardare:',
+  'Your role in this project is “{role}”: it does not start or stop the fleet.': 'Il tuo ruolo in questo progetto è “{role}”: non avvia e non ferma la flotta.',
+  'The details of the server are for who looks after ISL.': 'I dettagli del server sono per chi si occupa di ISL.',
+};

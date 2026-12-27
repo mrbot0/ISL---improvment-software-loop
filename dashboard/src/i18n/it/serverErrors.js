@@ -290,4 +290,16 @@ export default {
   'There are no agents in this folder: a plugin keeps them in “agents”, one file each.': 'In questa cartella non ci sono agenti: un plugin li tiene in “agents”, un file ciascuno.',
   'No agent here comes from this plugin.': 'Nessun agente di questo progetto viene da questo plugin.',
   'the model did not answer with a list of points': 'il modello non ha risposto con un elenco di punti',
+  // Roles, rights and people
+  'Your own role here ends before that: nobody gives one that lasts longer than theirs.': 'Il tuo ruolo qui finisce prima: nessuno può darne uno che dura più del suo.',
+  'Only an administrator can do this.': 'Può farlo solo un amministratore.', 'Nobody can give more than they may do themselves.': 'Nessuno può dare più di quanto può fare.',
+  'This person may do more than you: ask an administrator.': 'Questa persona può fare più di te: chiedi a un amministratore.', 'This person may do more than you in this project: ask an administrator.': 'In questo progetto questa persona può fare più di te: chiedi a un amministratore.',
+  'Give the role a name.': 'Dai un nome al ruolo.', 'There is already a role with this name.': 'C\'è già un ruolo con questo nome.', 'Choose what the role may do.': 'Scegli cosa può fare il ruolo.', 'Unknown capability: {0}': 'Permesso sconosciuto: {0}',
+  'Somebody still has this role ({0}). Give them another one first.': 'Qualcuno ha ancora questo ruolo ({0}). Prima dagliene un altro.', 'This role is no longer there.': 'Questo ruolo non c\'è più.',
+  'The roles that come with ISL do not change. Copy one, and change the copy.': 'I ruoli di ISL non cambiano. Copiane uno e modifica la copia.', 'Choose a day that is still to come, within five years.': 'Scegli un giorno che deve ancora arrivare, entro cinque anni.',
+  'An administrator can already do everything, in every project.': 'Un amministratore può già fare tutto, in ogni progetto.',
+  'this project is open only to who was given a role in it': 'questo progetto è aperto solo a chi ha ricevuto un ruolo', 'Type your password again to do this.': 'Per farlo scrivi di nuovo la tua password.',
+  'You have not been given the right to do this. An administrator can give it.': 'Non hai ricevuto il diritto di farlo. Può dartelo un amministratore.', 'rights must be a list': 'i diritti devono essere un elenco', 'Unknown right: {0}': 'Diritto sconosciuto: {0}',
+  'This session is already over.': 'Questa sessione è già finita.', 'The name must be text': 'Il nome deve essere un testo',
+  'Your role in this project does not allow changing: {0}. Leave these parts out.': 'Il tuo ruolo in questo progetto non permette di cambiare: {0}. Lascia fuori queste parti.',
 };

@@ -4,7 +4,7 @@ import { t as tr } from '../../i18n.js';
 import Icon from '../Icon.jsx';
 import { fileName, saveFile } from '../saving.js';
 import { Spinner } from '../ui.jsx';
-import { useAction } from './hooks.js';
+import { useAction, useRights } from './hooks.js';
 import { Note, Panel } from './parts.jsx';
 
 const PARTS = {
@@ -18,6 +18,8 @@ export default function SettingsFile({ toast, canWrite }) {
   const [read, setRead] = useState(null); // { name, text, parts } of the file that was opened
   const [taken, setTaken] = useState([]);
   const input = useRef(null);
+  const { can } = useRights();
+  const allowed = (p) => (p.needs || []).every(can);
 
   const save = async () => {
     const file = await act(() => api.settingsFile());
@@ -32,7 +34,7 @@ export default function SettingsFile({ toast, canWrite }) {
     if (!answer) return setRead(null);
     const parts = answer.parts.filter((p) => p.changes.length);
     setRead({ name: file.name, text, parts });
-    setTaken(parts.map((p) => p.name));
+    setTaken(parts.filter(allowed).map((p) => p.name));
   };
   const bring = async () => {
     const answer = await act(() => api.importSettingsFile(read.text, taken), tr('The settings of the file are in use'), (a) => (a.undo ? () => api.undo(a.undo) : null));
@@ -54,7 +56,7 @@ export default function SettingsFile({ toast, canWrite }) {
           {read && !read.parts.length && <Note tone="good" role="status">{tr('{file} says what is already set here: there is nothing to change.', { file: read.name })}</Note>}
           {read?.parts.length > 0 && (
             <>
-              <ul className="space-y-2">{read.parts.map((p) => <Part key={p.name} part={p} on={taken.includes(p.name)} onToggle={(on) => setTaken(on ? [...taken, p.name] : taken.filter((n) => n !== p.name))} />)}</ul>
+              <ul className="space-y-2">{read.parts.map((p) => <Part key={p.name} part={p} allowed={allowed(p)} on={taken.includes(p.name)} onToggle={(on) => setTaken(on ? [...taken, p.name] : taken.filter((n) => n !== p.name))} />)}</ul>
               <div className="flex justify-end gap-2">
                 <button type="button" className="btn-ghost" onClick={() => setRead(null)}>{tr('Cancel')}</button>
                 <button type="button" className="btn-primary" disabled={busy || !taken.length} onClick={bring}>{tr('Use these settings')}</button>
@@ -67,12 +69,13 @@ export default function SettingsFile({ toast, canWrite }) {
   );
 }
 
-const Part = ({ part, on, onToggle }) => (
+const Part = ({ part, allowed, on, onToggle }) => (
   <li className="rounded-lg border border-ink-800 px-3 py-2">
-    <label className="flex cursor-pointer items-center gap-2.5 text-[12px] text-slate-200">
-      <input type="checkbox" className="accent-brand" checked={on} onChange={(e) => onToggle(e.target.checked)} />
+    <label className={`flex items-center gap-2.5 text-[12px] ${allowed ? 'cursor-pointer text-slate-200' : 'text-slate-500'}`}>
+      <input type="checkbox" className="accent-brand" checked={on} disabled={!allowed} onChange={(e) => onToggle(e.target.checked)} />
       {tr(PARTS[part.name] || part.name)} <span className="text-slate-500">{part.changes.length === 1 ? tr('1 difference') : tr('{n} differences', { n: part.changes.length })}</span>
     </label>
+    {!allowed && <p className="pl-6 text-[11px] text-amber-300">{tr('Your role does not allow changing this part.')}</p>}
     <details className="mt-1 pl-6 text-[11px]">
       <summary className="cursor-pointer text-slate-400">{tr('What changes')}</summary>
       <ul className="mt-1 max-h-64 space-y-1.5 overflow-y-auto">

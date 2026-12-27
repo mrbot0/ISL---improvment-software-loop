@@ -610,15 +610,15 @@ const HANDLERS = {
 
 /** Asking Alfred must not be a way around one's own role: same capabilities as the buttons. */
 export const TOOL_CAPS = {
-  configure_agent: 'scope.write',
-  run_agent: 'loop.run',
+  configure_agent: 'agents.write',
+  run_agent: 'agents.run',
   control_loop: 'loop.run',
   approve_proposal: 'review.decide',
   reject_proposal: 'review.decide',
   reverify_proposal: 'loop.run',
   run_compliance_check: 'loop.run',
-  run_research: 'loop.run',
-  build_context: 'loop.run',
+  run_research: 'research.run',
+  build_context: 'context.write',
   switch_project: 'loop.run',
   decide_advice: 'scope.write',
 };

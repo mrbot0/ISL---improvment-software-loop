@@ -8,6 +8,7 @@ import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import { getLocale, t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import { hasRight } from '../rights.js';
 
 /** Seconds as the two largest units: "3d 4h" says more than 273600. */
 export function duration(sec) {
@@ -31,8 +32,8 @@ export function duration(sec) {
  */
 export default function System({ user, wsStatus, toast, onNavigate }) {
   const res = useResource('health', api.health, { interval: SAFETY_NET_MS });
-  const isAdmin = user?.role === 'admin';
-  const { data: server } = useResource('system', api.adminSystem, { interval: SAFETY_NET_MS, enabled: isAdmin });
+  const seesServer = hasRight(user, 'audit.view');
+  const { data: server } = useResource('system', api.adminSystem, { interval: SAFETY_NET_MS, enabled: seesServer });
   const { data: tools } = useResource('toolchain', api.toolchain);
   const online = wsStatus === 'online';
 
@@ -52,7 +53,7 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
                   <Fact label={tr('Memory in use')} value={server && `${server.memoryMB} MB`} />
                   <Fact label="Node" value={server?.node} />
                   <Fact label={tr('Open sessions')} value={server?.activeSessions} />
-                  {!isAdmin && <p className="text-[11px] text-slate-500">{tr('The details of the server are visible to administrators.')}</p>}
+                  {!seesServer && <p className="text-[11px] text-slate-500">{tr('The details of the server are for who looks after ISL.')}</p>}
                 </Block>
 
                 <Block title={tr('Model server')} icon="model" ok={h.ollama?.ok} state={h.ollama?.ok ? tr('reachable') : tr('unreachable')} action={<button type="button" className="btn-ghost" onClick={() => onNavigate('model-shelf')}>{tr('Models')}</button>}>
@@ -76,7 +77,7 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
                 </Block>
               </div>
               <Isolation status={h.isolation} toast={toast} />
-              {isAdmin && <SlowRequests />}
+              {seesServer && <SlowRequests />}
             </>
           );
         }}

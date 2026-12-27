@@ -20,8 +20,8 @@ import Contracts from '../project/Contracts.jsx';
 import BacklogGoal from '../fleet/BacklogGoal.jsx';
 
 const now = Date.now();
-const rights = (...mine) => ({ you: { role: 'admin' }, capabilities: { admin: mine } });
-const ALL = ['governance.write', 'scope.write', 'backlog.write', 'loop.run'];
+const rights = (...mine) => ({ you: { role: 'operator', capabilities: mine } });
+const ALL = ['governance.write', 'scope.write', 'backlog.write', 'loop.run', 'agents.run', 'services.run', 'context.write'];
 const show = (ui) => render(<ToastProvider>{ui}</ToastProvider>);
 const clean = (c) => axe(c, { rules: { 'color-contrast': { enabled: false } } });
 

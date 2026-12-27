@@ -462,8 +462,19 @@ From here you start and stop the loop, promote commits, repair a dirty working t
 down entirely**: the server exits with a code the supervisor recognizes as an intentional shutdown
 and exits in turn, instead of restarting it.
 
-What a person may do depends on their role in the project (viewer, operator, approver, owner, auditor), and it is
-checked by the server on every request, not only hidden in the page.
+### Who may do what
+
+What a person may do depends on their role in the project, and it is checked by the server on every request, not only hidden
+in the page.
+
+- **Five roles are ready**: viewer, operator, approver, owner, and an auditor who verifies everything without reading the code
+- **A company makes its own**, by copying one and ticking among 22 things: a release manager who releases and does not
+  change the rules, somebody who steers the work and approves nothing
+- **A role can end by itself** on a day you choose, and is good for one project
+- **A project can be closed**: only who has a role in it knows it is there
+- **Looking after ISL can be shared** without making administrators: people, projects, data, settings, control, one by one
+- **The page of a person** says what they can open and why, where they are signed in, their keys and what they did last
+- Nobody gives more than they have, and changing who may do what asks for the password again
 
 ### It looks at the pages too
 
@@ -591,6 +602,8 @@ without anything failing**:
   its folder is read
 - `builtInTeam.test.js` — that every agent of the team has a manager and guides that open, is called only for work it knows,
   and is never sent on rounds
+- `roles.test.js` — that nobody gives more than they may do themselves, that a role ends on its day, that a closed project
+  is not even named to the others, and that every thing that can be allowed is really asked for by some route
 - `glob.test.js` — that no pattern for file names, however badly written, can stop ISL
 - `parseCheck.test.js` — that a broken `.js` module is caught in a project that does not declare its type, where
   `node --check` answers that it is fine

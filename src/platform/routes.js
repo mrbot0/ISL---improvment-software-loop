@@ -1,4 +1,4 @@
-import { accessOf, can } from './rbac.js';
+import { accessOf, can, grantRole } from './rbac.js';
 import fs from 'node:fs';
 import { resolveProjectConfig } from '../config.js';
 import { log } from '../logger.js';
@@ -23,13 +23,15 @@ import { listTeams, shownBy, startTeam, stopTeam, teamsWorking } from './teams.j
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { slowRequests } from './slowRequests.js';
 import { listDatabases, listTables, readTable, runQuery } from './dbExplorer.js';
-import { requireAuth, requireAdmin } from './authMiddleware.js';
+import { requireAuth, requireAdmin, requireRight } from './authMiddleware.js';
+import { hasRight } from './rights.js';
 import { languageWords, listLanguages, removeLanguage, saveLanguage, stopTranslating, translateLanguage } from './languages.js';
 import { gone } from './undo.js';
 import { listLimit } from './limits.js';
 import { mountAuthRoutes } from './routes/authRoutes.js';
 import { mountDataRoutes } from './routes/dataRoutes.js';
 import { mountDeviceRoutes } from './routes/deviceRoutes.js';
+import { mountPeopleRoutes } from './routes/peopleRoutes.js';
 
 /** The version that is running, from the one place that states it. */
 const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
@@ -50,26 +52,27 @@ export function mountPlatformRoutes(app, ctx = {}) {
   const { controller, reanalyzeManagers, restart } = ctx;
 
   mountAuthRoutes(app, { wrap });
+  mountPeopleRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
   mountDeviceRoutes(app, { wrap });
 
   /* ------------------------------ languages ------------------------------ */
 
   // Reading them needs no account: the page to sign in is written in a language too.
-  app.get('/api/languages', wrap((req, res) => res.json({ languages: listLanguages({ detailed: req.user?.role === 'admin' }) })));
+  app.get('/api/languages', wrap((req, res) => res.json({ languages: listLanguages({ detailed: hasRight(req.user, 'platform.settings') }) })));
   app.get('/api/languages/:code', wrap((req, res) => res.json(languageWords(req.params.code))));
-  app.put('/api/languages/:code', requireAdmin, wrap((req, res) => {
+  app.put('/api/languages/:code', requireRight('platform.settings'), wrap((req, res) => {
     const saved = saveLanguage(req.params.code, req.body ?? {});
     audit('language.saved', { actor: req.user.email, target: req.params.code, detail: { sentences: saved.language.sentences } });
     res.json(saved);
   }));
-  app.post('/api/languages/:code/translate', requireAdmin, wrap((req, res) => {
+  app.post('/api/languages/:code/translate', requireRight('platform.settings'), wrap((req, res) => {
     const started = translateLanguage(req.params.code, req.body ?? {});
     audit('language.translated', { actor: req.user.email, target: req.params.code, detail: started });
     res.json(started);
   }));
-  app.post('/api/languages/:code/stop', requireAdmin, wrap((req, res) => res.json(stopTranslating(req.params.code))));
-  app.delete('/api/languages/:code', requireAdmin, wrap((req, res) => {
+  app.post('/api/languages/:code/stop', requireRight('platform.settings'), wrap((req, res) => res.json(stopTranslating(req.params.code))));
+  app.delete('/api/languages/:code', requireRight('platform.settings'), wrap((req, res) => {
     audit('language.removed', { actor: req.user.email, target: req.params.code });
     res.json(gone(req, removeLanguage(req.params.code)));
   }));
@@ -82,7 +85,10 @@ export function mountPlatformRoutes(app, ctx = {}) {
     wrap((req, res) => {
       const active = getProject(shownBy(req)) ?? getActiveProject()?.project ?? null;
       // `active`: the one the page is showing. `open`: the one this server has open, that opening another one replaces.
-      res.json({ list: listProjects({ includeArchived: true }), active, access: active ? accessOf(active.id, req.user) : null, open: getActiveProject()?.project?.id ?? null, teams: listTeams() });
+      // A closed project is not even named to who has no role in it.
+      const list = listProjects({ includeArchived: true }).filter((p) => can(p.id, req.user, 'project.read') || hasRight(req.user, 'projects.manage'));
+      const shown = active && can(active.id, req.user, 'project.read');
+      res.json({ list, active: shown ? active : null, access: active ? accessOf(active.id, req.user) : null, open: getActiveProject()?.project?.id ?? null, teams: listTeams() });
     }),
   );
 
@@ -140,23 +146,24 @@ export function mountPlatformRoutes(app, ctx = {}) {
   const changed = (res, project) => { emit('project.changed'); res.json(project); };
   app.post(
     '/api/projects',
-    requireAdmin,
+    requireRight('projects.manage'),
     wrap((req, res) => {
       const { name, codePath, baseBranch, description, color } = req.body ?? {};
       const project = createProject({ name, codePath, baseBranch, description, color, createdBy: req.user.email });
+      if (req.user.role !== 'admin') grantRole(project.id, req.user.id, 'owner', 'system'); // whoever starts it looks after it
       changed(res, project);
     }),
   );
 
   app.patch(
     '/api/projects/:id',
-    requireAdmin,
+    requireRight('projects.manage'),
     wrap((req, res) => changed(res, updateProject(req.params.id, req.body ?? {}))),
   );
 
   app.post(
     '/api/projects/:id/archive',
-    requireAdmin,
+    requireRight('projects.manage'),
     wrap((req, res) => changed(res, archiveProject(req.params.id))),
   );
 
@@ -165,7 +172,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   // confirms and warns before calling. Refused mid-iteration.
   app.post(
     '/api/projects/:id/source',
-    requireAdmin,
+    requireRight('projects.manage'),
     wrap((req, res) => {
       const id = req.params.id;
       const project = getProject(id);
@@ -203,7 +210,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   );
 
   // Choosing that folder without typing it: the folders of this machine, one at a time.
-  app.get('/api/projects/browse', requireAdmin, wrap(async (req, res) => res.json(await browseFolders(req.query.dir))));
+  app.get('/api/projects/browse', requireRight('projects.manage'), wrap(async (req, res) => res.json(await browseFolders(req.query.dir))));
 
   app.get('/api/files/search', requireAuth, wrap(async (req, res) => res.json(await findFiles(req.query.q, req.query.ref))));
 
@@ -211,7 +218,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   // layout does ISL detect there? Lets the admin see what they'll get.
   app.post(
     '/api/projects/validate-path',
-    requireAdmin,
+    requireRight('projects.manage'),
     wrap((req, res) => {
       const p = String(req.body?.path || '').trim();
       if (!p) return res.status(400).json({ error: 'path is required' });
@@ -232,46 +239,14 @@ export function mountPlatformRoutes(app, ctx = {}) {
   /* -------------------------------- admin -------------------------------- */
 
   app.get(
-    '/api/admin/users',
-    requireAdmin,
-    wrap((_req, res) => res.json(listUsers())),
-  );
-
-  app.post(
-    '/api/admin/users',
-    requireAdmin,
-    wrap((req, res) => {
-      const { email, name, role, password } = req.body ?? {};
-      res.json(createUser({ email, name, role, password: password || null, createdBy: req.user.email }));
-    }),
-  );
-
-  app.patch(
-    '/api/admin/users/:id',
-    requireAdmin,
-    wrap((req, res) => res.json(updateUser(req.params.id, req.body ?? {}, req.user.email, { keepToken: req.sessionToken }))),
-  );
-
-  app.delete(
-    '/api/admin/users/:id',
-    requireAdmin,
-    wrap((req, res) => {
-      const target = getUser(req.params.id);
-      if (!target) return res.status(404).json({ error: 'Unknown user' });
-      if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account' });
-      res.json({ deleted: deleteUser(req.params.id, req.user.email) });
-    }),
-  );
-
-  app.get(
     '/api/admin/audit',
-    requireAdmin,
+    requireRight('audit.view'),
     wrap((req, res) => res.json(listAudit(listLimit(req.query.limit, 200, 1000)))),
   );
 
-  app.get('/api/admin/sessions', requireAdmin, wrap((_req, res) => res.json(listSessions())));
+  app.get('/api/admin/sessions', requireRight('audit.view'), wrap((_req, res) => res.json(listSessions())));
 
-  app.get('/api/admin/system', requireAdmin, wrap((_req, res) => {
+  app.get('/api/admin/system', requireRight('audit.view'), wrap((_req, res) => {
     const users = listUsers();
     res.json({
       version: VERSION,
@@ -287,7 +262,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
     });
   }));
 
-  app.get('/api/admin/slow-requests', requireAdmin, wrap((_req, res) => res.json(slowRequests())));
+  app.get('/api/admin/slow-requests', requireRight('audit.view'), wrap((_req, res) => res.json(slowRequests())));
 
   /* --------------------------- database explorer ------------------------- */
   // Read-only inspection of every ISL database. Admin-only, SELECT-only.
@@ -310,8 +285,8 @@ export function mountPlatformRoutes(app, ctx = {}) {
   // Everyone reads it (their nav reflects the admin's choices)…
   app.get('/api/dashboard-config', requireAuth, wrap((_req, res) => res.json(readDashCfg())));
   // …only an admin writes it.
-  app.get('/api/admin/dashboard-config', requireAdmin, wrap((_req, res) => res.json(readDashCfg())));
-  app.put('/api/admin/dashboard-config', requireAdmin, wrap((req, res) => {
+  app.get('/api/admin/dashboard-config', requireRight('platform.settings'), wrap((_req, res) => res.json(readDashCfg())));
+  app.put('/api/admin/dashboard-config', requireRight('platform.settings'), wrap((req, res) => {
     const body = req.body ?? {};
     const cfg = {
       hidden: Array.isArray(body.hidden) ? body.hidden.map(String).slice(0, 100) : [],
@@ -325,7 +300,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
 
   app.get(
     '/api/admin/overview',
-    requireAdmin,
+    requireRight('any'),
     wrap((_req, res) => {
       const users = listUsers();
       res.json({
@@ -336,7 +311,6 @@ export function mountPlatformRoutes(app, ctx = {}) {
           disabled: users.filter((u) => u.status === 'disabled').length,
         },
         projects: listProjects({ includeArchived: true }).length,
-        recentAudit: listAudit(20),
       });
     }),
   );

@@ -14,7 +14,7 @@
  * The order follows what an operator does: see where things stand and what waits for them, steer the
  * work, look after the fleet, understand the project, judge quality, ship, administer.
  */
-const tab = (id, label, icon, hint) => ({ id, label, icon, hint });
+const tab = (id, label, icon, hint, needs = null) => ({ id, label, icon, hint, needs });
 
 export const PAGES = [
   {
@@ -76,7 +76,7 @@ export const PAGES = [
       },
       {
         id: 'memory', label: 'Memory', icon: 'memory', tabs: [
-          tab('memory', 'What it knows', 'memory', 'lessons, patterns and pitfalls the fleet has recorded'),
+          tab('memory', 'What it knows', 'memory', 'lessons, patterns and pitfalls the fleet has recorded', 'code.read'),
           tab('decisions', 'Routing decisions', 'branch', 'the learned agent and area competence graph'),
         ],
       },
@@ -88,8 +88,8 @@ export const PAGES = [
       { id: 'projects', label: 'Projects', icon: 'projects', tabs: [tab('projects', 'Projects', 'projects', 'the codebases ISL can improve')] },
       {
         id: 'context', label: 'Codebase', icon: 'book', tabs: [
-          tab('context', 'Context', 'book', 'what ISL has understood about the project, and what it needs to ask'),
-          tab('explorer', 'Explorer', 'folder', 'browse, search and edit the files'),
+          tab('context', 'Context', 'book', 'what ISL has understood about the project, and what it needs to ask', 'code.read'),
+          tab('explorer', 'Explorer', 'folder', 'browse, search and edit the files', 'code.read'),
           tab('services', 'Services', 'link', 'the services in the repository and who calls whom'),
         ],
       },
@@ -120,9 +120,9 @@ export const PAGES = [
     pages: [
       {
         id: 'runtime', label: 'Run the app', icon: 'box', tabs: [
-          tab('runtime', 'Runtime', 'server', 'the containers of the project, live'),
-          tab('workbench', 'Boot check', 'wrench', 'the gate that starts the app inside an iteration'),
-          tab('repair', 'Diagnose & repair', 'health', 'the same check on demand, with a repair attempt'),
+          tab('runtime', 'Runtime', 'server', 'the containers of the project, live', 'code.read'),
+          tab('workbench', 'Boot check', 'wrench', 'the gate that starts the app inside an iteration', 'code.read'),
+          tab('repair', 'Diagnose & repair', 'health', 'the same check on demand, with a repair attempt', 'code.read'),
         ],
       },
       {
@@ -140,11 +140,11 @@ export const PAGES = [
         id: 'system', label: 'System', icon: 'pulse', tabs: [
           tab('system', 'Status', 'server', 'the server, the engines and the tools it depends on'),
           tab('reliability', 'Reliability', 'health', 'errors, anomalies and what was done about them'),
-          tab('logs', 'Logs', 'terminal', 'the structured log, live'),
+          tab('logs', 'Logs', 'terminal', 'the structured log, live', 'code.read'),
         ],
       },
       { id: 'settings', label: 'Settings', icon: 'sliders', tabs: [tab('settings', 'Settings', 'sliders', 'models, schedule, limits and preferences')] },
-      { id: 'admin', label: 'Admin', icon: 'key', adminOnly: true, tabs: [tab('admin', 'Admin', 'key', 'users, menu, databases, sessions')] },
+      { id: 'admin', label: 'Admin', icon: 'key', adminOnly: true, tabs: [tab('admin', 'Admin', 'key', 'people, roles, menu, databases, sessions')] },
     ],
   },
 ];

@@ -15,7 +15,7 @@ export default function Glossary() {
   const [busy, act] = useAction(useToast());
   const { can } = useRights();
   const [draft, setDraft] = useState(null); // { term, definition }
-  const mayWrite = can('backlog.write');
+  const mayWrite = can('context.write');
   const after = (r) => { if (r) { setDraft(null); invalidateResource('context:glossary'); } };
 
   return (

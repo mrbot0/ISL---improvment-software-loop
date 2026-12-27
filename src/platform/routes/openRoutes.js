@@ -7,6 +7,7 @@ import { apiDescription } from '../apiDescription.js';
 import { audit } from '../platformDb.js';
 import { getProject } from '../projects.js';
 import { prometheusText } from '../prometheus.js';
+import { can } from '../rbac.js';
 import { gone } from '../undo.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
@@ -25,7 +26,7 @@ export function mountOpenRoutes(app, { wrap }) {
   app.post('/api/governance/settings-file/preview', wrap((req, res) => res.json(previewSettings(req.body?.file))));
   app.post('/api/governance/settings-file', wrap((req, res) => {
     const by = req.user?.email || 'operator';
-    const done = importSettings(req.body?.file, { parts: Array.isArray(req.body?.parts) ? req.body.parts : null, by });
+    const done = importSettings(req.body?.file, { parts: Array.isArray(req.body?.parts) ? req.body.parts : null, by, may: (capability) => can(ACTIVE_PROJECT_ID, req.user, capability) });
     if (done.changed.length) audit('settings.imported', { actor: by, target: String(ACTIVE_PROJECT_ID), detail: { parts: done.changed } });
     res.json({ changed: done.changed, undo: gone(req, done).undo });
   }));

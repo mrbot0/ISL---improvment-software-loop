@@ -4,6 +4,9 @@
  * has a field the server does not send. Before that check existed, about thirty of these fields were
  * invented, and tests were green over panels that were blank in the product.
  */
+import { CAPABILITY_GROUPS, NEEDS, ROLE_CAPS } from '../../../src/platform/capabilities.js';
+import { RIGHTS } from '../../../src/platform/rights.js';
+
 const now = Date.now();
 
 /** Per-endpoint shapes, keyed by the `api.*` method name. */
@@ -214,18 +217,21 @@ export const API_SHAPES = {
   memory: { list: [{ id: 1, scope: 'global', kind: 'lesson', title: 'A lesson', content: 'body', source: 'engine', uses: 0, pinned: false, createdAt: now, updatedAt: now }], stats: { total: 1, byScope: { global: 1 }, byKind: { lesson: 1 } }, impact: [] },
 
   roles: {
-    projectId: 'p', roles: ['viewer', 'operator', 'approver', 'owner', 'auditor'],
-    capabilities: {
-      viewer: ['project.read', 'code.read'],
-      operator: ['project.read', 'code.read', 'loop.run', 'backlog.write', 'scope.write'],
-      approver: ['project.read', 'code.read', 'loop.run', 'backlog.write', 'scope.write', 'review.decide', 'deploy.promote'],
-      owner: ['project.read', 'code.read', 'loop.run', 'backlog.write', 'scope.write', 'review.decide', 'deploy.promote', 'governance.write', 'roles.write'],
-      auditor: ['project.read', 'audit.read', 'evidence.read'],
-    },
-    grants: [{ userId: 'u1', role: 'operator', grantedAt: now, grantedBy: 'op@example.com', email: 'ann@example.com', name: 'Ann' }],
-    you: { role: 'owner', canDecide: true },
+    projectId: 'p', closed: false, roles: Object.keys(ROLE_CAPS), names: Object.fromEntries(Object.keys(ROLE_CAPS).map((r) => [r, r])), capabilities: ROLE_CAPS, groups: CAPABILITY_GROUPS,
+    grants: [{ userId: 'u1', role: 'operator', grantedAt: now, grantedBy: 'op@example.com', until: now + 86400000, ended: false, email: 'ann@example.com', name: 'Ann' }],
+    people: [{ id: 'u1', name: 'Ann', email: 'ann@example.com', kind: 'user' }, { id: 'u2', name: '', email: 'bob@example.com', kind: 'viewer' }],
+    you: { role: 'owner', roleName: 'owner', capabilities: ROLE_CAPS.owner, canDecide: true },
   },
-  users: [{ id: 'u1', email: 'ann@example.com', name: 'Ann', role: 'user', status: 'active', hasPassword: true, createdAt: now, updatedAt: now, lastLogin: now }],
+  users: [{ id: 'u1', email: 'ann@example.com', name: 'Ann', role: 'user', rights: ['users.manage'], status: 'active', hasPassword: true, secondFactor: false, createdAt: now, updatedAt: now, lastLogin: now }],
+  adminRoles: { roles: Object.entries(ROLE_CAPS).map(([id, capabilities]) => ({ id, name: id, description: '', capabilities, builtIn: true, held: 1 })), groups: CAPABILITY_GROUPS, needs: NEEDS, rights: RIGHTS },
+  person: {
+    user: { id: 'u1', email: 'ann@example.com', name: 'Ann', role: 'user', rights: ['users.manage'], status: 'active', hasPassword: true, secondFactor: false, createdAt: now, updatedAt: now, lastLogin: now },
+    projects: [{ id: 'p', name: 'Shop', closed: false, role: 'approver', roleName: 'approver', from: 'given', until: null, capabilities: ROLE_CAPS.approver, usual: 'operator', usualName: 'operator', mayChange: true }],
+    sessions: [{ id: 's1', userId: 'u1', email: 'ann@example.com', role: 'user', createdAt: now, expiresAt: now + 86400000, ip: '127.0.0.1', agent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36', current: false }],
+    keys: [], activity: [{ id: 1, ts: now, action: 'auth.login', target: 'u1' }],
+    may: { change: true, takeOver: true, administer: true, rights: RIGHTS },
+  },
+  mySessions: { sessions: [{ id: 's1', userId: 'u1', email: 'ann@example.com', role: 'user', createdAt: now, expiresAt: now + 86400000, ip: '127.0.0.1', agent: 'Browser', current: true }] },
   policy: { policy: { version: 1, updatedAt: now, updatedBy: 'op@example.com', enabled: true, rules: [{ id: 'big', when: { minFilesChanged: 5 }, then: 'review', reason: '' }] }, outcomes: { allow: 'a', review: 'b', deny: 'c' }, conditions: { paths: '', risk: '', sensitive: '', area: '', agentTrust: '', minFilesChanged: '', minAdditions: '', agents: '' }, known: { agents: ['backend', 'tests'], area: ['api'] } },
   simulatePolicy: { ok: true, evaluated: 20, wouldChange: 1, wouldDeny: 0, byRule: { big: 1 }, neverMatched: [], rows: [{ id: 1, title: 'a change', was: 'auto', wouldBe: 'review', changed: true, matched: ['big'] }] },
   evalSet: { set: { version: 1, frozenAt: now, counts: { total: 20, labelled: 5 } }, baseline: null },
@@ -294,8 +300,8 @@ export const API_SHAPES = {
   runtimeSchema: { files: [{ path: 'db/schema.prisma', bytes: 40, source: 'model A { id Int }', models: [{ model: 'A', table: 'a', fields: [{ field: 'id', column: 'id', type: 'Int', optional: false }] }] }], models: 1 },
   runtimeSchemaIntegrity: { checked: false, ok: true, reason: 'no Postgres container is running', models: 0, drift: [], summary: 'database not reachable' },
   repairState: { last: { ok: false, checkedAt: now, commit: 'abc1234', dirty: true, uncommittedFiles: 1, findings: [{ area: 'backend', ok: false, skipped: false, reason: 'it stopped', output: '' }], failing: ['backend'], summary: '1 of 1 check(s) failing: backend' } },
-  adminOverview: { users: { total: 1, admins: 1, pending: 0, disabled: 0 }, projects: 1, recentAudit: [] },
-  adminSessions: [{ userId: 'u1', email: 'op@example.com', role: 'admin', createdAt: now, expiresAt: now + 86400000, ip: '127.0.0.1', agent: 'Browser' }],
+  adminOverview: { users: { total: 1, admins: 1, pending: 0, disabled: 0 }, projects: 1 },
+  adminSessions: [{ id: 's1', userId: 'u1', email: 'op@example.com', role: 'admin', createdAt: now, expiresAt: now + 86400000, ip: '127.0.0.1', agent: 'Browser' }],
   databases: { databases: [{ id: 'platform', label: 'Platform', path: '/p.db', exists: true, sizeBytes: 4096 }] },
   dbTables: { tables: [{ name: 'users', rows: 1 }] },
   dbRows: { table: 'users', columns: [{ name: 'id', type: 'INTEGER', pk: true }], rows: [{ id: 'u1' }], total: 1, limit: 50, offset: 0 },

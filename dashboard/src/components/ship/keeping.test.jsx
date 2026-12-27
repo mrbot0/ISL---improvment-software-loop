@@ -32,7 +32,7 @@ describe('backups', () => {
     withKeep({ startsAgain: true });
     api.createBackup = vi.fn().mockResolvedValue({ name: 'x' });
     api.restoreBackup = vi.fn().mockResolvedValue({ restoring: ['platform'], before: 'y', startsAgain: true });
-    const { container } = show(<AdminBackups />);
+    const { container } = show(<AdminBackups me={{ role: 'admin' }} />);
     await screen.findByText(/automatic · 4 kB · 1 database/);
     expect(await axe(container, NO_COLOUR)).toHaveNoViolations();
     press('Make one now');
@@ -48,7 +48,7 @@ describe('backups', () => {
 
   it('one that is not whole cannot be used', async () => {
     withKeep({ list: [{ name: 'b', at: 1, by: 'system', kind: 'auto', files: [], bytes: 0, broken: true }] });
-    show(<AdminBackups />);
+    show(<AdminBackups me={{ role: 'admin' }} />);
     await screen.findByText('not complete, it cannot be used');
     expect(screen.getByRole('button', { name: /^Go back to / }).disabled).toBe(true);
   });
@@ -57,7 +57,7 @@ describe('backups', () => {
     withKeep({ retention: { runDays: 365, recordDays: 200, callDays: 0 } });
     api.setRetention = vi.fn().mockResolvedValue({});
     api.cleanNow = vi.fn().mockResolvedValue({ at: 1, rows: 1200, freed: 5 * 1024 * 1024 });
-    show(<AdminBackups />);
+    show(<AdminBackups me={{ role: 'admin' }} />);
     const diaries = await screen.findByLabelText(/^Diaries/);
     expect(diaries.selectedOptions[0].textContent).toBe('200 days');
     expect(screen.getByLabelText(/^List of the calls/).selectedOptions[0].textContent).toBe('Forever');
@@ -77,17 +77,20 @@ describe('people', () => {
     api.users = vi.fn().mockResolvedValue([person('ann', { role: 'admin' }), person('bob', { status: 'pending', hasPassword: false, invitedUntil: 1 }), person('cat', { secondFactor: true })]);
     api.inviteAgain = vi.fn().mockResolvedValue(person('bob', { inviteCode: 'AAAAA-BBBBB', invitedUntil: later }));
     api.createUser = vi.fn().mockResolvedValue(person('dan', { inviteCode: 'CCCCC-DDDDD', invitedUntil: later }));
+    api.adminRoles = vi.fn().mockResolvedValue({ roles: [], groups: {}, needs: {}, rights: [] });
+    api.person = vi.fn(async (id) => about(id, id === 'bob' ? { status: 'pending', hasPassword: false, invitedUntil: 1 } : { secondFactor: true }));
     api.resetSecondFactor = vi.fn().mockResolvedValue({});
     api.setAdminSecurity = vi.fn().mockResolvedValue({});
   });
-  const row = async (id) => within((await screen.findByLabelText(`Role of ${id}@example.test`)).closest('tr'));
+  const about = (id, more) => ({ user: person(id, { rights: [], ...more }), projects: [], sessions: [], keys: [], activity: [], may: { change: true, takeOver: true, administer: true, rights: [] } });
+  const open = async (id) => { fireEvent.click(await screen.findByRole('button', { name: `${id}@example.test` })); await screen.findByRole('heading', { name: new RegExp(id) }); };
 
   it('an invitation shows its code once, and a new one can be made', async () => {
-    show(<AdminUsers me={{ id: 'ann' }} />);
-    const bob = await row('bob');
-    expect(bob.getByText('the code is no longer good')).toBeTruthy();
-    expect(bob.queryByRole('button', { name: 'New password' })).toBeNull();
-    fireEvent.click(bob.getByRole('button', { name: 'New code' }));
+    show(<AdminUsers me={{ id: 'ann', role: 'admin' }} />);
+    await open('bob');
+    expect(screen.getByText('the code is no longer good')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'New password' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'New code' }));
     const box = await screen.findByRole('dialog', { name: 'Invitation for bob@example.test' });
     expect(box.textContent).toContain('AAAAA-BBBBB');
     expect(await axe(box, NO_COLOUR)).toHaveNoViolations();
@@ -96,28 +99,29 @@ describe('people', () => {
   });
 
   it('a lost phone is taken off after a question', async () => {
-    show(<AdminUsers me={{ id: 'ann' }} />);
-    fireEvent.click((await row('cat')).getByRole('button', { name: 'Lost phone' }));
+    show(<AdminUsers me={{ id: 'ann', role: 'admin' }} />);
+    await open('cat');
+    fireEvent.click(screen.getByRole('button', { name: 'Lost phone' }));
     expect(api.resetSecondFactor).not.toHaveBeenCalled();
     yes('Turn it off');
     await waitFor(() => expect(api.resetSecondFactor).toHaveBeenCalledWith('cat'));
   });
 
   it('who must have a second factor is one choice', async () => {
-    show(<AdminUsers me={{ id: 'ann' }} />);
+    show(<AdminUsers me={{ id: 'ann', role: 'admin' }} />);
     fireEvent.change(await screen.findByLabelText('Second factor'), { target: { value: 'admins' } });
     await waitFor(() => expect(api.setAdminSecurity).toHaveBeenCalledWith({ secondFactor: 'admins' }));
   });
 });
 
 describe('what comes from outside', () => {
-  it('the computers of this network are listed by an administrator only', async () => {
+  it('the computers of this network are listed by who looks after ISL only', async () => {
     api.setInsideHosts = vi.fn().mockResolvedValue({});
     const { unmount } = render(<Webhooks toast={vi.fn()} />);
     await screen.findByText('https://example.com/hook');
     expect(screen.queryByLabelText(/Computers of this network/)).toBeNull();
     unmount();
-    const { container } = render(<Webhooks toast={vi.fn()} isAdmin />);
+    const { container } = render(<Webhooks toast={vi.fn()} mayConfigure />);
     const field = await screen.findByLabelText(/Computers of this network/);
     expect(field.value).toBe('chat.local');
     fireEvent.change(field, { target: { value: 'chat.local, 10.0.0.4:80' } });

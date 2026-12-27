@@ -12,6 +12,9 @@ import AdminUsers from './AdminUsers.jsx';
 import { navCatalog } from '../../nav.js';
 import { invalidateResource } from '../../hooks.js';
 import { setLocale } from '../../i18n.js';
+import AdminRoles from './AdminRoles.jsx';
+import { RIGHTS } from '../../rights.js';
+import { CAPABILITY_GROUPS, NEEDS, ROLE_CAPS } from '../../../../src/platform/capabilities.js';
 
 const noop = () => {};
 const person = (id, more = {}) => ({ id, email: `${id}@example.com`, name: '', role: 'user', status: 'active', hasPassword: true, createdAt: 1, updatedAt: 1, lastLogin: null, ...more });
@@ -129,18 +132,109 @@ describe('the databases', () => {
 });
 
 describe('people', () => {
-  it('never lets the last administrator step down', async () => {
-    render(<AdminUsers me={{ id: 'bob' }} />);
-    expect((await screen.findByLabelText('Role of ann@example.com')).disabled).toBe(true);
-    expect(screen.getByLabelText('Role of bob@example.com').disabled).toBe(false);
+  const admin = { id: 'ann', role: 'admin' };
+  const about = (more = {}) => ({
+    user: person('bob', { rights: [], secondFactor: false }), sessions: [], keys: [], activity: [], may: { change: true, takeOver: true, administer: true, rights: Object.keys(RIGHTS) },
+    projects: [{ id: 'shop', name: 'Shop', closed: false, role: 'operator', roleName: 'operator', from: 'usual', until: null, capabilities: [], usual: 'operator', usualName: 'operator', mayChange: true }], ...more,
+  });
+  beforeEach(() => {
+    location.hash = '#/admin';
+    Object.assign(api, {
+      adminSecurity: vi.fn().mockResolvedValue({ secondFactor: 'nobody' }),
+      adminRoles: vi.fn().mockResolvedValue({ roles: [{ id: 'viewer', name: 'viewer', capabilities: [], builtIn: true, held: 0 }, { id: 'release', name: 'Release manager', capabilities: [], builtIn: false, held: 1 }], groups: CAPABILITY_GROUPS, needs: NEEDS, rights: [] }),
+      person: vi.fn().mockResolvedValue(about()),
+      givePersonRole: vi.fn().mockResolvedValue({}), takePersonRole: vi.fn().mockResolvedValue({ removed: 1 }),
+    });
+  });
+  const openBob = async (me = admin) => { render(<AdminUsers me={me} />); fireEvent.click(await screen.findByRole('button', { name: 'bob@example.com' })); return screen.findByRole('heading', { name: /bob@example.com/ }); };
+
+  it('are found by a word, by kind and by state, and the choice stays in the address', async () => {
+    render(<AdminUsers me={admin} />);
+    await screen.findByRole('button', { name: 'bob@example.com' });
+    fireEvent.change(screen.getByLabelText('Find a person'), { target: { value: 'ANN' } });
+    expect(screen.queryByRole('button', { name: 'bob@example.com' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('1 of 2 shown');
+    expect(location.hash).toContain('q=ANN');
+    fireEvent.change(screen.getByLabelText('Kind of account'), { target: { value: 'viewer' } });
+    expect(screen.getByText('Nobody like this')).toBeTruthy();
+  });
+
+  it('never lets the last administrator step down, or be suspended', async () => {
+    api.person.mockResolvedValue(about({ user: person('ann', { role: 'admin', rights: Object.keys(RIGHTS) }), projects: [] }));
+    render(<AdminUsers me={{ id: 'bob', role: 'admin' }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'ann@example.com' }));
+    expect((await screen.findByLabelText(/Kind of account/)).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Suspend' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
   it('asks before it deletes an account', async () => {
-    render(<AdminUsers me={{ id: 'ann' }} />);
-    const row = (await screen.findByLabelText('Role of bob@example.com')).closest('tr');
-    fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    await openBob();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(api.deleteUser).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.deleteUser).toHaveBeenCalledWith('bob'));
+  });
+
+  it('sends only what was changed, and starts from no right for who was an administrator', async () => {
+    await openBob();
+    fireEvent.click(screen.getByLabelText(/^Data/));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateUser).toHaveBeenCalledWith('bob', { rights: ['data.manage'] }));
+  });
+
+  it('takes the rights of an administrator away with the kind of account', async () => {
+    api.person.mockResolvedValue(about({ user: person('bob', { role: 'admin', rights: Object.keys(RIGHTS) }) }));
+    await openBob();
+    fireEvent.change(screen.getByLabelText(/Kind of account/), { target: { value: 'user' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateUser).toHaveBeenCalledWith('bob', { role: 'user', rights: [] }));
+  });
+
+  it('give and take away the role in one project, also until a day', async () => {
+    await openBob();
+    fireEvent.click(screen.getByRole('button', { name: 'Change the role in Shop' }));
+    fireEvent.change(await screen.findByLabelText('Role'), { target: { value: 'release' } });
+    fireEvent.change(screen.getByLabelText('Until (optional)'), { target: { value: '2099-01-31' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[1]);
+    await waitFor(() => expect(api.givePersonRole).toHaveBeenCalledWith('bob', 'shop', 'release', '2099-01-31'));
+  });
+
+  it('show nothing to press on who may do more', async () => {
+    api.person.mockResolvedValue(about({ may: { change: false, takeOver: false, administer: false, rights: ['users.manage'] }, projects: [] }));
+    await openBob({ id: 'x', role: 'user', rights: ['users.manage'] });
+    expect(screen.getByText(/This person may do more than you/)).toBeTruthy();
+    expect(screen.getAllByRole('button').map((b) => b.textContent.trim())).toEqual(['All the people']);
+  });
+});
+
+describe('the roles a company makes', () => {
+  beforeEach(() => Object.assign(api, {
+    adminRoles: vi.fn().mockResolvedValue({ roles: [{ id: 'viewer', name: 'viewer', description: '', capabilities: ROLE_CAPS.viewer, builtIn: true, held: 2 }, { id: 'release', name: 'Release manager', description: '', capabilities: ['project.read', 'deploy.promote'], builtIn: false, held: 1 }], groups: CAPABILITY_GROUPS, needs: NEEDS, rights: [] }),
+    createRole: vi.fn().mockResolvedValue({ id: 'x' }), updateRole: vi.fn().mockResolvedValue({ id: 'release' }),
+  }));
+
+  it('begin from a copy, and what is ticked brings what it needs', async () => {
+    render(<AdminRoles me={{ role: 'admin' }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy Release manager' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Helper' } });
+    const reads = screen.getByLabelText('read the code and the changes');
+    expect(reads.checked).toBe(false);
+    fireEvent.click(screen.getByLabelText('ask the assistant'));
+    expect([reads.checked, reads.disabled]).toEqual([true, true]);
+    fireEvent.click(screen.getByLabelText('release the changes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create the role' }));
+    await waitFor(() => expect(api.createRole).toHaveBeenCalledWith({ name: 'Helper', description: '', capabilities: ['project.read', 'chat.use', 'code.read'] }));
+  });
+
+  it('are only read by who is not an administrator, and the ones of ISL are never changed', async () => {
+    const { unmount } = render(<AdminRoles me={{ role: 'admin' }} />);
+    await screen.findByRole('button', { name: 'Change Release manager' });
+    expect(screen.queryByRole('button', { name: 'Change Can look' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete Release manager' })).toBeNull(); // somebody has it
+    unmount();
+    render(<AdminRoles me={{ role: 'user', rights: ['users.manage'] }} />);
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

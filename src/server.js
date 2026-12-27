@@ -1,4 +1,4 @@
-import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, rejectOtherProject, requireSession, sameOrigin } from './platform/accessPolicy.js';
+import { enforceAccess, eventFor, overrideOf, rejectForeignOrigin, rejectOtherProject, requireFreshPassword, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import { can } from './platform/rbac.js';
 import { listBefore, listLimit } from './platform/limits.js';
 import { hasToEnrol } from './platform/secondFactor.js';
@@ -97,7 +97,7 @@ import { checkSchemaIntegrity, findSchemaFiles, parsePrismaModels } from './runt
 import { restartService, rebuildService, serviceLogs, startService, stopService } from './runtime/compose.js';
 import { setManagerEnabled, startManagers, stopManagers } from './managers/index.js';
 import { log } from './logger.js';
-import { requireAdmin } from './platform/authMiddleware.js';
+import { requireRight } from './platform/authMiddleware.js';
 import { SHUTDOWN_EXIT_CODE } from './core/shutdownCode.js';
 import { approveProposal, applyProposal, rejectProposal } from './apply.js';
 import { verifyProposal } from './sandbox/verifier.js';
@@ -135,6 +135,7 @@ app.use(attachUser);
 // caller's role must allow the operation. The platform routes are mounted right after.
 app.use(requireSession);
 app.use(enforceAccess);
+app.use(requireFreshPassword);
 app.use(rejectOtherProject);
 app.use(refuseNoTeam);
 
@@ -217,7 +218,7 @@ app.get('/api/state', wrap(async (req, res) => {
     // so /api/state only needs a modest seed for a cold load — not the whole tail on
     // every refetch. This is the single biggest slice of a payload that was fetched
     // several times a second during an iteration.
-    events: listEvents(60).map((e) => eventFor(req.user, e)),
+    events: listEvents(60).map((e) => eventFor(req.user, e)).filter(Boolean),
     metrics: computeMetrics(),
     managers: { briefs: getAllManagerBriefs(), messages: listManagerMessages(30) },
     plans: { list: listPlans(20), byCriticality: countPlansByCriticality() },
@@ -273,7 +274,7 @@ app.post('/api/control/restart-loop', wrap((_req, res) => ok(res, controller.res
  *    è a metà, la dashboard vede una connessione caduta e non sa se l'arresto è avvenuto.
  * 4. l'uscita, dopo un istante, con il codice concordato con il supervisore.
  */
-app.post('/api/control/shutdown', requireAdmin, wrap((_req, res) => {
+app.post('/api/control/shutdown', requireRight('platform.settings'), wrap((_req, res) => {
   const teams = stopTeams(true);
   const wasLooping = controller.looping;
   controller.stop();
@@ -413,9 +414,9 @@ app.post('/api/backlog/survey', wrap(async (_req, res) => ok(res, await survey({
 app.get('/api/iterations/:id/events', wrap((req, res) => {
   const it = getIteration(Number(req.params.id));
   if (!it) throw Object.assign(new Error('Not found'), { status: 404 });
-  ok(res, eventsOfRun(it).map((e) => eventFor(req.user, e)));
+  ok(res, eventsOfRun(it).map((e) => eventFor(req.user, e)).filter(Boolean));
 }));
-app.get('/api/events', wrap((req, res) => ok(res, listEvents(listLimit(req.query.limit, 200), listBefore(req.query.before)).map((e) => eventFor(req.user, e)))));
+app.get('/api/events', wrap((req, res) => ok(res, listEvents(listLimit(req.query.limit, 200), listBefore(req.query.before)).map((e) => eventFor(req.user, e)).filter(Boolean))));
 // What an agent was told, asked, read and decided, word for word. It quotes the code: only who may read that sees it.
 app.get('/api/conversations', wrap((req, res) => {
   const [runId, iterationId] = [req.query.run, req.query.iteration].map((v) => (v === undefined ? null : Number(v)));
@@ -450,10 +451,17 @@ mountManagerRoutes(app, { wrap, managers: () => managersRef, setManagerEnabled, 
 
 app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(listLimit(req.query.limit, 40), listBefore(req.query.before)))));
 
+/** A run as an auditor sees it: what was done, by whom and how it went. The change itself, and the lines that were quoted from it, are code. */
+const withoutCode = ({ diff, pendingDiff, ...run }) => ({
+  ...run, codeHidden: true, looks: [],
+  phases: run.phases.map((p) => ({ ...p, result: null })),
+  tasks: run.tasks.map((t) => ({ ...t, steps: [], proof: t.proof && { status: t.proof.status } })),
+});
 app.get('/api/iterations/:id', wrap((req, res) => {
   const it = getIteration(Number(req.params.id), { withDiff: true });
   if (!it) throw Object.assign(new Error('Not found'), { status: 404 });
-  ok(res, { ...it, phases: listPhases(it.id), tasks: listTasks(it.id), looks: looksOfRun(it.id) });
+  const run = { ...it, codeHidden: false, phases: listPhases(it.id), tasks: listTasks(it.id), looks: looksOfRun(it.id) };
+  ok(res, can(ACTIVE_PROJECT_ID, req.user, 'code.read') ? run : withoutCode(run));
 }));
 
 /* How the pages look, before a change and after it. */
@@ -840,11 +848,14 @@ wss.on('connection', (ws, req) => {
   // A page that comes back says up to where it had read, and gets the rest before anything new.
   const asked = new URL(req.url, 'http://isl').searchParams;
   const missed = asked.has('after') ? missedSince(asked.get('boot'), asked.get('after')) : null;
-  ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: controller.state(), boot, seq: lastSeq() - (missed?.length ?? 0), missed: missed?.length ?? null }));
+  ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: can(ACTIVE_PROJECT_ID, ws.user, 'project.read') ? controller.state() : null, boot, seq: lastSeq() - (missed?.length ?? 0), missed: missed?.length ?? null }));
   missed?.forEach((event) => tell(ws, event));
 });
 
-const tell = (ws, event) => { if (ws.user && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ ...eventFor(ws.user, event), seq: event.seq })); };
+const tell = (ws, event) => {
+  const said = ws.user && ws.readyState === ws.OPEN && eventFor(ws.user, event);
+  if (said) ws.send(JSON.stringify({ ...said, seq: event.seq }));
+};
 bus.on('event', (raw) => {
   const event = keepEvent(raw);
   for (const ws of wss.clients) tell(ws, event);
@@ -889,7 +900,7 @@ setInterval(() => {
   } catch {
     return; // never let a serialisation hiccup take the heartbeat down
   }
-  for (const ws of wss.clients) if (ws.readyState === ws.OPEN) ws.send(payload);
+  for (const ws of wss.clients) if (ws.readyState === ws.OPEN && can(ACTIVE_PROJECT_ID, ws.user, 'project.read')) ws.send(payload);
 }, 5000).unref();
 
 // Platform boot MUST run first: it opens the active project's SQLite database

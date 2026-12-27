@@ -22,7 +22,7 @@ export default function Contracts({ contracts: c }) {
   return (
     <section className="card">
       <CardHead title={tr('What they ask each other')} level={3}>
-        {can('loop.run') && <button type="button" className="btn-ghost" disabled={busy} onClick={async () => { if (await act(api.tryServices)) invalidateResource('services'); }}>{busy ? <Spinner /> : <Icon name="play" />} {tr('Try them now')}</button>}
+        {can('services.run') && <button type="button" className="btn-ghost" disabled={busy} onClick={async () => { if (await act(api.tryServices)) invalidateResource('services'); }}>{busy ? <Spinner /> : <Icon name="play" />} {tr('Try them now')}</button>}
       </CardHead>
       <p className="px-4 pt-3 text-[12px] text-slate-500">
         {tr('Read from the code. Trying them sends only requests that change nothing, to the services running on this computer.')}

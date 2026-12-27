@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS projects (
   color        TEXT NOT NULL DEFAULT 'brand',
   archived     INTEGER NOT NULL DEFAULT 0,
   context_ready INTEGER NOT NULL DEFAULT 0,    -- has the Context Manager onboarded it?
+  closed       INTEGER NOT NULL DEFAULT 0,     -- only who was given a role in it sees it (rbac.js)
   created_by   TEXT,
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
@@ -47,6 +48,7 @@ CREATE TABLE IF NOT EXISTS users (
   email        TEXT NOT NULL UNIQUE,
   name         TEXT NOT NULL DEFAULT '',
   role         TEXT NOT NULL DEFAULT 'user',   -- admin | user | viewer
+  rights       TEXT,                           -- JSON: what they may do with ISL itself (rights.js); an admin needs none
   status       TEXT NOT NULL DEFAULT 'pending',-- pending (no password yet) | active | disabled
   pass_hash    TEXT,                           -- scrypt: salt:hash (hex)
   created_at   INTEGER NOT NULL,
@@ -66,9 +68,34 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   ip         TEXT,
-  agent      TEXT
+  agent      TEXT,
+  proved_at  INTEGER                           -- when the password was last typed in it; NULL = when it was opened
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+-- Who holds which role in which project. What somebody is on the platform (admin/user/viewer) is in the users table.
+CREATE TABLE IF NOT EXISTS project_roles (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id TEXT NOT NULL,
+  user_id    TEXT NOT NULL,
+  role       TEXT NOT NULL,
+  granted_at INTEGER NOT NULL,
+  granted_by TEXT,
+  expires_at INTEGER,                 -- after this it counts no more; NULL = until somebody takes it away
+  UNIQUE(project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_project_roles_user ON project_roles(user_id);
+
+-- The roles a company made for itself. They are the same in every project.
+CREATE TABLE IF NOT EXISTS custom_roles (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL UNIQUE,
+  description  TEXT NOT NULL DEFAULT '',
+  capabilities TEXT NOT NULL,         -- JSON: the ones ticked
+  created_at   INTEGER NOT NULL,
+  created_by   TEXT,
+  updated_at   INTEGER NOT NULL
+);
 
 -- Keys for scripts (keys.js): each one acts as the person who made it, with less than they may do.
 CREATE TABLE IF NOT EXISTS api_keys (

@@ -124,7 +124,7 @@ test('every action a manager proposes is in the closed list, and one that is not
   await assert.rejects(doAction({ do: 'run_agent', agent: 'tests' }), /tests is switched off/);
   assert.match(await doAction({ do: 'set_parallel', value: 3 }), /Up to 3/);
   assert.equal(controller.maxParallel, 3);
-  assert.equal(rightsOf({ do: 'agent_off' }).capability, 'scope.write');
+  assert.equal(rightsOf({ do: 'agent_off' }).capability, 'agents.write');
 });
 
 /* ───────────────────────────── who decides ───────────────────────────── */

@@ -8,7 +8,10 @@ import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost }
 import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
   listAudit, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
 import { evidenceable, buildEvidencePack, renderEvidenceHtml, verifyEvidencePack } from '../../core/evidencePack.js';
-import { ROLES, ROLE_CAPS, roleFor, can, grantRole, revokeRole, listProjectRoles } from '../rbac.js';
+import { CAPABILITY_GROUPS } from '../capabilities.js';
+import { accessOf, can, giveRole, listProjectRoles, listRoles, projectIsClosed, takeRole } from '../rbac.js';
+import { hasRight } from '../rights.js';
+import { getUser, listUsers } from '../users.js';
 import { getPolicy, setPolicy, validatePolicy, simulate, OUTCOMES, CONDITIONS } from '../../core/policy.js';
 import { budgetState, setBudget, getRates, setRates, usageBreakdown, efficiency } from '../../core/costMeter.js';
 import { buildGoldenSet, getGoldenSet, scoreConfig, compareConfigs } from '../../core/evalHarness.js';
@@ -29,7 +32,7 @@ import { dismissInjection, listInjections } from '../../core/untrusted.js';
 import { remoteByDefault } from '../../core/modelPlace.js';
 import { sealToFile } from '../archive.js';
 import { listLimit, sinceDays } from '../limits.js';
-import { requireAdmin } from '../authMiddleware.js';
+import { requireRight } from '../authMiddleware.js';
 
 /** A denominator that fails must not take the whole cost report with it. */
 const safeCount = (fn) => { try { return fn() || 0; } catch { return 0; } };
@@ -116,8 +119,8 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.get('/api/governance/webhooks', wrap((req, res) => {
     const mail = mailServer();
     res.json({
-      hooks: webhooksFor({ writer: can(ACTIVE_PROJECT_ID, req.user, 'governance.write') }), events: WEBHOOK_EVENTS, kinds: Object.keys(KINDS),
-      insideHosts: insideHosts(), digest: digestSending(), mailReady: !!mail.host, mail: req.user?.role === 'admin' ? mail : null,
+      hooks: webhooksFor({ writer: can(ACTIVE_PROJECT_ID, req.user, 'connections.write') }), events: WEBHOOK_EVENTS, kinds: Object.keys(KINDS),
+      insideHosts: insideHosts(), digest: digestSending(), mailReady: !!mail.host, mail: hasRight(req.user, 'platform.settings') ? mail : null,
     });
   }));
   app.post('/api/governance/webhooks', wrap(async (req, res) => {
@@ -126,14 +129,14 @@ export function mountGovernanceRoutes(app, { wrap }) {
     res.json(added);
   }));
   // The server the emails are sent through. It belongs to who runs ISL, like the hosts inside the network.
-  app.put('/api/governance/webhooks/mail', requireAdmin, wrap((req, res) => res.json(setMailServer(req.body || {}, actorOf(req)))));
+  app.put('/api/governance/webhooks/mail', requireRight('platform.settings'), wrap((req, res) => res.json(setMailServer(req.body || {}, actorOf(req)))));
   app.put('/api/governance/webhooks/digest', wrap((req, res) => {
     const next = setDigestSending(req.body || {});
     audit('governance.digest_changed', { actor: actorOf(req), detail: { every: next.every, hour: next.hour, weekday: next.weekday } });
     res.json(next);
   }));
   // The computers of this network that may be called. It opens the network of whoever runs ISL, so it is for an administrator.
-  app.put('/api/governance/webhooks/inside', requireAdmin, wrap((req, res) => {
+  app.put('/api/governance/webhooks/inside', requireRight('platform.settings'), wrap((req, res) => {
     const hosts = setInsideHosts(req.body?.hosts);
     audit('governance.inside_hosts_changed', { actor: actorOf(req), detail: { hosts } });
     res.json({ insideHosts: hosts });
@@ -311,7 +314,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
 
   app.post('/api/governance/cost/budget', wrap((req, res) => {
     const actor = req.user?.email || req.user?.id || 'system';
-    if (!can(ACTIVE_PROJECT_ID, req.user, 'governance.write')) {
+    if (!can(ACTIVE_PROJECT_ID, req.user, 'budget.write')) {
       return res.status(403).json({ error: 'your role in this project cannot change the budget' });
     }
     try { res.json(setBudget(req.body || {}, actor)); }
@@ -320,7 +323,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
 
   app.post('/api/governance/cost/rates', wrap((req, res) => {
     const actor = req.user?.email || req.user?.id || 'system';
-    if (!can(ACTIVE_PROJECT_ID, req.user, 'governance.write')) {
+    if (!can(ACTIVE_PROJECT_ID, req.user, 'budget.write')) {
       return res.status(403).json({ error: 'your role in this project cannot change rates' });
     }
     res.json(setRates(req.body || {}, actor));
@@ -374,33 +377,30 @@ export function mountGovernanceRoutes(app, { wrap }) {
 
   /* -------------------------- roles & separation of duties -------------------------- */
 
-  // Who holds which role in the active project, and what each role can actually do.
+  // Who holds which role in the open project, what each role allows, and what you may do here.
   app.get('/api/governance/roles', wrap((req, res) => {
+    const { role, roleName, capabilities } = accessOf(ACTIVE_PROJECT_ID, req.user);
+    const roles = listRoles();
     res.json({
       projectId: ACTIVE_PROJECT_ID,
-      roles: ROLES,
-      capabilities: ROLE_CAPS,
+      closed: projectIsClosed(ACTIVE_PROJECT_ID),
+      roles: roles.map((r) => r.id),
+      names: Object.fromEntries(roles.map((r) => [r.id, r.name])),
+      capabilities: Object.fromEntries(roles.map((r) => [r.id, r.capabilities])),
+      groups: CAPABILITY_GROUPS,
       grants: listProjectRoles(ACTIVE_PROJECT_ID),
-      you: { role: roleFor(ACTIVE_PROJECT_ID, req.user), canDecide: can(ACTIVE_PROJECT_ID, req.user, 'review.decide') },
+      you: { role, roleName, capabilities, canDecide: capabilities.includes('review.decide') },
+      // Who can be given one here. The accounts are managed elsewhere: this is only their names.
+      people: capabilities.includes('roles.write') ? listUsers().filter((u) => u.role !== 'admin' && u.status !== 'disabled').map(({ id, name, email, role: kind }) => ({ id, name, email, kind })) : [],
     });
   }));
 
+  // Giving roles is itself something that is given: see `giveRole` for what nobody may hand out.
   app.post('/api/governance/roles', wrap((req, res) => {
-    const actor = req.user?.email || req.user?.id || 'system';
-    // Granting roles is itself a privileged act — an operator must not be able to promote themselves.
-    if (!can(ACTIVE_PROJECT_ID, req.user, 'roles.write')) {
-      return res.status(403).json({ error: 'your role in this project cannot grant roles' });
-    }
-    const { userId, role } = req.body || {};
+    const { userId, role, until } = req.body || {};
     if (!userId || !role) return res.status(400).json({ error: 'userId and role are required' });
-    res.json(grantRole(ACTIVE_PROJECT_ID, userId, role, actor));
+    return res.json(giveRole(ACTIVE_PROJECT_ID, req.user, getUser(userId), role, { until }));
   }));
 
-  app.delete('/api/governance/roles/:userId', wrap((req, res) => {
-    const actor = req.user?.email || req.user?.id || 'system';
-    if (!can(ACTIVE_PROJECT_ID, req.user, 'roles.write')) {
-      return res.status(403).json({ error: 'your role in this project cannot revoke roles' });
-    }
-    res.json(revokeRole(ACTIVE_PROJECT_ID, req.params.userId, actor));
-  }));
+  app.delete('/api/governance/roles/:userId', wrap((req, res) => res.json(takeRole(ACTIVE_PROJECT_ID, req.user, getUser(req.params.userId)))));
 }
