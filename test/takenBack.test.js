@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { outside } from './outsideServer.js';
 import '../src/core/reviewQueue.js';
 import { db } from '../src/db.js';
 import { rejectedComesBack, saysItUndoes, stillIn, undoesOthers, undoneAmong } from '../src/iteration/takenBack.js';
 
 /** Which commit undoes which: read from messages that anybody can write, and from the lines where it matters. */
-const { git, commit } = outside('taken-back');
+const { git, commit, repo } = outside('taken-back');
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 const C = 'c'.repeat(40);
@@ -37,8 +39,8 @@ test('a commit that undoes an undoing brings the change back, and one that is no
 
 test('the lines say it even where the message does not', async () => {
   const start = git(['rev-parse', 'HEAD']);
-  const rejected = commit('pay.js', 'export const fee = 12;\n}\n', 'a fee nobody wanted');
-  const removed = commit('pay.js', '}\n', 'Tidy up');
+  const rejected = commit('pay.js', 'export const price = 3;\nexport const fee = 12;\n}\n', 'a fee nobody wanted');
+  const removed = commit('pay.js', 'export const cost = 3;\n}\n', 'Tidy up');
   const other = commit('other.js', 'export const other = 1;\n');
   assert.equal(stillIn(rejected, rejected, start), true);
   assert.equal(stillIn(rejected, removed, start), false, 'a bracket is in every file');
@@ -66,6 +68,17 @@ test('what a rejected change took away counts, and so does a file with no lines 
   const picture = commit('logo.png', 'PNG\u0000\u0001', 'a picture');
   const other = commit('logo.png', 'PNG\u0000\u0002', 'another');
   assert.equal(stillIn(picture, other, before), true, 'nobody can tell from its lines');
+  const words = commit('logo.png', 'a text now, with a line\n', 'no picture');
+  assert.equal(stillIn(words, other, before), true, 'nor from the lines of what goes out');
+
+  const run = (file, message) => { git(['update-index', '--chmod=+x', file]); git(['commit', '-q', '-m', message]); return git(['rev-parse', 'HEAD']); };
+  commit('run.sh', 'echo one of them\n');
+  const plain = commit('run.sh', 'echo another one\n');
+  fs.writeFileSync(path.join(repo, 'run.sh'), 'echo another one\necho and a third\n'); git(['add', 'run.sh']);
+  const open = run('run.sh', 'anybody can run it');
+  fs.writeFileSync(path.join(repo, 'run.sh'), 'echo another one\necho something else\n'); git(['add', 'run.sh']);
+  const later = run('run.sh', 'the line is gone, the permission is not');
+  assert.equal(stillIn(open, later, plain), true);
   db.prepare(REJECTED).run('a picture', picture);
   assert.equal(await rejectedComesBack({ from: picture, to: other }), 'a picture');
 });

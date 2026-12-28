@@ -66,20 +66,27 @@ const patch = (...what) => ['-c', 'core.quotePath=false', ...what.slice(0, 1), '
 const worth = (l) => l.length > 5 && /\w/.test(l); // a bracket is in every file
 const texts = (lines) => new Set(lines.map((l) => l.text.trim()).filter(worth));
 
-/** file → the lines a change puts in it and takes from it. One with nothing to compare (a picture, a permission) has none. */
-function linesOf(diff) {
-  const files = new Map([...unshown(diff), ...[...diff.matchAll(/^ (?:mode change \d+ => \d+|(?:create|delete) mode \d+) (.+)$/gm)].map((m) => m[1])].map((f) => [f, { in: new Set(), out: new Set() }]));
-  for (const f of readDiff(diff)) if (f.path) files.set(f.path, { in: texts(f.added), out: texts(f.removed) });
+/** file → what a change does to it: the lines it puts in and takes out, and the permissions it gives. */
+function doneIn(diff) {
+  const files = new Map();
+  const of = (f) => files.get(f) ?? files.set(f, { in: new Set(), out: new Set(), mode: null }).get(f);
+  for (const f of unshown(diff)) of(f);
+  for (const [, mode, f] of diff.matchAll(/^ ?(?:mode change (\d+ => \d+)|(?:create|delete) mode \d+) (.+)$/gm)) of(f).mode = mode ?? null;
+  for (const f of readDiff(diff)) if (f.path) Object.assign(of(f.path), { in: texts(f.added), out: texts(f.removed) });
   return files;
 }
 const shares = (a, b) => [...a].some((l) => b.has(l));
+const dark = (x) => !x.in.size && !x.out.size; // a picture, or lines too short to tell: nothing to compare, so it may be the same
 /** Whether `all` does, in the same file, something that `one` does: a check that was taken away counts like a line that was added. */
-const does = (all, one) => [...one].some(([file, mine]) => { const theirs = all.get(file); return !!theirs && ((!mine.in.size && !mine.out.size) || shares(mine.in, theirs.in) || shares(mine.out, theirs.out)); });
+const does = (all, one) => [...one].some(([file, mine]) => {
+  const theirs = all.get(file);
+  return !!theirs && (dark(mine) || dark(theirs) || (mine.mode && mine.mode === theirs.mode) || shares(mine.in, theirs.in) || shares(mine.out, theirs.out));
+});
 
 /** Whether something this commit did is still done between `base` and `target`: then it is not undone, whatever is written. */
 export function stillIn(sha, target, base) {
   try {
-    return does(linesOf(git([...patch('diff', base, target), '--'])), linesOf(git([...patch('show', '--format=', sha), '--'])));
+    return does(doneIn(git([...patch('diff', base, target), '--'])), doneIn(git([...patch('show', '--format=', sha), '--'])));
   } catch { return true; } // not knowing is not a yes
 }
 
@@ -88,12 +95,12 @@ const AT_ONCE = 100;
 export async function rejectedComesBack({ from, to, except = [] }) {
   const rejected = db.prepare("SELECT commit_sha AS sha, title FROM review_queue WHERE status = 'rejected' AND commit_sha IS NOT NULL ORDER BY id DESC").all().filter((r) => /^[0-9a-f]{40}$/.test(r.sha) && !except.includes(r.sha));
   if (!rejected.length) return null;
-  const again = linesOf(await gitAsync([...patch('diff', to, from), '--']));
+  const again = doneIn(await gitAsync([...patch('diff', to, from), '--']));
   const only = again.size < 100 ? [...again.keys()] : []; // a command can be only so long
   for (let i = 0; again.size && i < rejected.length; i += AT_ONCE) {
     const some = rejected.slice(i, i + AT_ONCE);
     const shown = await gitAsync([...patch('log', '--no-walk=unsorted', '--ignore-missing', '-p', '--format=%x1e%H', ...some.map((r) => r.sha)), '--', ...only]);
-    const back = shown.split('\x1e').slice(1).find((one) => does(again, linesOf(one)));
+    const back = shown.split('\x1e').slice(1).find((one) => does(again, doneIn(one)));
     if (back) return some.find((r) => back.startsWith(r.sha))?.title || back.slice(0, 8);
   }
   return null;
