@@ -6,6 +6,7 @@ import AdminUsers from '../components/ship/AdminUsers.jsx';
 import AdminRoles from '../components/ship/AdminRoles.jsx';
 import AdminGroups from '../components/ship/AdminGroups.jsx';
 import AdminCompany from '../components/ship/AdminCompany.jsx';
+import AdminRules from '../components/ship/AdminRules.jsx';
 import AdminBackups from '../components/ship/AdminBackups.jsx';
 import AdminData from '../components/ship/AdminData.jsx';
 import AdminLanguages from '../components/ship/AdminLanguages.jsx';
@@ -20,6 +21,7 @@ export const TABS = [
   ['groups', 'Groups', 'users.manage'],
   ['roles', 'Roles', 'users.manage'],
   ['company', 'Ways in', null],
+  ['rules', 'Company rules', 'company.rules'],
   ['projects', 'Projects', 'projects.manage'],
   ['databases', 'Databases', null],
   ['backups', 'Backups', 'data.manage'],
@@ -63,6 +65,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
       {tab === 'groups' && <AdminGroups me={user} />}
       {tab === 'roles' && <AdminRoles me={user} />}
       {tab === 'company' && <AdminCompany />}
+      {tab === 'rules' && <AdminRules />}
       {tab === 'projects' && <AdminProjects onNavigate={onNavigate} />}
       {tab === 'databases' && <AdminData />}
       {tab === 'backups' && <AdminBackups me={user} />}

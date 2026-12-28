@@ -194,7 +194,7 @@ async function askAgain({ sandbox, i, tasks, taskIds, results, title, explanatio
       siblings: others.map((t) => ({ agent: t.agent, title: t.title, area: t.area })), colleagues: others,
     }));
   } catch (err) {
-    if (signal?.aborted || err.message === 'interrupted' || ['AbortError', 'EgressDenied', 'BudgetReached'].includes(err.name)) throw err;
+    if (signal?.aborted || err.message === 'interrupted' || ['AbortError', 'EgressDenied', 'ModelNotApproved', 'BudgetReached'].includes(err.name)) throw err;
     r = { ok: false, error: err.message, filesChanged: [] };
   }
   results[i] = merged(results[i], r);

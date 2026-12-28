@@ -2,6 +2,7 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { Resource } from '../Resource.jsx';
 import { t as tr } from '../../i18n.js';
+import CompanyAsks from './CompanyAsks.jsx';
 import { useAction, useDraft } from './hooks.js';
 import { Check, Choices, Field, Panel, SaveButton } from './parts.jsx';
 
@@ -11,6 +12,7 @@ const COVERAGE = {
   advisory: 'Every run says how much of the new code the tests cover. Nothing is stopped.',
   enforce: 'A change is undone when the tests cover less than the minimum of its new lines.',
 };
+const COMPANY_MODE = { advisory: 'the new lines are measured', enforce: 'a change is stopped below the minimum of new lines run by a test' };
 const NAMES = {
   off: 'Changes are not checked for this.',
   advisory: 'A name that is used but defined nowhere is written in the log. Nothing is stopped.',
@@ -36,6 +38,10 @@ export function CoverageGate({ toast, canWrite = true }) {
       <Resource {...res} isEmpty={(d) => !d?.modes}>
         {(d) => (
           <>
+            <CompanyAsks asks={[
+              d.company?.mode && d.company.mode !== 'off' && tr(COMPANY_MODE[d.company.mode]),
+              d.company?.minPct != null && tr('at least {n}% of the new lines run by a test', { n: d.company.minPct }),
+            ]} />
             <Choices legend={tr('Tests on new code')} value={form.value.mode} options={modeOptions(d.modes, COVERAGE)} onChange={(mode) => form.set({ mode })} disabled={!canWrite} />
             <div className="flex flex-wrap items-end gap-3">
               <Field label={tr('Minimum covered, in %')} hint={tr('The suggested value is {n}%.', { n: d.defaultMinPct })}>
@@ -105,8 +111,14 @@ export function QualityGates({ toast, canWrite = true }) {
   return (
     <Panel title={tr('Quality bar')} subtitle={tr('What your organisation asks of every change. When a change is refused, the reason names the rule and its value.')}>
       <Resource {...res} isEmpty={(d) => d?.minScore == null}>
-        {() => (
+        {({ company: c }) => (
           <>
+            <CompanyAsks asks={[
+              c?.minScore != null && tr('a score of at least {n}', { n: c.minScore }),
+              c?.maxRisk && (c.maxRisk === 'low' ? tr('a person for anything above a low risk') : tr('a person for anything above a medium risk')),
+              c?.requireTests && tr('a test with every change'),
+              c?.blockOnHighCve && tr('nothing released while a critical vulnerability is open'),
+            ]} />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={tr('Minimum score')} hint={tr('From 0 to 100. A change below it is undone. The minimum in Metrics, Targets counts too: the higher of the two applies.')}>
                 <input type="number" min="0" max="100" className="input" value={form.value.minScore} disabled={!canWrite} onChange={(e) => form.set({ minScore: e.target.value === '' ? '' : Number(e.target.value) })} />

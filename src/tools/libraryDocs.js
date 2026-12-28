@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { asData } from '../core/untrusted.js';
 import { egressPolicy, guardEgress, redactText } from '../core/egress.js';
+import { masker } from '../core/mask.js';
 import { projectRoots } from '../core/projectRoots.js';
 import { get } from '../core/outbound.js';
 import { pageText } from '../iteration/websearch.js';
@@ -95,7 +96,10 @@ export function officialPage(address, policy = egressPolicy()) {
   }
   url.search = ''; //  what a page needs to be found is in its path; the rest is where something could be carried out
   url.hash = '';
-  if (url.pathname.length > 200 || redactText(decodeURIComponent(url.pathname)).count) return { why: 'That address does not look like a page of a manual.' };
+  const page = decodeURIComponent(url.pathname);
+  // Four numbers with dots are a version here, not a computer.
+  const names = /MASKED_(?!ADDRESS_)/.test(masker(policy.alsoHide).mask(page));
+  if (url.pathname.length > 200 || redactText(page).count || names) return { why: 'That address does not look like a page of a manual.' };
   return { url };
 }
 

@@ -1,6 +1,7 @@
 import { ollama, ROLE_KEYS } from '../config.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
+import { isApproved } from './modelCatalogue.js';
 import { detectModels, getModelConfig, setModelConfig, applyModelConfig, testModel } from './models.js';
 
 /**
@@ -43,6 +44,7 @@ const pct = (completed, total) => (total > 0 ? Math.round((completed / total) * 
 export function pullModel(name) {
   const model = String(name || '').trim();
   if (!model) return { started: false, error: 'no model name given' };
+  if (!isApproved(model)) return { started: false, error: `the company has not approved the model ${model}` };
   if (active.has(model)) return { started: false, already: true, state: active.get(model).state };
 
   const state = {

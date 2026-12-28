@@ -41,6 +41,7 @@ export const RIGHTS = {
   'data.manage': ['Data', 'Makes backups and decides how long the data is kept.'],
   'platform.settings': ['ISL itself', 'Changes the menu, the languages and the mail server, and shuts ISL down.'],
   'audit.view': ['Control', 'Sees who did what, who is signed in and the state of the server.'],
+  'company.rules': ['Company rules', 'Decides what every project has to ask at least, which models may be used, and how much each person, group and project may use.'],
 };
 export const hasRight = (user, right) => user?.role === 'admin' || !!user?.rights?.includes(right);
 export const anyRight = (user) => user?.role === 'admin' || !!user?.rights?.length;

@@ -1,8 +1,6 @@
-import { ACTIVE_PROJECT_ID } from '../config.js';
 import { listReviewQueue } from '../core/reviewQueue.js';
 import { notifyOnce } from '../db_iteration.js';
-import { can, sodCheck } from '../platform/rbac.js';
-import { listUsers } from '../platform/users.js';
+import { called, lookAfterReviews, peopleWhoDecide, whoCanDecide } from '../platform/reviewDuty.js';
 import { BaseManager } from './baseManager.js';
 import { threshold } from './policy.js';
 import { debounced, open, short } from './signals.js';
@@ -10,15 +8,7 @@ import { debounced, open, short } from './signals.js';
 const DAY = 86_400_000;
 const days = (ms) => Math.floor(ms / DAY);
 
-/** Who may decide on a change: the right to, not being its author, and not having said yes already. */
-export function whoCanDecide(item, users = listUsers()) {
-  const said = new Set((item.approvals?.given || []).map((g) => String(g.by).trim().toLowerCase()));
-  return users.filter((u) => u.status === 'active' && can(ACTIVE_PROJECT_ID, u, 'review.decide')
-    && sodCheck({ authoredBy: item.authoredBy, decidedBy: u.email }).allowed && !said.has(u.email.toLowerCase()));
-}
-export const called = (u) => u.name?.trim() || u.email.split('@')[0];
-
-/** How long each change has waited, who can decide it, and when to say so again. */
+/** How long each change has waited, who can decide it, who is expected to, and when to say so again. */
 export class ReviewsManager extends BaseManager {
   constructor() {
     super('Reviews', { icon: 'check', accent: 'emerald', role: 'What waits for a decision' });
@@ -32,9 +22,14 @@ export class ReviewsManager extends BaseManager {
       const who = whoCanDecide(first);
       return { summary: who.length ? `on “${short(first.title, 70)}”: ${who.slice(0, 6).map(called).join(', ')}` : `nobody can decide on “${short(first.title, 70)}”` };
     };
-    const recompute = debounced(() => this.analyze());
+    const look = () => {
+      if (this._stopped || !this.isEnabled()) return;
+      try { lookAfterReviews(); } catch (err) { this.reportError('giving out the reviews', err); }
+      this.analyze();
+    };
+    const recompute = debounced(look);
     for (const e of ['review.decided', 'iteration.finished', 'config.changed']) this.on(e, recompute);
-    this.every(30 * 60_000, () => this.analyze());
+    this.every(30 * 60_000, look);
   }
 
   /** The oldest first. */
@@ -45,13 +40,14 @@ export class ReviewsManager extends BaseManager {
     const least = threshold('reviewDays');
     const now = Date.now();
     const old = waiting.filter((r) => now - r.createdAt >= least * DAY);
-    const users = waiting.length ? listUsers() : [];
-    const stuck = waiting.filter((r) => whoCanDecide(r, users).length < Math.max(1, r.approvals?.missing || 1));
+    const people = waiting.length ? peopleWhoDecide() : [];
+    const stuck = waiting.filter((r) => whoCanDecide(r, people).length < Math.max(1, r.approvals?.missing || 1));
     const spent = listReviewQueue({ limit: 100 }).filter((r) => r.decidedAt && r.decision === 'review' && now - r.decidedAt < 30 * DAY).map((r) => r.decidedAt - r.createdAt).sort((a, b) => a - b);
     const usual = spent.length ? spent[Math.floor(spent.length / 2)] : null;
     const stats = {
       toDecide: waiting.length, oldestDays: waiting.length ? days(now - waiting[0].createdAt) : null, waitingTooLong: old.length, nobodyCanDecide: stuck.length,
       usualHours: usual === null ? null : Math.round((usual / 3_600_000) * 10) / 10, highRisk: waiting.filter((r) => r.risk === 'high').length,
+      late: waiting.filter((r) => r.dueAt && r.dueAt <= now).length,
     };
     const recommendations = [];
     let status = waiting.length ? 'watching' : 'idle';

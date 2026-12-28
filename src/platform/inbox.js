@@ -1,12 +1,14 @@
 import { getAllManagerBriefs } from '../db.js';
 import { listRestartable } from '../db_iteration.js';
 import { listReviewQueue } from '../core/reviewQueue.js';
+import { called } from './reviewDuty.js';
+import { getUser } from './users.js';
 import { budgetState } from '../core/costMeter.js';
 import { listQuestions } from '../context/contextDb.js';
 import { listAnomalies } from '../reliability/reliabilityDb.js';
 import { listDeployments } from '../deploy/dora.js';
 import { unlandedWork } from '../iteration/parkWork.js';
-import { getDetected } from '../core/models.js';
+import { getDetected, modelsInUse } from '../core/models.js';
 import { refreshIfStale, withoutModel } from '../core/modelAssignments.js';
 
 /**
@@ -41,12 +43,22 @@ export function modelTrouble(detected) {
   return [];
 }
 
+/** Who is expected to decide on a change, and by when. */
+function forWhom({ assignedTo, dueAt }) {
+  const person = assignedTo && getUser(assignedTo);
+  return person ? { forUser: assignedTo, forName: called(person), dueAt } : {};
+}
+
 const SOURCES = {
   models: () => {
     const detected = getDetected();
     if (detected) refreshIfStale();
     return modelTrouble(detected);
   },
+
+  notApproved: () => modelsInUse().filter((m) => !m.approved).map(({ model, uses }) => ({
+    id: `not-approved:${model}`, kind: 'model', level: 'urgent', ...say('The company has not approved {model}, and it is in use', { model }), detail: uses.join(', '), at: null, to: 'models',
+  })),
 
   agentModels: () => withoutModel().map(({ agent, models }) => ({
     id: `agent-model:${agent}`, kind: 'model', level: 'soon', ...say('None of the models {agent} may use is installed', { agent }), detail: models.join(', '), at: getDetected()?.detectedAt ?? null, to: 'models',
@@ -63,7 +75,7 @@ const SOURCES = {
   },
 
   reviews: () => listReviewQueue({ status: 'pending', limit: 100 })
-    .map((r) => ({ id: `review:${r.id}`, kind: 'review', level: r.risk === 'high' ? 'urgent' : 'soon', ...(r.title ? { title: r.title } : say('Change from run #{id}', { id: r.iterationId })), detail: r.reasons.join(' · '), at: r.createdAt, to: 'review' })),
+    .map((r) => ({ id: `review:${r.id}`, kind: 'review', level: r.risk === 'high' || (r.dueAt && r.dueAt <= Date.now()) ? 'urgent' : 'soon', ...forWhom(r), ...(r.title ? { title: r.title } : say('Change from run #{id}', { id: r.iterationId })), detail: r.reasons.join(' · '), at: r.createdAt, to: 'review' })),
 
   questions: () => listQuestions()
     .filter((q) => !q.answer?.trim() || q.source === 'pending')
@@ -120,6 +132,7 @@ export function collectInbox(sources = SOURCES) {
   const counts = { urgent: 0, soon: 0, whenever: 0 };
   for (const i of items) {
     counts[i.level]++;
+    i.forUser ??= null; // whoever can, unless it was given to one person
     i.title = oneLine(i.title);
     i.detail = i.detail ? oneLine(i.detail, 400) : null;
   }

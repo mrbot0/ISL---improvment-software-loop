@@ -5,7 +5,8 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from './Resource.jsx';
 import { Spinner } from './ui.jsx';
 import Icon from './Icon.jsx';
-import { getLocale, t as tr } from '../i18n.js';
+import { t as tr } from '../i18n.js';
+import { count, money } from './rules/amounts.js';
 import { useAction } from './rules/hooks.js';
 import { Field, Note, Panel } from './rules/parts.jsx';
 import CostRates from './rules/CostRates.jsx';
@@ -14,10 +15,6 @@ import CostRates from './rules/CostRates.jsx';
  * What the models consumed in this period, and the limits on it. A hard limit is the one setting here that
  * stops the fleet, so the page says first whether that happened, and only then offers the numbers to change.
  */
-const count = (n) => new Intl.NumberFormat(getLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(Number(n) || 0);
-const money = (n, currency = 'EUR') => {
-  try { return new Intl.NumberFormat(getLocale(), { style: 'currency', currency }).format(n); } catch { return `${Number(n).toFixed(2)} ${currency}`; }
-};
 const FIELDS = [
   ['softCost', 'Warn me at (money)'], ['hardCost', 'Stop at (money)'],
   ['softTokens', 'Warn me at (tokens)'], ['hardTokens', 'Stop at (tokens)'],
@@ -34,7 +31,7 @@ export default function CostBudget({ toast, canWrite = true }) {
       action={canWrite && res.data?.state && !editing && (
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-ghost" onClick={() => setEditing('limits')}><Icon name="edit" /> {tr('Set the limits')}</button>
-          <button type="button" className="btn-ghost" onClick={() => setEditing('prices')}><Icon name="cost" /> {tr('Set the prices')}</button>
+          {res.data.mayChangeRates && <button type="button" className="btn-ghost" onClick={() => setEditing('prices')}><Icon name="cost" /> {tr('Set the prices')}</button>}
         </div>
       )}
     >
@@ -42,6 +39,7 @@ export default function CostBudget({ toast, canWrite = true }) {
         {(d) => (
           <>
             <Figures state={d.state} />
+            <CompanyLimits limits={d.limits} currency={d.state.currency} />
             {editing === 'limits' && <Limits budget={d.state.budget} toast={toast} onSaved={res.refetch} onClose={() => setEditing(null)} />}
             {editing === 'prices' && <CostRates rates={d.rates} used={d.breakdown?.byModel} toast={toast} onSaved={res.refetch} onClose={() => setEditing(null)} />}
             {d.breakdown?.byPurpose?.length > 0 && (
@@ -85,6 +83,30 @@ function Figures({ state: s }) {
         {s.unpricedCalls === 1 ? tr('1 call has no price: its cost is not included.') : s.unpricedCalls > 1 ? tr('{n} calls have no price: their cost is not included.', { n: s.unpricedCalls }) : ''}
       </p>
     </>
+  );
+}
+
+/** What the company allows this person, their groups and this project. It is on top of the limit above, and set elsewhere. */
+function CompanyLimits({ limits, currency }) {
+  const all = [...(limits?.yours || []).map((l) => [l, l.of === 'person' ? tr('For you') : tr('For the group {name}', { name: l.name })]), ...(limits?.project || []).map((l) => [l, tr('For this project')])];
+  if (!all.length) return null;
+  const parts = (l) => [
+    l.tokens != null && tr('{used} of {max} tokens', { used: count(l.used.tokens), max: count(l.tokens) }),
+    l.cost != null && tr('{used} of {max}', { used: money(l.used.cost, currency), max: money(l.cost, currency) }),
+  ].filter(Boolean).join(' · ');
+  return (
+    <div>
+      <div className="stat-label mb-1.5">{tr('Limits set by the company')}</div>
+      <ul className="space-y-1">
+        {all.map(([l, whose]) => (
+          <li key={l.id} className="flex flex-wrap items-baseline gap-x-2 text-[12px] text-slate-300">
+            <span>{whose}, {l.period === 'month' ? tr('this month') : tr('today')}:</span>
+            <span className="tabular-nums">{parts(l)}</span>
+            {l.reached && <span className="text-rose-300"><Icon name="alert" /> {l.of === 'project' ? tr('reached: no new run starts here') : tr('reached: what you ask waits')}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

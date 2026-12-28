@@ -6,7 +6,7 @@ import { remember } from '../memory/memoryDb.js';
 import { autonomyMode } from './autonomy.js';
 import { sodCheck } from '../platform/rbac.js';
 import { audit } from '../platform/platformDb.js';
-import { applyPolicy, getPolicy } from './policy.js';
+import { applyPolicy, policyInForce } from './policy.js';
 import { protectedViolations, riskAboveGate } from './governance.js';
 import { contractVerdict } from '../iteration/contractDiff.js';
 
@@ -61,7 +61,14 @@ registerSchema(() => {
     files_json     TEXT,
     manual_release TEXT,   -- why it must not be released by itself
     approvals_json TEXT,   -- who approved so far, when more than one person has to
-    decision_note  TEXT
+    decision_note  TEXT,
+    -- See platform/reviewDuty.js. The ids of people.
+    assigned_to    TEXT,
+    assigned_by    TEXT,   -- NULL = ISL chose by itself
+    assigned_at    INTEGER,
+    due_at         INTEGER,
+    reminded_at    INTEGER,
+    handed_json    TEXT    -- who had it before
   );
   CREATE INDEX IF NOT EXISTS idx_review_status ON review_queue(status, id DESC);
   `);
@@ -149,8 +156,9 @@ export function enqueueReview({ iterationId, agent, area, title, commitSha, blas
   const cls = classifyChange({ agent, blast, filesChanged, additions, deletions, files, area, contract, plannedBreaking });
   const { decision, risk, reasons, trust } = cls;
   const status = decision === 'review' ? 'pending' : 'auto';
+  const { version, company } = policyInForce();
   const policyRecord = cls.policy?.matched?.length
-    ? { version: getPolicy().version, outcome: cls.policy.outcome, blocked: !!cls.policyBlocked, approvals: cls.requiredApprovals || 1, matched: cls.policy.matched }
+    ? { version, ...(company ? { company } : {}), outcome: cls.policy.outcome, blocked: !!cls.policyBlocked, approvals: cls.requiredApprovals || 1, matched: cls.policy.matched }
     : null;
   const info = db
     .prepare(
@@ -246,6 +254,8 @@ function rowToItem(r) {
     manualRelease: releaseHold(r)?.reason ?? null,
     approvals: approvalsOf(r),
     note: r.decision_note ?? null,
+    assignedTo: r.assigned_to ?? null, assignedBy: r.assigned_by ?? null, assignedAt: r.assigned_at ?? null, dueAt: r.due_at ?? null,
+    remindedAt: r.reminded_at ?? null, handedOn: parse(r.handed_json, []),
   };
 }
 
@@ -343,6 +353,13 @@ export function decideReview(id, verdict, by = 'operator', { note = '' } = {}) {
   }
   return item;
 }
+
+/** Who is expected to decide. Only if it still waits, and is still with whom it was. @returns whether it was written */
+export const assignTo = (id, { from, to, by, at, dueAt, handed }) => db.prepare(
+  `UPDATE review_queue SET assigned_to = ?, assigned_by = ?, assigned_at = ?, due_at = ?, reminded_at = NULL, handed_json = ?
+   WHERE id = ? AND status = 'pending' AND assigned_to IS ?`,
+).run(to, by, at, dueAt, JSON.stringify(handed), id, from ?? null).changes > 0;
+export const noteReminder = (id, at) => db.prepare('UPDATE review_queue SET reminded_at = ? WHERE id = ?').run(at, id);
 
 /** Summary counts for the dashboard. */
 export function reviewStats() {

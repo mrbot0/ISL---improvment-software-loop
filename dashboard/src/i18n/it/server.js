@@ -829,4 +829,14 @@ export default {
   'Invented data that looks real, with the edge cases and nobody’s personal details.': 'Dati inventati che sembrano veri, con i casi limite e senza i dati di nessuno.',
   'How somebody could attack a design, before it becomes code.': 'Come qualcuno potrebbe attaccare un progetto, prima che diventi codice.',
   'The path of a person through the pages, sketches of the screens, and the pieces to use.': 'La strada di una persona tra le pagine, schizzi delle schermate, e i pezzi da usare.',
+
+  // What the company decides for every project, and who decides on a review
+  'Iterations stopped: the model is not approved': 'Esecuzioni ferme: il modello non è approvato',
+  'The company has not approved {0}. Choose another one, or have it approved.': 'L\'azienda non ha approvato {0}. Scegline un altro, o fallo approvare.',
+  'Your run did not start: your limit is reached': 'La tua esecuzione non è partita: hai raggiunto il tuo limite',
+  '{0}. An administrator can raise it, or wait for the next period.': '{0}. Un amministratore può alzarlo, oppure aspetta il prossimo periodo.',
+  'A review was given to you': 'Ti è stata affidata una revisione', 'A review was handed to you': 'Ti è stata passata una revisione', 'A review is waiting for you': 'Una revisione aspetta te',
+  'A review has nobody again': 'Una revisione è di nuovo senza nessuno', '“{0}”. There are {1} hour(s) to decide.': '“{0}”. Ore per decidere: {1}.',
+  '“{0}”. Who had it cannot decide on it now, and named nobody to stand in for them.': '“{0}”. Chi l\'aveva adesso non può decidere, e non ha indicato un sostituto.',
+  'The time to decide on a review is over (#{0})': 'È finito il tempo per decidere su una revisione (n. {0})', '“{0}”. Nobody else can take it.': '“{0}”. Nessun altro può prenderla.',
 };

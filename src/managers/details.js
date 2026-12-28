@@ -14,7 +14,7 @@ import { languageName } from '../languages.js';
 import { historyOf } from './history.js';
 import { threshold } from './policy.js';
 import { lookAtMemory } from './knowledge.js';
-import { called, whoCanDecide } from './reviews.js';
+import { called, peopleWhoDecide, whoCanDecide } from '../platform/reviewDuty.js';
 
 /**
  * WHAT IS BEHIND WHAT A MANAGER SAYS.
@@ -115,7 +115,8 @@ const BLOCKS = {
   ],
   Reviews() {
     const waiting = listReviewQueue({ status: 'pending', limit: 60 }).reverse();
-    return [table('What waits, from the oldest', ['change', 'days', 'risk', 'who can decide'], waiting.map((r) => [r.title, Math.floor((Date.now() - r.createdAt) / DAY), r.risk, whoCanDecide(r).slice(0, 4).map(called).join(', ') || 'nobody']))];
+    const people = waiting.length ? peopleWhoDecide() : [];
+    return [table('What waits, from the oldest', ['change', 'days', 'risk', 'who can decide'], waiting.map((r) => [r.title, Math.floor((Date.now() - r.createdAt) / DAY), r.risk, whoCanDecide(r, people).slice(0, 4).map(called).join(', ') || 'nobody']))];
   },
   Knowledge() {
     const k = lookAtMemory(undefined, { forgottenDays: threshold('forgottenDays') });

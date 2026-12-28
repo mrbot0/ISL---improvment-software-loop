@@ -175,7 +175,8 @@ CREATE TABLE IF NOT EXISTS notifications (
   title    TEXT NOT NULL,
   body     TEXT,
   link     TEXT,
-  read     INTEGER NOT NULL DEFAULT 0
+  read     INTEGER NOT NULL DEFAULT 0,
+  for_user TEXT                 -- the id of the one person it is for; NULL = everybody
 );
 CREATE INDEX IF NOT EXISTS idx_notif_ts ON notifications(id DESC);
 `);
@@ -936,9 +937,10 @@ export const listTasks = (iterationId) =>
 
 /* ------------------------------ notifications ----------------------------- */
 
-export function notify({ kind, severity = 'info', title, body = null, link = null }) {
-  const r = db.prepare('INSERT INTO notifications (ts, kind, severity, title, body, link) VALUES (?, ?, ?, ?, ?, ?)').run(now(), kind, severity, title, body, link);
-  emit('notice.added', { kind, severity, title, body, link });
+/** @param {string|null} [n.forUser]  the id of the one person it is for: nobody else is told, and no chat of the team */
+export function notify({ kind, severity = 'info', title, body = null, link = null, forUser = null }) {
+  const r = db.prepare('INSERT INTO notifications (ts, kind, severity, title, body, link, for_user) VALUES (?, ?, ?, ?, ?, ?, ?)').run(now(), kind, severity, title, body, link, forUser);
+  emit('notice.added', forUser ? { kind, severity, link, forUser, noticeId: Number(r.lastInsertRowid) } : { kind, severity, title, body, link });
   return Number(r.lastInsertRowid);
 }
 
@@ -954,13 +956,13 @@ export function notify({ kind, severity = 'info', title, body = null, link = nul
  */
 export function notifyOnce({ windowMs = 15 * 60_000, ...n }) {
   const since = now() - windowMs;
-  const dup = db.prepare('SELECT id FROM notifications WHERE title = ? AND ts >= ? LIMIT 1').get(n.title, since);
+  const dup = db.prepare('SELECT id FROM notifications WHERE title = ? AND ts >= ? AND for_user IS ? LIMIT 1').get(n.title, since, n.forUser ?? null);
   if (dup) return null;
   return notify(n);
 }
 
 export const listNotifications = (limit = 50) =>
-  db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT ?').all(limit).map((r) => ({
+  db.prepare('SELECT * FROM notifications WHERE for_user IS NULL ORDER BY id DESC LIMIT ?').all(limit).map((r) => ({
     id: r.id, ts: r.ts, kind: r.kind, severity: r.severity, title: r.title, body: r.body, link: r.link, read: !!r.read,
   }));
 

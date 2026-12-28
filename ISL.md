@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-27:** 301 backend modules (~58,000 lines), 44 dashboard views and 188
-components (~33,400 lines), 409 HTTP endpoints, 76 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-28:** 310 backend modules (~59,000 lines), 44 dashboard views and 196
+components (~34,200 lines), 417 HTTP endpoints, 76 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (409 endpoints) + WebSocket
+                               │ REST (417 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -1032,6 +1032,14 @@ itself.
 ends it, and the item says who approved and how many are missing. A rejection can carry a reason: it is kept with the
 item, written in the audit record, and quoted in the lesson the agent learns from it.
 
+**A change can have a person and a day** (`platform/reviewDuty.js`, *Review → Who decides*). A change that waits for
+somebody waits for nobody. It can be given to one of the people who may decide on it, or taken by one of them, and a
+project can have every new change given to whoever has the fewest: never to its author, never to who is away. The time to
+decide does not count Saturdays and Sundays. When it is over, or the person cannot decide any more, the change goes to
+their substitute, or to the next one, and never back to who already had it. Each person says when they are away and who
+stands in for them, once for all their projects. Being given a change is not a right: whoever could decide still can.
+What is for one person is told only to them (the bell, the email, the notices with the page closed), not to the team's chat.
+
 **Comments on the lines.** A person can write beside a line of the change. If it is rejected, the agent reads the comment
 as the reason; if it is approved, the comment becomes an entry of the backlog. Several proposals can be decided together,
 and everything can be done from the keyboard.
@@ -1079,12 +1087,22 @@ in ISL.
 **It fails closed, and the default is closed.** Modes are `local-only` / `approved-vendors` / `any`,
 defaulting to `local-only`, so an install that upgrades into this feature cannot start sending code
 somewhere new. "Local" is decided by the **resolved hostname**, not the provider's name — an Ollama
-on a shared GPU box is remote and treated as remote.
+on a shared GPU box is remote and treated as remote. The policy is one for every project, so changing it takes the right
+`company.rules` (§26) as well as the one to change the rules of the project that is open.
 
 **Redaction reuses the security gate's own rules.** `SECRET_RULES` and `highEntropyLiterals` are
 imported, never copied: a drifted second copy of those patterns is a credential leaving the building.
 Local calls are ledgered but **not** redacted — degrading a prompt to a model on the operator's own
 machine costs answer quality and protects nothing already read from disk.
+
+**People and customers stay here** (`core/mask.js`). Code is full of people: a test with a real address, a row that was
+exported, a customer code in a comment. Before a call to a model on another machine, email addresses, telephone numbers,
+cards, bank accounts, tax codes and Internet addresses become a name that says only what kind of thing it was
+(`MASKED_EMAIL_3F9A2C`), the same for the same value within the call, and the answer has the values back before anything is
+done with it. Numbers that have a check digit are recognised by it, and the addresses that belong to nobody are left alone.
+Who has the right `company.rules` adds names of customers, or codes where `#` is a digit and `?` a letter (`CUST-######`);
+the others see how many there are, not which. The ledger says how many were hidden in each call, never which. A change that still has one of those names in it is refused by a gate.
+**What it cannot do:** recognise the name of a person in a sentence, if nobody wrote it in the list.
 
 **A tripwire sits under the redactor.** Pattern matching only removes what it recognises, and a
 `.env` of bespoke internal tokens matches nothing. So the contents of forbidden files are
@@ -1175,8 +1193,8 @@ read-only one, `owner` everywhere for an administrator. A role given in one proj
 or until a day; when the day comes the usual one is back, with nobody having to remember. A **closed** project is seen only
 by who was given a role in it, and by administrators: the others do not find it in the list, nor in an event or a number.
 
-**Looking after ISL itself is not a role in a project.** Five rights can be given one by one to somebody who is not an
-administrator (`platform/rights.js`): people, projects, data, ISL itself, control. Each opens its own parts of the Admin
+**Looking after ISL itself is not a role in a project.** Six rights can be given one by one to somebody who is not an
+administrator (`platform/rights.js`): people, projects, data, ISL itself, control, the rules of the company (§26). Each opens its own parts of the Admin
 page. The way back to an old backup, the databases, the roles of the company and the rule on the second factor stay with
 administrators.
 
@@ -1311,6 +1329,36 @@ The names of the changed files are kept with each review, so a rule about paths 
 
 The matched rule ids and the policy version are persisted on the review item, so an evidence pack
 cites the policy that actually held a change. Ships **empty and disabled**.
+
+### What the company asks of every project
+
+In a company somebody answers for eighty projects, and going round them one by one is not an answer. *Admin → Company
+rules* (`core/companyRules.js`, `core/modelCatalogue.js`, `core/spendingLimits.js`) holds in all of them from the next
+change, and has a right of its own, `company.rules`, that is not the one to change the rules of a project.
+
+**What every project has to ask.** The lowest score, the highest risk without a person, a test with every change, no
+release while a critical vulnerability is open, how much of the new code the tests run, files no agent may touch, rules on
+approvals, a person for every release. A project can only be stricter: of two values the stricter counts, the lists of files
+are added up, and the approval rules are read together with its own, also while those are off. The pages of the project say
+what comes from the company. Nothing is asked until somebody writes it.
+
+**Which models may be used.** A list of names, where `*` stands for anything (`qwen3-coder:*`). It is checked where the
+question is asked, not only where a model is chosen: a name in an environment variable, or chosen before the list was made,
+is refused all the same, by the agents, the assistant, the index and the comparisons. ISL says which models in use would be
+left out before saving. Where the code may be sent is another choice (§23).
+
+**Who may use how much.** A limit in tokens or in money, for a day or a month:
+
+| A limit for | Counts | When it is reached |
+|---|---|---|
+| a person | what they ask the assistant, and the runs they start | what they ask waits |
+| a group | all its people together | the same, for all of them |
+| a project | everything done there, the loop included | no new run starts there |
+
+Every limit a call is under has to allow it, on top of the budget of the whole ISL (§27). What the loop does by itself is on
+nobody's account. A limit in money needs the prices of the models: without them it stops nothing, and the page says so.
+While there is one, the prices can be changed only with the right `company.rules`: whoever sets them decides when it is reached.
+Everybody sees the limits they are under and how much is left (*Policy → Costs*).
 
 ## 27. Cost & capacity governance
 
@@ -1752,12 +1800,12 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-409 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+417 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 53 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
-| `admin` | 56 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, menu, system, slow requests |
+| `admin` | 62 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, menu, system, slow requests |
 | `models` | 20 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 13 | plan, promote, drift |
@@ -1766,8 +1814,8 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages |
 | `runs` · `chat` · `dependencies` · `flaky` · `dora` · `memory` | 5 each | |
-| `regression` · `coverage` | 4 each | |
-| 10 other areas | 3 each | |
+| `regression` · `coverage` · `review-queue` | 4 each | |
+| 9 other areas | 3 each | |
 | the other areas | 1 or 2 each | |
 
 Lists of runs, proposals, plans, iterations, events and log lines take `before` (a number) to go back in time; the log
@@ -1794,6 +1842,11 @@ POST /api/admin/scim/key              a new key for the directory of the company
 *    /scim/v2/Users, /scim/v2/Groups  what the directory calls (SCIM 2.0), with that key and nothing else
 GET|PUT /api/admin/security           { secondFactor, passwords, network }: how people get in   (admin)
 PUT  /api/admin/groups/:id/roles/:project  { role }: a role for everybody in the group; `*` is every project not closed
+GET|PUT /api/admin/company-rules      what every project has to ask: { gates, coverage, protectedPaths, rules, personReleases }   (company rules)
+GET|PUT /api/admin/approved-models    { on, models }: the only models that may be used, `*` for anything   (company rules)
+GET|PUT /api/admin/limits             { limits: [{ of: person | group | project, who, period, tokens, cost }] }   (company rules)
+POST /api/review-queue/:id/assign     { to, hours }: who decides on a change; `to: null` leaves it to everybody
+POST /api/review-queue/duty           { automatic, hours }: give every new change to somebody
 GET  /api/admin/users/:id/data        everything ISL has about a person   (admin; your own is /api/auth/my-data)
 POST /api/admin/users/:id/erase       the account goes, and its name with it   (admin)
 POST /api/admin/roles                 { name, description, capabilities }: a role made by the company   (admin)

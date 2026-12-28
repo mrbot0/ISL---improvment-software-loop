@@ -4,6 +4,7 @@ import { verifyAuditChain, verifyEgressChain, egressSummary } from '../platform/
 import { getQualityGates } from './governance.js';
 import { egressPolicy } from './egress.js';
 import { getPolicy } from './policy.js';
+import { companyRules } from './companyRules.js';
 import { ACTIVE_PROJECT_ID, REPO_ROOT, BASE_BRANCH, WORK_BRANCH } from '../config.js';
 
 /**
@@ -160,6 +161,7 @@ export function buildEvidencePack(iterationId) {
       // today's configuration — this is the one control ISL can honestly attest to historically.
       policyAtTheTime: review?.policy_json ? safe(() => JSON.parse(review.policy_json), null) : null,
       policyNow: safe(() => { const p = getPolicy(); return { version: p.version, enabled: !!p.enabled, rules: (p.rules || []).length }; }, null),
+      companyRulesNow: safe(() => { const c = companyRules(); return c.version ? { version: c.version, rules: c.rules.length, protectedPaths: c.protectedPaths.length } : null; }, null),
       qualityGates: safe(() => getQualityGates(), null),
       egressPolicy: safe(() => { const p = egressPolicy(); return { mode: p.mode, approvedHosts: p.approvedHosts, redact: p.redact, capturePayloads: p.capturePayloads }; }, null),
     },

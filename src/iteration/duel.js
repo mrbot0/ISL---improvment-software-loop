@@ -75,7 +75,7 @@ export async function settle(duel, { first, root, task, taskId, iterationId, sig
   const { rival, corner, before } = duel;
   let second;
   try { second = await attempt(corner, { model: rival }); } catch (err) {
-    if (signal?.aborted || err.message === 'interrupted' || ['AbortError', 'EgressDenied', 'BudgetReached'].includes(err.name)) throw err;
+    if (signal?.aborted || err.message === 'interrupted' || ['AbortError', 'EgressDenied', 'ModelNotApproved', 'BudgetReached'].includes(err.name)) throw err;
     second = { ok: false, error: err.message, summary: err.message, filesChanged: [], steps: 0, tokensIn: 0, tokensOut: 0, model: rival };
   }
   // One after the other: two suites at once would share ports and slow each other down.

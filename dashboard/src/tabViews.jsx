@@ -68,7 +68,7 @@ export const TAB_VIEWS = {
   insight: (c) => <v.Insight onNavigate={c.go} />,
   digest: () => <v.Digest />,
 
-  inbox: (c) => <v.Inbox toast={c.toast} onNavigate={c.go} onOpenProposal={c.openProposal} />,
+  inbox: (c) => <v.Inbox toast={c.toast} user={c.user} onNavigate={c.go} onOpenProposal={c.openProposal} />,
   // `user` is needed for the segregation-of-duties check: the reviewer must be told they wrote a
   // change BEFORE they try to approve it.
   review: (c) => <v.Review toast={c.toast} user={c.user} />,

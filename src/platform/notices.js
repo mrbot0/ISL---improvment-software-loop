@@ -27,11 +27,12 @@ const mutedBy = (userId) => getUserPrefs(userId).quiet?.kinds || [];
 export function noticesFor(user, limit = 30) {
   const upTo = readUpTo(user?.id);
   const muted = mutedBy(user?.id);
-  const list = db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT ?').all(limit).map((r) => ({
-    id: r.id, ts: r.ts, kind: r.kind, severity: r.severity, title: r.title, body: r.body, link: r.link, read: r.id <= upTo,
+  const me = String(user?.id ?? '');
+  const list = db.prepare('SELECT * FROM notifications WHERE (for_user IS NULL OR for_user = ?) ORDER BY id DESC LIMIT ?').all(me, limit).map((r) => ({
+    id: r.id, ts: r.ts, kind: r.kind, severity: r.severity, title: r.title, body: r.body, link: r.link, read: r.id <= upTo, ...(r.for_user ? { onlyYou: true } : {}),
   }));
-  const unread = db.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE id > ?${muted.length ? ` AND kind NOT IN (${muted.map(() => '?').join(', ')})` : ''}`)
-    .get(upTo, ...muted).n;
+  const unread = db.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE id > ? AND (for_user IS NULL OR for_user = ?)${muted.length ? ` AND kind NOT IN (${muted.map(() => '?').join(', ')})` : ''}`)
+    .get(upTo, me, ...muted).n;
   return { list, unread };
 }
 
@@ -41,8 +42,10 @@ export function readNotices(user) {
   const { id } = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM notifications').get();
   db.prepare('INSERT INTO notification_reads (user_id, up_to, ts) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET up_to = excluded.up_to, ts = excluded.ts')
     .run(String(user?.id ?? ''), id, Date.now());
-  db.prepare('UPDATE notifications SET read = 1 WHERE read = 0 AND id <= ?').run(id);
-  return db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE id > ? AND id <= ?').get(before, id).n;
+  // One for somebody else is not read until they have read it.
+  const me = String(user?.id ?? '');
+  db.prepare('UPDATE notifications SET read = 1 WHERE read = 0 AND id <= ? AND (for_user IS NULL OR for_user = ?)').run(id, me);
+  return db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE id > ? AND id <= ? AND (for_user IS NULL OR for_user = ?)').get(before, id, me).n;
 }
 
 const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));

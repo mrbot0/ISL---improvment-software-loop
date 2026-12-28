@@ -8,6 +8,7 @@ import { scanFiles } from '../iteration/structuralScan.js';
 import { getHealthGuard } from './autonomy.js';
 import { emit } from '../bus.js';
 import { LOCKFILES } from './lockfiles.js';
+import { companyRules, stricterGates } from './companyRules.js';
 
 /**
  * ENTERPRISE GOVERNANCE — the controls an organisation needs before it lets an autonomous agent
@@ -57,11 +58,13 @@ function readGates(s) {
   };
 }
 
-export const getQualityGates = () => readGates(getSetting('qualityGates', null) || {});
+/** What this project chose. What is really asked of a change is `getQualityGates`: the company may ask for more. */
+export const ownQualityGates = () => readGates(getSetting('qualityGates', null) || {});
+export const getQualityGates = () => stricterGates(ownQualityGates());
 
 export function setQualityGates(patch = {}) {
-  setSetting('qualityGates', readGates({ ...getQualityGates(), ...patch }));
-  return getQualityGates();
+  setSetting('qualityGates', readGates({ ...ownQualityGates(), ...patch }));
+  return ownQualityGates();
 }
 
 /**
@@ -69,8 +72,9 @@ export function setQualityGates(patch = {}) {
  * only once it was saved, so its suggested value cannot raise a target somebody lowered on purpose.
  */
 export function scoreBar(target) {
-  const gate = getSetting('qualityGates', null) ? getQualityGates().minScore : 0;
-  return gate > target ? { min: gate, because: ` (quality gate minScore = ${gate})` } : { min: target, because: '' };
+  const asked = companyRules().gates.minScore ?? 0;
+  const gate = Math.max(getSetting('qualityGates', null) ? ownQualityGates().minScore : 0, asked);
+  return gate > target ? { min: gate, because: ` (${gate === asked ? 'the company asks for' : 'quality gate minScore ='} ${gate})` } : { min: target, because: '' };
 }
 
 /** Why a change of this risk may not land without a person, or null. */
@@ -118,20 +122,22 @@ export function covers(rule, file) {
 
 /** Which of these files are protected, and by which rule. */
 export function protectedViolations(files = []) {
-  const rules = getProtectedPaths();
-  return files.flatMap((f) => {
-    const rule = rules.find((r) => covers(r, f));
-    return rule ? [{ file: String(f).replace(/\\/g, '/'), rule }] : [];
-  });
+  return matching([...companyRules().protectedPaths, ...getProtectedPaths()], files);
 }
+const matching = (rules, files) => files.flatMap((f) => {
+  const rule = rules.find((r) => covers(r, f));
+  return rule ? [{ file: String(f).replace(/\\/g, '/'), rule }] : [];
+});
 
-/** The same, for a hard boundary: empty while the operator has saved no list. */
-export const forbiddenPaths = (files = []) => (protectedPathsSaved() ? protectedViolations(files) : []);
+/** What nobody but a person may touch: the list of the company, and the one the operator saved. */
+const closedPaths = () => [...new Set([...companyRules().protectedPaths, ...(protectedPathsSaved() ? getProtectedPaths() : [])])];
+/** The same, for a hard boundary: empty while nobody has saved a list. */
+export const forbiddenPaths = (files = []) => matching(closedPaths(), files);
 
 /** The rules a planner or an implementer has to know before it starts. Empty when there are none. */
 export function operatorRulesBrief() {
   const lines = [];
-  const closed = protectedPathsSaved() ? getProtectedPaths() : [];
+  const closed = closedPaths();
   if (closed.length) {
     lines.push(`PROTECTED PATHS, set by the operator: ${closed.join(', ')}. No task may create, edit, move or delete a file that matches one of them: such a change is refused. Plan other work instead.`);
   }

@@ -5,6 +5,7 @@ import { agentTrust } from '../core/trust.js';
 import { autonomyMode } from '../core/autonomy.js';
 import { releaseHold, reviewRowOf } from '../core/reviewQueue.js';
 import { deployStatus, promoteToMain, vulnerabilityHold } from '../iteration/promote.js';
+import { companyRules } from '../core/companyRules.js';
 import { log } from '../logger.js';
 
 /**
@@ -32,9 +33,9 @@ import { log } from '../logger.js';
 
 const lg = log.for('auto-promote');
 
-export function isAutoPromoteEnabled() {
-  return !!getSetting('autoPromoteEnabled', false);
-}
+/** What this project chose. With a company that wants a person for every release, it does not count. */
+export const ownAutoPromote = () => !!getSetting('autoPromoteEnabled', false);
+export const isAutoPromoteEnabled = () => ownAutoPromote() && !companyRules().personReleases;
 export function setAutoPromoteEnabled(on) {
   const v = !!on;
   setSetting('autoPromoteEnabled', v);
@@ -113,6 +114,7 @@ function planNow() {
   const promotable = upTo ? commits.filter((c) => c.ok).length : 0;
   return {
     enabled: isAutoPromoteEnabled(),
+    companyWantsAPerson: companyRules().personReleases,
     ahead: ahead.length,
     promotable,
     upTo,
@@ -129,7 +131,7 @@ function planNow() {
  * tree, or a checkout that isn't on the base branch.
  */
 export function runAutoPromote({ force = false } = {}) {
-  if (!force && !isAutoPromoteEnabled()) return { promoted: false, reason: 'auto-promotion is disabled' };
+  if (!force && !isAutoPromoteEnabled()) return { promoted: false, reason: ownAutoPromote() ? 'the company wants a person to make every release' : 'auto-promotion is disabled' };
   const p = plan();
   if (!p.upTo) return { promoted: false, reason: p.blockedBy?.reason || 'nothing has earned promotion', plan: p };
   try {

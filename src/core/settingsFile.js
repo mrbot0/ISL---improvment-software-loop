@@ -1,16 +1,16 @@
 import { createAgent } from '../agents/custom.js';
 import { emit } from '../bus.js';
-import { isAutoPromoteEnabled, setAutoPromoteEnabled } from '../deploy/autoPromote.js';
+import { ownAutoPromote, setAutoPromoteEnabled } from '../deploy/autoPromote.js';
 import { getBakeWindowMinutes, isAutoRevertEnabled, setAutoRevertEnabled, setBakeWindowMinutes } from '../deploy/dora.js';
 import { getAgent, getSetting, inOneWrite, listAgents, setSetting, updateAgent } from '../db.js';
 import { getChangeBudget, setChangeBudget } from '../iteration/changeBudget.js';
-import { coverageGateFloor, coverageGateMode, setCoverageGateFloor, setCoverageGateMode } from '../iteration/changedLineCoverage.js';
+import { ownCoverageFloor, ownCoverageMode, setCoverageGateFloor, setCoverageGateMode } from '../iteration/changedLineCoverage.js';
 import { getFlakyRetries, quarantineOn, setFlakyRetries, setQuarantine } from '../iteration/flaky.js';
 import { mutationMode, setMutationMode } from '../iteration/mutationCheck.js';
 import { scopeGateMode, setScopeGateMode } from '../iteration/scopeGate.js';
 import { changePolicy, policySnapshot } from '../managers/policy.js';
 import { getHealthGuard, setHealthGuard } from './autonomy.js';
-import { getProtectedPaths, getQualityGates, protectedPathsSaved, setProtectedPaths, setQualityGates } from './governance.js';
+import { getProtectedPaths, ownQualityGates, protectedPathsSaved, setProtectedPaths, setQualityGates } from './governance.js';
 import { getSchedule, setSchedule } from './improvementWindows.js';
 import { chosenLanguage, setWritingLanguage } from './language.js';
 import { managerNames } from './modelAssignments.js';
@@ -41,7 +41,7 @@ const agentAsSaved = (a) => ({
 /** `[part, how it is read, how it is written]`. The order is the one in which they are written. */
 const PARTS = {
   checks: [
-    () => ({ gates: getQualityGates(), coverage: { mode: coverageGateMode(), least: coverageGateFloor() }, scopeGate: scopeGateMode(), mutationCheck: mutationMode(), flaky: { retries: getFlakyRetries(), quarantine: quarantineOn() }, changeSize: getChangeBudget() }),
+    () => ({ gates: ownQualityGates(), coverage: { mode: ownCoverageMode(), least: ownCoverageFloor() }, scopeGate: scopeGateMode(), mutationCheck: mutationMode(), flaky: { retries: getFlakyRetries(), quarantine: quarantineOn() }, changeSize: getChangeBudget() }),
     (v) => {
       if (v.gates) setQualityGates(v.gates);
       if (v.coverage?.mode) setCoverageGateMode(v.coverage.mode);
@@ -56,7 +56,7 @@ const PARTS = {
   approvals: [() => pick(getPolicy(), ['enabled', 'rules']), (v, by) => setPolicy(v, by)],
   protectedPaths: [() => (protectedPathsSaved() ? getProtectedPaths() : null), (v) => setProtectedPaths(v)],
   autonomy: [
-    () => ({ healthGuard: getHealthGuard(), releaseByItself: isAutoPromoteEnabled(), takeBackByItself: isAutoRevertEnabled(), watchMinutes: getBakeWindowMinutes(), applyMode: getSetting('applyMode', null), proposalsWaiting: getSetting('maxPendingProposals', null) }),
+    () => ({ healthGuard: getHealthGuard(), releaseByItself: ownAutoPromote(), takeBackByItself: isAutoRevertEnabled(), watchMinutes: getBakeWindowMinutes(), applyMode: getSetting('applyMode', null), proposalsWaiting: getSetting('maxPendingProposals', null) }),
     (v) => {
       if (v.healthGuard !== undefined) setHealthGuard(v.healthGuard);
       if (v.releaseByItself !== undefined) setAutoPromoteEnabled(v.releaseByItself);

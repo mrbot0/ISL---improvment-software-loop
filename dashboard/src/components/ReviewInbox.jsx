@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { useFilter } from '../filters.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { Empty, Spinner, ago } from './ui.jsx';
 import DiffViewer from './DiffViewer.jsx';
+import Chips from './runs/Chips.jsx';
 import { asEntry, asInstructions, useLineComments } from './lineComments.js';
 import { useReviewKeys } from './runs/reviewKeys.js';
 import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
 import { RISK, TRUST, Tag } from './runs/pills.jsx';
+import { dueWords } from './runs/dueWords.js';
+import { GivenTo } from './runs/ReviewDuty.jsx';
 import { reasonsOf } from './runs/reviewReasons.js';
 import { nFiles } from './runs/words.js';
 import { t as tr } from '../i18n.js';
@@ -32,7 +36,7 @@ const refusal = (e) => {
 };
 
 /** The changes that wait for a person: why each one waits, what it does, and the decision. */
-export default function ReviewInbox({ items = [], user, toast }) {
+export default function ReviewInbox({ items = [], duty, user, toast }) {
   const [selected, setSelected] = useState(null);
   const [decided, setDecided] = useState(() => new Set());
   const [refused, setRefused] = useState({}); // item id → why the server said no
@@ -40,7 +44,12 @@ export default function ReviewInbox({ items = [], user, toast }) {
   // Kept here by id, not in the panel: the panel goes away when another change is opened or the list refreshes.
   const [notes, setNotes] = useState({});
 
-  const waiting = items.filter((i) => i.status === 'pending' && !decided.has(i.id)).sort(byRisk);
+  const [onlyMine, setOnlyMine] = useFilter('mine', false);
+
+  const all = items.filter((i) => i.status === 'pending' && !decided.has(i.id)).sort(byRisk);
+  const forMe = all.filter((i) => i.assignedTo && i.assignedTo === user?.id);
+  // With none left for this person the choice would show an empty page and no way out of it.
+  const waiting = onlyMine && forMe.length ? forMe : all;
   // The choice is kept by id. By position, a change that arrives while you read would take the place of
   // the one on screen, and the buttons would decide that instead.
   if (selected == null && waiting.length) setSelected(waiting[0].id);
@@ -79,40 +88,47 @@ export default function ReviewInbox({ items = [], user, toast }) {
   }
 
   return (
-    <div className="card overflow-hidden lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-      <ul className="max-h-[40vh] divide-y divide-ink-800 overflow-y-auto border-b border-ink-800 lg:max-h-[75vh] lg:border-b-0 lg:border-r" aria-label={tr('Changes to review')}>
-        {waiting.map((item) => {
-          const reasons = reasonsOf(item);
-          return (
-            <li key={item.id}>
-              <button type="button" onClick={() => setSelected(item.id)} aria-current={item.id === selected || undefined} className={`block w-full px-3 py-2.5 text-left ${item.id === selected ? 'bg-ink-800/70' : 'hover:bg-ink-800/40'}`}>
-                <span className="flex items-center gap-2">
-                  <Tag of={RISK} is={item.risk} />
-                  {isMine(item, user) && <span className="pill bg-amber-500/15 text-amber-300">{tr('yours')}</span>}
-                  <span className="ml-auto text-[11px] text-slate-500">{ago(item.createdAt)}</span>
-                </span>
-                <span className="mt-1 line-clamp-2 text-[12px] font-medium text-slate-200">{item.title}</span>
-                <span className="mt-0.5 line-clamp-2 text-[11px] text-slate-400">{reasons[0].text}{reasons.length > 1 && ` ${reasons.length === 2 ? tr('And 1 more reason.') : tr('And {n} more reasons.', { n: reasons.length - 1 })}`}</span>
-                {refused[item.id] && <span className="mt-1 block text-[11px] text-rose-300"><Icon name="x" /> {refused[item.id]}</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-
-      {current ? (
-        <Change key={current.id} item={current} mine={isMine(current, user)} approved={iApproved(current, user)} refusal={refused[current.id]} busy={busy} onDecide={decide} note={notes[current.id] || ''} onNote={(text) => setNotes((all) => ({ ...all, [current.id]: text }))} />
-      ) : (
-        <div className="grid place-items-center gap-2 p-6 text-center" role="status">
-          <p className="text-[13px] text-slate-300">{tr('Somebody else decided the change you were reading.')}</p>
-          <button type="button" onClick={() => setSelected(waiting[0].id)} className="btn-primary">{tr('Go to the next one')}</button>
-        </div>
+    <div className="space-y-3">
+      {forMe.length > 0 && forMe.length < all.length && (
+        <Chips label={tr('Which changes')} value={onlyMine ? 'mine' : 'all'} onChange={(v) => setOnlyMine(v === 'mine')} options={[{ id: 'all', label: tr('All'), count: all.length }, { id: 'mine', label: tr('Given to you'), count: forMe.length }]} />
       )}
+      <div className="card overflow-hidden lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        <ul className="max-h-[40vh] divide-y divide-ink-800 overflow-y-auto border-b border-ink-800 lg:max-h-[75vh] lg:border-b-0 lg:border-r" aria-label={tr('Changes to review')}>
+          {waiting.map((item) => {
+            const reasons = reasonsOf(item);
+            return (
+              <li key={item.id}>
+                <button type="button" onClick={() => setSelected(item.id)} aria-current={item.id === selected || undefined} className={`block w-full px-3 py-2.5 text-left ${item.id === selected ? 'bg-ink-800/70' : 'hover:bg-ink-800/40'}`}>
+                  <span className="flex items-center gap-2">
+                    <Tag of={RISK} is={item.risk} />
+                    {isMine(item, user) && <span className="pill bg-amber-500/15 text-amber-300">{tr('yours')}</span>}
+                    {item.assignedTo && <span className={`pill min-w-0 truncate ${item.assignedTo === user?.id ? 'bg-sky-500/15 text-sky-300' : 'bg-slate-500/15 text-slate-300'}`}>{item.assignedTo === user?.id ? tr('for you') : tr('for {name}', { name: item.assignedName || '—' })}</span>}
+                    <span className="ml-auto text-[11px] text-slate-500">{ago(item.createdAt)}</span>
+                  </span>
+                  <span className="mt-1 line-clamp-2 text-[12px] font-medium text-slate-200">{item.title}</span>
+                  <span className="mt-0.5 line-clamp-2 text-[11px] text-slate-400">{reasons[0].text}{reasons.length > 1 && ` ${reasons.length === 2 ? tr('And 1 more reason.') : tr('And {n} more reasons.', { n: reasons.length - 1 })}`}</span>
+                  {item.assignedTo && item.dueAt && <span className={`mt-0.5 block text-[11px] ${item.dueAt <= Date.now() ? 'text-rose-300' : 'text-slate-500'}`}>{tr('To decide: {when}', { when: dueWords(item.dueAt) })}</span>}
+                  {refused[item.id] && <span className="mt-1 block text-[11px] text-rose-300"><Icon name="x" /> {refused[item.id]}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+
+        {current ? (
+          <Change key={current.id} item={current} duty={duty} user={user} toast={toast} mine={isMine(current, user)} approved={iApproved(current, user)} refusal={refused[current.id]} busy={busy} onDecide={decide} note={notes[current.id] || ''} onNote={(text) => setNotes((all) => ({ ...all, [current.id]: text }))} />
+        ) : (
+          <div className="grid place-items-center gap-2 p-6 text-center" role="status">
+            <p className="text-[13px] text-slate-300">{tr('Somebody else decided the change you were reading.')}</p>
+            <button type="button" onClick={() => setSelected(waiting[0].id)} className="btn-primary">{tr('Go to the next one')}</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-function Change({ item, mine, approved, refusal: refused, busy, onDecide, note, onNote }) {
+function Change({ item, duty, user, toast, mine, approved, refusal: refused, busy, onDecide, note, onNote }) {
   const comments = useLineComments(`review:${item.id}`);
   const deciding = busy?.id === item.id ? busy.verdict : null;
   const blocked = !!busy || mine;
@@ -145,6 +161,8 @@ function Change({ item, mine, approved, refusal: refused, busy, onDecide, note, 
           )}
           {rules.length > 0 && item.policy?.version != null && <p className="mt-1 text-[11px] text-slate-500">{tr('Version {n} of your rules', { n: item.policy.version })}</p>}
         </div>
+
+        <GivenTo item={item} duty={duty} user={user} toast={toast} />
 
         {mine && !refused && <p className="rounded-lg border border-amber-900/50 bg-amber-950/30 px-2.5 py-1.5 text-[12px] text-amber-300">{tr('You started this change, so somebody else has to decide it.')}</p>}
         {refused && <p role="alert" className="rounded-lg border border-rose-900/50 bg-rose-950/30 px-2.5 py-1.5 text-[12px] text-rose-300">{refused}</p>}

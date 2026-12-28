@@ -8,6 +8,7 @@ import { ACTIVE_PROJECT_ID, PLATFORM_DB_PATH } from '../config.js';
 import { budgetState, canStartIteration, getRates } from '../core/costMeter.js';
 import { egressPolicy } from '../core/egress.js';
 import { usableModels } from '../core/modelAssignments.js';
+import { whoAsks } from '../core/whoAsks.js';
 import { getDetected } from '../core/models.js';
 import { getSetting } from '../db.js';
 import { log } from '../logger.js';
@@ -57,7 +58,7 @@ export function startBench({ models, by = 'operator', minutes = MINUTES } = {}) 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-bench-'));
   const child = fork(CHILD, [], { env: { ...process.env, ISL_DATA_DIR: path.join(home, 'data') }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], execArgv: process.execArgv.filter((a) => /^--(max-old-space-size|no-warnings)/.test(a)) });
   const mine = { child, run: Date.now(), models: chosen, model: null, task: null, done: 0, total: chosen.length * TASKS.length, by,
-    projectId: ACTIVE_PROJECT_ID, records: path.join(home, 'data', path.basename(PLATFORM_DB_PATH)), copied: { egress_ledger: 0, model_usage: 0 } };
+    projectId: ACTIVE_PROJECT_ID, askedBy: whoAsks(), records: path.join(home, 'data', path.basename(PLATFORM_DB_PATH)), copied: { egress_ledger: 0, model_usage: 0 } };
   now = mine;
   let said = '';
   let problem = null;
@@ -124,9 +125,9 @@ function collect(mine) {
 }
 
 function copy(mine, calls, usage) {
-  for (const c of calls) appendEgress({ projectId: mine.projectId, purpose: 'bench', provider: c.provider, model: c.model, host: c.host, destination: c.destination, decision: c.decision, reason: c.reason, bytes: c.bytes, parts: c.parts, redactions: c.redactions, tripwires: JSON.parse(c.tripwires || '[]'), payloadSha: c.payload_sha, payload: c.payload });
-  const use = pdb.prepare('INSERT INTO model_usage (ts, project_id, purpose, provider, model, prompt_tokens, eval_tokens, ms, failed) VALUES (?,?,?,?,?,?,?,?,?)');
-  for (const u of usage) use.run(u.ts, mine.projectId, 'bench', u.provider, u.model, u.prompt_tokens, u.eval_tokens, u.ms, u.failed);
+  for (const c of calls) appendEgress({ projectId: mine.projectId, purpose: 'bench', provider: c.provider, model: c.model, host: c.host, destination: c.destination, decision: c.decision, reason: c.reason, bytes: c.bytes, parts: c.parts, redactions: c.redactions, masked: c.masked, tripwires: JSON.parse(c.tripwires || '[]'), payloadSha: c.payload_sha, payload: c.payload });
+  const use = pdb.prepare('INSERT INTO model_usage (ts, project_id, purpose, provider, model, prompt_tokens, eval_tokens, ms, failed, person) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  for (const u of usage) use.run(u.ts, mine.projectId, 'bench', u.provider, u.model, u.prompt_tokens, u.eval_tokens, u.ms, u.failed, mine.askedBy);
 }
 
 export function stopBench() {

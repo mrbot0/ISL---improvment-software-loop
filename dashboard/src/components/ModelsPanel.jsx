@@ -82,6 +82,9 @@ function ModelChoice({ d, draft, toast, onDirty }) {
     invalidateResource('models');
   };
 
+  const answering = found?.chatModels || [];
+  // Installed, but not among the ones the company allows: seen, so that nobody looks for it, and not to be chosen.
+  const refused = new Set((found?.models || []).filter((m) => m.approved === false).map((m) => m.id));
   const provider = (name, p) => (
     <span key={name} className={`flex items-center gap-1.5 text-[12px] ${p?.ok ? 'text-emerald-300' : 'text-amber-300'}`}>
       <Icon name={p?.ok ? 'check' : 'alert'} /> {name}
@@ -93,13 +96,12 @@ function ModelChoice({ d, draft, toast, onDirty }) {
       {(ids) => (
         <select {...ids} className="input" value={draft.value(name) || ''} onChange={(e) => draft.set(name, e.target.value)}>
           <option value="">{none}</option>
-          {options.map((m) => <option key={m} value={m}>{m}</option>)}
+          {options.map((m) => <option key={m} value={m} disabled={refused.has(m) && draft.value(name) !== m}>{refused.has(m) ? tr('{model} (not approved)', { model: m }) : m}</option>)}
           {draft.value(name) && !options.includes(draft.value(name)) && <option value={draft.value(name)}>{tr('{model} (not installed)', { model: draft.value(name) })}</option>}
         </select>
       )}
     </Field>
   );
-  const answering = found?.chatModels || [];
 
   return (
     <div className="space-y-4">
@@ -137,7 +139,7 @@ function ModelChoice({ d, draft, toast, onDirty }) {
             {found.models.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[12px]">
                 <span className="min-w-0 flex-1 basis-40 truncate text-slate-300" title={m.id}>{m.id}</span>
-                <span className="text-[11px] text-slate-500">{[m.embedding && tr('search by meaning'), m.remote && tr('runs elsewhere'), m.loaded && tr('in memory'), m.params, m.sizeGB != null && `${m.sizeGB} GB`].filter(Boolean).join(' · ')}</span>
+                <span className="text-[11px] text-slate-500">{[m.embedding && tr('search by meaning'), m.approved === false && tr('not approved by the company'), m.remote && tr('runs elsewhere'), m.loaded && tr('in memory'), m.params, m.sizeGB != null && `${m.sizeGB} GB`].filter(Boolean).join(' · ')}</span>
                 {tested[m.id] && <span className={tested[m.id].ok ? 'text-emerald-300' : 'text-rose-300'}><Icon name={tested[m.id].ok ? 'check' : 'x'} /> {tested[m.id].ok ? `${num(tested[m.id].ms)} ms` : tr('no answer')}</span>}
                 <button type="button" onClick={() => test(m)} disabled={!!busy} className="btn-ghost" aria-label={tr('Try {model}', { model: m.id })}>{busy === m.id ? tr('Trying…') : tr('Try it')}</button>
               </li>

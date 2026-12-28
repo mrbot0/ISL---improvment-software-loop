@@ -50,7 +50,7 @@ export const FIGURES = {
   wordsExplained: 'words explained', filesEverChecked: 'files read so far', changesToRelease: 'changes to release', canRelease: 'can be released now', releasesPerWeek: 'releases a week', lastReleaseAt: 'last release',
   tokensUsed: 'tokens used', spent: 'spent', budgetPct: 'budget used (%)', hoursLeft: 'hours before the budget ends', usualTokens: 'usual tokens', unpricedCalls: 'calls without a price', costsMost: 'what costs most',
   criticalVulns: 'critical vulnerabilities', highVulns: 'high vulnerabilities', secretsInCode: 'secrets in the code', licencesToCheck: 'licences to look at', requestsOut: 'requests that left this machine', requestsRefused: 'requests refused', scanAgeDays: 'days since the libraries were checked',
-  toDecide: 'changes to decide on', oldestDays: 'days the oldest has waited', waitingTooLong: 'waiting too long', nobodyCanDecide: 'nobody can decide', usualHours: 'hours a decision usually takes', highRisk: 'high risk',
+  toDecide: 'changes to decide on', oldestDays: 'days the oldest has waited', waitingTooLong: 'waiting too long', nobodyCanDecide: 'nobody can decide', usualHours: 'hours a decision usually takes', highRisk: 'high risk', late: 'past the time to decide',
   lessons: 'lessons', saidTwice: 'said twice', mayDisagree: 'may say the opposite', aboutLostFiles: 'about files that are gone', notNeeded: 'not needed for a long time',
   migrations: 'migrations', sameNumber: 'migrations with the same number', rewrittenMigrations: 'migrations changed later', tablesChecked: 'tables compared', tablesThatDiffer: 'tables that differ',
   strongestPairing: 'agent and area that work best', weakestPairing: 'agent and area that work worst',

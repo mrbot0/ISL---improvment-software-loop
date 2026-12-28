@@ -180,7 +180,7 @@ test('when the open project is closed to somebody, nothing of it leaves: no page
 
 test('a right opens its own pages and no others, and a key never has one', async () => {
   setProjectFolders([tempDir('rights')]);
-  const doors = { 'users.manage': '/api/admin/users', 'projects.manage': '/api/projects/browse', 'data.manage': '/api/admin/backups', 'platform.settings': '/api/admin/dashboard-config', 'audit.view': '/api/admin/audit' };
+  const doors = { 'users.manage': '/api/admin/users', 'projects.manage': '/api/projects/browse', 'data.manage': '/api/admin/backups', 'platform.settings': '/api/admin/dashboard-config', 'audit.view': '/api/admin/audit', 'company.rules': '/api/admin/company-rules' };
   assert.deepEqual(Object.keys(doors).sort(), [...RIGHTS].sort());
   for (const right of RIGHTS) {
     const p = person({ rights: [right] });

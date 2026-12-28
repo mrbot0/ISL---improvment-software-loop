@@ -1,5 +1,6 @@
 import { getSetting, setSetting } from '../db.js';
 import { covers } from './governance.js';
+import { companyRules } from './companyRules.js';
 import { audit } from '../platform/platformDb.js';
 
 const MAX_APPROVALS = 10;
@@ -67,6 +68,14 @@ const DEFAULT_POLICY = {
 export function getPolicy() {
   const saved = getSetting(KEY, null);
   return { ...DEFAULT_POLICY, ...(saved || {}) };
+}
+
+/** What a change is judged with: the rules of the company, always, and those of the project when they are on. */
+export function policyInForce() {
+  const own = getPolicy();
+  const company = companyRules();
+  if (!company.rules.length) return own;
+  return { ...own, enabled: true, rules: [...company.rules, ...(own.enabled ? own.rules || [] : [])], company: company.version };
 }
 
 /**
@@ -147,7 +156,7 @@ function ruleMatches(rule, facts) {
  *
  * @returns {{outcome:'allow'|'review'|'deny', matched:Array<{id,then,reason}>, approvals:number}}
  */
-export function evaluatePolicy(facts, policy = getPolicy()) {
+export function evaluatePolicy(facts, policy = policyInForce()) {
   if (!policy.enabled || !policy.rules?.length) return { outcome: 'allow', matched: [], approvals: 1 };
 
   const matched = [];
@@ -168,7 +177,7 @@ export function evaluatePolicy(facts, policy = getPolicy()) {
  * `auto` to `review`, never the other way, and the reasons the policy added are named so a reviewer
  * sees WHICH rule held their change.
  */
-export function applyPolicy(base, facts, policy = getPolicy()) {
+export function applyPolicy(base, facts, policy = policyInForce()) {
   const verdict = evaluatePolicy(facts, policy);
   if (verdict.outcome === 'allow') return { ...base, policy: verdict };
 

@@ -220,6 +220,12 @@ export const api = {
   browseFolders: (dir = '') => get('/api/projects/browse?' + new URLSearchParams({ dir })),
 
   /* ------------------------------ admin -------------------------------- */
+  companyRules: () => get('/api/admin/company-rules'), // { rules, outcomes, conditions }
+  saveCompanyRules: (body) => put('/api/admin/company-rules', body),
+  approvedModels: () => get('/api/admin/approved-models'), // { on, models, inUse, known }
+  saveApprovedModels: (body) => put('/api/admin/approved-models', body),
+  spendingLimits: () => get('/api/admin/limits'), // { limits, usedBy, who, currency, anyPrice }
+  saveSpendingLimits: (limits) => put('/api/admin/limits', { limits }),
   adminOverview: () => get('/api/admin/overview'),
   users: () => get('/api/admin/users'),
   person: (id) => get(`/api/admin/users/${id}`),
@@ -379,6 +385,8 @@ export const api = {
   changelog: () => get('/api/changelog'),
   reviewQueue: (status = '') => get('/api/review-queue' + (status ? '?' + new URLSearchParams({ status }) : '')),
   decideReview: (id, verdict, note) => post(`/api/review-queue/${id}/decide`, note ? { verdict, note } : { verdict }),
+  giveReview: (id, body) => post(`/api/review-queue/${id}/assign`, body), // { to, hours }, or { to: null } to take it back
+  setReviewDuty: (body) => post('/api/review-queue/duty', body), // { automatic?, hours? }
   autoPromote: () => get('/api/auto-promote'),
   setAutoPromote: (enabled) => post('/api/auto-promote/enabled', { enabled }),
   runAutoPromote: () => post('/api/auto-promote/run', { force: true }),

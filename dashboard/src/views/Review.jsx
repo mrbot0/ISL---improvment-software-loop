@@ -8,6 +8,7 @@ import { PageHeader } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import ReviewInbox from '../components/ReviewInbox.jsx';
 import Chips from '../components/runs/Chips.jsx';
+import { Away, DutySettings } from '../components/runs/ReviewDuty.jsx';
 import ReviewHistory from '../components/runs/ReviewHistory.jsx';
 import Stale from '../components/runs/Stale.jsx';
 import { ChangeLimits, TrustLedger } from '../components/runs/TrustAndLimits.jsx';
@@ -40,14 +41,20 @@ export default function Review({ toast, user }) {
             label={tr('Section')}
             value={tab}
             onChange={setTab}
-            options={[{ id: 'waiting', label: tr('Waiting'), count: data.stats?.pending }, { id: 'history', label: tr('Decided') }, { id: 'limits', label: tr('Trust and limits') }]}
+            options={[{ id: 'waiting', label: tr('Waiting'), count: data.stats?.pending }, { id: 'history', label: tr('Decided') }, ...(data.duty ? [{ id: 'duty', label: tr('Who decides') }] : []), { id: 'limits', label: tr('Trust and limits') }]}
           />
           {tab === 'waiting' && data.stats?.pending > (data.items?.length ?? 0) && (
             <p className="text-[12px] text-slate-500">{tr('{n} changes are waiting: here are the {m} most recent.', { n: data.stats.pending, m: data.items?.length ?? 0 })}</p>
           )}
           {/* Hidden, not removed: coming back finds the same change open, with what the server said about it. */}
-          <div hidden={tab !== 'waiting'}><ReviewInbox items={data.items} user={user} toast={toast} /></div>
+          <div hidden={tab !== 'waiting'}><ReviewInbox items={data.items} duty={data.duty} user={user} toast={toast} /></div>
           {tab === 'history' && <ReviewHistory stats={data.stats} />}
+          {tab === 'duty' && data.duty && (
+            <div className="space-y-4">
+              {data.duty.people.length > 0 && <Away people={data.duty.people} user={user} toast={toast} />}
+              <DutySettings duty={data.duty} toast={toast} />
+            </div>
+          )}
           {tab === 'limits' && (
             <div className="space-y-4">
               <TrustLedger trust={data.trust} />

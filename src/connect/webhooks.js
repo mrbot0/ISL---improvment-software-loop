@@ -131,7 +131,8 @@ function choicesFor(e) {
     case 'health.dropped': return ['health.dropped'];
     case 'cve.critical': return ['cve.critical'];
     // One that says a message did not arrive would only make another one that does not arrive.
-    case 'notice.added': return e.kind === 'delivery' ? [] : loud(e.severity) ? ['warning', 'notice'] : ['notice'];
+    // One for a single person is not for a chat that everybody reads.
+    case 'notice.added': return e.kind === 'delivery' || e.forUser ? [] : loud(e.severity) ? ['warning', 'notice'] : ['notice'];
     default: return [];
   }
 }

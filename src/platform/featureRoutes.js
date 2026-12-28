@@ -42,7 +42,7 @@ import { fleetCommits, startBisect, getLastBisect, isBisectRunning, revertCommit
 import { getChangeBudget, setChangeBudget } from '../iteration/changeBudget.js';
 import { listFlakyEvents, listFlakyTests, flakyStats, getFlakyRetries, setFlakyRetries, quarantineOn, setQuarantine, releaseFlakyTest, startFlakyScan, getLastFlakyScan, isFlakyScanRunning } from '../iteration/flaky.js';
 import { MODES as MUTATION_MODES, mutationMode, setMutationMode } from '../iteration/mutationCheck.js';
-import { coverageGateMode, setCoverageGateMode, coverageGateFloor, setCoverageGateFloor, DEFAULT_MIN_PCT } from '../iteration/changedLineCoverage.js';
+import { ownCoverageMode, setCoverageGateMode, ownCoverageFloor, setCoverageGateFloor, DEFAULT_MIN_PCT } from '../iteration/changedLineCoverage.js';
 import { scopeGateMode, setScopeGateMode } from '../iteration/scopeGate.js';
 import { analyseTree, applyCleanup } from '../workbench/treeCleaner.js';
 import { pullModel, cancelPull, pullStatus, adoptModel, pullAndAdopt, currentAssignment, topLocalModels } from '../core/modelPull.js';
@@ -63,6 +63,8 @@ import { can, roleFor } from './rbac.js';
 import { audit } from './platformDb.js';
 import { ACTIVE_PROJECT_ID } from '../config.js';
 import { trustLedger } from '../core/trust.js';
+import { dutyFor, giveReview, setReviewDuty } from './reviewDuty.js';
+import { companyRules } from '../core/companyRules.js';
 import { autonomyMode, getHealthGuard, setHealthGuard } from '../core/autonomy.js';
 import { autoPromoteStatus, runAutoPromote, isAutoPromoteEnabled, setAutoPromoteEnabled } from '../deploy/autoPromote.js';
 import {
@@ -436,14 +438,15 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // advisory: the number is recorded on every run so the choice to enforce is made against this
   // repo's real distribution, not a guess. See changedLineCoverage.js.
   app.get('/api/coverage-gate', wrap((_req, res) => res.json({
-    mode: coverageGateMode(),
-    minPct: coverageGateFloor(),
+    mode: ownCoverageMode(),
+    minPct: ownCoverageFloor(),
+    company: companyRules().coverage,
     modes: ['off', 'advisory', 'enforce'],
     defaultMinPct: DEFAULT_MIN_PCT,
   })));
   app.post('/api/coverage-gate', wrap((req, res) => {
-    const mode = req.body?.mode == null ? coverageGateMode() : setCoverageGateMode(req.body.mode);
-    const minPct = req.body?.minPct == null ? coverageGateFloor() : setCoverageGateFloor(req.body.minPct);
+    const mode = req.body?.mode == null ? ownCoverageMode() : setCoverageGateMode(req.body.mode);
+    const minPct = req.body?.minPct == null ? ownCoverageFloor() : setCoverageGateFloor(req.body.minPct);
     res.json({ mode, minPct });
   }));
 
@@ -500,8 +503,16 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // auto-land. Advisory on the commit (the loop never stalls); the queue governs human blessing.
   app.get('/api/review-queue', wrap((req, res) => {
     const status = req.query?.status ? String(req.query.status) : null;
-    res.json({ items: listReviewQueue({ status }), stats: reviewStats(), trust: trustLedger(), autonomy: autonomyMode() });
+    const { items, ...duty } = dutyFor(listReviewQueue({ status }), req.user);
+    res.json({ items, duty, stats: reviewStats(), trust: trustLedger(), autonomy: autonomyMode() });
   }));
+  // Who is expected to decide on a change, and by when.
+  app.post('/api/review-queue/duty', wrap((req, res) => {
+    const next = setReviewDuty(req.body || {}, req.user.email);
+    emit('config.changed', { what: 'rules' });
+    res.json(next);
+  }));
+  app.post('/api/review-queue/:id/assign', wrap((req, res) => res.json(giveReview(Number(req.params.id), req.body || {}, req.user))));
   // Trust-gated auto-promotion: which earned commits could fast-forward to the base branch.
   // GET is a pure dry-run; the promote itself is off by default and operator-gated.
   app.get('/api/auto-promote', wrap((_req, res) => res.json({ ...autoPromoteStatus(), enabled: isAutoPromoteEnabled() })));

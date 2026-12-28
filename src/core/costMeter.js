@@ -1,6 +1,8 @@
 import { pdb, getPlatformSetting, setPlatformSetting, audit } from '../platform/platformDb.js';
 import { ACTIVE_PROJECT_ID } from '../config.js';
 import { emit } from '../bus.js';
+import { periodStart, reachedBy, reachedIn } from './spendingLimits.js';
+import { whoAsks } from './whoAsks.js';
 
 /**
  * COST & CAPACITY GOVERNANCE (ISL_IMPROVE "Enterprise wave", P1).
@@ -31,10 +33,12 @@ CREATE TABLE IF NOT EXISTS model_usage (
   prompt_tokens INTEGER NOT NULL DEFAULT 0,
   eval_tokens   INTEGER NOT NULL DEFAULT 0,
   ms            INTEGER NOT NULL DEFAULT 0,
-  failed        INTEGER NOT NULL DEFAULT 0
+  failed        INTEGER NOT NULL DEFAULT 0,
+  person        TEXT                -- who asked for the work; NULL = ISL by itself
 );
 CREATE INDEX IF NOT EXISTS idx_usage_ts ON model_usage(ts DESC);
 CREATE INDEX IF NOT EXISTS idx_usage_project ON model_usage(project_id, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_usage_person ON model_usage(person, ts DESC);
 `);
 
 const RATES_KEY = 'cost.rates';
@@ -49,12 +53,12 @@ const BUDGET_KEY = 'cost.budget';
 export function recordUsage({ purpose = 'unknown', provider = 'ollama', model = null, promptTokens = 0, evalTokens = 0, ms = 0, failed = false } = {}) {
   try {
     pdb.prepare(
-      `INSERT INTO model_usage (ts, project_id, purpose, provider, model, prompt_tokens, eval_tokens, ms, failed)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
-    ).run(Date.now(), ACTIVE_PROJECT_ID, purpose, provider, model, promptTokens | 0, evalTokens | 0, ms | 0, failed ? 1 : 0);
+      `INSERT INTO model_usage (ts, project_id, purpose, provider, model, prompt_tokens, eval_tokens, ms, failed, person)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    ).run(Date.now(), ACTIVE_PROJECT_ID, purpose, provider, model, promptTokens | 0, evalTokens | 0, ms | 0, failed ? 1 : 0, whoAsks());
   } catch { return; /* accounting must never break the work */ }
-  const { allowed, reason } = canStartIteration();
-  if (!allowed) emit('budget.reached', { reason });
+  const { allowed, reason, person = null } = canStartIteration();
+  if (!allowed) emit('budget.reached', { reason, forUser: person }); // the limit of one person is told to them alone
 }
 
 /** A model is not asked for more work once the limit is reached. */
@@ -65,6 +69,9 @@ export class BudgetReached extends Error {
 /** Who asks a question, or tries a model, still gets an answer: it is a person, and they are looking at it. */
 const ALWAYS_ANSWERED = new Set(['chat', 'test']);
 export function withinBudget(purpose) {
+  // The limit of a person is about this too: it is most of what they use.
+  const own = reachedBy(whoAsks(), costOf);
+  if (own) throw new BudgetReached(`budget stop: ${own.reason}`);
   if (ALWAYS_ANSWERED.has(purpose)) return;
   const { allowed, reason } = canStartIteration();
   if (!allowed) throw new BudgetReached(`budget stop: ${reason}`);
@@ -130,13 +137,6 @@ export function setBudget(patch = {}, actor = 'system') {
   audit('cost.budget_changed', { actor, detail: next });
   return next;
 }
-
-const periodStart = (period) => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  if (period === 'month') d.setDate(1);
-  return d.getTime();
-};
 
 /** Raw usage rows since a timestamp, for the active project. */
 const rowsSince = (since) =>
@@ -209,8 +209,16 @@ export function budgetState() {
  * The gate the engine asks before starting an iteration. Hard breach stops NEW work; anything
  * already running finishes, because killing an iteration mid-flight would leave a half-applied
  * change behind — a far worse outcome than one iteration's worth of overspend.
+ *
+ * The limits of whoever asked, of their groups and of the project count too (`spendingLimits.js`). `person` is there when
+ * the limit is theirs: what somebody else started goes on.
  */
 export function canStartIteration() {
+  const person = whoAsks();
+  const own = reachedBy(person, costOf);
+  if (own) return { allowed: false, reason: own.reason, person };
+  const here = reachedIn(ACTIVE_PROJECT_ID, costOf);
+  if (here) return { allowed: false, reason: here.reason, byCompany: true };
   const { hardTokens, hardCost } = getBudget();
   if (hardTokens == null && hardCost == null) return { allowed: true }; // nothing to compare with
   const s = budgetState();

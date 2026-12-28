@@ -38,7 +38,8 @@ const RULES = [
   [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|mutation-check|change-budget|dependencies\/lookup)(\/|$)/, 'governance.write'],
   [/^\/api\/managers\/([^/]+\/enabled|settings)$/, 'governance.write'],
 
-  [/^\/api\/review-queue\/[^/]+\/decide$/, 'review.decide'],
+  [/^\/api\/review-queue\/[^/]+\/(decide|assign)$/, 'review.decide'],
+  [/^\/api\/review-queue\/duty$/, 'governance.write'],
   [/^\/api\/proposals\/[^/]+\/(approve|reject|apply)$/, 'review.decide'],
   [/^\/api\/(regression\/revert|deploy\/park|tree|dora\/(auto-revert|bake-window|[^/]+\/resolve))(\/|$)/, 'deploy.revert'],
   [/^\/api\/(deploy\/(promote|apply-plan|autofix)|auto-promote)(\/|$)/, 'deploy.promote'],
@@ -156,7 +157,7 @@ const CLOSED_TO_YOU = 'this project is open only to who was given a role in it';
  * now is them. Who may do what, the way back to an old copy of the data, and taking copies away ask for the password
  * again when it was last typed more than a quarter of an hour ago.
  */
-const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders)(\/|$)/, /^\/api\/governance\/roles(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
+const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders|company-rules|approved-models|limits)(\/|$)/, /^\/api\/governance\/roles(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
 export const asksForPassword = (method, path) => !isRead(method) && WEIGHTY.some((re) => re.test(normalPath(path)));
 
 export function requireFreshPassword(req, res, next) {
@@ -201,6 +202,7 @@ export function overrideOf(req) {
  * receive the content through a side door.
  */
 export function eventFor(user, event) {
+  if (event.forUser && event.forUser !== user?.id) return null; // a notice for one person
   if (can(ACTIVE_PROJECT_ID, user, 'code.read')) return event;
   // The list of the projects is on every page. Nothing else of a closed project leaves it, not even that it happened.
   if (!can(ACTIVE_PROJECT_ID, user, 'project.read') && !/^(project|team)\.changed$/.test(event.type)) return null;

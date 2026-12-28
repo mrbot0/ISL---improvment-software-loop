@@ -62,6 +62,7 @@ const INTERRUPTION = [
   { re: /stopped while this iteration was running|server (?:stopped|restarted|died|crashed) (?:while|mid|during)/i, why: 'The agent server stopped while the iteration was in flight. Nothing about the work was judged — it simply never finished.' },
   { re: /econnrefused|econnreset|socket hang up|fetch failed|network|enotfound/i, why: 'The connection to Ollama dropped mid-generation. The model server was unreachable, not wrong.' },
   { re: /timed? ?out|etimedout|killed after \d+ms/i, why: 'A step exceeded its time budget and was killed. The work was cut short, not rejected.' },
+  { re: /company has not approved the model/i, why: 'The model in use is not among the ones the company approved. Nothing was actually attempted.' },
   { re: /model .*not found|no such model/i, why: 'The configured model is not loaded in Ollama. Nothing was actually attempted.' },
 ];
 

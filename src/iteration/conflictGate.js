@@ -18,6 +18,8 @@
  */
 
 const MARKER = /^[+](<{7}|={7}|>{7})(\s|$)/;
+/** A name that stood for a person or a customer in front of a model outside (`core/mask.js`), and never became the value again. */
+const STAND_IN = /^[+].*\bMASKED_[A-Z]{2,8}_[0-9A-F]{6}\b/;
 
 /**
  * @param {string} diff  diff unificato
@@ -29,13 +31,13 @@ export function checkConflictMarkers(diff) {
   for (const line of String(diff || '').split('\n')) {
     if (line.startsWith('+++ b/')) { file = line.slice(6).trim(); continue; }
     if (line.startsWith('+++ ') || line.startsWith('--- ')) continue;
-    if (MARKER.test(line)) findings.push({ file: file || '(unknown file)', line: line.slice(1, 40) });
+    if (MARKER.test(line) || STAND_IN.test(line)) findings.push({ file: file || '(unknown file)', line: line.slice(1, 40), standIn: !MARKER.test(line) });
   }
   if (!findings.length) return { veto: false, findings, summary: 'no conflict markers' };
   const files = [...new Set(findings.map((f) => f.file))];
   return {
     veto: true,
     findings,
-    summary: `unresolved conflict markers in ${files.length} file(s): ${files.slice(0, 3).join(', ')}`,
+    summary: `${findings.every((f) => f.standIn) ? 'a name that stands for something hidden was left in the code' : 'unresolved conflict markers'} in ${files.length} file(s): ${files.slice(0, 3).join(', ')}`,
   };
 }

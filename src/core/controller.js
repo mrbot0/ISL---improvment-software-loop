@@ -7,6 +7,7 @@ import { refuseOverBudget, runIteration, restartIteration } from '../iteration/e
 import { orchestrator } from '../orchestrator.js';
 import { llmGate } from './semaphore.js';
 import { BudgetReached } from './costMeter.js';
+import { asNobody, asPerson, whoAsks } from './whoAsks.js';
 import { headToShow } from '../sandbox/worktree.js';
 import { acquireLeadership, releaseLeadership, leadershipStatus, queueStats, WORKER_ID } from './workQueue.js';
 
@@ -53,10 +54,13 @@ class UnifiedController {
     this.onStuck = null; // how to start the server again, when somebody will put it back on (see server.js)
     this.waiting = []; // runs that start again one after the other: see restartMany
     this.emptying = false;
+    this.askedBy = null; // whose run this is: the loop is nobody's
+    this.wantedBy = new Map(); // the same, for the ones that wait
     this.tickSoon = false; // the loop was started again while a run was still ending
     // The limit on spending can be reached half-way through a run, and a run can use more than all the ones before it.
     bus.on('event', (evt) => {
       if (evt?.type !== 'budget.reached' || !this.abort || this.abort.signal.aborted) return;
+      if (evt.forUser && evt.forUser !== this.askedBy) return; // somebody used up their own: this run is not theirs
       log.warn('control', `stopping iteration #${this.current}: ${evt.reason}`);
       this.abort.abort(new BudgetReached(evt.reason));
     });
@@ -143,7 +147,8 @@ class UnifiedController {
     return this.state();
   }
 
-  go() { return this.tick().catch((e) => log.error('control', `tick failed: ${e.message}`)); }
+  /** Whoever switched the loop on did not ask for each of its runs: they are not on their account. */
+  go() { return asNobody(() => this.tick()).catch((e) => log.error('control', `tick failed: ${e.message}`)); }
 
   arm() {
     if (this.timer) clearInterval(this.timer);
@@ -214,7 +219,7 @@ class UnifiedController {
 
     // The limit on spending is a throttle too: the loop goes on by itself in the next period.
     try { refuseOverBudget(); } catch (err) {
-      emit('control.tick', { skipped: 'budget', reason: err.message });
+      emit('control.tick', { skipped: err.name === 'ModelNotApproved' ? 'model' : 'budget', reason: err.message });
       return;
     }
 
@@ -258,6 +263,7 @@ class UnifiedController {
       }
     }
     this.running = true;
+    this.askedBy = whoAsks();
     this.abort = new AbortController();
     const renewing = setInterval(() => acquireLeadership(LOOP_ROLE, LEADER_TTL_MS), RENEW_MS);
     renewing.unref?.();
@@ -323,6 +329,7 @@ class UnifiedController {
       clearTimeout(giveUp);
       clearInterval(renewing);
       this.running = false;
+      this.askedBy = null;
       this.abort = null;
       this.current = null;
       this.stuck = null;
@@ -392,6 +399,7 @@ class UnifiedController {
   restartMany(ids = []) {
     const fresh = [...new Set(ids)].filter((n) => Number.isFinite(n) && !this.waiting.includes(n));
     if (!fresh.length) return { queued: 0, waiting: [...this.waiting] };
+    for (const id of fresh) this.wantedBy.set(id, whoAsks());
     this.setWaiting([...this.waiting, ...fresh]);
     this.emptyTheQueue();
     return { queued: fresh.length, waiting: [...this.waiting] };
@@ -431,13 +439,14 @@ class UnifiedController {
         if (this.running) { await new Promise((r) => setTimeout(r, 1500)); continue; }
         const id = this.waiting[0];
         let r;
-        try { r = await this.restart(id); } catch (err) { r = { error: err.message }; }
+        try { r = await asPerson(this.wantedBy.get(id), () => this.restart(id)); } catch (err) { r = { error: err.message }; }
         if (r?.busy) { // another run, or another ISL, got there first: this one keeps its place
           if (!r.leader) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }
           log.warn('control', `the runs waiting to start again stay there: ${r.leader} is working on this project`);
           return;
         }
         if (this.waiting[0] === id) this.setWaiting(this.waiting.slice(1));
+        this.wantedBy.delete(id);
         const outcome = r?.status ?? 'error';
         (how[outcome] ??= []).push(id);
         if (r?.error && !r.status) log.error('control', `restart of #${id} failed: ${r.error}`);
