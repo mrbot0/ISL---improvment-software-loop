@@ -144,7 +144,12 @@ function mustSpeak(desk) {
 
 /** One thing at a time is written there: the page and the clock could open the same request together. */
 let last = Promise.resolve();
-const inTurn = (job) => { const mine = last.then(job); last = mine.catch(() => {}); return mine; };
+const inTurn = (job) => {
+  const home = whichDb(); // the one it was asked for: by its turn another project may be open
+  const mine = last.then(() => { if (home !== whichDb()) throw moved(); return job(); });
+  last = mine.catch(() => {});
+  return mine;
+};
 
 /** Opens the change request for what is on its way up to `upTo`, and sends it to who approves. */
 export const askForChange = ({ upTo = null, by }) => inTurn(async () => {
@@ -174,8 +179,9 @@ async function openOne(desk, { commits, target, by, type = desk.label, deploymen
   if (home !== whichDb()) return;
   if (sent?.approved && !deploymentId) db.prepare("UPDATE change_requests SET state = 'approved', not_before = ?, not_after = ?, read_at = ? WHERE id = ?").run(sent.from, sent.until, Date.now(), id); // of a kind the company approved once for all
   if (stopped) db.prepare('UPDATE change_requests SET note = ? WHERE id = ?').run(`it was opened, but not sent to who approves: ${stopped}`, id);
+  // All of them here before a word to the register: another project may be opened while it answers.
+  for (const r of older) db.prepare("UPDATE change_requests SET state = 'closed', closed_at = ? WHERE id = ?").run(Date.now(), r.id);
   for (const r of older) {
-    db.prepare("UPDATE change_requests SET state = 'closed', closed_at = ? WHERE id = ?").run(Date.now(), r.id);
     if (r.state !== 'refused') await serviceNow.move(desk, r.key, STATE.canceled, { work_notes: `What it asked for is in ${made.number}.` }).catch((err) => lg.warn(`${r.number} could not be cancelled: ${err.message}`));
   }
 }

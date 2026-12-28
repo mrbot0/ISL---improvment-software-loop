@@ -1,5 +1,5 @@
 import { WORK_BRANCH, AGENT_IDENTITY } from '../config.js';
-import { db } from '../db.js';
+import { db, whichDb } from '../db.js';
 import { git, createSandbox, removeWorktree, moveBranch } from '../sandbox/worktree.js';
 import { signHead } from '../sandbox/signHead.js';
 import { runSuite } from '../sandbox/runSuite.js';
@@ -184,8 +184,10 @@ export function markUndone(sha) {
  */
 export async function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
   if (!sha) return { ok: false, reason: 'no sha given' };
+  const home = whichDb();
   const dir = await createSandbox([], branch); // worktree at the branch tip
   try {
+    if (home !== whichDb()) return { ok: false, reason: 'another project was opened meanwhile: nothing was undone' };
     const tip = git(['rev-parse', 'HEAD'], dir);
     try {
       git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'revert', '--no-edit', sha], dir);

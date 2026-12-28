@@ -1,4 +1,5 @@
 import { AGENT_IDENTITY, BASE_BRANCH, WORK_BRANCH } from '../config.js';
+import { whichDb } from '../db.js';
 import { signHead } from '../sandbox/signHead.js';
 import { createSandbox, git, moveBranch, removeWorktree, revParse } from '../sandbox/worktree.js';
 import { promoteToMain } from './promote.js';
@@ -16,8 +17,10 @@ import { dropPromotionBranch } from './promoteAgent.js';
 export async function undoOnMain(shas, release = {}, { follow = false } = {}) {
   const branch = `isl-promoted-${Date.now()}`;
   const before = revParse(BASE_BRANCH);
+  const home = whichDb();
   const dir = await createSandbox([], BASE_BRANCH);
   try {
+    if (home !== whichDb()) return { ok: false, reason: 'another project was opened meanwhile: nothing was undone' };
     git(['checkout', '-B', branch, BASE_BRANCH], dir);
     for (const sha of shas.filter((s) => git(['rev-list', '--parents', '-n', '1', s]).split(' ').length < 3)) {
       const tip = git(['rev-parse', 'HEAD'], dir);
