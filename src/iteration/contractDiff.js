@@ -369,6 +369,27 @@ export async function contractDiffAgainst(baseCommit = 'HEAD') {
   }
 }
 
+/** What one commit changed in the contract, compared with another: neither side is the files on disk. */
+export async function contractDiffBetween(base, head) {
+  const dirs = [];
+  const read = async (commit) => {
+    dirs.push(await createSandbox([], commit));
+    return snapshotContract(dirs.at(-1));
+  };
+  const empty = (s) => ![s.routes, s.exports, s.db.models, s.graphql].some((part) => Object.keys(part).length);
+  try {
+    const before = await read(base);
+    const after = await read(head);
+    // Nothing read on the base side is not "nothing breaks": everything would look new.
+    if (empty(before)) return { ok: false, reason: `nothing that other software can use was found at commit ${base.slice(0, 8)}, so there is nothing to compare` };
+    return { ok: true, base, head, diff: diffContracts(before, after) };
+  } catch (err) {
+    return { ok: false, reason: `could not read the two commits: ${err.message}` };
+  } finally {
+    for (const dir of dirs) await removeWorktree(dir);
+  }
+}
+
 const resolveRef = (ref) => {
   try { return git(['rev-parse', ref]).trim(); } catch { return ref; }
 };

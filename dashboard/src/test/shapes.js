@@ -160,6 +160,27 @@ export const API_SHAPES = {
   dependencyGraph: { of: 'folders', nodes: [{ id: 'src', files: 1 }, { id: 'src/lib', files: 1 }], edges: [{ from: 'src', to: 'src/lib', count: 2 }] },
   compareModels: { days: 30, currency: 'EUR', tasks: [{ purpose: 'implement', calls: 12, models: [{ model: 'big:32b', calls: 12, failed: 1, tokens: 9000, msPerCall: 4000, tokensPerSecond: 25, costPerCall: null, quality: { landed: 5, decided: 6, rate: 83 }, genres: [{ genre: 'improvement/src', landed: 5, decided: 6, rate: 83 }] }] }] },
   managersHistory: { days: 30, managers: [{ manager: 'Quality', spans: [{ from: now - 86400000, to: now, status: 'alert' }], alertShare: 100, decisions: 2 }] },
+  campaigns: {
+    projects: [{ id: 'default', name: 'Shop' }],
+    campaigns: [{
+      id: 1, title: 'Update the date library', description: 'The old one is not maintained any more.', together: false, inTurn: false, priority: 80, status: 'open', reason: null, ended: true, createdAt: now - 3600000, endedAt: now, by: 'Ann', hidden: 0,
+      parts: [{ id: 1, projectId: 'default', name: 'Shop', text: '', status: 'review', reason: null, tries: 1, tryAfter: null, reviewId: 3, runs: [{ id: 9, title: 'Update the date library', status: 'committed', files: 2, additions: 12, deletions: 4, undone: false }], may: { read: true, decide: true, work: true, release: true, undo: true } }],
+      may: { steer: false, again: false, release: false, undo: true, separate: false },
+    }],
+  },
+  economics: {
+    days: 30, currency: 'EUR', mayChange: true, unread: [],
+    figures: { hourly: 50, minutesPerChange: 45, linesPerHour: 40, mostHours: 8, reviewMinutes: 10, machineHourly: 0, minutesPerLine: 30, currency: 'EUR', chosen: false },
+    totals: { landed: 4, undone: 1, saved: 12, reviewed: 0.5, hours: 11.5, value: 575, cost: 23, costPerChange: 5.75, back: 25, undoneShare: 20, runs: 9, unpriced: 0, health: 72, debt: { minutes: 600, money: 500, projects: 1 } },
+    over: [{ from: now - 2 * 604800000, to: now - 604800000, landed: 1, undone: 0, saved: 2, reviewed: 0, hours: 2, value: 100, cost: 3, costPerChange: 3, back: 33, undoneShare: 0, health: 70 }, { from: now - 604800000, to: now, landed: 3, undone: 1, saved: 10, reviewed: 0.5, hours: 9.5, value: 475, cost: 20, costPerChange: 6.67, back: 23, undoneShare: 25, health: 72 }],
+    projects: [{ id: 'shop', name: 'Shop', color: null, landed: 4, undone: 1, saved: 12, reviewed: 0.5, hours: 11.5, value: 575, cost: 23, costPerChange: 5.75, back: 25, undoneShare: 20, runs: 9, unpriced: 0, health: 72, healthBefore: 70, debt: { minutes: 600, before: null, money: 500, letter: 'A', at: now }, over: [{ landed: 1, health: 70 }, { landed: 3, health: 72 }] }],
+  },
+  debt: {
+    minutes: 205, money: 171, lines: 761, currency: 'EUR', hourly: 50, chosen: false, minutesPerLine: 30, letter: 'A', unknown: ['untested'], kinds: { bigFile: 120, tangled: 85 },
+    rule: { tangled: { over: 15, base: 5, each: 1 }, long: { over: 80, base: 10, each: 5, every: 20 }, bigFile: { over: 500, base: 60, each: 30, every: 250 }, todo: { each: 10 }, practice: { critical: 60, high: 30, medium: 15, low: 5 }, untested: { each: 2 }, vulnerability: { critical: 60, high: 60, moderate: 30, low: 15, info: 5, unrated: 30 } },
+    areas: [{ area: 'src', minutes: 205, money: 171, lines: 761, letter: 'A', kinds: { bigFile: 120, tangled: 85 }, files: [{ file: 'src/a.js', minutes: 205, why: [{ kind: 'bigFile', name: null, n: 760, minutes: 120 }, { kind: 'tangled', name: 'charge', n: 95, minutes: 85 }] }] }],
+    trend: [{ ts: now - 86400000, minutes: 300, lines: 700 }, { ts: now, minutes: 205, lines: 761 }],
+  },
   projectsOverview: { projects: [{ id: 'shop', started: true, working: false, health: 80, healthBefore: 70, runs: { total: 3, landed: 1, failed: 1 }, last: { id: 3, status: 'committed', at: now }, backlog: 4, reviews: 1, questions: 0, warnings: 0 }] },
   blastRadius: { file: 'src/a.js', exists: true, dependents: ['src/lib/b.js'], dependentCount: 1, tests: [], testCount: 0, routes: [], routeCount: 0, sensitive: false, risk: 'low' },
   bisectResult: { running: false, result: null },

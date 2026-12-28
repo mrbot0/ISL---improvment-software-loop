@@ -423,4 +423,5 @@ export default {
   'If the licence does not allow it, a person decides': 'Se la licenza non lo permette, decide una persona',
   'The libraries could not be read: {why}': 'Non è stato possibile leggere le librerie: {why}',
   'Nothing the same was found in {n} libraries.': 'Niente di uguale è stato trovato in {n} librerie.',
+  'You started this change. Nobody else can decide it in this project, so you may: the record will say that you did it alone.': 'Hai avviato tu questa modifica. In questo progetto nessun altro può decidere, quindi puoi farlo tu: nel registro resterà scritto che hai deciso da solo.',
 };

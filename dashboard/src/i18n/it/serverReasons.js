@@ -370,4 +370,7 @@ export default {
   'it is not known whether code of somebody else was copied: {0}': 'non si sa se è stato copiato codice di altri: {0}',
   'the libraries are too many for the time given, and some were not read': 'le librerie sono troppe per il tempo a disposizione, e alcune non sono state lette',
   '{0}: git does not show it as text, so no check could read it.': '{0}: git non lo mostra come testo, quindi nessun controllo ha potuto leggerlo.',
+  '{0} is waiting for somebody else than who started it to approve it': '{0} aspetta che la approvi qualcuno che non l’ha avviata',
+  '{0} is part of "{1}", which goes out in all its projects together': '{0} fa parte di «{1}», che esce in tutti i suoi progetti insieme',
+  'part of "{0}", which goes out in all its projects together': 'fa parte di «{0}», che esce in tutti i suoi progetti insieme',
 };

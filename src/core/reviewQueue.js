@@ -4,8 +4,10 @@ import { agentTrust } from './trust.js';
 import { getChangeBudget } from '../iteration/changeBudget.js';
 import { remember } from '../memory/memoryDb.js';
 import { autonomyMode } from './autonomy.js';
-import { sodCheck } from '../platform/rbac.js';
+import { can, sodCheck } from '../platform/rbac.js';
 import { audit } from '../platform/platformDb.js';
+import { listUsers } from '../platform/users.js';
+import { ACTIVE_PROJECT_ID } from '../config.js';
 import { applyPolicy, policyInForce } from './policy.js';
 import { protectedViolations, riskAboveGate } from './governance.js';
 import { contractVerdict } from '../iteration/contractDiff.js';
@@ -218,6 +220,9 @@ export function approvalsHold(r) {
     : `waiting: it has ${given.length} of the ${required} approvals a policy rule asks for`;
 }
 
+/** Who started a change does not get round the review by releasing it: somebody else decides on it first, where there is somebody. */
+export const ownHold = (r, by) => (r?.status === 'pending' && same(r.authored_by, by) && !decidesAlone(by) ? 'waiting for somebody else than who started it to approve it' : null);
+
 /** The review row of a commit, named in full or abbreviated. A commit that was replayed on another branch is found by the run it names. */
 export function reviewRowOf(sha, subject = '') {
   const run = /^\[ai-iter#(\d+)\]/.exec(subject)?.[1];
@@ -284,12 +289,23 @@ export function listReviewQueue({ status = null, limit = 100 } = {}) {
  * @throws {SodViolation} when the approver authored the change, or already approved it
  * @returns {object|null} the updated item, or null if it was not found or no longer pending
  */
+const same = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+/**
+ * Who started a change does not decide on it, as long as somebody else could. Where one person works alone there is
+ * nobody to ask: they decide, and the record says that they did it by themselves.
+ */
+export const decidesAlone = (email) => !listUsers().some((u) => u.status === 'active' && !same(u.email, email) && can(ACTIVE_PROJECT_ID, u, 'review.decide'));
+/** The changes approved by who had started them, in a period. */
+export const approvedAlone = (from, to) => db.prepare("SELECT authored_by, decided_by FROM review_queue WHERE status = 'approved' AND authored_by IS NOT NULL AND decided_at BETWEEN ? AND ?").all(from, to)
+  .filter((r) => String(r.decided_by).split(',').some((by) => same(by, r.authored_by))).length;
+
 export function decideReview(id, verdict, by = 'operator', { note = '' } = {}) {
   const pending = db.prepare("SELECT * FROM review_queue WHERE id = ? AND status = 'pending'").get(id);
   if (!pending) return null;
 
   const sod = sodCheck({ authoredBy: pending.authored_by, decidedBy: by });
-  if (!sod.allowed) {
+  const alone = same(pending.authored_by, by) && decidesAlone(by);
+  if (!sod.allowed && !alone) {
     // A refused approval is exactly the event an investigation needs — record it, then refuse.
     audit('review.self_approval_denied', {
       actor: String(by),
@@ -333,7 +349,7 @@ export function decideReview(id, verdict, by = 'operator', { note = '' } = {}) {
     .run(status, Date.now(), decidedBy, why || null, id).changes;
   if (!changed) return null;
 
-  audit(`review.${status}`, { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, risk: pending.risk, ...(why ? { note: why } : {}) } });
+  audit(`review.${status}`, { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, risk: pending.risk, ...(alone ? { alone: true } : {}), ...(why ? { note: why } : {}) } });
   const item = read();
 
   // REJECTION-DRIVEN LEARNING: a human "no" is the strongest signal ISL gets. Turn it into a

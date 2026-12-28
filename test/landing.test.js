@@ -11,8 +11,9 @@ import { resolveProjectConfig, setActiveProjectConfig } from '../src/config.js';
 import { BudgetReached } from '../src/core/costMeter.js';
 import { classify } from '../src/core/failure.js';
 import { revertCommit } from '../src/iteration/bisect.js';
+import { listParked } from '../src/iteration/parkWork.js';
 import { runWithEscalation, wholeOrNothing } from '../src/iteration/parallelImplementer.js';
-import { createSandbox, moveBranch, removeWorktree } from '../src/sandbox/worktree.js';
+import { createSandbox, ensureWorkBranch, moveBranch, removeWorktree } from '../src/sandbox/worktree.js';
 
 /** Git works beside the server now: nothing may slip in between looking at something and changing it. */
 const dir = tempDir('landing');
@@ -89,6 +90,23 @@ test('a branch that moved in the meantime is not moved back', async () => {
   const r = await revertCommit({ branch: 'work', sha: landed });
   assert.equal(r.ok, true);
   assert.equal(git(dir, 'show', 'work:a.js'), 'one');
+});
+
+test('work set aside twice in a day is there twice', () => {
+  const start = git(dir, 'rev-parse', 'main');
+  const apart = (text) => { // a branch that does not come from main any more
+    git(dir, 'checkout', '-q', '--orphan', 'elsewhere');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', text);
+    const sha = git(dir, 'rev-parse', 'HEAD');
+    git(dir, 'checkout', '-qf', 'main');
+    git(dir, 'branch', '-D', 'elsewhere');
+    git(dir, 'branch', '-f', 'lane', sha);
+    return sha;
+  };
+  const both = ['one', 'two'].map((text) => { const sha = apart(text); assert.equal(ensureWorkBranch('lane', 'main'), start); return sha; });
+  const kept = git(dir, 'for-each-ref', '--format=%(objectname)', 'refs/heads/lane-orphaned-*').split('\n');
+  assert.deepEqual(kept.sort(), both.sort());
+  assert.equal(listParked().filter((p) => p.name?.startsWith('lane-orphaned-') || p.branch?.startsWith('lane-orphaned-')).length, 2);
 });
 
 test('a checkout is made and removed in the project it was asked for', async () => {

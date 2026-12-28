@@ -1,4 +1,5 @@
 import { WORK_BRANCH, AGENT_IDENTITY } from '../config.js';
+import { db } from '../db.js';
 import { git, createSandbox, removeWorktree, moveBranch } from '../sandbox/worktree.js';
 import { signHead } from '../sandbox/signHead.js';
 import { runSuite } from '../sandbox/runSuite.js';
@@ -167,6 +168,14 @@ export function startBisect(opts = {}) {
   return true;
 }
 
+/** The run whose change was taken back did not give anything: every count of what was achieved leaves it out. */
+export function markUndone(sha) {
+  try {
+    const run = Number(/\[ai-iter#(\d+)\]/.exec(git(['log', '-1', '--format=%s', sha]))?.[1]); // a commit moved to another branch has another name, and the same run
+    db.prepare('UPDATE iterations SET rolled_back = 1 WHERE commit_sha = ? OR id = ?').run(git(['rev-parse', sha]), run || -1);
+  } catch (e) { lg.warn(`the run of ${sha.slice(0, 8)} could not be marked as undone: ${e.message}`); }
+}
+
 /**
  * Revert a single commit on the work branch, cleanly, without checking the branch out in the
  * main repo. Uses a detached worktree at the branch tip; on a revert conflict it aborts and
@@ -188,6 +197,7 @@ export async function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
     const newSha = git(['rev-parse', 'HEAD'], dir);
     try { moveBranch(branch, newSha, tip); } catch (e) { return { ok: false, reason: e.message }; } // somebody landed something in the meantime
     lg.info(`reverted ${sha.slice(0, 8)} on ${branch} → ${newSha.slice(0, 8)}`);
+    markUndone(sha);
     return { ok: true, sha: newSha };
   } finally {
     await removeWorktree(dir);

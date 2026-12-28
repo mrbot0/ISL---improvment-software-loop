@@ -18,8 +18,9 @@ import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
 const same = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
-/** Who caused a change cannot approve it. The server refuses it anyway; saying so before the click is kinder. */
-const isMine = (item, user) => same(item.authoredBy, user?.email || user?.id);
+/** Who caused a change cannot approve it, unless nobody else could. The server refuses it anyway; saying so before the click is kinder. */
+const started = (item, user) => same(item.authoredBy, user?.email || user?.id);
+const isMine = (item, user) => started(item, user) && !item.alone;
 
 const RANK = { high: 0, medium: 1, low: 2 };
 /** The riskiest first; among equals, the one that has waited longest. */
@@ -165,6 +166,7 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
         <GivenTo item={item} duty={duty} user={user} toast={toast} />
 
         {mine && !refused && <p className="rounded-lg border border-amber-900/50 bg-amber-950/30 px-2.5 py-1.5 text-[12px] text-amber-300">{tr('You started this change, so somebody else has to decide it.')}</p>}
+        {item.alone && started(item, user) && <p className="text-[12px] text-slate-400">{tr('You started this change. Nobody else can decide it in this project, so you may: the record will say that you did it alone.')}</p>}
         {refused && <p role="alert" className="rounded-lg border border-rose-900/50 bg-rose-950/30 px-2.5 py-1.5 text-[12px] text-rose-300">{refused}</p>}
 
         {approved && !refused && <p className="text-[12px] text-slate-400">{tr('You already approved it. The approvals still missing must come from other people.')}</p>}

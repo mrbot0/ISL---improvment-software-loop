@@ -85,7 +85,11 @@ export const PAGES = [
   {
     group: 'Project',
     pages: [
-      { id: 'projects', label: 'Projects', icon: 'projects', tabs: [tab('projects', 'Projects', 'projects', 'the codebases ISL can improve')] },
+      { id: 'projects', label: 'Projects', icon: 'projects', tabs: [
+        tab('projects', 'Projects', 'projects', 'the codebases ISL can improve'),
+        tab('campaigns', 'Campaigns', 'list', 'the same work in many projects, or one change they make together'),
+        tab('returns', 'Economic return', 'cost', 'hours saved, cost of a change and quality, in every project'),
+      ] },
       {
         id: 'context', label: 'Codebase', icon: 'book', tabs: [
           tab('context', 'Context', 'book', 'what ISL has understood about the project, and what it needs to ask', 'code.read'),
@@ -108,6 +112,7 @@ export const PAGES = [
       {
         id: 'health', label: 'Metrics', icon: 'chart', tabs: [
           tab('health', 'Codebase health', 'health', 'the composite score, tracked over time'),
+          tab('debt', 'Technical debt', 'clock', 'how long it would take to put right what the checks found'),
           tab('analytics', 'Run analytics', 'chart', 'how the loop is performing across runs'),
           tab('telemetry', 'Cost & tokens', 'cost', 'what the fleet is spending'),
           tab('kpi', 'Targets', 'target', 'the weights and thresholds a change is scored against'),

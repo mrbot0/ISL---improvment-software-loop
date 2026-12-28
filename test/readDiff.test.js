@@ -84,6 +84,16 @@ test('files that are new, changed, renamed and gone, as git writes them, with an
   for (const [before, after] of [['go(); // escape the text', 'go(1); // escape the text'], ['// escape it', '// escape it twice'], ['/* escape it */', '/* escape them */'], ["// call 'escape'", "// call 'escape' first"], ['a = `${b ? `<i>${escape(x)}</i>` : 1}`;', 'a = `${c ? `<i>${escape(x)}</i>` : 1}`;'], ['a = `<b>${escape(x)}</b>`;', 'a = `<i>${escape(x)}</i>`;'], ['  <b>${escape(x)}</b>', '  <i>${escape(x)}</i>`;'], ['  "authorization": 1,', '    "authorization": 1,']]) assert.deepEqual(scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${before}\n+${after}\n`).findings, [], after);
 });
 
+test('a protection that comes back inside a text that goes on from the line before does not count', () => {
+  const put = (removed, ...added) => scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1,${added.length} @@\n-${removed}\n${added.map((l) => `+${l}`).join('\n')}\n`).findings.length;
+  for (const mark of ["'", '"']) {
+    assert.ok(put('  res.send(escape(x));', '  res.send(x);', `  const a = ${mark}one \\`, `  escape(x) ${mark};`), mark);
+    assert.ok(put('  res.send(escape(x));', '  res.send(x);', `  const a = ${mark}one \\\r`, `  escape(x) ${mark};`), `${mark} and the ends of the lines of Windows`);
+    assert.ok(put('  res.send(escape(x));', '  res.send(x);', `  const a = b / 2 + ${mark}one \\`, `  escape(x) ${mark};`), `${mark} after a bar`);
+  }
+  assert.equal(put('  res.send(escape(x));', "  // don't send it as it is", '  res.send(escape(x), 1);'), 0, 'a word with an apostrophe is not one');
+});
+
 test('code that git was told not to show is refused, a picture is not', () => {
   const root = tempDir('read-diff-binary');
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });

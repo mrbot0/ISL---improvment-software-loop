@@ -117,7 +117,7 @@ test('live events reach an auditor without their content', () => {
 });
 
 test('to release against the rules takes the right to change them, and a name', () => {
-  assert.deepEqual(overrideOf({ user: viewer, body: { stash: true } }), { override: false });
+  assert.deepEqual(overrideOf({ user: viewer, body: { stash: true } }), { override: false, by: 'viewer@test' });
   assert.deepEqual(overrideOf({ user: admin, body: { override: true } }), { override: true, by: 'admin@test' });
   assert.throws(() => overrideOf({ user: member, body: { override: true } }), (err) => err.status === 403);
 });

@@ -207,6 +207,14 @@ export const api = {
   /* ----------------------------- projects ------------------------------ */
   projects: () => get('/api/projects'),
   projectsOverview: () => get('/api/projects/overview'),
+  economics: (days) => get('/api/projects/economics?' + new URLSearchParams(days ? { days } : {})),
+  campaigns: () => get('/api/projects/campaigns'),
+  startCampaign: (body) => post('/api/projects/campaigns', body),
+  /** pause | resume | stop | again | separate | release | undo */
+  steerCampaign: (id, what) => post(`/api/projects/campaigns/${id}/${what}`),
+  campaignPart: (id, part) => get(`/api/projects/campaigns/${id}/parts/${part}`),
+  decideCampaignPart: (id, part, verdict, note) => post(`/api/projects/campaigns/${id}/parts/${part}/decide`, { verdict, note }),
+  setCompanyFigures: (figures) => put('/api/admin/company-figures', figures),
   switchProject: (id) => post('/api/projects/active', { id }),
   startTeam: (id) => post(`/api/projects/${encodeURIComponent(id)}/team`),
   stopTeam: (id) => del(`/api/projects/${encodeURIComponent(id)}/team`),
@@ -311,6 +319,8 @@ export const api = {
   decisions: () => get('/api/decisions'),
   healthIndex: (days) => get('/api/health-index?' + new URLSearchParams(days ? { days } : {})),
   healthSnapshot: () => post('/api/health-index/snapshot', {}),
+  debt: () => get('/api/debt'),
+  debtToBacklog: (area) => post('/api/debt/backlog', { area }),
   // Models & LLM
   models: () => get('/api/models'),
   detectModels: () => post('/api/models/detect', {}),

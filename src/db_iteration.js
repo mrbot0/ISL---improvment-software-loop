@@ -398,16 +398,25 @@ export const countFeaturesByStatus = () => {
   return out;
 };
 
-/** The same correction on the feature side, where `priority DESC, failures ASC` had the same flaw. */
+/** The same correction on the feature side, where `priority DESC, failures ASC` had the same flaw. What a campaign asked for waits for its own run: see `toDoFor`. */
 export const pickFeatures = (n) =>
   db
     .prepare(
-      `SELECT * FROM features f WHERE status = 'pending'
+      `SELECT * FROM features f WHERE status = 'pending' AND source <> 'campaign'
           AND NOT EXISTS (SELECT 1 FROM features b WHERE b.parent_id = f.parent_id AND b.stage < f.stage AND b.status <> 'done')
         ORDER BY (priority * 1.0) / (1 + failures * failures) DESC, id DESC LIMIT ?`,
     )
     .all(n)
     .map(rowToFeat);
+
+/** What there is to do now for one entry: itself, or the first of its stages that is not done. */
+export function toDoFor(id) {
+  const f = getFeature(id);
+  if (!f) return [];
+  if (f.status !== 'split') return ['pending', 'in_progress'].includes(f.status) ? [f] : [];
+  const next = db.prepare("SELECT * FROM features WHERE parent_id = ? AND status <> 'done' ORDER BY stage LIMIT 1").get(id);
+  return next && ['pending', 'in_progress'].includes(next.status) ? [rowToFeat(next)] : [];
+}
 
 export const setFeatureStatus = (id, status) =>
   db.prepare('UPDATE features SET status = ?, updated_at = ? WHERE id = ?').run(status, now(), id);
@@ -468,7 +477,7 @@ export function resetBacklog({ source = null, keepOperator = true } = {}) {
     sql += ' AND source = ?';
     args.push(source);
   } else if (keepOperator) {
-    sql += " AND source != 'operator'";
+    sql += " AND source NOT IN ('operator', 'campaign')"; // a person asked for these
   }
   const { changes } = db.prepare(sql).run(...args);
   // An item whose stages were all wiped is whole again: nothing else would ever close it.

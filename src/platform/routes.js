@@ -27,6 +27,10 @@ import { mountDeviceRoutes } from './routes/deviceRoutes.js';
 import { mountCompanyRoutes } from './routes/companyRoutes.js';
 import { mountCompanyRulesRoutes } from './routes/companyRulesRoutes.js';
 import { mountForwardingRoutes } from './routes/forwardingRoutes.js';
+import { mountPortfolioRoutes } from './routes/portfolioRoutes.js';
+import { mountCampaignRoutes } from './routes/campaignRoutes.js';
+import { campaignAtWork } from '../iteration/campaignPart.js';
+import { keepTeam } from './campaigns.js';
 import { asNobody } from '../core/whoAsks.js';
 import { VERSION } from '../core/version.js';
 import { mountPeopleRoutes } from './routes/peopleRoutes.js';
@@ -52,6 +56,8 @@ export function mountPlatformRoutes(app, ctx = {}) {
   mountPeopleRoutes(app, { wrap });
   mountCompanyRulesRoutes(app, { wrap });
   mountForwardingRoutes(app, { wrap });
+  mountPortfolioRoutes(app, { wrap });
+  mountCampaignRoutes(app, { wrap });
   mountCompanyRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
   mountDeviceRoutes(app, { wrap });
@@ -121,6 +127,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
       if (controller?.state?.().running) {
         return res.status(409).json({ error: 'An iteration is running — cancel it before switching projects.' });
       }
+      if (campaignAtWork()) return res.status(409).json({ error: 'A campaign is at work in the open project. Try again in a moment.' });
       whetherItCanOpen(project);
       // Switching is an incidental stop (we must swap DB handles), NOT the operator
       // turning the loop off — don't persist it as "off", and re-arm on the new project
@@ -145,7 +152,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
     audit('access.denied', { actor: req.user.email, target: `team of ${req.params.id}`, detail: { needs: 'loop.run' } });
     throw Object.assign(new Error('your role in that project does not allow opening it for the fleet'), { status: 403 });
   };
-  app.post('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); res.json(await startTeam(req.params.id, req.user.email)); }));
+  app.post('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); if (!teamsWorking().includes(req.params.id)) keepTeam(req.params.id); res.json(await startTeam(req.params.id, req.user.email)); }));
   app.delete('/api/projects/:id/team', requireAuth, wrap(async (req, res) => { mayRun(req); await stopTeam(req.params.id, req.user.email); res.json({ stopped: true }); }));
 
   /** The list of projects is on pages other people have open too. */

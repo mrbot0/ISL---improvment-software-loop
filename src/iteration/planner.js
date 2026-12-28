@@ -1,7 +1,7 @@
 import { planShape } from '../core/answerShapes.js';
 import { llmJson } from './llm.js';
 import { llmGate } from '../core/semaphore.js';
-import { getFeature, getKpi, isFromOutside, pickFunctionsToImprove, pickFeatures, splitFeature } from '../db_iteration.js';
+import { getFeature, getKpi, isFromOutside, pickFunctionsToImprove, pickFeatures, splitFeature, toDoFor } from '../db_iteration.js';
 import { getSetting } from '../db.js';
 // Live bindings — read at call time so switching projects redirects them.
 import { modelFor, REPO_ROOT } from '../config.js';
@@ -160,7 +160,8 @@ function withItsTest(task) {
   if (!there) task.newFiles = [...task.newFiles, file];
 }
 
-export async function plan({ logger = log.for('planner'), signal, iterationId = null } = {}) {
+/** @param {number} [o.only]  one entry of the backlog: nothing else is planned, and what the operator prefers does not hide it */
+export async function plan({ logger = log.for('planner'), signal, iterationId = null, only = null } = {}) {
   const kpi = getKpi();
   const nImpr = Math.max(1, Math.round(kpi.improvements_per_iter ?? 3));
   const nFeat = Math.max(0, Math.round(kpi.features_per_iter ?? 2));
@@ -170,8 +171,9 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
    * rather than re-proposed. Without it the same high-weight function came back in four consecutive
    * batches (#437-#440), each time with the same information that had already failed.
    */
-  const functions = pickFunctionsToImprove(nImpr, { currentIter: iterationId });
-  const features = pickFeatures(nFeat);
+  const functions = only ? [] : pickFunctionsToImprove(nImpr, { currentIter: iterationId });
+  const features = only ? toDoFor(only) : pickFeatures(nFeat);
+  if (only && !features.length) throw new Error('this entry is not waiting in the backlog any more');
 
   const rawCandidates = [
     ...functions.map((f) => ({
@@ -247,7 +249,7 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
   // it, and hard caps stop one theme (in practice: tests) filling the whole batch just because it is
   // the easiest thing to land. This is what makes the human's steering actually bite.
   const scope = getScope();
-  if (scope.enforce) {
+  if (scope.enforce && !only) {
     const share = focusShare(scope);
     const seen = {};
     const batchSize = Math.max(1, nImpr + nFeat);

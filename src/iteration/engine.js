@@ -61,6 +61,8 @@ import { modelForAgent } from '../core/modelAssignments.js';
 import { ModelNotApproved, isApproved } from '../core/modelCatalogue.js';
 import { placeOf } from '../core/modelPlace.js';
 import { canStartIteration } from '../core/costMeter.js';
+import { whoAsks } from '../core/whoAsks.js';
+import { getUser } from '../platform/users.js';
 import { checkChangeBudget } from './changeBudget.js';
 import { checkIntentPreserved } from './intentGate.js';
 import { checkSchemaMigrations } from './schemaGuard.js';
@@ -344,8 +346,9 @@ export function refuseOverBudget() {
  * @param {string} opts.trigger
  * @param {AbortSignal} opts.signal
  * @param {object} [opts.resume]  restart context: { of, from, diff, failure, plan }
+ * @param {number} [opts.only]  the one entry of the backlog this run is for
  */
-export async function runIteration({ trigger = 'loop', signal, resume = null } = {}) {
+export async function runIteration({ trigger = 'loop', signal, resume = null, only = null } = {}) {
   const kpi = getKpi();
   if (!resume && countTodayIterations() >= cfg.maxPerDay) {
     throw new Error(`daily iteration cap reached (${cfg.maxPerDay})`);
@@ -439,14 +442,14 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
     const surveyEvery = Math.max(1, Math.round(kpi.survey_every_runs ?? 10));
     const nRun = totalIterations();
     const backlog = countFeaturesByStatus();
-    const dueSurvey = backlog.pending < 3 || nRun % surveyEvery === 0;
+    const dueSurvey = !only && (backlog.pending < 3 || nRun % surveyEvery === 0);
     await phase('survey', async () => {
       if (!dueSurvey) return { summary: `skipped — next survey in ${surveyEvery - (nRun % surveyEvery)} run(s); ${backlog.pending} items queued` };
       return survey({ signal });
     });
 
     if (shouldRun('plan')) {
-      batchPlan = await phase('plan', () => plan({ signal, iterationId }));
+      batchPlan = await phase('plan', () => plan({ signal, iterationId, only }));
     }
     if (shouldRun('implement')) batchPlan = setAsideProtected(batchPlan);
 
@@ -1109,6 +1112,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
           iterationId, agent: dominantAgent, area, title: batchPlan.title, commitSha, blast,
           filesChanged: diffInfo.files.length, additions: diffInfo.additions, deletions: diffInfo.deletions,
           files: committedPaths(commitSha), contract, plannedBreaking: regRes?.declared ?? [], copied: copiedToDecide(copied),
+          authoredBy: getUser(whoAsks())?.email, // the person who started this run: the loop is nobody's
         });
       } catch (e) { lg.warn?.(`review-queue enqueue failed: ${e.message}`, { runId: iterationId }); }
 

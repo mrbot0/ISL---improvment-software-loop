@@ -113,6 +113,8 @@ import { mountFeatureRoutes } from './platform/featureRoutes.js';
 import { holdByHand, mountManagerRoutes } from './platform/routes/managerRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
 import { asPerson } from './core/whoAsks.js';
+import { doPart } from './iteration/campaignPart.js';
+import { startCampaigns } from './platform/campaigns.js';
 import { fromTheMainServer, refuseNoTeam, reportToMain, socketToTheirTeam, startTeams, stopTeams, teamsWorking, toTheirTeam } from './platform/teams.js';
 import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
@@ -1049,12 +1051,14 @@ function atWork() {
   // that stops the moment its host restarts isn't autonomous. `desiredRunning` is the
   // persisted intent — true = keep it running, false = the operator explicitly stopped
   // it (respect that), null = fresh install (fall back to the autostart config).
-  const desired = controller.desiredRunning;
+  // A team that came only for a campaign does that and nothing else.
+  const desired = process.env.ISL_TEAM_QUIET ? false : controller.desiredRunning;
   if (desired === true || (desired === null && (autonomy.autostartLoop || iterationCfg.autostart))) {
     controller.start();
     if (desired === true) console.log(`  ├─ loop        auto-resumed${TEAM_OF ? ` for ${getActiveProject().project.name}` : ''} (it was running before the restart)`);
   }
-  reportToMain({ port: httpServer.address().port, working: () => controller.state().running, leave: (forGood) => { if (forGood) { controller.stop(); controller.cancel(); } shutdown(); } });
+  reportToMain({ port: httpServer.address().port, working: () => controller.state().running, leave: (forGood) => { if (forGood) { controller.stop(); controller.cancel(); } shutdown(); }, answer: doPart });
+  startCampaigns();
 }
 
 const shutdown = () => {
