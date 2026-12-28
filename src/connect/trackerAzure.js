@@ -1,5 +1,5 @@
 import { pageText } from '../core/pageText.js';
-import { basic, byIsl, clean, enc, list, said, segments, speaker, toIsl } from './trackerTalk.js';
+import { basic, BLOCKED, byIsl, CHANGES_ASKED, check, clean, enc, list, said, segments, speaker, toIsl } from './trackerTalk.js';
 
 /**
  * Azure DevOps, in the cloud or on a server of the company: its work items, and the pull requests of its repositories.
@@ -51,7 +51,37 @@ const TEXT = 1; // written by somebody, and not by the machine
 const HANDLED = 4; // a note of ISL is not a question: an open one can stop a request from being completed
 const shown = (t, r) => ({ number: r.pullRequestId, url: `${t.site}${parts(t).home}/_git/${parts(t).repo}/pullrequest/${r.pullRequestId}` });
 
+const COLOURS = { approved: 'green', notApplicable: 'green', succeeded: 'green', queued: 'running', running: 'running', pending: 'running', notSet: 'running' };
+/** What the company asks before a merge. A server of some years ago cannot say it: then only its refusal does. */
+async function policiesOf(t, r) {
+  const id = r.repository?.project?.id;
+  const got = id && await talk(t, 'GET', `${parts(t).home}/_apis/policy/evaluations?artifactId=${enc(`vstfs:///CodeReview/CodeReviewId/${id}/${r.pullRequestId}`)}&api-version=7.1-preview.1`).catch((err) => { if (![400, 404].includes(err.http)) throw err; return null; });
+  return list(got?.value).filter((p) => p.configuration?.isBlocking && p.configuration.isEnabled !== false).map((p) => ({ ...check(p.configuration.type?.displayName, COLOURS[p.status] ?? 'red'), build: /build|status/i.test(p.configuration.type?.displayName ?? '') }));
+}
+
 const requests = {
+  state: async (t, number) => {
+    const r = await talk(t, 'GET', `${parts(t).git}/pullrequests/${number}?${V}`);
+    const open = r.status === 'active';
+    const [policies, statuses] = open ? await Promise.all([policiesOf(t, r), talk(t, 'GET', `${parts(t).git}/pullRequests/${number}/statuses?${V}`)]) : [[], null];
+    const last = new Map(list(statuses?.value).map((s) => [`${s.context?.genre ?? ''}/${s.context?.name}`, s])); // the same check says it again at every push
+    return {
+      ...shown(t, r), title: r.title, text: r.description ?? '', is: { completed: 'merged', abandoned: 'closed' }[r.status] ?? 'open', draft: !!r.isDraft, head: r.lastMergeSourceCommit?.commitId,
+      conflicts: r.mergeStatus === 'conflicts' ? true : r.mergeStatus === 'succeeded' ? false : null,
+      checks: [...policies.filter((p) => p.build), ...[...last.values()].map((s) => check(s.context?.name, COLOURS[s.state] ?? 'red', s.targetUrl))].map(({ name, is, url }) => ({ name, is, url })),
+      // -5: waits for who wrote it. -10: no.
+      missing: list(r.reviewers).some((p) => p.vote < 0) ? CHANGES_ASKED : policies.some((p) => !p.build && p.is !== 'green') ? BLOCKED : null,
+    };
+  },
+  others: async (t, { base }) => list((await talk(t, 'GET', `${parts(t).git}/pullrequests?searchCriteria.status=active&searchCriteria.targetRefName=${enc(ref(base))}&$top=50&${V}`))?.value).map((r) => ({
+    ...shown(t, r), title: r.title, by: r.createdBy?.displayName, branch: String(r.sourceRefName).replace('refs/heads/', ''), head: r.lastMergeSourceCommit?.commitId, draft: !!r.isDraft, text: r.description ?? '', here: !r.forkSource,
+  })).sort((a, b) => a.number - b.number),
+  files: async (t, number) => {
+    const last = list((await talk(t, 'GET', `${parts(t).git}/pullRequests/${number}/iterations?${V}`))?.value).at(-1)?.id;
+    if (!last) return [];
+    return list((await talk(t, 'GET', `${parts(t).git}/pullRequests/${number}/iterations/${last}/changes?$top=500&${V}`))?.changeEntries).filter((c) => !c.item?.isFolder).flatMap((c) => [c.item?.path, c.originalPath].filter(Boolean)).map((p) => p.replace(/^\//, ''));
+  },
+  merge: (t, number, { sha }) => talk(t, 'PATCH', `${parts(t).git}/pullrequests/${number}?${V}`, { status: 'completed', lastMergeSourceCommit: { commitId: sha }, completionOptions: { mergeStrategy: 'noFastForward', deleteSourceBranch: false } }),
   find: async (t, { head, base }) => {
     const there = list((await talk(t, 'GET', `${parts(t).git}/pullrequests?searchCriteria.status=active&searchCriteria.sourceRefName=${enc(ref(head))}&searchCriteria.targetRefName=${enc(ref(base))}&${V}`))?.value);
     const found = there.find((r) => !r.forkSource); // a branch with the same name in a copy of the project is somebody else's
