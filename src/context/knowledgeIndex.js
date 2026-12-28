@@ -8,6 +8,7 @@ import { db, inOneWrite, registerSchema } from '../db.js';
 import { unitsOf } from '../iteration/codeUnits.js';
 import { scanFiles } from '../iteration/structuralScan.js';
 import { extractSymbols } from '../iteration/refactorPlan.js';
+import { pagesToSearch, piecesOfPage } from '../connect/outsidePages.js';
 import { listMemory } from '../memory/memoryDb.js';
 import { landedCommits } from '../summary.js';
 import { listIterations } from '../db_iteration.js';
@@ -22,7 +23,7 @@ import { log } from '../logger.js';
  * A retrieval index the agents and Alfred query to ground a change in the WHOLE codebase, not a
  * single keyword grep. A file is cut where its functions start, and every piece is a document of its own: the answer
  * says which function and at which line, and what stands at line 900 is found like what stands at line 9. Every
- * shared-memory lesson and every past change is a document too. Two retrieval signals are blended:
+ * shared-memory lesson, every past change and every piece of the company's pages is a document too. Two retrieval signals are blended:
  *
  *   - lexical  : BM25 over a camelCase-aware tokenizer, with an exact-symbol-match boost
  *   - vector   : cosine similarity of a `nomic-embed-text` embedding (768-dim), when available
@@ -254,6 +255,12 @@ async function buildIndex() {
     }
   } catch { /* history not ready */ }
 
+  // What the company wrote elsewhere about its software, a passage at a time.
+  try {
+    const passages = pagesToSearch().flatMap((p) => piecesOfPage(p.text).map((piece, n) => ({ id: `page:${p.id}#${n}`, kind: 'page', title: p.title, text: `${p.title}\n${piece}`, page: p.id, url: p.url })));
+    others.push(...passages.slice(0, MAX_PIECES).map((d) => ({ ...d, hash: hashOf(d.text.slice(0, EMBED_MAX_CHARS)) })));
+  } catch { /* nothing connected */ }
+
   let docs = [];
   let rested = documentsOf.reads();
   for (const f of scanFiles({ root, dirs })) {
@@ -362,9 +369,10 @@ export async function queryIndex(query, { k = 8, kinds = null } = {}) {
   const taken = new Map();
   for (const x of [...found.values()].sort((a, b) => b.final - a.final)) {
     if (best.length >= k) break;
-    const same = taken.get(x.d.title) ?? 0;
-    if (x.d.kind === 'code' && same >= FROM_ONE_FILE) continue;
-    if (x.d.kind === 'code') taken.set(x.d.title, same + 1);
+    const from = x.d.kind === 'code' ? x.d.title : x.d.kind === 'page' ? x.d.page : null;
+    const same = taken.get(from) ?? 0;
+    if (from !== null && same >= FROM_ONE_FILE) continue;
+    if (from !== null) taken.set(from, same + 1);
     best.push(x);
   }
 
@@ -375,6 +383,7 @@ export async function queryIndex(query, { k = 8, kinds = null } = {}) {
     cosine: cos != null ? Math.round(cos * 1000) / 1000 : null,
     ...(d.kind === 'code' ? { symbol: d.symbol, line: d.line, endLine: d.endLine } : {}),
     symbols: d.symbols?.slice(0, 8), scope: d.scope, memKind: d.memKind,
+    page: d.page, url: d.url,
     sha: d.sha, changeScore: d.score, files: d.files, status: d.status, why: d.why,
     snippet: snippetFor(d, qTokens, idx.root),
   }));
@@ -394,7 +403,18 @@ export async function similarChanges(query, { k = 5, attempts = false } = {}) {
   return { query, mode, changes };
 }
 
+const PASSAGE = 600;
+/** Of a page, what is around the first of the words: a sentence of a decision says little without the one before. */
+function passageOf(text, qTokens) {
+  const body = text.slice(text.indexOf('\n') + 1);
+  const lower = body.toLowerCase();
+  const at = Math.min(...qTokens.map((t) => lower.indexOf(t)).filter((n) => n >= 0), body.length);
+  const from = at === body.length || at < PASSAGE / 3 ? 0 : body.lastIndexOf('\n', at - 100) + 1 || at - 100;
+  return `${from ? '…' : ''}${body.slice(from, from + PASSAGE).trim()}${body.length > from + PASSAGE ? '…' : ''}`;
+}
+
 function snippetFor(doc, qTokens, root) {
+  if (doc.kind === 'page') return passageOf(doc.text, qTokens);
   const text = readText(doc, root);
   const lines = text.split('\n').slice(doc.kind === 'code' ? 1 : 0); // the first one of a piece is its own address
   for (const line of lines) {
@@ -469,7 +489,7 @@ export function startEmbeddingBuild() {
 /** Corpus stats for the dashboard. */
 export async function knowledgeStats() {
   const idx = await index();
-  const byKind = {};
+  const byKind = { page: 0 };
   for (const d of idx.docs) byKind[d.kind] = (byKind[d.kind] || 0) + 1;
   return {
     documents: idx.N,

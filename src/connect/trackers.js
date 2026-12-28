@@ -2,14 +2,17 @@ import { bus, emit } from '../bus.js';
 import { BASE_BRANCH, WORK_BRANCH } from '../config.js';
 import { inferArea } from '../core/decisionNetwork.js';
 import { isListed, mayCall } from '../core/outbound.js';
+import { invalidateKnowledgeIndex } from '../context/knowledgeIndex.js';
 import { inspect } from '../core/untrusted.js';
-import { db, registerSchema } from '../db.js';
+import { db, registerSchema, whichDb } from '../db.js';
 import { addFeature, getFeature, getIteration, setFeatureStatus } from '../db_iteration.js';
 import { log } from '../logger.js';
 import { seal, unseal } from '../platform/secretBox.js';
 import { takeOut } from '../platform/undo.js';
 import { git } from '../sandbox/worktree.js';
+import { followRequests, leaveRequests } from '../deploy/changeRequests.js';
 import { isIn, isOut } from '../deploy/deploymentsDb.js';
+import { followPages } from './companyPages.js';
 import { errorReport } from './errorReport.js';
 import { KINDS } from './trackerKinds.js';
 
@@ -32,6 +35,7 @@ const KEPT_TEXT = 4000;
 const SETTLES = 5 * 60_000; // a list there can still show as open what was closed a moment ago
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
+const PAGES_EVERY = 6 * HOUR; // the pages of a company change slowly, and there are many
 const LEAST = 10; //      times in a day before an error becomes work
 const NEW_ERRORS = 10; // at one look, the most frequent first: the first look at an old application would fill the backlog
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -94,7 +98,9 @@ async function checked({ kind, site, place, user, token, label, close, requests,
   if (url.protocol !== 'https:' && !isListed(url)) throw bad('A token is only sent over https.');
   const clean = { kind, site: `${url.origin}${url.pathname}`.replace(/\/+$/, ''), place: String(place || '').trim().replace(/^\/+|\/+$/g, '').replace(/\.git$/, ''), user: String(user || '').trim().slice(0, 200) || null, label: String(label ?? (is.errors ? 'production' : 'isl')).trim() };
   if (!is.place(clean.place)) throw bad(is.wrongPlace);
-  if (!/^[\w][\w .:/-]{0,49}$/.test(clean.label) && !(is.errors && !clean.label)) throw bad(is.errors ? 'This is not the name of an environment.' : 'Write the label: only the reports that have it are taken.');
+  if (is.person && !is.person(clean.user ?? '')) throw bad(is.wrongPerson);
+  if (is.changes) { clean.label = is.labels.includes(clean.label) ? clean.label : is.labels[0]; } // which kind of change it is
+  else if (!/^[\w][\w .:/-]{0,49}$/.test(clean.label) && !(is.errors && !clean.label)) throw bad(is.errors ? 'This is not the name of an environment.' : 'Write the label: only the reports that have it are taken.');
   if (!String(token || '').trim()) throw bad('Write the token.');
   const asks = !!is.requests && (!!requests || !is.open); // where there are no reports, the pull request is all there is
   return {
@@ -124,6 +130,7 @@ export async function changeTracker(id, patch = {}) {
   const before = rowToTracker(r);
   if (Object.keys(patch).every((k) => k === 'enabled')) {
     db.prepare('UPDATE trackers SET enabled = ? WHERE id = ?').run(patch.enabled ? 1 : 0, r.id);
+    if (KINDS[r.kind]?.pages) invalidateKnowledgeIndex();
     return rowToTracker(rowOf(r.id));
   }
   const next = { ...before, ...patch, kind: r.kind };
@@ -132,13 +139,26 @@ export async function changeTracker(id, patch = {}) {
   const found = await tried(t);
   db.prepare('UPDATE trackers SET site = ?, place = ?, person = ?, token = ?, label = ?, close = ?, requests = ?, push = ?, ask = ?, least = ?, watch = ?, pushed = CASE WHEN place = ? AND site = ? THEN pushed END, last_answer = NULL WHERE id = ?')
     .run(t.site, t.place, t.user, seal(t.token), t.label, +t.close, +t.requests, +t.push, +!!t.ask, t.least, +t.watch, t.place, t.site, r.id);
+  if (KINDS[t.kind].changes && (t.place !== r.place || t.site !== r.site)) leaveRequests(r.id);
+  if (KINDS[t.kind].pages && (t.place !== r.place || t.site !== r.site || t.user !== r.person)) {
+    forgetPages(r.id);
+    db.prepare('UPDATE trackers SET last_at = NULL WHERE id = ?').run(r.id); // the clock looks there soon, if nobody does before
+  }
   return { ...rowToTracker(rowOf(r.id)), ...found };
+}
+
+/** The copy of the pages of a connection goes with it: what it could read may not be for who works here now. */
+function forgetPages(id) {
+  const pages = takeOut(db, 'outside_pages', 'tracker_id = ?', Number(id));
+  if (pages.deleted) invalidateKnowledgeIndex();
+  return pages;
 }
 
 export function removeTracker(id) {
   const items = takeOut(db, 'outside_items', 'tracker_id = ?', Number(id));
+  const pages = forgetPages(id);
   const tracker = takeOut(db, 'trackers', 'id = ?', Number(id));
-  return { deleted: tracker.deleted, putBack: () => { tracker.putBack(); items.putBack(); } };
+  return { deleted: tracker.deleted, putBack: () => { tracker.putBack(); items.putBack(); pages.putBack(); if (pages.deleted) invalidateKnowledgeIndex(); } };
 }
 
 /** Where the pull request goes: the connection that asks for it, or the one written in the environment. */
@@ -148,6 +168,13 @@ export function requestsTo() {
   const { GITHUB_TOKEN: token, GITHUB_REPO: place, GITHUB_API: api } = process.env;
   if (!token || !place) return null;
   return { id: 0, kind: 'github', site: api ? api.replace(/\/(api\/v3)?\/?$/, '').replace('//api.github.com', '//github.com') : KINDS.github.site, place, token, requests: true, push: false, close: true };
+}
+/** Where the company approves what goes out, or null. `ask`: nothing goes out before; `since`: from when it is known here. */
+export function changeDesk() {
+  const t = listTrackers().find((x) => x.enabled && KINDS[x.kind]?.changes);
+  if (!t) return null;
+  const row = rowOf(t.id);
+  return { ...t, token: unseal(row.token), since: row.created_at };
 }
 /** What counts the errors of the running application, for who looks at a release. `lost`: why one cannot be asked. */
 export const errorSources = () => listTrackers().filter((t) => t.enabled && t.watch).map((t) => { try { return withToken(rowOf(t.id)); } catch (err) { return { ...t, lost: err.message }; } });
@@ -213,7 +240,7 @@ function again(known, note) {
 }
 
 async function takeErrors(t, errors) {
-  const home = db;
+  const home = whichDb();
   let taken = 0;
   let fresh = 0;
   for (const e of errors) {
@@ -223,7 +250,7 @@ async function takeErrors(t, errors) {
     if (e.times < t.least || fresh >= NEW_ERRORS) continue;
     fresh++;
     const report = errorReport(e, e.known ?? await KINDS[t.kind].detail(t, e.key).catch(() => ({})), t.label);
-    if (home !== db) return taken;
+    if (home !== whichDb()) return taken;
     taken += take(t, 'error', report, '');
   }
   return taken;
@@ -261,11 +288,11 @@ function ready(trackerId) {
 }
 
 async function answerReady(t) {
-  const home = db;
+  const home = whichDb();
   let answered = 0;
   let wrong = null;
   for (const it of ready(t.id)) {
-    const settle = (state, note = null) => { if (home === db) db.prepare('UPDATE outside_items SET state = ?, note = ?, answered_at = ? WHERE id = ?').run(state, note, state === 'taken' ? null : Date.now(), it.id); };
+    const settle = (state, note = null) => { if (home === whichDb()) db.prepare('UPDATE outside_items SET state = ?, note = ?, answered_at = ? WHERE id = ?').run(state, note, state === 'taken' ? null : Date.now(), it.id); };
     try {
       const is = KINDS[t.kind];
       if (it.kind !== 'remark' && !t.close) { settle('done'); continue; }
@@ -288,25 +315,33 @@ const busy = new Set();
 async function look(t, { onlyAnswer = false } = {}) {
   if (busy.has(t.id)) return { taken: 0, answered: 0 };
   busy.add(t.id);
-  const home = db;
+  const home = whichDb();
   let taken = 0;
   let answered = 0;
   let wrong = null;
+  let read = 0;
+  let note = null;
+  let stopped = false;
   try {
     const is = KINDS[t.kind];
-    if (!onlyAnswer && t.id && is.open) { const found = await is.open(t); if (home !== db) return { taken, answered }; taken += is.errors ? await takeErrors(t, found) : takeIssues(t, found); if (home !== db) return { taken, answered }; }
+    if (is.pages) {
+      if (onlyAnswer) return { taken, answered };
+      ({ read, note, stopped = false } = await followPages(t, is));
+    }
+    if (is.changes) answered = await followRequests({ ...t, since: rowOf(t.id).created_at });
+    if (!onlyAnswer && t.id && is.open) { const found = await is.open(t); if (home !== whichDb()) return { taken, answered }; taken += is.errors ? await takeErrors(t, found) : takeIssues(t, found); if (home !== whichDb()) return { taken, answered }; }
     if (!onlyAnswer && t.requests) {
       const request = await is.requests.find(t, { head: WORK_BRANCH, base: BASE_BRANCH });
       const asks = request ? await is.requests.asks(t, request.number) : [];
-      if (home !== db) return { taken, answered };
+      if (home !== whichDb()) return { taken, answered };
       if (request) taken += takeRemarks(t, request.number, asks);
     }
-    answered = await answerReady(t);
+    if (!is.changes && !is.pages) answered = await answerReady(t);
   } catch (err) { wrong = err; lg.warn(`${t.kind} ${t.place}: ${err.message}`); } finally { busy.delete(t.id); }
-  if (home === db && t.id) db.prepare('UPDATE trackers SET last_at = ?, last_answer = ? WHERE id = ?').run(Date.now(), wrong ? String(wrong.message).slice(0, 200) : null, t.id);
-  if (home === db && (taken || answered)) emit('backlog.taken_in', { taken, answered });
+  if (home === whichDb() && t.id && !stopped) db.prepare('UPDATE trackers SET last_at = ?, last_answer = ? WHERE id = ?').run(Date.now(), wrong ? String(wrong.message).slice(0, 200) : note, t.id);
+  if (home === whichDb() && (taken || answered)) emit('backlog.taken_in', { taken, answered });
   if (wrong) throw wrong;
-  return { taken, answered };
+  return { taken, answered, ...(read ? { read } : {}) };
 }
 
 export const lookAt = (id, options) => look(withToken(rowOf(id)), options);
@@ -314,7 +349,8 @@ export const lookAt = (id, options) => look(withToken(rowOf(id)), options);
 /** Every connection that is on. One that does not answer does not stop the others. */
 export async function lookAtAll(options) {
   const env = (() => { try { const t = requestsTo(); return t && !t.id ? t : null; } catch { return null; } })();
-  for (const t of listTrackers().filter((x) => x.enabled)) await lookAt(t.id, options).catch(() => {}); // kept on the connection, where the page shows it
+  const due = (x) => !KINDS[x.kind]?.pages || (!options?.onlyAnswer && Date.now() - (x.lastAt ?? 0) > (x.lastAnswer ? HOUR : PAGES_EVERY));
+  for (const t of listTrackers().filter((x) => x.enabled && due(x))) await lookAt(t.id, options).catch(() => {}); // kept on the connection, where the page shows it
   if (env) await look(env, options).catch(() => {});
 }
 

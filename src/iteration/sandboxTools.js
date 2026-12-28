@@ -12,6 +12,7 @@ import { mayMoveTest } from './testMoves.js';
 import { asData } from '../core/untrusted.js';
 import { parseCheckAll, testCommandFor, testFileCommand, toolMissing, whyNotRun } from './langRunners.js';
 import { nearFailure, noteFullRun } from './nearTests.js';
+import { readPage } from '../connect/outsidePages.js';
 import { queryIndex } from '../context/knowledgeIndex.js';
 import { newDuplicateMembers } from './staticAnalysis.js';
 import { lineHistory, listFiles, outlineOf, referencesTo, replaceTexts, visibleFiles, withEndingsOf } from '../tools/codeTools.js';
@@ -241,6 +242,12 @@ export const MEASURE_TOOL = tool('measure',
     project: text('Folder of the project the script belongs to. Default: the root.'),
   });
 
+/** Only where a company has connected its pages. */
+export const PAGE_TOOL = tool('read_company_page', 'Read a page the company wrote about its software: a decision, a rule, how something has to work. Its number is in the answer of search_knowledge.', {
+  page: { type: 'integer', description: 'The number of the page.' },
+  from: { type: 'integer', description: 'Where to go on, when the page was longer than one answer.' },
+}, ['page']);
+
 export const NEWS_TOOL = tool('release_notes', 'Which version of a library is the last, and what its newer versions say they changed. Only for a library this project declares.',
   { package: { type: 'string', description: 'Name of the library as the project declares it.' } }, ['package']);
 
@@ -332,6 +339,7 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {},
 
     read_docs: (args) => readDocs(sandboxRoot, args),
 
+    read_company_page: readPage,
     release_notes: ({ package: name }) => notesFor(name, { root: sandboxRoot }),
 
     measure: (args) => leavingNothing(sandboxRoot, () => measure(sandboxRoot, new Map([...original].filter(([rel]) => touched.has(rel))), args)),
@@ -383,6 +391,7 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {},
         const { results, mode } = await queryIndex(query, { k: 8 });
         if (!results?.length) return `No knowledge matches for "${query}".`;
         const lines = results.map((r) => {
+          if (r.kind === 'page') return `- [company page ${r.page}] ${r.title}: ${r.snippet.replace(/\s+/g, ' ')}`;
           const tag = r.kind === 'memory' ? 'lesson' : r.kind === 'change' ? 'past change' : 'code';
           const extra = r.kind === 'memory'
             ? ` — ${r.snippet}`
@@ -392,7 +401,8 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {},
           return `- [${tag}] ${r.title}${extra}`;
         });
         return `Top matches for "${query}" (${mode}):\n${lines.join('\n')}\n` +
-          `Read the most relevant one with read_file (offset: its first line) before editing.`;
+          'Read the most relevant one with read_file (offset: its first line) before editing.' +
+          (results.some((r) => r.kind === 'page') ? ' A company page is read with read_company_page: it says what was decided, and the code may not do it yet.' : '');
       } catch (e) {
         return `Knowledge search unavailable (${e.message}). Fall back to search_code.`;
       }

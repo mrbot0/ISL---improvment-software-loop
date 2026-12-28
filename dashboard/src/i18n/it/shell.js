@@ -393,4 +393,8 @@ export default {
   'On an iPhone or an iPad, first add ISL to the Home screen: open the Share menu and choose "Add to Home Screen". Then open it from there.': 'Su iPhone o iPad, prima aggiungi ISL alla schermata Home: apri il menu Condividi e scegli "Aggiungi alla schermata Home". Poi aprilo da lì.',
   'This browser cannot do it.': 'Questo browser non lo sa fare.',
   'This browser has been told not to show notifications of this address. You can change it next to the address, in the settings of the page.': 'A questo browser è stato detto di non mostrare notifiche da questo indirizzo. Puoi cambiarlo accanto all’indirizzo, nelle impostazioni della pagina.',
+  'Change request {number} opened in ServiceNow': 'Richiesta di modifica {number} aperta in ServiceNow', 'Change request {number} approved': 'Richiesta di modifica {number} approvata',
+  'Change request {number} was sent back or cancelled': 'Richiesta di modifica {number} rimandata indietro o annullata',
+  'Change request {number} closed': 'Richiesta di modifica {number} chiusa',
+  '1 page of the company was read': '1 pagina dell\'azienda è stata letta', '{n} pages of the company were read': '{n} pagine dell\'azienda sono state lette',
 };

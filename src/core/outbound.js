@@ -137,6 +137,32 @@ export async function request(method, address, { headers = {}, body = null, time
 }
 
 /**
+ * A file of a service an administrator connected, as it is. Such a service often keeps it elsewhere and sends whoever asks
+ * to an address that lets in by itself: the key stays at home, and that address is checked like any other of the web.
+ */
+export async function download(address, { headers = {}, timeoutMs = 60_000, maxBytes = 10_000_000 } = {}) {
+  const home = parseAddress(address);
+  let url = home;
+  for (let left = 3; ; left--) {
+    const own = url.origin === home.origin;
+    if (!own && url.protocol !== 'https:') throw new Error('the file is at an address that is not safe');
+    const res = await open('GET', url, { headers: { ...(own ? headers : {}), 'accept-encoding': 'identity' }, timeoutMs, listed: own });
+    const next = res.statusCode >= 300 && res.statusCode < 400 && res.headers.location;
+    if (next) {
+      res.on('error', () => {});
+      res.destroy();
+      if (!left) throw new Error('too many redirects');
+      url = parseAddress(new URL(next, url).href);
+      continue;
+    }
+    const parts = [];
+    let size = 0;
+    for await (const part of res) { parts.push(part); size += part.length; if (size > maxBytes) { res.destroy(); throw new Error('the answer is too long'); } }
+    return { status: res.statusCode, body: Buffer.concat(parts) };
+  }
+}
+
+/**
  * GET, and the first `maxBytes` of the answer. A redirect is followed a few times, and each address it leads to is
  * checked like the first: a page of the web may send whoever reads it to a service of this network. `listed` is for a
  * caller whose address was typed by an administrator; what an agent or a page of the web gives never passes it.

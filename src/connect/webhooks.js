@@ -1,7 +1,7 @@
 import { bus } from '../bus.js';
 import { ACTIVE_PROJECT_ID } from '../config.js';
 import { mayCall } from '../core/outbound.js';
-import { db, registerSchema } from '../db.js';
+import { db, registerSchema, whichDb } from '../db.js';
 import { getIteration, notifyOnce } from '../db_iteration.js';
 import { log } from '../logger.js';
 import { getProject } from '../platform/projects.js';
@@ -167,7 +167,7 @@ const working = new Set(); // being sent now: the timer must not send them a sec
 async function attempt(id, now = Date.now()) {
   const d = db.prepare('SELECT d.*, w.kind, w.url, w.secret, w.settings, w.enabled FROM deliveries d JOIN webhooks w ON w.id = d.webhook_id WHERE d.id = ?').get(id);
   if (!d || d.status !== 'waiting' || working.has(id)) return null;
-  const home = db; // the operator may open another project while the other side thinks
+  const home = whichDb(); // the operator may open another project while the other side thinks
   working.add(id);
   let answer;
   let status = 'sent';
@@ -185,7 +185,7 @@ async function attempt(id, now = Date.now()) {
     lg.warn(`${d.kind} ${d.webhook_id} did not take "${d.event}": ${answer}${next ? ', it will be tried again' : ''}`);
   } finally { working.delete(id); }
   try {
-    if (home !== db) return null;
+    if (home !== whichDb()) return null;
     db.prepare('UPDATE deliveries SET status = ?, answer = ?, tries = tries + 1, next_at = ?, done_at = ? WHERE id = ?').run(status, answer, next, next ? null : Date.now(), id);
     db.prepare('UPDATE webhooks SET last_status = ?, last_at = ? WHERE id = ?').run(answer, Date.now(), d.webhook_id);
     if (status === 'failed' && d.event !== 'test') {

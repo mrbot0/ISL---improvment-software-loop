@@ -1,4 +1,4 @@
-import { db, getSetting, setSetting } from '../db.js';
+import { db, getSetting, setSetting, whichDb } from '../db.js';
 import './deploymentsDb.js';
 import { git } from '../sandbox/worktree.js';
 import { iteration as cfg, AGENT_IDENTITY } from '../config.js';
@@ -11,6 +11,7 @@ import { attestRelease } from '../core/attestation.js';
 import { countErrors, listAnomalies } from '../reliability/reliabilityDb.js';
 import { computeHealth } from '../iteration/healthIndex.js';
 import { revertCommit } from '../iteration/bisect.js';
+import { requestIsOut } from './changeRequests.js';
 import { productionSince } from './productionSignal.js';
 import { undoRelease } from './undoRelease.js';
 
@@ -180,6 +181,7 @@ export function recordDeployment({ from, to, branch = cfg.baseBranch, count = 0 
       ins.run(id, c.sha, c.authoredAt, c.author || null, c.title, c.byIsl ? 1 : 0, JSON.stringify(c.agents || []), c.iterationId);
     }
 
+    requestIsOut(id, { from, to });
     if (to) attestRelease({ id, from, to, branch, commits });
 
     lg.info(`deployment #${id}: ${commits.length} commit(s) (${isl} by ISL) → ${String(to).slice(0, 8)}; baking for ${getBakeWindowMinutes()}m`);
@@ -311,7 +313,7 @@ async function verdictOn(dep, again) {
 }
 
 async function lookAtReleases(again) {
-  const home = db;
+  const home = whichDb();
   let breached = 0;
   let closed = 0;
   let open = [];
@@ -323,7 +325,7 @@ async function lookAtReleases(again) {
 
   for (const dep of open) {
     const verdict = await verdictOn(dep, again);
-    if (home !== db) break; // another project was opened while production was answering
+    if (home !== whichDb()) break; // another project was opened while production was answering
 
     if (verdict.breached) {
       db.prepare("UPDATE deployments SET bake_status = 'breached', breach_reason = ?, evidence_json = ? WHERE id = ?")
@@ -397,10 +399,11 @@ async function onBreach(dep, verdict) {
   // A release that takes another one back is never taken back by itself: the errors it answers to go on for a while.
   if (autoRevertMode() === 'release' && !dep.undoes) whole = await undoRelease(dep, { by: 'post-deploy-guardrail' });
   else if (autoRevertMode() === 'branch' && target) {
+    const home = whichDb();
     const r = await revertCommit({ sha: target.sha });
     if (r.ok) {
       reverted = r.sha;
-      db.prepare('UPDATE deployments SET reverted_sha = ?, resolved_at = ? WHERE id = ?').run(r.sha, now(), dep.id);
+      if (home === whichDb()) db.prepare('UPDATE deployments SET reverted_sha = ?, resolved_at = ? WHERE id = ?').run(r.sha, now(), dep.id);
       lg.info(`auto-reverted ${String(target.sha).slice(0, 8)} → ${String(r.sha).slice(0, 8)} (standing authorisation is on)`);
       audit('deploy.auto_reverted', { actor: 'post-deploy-guardrail', target: String(target.sha).slice(0, 12), detail: { newSha: r.sha } });
     } else {

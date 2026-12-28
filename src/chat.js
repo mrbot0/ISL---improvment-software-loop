@@ -18,7 +18,9 @@ import { controller } from './core/controller.js';
 import { verifyProposal } from './sandbox/verifier.js';
 import { onboardingStatus, projectContextBlurb, buildContext } from './context/contextManager.js';
 import { getCodeStats } from './context/codeScan.js';
+import { hasPages, readPage } from './connect/outsidePages.js';
 import { queryIndex } from './context/knowledgeIndex.js';
+import { PAGE_TOOL } from './iteration/sandboxTools.js';
 import { DATA_RULE, toolAnswer } from './core/untrusted.js';
 import { complianceReport, startComplianceCheck } from './bestpractices/complianceManager.js';
 import { reliabilityReport } from './reliability/reliabilityManager.js';
@@ -494,6 +496,8 @@ const HANDLERS = {
     });
   },
 
+  read_company_page: readPage,
+
   search_knowledge: async ({ query }) => {
     if (!query || !String(query).trim()) return 'query is required';
     const { results, mode } = await queryIndex(String(query), { k: 8 });
@@ -505,7 +509,8 @@ const HANDLERS = {
         title: r.title,
         ...(r.line ? { symbol: r.symbol ?? undefined, lines: `${r.line}-${r.endLine}` } : {}),
         symbols: r.symbols?.slice(0, 6),
-        snippet: r.kind === 'memory' ? r.snippet : undefined,
+        snippet: ['memory', 'page'].includes(r.kind) ? r.snippet : undefined,
+        ...(r.kind === 'page' ? { page: r.page, url: r.url ?? undefined } : {}),
         score: r.score,
       })),
     });
@@ -733,7 +738,7 @@ export async function handleChatTurn(userText, { thread, view = null, images = [
   for (let step = 0; step < 8; step++) {
     const { content, toolCalls } = await ollamaChat({
       messages,
-      tools: toolsFor(reads, subjects),
+      tools: [...toolsFor(reads, subjects), ...(hasPages() ? [PAGE_TOOL] : [])],
       model: ollama.chatModel,
       purpose: 'chat',
       think: false, // the operator wants an answer, not a monologue

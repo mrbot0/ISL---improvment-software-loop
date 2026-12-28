@@ -1,5 +1,5 @@
 import { ACTIVE_PROJECT_ID, BASE_BRANCH } from '../config.js';
-import { db } from '../db.js';
+import { db, whichDb } from '../db.js';
 import { setFeatureStatus } from '../db_iteration.js';
 import { markUndone } from '../iteration/bisect.js';
 import { rejectedComesBack, undoesOthers } from '../iteration/takenBack.js';
@@ -26,24 +26,27 @@ const no = (reason) => ({ ok: false, reason });
  * @param {{by: string}} who
  */
 export async function undoRelease(dep, { by }) {
+  const home = whichDb();
+  const moved = () => home !== whichDb() && no('another project was opened meanwhile: nothing was undone');
   const commits = db.prepare('SELECT * FROM deployment_commits WHERE deployment_id = ? AND NOT taken_back ORDER BY id').all(dep.id).filter((c) => isIn(c.sha, BASE_BRANCH));
   if (!commits.length) return no('nothing of this release is on the main branch any more');
   const said = commits.map((c) => ({ sha: c.sha, message: git(['log', '-1', '--format=%B', c.sha]) }));
   if (dep.undoes || undoesOthers(said)) return no('it undid an earlier change, which would be out again: release that change the usual way');
   let rejected;
   try { rejected = await rejectedComesBack({ from: dep.from_sha, to: dep.to_sha, except: commits.map((c) => c.sha) }); } catch (err) {
+    if (moved()) return moved();
     lg.warn(`release #${dep.id}: ${err.message}`);
     return no('git could not read the changes that were rejected, so nobody can tell whether one would be out again');
   }
+  if (moved()) return moved();
   if (rejected) return no(`"${rejected}" was rejected, and could be out again: take this release back by hand`);
   // One that went out in several projects together goes back in all of them, or they no longer fit.
   const linked = commits.map((c) => linkedElsewhere(db, ACTIVE_PROJECT_ID, c.iteration_id)).find(Boolean);
   if (linked) return no(`part of "${linked.title}", which is out in several projects together: undo it from its campaign`);
 
-  const home = db;
   const done = await undoOnMain(commits.map((c) => c.sha), { by, override: true }, { follow: true });
   if (!done.ok) { lg.warn(`release #${dep.id} could not be undone: ${done.reason}`); return done; }
-  if (home !== db) return done; // another project was opened meanwhile: what is written below is not about it
+  if (home !== whichDb()) return done; // another project was opened meanwhile: what is written below is not about it
   db.prepare('UPDATE deployment_commits SET taken_back = 1 WHERE deployment_id = ?').run(dep.id);
   db.prepare('UPDATE deployments SET reverted_sha = ?, resolved_at = ? WHERE id = ?').run(done.sha, Date.now(), dep.id);
   db.prepare('UPDATE deployments SET undoes = ? WHERE id = (SELECT MAX(id) FROM deployments WHERE to_sha = ?)').run(dep.id, done.sha);

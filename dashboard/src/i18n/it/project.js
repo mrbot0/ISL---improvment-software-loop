@@ -409,4 +409,5 @@ export default {
   'Refused by {name}: {why}': 'Rifiutata da {name}: {why}', 'Refused by {name}': 'Rifiutata da {name}',
   'ready to release': 'pronta per il rilascio', 'its entry is gone': 'la sua voce non c’è più', 'Release it': 'Rilasciala', 'Let it go on': 'Falla riprendere',
   'Undo the campaign': 'Annulla la campagna', 'Untie the parts': 'Sciogli le parti',
+  'company page': 'pagina aziendale', 'It looks in the pages of the company too.': 'Guarda anche nelle pagine dell\'azienda.',
 };

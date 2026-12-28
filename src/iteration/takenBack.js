@@ -61,6 +61,13 @@ export function isUndone(sha, target) {
   } catch { return false; } // not knowing is not a yes
 }
 
+/** Those of `shas` that do exactly what one of `others` does: the same files, the same lines to the last space. To compare changes git already says look alike. */
+export function sameAsOneOf(shas, others) {
+  const all = git(['-c', 'core.quotePath=false', 'log', '--no-walk=unsorted', '--raw', '--no-abbrev', '-p', '-U0', ...PLAIN, '--format=%x1e%H', ...shas, ...others, '--']);
+  const does = new Map(`\n${all}`.split('\n\x1e').slice(1).map((t) => [t.slice(0, 40), readChange(t.slice(40))]));
+  return shas.filter((sha) => others.some((o) => { const [a, b] = [does.get(sha), does.get(o)]; return a && b && b.size > 0 && a.size === b.size && repeats(a, b); }));
+}
+
 /** Whether this change was out at `sha`, by its own name or carried there under another. */
 function wasOut(change, sha) {
   let there = true;

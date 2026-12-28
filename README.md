@@ -526,6 +526,9 @@ All of it is off until you set it up, and everything that leaves is written in a
   correction
 - **Sentry, Datadog** — errors of the running application that happen often enough become work, with the file they are in.
   After each release their number says whether it went well, and if you want ISL undoes a bad one by itself
+- **ServiceNow** — each release has its change request: ISL opens it, waits for the approval if you want, and closes it with
+  how the release went
+- **Confluence, Notion, SharePoint** — what the company wrote about its software: the agents and Alfred find it with the code
 - **Slack, Microsoft Teams, Telegram, email, signed webhooks** — what happened, tried again when it does not arrive, and a
   summary every day or every week
 - **Your browser and your phone** — notifications with the page closed, encrypted for the device that receives them

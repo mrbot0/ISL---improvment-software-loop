@@ -58,6 +58,10 @@ const TELL = {
       : ['x', plain, tr('A change was refused')]),
   'review.assigned': () => ['user', plain, tr('A change has a person who must decide on it')],
   'deploy.promoted': (e) => ['rocket', ok, e.count === 1 ? tr('1 commit released on {branch}', { branch: e.branch }) : tr('{n} commits released on {branch}', { n: e.count, branch: e.branch })],
+  'deploy.change_request': (e) => ({
+    asked: ['proposal', plain, tr('Change request {number} opened in ServiceNow', { number: e.number })], approved: ['check', ok, tr('Change request {number} approved', { number: e.number })],
+    refused: ['x', bad, tr('Change request {number} was sent back or cancelled', { number: e.number })], closed: ['check', plain, tr('Change request {number} closed', { number: e.number })],
+  })[e.state] ?? null,
   'agent.started': (e) => ['play', plain, tr('{name} started', { name: e.agentName ?? e.agentId }), e.instruction],
   'agent.finished': (e) => (e.status === 'error' ? ['x', bad, tr('{name} stopped with an error', { name: e.agentName ?? e.agentId }), e.summary] : ['check', plain, tr('{name} finished', { name: e.agentName ?? e.agentId }), e.summary]),
   'agent.error': (e) => (e.agentId ? ['x', bad, tr('{name} stopped with an error', { name: e.agentId }), e.error] : ['x', bad, tr('An agent stopped with an error'), e.error]),
@@ -66,6 +70,7 @@ const TELL = {
   'backlog.handed_over': (e) => ['list', news, tr('{from} left work for {to}', { from: e.from, to: e.to }), e.title],
   'search.unreadable': (e) => ['alert', wait, tr('{engine} could not be read', { engine: e.engine }), e.why],
   'models.assigned': (e) => ['model', plain, tr('{agent} now works with {model}', { agent: e.agent, model: e.model }), e.reason],
+  'context.pages': (e) => (e.read > 0 ? ['book', plain, e.read === 1 ? tr('1 page of the company was read') : tr('{n} pages of the company were read', { n: e.read })] : null),
   'context.built': () => ['book', plain, tr('The context of the project was rebuilt')],
   'config.changed': (e) => ['sliders', plain, e.what === 'rules' ? tr('A rule of the project was changed') : tr('A setting was changed'), typeof e.note === 'string' ? e.note : null],
 };

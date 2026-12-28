@@ -61,6 +61,7 @@ export const EVENT_KEYS = {
 
   // ── everything else that changes data a view is showing ───────────────────
   'deploy.promoted': ['dora:*', 'health-index:*', 'inbox', 'health', 'unlanded', 'auto-promote', 'files:*', 'services'],
+  'deploy.change_request': ['auto-promote', 'governance-trackers'],
   'deploy.parked': ['inbox', 'health', 'unlanded'],
   'deploy.strategy': ['cloud'],
   'deploy.tf_checked': ['cloud'],
@@ -70,6 +71,7 @@ export const EVENT_KEYS = {
   'runtime.service': ['runtime'],
   'repair.diagnosed': ['repair'],
   'repair.finished': ['repair'],
+  'context.pages': ['knowledge', 'governance-trackers'],
   'context.built': ['context:*', 'inbox', 'services'],
   'context.answered': ['context:*', 'inbox'],
   'context.glossary': ['context:glossary'],

@@ -1,6 +1,8 @@
 import azure from './trackerAzure.js';
 import { bitbucket, bitbucketServer } from './trackerBitbucket.js';
 import { datadog, sentry } from './trackerErrors.js';
+import { confluence, notion, sharepoint } from './pageServices.js';
+import { serviceNow } from './serviceNow.js';
 import { basic, byIsl, clean, enc, list, said, segments, speaker, toIsl } from './trackerTalk.js';
 
 /**
@@ -10,6 +12,8 @@ import { basic, byIsl, clean, enc, list, said, segments, speaker, toIsl } from '
  *   open, finish     the entries that are open, and how one is answered and closed
  *   requests, git    the pull request of the agents, what is said about it, and where their branch is sent
  *   count, fresh     how many errors there were between two moments, and those nobody had seen before (`errors: true`)
+ *   ask, send, move  the change request of a release (`changes: true`): `deploy/changeRequests.js` decides
+ *   pages            what the company writes there about its software: `companyPages.js` keeps a copy
  *   check            how to tell that a connection works, where there are no entries to ask for
  *   waits            whoever writes an entry decides what it says and that it is taken: a person reads it first
  */
@@ -109,5 +113,5 @@ export const KINDS = Object.freeze({
       await jira(t, 'POST', `/rest/api/2/issue/${enc(key)}/comment`, { body: clean(text) });
     },
   },
-  azure, bitbucket, bitbucketServer, sentry, datadog,
+  azure, bitbucket, bitbucketServer, sentry, datadog, serviceNow, confluence, notion, sharepoint,
 });

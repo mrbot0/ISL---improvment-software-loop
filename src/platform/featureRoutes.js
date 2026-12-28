@@ -68,6 +68,7 @@ import { trustLedger } from '../core/trust.js';
 import { dutyFor, giveReview, setReviewDuty } from './reviewDuty.js';
 import { companyRules } from '../core/companyRules.js';
 import { autonomyMode, getHealthGuard, setHealthGuard } from '../core/autonomy.js';
+import { askBeforeRelease, askForChange, lookAtRequests } from '../deploy/changeRequests.js';
 import { autoPromoteStatus, runAutoPromote, isAutoPromoteEnabled, setAutoPromoteEnabled } from '../deploy/autoPromote.js';
 import {
   doraMetrics, listDeployments, checkBakeWindows, resolveBreach,
@@ -369,6 +370,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     if (!shas.length) return res.status(400).json({ error: 'no commits approved' });
     const built = await applyPlan(shas);
     if (!built.ok) return res.json(built);
+    await askBeforeRelease();
 
     // The main checkout still only ever fast-forwards — onto a branch containing exactly what was
     // approved. `stash` handles the operator's overlapping edits the same way as a normal promote.
@@ -405,6 +407,16 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     if (!COMMIT_ID.test(sha)) return res.status(400).json({ error: `unknown commit ${sha}` });
     res.json(await verifyAtCommit(sha));
   }));
+
+  // The register where the company approves what goes out: ask there, and look there without waiting for the next time.
+  app.post('/api/deploy/change-request', wrap(async (req, res) => {
+    const upTo = req.body?.upTo ? String(req.body.upTo) : null;
+    if (upTo && !COMMIT_ID.test(upTo)) return res.status(400).json({ error: `unknown commit ${upTo}` });
+    const made = await askForChange({ upTo, by: req.user?.email || 'operator' });
+    audit('deploy.change_asked', { actor: req.user?.email || 'operator', target: made.number });
+    res.json(made);
+  }));
+  app.post('/api/deploy/change-request/look', wrap(async (_req, res) => res.json(await lookAtRequests())));
 
   /*
    * Repair a commit that does not BOOT.
@@ -524,7 +536,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // GET is a pure dry-run; the promote itself is off by default and operator-gated.
   app.get('/api/auto-promote', wrap((_req, res) => res.json({ ...autoPromoteStatus(), enabled: isAutoPromoteEnabled() })));
   app.post('/api/auto-promote/enabled', wrap((req, res) => res.json({ enabled: setAutoPromoteEnabled(req.body?.enabled) })));
-  app.post('/api/auto-promote/run', wrap((req, res) => res.json(runAutoPromote({ force: !!req.body?.force }))));
+  app.post('/api/auto-promote/run', wrap(async (req, res) => { await askBeforeRelease(); res.json(runAutoPromote({ force: !!req.body?.force })); }));
 
   // DORA + the post-deploy guardrail. The metrics are split ISL vs human and reported whichever way
   // they come out; `autoRevert` is standing authorisation to EXECUTE a revert rather than propose

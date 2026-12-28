@@ -9,6 +9,7 @@ import { audit } from '../platform/platformDb.js';
 import { bus, emit } from '../bus.js';
 import { log } from '../logger.js';
 import { notify } from '../db_iteration.js';
+import { heldByRequest, requestState } from '../deploy/changeRequests.js';
 import { recordDeployment } from '../deploy/dora.js';
 import { assessPromotion } from './promoteRisk.js';
 import { isUndone } from './takenBack.js';
@@ -237,9 +238,9 @@ function deniedCommits(target, releasing = null, by = null) {
 
 /** What a person has to override to release up to `target`, in sentences. */
 function releaseHolds(target = cfg.workBranch, releasing = null, by = null) {
-  const vulnerable = vulnerabilityHold();
-  return [...deniedCommits(target, releasing, by).map((d) => `${d.sha} is ${d.reason}`), ...(vulnerable ? [vulnerable] : [])];
+  return [...ownHolds(target, releasing, by), heldByRequest(target)].filter(Boolean);
 }
+const ownHolds = (target, releasing = null, by = null) => [...deniedCommits(target, releasing, by).map((d) => `${d.sha} is ${d.reason}`), vulnerabilityHold()].filter(Boolean);
 
 const inTheWay = (files) => `${files.length} file(s) you have edited would be overwritten by this promotion — commit or stash them first: `
   + `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
@@ -296,7 +297,9 @@ function deployStatus_uncached() {
     risk: assessPromotion({ commits: ahead, conflicts: conflictingCommits() }),
     canPromote: ahead.length > 0 && canFastForward() && onBaseBranch() && blockingDirtyFiles().length === 0,
     // The operator's own rules against this release. They do not make it impossible: they ask for an override.
-    overrideNeeded: ahead.length ? releaseHolds() : [],
+    overrideNeeded: ahead.length ? ownHolds(cfg.workBranch) : [],
+    // The register where the company approves what goes out, when there is one: it covers up to a commit, and not every choice.
+    changeRequest: requestState(ahead.map((l) => l.split(' ')[0])),
     // Surfaced so the dashboard can show WHICH files are in the way rather than "commit or stash".
     blockingFiles: blockingDirtyFiles().slice(0, 20),
     dirtyCount: dirtyFiles().length,

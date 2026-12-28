@@ -119,6 +119,7 @@ import { fromTheMainServer, refuseNoTeam, reportToMain, socketToTheirTeam, start
 import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
 import { gone, keepForUndo } from './platform/undo.js';
+import { askBeforeRelease } from './deploy/changeRequests.js';
 import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 
 const app = express();
@@ -577,7 +578,10 @@ app.get('/api/deploy', wrap((_req, res) => ok(res, deployStatus())));
 // `stash: true` sets the operator's overlapping edits aside for the fast-forward and restores them
 // afterwards — the manual "commit or stash first" chore, done by the product. Opt-in: it touches the
 // working tree, so it happens only when asked for explicitly.
-app.post('/api/deploy/promote', wrap((req, res) => ok(res, promoteToMain(req.body?.upTo || null, { stash: !!req.body?.stash, ...overrideOf(req) }))));
+app.post('/api/deploy/promote', wrap(async (req, res) => {
+  await askBeforeRelease();
+  ok(res, promoteToMain(req.body?.upTo || null, { stash: !!req.body?.stash, ...overrideOf(req) }));
+}));
 
 /* -------------------------------- backlog --------------------------------- */
 

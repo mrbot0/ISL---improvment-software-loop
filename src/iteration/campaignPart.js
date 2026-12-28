@@ -17,6 +17,7 @@ import { promoteToMain, whyNotRelease } from './promote.js';
 import { applyPlan, dropPromotionBranch } from './promoteAgent.js';
 import { verifyAtCommit } from './promoteRisk.js';
 import { undoOnMain } from './undoOnMain.js';
+import { askBeforeRelease } from '../deploy/changeRequests.js';
 
 /**
  * WHAT A CAMPAIGN DOES INSIDE ONE PROJECT.
@@ -94,8 +95,9 @@ async function prepare({ featureId, campaignId, verify = true }) {
 
 const drop = ({ branch }) => ({ dropped: branch ? dropPromotionBranch(branch) : false });
 
-function release({ tip, branch, by, campaignId }) {
+async function release({ tip, branch, by, campaignId }) {
   try {
+    await askBeforeRelease();
     const r = promoteToMain(tip, { from: branch, by, campaign: campaignId });
     return { ok: true, from: r.from, to: r.to };
   } catch (err) {

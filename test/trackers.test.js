@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { outside, TOKEN } from './outsideServer.js';
-import { db } from '../src/db.js';
+import { db, initCoreSchema, openProjectDb } from '../src/db.js';
 import { addFeature, getFeature, listFeatures } from '../src/db_iteration.js';
 import { addTracker, changeTracker, listTrackers, lookAt, outsideItems, removeTracker, takeHeld } from '../src/connect/trackers.js';
 import { MARK } from '../src/connect/trackerKinds.js';
@@ -47,6 +47,18 @@ test('a report with the label becomes work, and is answered and closed when the 
   db.prepare('UPDATE outside_items SET answered_at = 1').run();
   await lookAt(t.id);
   assert.deepEqual([getFeature(f.id).status, outsideItems()[0].state, outsideItems()[0].note], ['pending', 'taken', 'opened again']);
+});
+
+test('what is answered after another project was opened is not written in that one', async () => {
+  w.fresh();
+  answers[`GET ${GH}/issues`] = [];
+  const t = await github();
+  answers[`GET ${GH}/issues`] = () => { openProjectDb(path.join(root, 'other.db')); initCoreSchema(); return [issue(5)]; };
+  try {
+    assert.deepEqual(await lookAt(t.id), { taken: 0, answered: 0 });
+    assert.deepEqual([listFeatures().length, outsideItems().length], [0, 0]);
+  } finally { openProjectDb(path.join(root, 'p.db')); }
+  assert.equal(listFeatures().length, 0);
 });
 
 test('a report that speaks to the agents waits for a person', async () => {

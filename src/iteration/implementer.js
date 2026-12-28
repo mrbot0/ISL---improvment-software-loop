@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { answerLimit, chat, toolArgs } from '../ollama.js';
 import { CUT_SHORT, capFor, memoryOf, thinkingPace, watchTokens } from '../core/pace.js';
-import { makeImplementerTools, toolsFor } from './sandboxTools.js';
+import { makeImplementerTools, PAGE_TOOL, toolsFor } from './sandboxTools.js';
 import { getFeature, isFromOutside } from '../db_iteration.js';
 import { askColleagueHandler, askColleagueTool } from './colleague.js';
 import { IMPLEMENTER_MAX_STEPS } from '../config.js';
@@ -28,6 +28,8 @@ import { languageRule } from '../core/language.js';
 import { scanNotes } from '../context/scanNotes.js';
 import { blastRadiusBlurb } from './blastRadius.js';
 import { similarChanges } from '../context/knowledgeIndex.js';
+import { hasPages } from '../connect/outsidePages.js';
+import { whatTheCompanyWrote } from '../context/companyWords.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
 import { rulesFor } from '../memory/standingRules.js';
 import { decisionBrief } from '../core/decisionNetwork.js';
@@ -651,7 +653,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
       ...(looks ? { look_at_page: lookHandler(sandboxRoot, { signal, base: git(['rev-parse', 'HEAD'], sandboxRoot), show: hasEyes(useModel) ? (images, said) => { pictures = { images, said }; } : null }) } : {}),
     },
   });
-  const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, toAsk), ...guideTools(task.agent), ...(looks ? [LOOK_TOOL] : [])]);
+  const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, toAsk), ...guideTools(task.agent), ...(hasPages() ? [PAGE_TOOL] : []), ...(looks ? [LOOK_TOOL] : [])]);
   const brief = repairBrief(repair);
 
   // A tests task is pointed at the SOURCE file by the planner, but the test engineer
@@ -698,6 +700,8 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         '\nUse search_knowledge or read_file to see how those changes did it.';
     }
   } catch { /* retrieval is a nicety, never a blocker */ }
+
+  const written = await whatTheCompanyWrote(`${task.title} ${task.rationale || ''} ${task.acceptance || ''}`);
 
   // The Context Agent's working brief: app context + this iteration's mission, the
   // area's cautions, and what every peer task is doing in parallel — so the agent
@@ -754,6 +758,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         task.integration && `Integration notes: ${task.integration}`,
         blast && `\n${blast}`,
         priorArt && `\n${priorArt}`,
+        written && `\n${written}`,
         testDirective,
         looks && '\nYou can see your work: after an edit call look_at_page. It measures the pages in a real browser, on a wide screen and on a phone, and marks what is new. Leave nothing NEW there.',
         showsDefect && '\nThis task repairs something that goes wrong today. FIRST write the test that shows it, and run that file alone: it must FAIL, for the reason of '
