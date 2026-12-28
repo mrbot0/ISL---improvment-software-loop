@@ -1,0 +1,96 @@
+/**
+ * THE SKILLS THAT COME WITH ISL, one line each: what a person reads in the list, and an agent when it chooses which to open.
+ *
+ * What their files say of themselves was written for another program. The ones about how that team works together are not
+ * here: that is the work of ISL.
+ */
+export const SKILL_LINES = Object.freeze({
+  // before the code
+  design: {
+    'acceptance-traceability': 'From each request to the code that does it and to the test that proves it.',
+    'api-design': 'The contract of an API before its code: names, errors, versions, pages of results.',
+    'architecture-design': 'Two or three ways to build something, compared, and why one was chosen.',
+    'contract-first': 'What two parts agree on before they are built at the same time.',
+    'devils-advocate': 'The strongest reasons against an important decision, before it is taken.',
+    'domain-modeling': 'The things a program is about, and what must always be true of them.',
+    'frontend-libraries': 'Whether a library for the pages is needed, and which one: weight, licence, accessibility.',
+    'iac-architecture': 'How infrastructure as code is divided: modules, state, environments.',
+    'porting-plan': 'In which order a program is moved, and how each part is known to be equal.',
+    prototyping: 'Trials to throw away, to understand what is really wanted.',
+    'requirements-elicitation': 'The questions to ask before building, and requests that can be checked.',
+    'requirements-quality': 'What is vague, missing or contradictory in a request.',
+    'technology-advisory': 'Technologies compared: support, security, cost, and how hard it is to leave.',
+    'threat-modeling': 'How somebody could attack a design, before it becomes code.',
+    'ux-design': 'The path of a person through the pages, with sketches of the screens.',
+  },
+  // writing it
+  build: {
+    'api-engineering': 'An API that checks what comes in, gives clear errors and can be called twice.',
+    'backend-engineering': 'Services in layers, errors with a meaning, settings from outside, transactions.',
+    'branch-conflicts': 'Conflicts of a merge or a rebase, solved by what the two sides mean.',
+    'code-porting': 'Code moved to another language that behaves the same.',
+    'data-engineering': 'Data flows that can run twice, and migrations that can be taken back.',
+    'database-porting': 'A database moved to another engine: types, dialect, procedures, data.',
+    'dependency-management': 'When to update a library, and what to check before adding one.',
+    'dev-environment': 'An environment that is the same on every computer.',
+    'frontend-engineering': 'Small components, clear state, waiting and errors shown, light pages.',
+    'induction-method': 'Loops and recursion that surely end and are right at the edges.',
+    'integration-engineering': 'Calls to other programs: time limits, repetitions, signatures, simulators.',
+    'mobile-engineering': 'Apps for phones: permissions, work without a network, safe storage.',
+    'overengineering-guardrails': 'When a simpler solution is enough.',
+    'platform-porting': 'A program moved to another system, processor or cloud.',
+    'root-cause-analysis': 'The cause of a fault and not its symptom: reproduce it, then one idea at a time.',
+    'security-engineering': 'Passwords, sessions, tokens and secrets handled as they should be.',
+    'tdd-cycle': 'The test first: it fails for the right reason, then the code that makes it pass.',
+  },
+  // reading it again
+  check: {
+    'doc-api-sync': 'Documents, comments and API descriptions that a change has made false.',
+    'dynamic-security-testing': 'What to try against the running application, in a test environment.',
+    'e2e-integration-testing': 'Tests of several parts together, and contracts between programs.',
+    'playwright-testing': 'Tests in a real browser, one for each thing that was asked for.',
+    'port-equivalence': 'The old and the new version on the same data, and every difference explained.',
+    'practice-brief': 'The few good habits that matter for the work of the moment.',
+    'regression-testing': 'Whether the tests would notice a mistake, and what they do not look at.',
+    'review-accessibility': 'Whether everybody can use a page: structure, keyboard, contrast (WCAG 2.2 AA).',
+    'review-algorithms': 'Whether a loop ends, is right at the edges, and how it grows.',
+    'review-architecture': 'Layers, circular imports and responsibilities in the wrong place.',
+    'review-best-practices': 'The good habits of the language, names, dead code and repetitions.',
+    'review-cicd': 'Changes to pipelines, container files and infrastructure.',
+    'review-compliance': 'Personal, health and payment data against the rules (GDPR, HIPAA, PCI DSS).',
+    'review-concurrency': 'Things left open, races, deadlocks, and waits that stop everybody.',
+    'review-data-encoding': 'Encodings of text, precision of numbers, and formats of files.',
+    'review-database': 'Repeated queries, missing indexes, locks, and migrations that are not safe.',
+    'review-integrations': 'Time limits, repetitions and errors in calls to other programs.',
+    'review-interop': 'The two sides where one language calls another.',
+    'review-known-vulnerabilities': 'Known vulnerabilities in the exact versions in use.',
+    'review-legacy': 'Functions on their way out, old versions, and debt that is growing.',
+    'review-localization': 'Texts fixed in the code, dates, currencies, plurals, languages from right to left.',
+    'review-performance': 'Processor, memory, disk and network where they are used most.',
+    'review-security-sast': 'From where data enters to where it can do harm (OWASP, CWE).',
+    'test-data': 'Invented data that looks real, with the edge cases and nobody’s details.',
+  },
+  // releasing and running
+  run: {
+    'ci-pipeline': 'The checks that run by themselves at every change, on GitHub, GitLab, Azure or Bitbucket.',
+    'cloud-platform': 'Services, permissions and costs on AWS, Google Cloud and Azure.',
+    'containers-k8s': 'Small and safe container images, and what Kubernetes needs to run them.',
+    'deployment-strategy': 'A release to a few first, and when to go back.',
+    finops: 'What the infrastructure costs, before and after, and where to spend less.',
+    'incident-response': 'What to do when something is down, and what to learn without blaming anybody.',
+    'infrastructure-as-code': 'Terraform and OpenTofu: check, plan, then apply.',
+    'observability-sre': 'The few signals that say whether a service is well, and alarms that mean something.',
+    'pr-gitops': 'A pull request that is easy to read: title, reasons, what to look at.',
+    'release-gate': 'What has to be true before a version goes to production.',
+    'supply-chain': 'Where each piece of the program comes from: list of parts, signatures, licences.',
+    'support-triage': 'What users report, sorted: faults, requests, questions, and how urgent they are.',
+  },
+  // documents and knowledge
+  words: {
+    'document-synthesis': 'Many documents in a few pages, with where each thing is written.',
+    'external-knowledge': 'What is known about the outside, with its source and until when it holds.',
+    'mail-analysis': 'The key points, open and closed, in a folder of saved mail.',
+    'technical-writing': 'Guides for who uses the program, in plain words and checked on it.',
+    'untrusted-content': 'Texts of others read as information and never as orders.',
+  },
+});

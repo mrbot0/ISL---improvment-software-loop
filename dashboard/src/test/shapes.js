@@ -376,6 +376,19 @@ export const API_SHAPES = {
     strong: [{ agent: 'implementer', area: 'mylib', attempts: 5, landed: 4, failed: 1, landRate: 0.8 }], weak: [],
   },
   runtime: { target: 'main', state: 'stopped', autoHeal: true, docker: { installed: true, running: true, bin: 'docker' }, services: [], healAttempts: 0, lastError: null, workBranch: 'agents/auto-improve', composeFile: null, composeFiles: [], logs: [] },
+  skills: {
+    most: 15, longest: 16000,
+    agents: [
+      { id: 'tests', name: 'Test engineer', role: 'writes', enabled: true, skills: 2 }, { id: 'services', name: 'Services engineer', role: 'writes', enabled: true, skills: 15 },
+      { id: 'algorithm', name: 'Algorithm reviewer', role: 'reviews', enabled: true, skills: 0 },
+    ],
+    skills: [
+      { name: 'amounts', title: 'Amounts', about: 'Before you touch a price.', group: null, from: 'here', source: null, pages: [], by: 'a@b.c', updatedAt: now, on: true, opened: { times: 3, at: now }, agents: [{ id: 'tests', given: true, inside: false }] },
+      { name: 'invoices', title: 'Invoices', about: 'When an invoice is written.', group: null, from: 'folder', source: '/home/op/skills/invoices', pages: ['italy'], by: 'a@b.c', updatedAt: now, on: false, opened: null, agents: [] },
+      { name: 'review-algorithms', title: 'Review algorithms', about: 'Whether a loop ends, is right at the edges, and how it grows.', group: 'check', from: 'isl', source: null, pages: [], by: null, updatedAt: null, on: true, opened: { times: 1, at: now }, agents: [{ id: 'algorithm', given: false, inside: true }, { id: 'tests', given: false, inside: false }] },
+    ],
+  },
+  skillText: { name: 'amounts', text: '# Amounts\n\nAn amount is an integer of cents.', size: 42 },
   researchDesk: {
     closed: null, agentsMayAsk: true, waiting: 1,
     researchers: [

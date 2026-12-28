@@ -77,7 +77,7 @@ test('the answers the dashboard is tested with are the ones the server sends', {
     agentPrompts: ['quality'], agentInstructions: ['quality'], conversations: [{ iteration: 1 }],
     similarChanges: ['add'], contractDiff: ['HEAD'], dbTables: ['platform'], dbRows: ['platform', 'users'], simulatePolicy: [API_SHAPES.policy.policy], digest: [24],
     blastRadius: ['src/index.js'], compareModels: [30], managersHistory: [30],
-    manager: ['Quality'], askManager: ['Quality', 'which_check_fails'], tryThreshold: ['passRate', 80],
+    manager: ['Quality'], askManager: ['Quality', 'which_check_fails'], tryThreshold: ['passRate', 80], skillText: ['tdd-cycle'],
   };
   // Depend on what is on the machine, or are there only when there is something to say.
   ARGUMENTS.person = [(await api.users())[0].id];

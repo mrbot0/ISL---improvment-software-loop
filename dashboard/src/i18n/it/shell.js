@@ -398,4 +398,5 @@ export default {
   'Change request {number} closed': 'Richiesta di modifica {number} chiusa',
   '1 page of the company was read': '1 pagina dell\'azienda è stata letta', '{n} pages of the company were read': '{n} pagine dell\'azienda sono state lette',
   '{from} left a question for who looks online': '{from} ha lasciato una domanda a chi cerca online',
+  'what the agents can open while they work, and who has what': 'quello che gli agenti possono aprire mentre lavorano, e chi ha che cosa',
 };

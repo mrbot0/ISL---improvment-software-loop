@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { FROM, db, describeAgent, getAgent, getSetting, inOneWrite, listAgents, offerPrompt, setSetting, updateAgent } from '../db.js';
-import { createAgent, idOf, removeAgent, tradeFrom } from './custom.js';
-import { TEAM, findPlugins, readPlugin, teamMark } from './pluginFolder.js';
+import { createAgent, removeAgent, tradeFrom } from './custom.js';
+import { TEAM, findPlugins, idOf, readPlugin, teamMark } from './pluginFolder.js';
 import { BUILT_IN, everyAgent } from './specialists.js';
 import { DONE_BY } from './teamWork.js';
 

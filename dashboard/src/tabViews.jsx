@@ -32,6 +32,7 @@ const v = {
   Scope: lazyView(() => import('./views/Scope.jsx')),
   Fleet: lazyView(() => import('./views/Fleet.jsx')),
   Managers: lazyView(() => import('./views/Managers.jsx')),
+  Skills: lazyView(() => import('./views/Skills.jsx')),
   Research: lazyView(() => import('./views/Research.jsx')),
   Models: lazyView(() => import('./views/Models.jsx')),
   ModelShelf: lazyView(() => import('./views/ModelShelf.jsx')),
@@ -91,6 +92,7 @@ export const TAB_VIEWS = {
 
   fleet: (c) => <v.Fleet agents={c.agents} orchestrator={c.control} metrics={c.metrics} runs={c.runs} actions={c.actions} toast={c.toast} onNavigate={c.go} />,
   managers: (c) => <v.Managers managers={c.managers} isAdmin={c.user?.role === 'admin'} />,
+  skills: (c) => <v.Skills isAdmin={c.user?.role === 'admin'} toast={c.toast} />,
   research: (c) => <v.Research agents={c.agents} toast={c.toast} onNavigate={c.go} />,
   models: (c) => <v.Models toast={c.toast} agents={c.agents} />,
   'model-shelf': (c) => <v.ModelShelf toast={c.toast} events={c.events} agents={c.agents} />,

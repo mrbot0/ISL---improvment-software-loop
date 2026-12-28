@@ -74,6 +74,7 @@ import { looksOfRun, pagesToLookAt, picture, setPagesToLookAt, whyNotLook } from
 import { beginTrial, closeTrial, trialOf, wireTrials } from './agents/trials.js';
 import { taskPieces } from './iteration/implementer.js';
 import { createAgent, removeAgent } from './agents/custom.js';
+import { skillsInFront } from './agents/skills.js';
 import { movable, planUpgrade, repairFromError } from './agents/requests.js';
 import { roleOf } from './agents/roles.js';
 import { loopAgents } from './agents/specialists.js';
@@ -683,7 +684,7 @@ app.get('/api/agents/:id/instructions', wrap((req, res) => {
   const agent = getAgent(req.params.id);
   if (!agent) throw Object.assign(new Error('Unknown agent'), { status: 404 });
   ok(res, { alone: ownPass(agent), task: loopAgents().includes(agent.id) ? taskPieces(agent.id) : null, review: roleOf(agent) === 'reviews' ? reviewPieces(agent.id) : null, advice: roleOf(agent) === 'advises' ? advicePieces(agent.id) : null,
-    research: roleOf(agent) === 'researches' ? researchPieces(agent.systemPrompt) : null });
+    research: roleOf(agent) === 'researches' ? researchPieces(agent.systemPrompt, skillsInFront(agent.id)) : null });
 }));
 app.post('/api/agents/:id/prompts/:version/restore', wrap((req, res) => {
   const agent = restorePrompt(req.params.id, Number(req.params.version));

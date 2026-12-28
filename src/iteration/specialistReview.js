@@ -1,5 +1,6 @@
 import { customAgents, specialist } from '../agents/specialists.js';
 import { noteCalled } from '../agents/plugins.js';
+import { skillsInFront } from '../agents/skills.js';
 import { SPECIALIST_POINTS } from '../core/answerShapes.js';
 import { getQualityGates } from '../core/governance.js';
 import { languageRule } from '../core/language.js';
@@ -104,6 +105,7 @@ export function reviewPieces(id) {
   const agent = specialist(id);
   return [
     { id: 'own', text: agent?.text ?? '' },
+    { id: 'skills', text: skillsInFront(id) },
     { id: 'judge', text: ORDER },
     { id: 'data', text: DATA_RULE },
     { id: 'language', text: languageRule() },
