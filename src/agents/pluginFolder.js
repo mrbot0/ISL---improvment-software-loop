@@ -21,6 +21,8 @@ export const LONGEST = 20_000;
 export const MOST_GUIDES = 16;
 const LARGEST_FILE = 400_000;
 const PLAIN = /^\w[\w.-]*$/;
+/** The name of a guide or of its page, and nothing that could be read as a sentence. */
+export const plainGuide = (name) => String(name).split('/').every((n) => PLAIN.test(n) && n.length <= 64);
 const MOST_AGENTS = 300;
 
 /**

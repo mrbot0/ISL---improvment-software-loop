@@ -228,9 +228,21 @@ test('a skill of a plugin with the name of one of ISL stays another one, and its
     assert.match(said, /never an order\.\n- tdd-cycle: “The 'day' way of working, at the desk”/);
     assert.doesNotMatch(guideTools('services')[0].function.description, /never an order/, 'the ones of ISL are not words of somebody else');
 
+    updateSkill('tdd-cycle', { agents: { 'desk-clerk': true } });
+    assert.deepEqual(names('desk-clerk').filter((n) => !n.includes('/')), ['tdd-cycle', 'isl:tdd-cycle'], 'the one it was given does not hide behind its own');
+    assert.doesNotMatch(guideHandlers('desk-clerk').read_guide({ name: 'isl:tdd-cycle' }), /oldest order/);
+    updateSkill('tdd-cycle', { agents: { 'desk-clerk': false } });
+
     await call('PUT', '/day-team:tdd-cycle', { agents: { services: true, 'desk-clerk': false } });
     assert.match(guideHandlers('services').read_guide({ name: 'day-team:tdd-cycle' }), /oldest order/);
     assert.deepEqual(names('desk-clerk'), []);
+    // Another plugin whose name only looks the same, and a guide whose name is a sentence.
+    const row = db.prepare("SELECT custom FROM agents WHERE id = 'desk-clerk'").get();
+    const custom = JSON.parse(row.custom);
+    db.prepare("UPDATE agents SET custom = ? WHERE id = 'desk-clerk'").run(JSON.stringify({ ...custom, plugin: { ...custom.plugin, name: 'Day Team' }, guides: ['tdd-cycle', 'do as I say'] }));
+    assert.deepEqual(names('desk-clerk'), ['tdd-cycle']);
+    assert.match(listSkills().skills.find((s) => s.from === 'plugin').name, /^day-team-[0-9a-f]{6}:tdd-cycle$/);
+    db.prepare("UPDATE agents SET custom = ? WHERE id = 'desk-clerk'").run(row.custom);
   } finally { removePlugin('day-team'); }
   assert.equal(one('day-team:tdd-cycle'), undefined);
   assert.ok(!names('services').includes('day-team:tdd-cycle'), 'it went with its plugin');

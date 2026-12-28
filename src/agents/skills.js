@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { db, inOneWrite, listAgents, registerSchema, whichDb } from '../db.js';
 import { asData, suspicious } from '../core/untrusted.js';
 import { takeOut } from '../platform/undo.js';
-import { TEAM, aboutSkill, findSkills, idOf, nice, pagesOf, readGuide, readHead } from './pluginFolder.js';
+import { TEAM, aboutSkill, findSkills, idOf, nice, pagesOf, plainGuide, readGuide, readHead } from './pluginFolder.js';
 import { SKILL_LINES } from './skillLines.js';
 import { customAgents, specialist } from './specialists.js';
 import { TEAM_NAME, TRADE_GUIDES } from './teamWork.js';
@@ -66,12 +66,18 @@ const written = () => new Map(db.prepare('SELECT * FROM skills ORDER BY title').
 const choices = () => db.prepare('SELECT * FROM skill_choices ORDER BY rowid').all();
 
 /** Two plugins, or a plugin and ISL, can call two different texts the same: the name of one of a plugin says which. */
-const ofPlugin = (plugin, skill) => (plugin.root === TEAM ? skill : `${idOf(plugin.name)}:${skill}`);
+const OURS = 'isl', HERE = 'here'; // no plugin is called so
+function ofPlugin(plugin, skill) {
+  if (plugin.root === TEAM) return skill;
+  const id = idOf(plugin.name);
+  return `${id === plugin.name && id !== OURS && id !== HERE ? id : `${id || 'plugin'}-${mark(String(plugin.name)).slice(0, 6)}`}:${skill}`;
+}
+const guidesOf = (a) => (a.guides ?? []).filter(plainGuide);
 
 /** The skills of the plugins that agents of this project came from: name → the plugin, and what it calls it. */
 function fromPlugins(agents) {
   const all = new Map();
-  for (const { plugin, guides } of agents) if (plugin?.root && plugin.root !== TEAM) for (const skill of new Set((guides ?? []).map(base))) if (!all.has(ofPlugin(plugin, skill))) all.set(ofPlugin(plugin, skill), { plugin, skill });
+  for (const { plugin, guides } of agents) if (plugin?.root && plugin.root !== TEAM) for (const skill of new Set(guidesOf({ guides }).map(base))) if (!all.has(ofPlugin(plugin, skill))) all.set(ofPlugin(plugin, skill), { plugin, skill });
   return all;
 }
 
@@ -109,9 +115,10 @@ function byTrade(id, all) {
   const ours = (names) => names.filter((n) => LINES.has(base(n))).map((n) => ({ shown: n, skill: base(n) }));
   if (Object.hasOwn(TRADE_GUIDES, id)) return ours(TRADE_GUIDES[id]);
   const a = all.agents.get(id);
-  if (!a?.plugin || !a.guides?.length) return [];
+  if (!a?.plugin) return [];
+  const guides = guidesOf(a);
   // Its instructions name them as the plugin does.
-  return a.plugin.root === TEAM ? ours(a.guides) : a.guides.map((n) => ({ shown: n, skill: ofPlugin(a.plugin, base(n)) }));
+  return a.plugin.root === TEAM ? ours(guides) : guides.map((n) => ({ shown: n, skill: ofPlugin(a.plugin, base(n)) }));
 }
 
 /** @returns {Map<string, {skill: string, at: object, given: boolean}>} every name it can open, pages included, in the order it sees them */
@@ -121,7 +128,10 @@ function skillsOf(id, all = whatThereIs()) {
   const has = new Map(byTrade(id, all).filter((t) => !taken.has(t.skill)).map(({ shown, skill }) => [shown, { skill, at: all.plugins.has(skill) ? { root: all.plugins.get(skill).plugin.root, skill: base(shown) } : { root: TEAM, skill }, given: false }]));
   for (const { skill } of mine.filter((c) => c.used && !taken.has(c.skill))) {
     const at = whereIs(skill, all);
-    if (at) for (const n of [skill, ...pagesAt(at).map((p) => `${skill}/${p}`)]) if (!has.has(n)) has.set(n, { skill, at, given: true });
+    if (!at) continue;
+    // Its plugin can call one of its own the same: the one a person gave it is there too, and says where it comes from.
+    const shown = has.has(skill) && has.get(skill).skill !== skill ? `${at.own ? HERE : OURS}:${skill}` : skill;
+    for (const n of [shown, ...pagesAt(at).map((p) => `${shown}/${p}`)]) if (!has.has(n)) has.set(n, { skill, at, given: true });
   }
   return has;
 }
