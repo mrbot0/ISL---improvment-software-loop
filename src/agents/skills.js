@@ -220,7 +220,7 @@ const add = (s, by) => {
   db.prepare('INSERT INTO skills (name, title, about, text, pages, source, mark, by_whom, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(s.name, s.title, s.about, s.text, JSON.stringify(s.pages ?? {}), s.source ?? null, s.source ? markOf(s) : null, by, now, now);
 };
-const markOf = ({ text, pages }) => mark(JSON.stringify([text, pages ?? {}]));
+const markOf = ({ about, text, pages }) => mark(JSON.stringify([about, text, pages ?? {}]));
 
 /** A text that starts with the head of a `SKILL.md` says by itself its name and when to open it. */
 export function createSkill(body = {}, by = 'operator') {
@@ -292,8 +292,8 @@ export function previewSkills(folder) {
     const name = now?.name ?? freeName(idOf(f.name) || 'skill', all, taken);
     taken.add(name);
     const about = line(f.about, 200) || `Everything about ${nice(name)}.`;
-    const next = markOf(f);
-    const state = !now ? 'new' : markOf(now) !== now.mark ? 'yours' : next !== now.mark || about !== now.about ? 'changed' : 'same';
+    const next = markOf({ ...f, about });
+    const state = !now ? 'new' : markOf(now) !== now.mark ? 'yours' : next !== now.mark ? 'changed' : 'same';
     return { ...f, name, title: nice(idOf(f.name)) || nice(name), about, state, strange: suspicious([f.about, f.text, ...Object.values(f.pages)].join('\n')) };
   });
 }

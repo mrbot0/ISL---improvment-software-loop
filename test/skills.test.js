@@ -191,6 +191,11 @@ test('skills come in from a folder: first what is there, then the chosen ones', 
   assert.deepEqual((await call('POST', '/import', { folder, names: ['invoices'] })).updated, ['invoices']);
   assert.equal(await again(), 'same');
   assert.match(open({ name: 'invoices/italy' }), /XML/);
+  const asItWas = listSkills().skills.find((s) => s.name === 'invoices').about;
+  updateSkill('invoices', { about: 'Before a number of an invoice is given.' });
+  assert.equal(await again(), 'yours', 'the line is of who wrote it here, like the text');
+  updateSkill('invoices', { about: asItWas });
+  assert.equal(await again(), 'same');
   updateSkill('invoices', { text: '# Invoices\n\nHere we count them by year, from one.' });
   assert.equal(await again(), 'yours');
   assert.deepEqual((await call('POST', '/import', { folder, names: ['invoices'] })).kept, ['invoices']);
