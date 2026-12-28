@@ -549,6 +549,11 @@ export const api = {
 
   /* ----------------------------- research ------------------------------ */
   research: () => post('/api/research'),
+  researchDesk: () => get('/api/research/desk'),
+  setResearchDesk: (body) => put('/api/research/desk', body),
+  askOnline: (body) => post('/api/research/ask', body),
+  stopResearch: (id) => post(`/api/research/notes/${id}/stop`),
+  deleteResearch: (id) => del(`/api/research/notes/${id}`),
 
   /* ------------------------- export data sets -------------------------- */
   agentsList: () => get('/api/agents'),

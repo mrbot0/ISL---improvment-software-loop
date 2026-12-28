@@ -424,4 +424,6 @@ export default {
   'The libraries could not be read: {why}': 'Non è stato possibile leggere le librerie: {why}',
   'Nothing the same was found in {n} libraries.': 'Niente di uguale è stato trovato in {n} librerie.',
   'You started this change. Nobody else can decide it in this project, so you may: the record will say that you did it alone.': 'Hai avviato tu questa modifica. In questo progetto nessun altro può decidere, quindi puoi farlo tu: nel registro resterà scritto che hai deciso da solo.',
+  '{from} leaves a question for who looks online': '{from} lascia una domanda a chi cerca online', '{name} found the answer online': '{name} ha trovato la risposta online',
+  'Nobody found the answer online': 'Nessuno ha trovato la risposta online',
 };

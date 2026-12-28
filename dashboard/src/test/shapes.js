@@ -376,6 +376,17 @@ export const API_SHAPES = {
     strong: [{ agent: 'implementer', area: 'mylib', attempts: 5, landed: 4, failed: 1, landRate: 0.8 }], weak: [],
   },
   runtime: { target: 'main', state: 'stopped', autoHeal: true, docker: { installed: true, running: true, bin: 'docker' }, services: [], healAttempts: 0, lastError: null, workBranch: 'agents/auto-improve', composeFile: null, composeFiles: [], logs: [] },
+  researchDesk: {
+    closed: null, agentsMayAsk: true, waiting: 1,
+    researchers: [
+      { id: 'docs-researcher', name: 'Documentation researcher', description: 'Reads the official documentation.', enabled: true, called: { times: 4, points: 9, at: now }, now: null },
+      { id: 'solutions-researcher', name: 'Solutions researcher', description: 'Finds how others solved it.', enabled: true, called: null, now: { note: 3, question: 'Which queue keeps the order?', doing: 'reading', since: now } },
+    ],
+    notes: [
+      { id: 3, question: 'Which queue keeps the order?', why: null, depth: 'deep', state: 'working', agent: 'solutions-researcher', askedBy: 'services', iterationId: 4, together: null, answer: null, findings: [], open: [], pages: [], unproved: 0, note: null, used: 0, askedAt: now, doneAt: null },
+      { id: 2, question: 'Does the client retry a request that timed out?', why: 'To choose', depth: 'quick', state: 'done', agent: 'docs-researcher', askedBy: 'a@b.c', iterationId: null, together: null, answer: 'Not since version 4.', findings: [{ says: 'Version 4 does not retry.', quote: 'no longer retries a request', title: 'Changes in 4', url: 'https://lib.example/4' }], open: ['Why it was changed'], pages: [{ title: 'Changes in 4', url: 'https://lib.example/4' }, { title: 'A forum', url: 'https://forum.example/1' }], unproved: 2, note: null, used: 1, askedAt: now, doneAt: now },
+    ],
+  },
   knowledge: { query: '', results: [], stats: { documents: 3, byKind: { code: 3 }, avgTokens: 40, embedModel: 'nomic-embed-text', embedded: 1, building: true, buildProgress: { running: true, total: 3, done: 1, startedAt: 1700000000000 } } },
   managers: { briefs: [{ name: 'Quality', icon: 'shield', accent: 'emerald', role: 'text', status: 'alert', enabled: true, headline: 'text', observed: 'text', decided: [{ what: 'text', at: null }], needs: [{ who: 'you', what: 'text', id: 1, action: null, since: 0 }, { who: 'Insights', what: 'text' }], asks: [{ to: 'Insights', question: 'Which agents are failing verification?', status: 'answered', answer: 'text', at: 0, answeredAt: 0 }], recommendations: ['text'], stats: {}, summary: '', peerContext: null, models: [], lastEventAt: 0, updatedAt: 0 }], messages: [{ id: 1, from: 'Quality', to: 'Insights', kind: 'request', severity: 'info', title: 'text', payload: {}, ts: 0 }], record: {} },
   browseFolders: { cwd: '/home/op', parent: '/home', dirs: ['shop'], isRepo: false },

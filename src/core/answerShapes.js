@@ -30,8 +30,8 @@ export const planShape = (agents) => shape({
   theme: text,
   tasks: list(shape({
     ref: text, title: text, rationale: text, agent: oneOf(...agents), files: texts, dependsOn: texts, steps: texts, acceptance: text, breaks: texts, integration: text,
-    defect: yesNo, stages: list(shape({ title: text, description: text })),
-  })),
+    defect: yesNo, doubt: text, stages: list(shape({ title: text, description: text })),
+  }, ['doubt'])),
 }, ['theme']);
 
 /** What the second reader says of each task of a plan. */
@@ -42,6 +42,8 @@ export const PLAN_OPINION = shape({
 export const PLAN_POINTS = shape({ points: list(shape({ task: text, problem: text, do: text, sure: { type: 'integer', minimum: 0, maximum: 100 } })) });
 
 export const QUERIES = shape({ queries: texts });
+/** What was read online: each thing with the words of the page it comes from (`source` is the number of the page). */
+export const RESEARCH = shape({ answer: text, findings: list(shape({ says: text, quote: text, source: whole })), open: texts, next: texts });
 
 /** `screens`: the project has an interface, so an idea can say how it feels to use it. */
 export const ideasShape = ({ screens }) => shape({

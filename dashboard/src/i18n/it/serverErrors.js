@@ -399,4 +399,9 @@ export default {
   'this page has changed: read it again': 'questa pagina è cambiata: rileggila',
   'This connection holds the releases: it takes the right to change the rules.': 'Questo collegamento trattiene i rilasci: serve il diritto di cambiare le regole.',
   'It is too big once it is opened, or it is damaged': 'È troppo grande una volta aperto, oppure è rovinato',
+  'Write the question, in at least a few words.': 'Scrivi la domanda, in almeno qualche parola.', 'Nobody can look online: {0}.': 'Nessuno può cercare online: {0}.',
+  'This agent does not look online, or is switched off.': 'Questo agente non cerca online, oppure è spento.',
+  'Too many questions are waiting: try again when some are answered.': 'Ci sono troppe domande in attesa: riprova quando qualcuna avrà risposta.',
+  'Nobody is looking for this any more.': 'Nessuno sta più cercando questa risposta.', 'This answer is not there any more.': 'Questa risposta non c\'è più.',
+  'It takes the right to change the agents.': 'Serve il diritto di cambiare gli agenti.',
 };

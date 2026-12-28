@@ -5,6 +5,7 @@ export const TRADES = {
   writes: { group: 'They write', one: 'Writes changes', says: 'They get work from the plan of each run when it is about what they know, or when you send them. They do not go looking for work on their own.' },
   reviews: { group: 'They judge', one: 'Judges the changes of others', says: 'Before a change gets its mark, the ones that know what it touches read it and say what is wrong. They write nothing.' },
   advises: { group: 'They advise', one: 'Advises before the work starts', says: 'The ones a plan is about read it before any code is written. The other agents of the same manager can ask them a question, and so can you. They write nothing.' },
+  researches: { group: 'They look online', one: 'Looks online for the others', says: 'The other agents leave it a question when they have a doubt, and so can you, from Online research. What it answers always has the page it comes from. It writes nothing.' },
 };
 export const tradeOf = (agent) => (TRADES[agent.custom?.role] ? agent.custom.role : 'writes');
 

@@ -41,6 +41,9 @@ export const EVENT_KEYS = {
   'impl.duel': ['iteration:*', 'model-assignments'],
   'survey.finished': ['backlog', 'scope'],
   'research.finished': ['backlog', 'inbox'],
+  'research.asked': ['research'],
+  'research.step': ['research'],
+  'research.done': ['research', 'knowledge', 'agent-reads:*'],
 
   // ── the control plane ─────────────────────────────────────────────────────
   'control.loop': ['runs:*', 'health'],
@@ -48,7 +51,7 @@ export const EVENT_KEYS = {
   'control.stuck': ['runs:*', 'inbox', 'health'],
   'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
   'languages.changed': ['languages'],
-  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks', 'review:*', 'admin:company-rules', 'admin:approved-models', 'admin:limits', 'economics:*', 'debt'],
+  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks', 'review:*', 'admin:company-rules', 'admin:approved-models', 'admin:limits', 'economics:*', 'debt', 'research'],
   'coverage.measured': ['coverage-measured', 'coverage', 'impact', 'project-map', 'debt'],
 
   // ── models ────────────────────────────────────────────────────────────────

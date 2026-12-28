@@ -39,7 +39,7 @@ function Pieces({ agent }) {
   return (
     <Resource {...res} rows={4}>
       {(d) => {
-        const ways = [['task', 'On a task of a run'], ['review', 'On the change of another agent'], ['advice', 'On a plan, before the work starts'], ['alone', 'When it works on its own']].filter(([id]) => d[id]);
+        const ways = [['task', 'On a task of a run'], ['review', 'On the change of another agent'], ['advice', 'On a plan, before the work starts'], ['research', 'On a question left to it'], ['alone', 'When it works on its own']].filter(([id]) => d[id]);
         const shown = d[way] ? way : ways[0][0];
         const list = d[shown];
         return (
@@ -65,7 +65,7 @@ function Pieces({ agent }) {
               ))}
             </ul>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              {shown === 'advice' ? tr('To these ISL adds the tasks of the plan, before the second reader sees them.') : shown === 'review' ? tr('To these ISL adds the lines that changed, in the files it was called for.') : shown === 'task' ? tr('To these ISL adds what belongs to the run: the task, the files to change, what the other agents are doing.') : tr('To these ISL adds the objective, and what you asked for if you asked for something.')}
+              {shown === 'research' ? tr('To these ISL adds the question, what it is for, and the pages it found.') : shown === 'advice' ? tr('To these ISL adds the tasks of the plan, before the second reader sees them.') : shown === 'review' ? tr('To these ISL adds the lines that changed, in the files it was called for.') : shown === 'task' ? tr('To these ISL adds what belongs to the run: the task, the files to change, what the other agents are doing.') : tr('To these ISL adds the objective, and what you asked for if you asked for something.')}
             </p>
           </>
         );

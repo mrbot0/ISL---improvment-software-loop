@@ -404,4 +404,10 @@ export default {
   '{0} document(s) cannot be read: {1}': '{0} documento/i non si possono leggere: {1}',
   'ServiceNow has not said lately whether {0} is still approved: look again': 'ServiceNow non ha detto di recente se {0} è ancora approvata: guarda di nuovo',
   'the connection was moved to another register': 'il collegamento è stato spostato su un altro registro',
+  'searching the web is switched off in the rules of this project': 'la ricerca sul web è spenta nelle regole di questo progetto',
+  'no agent that looks online is switched on': 'nessun agente che cerca online è acceso', 'nothing in the pages that were read answers it': 'niente nelle pagine lette risponde alla domanda',
+  'no page that could be read was found': 'non è stata trovata nessuna pagina leggibile', 'no search engine could be read: {0}': 'non si è potuto leggere nessun motore di ricerca: {0}',
+  'somebody stopped it': 'qualcuno l\'ha fermata', 'stopped by {0}': 'fermata da {0}', 'another project was opened': 'è stato aperto un altro progetto',
+  'ISL was closed, or another project was opened, before the answer': 'ISL è stato chiuso, o è stato aperto un altro progetto, prima della risposta',
+  '{0} page(s) were left out: they speak to an AI agent': '{0} pagina/e scartate: si rivolgono a un agente AI',
 };

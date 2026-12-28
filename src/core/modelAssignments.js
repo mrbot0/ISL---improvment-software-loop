@@ -477,7 +477,7 @@ export function assignmentsSnapshot({ historyLimit = 40 } = {}) {
     detectedAt: detected?.detectedAt ?? null,
     models: every.map((m) => ({ ...m, usable: usable.has(m.id), pickable: pickable.has(m.id) })),
     agents: assignableAgents().map((agent) => {
-      const r = modelForAgent(agent, null, { role: onlyReads(agent) ? 'review' : 'implement' });
+      const r = modelForAgent(agent, null, { role: specialist(agent)?.role === 'researches' ? 'research' : onlyReads(agent) ? 'review' : 'implement' });
       return {
         agent, manager: managerOf(agent), ...r,
         pinned: state.pins[agent] ?? null,

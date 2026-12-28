@@ -18,6 +18,7 @@ import { attemptLine, briefingFor, pastAttempts } from '../context/fleetBriefing
 import { chooseAgent, prioritise, inferArea, recordedArea } from '../core/decisionNetwork.js';
 import { operatorRulesBrief } from '../core/governance.js';
 import { asData } from '../core/untrusted.js';
+import { askOnline, deskOpenToAgents } from '../research/desk.js';
 import { getScope, focusShare, themeForAgent, themeBlocked, scopeBrief, THEME_KEYS } from '../core/scope.js';
 
 const THEME_COUNT = THEME_KEYS.length;
@@ -161,6 +162,8 @@ function withItsTest(task) {
 }
 
 /** @param {number} [o.only]  one entry of the backlog: nothing else is planned, and what the operator prefers does not hide it */
+const MOST_DOUBTS = 2;
+
 export async function plan({ logger = log.for('planner'), signal, iterationId = null, only = null } = {}) {
   const kpi = getKpi();
   const nImpr = Math.max(1, Math.round(kpi.improvements_per_iter ?? 3));
@@ -277,6 +280,7 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
    * at. A planner told it is working on the wrong product plans for the wrong product, and the
    * multi-project foundation underneath it made that a live defect rather than a tidiness issue.
    */
+  const canLook = deskOpenToAgents();
   const system = `
 You are the tech lead for this project. The PROJECT BRIEFING in the next message states what it is,
 how it is divided, what must never break, and where this codebase has been misunderstood before.
@@ -319,7 +323,10 @@ For each task you MUST give:
 - "defect":  true when something works wrongly TODAY and this task repairs it: a wrong result, a crash, an
              open door. The implementer then writes the test that shows it before touching the code, and ISL
              checks that the test fails on the code as it was. false for a new thing, a refactor, a document.
-- "stages":  an empty array, almost always. Only for a FEATURE that one task cannot hold (it would touch more
+${canLook ? `- "doubt":   empty, almost always. When the task depends on something the code cannot tell and you are not certain of
+             (how a version of a library behaves, what a standard asks), the ONE question to look up online before
+             it starts, with exact names and versions. Never names of customers or people, nor code.
+` : ''}- "stages":  an empty array, almost always. Only for a FEATURE that one task cannot hold (it would touch more
              than 6 files, or it has parts that are useful one without the other): list all its stages in
              order, 2 to 5, each with a "title" and a "description" that can be understood alone. Each stage
              leaves the project working. Then this task is the FIRST stage and nothing more: its title,
@@ -355,7 +362,7 @@ that make the seams solid — agreed contracts, explicit timeouts, defined failu
 the shared code that already exists instead of a second copy of it.
 
 Return ONLY JSON:
-{"title": string, "theme": string, "tasks": [{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration","defect":false,"stages":[]}]}
+{"title": string, "theme": string, "tasks": [{"ref","title","rationale","agent","files":[],"dependsOn":[],"steps":[],"acceptance","breaks":[],"integration","defect":false,${canLook ? '"doubt":"",' : ''}"stages":[]}]}
 `.trim();
 
   /*
@@ -475,6 +482,7 @@ Return ONLY JSON:
         acceptance: String(t.acceptance || '').slice(0, 300),
         breaks: breaksOf(t),
         integration: String(t.integration || '').slice(0, 400),
+        ...(canLook && String(t.doubt ?? '').trim().length >= 15 ? { doubt: String(t.doubt).trim().slice(0, 400) } : {}),
         symbol: cand?.file && cand.target.includes('#') ? cand.target.split('#').pop() : null,
         ...((t.defect === true || agent === 'debugger') && ['improvement', 'feature'].includes(kind) && !['tests', 'docs'].includes(agent) ? { defect: true } : {}),
         ...(stages.length ? { stages } : {}),
@@ -524,6 +532,12 @@ Return ONLY JSON:
 
   settleDependencies(tasks, absent);
   for (const t of tasks) { withItsTest(t); inStages(t); }
+  // Looked for while the others work: the task that has the doubt finds the answer, or waits for it (`runTask`).
+  const doubts = tasks.filter((t) => t.doubt);
+  for (const t of doubts.slice(MOST_DOUBTS)) delete t.doubt;
+  for (const t of doubts.slice(0, MOST_DOUBTS)) {
+    try { askOnline({ question: t.doubt, why: t.title, by: t.agent, iterationId, urgent: true }); } catch (err) { logger.warn?.(`nobody looks for "${t.doubt.slice(0, 80)}": ${err.message}`); }
+  }
 
   // CRITICAL RELIABILITY GUARANTEE: a local model intermittently returns an empty or
   // unparseable task list, which used to yield a totally wasted "empty" iteration even

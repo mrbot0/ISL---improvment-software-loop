@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 349 backend modules (~63,400 lines), 47 dashboard views and 203
-components (~35,500 lines), 447 HTTP endpoints, 82 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-28:** 354 backend modules (~64,100 lines), 48 dashboard views and 204
+components (~35,800 lines), 453 HTTP endpoints, 83 database tables, 21 improvement agents and a team of 87,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (447 endpoints) + WebSocket
+                               │ REST (453 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -574,7 +574,7 @@ it finds the cause, shows it with a test, corrects it.
 review — is the same for all of them and is not its to change. From then on it gets work, a manager, a model and a record
 like the others, and taking it away can be undone.
 
-**A whole team comes with ISL** (`agents/teamWork.js`): 37 agents written for it (`agents/ours/*.md`) and 46 of the plugin Agentic
+**A whole team comes with ISL** (`agents/teamWork.js`): 41 agents written for it (`agents/ours/*.md`) and 46 of the plugin Agentic
 Virtual Team, with their skills (`agents/team.json`). A project gets it when it is opened (`bringTeam`), once, and again when a
 version of ISL brings a different one: an agent somebody deleted does not come back, and one somebody rewrote keeps their words.
 The list is in the [README](README.md#the-team-that-comes-with-isl). `node tools/team.mjs "<folder of the plugin>"` writes
@@ -587,7 +587,7 @@ somebody brings in its folder, and the page says who replaces them. In a project
 person rewrote stays. What they knew stays too: `TRADE_GUIDES` and `TAKEN_OVER` give their guides to who took over.
 
 *To add one*, write a file in `agents/ours`: the head has its name, one line of description, the manager, the role (`writes`,
-`reviews`, `advises`), the theme, and what it is called for: `files` (globs), `words` (of the title, the reason and the paths),
+`reviews`, `advises`, `researches`), the theme, and what it is called for: `files` (globs), `words` (of the title, the reason and the paths),
 `code` (strings in the added lines, for who reviews). The body is its instructions. Projects get it when they are opened.
 
 *Where they come into the work.* Their files say what they know. `teamWork.js` says what only ISL can: which manager looks
@@ -625,6 +625,7 @@ run**: agents have no shell here, and they are told to check the same thing by r
 |---|---|---|
 | **writes** | has a tool that edits | One of the agents that get work: the plan can name it, and it proposes when you run it |
 | **reviews** | says it reviews, and cannot write | Reads the changes of the others before they are marked (below) |
+| **researches** | only the four that come with ISL | Answers the questions left at the desk (§33). Sent on its own it has the web, and no tool that writes |
 | **advises** | everybody else | Reads a plan it is called for, answers `ask_colleague` from the agents of the same manager, and works when you run it |
 
 Who does not write has no tool that could: they are not offered, and they are not there if the model asks all the same. What
@@ -1647,6 +1648,32 @@ that leaves: secrets are taken out of it, one that holds a line of a forbidden f
 library. The names of the libraries leave the machine only with the same consent as the vulnerability lookup (§32).
 Without it, only the change logs of the installed packages are read.
 
+**Questions to those who look online** (`research/`, *Agents → Online research*). Beside the research agent, which looks for ideas
+on its own, four agents answer questions: documentation, solutions, products, rules and standards.
+
+| Who asks | How | How long it waits |
+|---|---|---|
+| The plan | the field `doubt` of a task, two for each plan (`iteration/planner.js`). The question leaves when the plan is written | the task it belongs to waits for the answer before it starts |
+| Who writes the code, and an agent sent on its own | the tool `ask_researcher`: two for each task, eight for each run | until the answer, or the limit |
+| A person | the page, or Alfred | the page is told when the answer is there |
+
+*Who takes it* (`research/desk.js`). The question goes to the one it suits best among those that are free, by the words in their
+files, then to any other that is free. When none is, it waits, and the questions of who stands still go first. One at a time for
+each of them; 8 minutes for a quick look (3 searches, 4 pages), 25 for a thorough study (two rounds, 7 pages). When a person
+asks all four together, each looks only at its own side.
+
+*What counts as found* (`research/look.js`). A model chooses the searches and reads the pages; the program checks. Every statement
+has to come with the words of the page that say it, and those words are looked for in the page: what is not there is thrown
+away and counted, and the summary is made again from what is left. A page with a sentence addressed to an AI agent is not
+read at all. "Not found" is an answer, and it is not the same as "no search engine could be read".
+
+*What is kept* (`research_notes`, one table for each project). The same question asked again within 30 days is answered from there.
+Who starts a task that speaks of the same thing is told what was found in the last 90 days, and the search of the project finds
+it too (*found online*). Texts of the web reach a model only as data (§23).
+
+*Closing it.* **Let the research search the web** in Policy closes it for everybody. A switch on the page closes it to the agents
+and leaves it open to people; it takes the right to change the agents.
+
 ## 33b. Connections with the outside
 
 Everything here is off until somebody sets it up, is written down in the egress ledger, and goes through the same door
@@ -1961,7 +1988,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-447 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+453 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -1975,6 +2002,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` · `dora` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages · the releases, how they went, undo one |
 | `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |
+| `research` | 7 | start a search for ideas; the desk of those who look online: ask, read, stop, delete |
 | `regression` · `coverage` · `review-queue` | 4 each | |
 | 9 other areas | 3 each | |
 | the other areas | 1 or 2 each | |
