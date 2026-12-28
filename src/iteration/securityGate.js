@@ -108,14 +108,50 @@ function withoutBlock(text, [open, close]) {
   return out;
 }
 
-/** Without what is between quotes. Of a text between backticks only what is worked out in it stays: `${escape(name)}`. */
-const TEXTS = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\[^])*`/g;
-const workedOut = (text) => (text[0] === '`' ? ` ${[...text.matchAll(/\$\{([^}`]*)/g)].map((m) => m[1]).join(' ')} ` : "''");
-const withoutTexts = (text) => text.replace(TEXTS, workedOut);
-/** What comes in is read more strictly: after a backtick that nothing closes, all is text. */
-const surelyCode = (text) => withoutTexts(text).replace(/`[^]*$/, workedOut);
-/** A line that is a note, or has one that begins before the name: here a mistake would let a protection go, so only the plain cases. */
-const inNote = (line, name) => /^\s*(?:\/\/|\/\*(?![^]*\*\/\s*\S)|\*(?=[\s/]|$)|#(?=\s)|<!--|--\s|;|%)/.test(line) || new RegExp(`(?:^|\\s)(?://|#\\s|--\\s).*\\b${name}\\b`, 'i').test(withoutTexts(line));
+/**
+ * Without what is between quotes. Of a text between backticks what is worked out in it stays: `${escape(name)}`.
+ * A backtick that nothing closes: in what comes in the rest is text, in what goes away it is code. Both are the safe side.
+ */
+function withoutTexts(text, { incoming = false } = {}) {
+  const inside = []; // '`' a text between backticks, '$' what is worked out in it, '{' a brace in there
+  const quoted = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/y;
+  let out = '';
+  let opened = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inside.at(-1) === '`') {
+      if (c === '\\') i++;
+      else if (c === '`') inside.pop();
+      else if (c === '$' && text[i + 1] === '{') { inside.push('$'); i++; out += ' '; } else if (c === '\n') out += c;
+      continue;
+    }
+    quoted.lastIndex = i;
+    const m = c === "'" || c === '"' ? quoted.exec(text) : null;
+    if (m) { out += "''"; i += m[0].length - 1; continue; }
+    if (c === '`') { if (!inside.length) opened = { at: i, out }; inside.push(c); out += ' '; continue; }
+    if (inside.length && c === '{') inside.push(c);
+    if (inside.length && c === '}' && inside.pop() === '$') { out += ' '; continue; }
+    out += c;
+  }
+  return inside.length && !incoming ? opened.out + text.slice(opened.at) : out;
+}
+
+/** Where a comment begins for certain. A language that is not here has none that is certain. */
+const NOTE_IN = [
+  [/(?:^|\s)#\s/, ['python', 'ruby', 'perl', 'r', 'julia', 'elixir', 'shell', 'powershell', 'terraform', 'dockerfile', 'nim', 'crystal', 'yaml', 'toml', 'php', 'graphql']],
+  [/(?:^|\s)--\s/, ['sql', 'plsql', 'tsql', 'lua', 'haskell']],
+  [/\/\/|\/\*|^\s*\*(?=[\s/]|$)/, ['javascript', 'typescript', 'java', 'kotlin', 'scala', 'groovy', 'csharp', 'go', 'rust', 'php', 'c', 'cpp', 'objc', 'swift', 'dart', 'solidity', 'vue', 'svelte', 'scss', 'less', 'zig', 'prisma']],
+  [/<!--/, ['html', 'xml', 'vue', 'svelte']],
+];
+/** The name is in a note that was written on this line, and nowhere else on it. */
+function inNote(line, name, file) {
+  const marks = [...NOTE_IN.filter(([, languages]) => languages.includes(languageOf(file ?? ''))).map(([mark]) => mark), ONLY_IN[languageOf(file ?? '')]].filter(Boolean);
+  const code = withoutTexts(line).replace(/\/\*[^]*?\*\/|<!--[^]*?-->/g, (note) => ' '.repeat(note.length));
+  const from = Math.min(...marks.map((mark) => mark.exec(code)?.index ?? Infinity));
+  if (from === Infinity) return code !== withoutTexts(line) && !code.trim(); // a note that begins and ends here, and nothing else
+  const named = new RegExp(`\\b${name}\\b`, 'i');
+  return !named.test(code.slice(0, from)) && (!code.slice(0, from).trim() || named.test(code.slice(from)));
+}
 
 /** The code of the new lines of a file, one block of the change at a time. */
 function atWork({ file, body }) {
@@ -208,7 +244,7 @@ export function scanDiff(diff) {
     if (!isTest) {
       const places = f.gone ? walked.filter((x) => !x.gone && x.file && !TEST_FILE.test(x.file) && isCodeLanguage(languageOf(x.file))) : [f];
       const now = places.map(atWork).join('\n');
-      const called = surelyCode(now);
+      const called = withoutTexts(now, { incoming: true });
       const written = places.flatMap((x) => x.added).join('\n');
       for (const removed of f.removed) {
         // Match against the CODE on the line, not its rendered prose — see `codeOnly`.
@@ -217,7 +253,7 @@ export function scanDiff(diff) {
         const m = asCode ?? code.match(REMOVED_GUARD_RE);
         if (!m) continue;
         // It has to come back as what it was: written in a note, called, or named between quotes (`require('bcrypt')`).
-        const back = inNote(code, m[1]) ? written : asCode ? called : now;
+        const back = inNote(code, m[1], f.file) ? written : asCode ? called : now;
         if (!new RegExp(`\\b${m[1]}\\b`, 'i').test(back)) {
           findings.push({ severity: 'critical', kind: 'weakened-security', file: f.file, message: `${f.file}: removes a security control ("${m[1]}") — refuses to weaken security.` });
           break; // one per file is enough
