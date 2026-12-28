@@ -466,7 +466,7 @@ export function doraMetrics({ days = 30 } = {}) {
   const since = now() - days * 86_400_000;
   let deps = [];
   try {
-    deps = db.prepare('SELECT * FROM deployments WHERE ts >= ? ORDER BY ts').all(since);
+    deps = db.prepare('SELECT * FROM deployments WHERE ts >= ? AND undoes IS NULL ORDER BY ts').all(since); // what takes a release back is not one more release
   } catch {
     return { windowDays: days, deployments: 0, unavailable: 'no deployments have been recorded yet' };
   }

@@ -75,6 +75,11 @@ const serverRequests = {
   answer: (t, number, comment, text) => server(t, 'POST', `${inside(t)}/pull-requests/${number}/comments`, { text: sign(text), parent: { id: Number(comment) } }),
   asks: async (t, number) => {
     const acts = list((await server(t, 'GET', `${inside(t)}/pull-requests/${number}/activities?limit=100`))?.values).filter((a) => a.action === 'COMMENTED' && a.comment);
+    if (!acts.length) return [];
+    // What everybody can read, everybody who signs in can comment on: as in the cloud.
+    const repo = await server(t, 'GET', inside(t));
+    const closed = repo?.public === false && repo.project?.public === false;
+    const known = closed ? null : new Set(list((await server(t, 'GET', `${inside(t)}/pull-requests/${number}`))?.reviewers).map((r) => r.user?.id));
     const home = `${t.site}/projects/${split(t).key}/repos/${split(t).slug}/pull-requests/${number}/overview?commentId=`;
     const seen = new Set();
     return acts.reverse().flatMap((a) => {
@@ -84,7 +89,7 @@ const serverRequests = {
         if (seen.has(c.id)) return;
         seen.add(c.id);
         const text = path ? c.text : toIsl(c.text);
-        if (text?.trim() && !byIsl(c.text)) all.push(one(path ? 'line' : 'talk', c.id, `${home}${c.id}`, c.author?.displayName, text, path ? { path, line: a.commentAnchor.line ?? null, under: top ? `line-${top}` : null } : {}));
+        if (text?.trim() && !byIsl(c.text)) all.push(one(path ? 'line' : 'talk', c.id, `${home}${c.id}`, c.author?.displayName, text, { stranger: !closed && !known.has(c.author?.id), ...(path ? { path, line: a.commentAnchor.line ?? null, under: top ? `line-${top}` : null } : {}) }));
         for (const r of list(c.comments)) walk(r, top ?? c.id);
       };
       walk(a.comment, null);

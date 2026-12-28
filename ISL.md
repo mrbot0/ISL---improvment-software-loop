@@ -1567,7 +1567,8 @@ month" changes what is proposed, not just what is displayed.
   last change on the work branch, or **undoes the whole release** on the main branch (`undoRelease.js`). The last one takes the
   right to release. Every commit is undone with a new one, those of people too, all of them or none; nothing is rewritten.
   The work it was for is put aside until a person decides, and what takes a release back is never taken back by itself.
-  A change that went out in several projects together goes back only from its campaign. The same can be done by hand.
+  A change that went out in several projects together goes back only from its campaign, and a release that itself undid an
+  earlier change does not go back like this: no rule would have looked at what comes out again. The same can be done by hand.
 
   > ISL moves the main branch on this computer. If your installations start from a push, send it: ISL does not.
   > The time is counted from the release: if installing takes twenty minutes, watch for longer than that. A connected
@@ -1677,7 +1678,7 @@ deliver it, see that ISL has something to say and when, not what. ISL sends only
 > Anybody can write a report, and a report can speak to the agents. It reaches them marked as information, never among
 > their instructions. One that tries to give orders waits for a person. In Jira and Azure DevOps whoever writes a report
 > can also label it, and what an error says can be what a visitor typed: there everything waits for a person unless you
-> decide otherwise. On a public project of Azure DevOps or Bitbucket, a remark by somebody who is not among the
+> decide otherwise. On a project of Azure DevOps or Bitbucket that everybody can see, a remark by somebody who is not among the
 > reviewers waits too.
 
 > Azure DevOps, Bitbucket, Sentry and Datadog have been tried with local servers that answer as their documentation says,

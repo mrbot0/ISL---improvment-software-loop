@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { outside, TOKEN } from './outsideServer.js';
+import { db } from '../src/db.js';
 import { addFeature, listFeatures } from '../src/db_iteration.js';
 import { addTracker, listTrackers, lookAt, outsideItems, takeHeld } from '../src/connect/trackers.js';
 import { SIGNED } from '../src/connect/trackerTalk.js';
@@ -128,7 +129,7 @@ test('Bitbucket Data Center: its own addresses, its own words', async () => {
   const R = '/rest/api/1.0/projects/SHOP/repos/web';
   door.key = `Bearer ${TOKEN}`;
   const there = bare('scm/shop/web.git');
-  answers[`GET ${R}`] = {};
+  answers[`GET ${R}`] = { public: false, project: { public: false } };
   answers[`GET ${R}/pull-requests`] = { values: [] };
   const from = { id: 'refs/heads/agents/auto-improve', repository: { slug: 'web', project: { key: 'SHOP' } } };
   const request = { id: 12, fromRef: from, toRef: { id: 'refs/heads/main' }, links: { self: [{ href: 'https://bb.example/pr/12' }] } };
@@ -142,12 +143,18 @@ test('Bitbucket Data Center: its own addresses, its own words', async () => {
   assert.deepEqual(sent(`POST ${R}/pull-requests`)[0].body.fromRef, from);
 
   answers[`GET ${R}/pull-requests`] = { values: [request] };
-  const author = { displayName: 'Rev' };
+  const author = { id: 1, displayName: 'Rev' };
   answers[`GET ${R}/pull-requests/12/activities`] = { values: [
     { action: 'APPROVED' },
     { action: 'COMMENTED', comment: { id: 101, text: 'Nice', author } },
     { action: 'COMMENTED', commentAnchor: { path: 'page.js', line: 1 }, comment: { id: 100, text: 'The name is not clear.', author, comments: [{ id: 102, text: 'I agree', author }] } },
   ] };
+  answers[`GET ${R}`].public = true;
+  answers[`GET ${R}/pull-requests/12`] = { reviewers: [] };
+  assert.equal((await lookAt(t.id)).taken, 0, 'on one everybody can read, who is not a reviewer waits');
+  assert.match(outsideItems()[0].note, /everybody can write there/);
+  db.exec('DELETE FROM outside_items');
+  answers[`GET ${R}/pull-requests/12`] = { reviewers: [{ user: { id: 1 } }] };
   assert.equal((await lookAt(t.id)).taken, 1);
   const [remark] = listFeatures().filter((f) => f.source === 'remark');
   assert.match(remark.title, /The name is not clear\. \(page\.js:1, 100\)/);

@@ -6,16 +6,26 @@ import { undoOnMain } from '../iteration/undoOnMain.js';
 import { log } from '../logger.js';
 import { linkedElsewhere } from '../platform/campaignsDb.js';
 import { audit } from '../platform/platformDb.js';
+import { git } from '../sandbox/worktree.js';
 import { isIn } from './deploymentsDb.js';
 
 const lg = log.for('dora');
 const short = (sha) => String(sha).slice(0, 8);
 const no = (reason) => ({ ok: false, reason });
 
+/** Whether one of these commits undoes something that is not among them. */
+function bringsBack(commits) {
+  const here = new Set(commits.map((c) => c.sha));
+  return commits.some((c) => [...git(['log', '-1', '--format=%B', c.sha]).matchAll(/^This reverts commit ([0-9a-f]{7,40})/gm)].some((m) => !here.has(m[1])));
+}
+
 /**
  * A whole release goes back: every commit of it, the ones people wrote too, undone on the main branch in one go. What
  * was there before is there again, and nothing is rewritten. Rules that hold a release do not hold this one: they are
  * about something new going out, and it takes something away. It is written in the record.
+ *
+ * That is why a release that itself took something away does not go back like this. What it took away would be out again,
+ * a change somebody rejected too, and no rule would have looked at it.
  *
  * @param {object} dep  a row of `deployments`
  * @param {{by: string}} who
@@ -23,6 +33,7 @@ const no = (reason) => ({ ok: false, reason });
 export async function undoRelease(dep, { by }) {
   const commits = db.prepare('SELECT * FROM deployment_commits WHERE deployment_id = ? AND NOT taken_back ORDER BY id').all(dep.id).filter((c) => isIn(c.sha, BASE_BRANCH));
   if (!commits.length) return no('nothing of this release is on the main branch any more');
+  if (dep.undoes || bringsBack(commits)) return no('it undid an earlier change, which would be out again: release that change the usual way');
   // One that went out in several projects together goes back in all of them, or they no longer fit.
   const linked = commits.map((c) => linkedElsewhere(db, ACTIVE_PROJECT_ID, c.iteration_id)).find(Boolean);
   if (linked) return no(`part of "${linked.title}", which is out in several projects together: undo it from its campaign`);

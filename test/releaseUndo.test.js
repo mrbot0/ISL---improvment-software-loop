@@ -7,7 +7,7 @@ import { db } from '../src/db.js';
 import { addFeature, getFeature, getIteration } from '../src/db_iteration.js';
 import { addTracker } from '../src/connect/trackers.js';
 import { isOut } from '../src/deploy/deploymentsDb.js';
-import { autoRevertMode, checkBakeWindows, listDeployments, recordDeployment, setAutoRevert, takeReleaseBack } from '../src/deploy/dora.js';
+import { autoRevertMode, checkBakeWindows, doraMetrics, listDeployments, recordDeployment, setAutoRevert, takeReleaseBack } from '../src/deploy/dora.js';
 
 /** What production says about a release, and a release that goes back whole. */
 const w = outside('undo');
@@ -18,6 +18,7 @@ const ISSUES = 'GET /api/0/organizations/acme/issues/';
 const there = (file) => fs.existsSync(path.join(repo, file));
 const tip = (branch) => git(['rev-parse', branch]);
 const last = () => listDeployments(1)[0];
+const commitOn = (branch, file) => { git(['checkout', '-q', branch]); commit(file, '1;\n'); git(['checkout', '-q', 'main']); };
 
 /** Everything on the branch of the agents goes out, as if it had happened a while ago. */
 function goesOut({ minutesAgo = 20 } = {}) {
@@ -54,6 +55,8 @@ test('the errors of production stop a release, and all of it goes back at once',
   const run = getIteration(getFeature(feature).doneIter);
   assert.deepEqual([getFeature(feature).status, run.rolledBack, isOut(run)], ['deferred', true, false], 'a person decides whether to try again');
 
+  assert.equal(doraMetrics({ days: 1 }).deployments, 1, 'what takes a release back is not one more release');
+  await assert.rejects(takeReleaseBack(undo.id, { by: 'a@example.test' }), /would be out again/, 'the rules would not have looked at it');
   db.prepare('UPDATE deployments SET ts = ? WHERE id = ?').run(Date.now() - 10 * MINUTE, undo.id);
   await checkBakeWindows({ again: true });
   assert.equal(listDeployments(5).length, 2, 'what takes a release back is never taken back by itself');
@@ -110,6 +113,22 @@ test('of two releases close together, only the one the errors came with goes bac
   const by = new Map(listDeployments(5).map((d) => [d.id, d.bakeStatus]));
   assert.deepEqual([by.get(first), by.get(second)], ['watching', 'breached']);
   assert.deepEqual([there('three.js'), there('four.js')], [true, false]);
+});
+
+test('a release that carried the undoing of a rejected change does not bring it out again', async () => {
+  start();
+  const rejected = doneOnBranch(addFeature({ title: 'rejected' }), 'rejected.js');
+  goesOut();
+  git(['checkout', '-q', 'agents/auto-improve']); git(['revert', '--no-edit', rejected]); git(['checkout', '-q', 'main']);
+  const second = goesOut();
+  assert.equal(there('rejected.js'), false);
+  await assert.rejects(takeReleaseBack(second, { by: 'a@example.test' }), /would be out again/);
+
+  const both = doneOnBranch(addFeature({ title: 'both' }), 'both.js');
+  commitOn('agents/auto-improve', 'kept.js');
+  git(['checkout', '-q', 'agents/auto-improve']); git(['revert', '--no-edit', both]); git(['checkout', '-q', 'main']);
+  await takeReleaseBack(goesOut(), { by: 'a@example.test' });
+  assert.deepEqual([there('both.js'), there('kept.js'), there('rejected.js')], [false, false, false], 'done and undone in the same release: nothing comes back');
 });
 
 test('a release under a later one goes back when nothing in between touches the same lines, and otherwise stays as it was', async () => {

@@ -722,7 +722,7 @@ export default {
   'Connected, but it counted no errors in two weeks: check the name and the environment.': 'Collegato, ma in due settimane non ha contato nessun errore: controlla il nome e l\'ambiente.',
   'What people report and the errors of the running application enter the backlog, and are closed where they were born when the change is released.': 'Quello che le persone segnalano e gli errori dell\'applicazione in uso entrano nel backlog, e si chiudono là dove sono nati quando la modifica viene rilasciata.',
   'GitHub, GitLab, Azure DevOps, Bitbucket, Jira, Sentry and Datadog. Of the reports, only those with the label you choose are taken.': 'GitHub, GitLab, Azure DevOps, Bitbucket, Jira, Sentry e Datadog. Delle segnalazioni si prendono solo quelle con l\'etichetta che scegli.',
-  'environment "{label}"': 'ambiente "{label}"', 'all environments': 'tutti gli ambienti', 'at least {n} times in a day': 'almeno {n} volte in un giorno',
+  'environment "{label}"': 'ambiente «{label}»', 'all environments': 'tutti gli ambienti', 'at least {n} times in a day': 'almeno {n} volte in un giorno',
   'counts its errors after each release': 'conta i suoi errori dopo ogni rilascio', 'Address, only if it is another one': 'Indirizzo, solo se è un altro', 'Environment': 'Ambiente',
   'Empty for all of them.': 'Vuoto per tutti.', 'Times in a day': 'Volte in un giorno', 'An error that happens less often is left there.': 'Un errore che capita meno spesso resta là.',
   'A person reads each error before it becomes work': 'Una persona legge ogni errore prima che diventi lavoro',

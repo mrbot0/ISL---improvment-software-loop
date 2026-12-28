@@ -381,4 +381,5 @@ export default {
   'health index fell {0} points ({1} → {2})': 'il punteggio di salute è sceso di {0} punti ({1} → {2})', 'another release came right after this one': 'subito dopo ne è uscito un altro',
   'nothing of this release is on the main branch any more': 'sul ramo principale non c\'è più niente di questo rilascio',
   'part of "{0}", which is out in several projects together: undo it from its campaign': 'fa parte di "{0}", uscita in più progetti insieme: annullala dalla sua campagna',
+  'it undid an earlier change, which would be out again: release that change the usual way': 'aveva annullato una modifica precedente, che tornerebbe fuori: rilascia quella modifica nel modo solito',
 };
