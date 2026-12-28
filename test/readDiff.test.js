@@ -73,6 +73,8 @@ test('files that are new, changed, renamed and gone, as git writes them, with an
   for (const line of ['app.use(/* first */ requireAuth);', 'const n = 2 * requireAuth.length;', 'x = 1 // requireAuth']) {
     assert.deepEqual(scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${line}\n+go();\n`).findings.map((x) => x.kind), ['weakened-security'], line);
   }
+  // A text that begins after what may be a pattern, and goes on in the lines below.
+  assert.equal(scanDiff('--- a/w.js\n+++ b/w.js\n@@ -1 +1,3 @@\n-requireAuth(app);\n+go(/"/, `\n+requireAuth(app);\n+`);\n').findings.length, 1);
   // The comment a new line falls in was opened before it.
   const beside = (above, line) => scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1,2 +1,2 @@\n ${above}\n-app.use(requireAuth);\n+${line}\n`).findings.length;
   assert.deepEqual([beside('/* old', 'app.use(requireAuth);'), beside('/* old */', 'app.use(requireAuth);'), beside('go();', '  app.use(requireAuth, again);')], [1, 0, 0]);

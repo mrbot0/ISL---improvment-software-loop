@@ -112,7 +112,7 @@ function withoutBlock(text, [open, close]) {
  * Without what is between quotes. Of a text between backticks what is worked out in it stays: `${escape(name)}`.
  * Nothing here knows the languages, so a reading that may be wrong is not used. In what goes away, a backtick that nothing
  * closes begins no text. In what comes in, it leaves only what was before the first backtick. And a `/` may begin a pattern
- * with quotes, brackets and backticks of its own: after one, a quote ends the line and a backtick ends everything.
+ * with quotes, brackets and backticks of its own: after one, a quote ends the line and a backtick, wherever it is, ends everything.
  */
 function withoutTexts(text, { incoming = false } = {}) {
   const inside = []; // '`' a text between backticks, '$' what is worked out in it, '{' a brace in there
@@ -131,7 +131,12 @@ function withoutTexts(text, { incoming = false } = {}) {
     if (c === '\n') slash = false;
     else if (c === '/') slash = true;
     else if (incoming && slash && c === '`') return first ?? out;
-    else if (incoming && slash && (c === "'" || c === '"')) { while (i + 1 < text.length && text[i + 1] !== '\n') i++; continue; }
+    else if (incoming && slash && (c === "'" || c === '"')) {
+      const rest = /^[^\n]*/.exec(text.slice(i))[0];
+      if (rest.includes('`')) return first ?? out; // it may open a text that goes on in the next lines
+      i += rest.length - 1;
+      continue;
+    }
     quoted.lastIndex = i;
     const m = c === "'" || c === '"' ? quoted.exec(text) : null;
     if (m) { out += "''"; i += m[0].length - 1; continue; }
