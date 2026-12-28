@@ -110,7 +110,9 @@ function withoutBlock(text, [open, close]) {
 
 /**
  * Without what is between quotes. Of a text between backticks what is worked out in it stays: `${escape(name)}`.
- * A backtick that nothing closes: in what comes in the rest is text, in what goes away it is code. Both are the safe side.
+ * Nothing here knows the languages, so a reading that may be wrong is not used. In what goes away, a backtick that nothing
+ * closes begins no text. In what comes in, nothing after it counts, and neither does what is worked out next to a `/`,
+ * which may open a pattern with brackets and backticks of its own.
  */
 function withoutTexts(text, { incoming = false } = {}) {
   const inside = []; // '`' a text between backticks, '$' what is worked out in it, '{' a brace in there
@@ -121,8 +123,7 @@ function withoutTexts(text, { incoming = false } = {}) {
     const c = text[i];
     if (inside.at(-1) === '`') {
       if (c === '\\') i++;
-      else if (c === '`') inside.pop();
-      else if (c === '$' && text[i + 1] === '{') { inside.push('$'); i++; out += ' '; } else if (c === '\n') out += c;
+      else if (c === '`') { inside.pop(); if (incoming && !inside.length && out.slice(opened.out.length).includes('/')) out = opened.out; } else if (c === '$' && text[i + 1] === '{') { inside.push('$'); i++; out += ' '; } else if (c === '\n') out += c;
       continue;
     }
     quoted.lastIndex = i;
@@ -134,8 +135,7 @@ function withoutTexts(text, { incoming = false } = {}) {
     out += c;
   }
   if (!inside.length) return out;
-  // Not in the text itself but in something worked out in it: the brackets were not read right, so nothing after it counts.
-  return incoming ? (inside.length > 1 ? opened.out : out) : opened.out + text.slice(opened.at);
+  return incoming ? opened.out : opened.out + text.slice(opened.at);
 }
 
 /**
@@ -143,14 +143,15 @@ function withoutTexts(text, { incoming = false } = {}) {
  * A language that is not here has no note that is certain. Everything else is read as code, which only asks for more.
  */
 const NOTE_IN = [
-  [/^\s*#\s|^[^'"`#]*\s#\s/, ['python', 'ruby', 'perl', 'r', 'julia', 'elixir', 'shell', 'powershell', 'terraform', 'dockerfile', 'nim', 'crystal', 'yaml', 'toml', 'php', 'graphql']],
-  [/^\s*--\s|^[^'"`-]*\s--\s/, ['sql', 'plsql', 'tsql', 'lua', 'haskell']],
-  [/^\s*\/\/|^\s*\*\s|^\s*\/\*(?:(?!\*\/)[^])*(?:\*\/\s*)?$|^[^'"`/]*\s\/\/\s/, ['javascript', 'typescript', 'java', 'kotlin', 'scala', 'groovy', 'csharp', 'go', 'rust', 'php', 'c', 'cpp', 'objc', 'swift', 'dart', 'solidity', 'vue', 'svelte', 'scss', 'less', 'zig', 'prisma']],
-  [/^\s*<!--(?:(?!-->)[^])*(?:-->\s*)?$/, ['html', 'xml', 'vue', 'svelte']],
+  { whole: /^\s*#\s/, tail: /^[^'"`#]*\s#\s/, in: ['python', 'ruby', 'perl', 'r', 'julia', 'elixir', 'shell', 'powershell', 'terraform', 'dockerfile', 'nim', 'crystal', 'yaml', 'toml', 'php', 'graphql'] },
+  { whole: /^\s*--\s/, tail: /^[^'"`-]*\s--\s/, in: ['sql', 'plsql', 'tsql', 'lua', 'haskell'] },
+  { whole: /^\s*\/\/|^\s*\*\s|^\s*\/\*(?:(?!\*\/)[^])*(?:\*\/\s*)?$/, tail: /^[^'"`/]*\s\/\/\s/, in: ['javascript', 'typescript', 'java', 'kotlin', 'scala', 'groovy', 'csharp', 'go', 'rust', 'php', 'c', 'cpp', 'objc', 'swift', 'dart', 'solidity', 'vue', 'svelte', 'scss', 'less', 'zig', 'prisma'] },
+  { whole: /^\s*<!--(?:(?!-->)[^])*(?:-->\s*)?$/, in: ['html', 'xml', 'vue', 'svelte'] },
 ];
-const inNote = (line, name, file) => NOTE_IN.some(([mark, languages]) => {
-  const m = languages.includes(languageOf(file ?? '')) && mark.exec(line);
-  return m && (!/\w/.test(line.slice(0, m[0].search(/\/\/|\/\*|#|--|<!--|\*/))) || !new RegExp(`\\b${name}\\b`, 'i').test(m[0]));
+const inNote = (line, name, file) => NOTE_IN.some((note) => {
+  if (!note.in.includes(languageOf(file ?? ''))) return false;
+  const code = note.tail?.exec(line)?.[0];
+  return note.whole.test(line) || (!!code && !new RegExp(`\\b${name}\\b`, 'i').test(code));
 });
 
 /** The code of the new lines of a file, one block of the change at a time. */
