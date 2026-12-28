@@ -34,7 +34,7 @@ export function gist(name, args, content) {
   if (/^(search_code|find_references)$/.test(name)) {
     const files = each(text, FILE_AND_LINE);
     if (files.length) inside = `It was found in: ${some(files, 10)}`;
-  } else if (/^(read_file|outline|read_docs|release_notes)$/.test(name)) {
+  } else if (/^(read_file|outline|read_docs|release_notes|read_company_page)$/.test(name)) {
     const names = each(text, DECLARED).filter((n) => n.length > 2);
     if (names.length) inside = `It declares: ${some(names, 14)}`;
   } else if (!text.includes('<<<DATA')) {

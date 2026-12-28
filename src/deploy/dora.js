@@ -11,6 +11,7 @@ import { attestRelease } from '../core/attestation.js';
 import { countErrors, listAnomalies } from '../reliability/reliabilityDb.js';
 import { computeHealth } from '../iteration/healthIndex.js';
 import { revertCommit } from '../iteration/bisect.js';
+import { requestIsOut } from './changeRequests.js';
 import { productionSince } from './productionSignal.js';
 import { undoRelease } from './undoRelease.js';
 
@@ -180,6 +181,7 @@ export function recordDeployment({ from, to, branch = cfg.baseBranch, count = 0 
       ins.run(id, c.sha, c.authoredAt, c.author || null, c.title, c.byIsl ? 1 : 0, JSON.stringify(c.agents || []), c.iterationId);
     }
 
+    requestIsOut(id, { from, to });
     if (to) attestRelease({ id, from, to, branch, commits });
 
     lg.info(`deployment #${id}: ${commits.length} commit(s) (${isl} by ISL) → ${String(to).slice(0, 8)}; baking for ${getBakeWindowMinutes()}m`);

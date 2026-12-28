@@ -1,7 +1,7 @@
 /**
  * What a page has to know of each service. `ownSite`: it has an address of its own, always. `reports`: people write
  * there what does not work. `errors`: it counts what goes wrong in the running application. `requests`: it holds the
- * pull requests. `waits`: anybody can put the label, so a person reads first.
+ * pull requests. `changes`: the company approves there what goes out. `pages`: the company writes there about its software. `waits`: anybody can put the label, so a person reads first.
  */
 export const TRACKERS = {
   github: {
@@ -35,5 +35,21 @@ export const TRACKERS = {
   datadog: {
     name: 'Datadog', site: 'https://app.datadoghq.com', errors: true, waits: true, place: ['Service', 'Its name, as Datadog knows it.'],
     token: 'Datadog, a token of a service account that may read and write Error Tracking. Or the API key and the application key, with a space between them.',
+  },
+  serviceNow: {
+    name: 'ServiceNow', site: 'https://….service-now.com', ownSite: true, changes: true, waits: true, person: 'User (empty for an API key)', place: ['Group', 'The group the change requests are for, as it is written there.'],
+    token: 'The password of an account made for this, or a key of the REST API. It must read and write change requests, and read groups.',
+  },
+  confluence: {
+    name: 'Confluence', site: 'https://….atlassian.net', ownSite: true, pages: true, person: 'Email of who made the token', place: ['Key of the space', 'The letters in its address, as in SHOP. Only Confluence in the cloud.'],
+    token: 'id.atlassian.com, Security, API tokens. Better of an account that can read only what everybody here may know.',
+  },
+  notion: {
+    name: 'Notion', site: 'https://api.notion.com', pages: true, place: null,
+    token: 'notion.so/my-integrations: an internal one, that can only read. Then share with it the pages the agents have to know.',
+  },
+  sharepoint: {
+    name: 'SharePoint', site: 'https://graph.microsoft.com', pages: true, person: 'Tenant and identifier of the application, with a / between them', place: ['Site', 'As in its address: contoso.sharepoint.com/sites/Shop.'],
+    token: 'Entra ID, App registrations: the secret of an application with the permission Sites.Selected in reading for this site, or Sites.Read.All for all of them.',
   },
 };

@@ -30,7 +30,7 @@ test('the work items of Azure DevOps with the tag become work, and are closed wi
   assert.match(w.seen[0].body.query, /\[System\.TeamProject\] = @project AND \[System\.Tags\] CONTAINS 'isl'/);
   assert.equal(w.seen[0].headers.authorization, basic(''));
   const [held, ...others] = outsideItems();
-  assert.deepEqual([others.length, held.title, held.text, held.by], [0, 'The cart forgets (#7)', 'When I reload.\n\nevery time', 'Ann'], 'one that is over, or has another tag, is not taken');
+  assert.deepEqual([others.length, held.title, held.text, held.by], [0, 'The cart forgets (#7)', 'When I reload.\n\n- every time', 'Ann'], 'one that is over, or has another tag, is not taken');
   assert.equal(held.url, `http://${w.host}/acme/Web%20Shop/_workitems/edit/7`);
 
   takeHeld(held.id);

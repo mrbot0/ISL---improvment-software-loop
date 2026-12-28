@@ -592,4 +592,11 @@ export default {
   'undo its last change on the work branch': 'annulla la sua ultima modifica sul ramo di lavoro', 'undo all of it on the main branch': 'annullalo tutto sul ramo principale',
   'undoes an earlier release': 'annulla un rilascio precedente', '{name}: {n} errors an hour, {before} before the release': '{name}: {n} errori all\'ora, {before} prima del rilascio',
   '{name} did not say: {why}. This release does not count as a good one.': '{name} non ha risposto: {why}. Questo rilascio non conta come buono.',
+  'Change request': 'Richiesta di modifica', 'waiting for approval': 'in attesa di approvazione', 'sent back or cancelled': 'rimandata indietro o annullata',
+  'released, being watched': 'rilasciata, sotto osservazione', 'Read again in ServiceNow': 'Riletta in ServiceNow', 'Opened: {number}': 'Aperta: {number}',
+  'Ask for the commits you chose': 'Chiedi per i commit scelti', 'Ask for these commits': 'Chiedi per questi commit',
+  'Nothing goes to {base} before it is approved in ServiceNow.': 'Niente va su {base} prima di essere approvato in ServiceNow.',
+  'ISL opens one in ServiceNow for every release, and closes it with how it went.': 'ISL ne apre una in ServiceNow per ogni rilascio, e la chiude con l\'esito.',
+  'asked by {who} {when}': 'chiesta da {who} {when}', 'the last commit is not in it': 'l\'ultimo commit non è compreso',
+  'the last {n} commits are not in it': 'gli ultimi {n} commit non sono compresi',
 };

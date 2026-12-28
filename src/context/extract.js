@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 /** Max characters of extracted text we keep per document (bounds DB + LLM cost). */
 export const MAX_DOC_CHARS = 200_000;
@@ -32,17 +33,45 @@ const clip = (s) => {
   return t.length > MAX_DOC_CHARS ? t.slice(0, MAX_DOC_CHARS) + '\n\n…[truncated]' : t;
 };
 
+const MOST_OPENED = 100_000_000;
+/**
+ * A Word document is an archive, and a few megabytes can hold thousands of times as many. Each part is opened here with a
+ * limit before the library opens them all without one. What it declares is not believed.
+ */
+export function opensWithin(zip, most) {
+  let end = zip.length - 22;
+  while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end--;
+  if (end < 0) return true; // not an archive: the library says so
+  let left = most;
+  try {
+    for (let at = zip.readUInt32LE(end + 16), n = zip.readUInt16LE(end + 10); n > 0; n--) {
+      const size = zip.readUInt32LE(at + 20);
+      const local = zip.readUInt32LE(at + 42);
+      const from = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+      const part = zip.subarray(from, from + size);
+      left -= zip.readUInt16LE(at + 10) === 8 ? zlib.inflateRawSync(part, { maxOutputLength: Math.max(1, left) }).length : part.length;
+      if (left <= 0) return false;
+      at += 46 + zip.readUInt16LE(at + 28) + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+    }
+  } catch (err) { return !(err instanceof RangeError && err.code === 'ERR_BUFFER_TOO_LARGE'); }
+  return true;
+}
+
 /**
  * Extract plain text from a document. Never throws — a failed extraction returns
  * `{ error }` so ingestion can record it and move on.
  */
 export async function extractText(absPath) {
-  const ext = path.extname(absPath);
-  const type = classify(ext);
   const stat = fs.statSync(absPath);
-  const buffer = fs.readFileSync(absPath);
+  return { mtime: stat.mtimeMs, ...(await extractBuffer(fs.readFileSync(absPath), path.basename(absPath))) };
+}
+
+/** The same, for a document that is not a file here: its content, and the name that says what it is. */
+export async function extractBuffer(buffer, name) {
+  const ext = path.extname(name);
+  const type = classify(ext);
   const hash = crypto.createHash('sha1').update(buffer).digest('hex');
-  const base = { type, size: stat.size, mtime: stat.mtimeMs, hash };
+  const base = { type, size: buffer.length, hash };
 
   try {
     let text = '';
@@ -70,6 +99,7 @@ export async function extractText(absPath) {
         }
       }
     } else if (type === 'docx') {
+      if (!opensWithin(buffer, MOST_OPENED)) return { ...base, error: 'It is too big once it is opened', text: '', chars: 0, title: name };
       const mammoth = await import('mammoth');
       const { value } = await mammoth.extractRawText({ buffer });
       text = value || '';
@@ -80,13 +110,13 @@ export async function extractText(absPath) {
         .replace(/[^\x09\x0a\x0d\x20-\x7e]+/g, ' ')
         .replace(/\s{2,}/g, ' ')
         .trim();
-      if (text.length < 40) return { ...base, error: `Unsupported binary format (${type}) — install LibreOffice for full extraction`, text: '', chars: 0, title: path.basename(absPath) };
+      if (text.length < 40) return { ...base, error: `Unsupported binary format (${type}) — install LibreOffice for full extraction`, text: '', chars: 0, title: name };
     } else {
       text = buffer.toString('utf8');
     }
     const clipped = clip(text);
-    return { ...base, text: clipped, chars: clipped.length, title: deriveTitle(clipped, path.basename(absPath)) };
+    return { ...base, text: clipped, chars: clipped.length, title: deriveTitle(clipped, name) };
   } catch (err) {
-    return { ...base, error: err.message, text: '', chars: 0, title: path.basename(absPath) };
+    return { ...base, error: err.message, text: '', chars: 0, title: name };
   }
 }

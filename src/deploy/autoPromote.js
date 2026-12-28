@@ -7,6 +7,7 @@ import { releaseHold, reviewRowOf } from '../core/reviewQueue.js';
 import { deployStatus, promoteToMain, vulnerabilityHold, togetherHold } from '../iteration/promote.js';
 import { companyRules } from '../core/companyRules.js';
 import { log } from '../logger.js';
+import { heldByRequest } from './changeRequests.js';
 
 /**
  * TRUST-GATED AUTO-PROMOTION (ISL_IMPROVE "Next wave", P2).
@@ -112,6 +113,12 @@ function planNow() {
   if (vulnerable) {
     upTo = null;
     blockedBy = { reason: vulnerable };
+  }
+
+  const unasked = upTo ? heldByRequest(upTo) : null;
+  if (unasked) {
+    upTo = null;
+    blockedBy = { reason: unasked };
   }
 
   const promotable = upTo ? commits.filter((c) => c.ok).length : 0;

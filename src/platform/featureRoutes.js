@@ -68,6 +68,7 @@ import { trustLedger } from '../core/trust.js';
 import { dutyFor, giveReview, setReviewDuty } from './reviewDuty.js';
 import { companyRules } from '../core/companyRules.js';
 import { autonomyMode, getHealthGuard, setHealthGuard } from '../core/autonomy.js';
+import { askForChange, lookAtRequests } from '../deploy/changeRequests.js';
 import { autoPromoteStatus, runAutoPromote, isAutoPromoteEnabled, setAutoPromoteEnabled } from '../deploy/autoPromote.js';
 import {
   doraMetrics, listDeployments, checkBakeWindows, resolveBreach,
@@ -405,6 +406,16 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     if (!COMMIT_ID.test(sha)) return res.status(400).json({ error: `unknown commit ${sha}` });
     res.json(await verifyAtCommit(sha));
   }));
+
+  // The register where the company approves what goes out: ask there, and look there without waiting for the next time.
+  app.post('/api/deploy/change-request', wrap(async (req, res) => {
+    const upTo = req.body?.upTo ? String(req.body.upTo) : null;
+    if (upTo && !COMMIT_ID.test(upTo)) return res.status(400).json({ error: `unknown commit ${upTo}` });
+    const made = await askForChange({ upTo, by: req.user?.email || 'operator' });
+    audit('deploy.change_asked', { actor: req.user?.email || 'operator', target: made.number });
+    res.json(made);
+  }));
+  app.post('/api/deploy/change-request/look', wrap(async (_req, res) => res.json(await lookAtRequests())));
 
   /*
    * Repair a commit that does not BOOT.

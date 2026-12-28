@@ -10,6 +10,7 @@ import PromotionPlan from '../components/ship/PromotionPlan.jsx';
 import CommitPicker from '../components/ship/CommitPicker.jsx';
 import UnlandedWork from '../components/ship/UnlandedWork.jsx';
 import AutoPromote from '../components/ship/AutoPromote.jsx';
+import ChangeRequest, { heldBy } from '../components/ship/ChangeRequest.jsx';
 import ReleaseWatch from '../components/ship/ReleaseWatch.jsx';
 import { t as tr } from '../i18n.js';
 
@@ -32,7 +33,8 @@ export default function Deploy({ deploy, actions }) {
   const at = Math.max(0, commits.findIndex((c) => c.sha === selected));
   const included = commits.length - at;
   // The server names what the rules hold back up to the newest commit. What is left out of this release is not held.
-  const holds = (d.overrideNeeded || []).filter((h) => !commits.slice(0, at).some((c) => h.startsWith(c.sha)));
+  const request = heldBy(d.changeRequest, commits, at);
+  const holds = [...(d.overrideNeeded || []).filter((h) => !commits.slice(0, at).some((c) => h.startsWith(c.sha))), ...(request ? [request] : [])];
 
   const [busy, setBusy] = useState(null); // promote, plan or verify
   const [result, setResult] = useState(null);
@@ -108,6 +110,8 @@ export default function Deploy({ deploy, actions }) {
         {plan && <PromotionPlan plan={plan} deploy={d} base={base} busy={busy} confirm={confirm} onApply={applyPlan} />}
         {d.risk && d.ahead > 0 && <RiskNote risk={d.risk} ahead={d.ahead} onSelect={pick} />}
       </section>
+
+      <ChangeRequest desk={d.changeRequest} commits={commits} at={at} base={base} onChanged={refresh} />
 
       {commits.length > 0 && (
         <CommitPicker

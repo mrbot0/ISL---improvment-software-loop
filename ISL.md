@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 343 backend modules (~62,600 lines), 47 dashboard views and 202
-components (~35,500 lines), 444 HTTP endpoints, 80 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-28:** 349 backend modules (~63,400 lines), 47 dashboard views and 203
+components (~35,500 lines), 447 HTTP endpoints, 82 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (444 endpoints) + WebSocket
+                               │ REST (447 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -787,6 +787,10 @@ Only the files that changed are read again. Two signals are blended:
 Exposed as the `search_knowledge` tool to the implementer and to Alfred (the chat assistant), and as
 `similarChanges(query)` which retrieves the most similar **past landed change** so the implementer
 reuses a proven approach.
+
+The pages the company wrote elsewhere (§33b) are in the same index, a few paragraphs at a time: no page gives more than two
+answers, and each has a number, with which `read_company_page` reads it whole. A task that has at least three words, and a third
+of its own, in common with some of them starts with those passages in front of it.
 
 > **A design correction worth recording:** backlog de-duplication was first built on sentence
 > embeddings and was wrong. The backlog is full of templated titles ("Fix accessibility in
@@ -1666,6 +1670,8 @@ deliver it, see that ISL has something to say and when, not what. ISL sends only
 | GitLab · Jira | with your label | | |
 | Bitbucket, in the cloud and Data Center | | yes | |
 | Sentry · Datadog | | | yes |
+| ServiceNow | the change requests of the releases, below | | |
+| Confluence in the cloud · Notion · SharePoint | the pages of the company, below | | |
 
 - **Reports** enter the backlog, and are answered and closed there when the change is **out and staying out**: not when an
   agent says it is done, and not while the release is being watched or after it went wrong.
@@ -1683,8 +1689,35 @@ deliver it, see that ISL has something to say and when, not what. ISL sends only
 > reviewers waits too. On Bitbucket Data Center every remark on such a project waits, because whoever approves there becomes
 > a reviewer.
 
-> Azure DevOps, Bitbucket, Sentry and Datadog have been tried with local servers that answer as their documentation says,
-> not yet with the real ones.
+**The change request of each release** (`deploy/changeRequests.js`, *Release*). With ServiceNow connected, ISL opens the request in
+the name of the group you choose, with what goes out, who made each commit, how it was tested and how it comes back; sends
+it to who approves; follows it; and closes it with how the release really went, after it was watched: *successful*,
+*successful with issues* when nobody could check it or somebody had to solve something, *unsuccessful* when it was undone.
+
+- **Nothing goes out before the approval**, nor out of the hours it was approved for, unless you turn that off. An approval
+  is for the commits it was asked for: one added afterwards needs a new request, one moved to another branch does not. Then
+  ISL only opens a request when each release goes out.
+- Who may release can go ahead without it, as with every other rule: it stays in the record, and in ServiceNow it becomes an
+  emergency change, which ISL closes only after somebody has approved it there.
+- What your ServiceNow does not let ISL do is said on the page, and a person does it there. If your states or your required
+  fields are not the usual ones, expect that.
+
+**What the company wrote elsewhere** (`connect/companyPages.js`). Rules, procedures and decisions about a software are often in a wiki.
+Of a space of Confluence, of what was shared with an integration of Notion, or of a site of SharePoint (its pages, and the
+documents in Word, PDF, Markdown and text of up to 10 MB), ISL keeps a copy: up to five hundred pages, looked at every six hours, read
+again only when they change and forgotten when they are taken away there. The agents and Alfred find them with the code, and
+people in *Code → Search*.
+
+- **Whoever may open the project can find them**, whatever they may open there. Connect an account that can read only what
+  everybody in the project may know.
+- Passwords and keys are taken out before the copy is kept. The rest is as it was written: names too.
+- A page that speaks to an AI agent, or hides something, waits until a person says it is fine, and waits again when it
+  changes. The others reach the agents marked as information, like the reports.
+- A connection that is switched off keeps its copy, but nobody finds it. Removing it removes the copy.
+- Confluence Data Center is not read, nor are pictures, comments and attachments.
+
+> Azure DevOps, Bitbucket, Sentry, Datadog, ServiceNow, Confluence, Notion and SharePoint have been tried with local servers that answer as their
+> documentation says, not yet with the real ones.
 
 **The systems that watch the company** (*Admin → Send the record*, `connect/forwarding.js`). Who did what and the calls to the
 models can go to up to ten places, a few seconds after they are written: syslog in the CEF format (which most SIEM read), the HTTP Event Collector
@@ -1925,15 +1958,15 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-444 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+447 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
-| `governance` | 62 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, copied code, signature, statements, report on the controls, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
+| `governance` | 63 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, copied code, signature, statements, report on the controls, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
 | `admin` | 69 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, menu, system, slow requests |
 | `models` | 20 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
-| `deploy` | 13 | plan, promote, drift |
+| `deploy` | 15 | plan, promote, the change request, drift |
 | `control` | 12 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
 | `auth` · `projects` | 21 · 19 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
@@ -2027,7 +2060,8 @@ Per project (`agents.db`):
 `review_queue` · `work_queue` · `leadership` · `flaky_tests` · `model_attempts` ·
 `model_assignment_log` · `deployments` · `deployment_commits` · `agent_prompts` ·
 `conversations` · `conversation_messages` · `chat_threads` · `notification_reads` ·
-`manager_decisions` · `looks` · `trackers` · `outside_items` · `deliveries` · `attestations`
+`manager_decisions` · `looks` · `trackers` · `outside_items` ·
+`outside_pages` · `change_requests` · `deliveries` · `attestations`
 
 Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. More than one process may write in
 them — the main server and the teams (§6) — so a row is added only if it follows the last one, and tried again if not.
@@ -2078,7 +2112,8 @@ src/
   tools/         index · codeTools · libraryDocs · measure
   bench/         bench · child (the same exercises for every model)
   connect/       webhooks · channels · digestSender · smtp · push · trackers · trackerKinds · say
-                 trackerTalk · trackerAzure · trackerBitbucket · trackerErrors · errorReport
+                 trackerTalk · trackerAzure · trackerBitbucket · trackerErrors · errorReport · serviceNow
+                 companyPages · outsidePages · pageServices (what the company wrote elsewhere)
                  forwarding · forwardFormats (the record, to the systems of the company)
 
   core/          controller · scheduler · autonomy · scope · policy · costMeter
@@ -2115,7 +2150,7 @@ src/
                  projectsOverview · apiDescription · prometheus · routes/{openRoutes,trackerRoutes,deviceRoutes}
                  campaigns · campaignsDb · economics · routes/{campaignRoutes,portfolioRoutes}
   context/       contextManager · contextAgent · contextDb · codeScan · extract
-                 ingest · knowledgeIndex · scanNotes · glossary
+                 ingest · knowledgeIndex · scanNotes · glossary · companyWords
   agents/        registry · specialists · custom · trials · runner · roles
                  pluginFolder · plugins · teamWork · team.json · ours/ (the team that comes with ISL)
   managers/      index · baseManager · one file for each manager (Reliability, Context, Compliance and Deployment
@@ -2125,7 +2160,7 @@ src/
   memory/        memoryDb
   deploy/        deployManager · autoPromote · prPublisher · depScan · cveRemediate
                  cloudDetect · deployDb · releases
-                 dora · deploymentsDb · productionSignal · undoRelease
+                 dora · deploymentsDb · productionSignal · undoRelease · changeRequests
   sandbox/       worktree · container · runSuite (the only way to run a suite) · signHead
   workbench/     workbench · workbenchAgent · bootTimes · bootInside · looks · measurePage
   reliability/   reliabilityManager · outcomes (did the correction help?)

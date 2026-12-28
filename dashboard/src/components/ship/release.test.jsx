@@ -159,6 +159,44 @@ it('holds back only what the rules hold back, and forgets a check when the choic
   await waitFor(() => expect(api.promote).toHaveBeenCalledWith('def5678', {}));
 });
 
+describe('the change request of a release', () => {
+  const request = { number: 'CHG0030012', url: 'https://acme.example/chg', state: 'approved', note: null, askedBy: 'ann@example.test', askedAt: Date.now() - 60_000 };
+  const release = () => screen.getByRole('button', { name: 'Promote to trunk' });
+
+  it('is not there where no register is connected', async () => {
+    page();
+    await screen.findByRole('button', { name: 'Promote to trunk' });
+    expect(screen.queryByRole('region', { name: 'Change request' })).toBeNull();
+  });
+
+  it('lets out only the commits it was asked for, and asks for the others', async () => {
+    api.askForChange = vi.fn().mockResolvedValue({ number: 'CHG0030013' });
+    const { actions, container } = page({ changeRequest: { waits: true, hold: null, covered: 'def5678', request } });
+    expect(release().disabled).toBe(true);
+    expect(screen.getByText(/the change request CHG0030012 does not cover the last commits/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'CHG0030012' })).toHaveAttribute('href', 'https://acme.example/chg');
+    expect(screen.getByText(/the last commit is not in it/)).toBeTruthy();
+    expect(await axe(container, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask for these commits' }));
+    await waitFor(() => expect(api.askForChange).toHaveBeenCalledWith('abc1234'));
+    await waitFor(() => expect(actions.refetch).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: /First/ }));
+    expect(release().disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: /^Ask for/ })).toBeNull();
+  });
+
+  it('says why nothing goes out, and nothing at all where it does not wait', async () => {
+    const { unmount } = page({ changeRequest: { waits: true, hold: 'the change request CHG0030012 is not approved yet', covered: 'abc1234', request: { ...request, state: 'asked' } } });
+    expect(release().disabled).toBe(true);
+    expect(screen.getByText('waiting for approval')).toBeTruthy();
+    unmount();
+    page({ changeRequest: { waits: false, hold: null, covered: null, request: null } });
+    expect(release().disabled).toBe(false);
+    expect(screen.getByText(/ISL opens one in ServiceNow for every release/)).toBeTruthy();
+  });
+});
+
 it('has no blockers for a keyboard or a screen reader', async () => {
   const { container } = page();
   await screen.findByRole('button', { name: `See the patch of ${PARKED.branch}` });

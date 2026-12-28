@@ -14,7 +14,7 @@ import { setInsideHosts } from '../src/core/outbound.js';
  * A project of its own, and a server that answers like the services outside. Not a test: the tests use it.
  *
  * `answers` holds what is said to "METHOD /path", without the query: a value, a number for a refusal, or a function of
- * the body and the query. A path that ends in .git is a real repository, behind the password in `door.key`.
+ * the body and the query; a Buffer is a file, and `{to}` sends elsewhere. A path that ends in .git is a real repository, behind the password in `door.key`.
  */
 export const TOKEN = 'not-a-real-token-123';
 export function outside(name) {
@@ -41,13 +41,15 @@ export function outside(name) {
     req.on('data', (d) => chunks.push(d));
     req.on('end', () => {
       const text = Buffer.concat(chunks).toString();
-      const body = text ? JSON.parse(text) : null;
+      const body = text ? (/json/.test(req.headers['content-type'] || '') ? JSON.parse(text) : text) : null;
       const what = `${req.method} ${decodeURIComponent(pathname)}`;
       seen.push({ what, query: searchParams, headers: req.headers, body });
       let a = answers[what];
       if (typeof a === 'function') a = a(body, searchParams);
       if (typeof a === 'number') { res.statusCode = a; return res.end('{}'); }
       if (a === undefined) { res.statusCode = 404; return res.end('{}'); }
+      if (a?.to) { res.statusCode = 302; res.setHeader('location', a.to); return res.end(); }
+      if (Buffer.isBuffer(a)) return res.end(a);
       res.setHeader('content-type', 'application/json');
       return res.end(JSON.stringify(a));
     });

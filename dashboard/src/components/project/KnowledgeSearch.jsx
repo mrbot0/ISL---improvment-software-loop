@@ -9,6 +9,7 @@ const KINDS = {
   code: { label: 'code', pill: 'bg-sky-500/15 text-sky-300' },
   memory: { label: 'lesson', pill: 'bg-amber-500/15 text-amber-300' },
   change: { label: 'past change', pill: 'bg-emerald-500/15 text-emerald-300' },
+  page: { label: 'company page', pill: 'bg-violet-500/15 text-violet-300' },
 };
 
 /** The search the agents use before they write: over the code, the lessons and the changes already made. */
@@ -62,6 +63,7 @@ export default function KnowledgeSearch({ toast }) {
           <button type="submit" disabled={searching || !q.trim()} className="btn-ghost shrink-0">{searching ? <Spinner /> : <Icon name="search" />} {tr('Search')}</button>
         </form>
         <p className="mt-1.5 text-[11px] text-slate-500">
+          {stats?.byKind?.page > 0 && `${tr('It looks in the pages of the company too.')} `}
           {stats?.embedded > 0 ? tr('It searches the code, the lessons and past changes, by words and by meaning.') : tr('It searches the code, the lessons and past changes, by the words you write.')}
         </p>
         {found && (
@@ -72,7 +74,8 @@ export default function KnowledgeSearch({ toast }) {
                 <li key={r.id} className="flex items-start gap-3 py-2 text-[12px]">
                   <span className={`pill ${(KINDS[r.kind] || KINDS.code).pill}`}>{KINDS[r.kind] ? tr(KINDS[r.kind].label) : r.kind}</span>
                   <div className="min-w-0 flex-1">
-                    <div className="break-words font-mono text-[11px] text-slate-300">{r.title}{r.line > 0 && `:${r.line}`}{r.symbol && ` · ${r.symbol}`}</div>
+                    {r.url ? <a className="break-words text-[11px] text-slate-300 underline decoration-ink-600 hover:text-white" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>
+                      : <div className="break-words font-mono text-[11px] text-slate-300">{r.title}{r.line > 0 && `:${r.line}`}{r.symbol && ` · ${r.symbol}`}</div>}
                     <div className="break-words text-[11px] text-slate-500">{r.snippet}</div>
                   </div>
                 </li>
