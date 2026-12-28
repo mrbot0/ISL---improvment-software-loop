@@ -30,7 +30,11 @@ export async function undoRelease(dep, { by }) {
   if (!commits.length) return no('nothing of this release is on the main branch any more');
   const said = commits.map((c) => ({ sha: c.sha, message: git(['log', '-1', '--format=%B', c.sha]) }));
   if (dep.undoes || undoesOthers(said)) return no('it undid an earlier change, which would be out again: release that change the usual way');
-  const rejected = await rejectedComesBack({ from: dep.from_sha, to: dep.to_sha, except: commits.map((c) => c.sha) });
+  let rejected;
+  try { rejected = await rejectedComesBack({ from: dep.from_sha, to: dep.to_sha, except: commits.map((c) => c.sha) }); } catch (err) {
+    lg.warn(`release #${dep.id}: ${err.message}`);
+    return no('git could not read the changes that were rejected, so nobody can tell whether one would be out again');
+  }
   if (rejected) return no(`"${rejected}" was rejected, and some of it would be out again: take this release back by hand`);
   // One that went out in several projects together goes back in all of them, or they no longer fit.
   const linked = commits.map((c) => linkedElsewhere(db, ACTIVE_PROJECT_ID, c.iteration_id)).find(Boolean);

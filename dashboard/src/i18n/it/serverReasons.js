@@ -383,4 +383,5 @@ export default {
   'part of "{0}", which is out in several projects together: undo it from its campaign': 'fa parte di "{0}", uscita in più progetti insieme: annullala dalla sua campagna',
   'it undid an earlier change, which would be out again: release that change the usual way': 'aveva annullato una modifica precedente, che tornerebbe fuori: rilascia quella modifica nel modo solito',
   '"{0}" was rejected, and some of it would be out again: take this release back by hand': '«{0}» era stata rifiutata, e una parte tornerebbe fuori: annulla questo rilascio a mano',
+  'git could not read the changes that were rejected, so nobody can tell whether one would be out again': 'git non ha letto le modifiche rifiutate, quindi non si sa se una tornerebbe fuori',
 };

@@ -48,5 +48,34 @@ test('the lines say it even where the message does not', async () => {
   db.prepare("INSERT INTO review_queue (iteration_id, title, commit_sha, risk, decision, status, created_at) VALUES (1, 'a fee', ?, 'low', 'review', 'rejected', 1), (2, 'gone', ?, 'low', 'review', 'rejected', 1)").run(rejected, 'e'.repeat(40));
   assert.equal(await rejectedComesBack({ from: rejected, to: removed }), 'a fee');
   assert.equal(await rejectedComesBack({ from: removed, to: other }), null);
+  assert.equal(await rejectedComesBack({ from: rejected, to: 'f'.repeat(40) }).catch(() => 'not known'), 'not known');
   assert.equal(await rejectedComesBack({ from: rejected, to: removed, except: [rejected] }), null, 'it goes back with the rest');
+});
+
+test('what a rejected change took away counts, and so does a file with no lines to compare', async () => {
+  const REJECTED = "INSERT INTO review_queue (iteration_id, title, commit_sha, risk, decision, status, created_at) VALUES (3, ?, ?, 'low', 'review', 'rejected', 1)";
+  const guarded = commit('door.js', 'if (!allowed(user)) return refuse();\nopen();\n');
+  const without = commit('door.js', 'open();\n', 'no check at the door');
+  const back = commit('door.js', 'if (!allowed(user)) return refuse();\nopen();\n', 'Tidy up');
+  assert.equal(stillIn(without, without, guarded), true, 'the check is still missing');
+  assert.equal(stillIn(without, back, guarded), false);
+  db.prepare(REJECTED).run('no check at the door', without);
+  assert.equal(await rejectedComesBack({ from: without, to: back }), 'no check at the door');
+
+  const before = git(['rev-parse', 'HEAD']);
+  const picture = commit('logo.png', 'PNG\u0000\u0001', 'a picture');
+  const other = commit('logo.png', 'PNG\u0000\u0002', 'another');
+  assert.equal(stillIn(picture, other, before), true, 'nobody can tell from its lines');
+  db.prepare(REJECTED).run('a picture', picture);
+  assert.equal(await rejectedComesBack({ from: picture, to: other }), 'a picture');
+});
+
+test('every rejected change is looked at, not only the latest', async () => {
+  const old = commit('old.js', 'export const old = true;\n');
+  const gone = commit('old.js', '\n', 'Tidy up');
+  db.exec('DELETE FROM review_queue');
+  const put = db.prepare("INSERT INTO review_queue (iteration_id, title, commit_sha, risk, decision, status, created_at) VALUES (4, ?, ?, 'low', 'review', 'rejected', 1)");
+  put.run('the first of all', old);
+  for (let i = 0; i < 250; i++) put.run('x', i.toString(16).padStart(40, '0'));
+  assert.equal(await rejectedComesBack({ from: old, to: gone }), 'the first of all');
 });

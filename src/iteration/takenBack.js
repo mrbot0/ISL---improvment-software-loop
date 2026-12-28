@@ -1,4 +1,4 @@
-import { readDiff } from '../core/readDiff.js';
+import { readDiff, unshown } from '../core/readDiff.js';
 import { db } from '../db.js';
 import { git, gitAsync } from '../sandbox/worktree.js';
 
@@ -62,28 +62,39 @@ export function undoneAmong(commits) {
 
 /* ------------------------------ the lines themselves ----------------------------- */
 
-const SHOW = ['-c', 'core.quotePath=false'];
-const worth = (text) => text.length > 5 && /\w/.test(text); // a bracket is in every file
-/** file → the lines a change puts in it */
-const linesIn = (diff) => new Map(readDiff(diff).filter((f) => f.path && f.added.length).map((f) => [f.path, new Set(f.added.map((l) => l.text.trim()).filter(worth))]));
+const patch = (...what) => ['-c', 'core.quotePath=false', ...what.slice(0, 1), '-U0', '--no-renames', '--no-ext-diff', '--summary', ...what.slice(1)];
+const worth = (l) => l.length > 5 && /\w/.test(l); // a bracket is in every file
+const texts = (lines) => new Set(lines.map((l) => l.text.trim()).filter(worth));
 
-/** Whether a line this commit added is in `target` and was not in `base`: then it is not undone, whatever is written. */
+/** file → the lines a change puts in it and takes from it. One with nothing to compare (a picture, a permission) has none. */
+function linesOf(diff) {
+  const files = new Map([...unshown(diff), ...[...diff.matchAll(/^ (?:mode change \d+ => \d+|(?:create|delete) mode \d+) (.+)$/gm)].map((m) => m[1])].map((f) => [f, { in: new Set(), out: new Set() }]));
+  for (const f of readDiff(diff)) if (f.path) files.set(f.path, { in: texts(f.added), out: texts(f.removed) });
+  return files;
+}
+const shares = (a, b) => [...a].some((l) => b.has(l));
+/** Whether `all` does, in the same file, something that `one` does: a check that was taken away counts like a line that was added. */
+const does = (all, one) => [...one].some(([file, mine]) => { const theirs = all.get(file); return !!theirs && ((!mine.in.size && !mine.out.size) || shares(mine.in, theirs.in) || shares(mine.out, theirs.out)); });
+
+/** Whether something this commit did is still done between `base` and `target`: then it is not undone, whatever is written. */
 export function stillIn(sha, target, base) {
   try {
-    const now = linesIn(git([...SHOW, 'diff', '-U0', '--no-renames', '--no-ext-diff', base, target, '--']));
-    return [...linesIn(git([...SHOW, 'show', '-U0', '--no-renames', '--no-ext-diff', '--format=', sha, '--']))].some(([file, lines]) => [...lines].some((l) => now.get(file)?.has(l)));
+    return does(linesOf(git([...patch('diff', base, target), '--'])), linesOf(git([...patch('show', '--format=', sha), '--'])));
   } catch { return true; } // not knowing is not a yes
 }
 
+const AT_ONCE = 100;
 /** The title of a rejected change that would be out again if the main branch went back from `to` to `from`, or null. */
 export async function rejectedComesBack({ from, to, except = [] }) {
-  const rejected = db.prepare("SELECT commit_sha AS sha, title FROM review_queue WHERE status = 'rejected' AND commit_sha IS NOT NULL ORDER BY id DESC LIMIT 200").all().filter((r) => /^[0-9a-f]{40}$/.test(r.sha) && !except.includes(r.sha));
+  const rejected = db.prepare("SELECT commit_sha AS sha, title FROM review_queue WHERE status = 'rejected' AND commit_sha IS NOT NULL ORDER BY id DESC").all().filter((r) => /^[0-9a-f]{40}$/.test(r.sha) && !except.includes(r.sha));
   if (!rejected.length) return null;
-  const again = linesIn(await gitAsync([...SHOW, 'diff', '-U0', '--no-renames', '--no-ext-diff', to, from, '--']));
-  if (!again.size) return null;
-  const shown = await gitAsync([...SHOW, 'log', '--no-walk=unsorted', '--ignore-missing', '-p', '-U0', '--no-renames', '--no-ext-diff', '--format=%x1e%H', ...rejected.map((r) => r.sha), '--', ...again.keys()]);
-  for (const one of shown.split('\x1e').slice(1)) {
-    if ([...linesIn(one)].some(([file, lines]) => [...lines].some((l) => again.get(file).has(l)))) return rejected.find((r) => one.startsWith(r.sha))?.title || one.slice(0, 8);
+  const again = linesOf(await gitAsync([...patch('diff', to, from), '--']));
+  const only = again.size < 100 ? [...again.keys()] : []; // a command can be only so long
+  for (let i = 0; again.size && i < rejected.length; i += AT_ONCE) {
+    const some = rejected.slice(i, i + AT_ONCE);
+    const shown = await gitAsync([...patch('log', '--no-walk=unsorted', '--ignore-missing', '-p', '--format=%x1e%H', ...some.map((r) => r.sha)), '--', ...only]);
+    const back = shown.split('\x1e').slice(1).find((one) => does(again, linesOf(one)));
+    if (back) return some.find((r) => back.startsWith(r.sha))?.title || back.slice(0, 8);
   }
   return null;
 }
