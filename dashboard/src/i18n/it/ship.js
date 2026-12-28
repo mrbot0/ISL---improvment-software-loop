@@ -80,9 +80,8 @@ export default {
 
   /* release: afterwards */
   'After the release': 'Dopo il rilascio', '1 release in {days} days': '1 rilascio in {days} giorni', '{n} releases in {days} days': '{n} rilasci in {days} giorni', 'Check now': 'Controlla ora', 'Releases checked': 'Rilasci controllati',
-  'Every release is watched for a while. If errors or anomalies grow, or the health score drops, ISL tells you and proposes to undo it.': 'Ogni rilascio viene tenuto d’occhio per un po’. Se errori o anomalie aumentano, o il punteggio di salute scende, ISL ti avvisa e propone di annullarlo.',
   'Watch each release for': 'Tieni d’occhio ogni rilascio per', 'From the next release on: {time}': 'Dal prossimo rilascio: {time}', '1 minute': '1 minuto', '{n} minutes': '{n} minuti', '1 hour': '1 ora', '{n} hours': '{n} ore',
-  'Undo bad releases automatically': 'Annulla da solo i rilasci andati male', 'Undo bad releases automatically?': 'Annullare da soli i rilasci andati male?',
+  'Undo bad releases automatically?': 'Annullare da soli i rilasci andati male?',
   'When a release goes wrong while it is being watched, ISL adds a commit that undoes it on the work branch, without asking. While this is off, you only get a proposal.':
     'Quando un rilascio va male mentre è tenuto d’occhio, ISL aggiunge sul ramo di lavoro un commit che lo annulla, senza chiedere. Se è spento, ricevi solo una proposta.',
   'Typical values': 'Valori tipici', People: 'Persone', 'Releases per week': 'Rilasci a settimana', 'From written to released': 'Dalla scrittura al rilascio', 'Releases that went wrong': 'Rilasci andati male', 'Time to put it right': 'Tempo per rimediare',
@@ -119,7 +118,6 @@ export default {
   'No users': 'Nessun utente',
   'Last sign-in': 'Ultimo accesso',
   you: 'tu',
- 
   'The last administrator must stay one.': 'L\'ultimo amministratore deve restare tale.',
   'Give access again': 'Ridai l\'accesso',
   'New password': 'Nuova password',
@@ -583,4 +581,15 @@ export default {
   'Authorization, if nothing is written.': 'Authorization, se non si scrive niente.', 'What to send': 'Che cosa inviare', 'Also what is already written': 'Anche ciò che è già scritto',
   'Otherwise it starts from now. What was sealed in a file is not sent.': 'Altrimenti si comincia da adesso. Ciò che è stato sigillato in un file non si invia.',
   'Key': 'Chiave',
+  // Un rilascio che torna indietro intero, e che cosa ne dice la produzione
+  'When a release goes wrong while it is being watched, ISL undoes all of it on the main branch, without asking: the commits of people too. A change that went out in several projects together is left to you.': 'Quando un rilascio va male mentre è sotto osservazione, ISL lo annulla tutto sul ramo principale, senza chiedere: anche i commit delle persone. Una modifica uscita in più progetti insieme resta a te.',
+  'When a release goes wrong while it is being watched, ISL adds a commit that undoes its last change on the work branch, without asking. It goes out with the next release.': 'Quando un rilascio va male mentre è sotto osservazione, ISL aggiunge al ramo di lavoro un commit che annulla la sua ultima modifica, senza chiedere. Esce con il rilascio successivo.',
+  'Undo the whole release?': 'Annullare tutto il rilascio?',
+  'Every commit of this release is undone on {branch} with new commits, those of people too. If your installations start from a push, send {branch} afterwards.': 'Ogni commit di questo rilascio viene annullato su {branch} con commit nuovi, anche quelli delle persone. Se le tue installazioni partono da un push, dopo invia {branch}.',
+  'Undo the release': 'Annulla il rilascio', 'Undone: 1 commit': 'Annullato: 1 commit', 'Undone: {n} commits': 'Annullati: {n} commit',
+  'Every release is watched for a while. If errors or anomalies grow, or the health score drops, ISL tells you. Connect Sentry or Datadog in the rules to count the errors of the running application too.': 'Ogni rilascio resta sotto osservazione per un po\'. Se crescono errori o anomalie, o scende il punteggio di salute, ISL te lo dice. Collega Sentry o Datadog nelle regole per contare anche gli errori dell\'applicazione in uso.',
+  'If one goes wrong': 'Se uno va male', 'tell me, and propose to undo it': 'dimmelo, e proponi di annullarlo',
+  'undo its last change on the work branch': 'annulla la sua ultima modifica sul ramo di lavoro', 'undo all of it on the main branch': 'annullalo tutto sul ramo principale',
+  'undoes an earlier release': 'annulla un rilascio precedente', '{name}: {n} errors an hour, {before} before the release': '{name}: {n} errori all\'ora, {before} prima del rilascio',
+  '{name} did not say: {why}. This release does not count as a good one.': '{name} non ha risposto: {why}. Questo rilascio non conta come buono.',
 };

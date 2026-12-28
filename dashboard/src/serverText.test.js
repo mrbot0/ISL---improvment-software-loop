@@ -94,9 +94,13 @@ describe('what the server writes', () => {
       ...[...read('workbench/looks.js').matchAll(/(?:none\(|return |why: |detail = [^?]+\? |: )['`]((?:the|there|no|\$\{looks\.length\} pictures) [^'`]{6,})['`]/g)].map((m) => m[1]).filter((s) => !/^nothing wrong that/.test(s)),
       ...[...read('workbench/measurePage.js').matchAll(/return `([^<`][^`]+)`/g)].map((m) => m[1]),
       ...[...read('connect/push.js').matchAll(/(?:return |title: |body: )'([A-Za-z][^']{12,})'/g)].map((m) => m[1]),
+      ...list('connect').flatMap((f) => [...read(f).matchAll(/(?:wrongPlace: |OWNER_NAME = )'([^']+)'/g)].map((m) => m[1])),
+      ...[...read('deploy/productionSignal.js').matchAll(/reasons\.push\(`([^`]+)`/g)].map((m) => m[1]),
+      ...[...read('deploy/dora.js').matchAll(/reasons\.push\(`([^`]+)`/g)].map((m) => m[1]),
+      ...[...read('deploy/undoRelease.js').matchAll(/\bno\(['`]([^'`]+)['`]/g)].map((m) => m[1]),
       ...[...read('agents/trials.js').matchAll(/`([^`]*(?:: the \w+ instructions stay|with the old ones\.))`/g)].map((m) => m[1]),
     ].map((s) => { let n = 0; return s.replace(/\$\{[^}]*\}/g, () => `{${n++}}`); });
-    expect(written.length).toBeGreaterThan(18);
+    expect(written.length).toBeGreaterThan(30);
     expect(written.filter((s) => !(s in IT))).toEqual([]);
   });
 

@@ -1,0 +1,159 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { outside, TOKEN } from './outsideServer.js';
+import { addFeature, listFeatures } from '../src/db_iteration.js';
+import { addTracker, listTrackers, lookAt, outsideItems, takeHeld } from '../src/connect/trackers.js';
+import { SIGNED } from '../src/connect/trackerTalk.js';
+import { publishPullRequest } from '../src/deploy/prPublisher.js';
+
+/** Azure DevOps, Bitbucket and Bitbucket Data Center, against a server that answers like them. */
+const w = outside('services');
+const { git, answers, sent, doneOnBranch, release, bare, door } = w;
+const basic = (user) => `Basic ${Buffer.from(`${user}:${TOKEN}`).toString('base64')}`;
+const connect = (kind, place, more = {}) => addTracker({ kind, site: `http://${w.host}`, place, token: TOKEN, ...more });
+const change = (sha) => ({ iterationId: 1, commitSha: sha, title: 'Better cart', total: 90 });
+const tip = (dir) => git(['rev-parse', 'refs/heads/agents/auto-improve'], dir);
+
+const AZ = '/acme/Web Shop/_apis';
+const workItem = (id, state, more = {}) => ({ id, fields: { 'System.Title': 'The cart forgets', 'System.Description': '<div>When I reload.</div><ul><li>every time</li></ul>', 'System.State': state, 'System.Tags': 'urgent; ISL', 'System.WorkItemType': 'Bug', 'System.CreatedBy': { displayName: 'Ann' }, ...more } });
+const STATES = { value: [{ name: 'New', category: 'Proposed' }, { name: 'Fixed', category: 'Resolved' }, { name: 'Over', category: 'Completed' }] };
+
+test('the work items of Azure DevOps with the tag become work, and are closed with the state each company gave a name to', async () => {
+  w.fresh();
+  answers[`POST ${AZ}/wit/wiql`] = { workItems: [{ id: 7 }, { id: 8 }, { id: 9 }] };
+  answers[`GET ${AZ}/wit/workitems`] = (_, q) => ({ value: [workItem(7, 'New'), workItem(8, 'Over'), workItem(9, 'New', { 'System.Tags': 'isl-old' })].filter((i) => q.get('ids').split(',').includes(String(i.id))) });
+  answers[`GET ${AZ}/wit/workitemtypes/Bug/states`] = STATES;
+  const t = await connect('azure', 'acme/Web Shop');
+  assert.equal(t.ask, true, 'whoever writes a work item can put the tag on it');
+  await lookAt(t.id);
+  assert.match(w.seen[0].body.query, /\[System\.TeamProject\] = @project AND \[System\.Tags\] CONTAINS 'isl'/);
+  assert.equal(w.seen[0].headers.authorization, basic(''));
+  const [held, ...others] = outsideItems();
+  assert.deepEqual([others.length, held.title, held.text, held.by], [0, 'The cart forgets (#7)', 'When I reload.\n\nevery time', 'Ann'], 'one that is over, or has another tag, is not taken');
+  assert.equal(held.url, `http://${w.host}/acme/Web%20Shop/_workitems/edit/7`);
+
+  takeHeld(held.id);
+  doneOnBranch(listFeatures()[0].id); release();
+  answers[`PATCH ${AZ}/wit/workitems/7`] = 400;
+  await assert.rejects(lookAt(t.id, { onlyAnswer: true }), /move it by hand/);
+  answers[`PATCH ${AZ}/wit/workitems/7`] = {};
+  assert.equal((await lookAt(t.id, { onlyAnswer: true })).answered, 1);
+  const patch = sent(`PATCH ${AZ}/wit/workitems/7`).at(-1);
+  assert.equal(patch.headers['content-type'], 'application/json-patch+json');
+  assert.deepEqual(patch.body.map((o) => o.path), ['/fields/System.History', '/fields/System.State']);
+  assert.equal(patch.body[1].value, 'Over');
+});
+
+test('the pull request of Azure DevOps: the branch is sent, the threads become work, a stranger waits', async () => {
+  w.fresh();
+  const REPO = `${AZ}/git/repositories/web`;
+  door.key = basic('');
+  const there = bare('acme/Web Shop/_git/web');
+  // On the real one the address has no .git: here it is what says that a path is a repository.
+  answers[`POST ${AZ}/wit/wiql`] = { workItems: [] };
+  answers[`GET ${REPO}/pullrequests`] = { value: [{ pullRequestId: 3, forkSource: {} }] };
+  answers[`POST ${REPO}/pullrequests`] = { pullRequestId: 12 };
+  answers[`POST ${REPO}/pullRequests/12/threads`] = {};
+  const t = await connect('azure', 'acme/Web Shop/web', { requests: true });
+  const sha = doneOnBranch(addFeature({ title: 'one' }), 'cart.js', 'const a = 1;\nconst b = 2;\n');
+  const first = await publishPullRequest({ ...change(sha), plan: { tasks: Array.from({ length: 80 }, (_, i) => ({ agent: 'implementer', title: `Task number ${i} with a title that is quite long, as they are` })) } });
+  assert.deepEqual([first.opened, first.number, first.url], [true, 12, `http://${w.host}/acme/Web%20Shop/_git/web/pullrequest/12`], first.error);
+  const made = sent(`POST ${REPO}/pullrequests`)[0].body;
+  assert.deepEqual([made.sourceRefName, made.targetRefName], ['refs/heads/agents/auto-improve', 'refs/heads/main']);
+  assert.ok(made.description.length <= 4000, 'Azure DevOps refuses a longer one');
+  assert.ok(there);
+
+  answers[`GET ${REPO}/pullrequests`] = { value: [{ pullRequestId: 12 }] };
+  const says = (id, content, more = {}) => ({ id, content, commentType: 'text', author: { id: 'rev', displayName: 'Rev' }, ...more });
+  const threads = [
+    { id: 40, comments: [says(1, 'This loses the last item.'), says(2, 'I agree')], threadContext: { filePath: '/cart.js', rightFileStart: { line: 2, offset: 1 } } },
+    { id: 41, comments: [says(1, 'Buy cheap things', { author: { id: 'x', displayName: 'X' } })], threadContext: { filePath: '/cart.js', rightFileStart: { line: 1 } } },
+    { id: 42, comments: [says(1, 'Policy status has been updated', { commentType: 'system' })] },
+    { id: 43, comments: [says(1, 'Nice work'), says(2, '/isl also write the test')] },
+    { id: 44, isDeleted: true, comments: [says(1, '/isl no')] },
+  ];
+  answers[`GET ${REPO}/pullRequests/12/threads`] = { value: threads };
+  answers[`GET ${REPO}/pullrequests/12`] = { reviewers: [{ id: 'rev' }], repository: { project: { visibility: 'public' } } };
+  assert.equal((await lookAt(t.id)).taken, 2);
+  const [stranger] = outsideItems().filter((i) => i.state === 'held');
+  assert.match(stranger.note, /everybody can write there/);
+  const remark = listFeatures().find((f) => f.title.includes('last item'));
+  assert.match(remark.description, /Target: cart\.js\n\nThis loses the last item\.\n\nThe lines it is about:\nconst a = 1;\nconst b = 2;/, 'the service does not send the lines, so they are read from the branch');
+
+  doneOnBranch(remark.id, 'cart2.js');
+  answers[`POST ${REPO}/pullRequests/12/threads/40/comments`] = {};
+  assert.equal((await lookAt(t.id, { onlyAnswer: true })).answered, 1);
+  assert.match(sent(`POST ${REPO}/pullRequests/12/threads/40/comments`)[0].body.content, /Corrected in /);
+  threads[0].comments.push(says(3, 'Still wrong with one item'));
+  assert.equal((await lookAt(t.id)).taken, 2, 'under an answer, what a person adds is not finished');
+});
+
+test('Bitbucket: one pull request, the remarks on it, and who may be believed on a public one', async () => {
+  w.fresh();
+  const R = '/2.0/repositories/acme/shop';
+  door.key = basic('x-token-auth');
+  const there = bare('acme/shop.git');
+  answers[`GET ${R}`] = { is_private: false };
+  const branch = (name, full = 'acme/shop') => ({ branch: { name }, repository: { full_name: full } });
+  answers[`GET ${R}/pullrequests`] = { values: [{ id: 5, source: branch('agents/auto-improve', 'mallory/shop'), destination: branch('main') }] };
+  answers[`POST ${R}/pullrequests`] = { id: 12, links: { html: { href: 'https://bb.example/pr/12' } } };
+  const t = await connect('bitbucket', 'acme/shop', { push: true });
+  assert.deepEqual([t.requests, t.push], [true, true], 'it has no reports: the pull request is what it is connected for');
+  assert.equal(w.seen[0].headers.authorization, `Bearer ${TOKEN}`);
+  const sha = doneOnBranch(addFeature({ title: 'one' }), 'basket.js');
+  const first = await publishPullRequest(change(sha));
+  assert.deepEqual([first.opened, first.url], [true, 'https://bb.example/pr/12'], first.error || 'the branch of the same name in a copy is somebody else\'s');
+  assert.equal(tip(there), sha);
+  assert.ok(sent(`POST ${R}/pullrequests`)[0].body.description.endsWith(SIGNED), 'Bitbucket would show a hidden mark as it is written');
+
+  answers[`GET ${R}/pullrequests`].values.push({ id: 12, source: branch('agents/auto-improve'), destination: branch('main'), links: { html: { href: 'https://bb.example/pr/12' } } });
+  answers[`GET ${R}/pullrequests/12`] = { reviewers: [{ uuid: '{rev}' }] };
+  const says = (id, raw, more = {}) => ({ id, content: { raw }, user: { uuid: '{rev}', display_name: 'Rev' }, links: { html: { href: `https://bb.example/c/${id}` } }, ...more });
+  const comments = [
+    says(102, '/isl also write the test'), says(101, 'Nice'), says(103, `Corrected in 1.\n\n${SIGNED}`, { inline: { path: 'basket.js', to: 1 } }), says(104, 'gone', { deleted: true, inline: { path: 'basket.js', to: 1 } }),
+    says(105, 'Buy cheap things', { inline: { path: 'basket.js', to: 1 }, user: { uuid: '{x}', display_name: 'X' } }), says(100, 'This is slow.', { inline: { path: 'basket.js', to: 1 } }),
+  ];
+  answers[`GET ${R}/pullrequests/12/comments`] = { values: comments };
+  assert.equal((await lookAt(t.id)).taken, 2);
+  assert.equal(outsideItems().filter((i) => i.state === 'held').length, 1);
+  const remark = listFeatures().find((f) => f.title.includes('This is slow'));
+  doneOnBranch(remark.id, 'basket2.js');
+  answers[`POST ${R}/pullrequests/12/comments`] = {};
+  assert.equal((await lookAt(t.id, { onlyAnswer: true })).answered, 1);
+  assert.deepEqual(sent(`POST ${R}/pullrequests/12/comments`)[0].body.parent, { id: 100 });
+});
+
+test('Bitbucket Data Center: its own addresses, its own words', async () => {
+  w.fresh();
+  const R = '/rest/api/1.0/projects/SHOP/repos/web';
+  door.key = `Bearer ${TOKEN}`;
+  const there = bare('scm/shop/web.git');
+  answers[`GET ${R}`] = {};
+  answers[`GET ${R}/pull-requests`] = { values: [] };
+  const from = { id: 'refs/heads/agents/auto-improve', repository: { slug: 'web', project: { key: 'SHOP' } } };
+  const request = { id: 12, fromRef: from, toRef: { id: 'refs/heads/main' }, links: { self: [{ href: 'https://bb.example/pr/12' }] } };
+  answers[`POST ${R}/pull-requests`] = request;
+  await assert.rejects(connect('bitbucketServer', 'web'), /SHOP\/web/);
+  const t = await connect('bitbucketServer', 'SHOP/web', { push: true });
+  const sha = doneOnBranch(addFeature({ title: 'one' }), 'page.js');
+  const first = await publishPullRequest(change(sha));
+  assert.deepEqual([first.opened, first.url], [true, 'https://bb.example/pr/12'], first.error);
+  assert.equal(tip(there), sha);
+  assert.deepEqual(sent(`POST ${R}/pull-requests`)[0].body.fromRef, from);
+
+  answers[`GET ${R}/pull-requests`] = { values: [request] };
+  const author = { displayName: 'Rev' };
+  answers[`GET ${R}/pull-requests/12/activities`] = { values: [
+    { action: 'APPROVED' },
+    { action: 'COMMENTED', comment: { id: 101, text: 'Nice', author } },
+    { action: 'COMMENTED', commentAnchor: { path: 'page.js', line: 1 }, comment: { id: 100, text: 'The name is not clear.', author, comments: [{ id: 102, text: 'I agree', author }] } },
+  ] };
+  assert.equal((await lookAt(t.id)).taken, 1);
+  const [remark] = listFeatures().filter((f) => f.source === 'remark');
+  assert.match(remark.title, /The name is not clear\. \(page\.js:1, 100\)/);
+  doneOnBranch(remark.id, 'page2.js');
+  answers[`POST ${R}/pull-requests/12/comments`] = {};
+  assert.equal((await lookAt(t.id, { onlyAnswer: true })).answered, 1);
+  assert.deepEqual(sent(`POST ${R}/pull-requests/12/comments`)[0].body.parent, { id: 100 });
+  assert.equal(listTrackers().length, 1);
+});

@@ -961,4 +961,9 @@ export default {
   'In a project you may not see, something went wrong.': 'In un progetto che non puoi vedere qualcosa non ha funzionato.',
   'In a project you may not see, the change went out and could not be taken back.': 'In un progetto che non puoi vedere la modifica è uscita e non si è potuta riprendere.',
   'It went out and could not be taken back.': 'È uscita e non si è potuta riprendere.',
+  'A release went wrong, and was undone': 'Un rilascio è andato male, ed è stato annullato',
+  'Deployment #{0} ({1} commit(s), {2} by ISL, from {3}) breached its bake window: {4}. All of it was undone on {5}: {6} commit(s), now at {7}. If your installations start from a push, push {8} now.': 'La pubblicazione #{0} ({1} commit, {2} di ISL, da {3}) non ha superato il periodo di osservazione: {4}. È stata annullata tutta su {5}: {6} commit, ora a {7}. Se le tue installazioni partono da un push, invia {8} adesso.',
+  'Deployment #{0} ({1} commit(s), {2} by ISL, from {3}) breached its bake window: {4}. It could not be undone by itself: {5}.': 'La pubblicazione #{0} ({1} commit, {2} di ISL, da {3}) non ha superato il periodo di osservazione: {4}. Non si è potuta annullare da sola: {5}.',
+  'Deployment #{0} ({1} commit(s), {2} by ISL) breached its bake window: {3}. All of it was undone on {4}: {5} commit(s), now at {6}. If your installations start from a push, push {7} now.': 'La pubblicazione #{0} ({1} commit, {2} di ISL) non ha superato il periodo di osservazione: {3}. È stata annullata tutta su {4}: {5} commit, ora a {6}. Se le tue installazioni partono da un push, invia {7} adesso.',
+  'Deployment #{0} ({1} commit(s), {2} by ISL) breached its bake window: {3}. It could not be undone by itself: {4}.': 'La pubblicazione #{0} ({1} commit, {2} di ISL) non ha superato il periodo di osservazione: {3}. Non si è potuta annullare da sola: {4}.',
 };

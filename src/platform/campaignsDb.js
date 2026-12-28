@@ -113,10 +113,17 @@ export function partState(db, featureId) {
  * together. Whoever releases them all says so with `releasing`.
  */
 export function heldTogether(db, projectId, iterationId, { releasing = null } = {}) {
-  if (!iterationId) return null;
-  const ids = db.prepare('SELECT DISTINCT COALESCE(f.parent_id, f.id) AS id FROM tasks t JOIN features f ON f.id = t.feature_id WHERE t.iteration_id = ?').all(iterationId).map((r) => r.id);
-  const read = pdb.prepare(`SELECT c.id, c.title FROM campaign_parts p JOIN campaigns c ON c.id = p.campaign_id
-      WHERE p.project_id = ? AND p.feature_id = ? AND c.together = 1 AND c.status NOT IN ('released', 'undone')`);
-  const held = ids.map((id) => read.get(projectId, id)).find((c) => c && c.id !== releasing);
+  const held = linkedOf(db, projectId, iterationId).find((c) => !['released', 'undone'].includes(c.status) && c.id !== releasing);
   return held ? `part of "${held.title}", which goes out in all its projects together` : null;
+}
+
+/** The campaign whose projects are all out together with this change, or null. */
+export const linkedElsewhere = (db, projectId, iterationId) => linkedOf(db, projectId, iterationId).find((c) => c.status === 'released') ?? null;
+
+/** The campaigns this run did a part of, when their parts go out together. */
+function linkedOf(db, projectId, iterationId) {
+  if (!iterationId) return [];
+  const ids = db.prepare('SELECT DISTINCT COALESCE(f.parent_id, f.id) AS id FROM tasks t JOIN features f ON f.id = t.feature_id WHERE t.iteration_id = ?').all(iterationId).map((r) => r.id);
+  const read = pdb.prepare('SELECT c.id, c.title, c.status FROM campaign_parts p JOIN campaigns c ON c.id = p.campaign_id WHERE p.project_id = ? AND p.feature_id = ? AND c.together = 1');
+  return ids.flatMap((id) => read.get(projectId, id) ?? []);
 }

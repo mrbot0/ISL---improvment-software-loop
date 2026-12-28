@@ -373,4 +373,12 @@ export default {
   '{0} is part of "{1}", which goes out in all its projects together': '{0} fa parte di «{1}», che esce in tutti i suoi progetti insieme',
   'part of "{0}", which goes out in all its projects together': 'fa parte di «{0}», che esce in tutti i suoi progetti insieme',
   '{0} is rejected by {1}': '{0} è stata respinta da {1}',
+  // Perche un rilascio e andato male, o non si puo annullare
+  '{0} errors an hour in production since the release, and {1} before it': '{0} errori all\'ora in produzione dopo il rilascio, e {1} prima',
+  '{0} kind(s) of error in production that nobody had seen before the release, {1} times': 'errori in produzione mai visti prima del rilascio: {0}, capitati {1} volte',
+  'error rate {0}/h since the deploy vs {1}/h before it': '{0} errori all\'ora dopo il rilascio, e {1} prima',
+  '{0} anomaly/anomalies opened after the deploy': 'anomalie comparse dopo il rilascio: {0}',
+  'health index fell {0} points ({1} → {2})': 'il punteggio di salute è sceso di {0} punti ({1} → {2})', 'another release came right after this one': 'subito dopo ne è uscito un altro',
+  'nothing of this release is on the main branch any more': 'sul ramo principale non c\'è più niente di questo rilascio',
+  'part of "{0}", which is out in several projects together: undo it from its campaign': 'fa parte di "{0}", uscita in più progetti insieme: annullala dalla sua campagna',
 };

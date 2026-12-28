@@ -150,8 +150,8 @@ export const API_SHAPES = {
     isl: { deployments: 1, commits: 2, deploymentsPerWeek: 0.2, leadTimeMedianHours: 3, observedDeployments: 1, failedDeployments: 0, changeFailureRate: 0, mttrMedianHours: null, unresolvedFailures: 0 },
     human: { deployments: 1, commits: 1, deploymentsPerWeek: 0.2, leadTimeMedianHours: 5, observedDeployments: 1, failedDeployments: 0, changeFailureRate: 0, mttrMedianHours: null, unresolvedFailures: 0 },
     comparison: { changeFailureRateDelta: 0, islIsSafer: true },
-    bakeWindowMinutes: 30, autoRevert: false,
-    recent: [{ id: 1, ts: now, to: 'abc1234', branch: 'main', commits: 2, islCommits: 1, humanCommits: 1, agents: ['implementer'], bakeStatus: 'clean', bakeUntil: now, breachReason: null, revertedSha: null, resolvedAt: null, evidence: { sources: ['errors'] } }],
+    bakeWindowMinutes: 30, autoRevert: 'off',
+    recent: [{ id: 1, ts: now, to: 'abc1234', branch: 'main', commits: 2, islCommits: 1, humanCommits: 1, agents: ['implementer'], bakeStatus: 'clean', bakeUntil: now, breachReason: null, revertedSha: null, resolvedAt: null, undoes: null, evidence: { sources: ['errors'] } }],
   },
   autoPromote: { enabled: false, ahead: 2, promotable: 1, upTo: 'abc1234', upToShort: 'abc1234', blockedBy: null, autonomy: { mode: 'normal', health: 72 }, commits: [{ sha: 'abc1234', shortSha: 'abc1234', title: '[ai-iter#3] Improve x', ok: true, reason: 'approved' }] },
 

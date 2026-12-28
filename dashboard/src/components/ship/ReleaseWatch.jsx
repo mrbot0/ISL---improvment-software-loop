@@ -9,6 +9,7 @@ import { ago } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { RELEASE, word } from './words.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 const WINDOWS = [15, 30, 60, 120, 240, 720, 1440];
 const duration = (min) => {
@@ -35,14 +36,24 @@ export default function ReleaseWatch() {
     if (r && done) toast(done(r), { type: 'success' });
     res.refetch();
   };
-  const toggleRevert = async () => {
-    if (!d.autoRevert && !(await confirm({
+  const chooseRevert = async (mode) => {
+    if (mode !== 'off' && !(await confirm({
       title: tr('Undo bad releases automatically?'),
-      message: tr('When a release goes wrong while it is being watched, ISL adds a commit that undoes it on the work branch, without asking. While this is off, you only get a proposal.'),
+      message: mode === 'release'
+        ? tr('When a release goes wrong while it is being watched, ISL undoes all of it on the main branch, without asking: the commits of people too. A change that went out in several projects together is left to you.')
+        : tr('When a release goes wrong while it is being watched, ISL adds a commit that undoes its last change on the work branch, without asking. It goes out with the next release.'),
       confirmLabel: tr('Turn on'),
       tone: 'primary',
     }))) return;
-    change('revert', () => api.setDoraAutoRevert(!d.autoRevert));
+    change('revert', () => api.setDoraAutoRevert(mode));
+  };
+  const undo = async (x) => {
+    if (!(await confirm({
+      title: tr('Undo the whole release?'),
+      message: tr('Every commit of this release is undone on {branch} with new commits, those of people too. If your installations start from a push, send {branch} afterwards.', { branch: x.branch }),
+      confirmLabel: tr('Undo the release'),
+    }))) return;
+    change('undo', () => api.undoRelease(x.id), (r) => (r.commits === 1 ? tr('Undone: 1 commit') : tr('Undone: {n} commits', { n: r.commits })));
   };
 
   return (
@@ -55,7 +66,7 @@ export default function ReleaseWatch() {
         <Period />
         <button type="button" onClick={() => change('check', api.doraCheck, () => tr('Releases checked'))} disabled={!!busy || !d} className="btn-ghost">{tr('Check now')}</button>
       </div>
-      <p className="mt-1 text-[12px] text-slate-500">{tr('Every release is watched for a while. If errors or anomalies grow, or the health score drops, ISL tells you and proposes to undo it.')}</p>
+      <p className="mt-1 text-[12px] text-slate-500">{tr('Every release is watched for a while. If errors or anomalies grow, or the health score drops, ISL tells you. Connect Sentry or Datadog in the rules to count the errors of the running application too.')}</p>
 
       <div className="mt-3">
         <Resource {...res} isEmpty={(x) => !x} rows={4}>
@@ -74,12 +85,16 @@ export default function ReleaseWatch() {
                   </select>
                 </label>
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={!!x.autoRevert} disabled={!!busy} onChange={toggleRevert} />
-                  {tr('Undo bad releases automatically')}
+                  {tr('If one goes wrong')}
+                  <select className="input w-auto py-1 text-[12px]" value={x.autoRevert} disabled={!!busy} onChange={(e) => chooseRevert(e.target.value)}>
+                    <option value="off">{tr('tell me, and propose to undo it')}</option>
+                    <option value="branch">{tr('undo its last change on the work branch')}</option>
+                    <option value="release">{tr('undo all of it on the main branch')}</option>
+                  </select>
                 </label>
               </div>
               <Comparison metrics={x} />
-              <Releases items={x.recent} busy={!!busy} onResolve={(id) => change('resolve', () => api.resolveDoraBreach(id))} />
+              <Releases items={x.recent} busy={!!busy} onResolve={(id) => change('resolve', () => api.resolveDoraBreach(id))} onUndo={undo} />
             </>
           )}
         </Resource>
@@ -137,11 +152,14 @@ function Comparison({ metrics: d }) {
   );
 }
 
-function Releases({ items, busy, onResolve }) {
+/** Three reasons in one text, each a sentence of its own. */
+const reasons = (text) => text.split('; ').map(say).join('; ');
+
+function Releases({ items, busy, onResolve, onUndo }) {
   if (!items?.length) return <p className="mt-3 text-[11px] text-slate-500">{tr('Nothing has been released yet. The figures start with the first release.')}</p>;
   return (
     <ul className="mt-3 max-h-56 divide-y divide-ink-800 overflow-y-auto">
-      {items.map((x) => (
+      {items.map((x, i) => (
         <li key={x.id} className="py-1.5 text-[11px]">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`pill ${RELEASE[x.bakeStatus]?.pill || 'bg-ink-800 text-slate-400'}`}>{word(RELEASE, x.bakeStatus)}</span>
@@ -151,13 +169,32 @@ function Releases({ items, busy, onResolve }) {
             <span className="text-slate-500">{ago(x.ts, '')}</span>
             <div className="flex-1" />
             {x.revertedSha && <span className="text-rose-300">{tr('undone by')} <code className="font-mono">{x.revertedSha}</code></span>}
+            {x.undoes && <span className="text-slate-500">{tr('undoes an earlier release')}</span>}
+            {!x.revertedSha && !x.undoes && (i === 0 || (x.bakeStatus === 'breached' && !x.resolvedAt)) && <button type="button" onClick={() => onUndo(x)} disabled={busy} className="btn-ghost">{tr('Undo the release')}</button>}
             {x.bakeStatus === 'breached' && !x.resolvedAt && <button type="button" onClick={() => onResolve(x.id)} disabled={busy} className="btn-ghost">{tr('Mark as solved')}</button>}
           </div>
-          {x.breachReason && <p className="mt-0.5 text-rose-400">{x.breachReason}</p>}
-          {x.bakeStatus === 'unobserved' && <p className="mt-0.5 text-amber-400">{tr('ISL could read no signal for this release, so it does not count as a good one.')}</p>}
+          {x.breachReason && <p className="mt-0.5 text-rose-400">{reasons(x.breachReason)}</p>}
+          <Production seen={x.evidence?.production} />
+          {x.bakeStatus === 'unobserved' && !x.evidence?.production?.unread?.length && <p className="mt-0.5 text-amber-400">{tr('ISL could read no signal for this release, so it does not count as a good one.')}</p>}
           {x.agents?.length > 0 && <p className="mt-0.5 text-slate-500">{tr('Agents: {names}', { names: x.agents.join(', ') })}</p>}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What the running application said: how many errors, and the new ones by name. */
+function Production({ seen }) {
+  if (!seen) return null;
+  return (
+    <>
+      {seen.read.map((r) => (
+        <div key={r.name} className="mt-0.5 text-slate-500">
+          {tr('{name}: {n} errors an hour, {before} before the release', { name: r.name, n: r.perHour, before: r.before })}
+          {r.news.length > 0 && <ul className="ml-3 list-disc">{r.news.map((e) => <li key={e.url}><a className="break-words text-slate-300 underline decoration-ink-600 hover:text-white" href={e.url} target="_blank" rel="noopener noreferrer">{e.title}</a> · {tr('{n} times', { n: e.times })}</li>)}</ul>}
+        </div>
+      ))}
+      {seen.unread.map((r) => <p key={r.name} className="mt-0.5 text-amber-400">{tr('{name} did not say: {why}. This release does not count as a good one.', { name: r.name, why: say(r.why) })}</p>)}
+    </>
   );
 }

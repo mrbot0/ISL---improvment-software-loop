@@ -1,5 +1,6 @@
 import { emit } from '../bus.js';
 import { guardEgress } from '../core/egress.js';
+import { decode } from '../core/pageText.js';
 import { log } from '../logger.js';
 
 /**
@@ -15,17 +16,6 @@ import { log } from '../logger.js';
  */
 const lg = log.for('search');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36';
-
-export const decode = (s) =>
-  String(s)
-    .replace(/<[^>]+>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;|&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .trim();
 
 /** DuckDuckGo hands out links that pass through it (`//duckduckgo.com/l/?uddg=<address>`): this is the address. */
 export function unwrap(href) {

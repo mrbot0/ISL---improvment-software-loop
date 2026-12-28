@@ -5,7 +5,7 @@ import { egressPolicy, guardEgress, redactText } from '../core/egress.js';
 import { masker } from '../core/mask.js';
 import { projectRoots } from '../core/projectRoots.js';
 import { get } from '../core/outbound.js';
-import { pageText } from '../iteration/websearch.js';
+import { pageText } from '../core/pageText.js';
 
 /**
  * The documentation of a library, one page at a time.

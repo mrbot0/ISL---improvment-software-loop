@@ -239,7 +239,6 @@ export default {
   'from where it is now this entry cannot be closed: move it by hand': 'da dove si trova ora questa voce non si può chiudere: spostala a mano',
   'this connection is no longer there': 'questo collegamento non c\'è più',
   'the token cannot be read: the key that encrypts it has changed. Write it again.': 'il token non si può leggere: la chiave che lo cifra è cambiata. Scrivilo di nuovo.',
-  'Choose GitHub, GitLab or Jira.': 'Scegli GitHub, GitLab o Jira.',
   'A token is only sent over https.': 'Un token si manda solo su https.',
   'Write the key of the project, as in SHOP.': 'Scrivi la chiave del progetto, come SHOP.',
   'Write the project as owner/name.': 'Scrivi il progetto come proprietario/nome.',
@@ -378,4 +377,15 @@ export default {
   'The record does not reach {0}': 'Il registro non arriva a {0}', 'the change copies code of somebody else': 'la modifica copia codice di altri',
   'copied-code veto — {0}. Write it again without copying, or ask a person who can decide on the licence.': 'fermata: {0}. Va riscritta senza copiare, oppure chiedete a chi può decidere sulla licenza.',
   'With this address the key would be sent without encryption: write it again.': 'Con questo indirizzo la chiave partirebbe senza cifratura: scrivetela di nuovo.',
+  // Le connessioni nuove e il ritorno di un rilascio
+  'Choose one of the services ISL knows.': 'Scegli uno dei servizi che ISL conosce.', 'This is not the name of an environment.': 'Questo non è il nome di un ambiente.',
+  'Counted in production': 'Contato in produzione', 'Write the project as organisation/project/repository.': 'Scrivi il progetto come organizzazione/progetto/archivio.',
+  'Write the project as workspace/repository.': 'Scrivi il progetto come workspace/archivio.',
+  'Write the key of the project and the repository, as in SHOP/web.': 'Scrivi la chiave del progetto e l\'archivio, come SHOP/web.',
+  'Write the project as organisation/project.': 'Scrivi il progetto come organizzazione/progetto.',
+  'Write the name of the service, as Datadog knows it.': 'Scrivi il nome del servizio, come lo conosce Datadog.',
+  'everybody can write there, and ISL does not know whether this person belongs to the project': 'là può scrivere chiunque, e ISL non sa se questa persona fa parte del progetto',
+  'it happened again': 'è capitato di nuovo', 'this release is no longer there': 'questo rilascio non c\'è più',
+  'mode must be \'off\', \'branch\' or \'release\'': 'mode deve essere \'off\', \'branch\' o \'release\'',
+  'Undoing a whole release needs the right to release.': 'Per annullare un rilascio intero serve il permesso di rilasciare.',
 };

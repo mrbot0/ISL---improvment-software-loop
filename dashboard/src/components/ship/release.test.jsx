@@ -13,7 +13,7 @@ const FILES = ['lib/a.py', 'lib/b.py'];
 const PARKED = { branch: 'agents/auto-improve-2026-01-02', parkedAt: '2026-01-02T10:00:00Z', sha: 'fff1111', ahead: 3, unlandedFiles: 1, auto: false };
 const state = { ok: true, baseBranch: 'trunk', workBranch: 'agents/auto-improve', ahead: 2, files: FILES, stat: '', identical: false, summary: '', parked: [PARKED] };
 const deploy = { baseBranch: 'trunk', workBranch: 'agents/auto-improve', ahead: 2, canPromote: true, commits: ['abc1234 Second', 'def5678 First'], blockedReason: null };
-const dora = { windowDays: 30, deployments: 0, isl: {}, human: {}, comparison: null, recent: [], bakeWindowMinutes: 60, autoRevert: false };
+const dora = { windowDays: 30, deployments: 0, isl: {}, human: {}, comparison: null, recent: [], bakeWindowMinutes: 60, autoRevert: 'off' };
 
 const page = (d = {}) => {
   const actions = { refetch: vi.fn() };
@@ -32,7 +32,7 @@ beforeEach(() => {
     autoPromote: vi.fn().mockResolvedValue({ enabled: false, ahead: 0, promotable: 0, commits: [], autonomy: null }),
     dora: vi.fn().mockResolvedValue(dora),
     setDoraBakeWindow: vi.fn().mockResolvedValue({ minutes: 120 }),
-    setDoraAutoRevert: vi.fn().mockResolvedValue({ autoRevert: true }),
+    setDoraAutoRevert: vi.fn().mockResolvedValue({ mode: 'branch' }), undoRelease: vi.fn().mockResolvedValue({ sha: 'aaaa1111', commits: 3 }),
     promote: vi.fn().mockResolvedValue({ promoted: 2, branch: 'trunk', to: 'abc1234' }),
   });
   invalidateResource('*');
@@ -119,10 +119,28 @@ describe('watching a release', () => {
 
   it('asks before it undoes releases by itself', async () => {
     page();
-    fireEvent.click(await screen.findByLabelText('Undo bad releases automatically'));
+    fireEvent.change(await screen.findByLabelText('If one goes wrong'), { target: { value: 'release' } });
     expect(api.setDoraAutoRevert).not.toHaveBeenCalled();
+    expect(inDialog().getByText(/undoes all of it on the main branch, without asking/)).toBeTruthy();
     fireEvent.click(inDialog().getByRole('button', { name: 'Turn on' }));
-    await waitFor(() => expect(api.setDoraAutoRevert).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(api.setDoraAutoRevert).toHaveBeenCalledWith('release'));
+  });
+
+  it('shows what production said of a release, and undoes it whole when asked', async () => {
+    const one = { ts: Date.now(), to: 'abc1234', branch: 'trunk', commits: 3, islCommits: 2, agents: [], resolvedAt: null, revertedSha: null };
+    api.dora = vi.fn().mockResolvedValue({ ...dora, deployments: 2, recent: [
+      { ...one, id: 8, bakeStatus: 'breached', breachReason: '180 errors an hour in production since the release, and 3 before it', evidence: { production: { read: [{ name: 'Sentry acme/shop', perHour: 180, before: 3, news: [{ title: 'TypeError: total', url: 'https://sentry.example/9', times: 12 }] }], unread: [] } } },
+      { ...one, id: 7, bakeStatus: 'unobserved', evidence: { production: { read: [], unread: [{ name: 'Datadog shop', why: 'HTTP 500' }] } } },
+    ] });
+    page();
+    expect(await screen.findByRole('link', { name: 'TypeError: total' })).toHaveAttribute('href', 'https://sentry.example/9');
+    expect(screen.getByText(/Datadog shop did not say: HTTP 500/)).toBeTruthy();
+    const buttons = screen.getAllByRole('button', { name: 'Undo the release' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(inDialog().getByText(/undone on trunk with new commits/)).toBeTruthy();
+    fireEvent.click(inDialog().getByRole('button', { name: 'Undo the release' }));
+    await waitFor(() => expect(api.undoRelease).toHaveBeenCalledWith(8));
   });
 });
 

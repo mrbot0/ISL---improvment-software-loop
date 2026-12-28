@@ -42,7 +42,7 @@ const RULES = [
   [/^\/api\/review-queue\/duty$/, 'governance.write'],
   [/^\/api\/proposals\/[^/]+\/(approve|reject|apply)$/, 'review.decide'],
   [/^\/api\/(regression\/revert|deploy\/park|tree|dora\/(auto-revert|bake-window|[^/]+\/resolve))(\/|$)/, 'deploy.revert'],
-  [/^\/api\/(deploy\/(promote|apply-plan|autofix)|auto-promote)(\/|$)/, 'deploy.promote'],
+  [/^\/api\/(deploy\/(promote|apply-plan|autofix)|auto-promote|dora\/[^/]+\/undo)(\/|$)/, 'deploy.promote'],
 
   // Steering: who does the work, with which model, on what and when.
   [/^\/api\/agents\/[^/]+\/run$/, 'agents.run'],

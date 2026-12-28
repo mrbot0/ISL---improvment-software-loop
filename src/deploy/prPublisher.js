@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ACTIVE_PROJECT_ID, BASE_BRANCH, DATA_DIR, REPO_ROOT, WORK_BRANCH } from '../config.js';
 import { noteAnswer, notePushed, requestsTo } from '../connect/trackers.js';
-import { pullRequests } from '../connect/trackerKinds.js';
+import { KINDS } from '../connect/trackerKinds.js';
 import { gitBin } from '../core/resolveBin.js';
 import { log } from '../logger.js';
 import { appendEgress } from '../platform/platformDb.js';
@@ -15,8 +15,8 @@ import { revParse } from '../sandbox/worktree.js';
  *
  * ISL commits improvements to a work branch. To be useful to a real team, those changes should arrive as a
  * reviewable PR with the evidence attached, not a silent commit. This module builds that text (what changed, the plan,
- * the gates it passed, provenance), always writes it to `.data/pr-drafts/`, and when a GitHub project is connected for
- * it (`connect/trackers.js`, or GITHUB_TOKEN + GITHUB_REPO) it sends it there.
+ * the gates it passed, provenance), always writes it to `.data/pr-drafts/`, and when a project of GitHub, Azure DevOps or
+ * Bitbucket is connected for it (`connect/trackers.js`, or GITHUB_TOKEN + GITHUB_REPO) it sends it there.
  *
  * All the changes of the agents are on one branch, so there is ONE request: the first change opens it, every other one
  * is a comment on it. What the reviewers answer comes back as work, in `connect/trackers.js`.
@@ -65,9 +65,9 @@ function writeDraft(iterationId, commitSha, body) {
 async function sendBranch(to) {
   const sha = revParse(WORK_BRANCH);
   if (!to.push || !sha || sha === to.pushed) return;
-  const url = `${to.site}/${to.place}.git`;
+  const { url, authorization } = KINDS[to.kind].git(to);
   const settings = {
-    [`http.${to.site}/.extraHeader`]: `Authorization: Basic ${Buffer.from(`x-access-token:${to.token}`).toString('base64')}`, // never among the arguments: every program of this machine can read those
+    [`http.${new URL(url).origin}/.extraHeader`]: `Authorization: ${authorization}`, // never among the arguments: every program of this machine can read those
     'http.followRedirects': 'false',
     'credential.helper': '',
     'core.hooksPath': '/dev/null',
@@ -98,13 +98,14 @@ export async function publishPullRequest(data) {
     const draft = writeDraft(data.iterationId, data.commitSha, body);
     to = requestsTo();
     if (!to) {
-      log.info('pr', `PR draft written for iteration #${data.iterationId}: ${draft} (connect a GitHub project to open a real PR)`);
+      log.info('pr', `PR draft written for iteration #${data.iterationId}: ${draft} (connect a project to open a real PR)`);
       return { opened: false, draft };
     }
     await sendBranch(to);
-    const known = await pullRequests.find(to, { head: WORK_BRANCH, base: BASE_BRANCH });
-    if (known) await pullRequests.say(to, known.number, body);
-    const request = known || await pullRequests.open(to, { title, body, head: WORK_BRANCH, base: BASE_BRANCH });
+    const { requests } = KINDS[to.kind];
+    const known = await requests.find(to, { head: WORK_BRANCH, base: BASE_BRANCH });
+    if (known) await requests.say(to, known.number, body);
+    const request = known || await requests.open(to, { title, body, head: WORK_BRANCH, base: BASE_BRANCH });
     log.info('pr', `${known ? 'added to' : 'opened'} the PR for iteration #${data.iterationId}: ${request.url}`);
     return { opened: !known, url: request.url, number: request.number, draft };
   } catch (err) {

@@ -9,23 +9,25 @@ import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
 import { Check, Field, Note, Panel } from './parts.jsx';
+import { TRACKERS } from './trackerKinds.js';
 
-const KINDS = { github: 'GitHub', gitlab: 'GitLab', jira: 'Jira' };
-const SITES = { github: 'https://github.com', gitlab: 'https://gitlab.com', jira: 'https://….atlassian.net' };
-const PLACES = { github: ['Project', 'As in owner/name.'], gitlab: ['Project', 'As in group/name.'], jira: ['Key of the project', 'The letters before the number, as in SHOP.'] };
-const TOKENS = {
-  github: 'GitHub, Settings, Developer settings, Fine-grained tokens: only this project, with Issues in writing. For the pull request also Pull requests, and Contents to send the branch.',
-  gitlab: 'GitLab, the settings of the project, Access tokens: role Developer, permission api.',
-  jira: 'In the cloud: id.atlassian.com, Security, API tokens. On a server of yours: a personal access token, and no email.',
-};
-const EMPTY = { kind: 'github', site: '', place: '', user: '', token: '', label: 'isl', close: true, requests: false, push: false, ask: null };
+const EMPTY = { kind: 'github', site: '', place: '', user: '', token: '', label: null, close: true, requests: false, push: false, ask: null, least: 10, watch: true };
 
-/** Reports become work and are closed when the change is out; what reviewers write on the pull request becomes a correction. */
+/** Reports and errors of production become work and are closed when the change is out; what reviewers write on the pull request becomes a correction. */
 export default function Trackers({ toast, canWrite = true }) {
   const res = useResource('governance-trackers', () => api.trackers(), { interval: SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
   const [editing, setEditing] = useState(null); // an id, or 'new'
   const run = async (request, done, undo) => { const answer = await act(request, done, undo); if (answer) res.refetch(); return !!answer; };
+  /** What counts errors says how many it found: a name written wrong finds none, and that looks like good news. */
+  const connect = async (request, done) => {
+    const got = await act(request);
+    if (!got) return;
+    if (got.lately == null) toast?.(done, { type: 'success' });
+    else toast?.(got.lately ? tr('Connected. Errors in the last two weeks: {n}.', { n: got.lately }) : tr('Connected, but it counted no errors in two weeks: check the name and the environment.'), { type: got.lately ? 'success' : 'info', ttl: 10_000 });
+    setEditing(null);
+    res.refetch();
+  };
   const look = async (t) => {
     const got = await act(() => api.lookAtTracker(t.id));
     if (got) toast?.(got.taken || got.answered ? tr('Taken: {taken}. Answered: {answered}.', got) : tr('Nothing new'), { type: 'success' });
@@ -35,21 +37,21 @@ export default function Trackers({ toast, canWrite = true }) {
   return (
     <Panel
       title={tr('Take the work from where it is born')}
-      subtitle={tr('The reports of GitHub, GitLab and Jira enter the backlog, and are answered and closed there when the change is released.')}
+      subtitle={tr('What people report and the errors of the running application enter the backlog, and are closed where they were born when the change is released.')}
       action={canWrite && editing !== 'new' && <button type="button" className="btn-ghost" onClick={() => setEditing('new')}><Icon name="plus" /> {tr('Connect a project')}</button>}
     >
-      {editing === 'new' && <TrackerForm busy={busy} onCancel={() => setEditing(null)} onSave={async (body) => { if (await run(() => api.addTracker(body), tr('Connected'))) setEditing(null); }} />}
+      {editing === 'new' && <TrackerForm busy={busy} onCancel={() => setEditing(null)} onSave={(body) => connect(() => api.addTracker(body), tr('Connected'))} />}
       <Resource {...res} isEmpty={(d) => !d?.trackers}>
         {(d) => (
           <>
-            {!d.trackers.length && editing !== 'new' && <Empty icon="link" title={tr('Nothing connected yet')} hint={tr('Only the reports with the label you choose are taken. On GitHub and GitLab only who belongs to the project can label one.')} />}
+            {!d.trackers.length && editing !== 'new' && <Empty icon="link" title={tr('Nothing connected yet')} hint={tr('GitHub, GitLab, Azure DevOps, Bitbucket, Jira, Sentry and Datadog. Of the reports, only those with the label you choose are taken.')} />}
             {d.trackers.length > 0 && (
               <ul className="divide-y divide-ink-800">
                 {d.trackers.map((t) => (
                   <li key={t.id} className="py-2">
                     <Connection tracker={t} busy={busy} canWrite={canWrite} onLook={() => look(t)} onEdit={() => setEditing(editing === t.id ? null : t.id)} onRemove={() => remove(t)}
                       onSwitch={() => run(() => api.updateTracker(t.id, { enabled: !t.enabled }), t.enabled ? tr('Switched off: nothing is read or written there') : tr('Switched on'))} />
-                    {editing === t.id && <TrackerForm tracker={t} busy={busy} onCancel={() => setEditing(null)} onSave={async (body) => { if (await run(() => api.updateTracker(t.id, body), tr('Saved'))) setEditing(null); }} />}
+                    {editing === t.id && <TrackerForm tracker={t} busy={busy} onCancel={() => setEditing(null)} onSave={(body) => connect(() => api.updateTracker(t.id, body), tr('Saved'))} />}
                   </li>
                 ))}
               </ul>
@@ -63,14 +65,19 @@ export default function Trackers({ toast, canWrite = true }) {
 }
 
 function Connection({ tracker: t, busy, canWrite, onLook, onEdit, onRemove, onSwitch }) {
-  const name = `${KINDS[t.kind]} ${t.place}`;
-  const does = [t.ask && tr('each is read by a person first'), t.close && tr('closes them when released'), t.requests && tr('one pull request for the changes'), t.push && tr('sends the branch')].filter(Boolean);
+  const is = TRACKERS[t.kind] ?? { name: t.kind, reports: true };
+  const name = `${is.name} ${t.place}`;
+  const about = is.reports ? tr('label "{label}"', { label: t.label }) : is.errors && (t.label ? tr('environment "{label}"', { label: t.label }) : tr('all environments'));
+  const does = [
+    about, is.errors && tr('at least {n} times in a day', { n: t.least }), about && t.ask && tr('each is read by a person first'), about && t.close && tr('closes them when released'),
+    is.errors && t.watch && tr('counts its errors after each release'), t.requests && tr('one pull request for the changes'), t.push && tr('sends the branch'),
+  ].filter(Boolean);
   const button = (icon, label, onClick, more = {}) => <button type="button" className="btn-ghost" disabled={busy} onClick={onClick} aria-label={label} title={label} {...more}><Icon name={icon} /></button>;
   return (
     <div className="flex flex-wrap items-start gap-3 text-[12px]">
       <div className="min-w-0 flex-1 basis-56">
         <div className="break-all text-slate-200">{name}</div>
-        <div className="text-[11px] text-slate-500">{[tr('label "{label}"', { label: t.label }), ...does].join(' · ')}</div>
+        <div className="text-[11px] text-slate-500">{does.join(' · ')}</div>
         <div className="text-[11px] text-slate-500">
           {!t.enabled && <span className="text-amber-300">{tr('switched off')} · </span>}
           {t.lastAt ? tr('looked at {when}', { when: ago(t.lastAt) }) : tr('not looked at yet')}
@@ -94,35 +101,45 @@ function TrackerForm({ tracker = null, busy, onSave, onCancel }) {
   const [v, setV] = useState(tracker ? { ...EMPTY, ...tracker, user: tracker.user || '', token: '' } : EMPTY);
   const set = (patch) => setV({ ...v, ...patch });
   const text = (key, more = {}) => ({ className: 'input', value: v[key], onChange: (e) => set({ [key]: e.target.value }), ...more });
-  const github = v.kind === 'github';
-  const asks = v.ask ?? v.kind === 'jira';
+  const is = TRACKERS[v.kind];
+  const work = is.reports || is.errors;
+  const asks = v.ask ?? !!is.waits;
+  const label = v.label ?? (is.errors ? 'production' : 'isl');
+  const requests = !!is.requests && (v.requests || !work); // where nothing is reported, the pull request is all there is
   const submit = (e) => {
     e.preventDefault();
-    const { kind, site, place, user, token, label, close, requests, push } = v;
-
-    onSave({ ...(tracker ? {} : { kind }), ...(site.trim() ? { site: site.trim() } : {}), place, user, label, close, ask: asks, ...(github ? { requests, push: requests && push } : {}), ...(token ? { token } : {}) });
+    const { kind, site, place, user, token, close, push, least, watch } = v;
+    onSave({
+      ...(tracker ? {} : { kind }), ...(site.trim() ? { site: site.trim() } : {}), place, user, ...(work ? { label, close, ask: asks } : {}),
+      ...(is.requests ? { requests, push: requests && push } : {}), ...(is.errors ? { least: Number(least) || 10, watch } : {}), ...(token ? { token } : {}),
+    });
   };
   return (
     <form className="space-y-3 border-t border-ink-800 pt-3" onSubmit={submit} aria-label={tracker ? tr('Correct {name}', { name: tracker.place }) : tr('Connect a project')}>
       <div className="flex flex-wrap gap-3">
         {!tracker && (
-          <Field label={tr('Where')} className="basis-32">
-            <select className="input" value={v.kind} onChange={(e) => set({ kind: e.target.value })}>{Object.entries(KINDS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+          <Field label={tr('Where')} className="basis-44">
+            <select className="input" value={v.kind} onChange={(e) => set({ kind: e.target.value, ask: null, label: null })}>{Object.entries(TRACKERS).map(([id, k]) => <option key={id} value={id}>{k.name}</option>)}</select>
           </Field>
         )}
-        <Field label={v.kind === 'jira' ? tr('Address') : tr('Address (only if it is on a server of yours)')} className="min-w-0 flex-1 basis-56"><input {...text('site', { type: 'url', placeholder: SITES[v.kind], required: v.kind === 'jira' })} /></Field>
-        <Field label={tr(PLACES[v.kind][0])} hint={tr(PLACES[v.kind][1])} className="min-w-0 flex-1 basis-44"><input {...text('place', { required: true, spellCheck: false })} /></Field>
-        <Field label={tr('Label')} hint={tr('Only the reports that have it are taken.')} className="basis-32"><input {...text('label', { required: true, maxLength: 50 })} /></Field>
+        <Field label={is.ownSite ? tr('Address') : tr('Address, only if it is another one')} className="min-w-0 flex-1 basis-56"><input {...text('site', { type: 'url', placeholder: is.site, required: !!is.ownSite })} /></Field>
+        <Field label={tr(is.place[0])} hint={tr(is.place[1])} className="min-w-0 flex-1 basis-44"><input {...text('place', { required: true, spellCheck: false })} /></Field>
+        {is.reports && <Field label={tr('Label')} hint={tr('Only the reports that have it are taken.')} className="basis-32"><input {...text('label', { value: label, required: true, maxLength: 50 })} /></Field>}
+        {is.errors && <Field label={tr('Environment')} hint={tr('Empty for all of them.')} className="basis-32"><input {...text('label', { value: label, maxLength: 50, spellCheck: false })} /></Field>}
+        {is.errors && <Field label={tr('Times in a day')} hint={tr('An error that happens less often is left there.')} className="basis-32"><input {...text('least', { type: 'number', min: 1, max: 1_000_000, required: true })} /></Field>}
       </div>
       <div className="flex flex-wrap gap-3">
-        {v.kind === 'jira' && <Field label={tr('Email of who made the token')} className="min-w-0 flex-1 basis-56"><input {...text('user')} /></Field>}
-        <Field label={tr('Token')} hint={tracker ? tr('Leave it empty to keep the one there is.') : tr(TOKENS[v.kind])} className="min-w-0 flex-1 basis-72"><input {...text('token', { type: 'password', autoComplete: 'new-password', required: !tracker })} /></Field>
+        {is.person && <Field label={tr(is.person)} className="min-w-0 flex-1 basis-56"><input {...text('user')} /></Field>}
+        <Field label={tr('Token')} hint={tracker ? tr('Leave it empty to keep the one there is.') : tr(is.token)} className="min-w-0 flex-1 basis-72"><input {...text('token', { type: 'password', autoComplete: 'new-password', required: !tracker })} /></Field>
       </div>
       <div className="space-y-2">
-        <Check label={tr('A person reads each report before it becomes work')} hint={v.kind === 'jira' ? tr('In Jira whoever writes a report can also label it: without this, their words reach the agents at once.') : tr('Without it, a report with the label becomes work at once. One that speaks to the agents always waits.')} checked={asks} onChange={(ask) => set({ ask })} />
-        <Check label={tr('Answer and close a report when its change is released')} hint={tr('What ISL writes there is seen by whoever sees the project.')} checked={v.close} onChange={(close) => set({ close })} />
-        {github && <Check label={tr('Open a pull request with the changes, and follow what is said about it')} hint={tr('A remark on a line, or a comment that starts with /isl, becomes a correction. Only from who belongs to the project.')} checked={v.requests} onChange={(requests) => set({ requests })} />}
-        {github && v.requests && <Check label={tr('Send the branch of the agents to GitHub')} hint={tr('Without it, the branch has to be sent by you. ISL never overwrites a commit it did not send.')} checked={v.push} onChange={(push) => set({ push })} />}
+        {work && <Check label={is.errors ? tr('A person reads each error before it becomes work') : tr('A person reads each report before it becomes work')} hint={whyRead(is)} checked={asks} onChange={(ask) => set({ ask })} />}
+        {is.reports && <Check label={tr('Answer and close a report when its change is released')} hint={tr('What ISL writes there is seen by whoever sees the project.')} checked={v.close} onChange={(close) => set({ close })} />}
+        {is.errors && <Check label={tr('Mark an error as solved there when its correction is released')} hint={tr('If it happens again it goes back to work.')} checked={v.close} onChange={(close) => set({ close })} />}
+        {is.errors && <Check label={tr('Count its errors after each release')} hint={tr('A release with many more errors than before, or with one nobody had ever seen, counts as gone wrong.')} checked={v.watch} onChange={(watch) => set({ watch })} />}
+        {is.requests && work && <Check label={tr('Open a pull request with the changes, and follow what is said about it')} hint={tr('A remark on a line, or a comment that starts with /isl, becomes a correction. Only from who belongs to the project.')} checked={requests} onChange={(on) => set({ requests: on })} />}
+        {requests && !work && <Note><p>{tr('ISL opens a pull request with the changes and follows what is said about it: a remark on a line, or a comment that starts with /isl, becomes a correction.')}</p></Note>}
+        {requests && <Check label={tr('Send the branch of the agents to {name}', { name: is.name })} hint={tr('Without it, the branch has to be sent by you. ISL never overwrites a commit it did not send.')} checked={v.push} onChange={(push) => set({ push })} />}
       </div>
       <div className="flex gap-2">
         <button type="submit" className="btn-primary" disabled={busy}>{tracker ? tr('Save') : tr('Connect')}</button>
@@ -130,6 +147,12 @@ function TrackerForm({ tracker = null, busy, onSave, onCancel }) {
       </div>
     </form>
   );
+}
+
+function whyRead(is) {
+  if (is.errors) return tr('What an error says can be what a visitor typed: without this, it reaches the agents at once.');
+  if (is.waits) return tr('In {name} whoever writes a report can also label it: without this, their words reach the agents at once.', { name: is.name });
+  return tr('Without it, a report with the label becomes work at once. One that speaks to the agents always waits.');
 }
 
 const WORK = { pending: 'in the backlog', split: 'in the backlog', in_progress: 'being done', deferred: 'put aside after failing', done: 'done, not released yet' };
@@ -142,7 +165,7 @@ function Items({ items, busy, canWrite, onTake }) {
     <>
       {held.length > 0 && (
         <Note tone="warn">
-          <p>{tr('Somebody wrote these outside. Read them before they become work for the agents.')}</p>
+          <p>{tr('These come from outside. Read them before they become work for the agents.')}</p>
           <ul className="space-y-2">
             {held.map((i) => (
               <li key={i.id}>
