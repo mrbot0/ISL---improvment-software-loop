@@ -133,25 +133,25 @@ function withoutTexts(text, { incoming = false } = {}) {
     if (inside.length && c === '}' && inside.pop() === '$') { out += ' '; continue; }
     out += c;
   }
-  return inside.length && !incoming ? opened.out + text.slice(opened.at) : out;
+  if (!inside.length) return out;
+  // Not in the text itself but in something worked out in it: the brackets were not read right, so nothing after it counts.
+  return incoming ? (inside.length > 1 ? opened.out : out) : opened.out + text.slice(opened.at);
 }
 
-/** Where a comment begins for certain. A language that is not here has none that is certain. */
+/**
+ * Where a line is a note for certain: all of it, or its end after code with no quotes, no mark and not that name in it.
+ * A language that is not here has no note that is certain. Everything else is read as code, which only asks for more.
+ */
 const NOTE_IN = [
-  [/(?:^|\s)#\s/, ['python', 'ruby', 'perl', 'r', 'julia', 'elixir', 'shell', 'powershell', 'terraform', 'dockerfile', 'nim', 'crystal', 'yaml', 'toml', 'php', 'graphql']],
-  [/(?:^|\s)--\s/, ['sql', 'plsql', 'tsql', 'lua', 'haskell']],
-  [/\/\/|\/\*|^\s*\*(?=[\s/]|$)/, ['javascript', 'typescript', 'java', 'kotlin', 'scala', 'groovy', 'csharp', 'go', 'rust', 'php', 'c', 'cpp', 'objc', 'swift', 'dart', 'solidity', 'vue', 'svelte', 'scss', 'less', 'zig', 'prisma']],
-  [/<!--/, ['html', 'xml', 'vue', 'svelte']],
+  [/^\s*#\s|^[^'"`#]*\s#\s/, ['python', 'ruby', 'perl', 'r', 'julia', 'elixir', 'shell', 'powershell', 'terraform', 'dockerfile', 'nim', 'crystal', 'yaml', 'toml', 'php', 'graphql']],
+  [/^\s*--\s|^[^'"`-]*\s--\s/, ['sql', 'plsql', 'tsql', 'lua', 'haskell']],
+  [/^\s*\/\/|^\s*\*\s|^\s*\/\*(?:(?!\*\/)[^])*(?:\*\/\s*)?$|^[^'"`/]*\s\/\/\s/, ['javascript', 'typescript', 'java', 'kotlin', 'scala', 'groovy', 'csharp', 'go', 'rust', 'php', 'c', 'cpp', 'objc', 'swift', 'dart', 'solidity', 'vue', 'svelte', 'scss', 'less', 'zig', 'prisma']],
+  [/^\s*<!--(?:(?!-->)[^])*(?:-->\s*)?$/, ['html', 'xml', 'vue', 'svelte']],
 ];
-/** The name is in a note that was written on this line, and nowhere else on it. */
-function inNote(line, name, file) {
-  const marks = [...NOTE_IN.filter(([, languages]) => languages.includes(languageOf(file ?? ''))).map(([mark]) => mark), ONLY_IN[languageOf(file ?? '')]].filter(Boolean);
-  const code = withoutTexts(line).replace(/\/\*[^]*?\*\/|<!--[^]*?-->/g, (note) => ' '.repeat(note.length));
-  const from = Math.min(...marks.map((mark) => mark.exec(code)?.index ?? Infinity));
-  if (from === Infinity) return code !== withoutTexts(line) && !code.trim(); // a note that begins and ends here, and nothing else
-  const named = new RegExp(`\\b${name}\\b`, 'i');
-  return !named.test(code.slice(0, from)) && (!code.slice(0, from).trim() || named.test(code.slice(from)));
-}
+const inNote = (line, name, file) => NOTE_IN.some(([mark, languages]) => {
+  const m = languages.includes(languageOf(file ?? '')) && mark.exec(line);
+  return m && (!/\w/.test(line.slice(0, m[0].search(/\/\/|\/\*|#|--|<!--|\*/))) || !new RegExp(`\\b${name}\\b`, 'i').test(m[0]));
+});
 
 /** The code of the new lines of a file, one block of the change at a time. */
 function atWork({ file, body }) {

@@ -65,7 +65,8 @@ test('files that are new, changed, renamed and gone, as git writes them, with an
   ]) assert.deepEqual(found(rel, text), [], `it was only moved: ${rel}`);
   // Of what goes away, everything counts.
   const swapped = (before, after) => scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${before}\n+${after}\n`).findings.length;
-  for (const [before, after] of [['app.use(requireAuth); // requireAuth', '// requireAuth'], ['; app.use(requireAuth)', '// requireAuth'], ['i-- && requireAuth()', '// requireAuth'], ['<!-- a --> {requireAuth()}', '// requireAuth'],
+  for (const [before, after] of [['if (/[//]/.test(url)) requireAuth(app);', '// requireAuth'], ['x = /a//b; requireAuth(app); // requireAuth', '// requireAuth'], ['*/ app.use(requireAuth);', '// requireAuth'], ["use('requireAuth'); // requireAuth", '// requireAuth'],
+    ['go(requireAuth) // why', '// requireAuth'], ['go(requireAuth);', 'go(`${/[{]/.test(a)} requireAuth`);'], ['app.use(requireAuth); // requireAuth', '// requireAuth'], ['; app.use(requireAuth)', '// requireAuth'], ['i-- && requireAuth()', '// requireAuth'], ['<!-- a --> {requireAuth()}', '// requireAuth'],
     ['go(`${pick({ a: 1 }, requireAuth)}`);', 'go("requireAuth");'], ['x`; app.use(requireAuth);', 'go("requireAuth");'], ["app.use('/api/*', requireAuth);", '// requireAuth'], ["app.use('#', requireAuth);", '// requireAuth'], ['app.use(requireAuth);', '//\u2028 requireAuth'], ['app.use(requireAuth);', 'go(`requireAuth`);'],
     ['app.use(requireAuth);', 'go(`x requireAuth'], ["app.use(requireAuth);", "go('requireAuth');"], ['app.use(requireAuth);', '// a\r requireAuth']]) assert.equal(swapped(before, after), 1, `${before} -> ${after}`);
   for (const line of ['app.use(/* first */ requireAuth);', 'const n = 2 * requireAuth.length;', 'x = 1 // requireAuth']) {
