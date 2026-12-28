@@ -64,6 +64,9 @@ test('files that are new, changed, renamed and gone, as git writes them, with an
     ['other.py', 'def f():\n    """Who may."""\n    requireAuth(app)\n'],
   ]) assert.deepEqual(found(rel, text), [], `it was only moved: ${rel}`);
   // Of what goes away, everything counts.
+  const swapped = (before, after) => scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${before}\n+${after}\n`).findings.length;
+  for (const [before, after] of [["app.use('/api/*', requireAuth);", '// requireAuth'], ["app.use('#', requireAuth);", '// requireAuth'], ['app.use(requireAuth);', '//\u2028 requireAuth'], ['app.use(requireAuth);', 'go(`requireAuth`);'],
+    ['app.use(requireAuth);', 'go(`x requireAuth'], ["app.use(requireAuth);", "go('requireAuth');"], ['app.use(requireAuth);', '// a\r requireAuth']]) assert.equal(swapped(before, after), 1, `${before} -> ${after}`);
   for (const line of ['app.use(/* first */ requireAuth);', 'const n = 2 * requireAuth.length;', 'x = 1 // requireAuth']) {
     assert.deepEqual(scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${line}\n+go();\n`).findings.map((x) => x.kind), ['weakened-security'], line);
   }
@@ -73,7 +76,7 @@ test('files that are new, changed, renamed and gone, as git writes them, with an
   // What was there only as a name between quotes may come back as one.
   assert.deepEqual(scanDiff("--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-const b = require('bcrypt');\n+import b from 'bcrypt';\n").findings, []);
   // And a note may be written again.
-  for (const [before, after] of [['go(); // escape the text', 'go(1); // escape the text'], ['// escape it', '// escape it twice']]) assert.deepEqual(scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${before}\n+${after}\n`).findings, [], after);
+  for (const [before, after] of [['go(); // escape the text', 'go(1); // escape the text'], ['// escape it', '// escape it twice'], ['a = `<b>${escape(x)}</b>`;', 'a = `<i>${escape(x)}</i>`;'], ['  <b>${escape(x)}</b>', '  <i>${escape(x)}</i>`;'], ['  "authorization": 1,', '    "authorization": 1,']]) assert.deepEqual(scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${before}\n+${after}\n`).findings, [], after);
 });
 
 test('code that git was told not to show is refused, a picture is not', () => {
