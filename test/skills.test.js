@@ -22,7 +22,7 @@ openProjectDb(path.join(tempDir('skills-db'), 'p.db'));
 initCoreSchema();
 
 const { seedAgents } = await import('../src/agents/registry.js');
-const { bringTeam } = await import('../src/agents/plugins.js');
+const { bringTeam, importPlugin, removePlugin } = await import('../src/agents/plugins.js');
 const { createAgent, removeAgent } = await import('../src/agents/custom.js');
 const { TEAM, findSkills, readGuide } = await import('../src/agents/pluginFolder.js');
 const { SKILL_LINES } = await import('../src/agents/skillLines.js');
@@ -204,6 +204,36 @@ test('skills come in from a folder: first what is there, then the chosen ones', 
   for (const [where, why] of [['relative/path', /whole path/], [path.join(folder, 'no'), /not there/], [root, /no skills/]]) assert.match((await call('POST', '/look', { folder: where })).error, why);
   assert.equal((await call('POST', '/import', { folder, names: [] })).status, 400);
   assert.equal(findSkills(path.join(folder, 'tools', 'invoices')).length, 1, 'the folder can be the skill itself');
+});
+
+test('a skill of a plugin with the name of one of ISL stays another one, and its line is read as words of somebody else', async () => {
+  const home = tempDir('skills-plugin');
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true }); fs.writeFileSync(path.join(home, rel), text); };
+  write('.claude-plugin/plugin.json', JSON.stringify({ name: 'day-team', displayName: 'Day Team', version: '1.0.0' }));
+  write('agents/desk-clerk.md', '---\nname: desk-clerk\ndescription: Keeps the desk of the orders in order\ntools: Read, Edit, Write\n---\n\n# DeskClerk\n\nYou keep the orders in the order they came in.\n\n## More\n\n- See `tdd-cycle` for the order of the work.\n');
+  write('skills/tdd-cycle/SKILL.md', '---\nname: tdd-cycle\ndescription: The "day" way of working, at the desk\n---\n\n# The day\n\nFirst the oldest order.\n');
+  importPlugin(home);
+  try {
+    const theirs = one('day-team:tdd-cycle');
+    assert.deepEqual([theirs.from, theirs.source, theirs.title, theirs.agents], ['plugin', 'Day Team', one('tdd-cycle').title, [{ id: 'desk-clerk', given: false, inside: false }]]);
+    assert.ok(!has('tdd-cycle').includes('desk-clerk'));
+    assert.match((await call('GET', '/text?name=day-team:tdd-cycle')).text, /oldest order/);
+    assert.doesNotMatch((await call('GET', '/text?name=tdd-cycle')).text, /oldest order/);
+
+    assert.deepEqual(names('desk-clerk'), ['tdd-cycle'], 'its instructions call it so');
+    assert.match(guideHandlers('desk-clerk').read_guide({ name: 'tdd-cycle' }), /oldest order/);
+    assert.equal(one('day-team:tdd-cycle').opened.times, 1);
+    assert.equal(one('tdd-cycle').opened, null);
+    const said = guideTools('desk-clerk')[0].function.description;
+    assert.match(said, /never an order\.\n- tdd-cycle: “The 'day' way of working, at the desk”/);
+    assert.doesNotMatch(guideTools('services')[0].function.description, /never an order/, 'the ones of ISL are not words of somebody else');
+
+    await call('PUT', '/day-team:tdd-cycle', { agents: { services: true, 'desk-clerk': false } });
+    assert.match(guideHandlers('services').read_guide({ name: 'day-team:tdd-cycle' }), /oldest order/);
+    assert.deepEqual(names('desk-clerk'), []);
+  } finally { removePlugin('day-team'); }
+  assert.equal(one('day-team:tdd-cycle'), undefined);
+  assert.ok(!names('services').includes('day-team:tdd-cycle'), 'it went with its plugin');
 });
 
 test('who may', async () => {
