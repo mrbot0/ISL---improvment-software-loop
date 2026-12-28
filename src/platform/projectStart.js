@@ -43,6 +43,8 @@ export async function firstCommit(folder, { branch = 'main', message = 'First co
   await git(['-c', 'core.safecrlf=false', 'add', '-A'], folder);
   const listed = async () => (await git(['ls-files', '-z'], folder)).split('\0').filter(Boolean);
   const secrets = (await listed()).filter((f) => isSecret(f));
+  // By name too: the patterns tell .ENV from .env where the disk does, and the next `git add` would take it.
+  if (secrets.length) fs.appendFileSync(where, `${secrets.filter((f) => !/[\r\n]/.test(f)).map((f) => `/${f.replace(/[\\*?[ ]/g, '\\$&')}`).join('\n')}\n`);
   for (let i = 0; i < secrets.length; i += 100) await git(['rm', '-q', '--cached', '--', ...secrets.slice(i, i + 100).map((f) => `:(literal)${f}`)], folder);
   await git([...AS_ISL, 'commit', '-q', '--allow-empty', '-m', message], folder);
   return { files: (await listed()).length, leftOut: secrets };
