@@ -4,7 +4,7 @@ import {
   scanRepoSecrets,
 } from '../../core/governance.js';
 import { companyRules } from '../../core/companyRules.js';
-import { limitsOf, limitsIn, withUse } from '../../core/spendingLimits.js';
+import { allLimits, limitsOf, limitsIn, withUse } from '../../core/spendingLimits.js';
 import { masker } from '../../core/mask.js';
 import { licenceInventory } from '../../core/licences.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
@@ -165,14 +165,17 @@ export function mountGovernanceRoutes(app, { wrap }) {
   /* ------------------------------ egress firewall ------------------------------ */
 
   // The data boundary: which models ISL may talk to, and the immutable record of what it sent.
-  // The names of the customers are for whoever may write them. The others see how many there are.
-  const policyFor = (user, policy) => ({ ...policy, alsoHide: can(ACTIVE_PROJECT_ID, user, 'governance.write') ? policy.alsoHide : [], hiddenNames: policy.alsoHide.length });
+  // It is one for all the projects, so a role in one of them is not enough to change it. The names of the customers are
+  // for whoever may write them: the others see how many there are.
+  const ofTheCompany = (req) => !req.key && hasRight(req.user, 'company.rules');
+  const policyFor = (req, policy) => ({ ...policy, alsoHide: ofTheCompany(req) ? policy.alsoHide : [], hiddenNames: policy.alsoHide.length });
   app.get('/api/governance/egress', wrap((req, res) => {
     const policy = egressPolicy();
     const active = remoteByDefault();
     const current = classifyHost(active ? llm.baseUrl : ollama.host);
     res.json({
-      policy: policyFor(req.user, policy),
+      policy: policyFor(req, policy),
+      mayChange: ofTheCompany(req),
       modes: EGRESS_MODES,
       // What the CURRENT configuration would do — an operator should not have to simulate a call
       // to discover that their provider is about to be refused.
@@ -190,9 +193,9 @@ export function mountGovernanceRoutes(app, { wrap }) {
     });
   }));
 
-  app.post('/api/governance/egress', wrap((req, res) => {
+  app.post('/api/governance/egress', requireRight('company.rules'), wrap((req, res) => {
     const actor = req.user?.email || req.user?.id || 'system';
-    res.json(policyFor(req.user, setEgressPolicy(req.body || {}, actor)));
+    res.json(policyFor(req, setEgressPolicy(req.body || {}, actor)));
   }));
 
   app.get('/api/governance/egress/ledger', wrap((req, res) => {
@@ -220,7 +223,8 @@ export function mountGovernanceRoutes(app, { wrap }) {
     const { text = '' } = req.body || {};
     const r = redactText(String(text).slice(0, 100_000));
     const { maskPeople, alsoHide } = egressPolicy();
-    const hidden = masker(alsoHide);
+    // Who may not read the names of the customers could find them here, one try at a time.
+    const hidden = masker(ofTheCompany(req) ? alsoHide : []);
     res.json({ redacted: maskPeople ? hidden.mask(r.text) : r.text, redactions: r.count, masked: hidden.count });
   }));
 
@@ -300,6 +304,9 @@ export function mountGovernanceRoutes(app, { wrap }) {
 
   /* ---------------------------- cost & capacity governance --------------------------- */
 
+  // A limit in money is only as good as the prices: once the company set one, so are they the company's.
+  const mayChangeRates = (req) => can(ACTIVE_PROJECT_ID, req.user, 'budget.write') && (ofTheCompany(req) || !allLimits().some((l) => l.cost != null));
+
   // What ISL has consumed this period, whether a budget threshold is breached, and the forecast.
   app.get('/api/governance/cost', wrap((req, res) => {
     const state = budgetState();
@@ -313,6 +320,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
       // The limits the company set for whoever asks, with their groups, and for this project.
       limits: { yours: limitsOf(req.user?.id).map((l) => withUse(l, costOf)), project: limitsIn(ACTIVE_PROJECT_ID).map((l) => withUse(l, costOf)) },
       rates: getRates(),
+      mayChangeRates: mayChangeRates(req),
       breakdown: {
         byPurpose: usageBreakdown({ groupBy: 'purpose', since }),
         byModel: usageBreakdown({ groupBy: 'model', since }),
@@ -335,6 +343,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
     if (!can(ACTIVE_PROJECT_ID, req.user, 'budget.write')) {
       return res.status(403).json({ error: 'your role in this project cannot change rates' });
     }
+    if (!mayChangeRates(req)) return res.status(403).json({ error: 'The company set limits in money, and the prices decide when they are reached: only who sets the company rules can change them.' });
     res.json(setRates(req.body || {}, actor));
   }));
 

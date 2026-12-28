@@ -27,8 +27,8 @@ export default function DataEgress({ toast, canWrite = true, can = () => true })
       <Resource {...res} rows={5} isEmpty={(d) => !d?.policy}>
         {(d) => (
           <>
-            <Rules data={d} toast={toast} canWrite={canWrite} />
-            <Preview toast={toast} />
+            <Rules data={d} toast={toast} canWrite={canWrite && d.mayChange} />
+            <Preview toast={toast} notShown={!d.mayChange && d.policy.maskPeople && d.policy.hiddenNames > 0} />
             {can('audit.read') && <Ledger data={d} toast={toast} canWrite={canWrite} />}
           </>
         )}
@@ -55,6 +55,7 @@ function Rules({ data, toast, canWrite }) {
       state={<State ok={current.wouldBeAllowed}>{current.destination === 'local' ? tr('stays on this machine') : tr('goes to {host}', { host: current.host })}</State>}
     >
       {confirmUI}
+      {!data.mayChange && <Note>{tr('These rules are the same for every project: only who sets the company rules can change them.')}</Note>}
       {!current.wouldBeAllowed && <Note tone="bad" role="alert">{tr('The model in use is on {host}, and these rules refuse it: no agent can work until you change one of the two.', { host: current.host })}</Note>}
       <Choices
         legend={tr('Where your code may go')}
@@ -88,7 +89,7 @@ function Rules({ data, toast, canWrite }) {
   );
 }
 
-function Preview({ toast }) {
+function Preview({ toast, notShown }) {
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState(null);
   const [busy, act] = useAction(toast);
@@ -99,6 +100,7 @@ function Preview({ toast }) {
         <Field label={tr('Text to try')}>
           <textarea className="input font-mono" rows={3} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); setAnswer(null); }} />
         </Field>
+        {notShown && <p className="text-[11px] text-slate-500">{tr('The words the company added are hidden too, but this page does not say which.')}</p>}
         <button type="submit" className="btn-ghost" disabled={busy || !text.trim()}>{tr('Try')}</button>
       </form>
       {answer && (

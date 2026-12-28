@@ -37,6 +37,26 @@ function isIban(s) {
   for (const c of code.slice(4) + code.slice(0, 4)) rest = Number(`${rest}${Number.parseInt(c, 36)}`) % 97;
   return rest === 1;
 }
+/** How long an account number is in each country. */
+const IBAN = Object.fromEntries(('NO15 BE16 DK18 FI18 FK18 FO18 GL18 NL18 SD18 MK19 SI19 AT20 BA20 EE20 KZ20 LT20 LU20 MN20 XK20 CH21 HR21 LI21 LV21 BG22 BH22 CR22 DE22 GB22 GE22 IE22 ME22 RS22 VA22 '
+  + 'AE23 GI23 IL23 IQ23 OM23 SO23 TL23 AD24 CZ24 ES24 MD24 PK24 RO24 SA24 SE24 SK24 TN24 VG24 LY25 PT25 ST25 IS26 TR26 BI27 DJ27 FR27 GR27 IT27 MC27 MR27 SM27 AL28 AZ28 BY28 CY28 DO28 GT28 HN28 HU28 LB28 NI28 PL28 SV28 '
+  + 'BR29 EG29 PS29 QA29 UA29 JO30 KW30 MU30 YE30 MT31 SC31 LC32 RU33').split(' ').map((c) => [c.slice(0, 2), Number(c.slice(2))]));
+
+/*
+ * What looks like one can hold more than one thing: a card and the date it ends, an account and the amount. The whole
+ * is then not a card, and the card would leave as it is. These give back the beginning that really is one, or null.
+ */
+function longest(s, is) {
+  for (let end = s.length; end > 0; end = s.slice(0, end).search(/[ .()-]+[^ .()-]*$/)) if (is(s.slice(0, end))) return s.slice(0, end);
+  return null;
+}
+function ibanAt(s, at, text) {
+  let end = 0;
+  for (let n = 0; n < IBAN[s.slice(0, 2)] && end < s.length; end++) if (s[end] !== ' ') n++;
+  if (end && isIban(s.slice(0, end))) return s.slice(0, end);
+  return isIban(s) && !/[A-Z0-9]/.test(text[at + s.length] ?? '') ? s : null;
+}
+const whole = (is) => (s, at, text) => (is(s, at, text) ? s : null);
 
 /** The last letter of an Italian tax code follows from the others. */
 const ODD = [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23];
@@ -65,17 +85,18 @@ function isPublicAddress(s) {
 /** An added line of a diff begins with a plus too: a bare number after it is a number. */
 const isPhone = (s, at, text) => { const n = digits(s).length; return n >= 8 && n <= 15 && (/[ ().-]/.test(s) || (at > 0 && text[at - 1] !== '\n')); };
 
-/** `[kind, what it looks like, is it really one?]`, the most particular first. Each one can begin only where a word does. */
+/** `[kind, what it looks like, how much of it really is one]`, the most particular first. Each one can begin only where a word does. */
 const KINDS = [
-  ['IBAN', /(?<![A-Z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?![A-Z0-9])/g, isIban],
-  ['CARD', /(?<![\w.-])\d(?:[ -]?\d){12,18}(?![\w-]|\.\d)/g, isCard],
-  ['TAXCODE', /(?<![A-Z0-9])[A-Z]{6}[\dLMNP-V]{2}[A-EHLMPRST][\dLMNP-V]{2}[A-Z][\dLMNP-V]{3}[A-Z](?![A-Z0-9])/gi, isTaxCode],
-  ['SSN', /(?<![\w-])(?!000|666|9)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\w-])/g, () => true],
-  ['EMAIL', /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@(?:[\p{L}\p{N}-]{1,63}\.){1,8}[\p{L}]{2,24}(?![\p{L}\p{N}-])/gu, isSomebody],
-  ['PHONE', /(?<![\w+])\+\d{1,3}(?:[ .-]?\(?\d{1,4}\)?){2,6}(?!\w)/g, isPhone],
-  ['PHONE', /(?<![\w.-])(?:\(\d{3}\) ?|\d{3}-)\d{3}-\d{4}(?![\w-])/g, () => true],
-  ['PHONE', /(?<![\w.-])3\d{2}[ /-]\d{3} ?\d{3,4}(?![\w-])/g, () => true],
-  ['ADDRESS', /(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)/g, isPublicAddress],
+  ['IBAN', /(?<![A-Z0-9])[A-Z]{2} ?\d{2}(?: ?[A-Z0-9]){11,30}/g, ibanAt],
+  // In groups of four digits or more: a drawing is made of lists of small numbers, and one in ten would be a card.
+  ['CARD', /(?<![\w.]|[A-Za-z_]-)\d{4,19}(?:[ -]\d{4,15}){0,4}(?:[ -]\d{1,3})?(?!\w|\.\d)/g, (s) => longest(s, isCard)],
+  ['TAXCODE', /(?<![A-Z0-9])[A-Z]{6}[\dLMNP-V]{2}[A-EHLMPRST][\dLMNP-V]{2}[A-Z][\dLMNP-V]{3}[A-Z](?![A-Z0-9])/gi, whole(isTaxCode)],
+  ['SSN', /(?<![\w-])(?!000|666|9)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\w-])/g, (s) => s],
+  ['EMAIL', /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@(?:[\p{L}\p{N}-]{1,63}\.){1,8}[\p{L}]{2,24}(?![\p{L}\p{N}-])/gu, whole(isSomebody)],
+  ['PHONE', /(?<![\w+])\+\d{1,3}(?:[ .-]?\(?\d{1,4}\)?){2,6}(?!\w)/g, (s, at, text) => longest(s, (part) => isPhone(part, at, text))],
+  ['PHONE', /(?<![\w.-])(?:\(\d{3}\) ?|\d{3}-)\d{3}-\d{4}(?![\w-])/g, (s) => s],
+  ['PHONE', /(?<![\w.-])3\d{2}[ /-]\d{3} ?\d{3,4}(?![\w-])/g, (s) => s],
+  ['ADDRESS', /(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)/g, whole(isPublicAddress)],
 ];
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
@@ -103,7 +124,7 @@ export function masker(alsoHide = []) {
   const values = new Map(); // name → what it stands for
   const names = new Map();
   const own = ofTheCompany(alsoHide);
-  const kinds = own ? [['HIDDEN', own, () => true], ...KINDS] : KINDS;
+  const kinds = own ? [['HIDDEN', own, (s) => s], ...KINDS] : KINDS;
   let count = 0;
 
   function hide(kind, value) {
@@ -125,11 +146,21 @@ export function masker(alsoHide = []) {
     return out + work(text.slice(from));
   };
 
-  const mask = (text) => kinds.reduce((t, [kind, looks, really]) => outsideNames(t, (piece) => piece.replace(looks, (m, ...rest) => {
-    const text = rest.findLast((x) => typeof x === 'string');
-    const at = rest.findLast((x) => typeof x === 'number');
-    return really(m, at, text) ? hide(kind, m) : m;
-  })), String(text ?? ''));
+  /** Where what looks like one is not, another may begin inside it: a row number, and then a card. */
+  function hideAll(text, [kind, looks, real]) {
+    let out = '';
+    let from = 0;
+    looks.lastIndex = 0;
+    for (let m = looks.exec(text); m; m = looks.exec(text)) {
+      const value = real(m[0], m.index, text);
+      if (value) {
+        out += text.slice(from, m.index) + hide(kind, value);
+        from = looks.lastIndex = m.index + value.length;
+      } else looks.lastIndex = m.index + (text.codePointAt(m.index) > 0xffff ? 2 : 1);
+    }
+    return out + text.slice(from);
+  }
+  const mask = (text) => kinds.reduce((t, kind) => outsideNames(t, (piece) => hideAll(piece, kind)), String(text ?? ''));
 
   const restore = (text) => (values.size && text ? String(text).replace(NAME, (m) => values.get(m.toUpperCase()) ?? m) : text);
   const restoreAll = (v) => {

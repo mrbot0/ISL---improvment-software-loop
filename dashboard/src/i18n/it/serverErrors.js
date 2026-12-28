@@ -362,4 +362,5 @@ export default {
   'Write how many hours there are to decide, from 1 to 720.': 'Scrivi quante ore ci sono per decidere, da 1 a 720.',
   'This person cannot decide on this change: they have no right to, they wrote it, or they already approved it.': 'Questa persona non può decidere su questa modifica: non ne ha il permesso, l\'ha scritta lei o l\'ha già approvata.',
   'Somebody else changed this meanwhile. Look at it again.': 'Nel frattempo qualcun altro l\'ha cambiata. Guardala di nuovo.',
+  'The company set limits in money, and the prices decide when they are reached: only who sets the company rules can change them.': 'L\'azienda ha messo limiti in denaro, e sono i prezzi a decidere quando si raggiungono: può cambiarli solo chi decide le regole aziendali.',
 };

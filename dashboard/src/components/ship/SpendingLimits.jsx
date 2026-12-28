@@ -74,6 +74,7 @@ function Form({ data, onSaved }) {
                 <p className={`text-[11px] ${now.reached ? 'text-rose-300' : 'text-slate-500'}`}>
                   {now.reached && <><Icon name="alert" /> {tr('Reached.')} </>}
                   {tr('Used so far: {n} tokens', { n: count(now.used.tokens) })}{data.anyPrice && <> · {money(now.used.cost, data.currency)}</>}
+                  {data.anyPrice && r.cost !== '' && now.used.unpriced > 0 && <span className="text-amber-300"> {now.used.unpriced === 1 ? tr('1 call has no price: its cost is not included.') : tr('{n} calls have no price: their cost is not included.', { n: now.used.unpriced })}</span>}
                 </p>
               )}
             </li>

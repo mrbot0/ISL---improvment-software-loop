@@ -39,7 +39,16 @@ test('people, cards and accounts are hidden, and what only looks like them is no
     ['TAXCODE', 'cf=RSSMRA85T10A562S'], ['SSN', 'ssn 078-05-1120'], ['PHONE', 'call +39 333 123 4567'], ['PHONE', '(212) 555-0142'], ['ADDRESS', 'from 93.184.216.34'],
   ]) assert.match(hides(text), new RegExp(`MASKED_${kind}_`), text);
 
+  // What follows may be another number, and must not make a card or an account look like neither.
+  for (const [text, out] of [
+    ['4111 1111 1111 1111 12/27 123', /^MASKED_CARD_\w{6} 12\/27 123$/], ['99 4111 1111 1111 1111 12', /^99 MASKED_CARD_\w{6} 12$/], ['1234 5678 4111-1111-1111-1111', /^1234 5678 MASKED_CARD_\w{6}$/],
+    ['3782 822463 10005 0129', /^MASKED_CARD_\w{6} 0129$/], ['4111111111111111 5500000000000004', /^MASKED_CARD_\w{6} MASKED_CARD_\w{6}$/],
+    ['ES91 2100 0418 4502 0005 1332 EUR 1500', /^MASKED_IBAN_\w{6} EUR 1500$/], ['DE89370400440532013000 PAID 2026', /^MASKED_IBAN_\w{6} PAID 2026$/], ['IT60 X 05428 11101 000000123456 EUR', /^MASKED_IBAN_\w{6} EUR$/],
+    ['ES9121000418450200051332 DE89370400440532013000', /^MASKED_IBAN_\w{6} MASKED_IBAN_\w{6}$/], ['+39 333 1234567 1500 EUR', /^MASKED_PHONE_\w{6} 1500 EUR$/],
+  ]) assert.match(hides(text), out, text);
+
   for (const text of [
+    'd="M10 20 30 40 50 60 70 80 45 32 12 5 3 9"', 'id-5500000000000004', '0.5500000000000004', '\u{1F600}\u{1F600} caf\u00e9@',
     'user@example.com', 'a@b.test', 'git@github.com:org/repo.git', 'logo@2x.png', '127.0.0.1:3000 and 192.168.1.20', 'const n = 4111111111111112;', '2026-12-27T10:15:30.000Z', 'v1.20.3', '0.0.0.0',
     'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', 'sha 9f3341bcc18e8f148ada7116bd7d6a035b1fe2a3', '+1234567890\n+987', 'width: 1024px; z-index: 2147483647', 'RSSMRA85T10A562X', 'AB12 CD34',
   ]) assert.equal(hides(text), text, text);

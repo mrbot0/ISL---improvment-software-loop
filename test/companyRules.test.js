@@ -16,6 +16,7 @@ const { createProject } = await import('../src/platform/projects.js');
 const { listAudit, pdb } = await import('../src/platform/platformDb.js');
 const { createGroup, setMember } = await import('../src/platform/groups.js');
 const users = await import('../src/platform/users.js');
+const { grantRole } = await import('../src/platform/rbac.js');
 const gov = await import('../src/core/governance.js');
 const policy = await import('../src/core/policy.js');
 const coverage = await import('../src/iteration/changedLineCoverage.js');
@@ -212,4 +213,32 @@ test('who asked follows the work, and what goes on by itself is on nobody', asyn
   assert.equal(row.get().person, 'p1');
   cost.recordUsage({ purpose: 'x' });
   assert.equal(row.get().person, null);
+});
+
+test('what is one for every project is not changed, nor read, with a role in one of them', async () => {
+  const [boss, owner] = [person({ role: 'admin' }), person()];
+  const its = person({ rights: ['company.rules'] });
+  for (const u of [owner, its]) grantRole(config.ACTIVE_PROJECT_ID, u.id, 'owner');
+  const egress = '/api/governance/egress';
+  const kept = (await call(boss, 'GET', egress)).body.policy;
+  assert.equal((await call(its, 'POST', egress, { alsoHide: ['Rossi Impianti'] })).body.alsoHide.length, 1);
+  for (const patch of [{ maskPeople: false }, { alsoHide: [] }, { mode: 'any' }]) assert.equal((await call(owner, 'POST', egress, patch)).status, 403, JSON.stringify(patch));
+
+  const seen = (await call(owner, 'GET', egress)).body;
+  assert.deepEqual([seen.mayChange, seen.policy.alsoHide, seen.policy.hiddenNames, seen.policy.maskPeople], [false, [], 1, true]);
+  const tried = async (as) => (await call(as, 'POST', `${egress}/preview`, { text: 'for Rossi Impianti, to anna@azienda.it' })).body;
+  assert.deepEqual([(await tried(owner)).masked, (await tried(its)).masked], [1, 2], 'a name is not found by trying');
+  assert.match((await tried(owner)).redacted, /^for Rossi Impianti, to MASKED_EMAIL_/);
+
+  const rates = '/api/governance/cost/rates';
+  const free = { currency: 'EUR', models: { dear: { inPer1k: 0, outPer1k: 0 } } };
+  await call(boss, 'PUT', '/api/admin/limits', { limits: [{ of: 'person', who: owner.id, period: 'day', tokens: 5 }] });
+  assert.equal((await call(owner, 'POST', rates, free)).status, 200, 'the prices decide nothing of the company yet');
+  await call(boss, 'PUT', '/api/admin/limits', { limits: [{ of: 'person', who: owner.id, period: 'day', cost: 5 }] });
+  assert.equal((await call(owner, 'GET', '/api/governance/cost')).body.mayChangeRates, false);
+  assert.equal((await call(owner, 'POST', rates, free)).status, 403);
+  assert.equal((await call(its, 'POST', rates, free)).status, 200);
+
+  await call(boss, 'PUT', '/api/admin/limits', { limits: [] });
+  assert.equal((await call(boss, 'POST', egress, { alsoHide: kept.alsoHide })).status, 200);
 });

@@ -144,4 +144,6 @@ export default {
   'The company has not approved the model in use': 'L\'azienda non ha approvato il modello in uso',
   'A change has a person who must decide on it': 'Una modifica ha una persona che deve deciderla',
   'The company has not approved {model}, and it is in use': 'L\'azienda non ha approvato {model}, ed è in uso',
+  'These rules are the same for every project: only who sets the company rules can change them.': 'Queste regole sono le stesse per ogni progetto: può cambiarle solo chi decide le regole aziendali.',
+  'The words the company added are hidden too, but this page does not say which.': 'Anche le parole aggiunte dall\'azienda vengono nascoste, ma questa pagina non dice quali.',
 };

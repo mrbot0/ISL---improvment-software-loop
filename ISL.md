@@ -1087,7 +1087,8 @@ in ISL.
 **It fails closed, and the default is closed.** Modes are `local-only` / `approved-vendors` / `any`,
 defaulting to `local-only`, so an install that upgrades into this feature cannot start sending code
 somewhere new. "Local" is decided by the **resolved hostname**, not the provider's name — an Ollama
-on a shared GPU box is remote and treated as remote.
+on a shared GPU box is remote and treated as remote. The policy is one for every project, so changing it takes the right
+`company.rules` (§26) as well as the one to change the rules of the project that is open.
 
 **Redaction reuses the security gate's own rules.** `SECRET_RULES` and `highEntropyLiterals` are
 imported, never copied: a drifted second copy of those patterns is a credential leaving the building.
@@ -1099,8 +1100,8 @@ exported, a customer code in a comment. Before a call to a model on another mach
 cards, bank accounts, tax codes and Internet addresses become a name that says only what kind of thing it was
 (`MASKED_EMAIL_3F9A2C`), the same for the same value within the call, and the answer has the values back before anything is
 done with it. Numbers that have a check digit are recognised by it, and the addresses that belong to nobody are left alone.
-An administrator adds names of customers, or codes where `#` is a digit and `?` a letter (`CUST-######`). The ledger says
-how many were hidden in each call, never which. A change that still has one of those names in it is refused by a gate.
+Who has the right `company.rules` adds names of customers, or codes where `#` is a digit and `?` a letter (`CUST-######`);
+the others see how many there are, not which. The ledger says how many were hidden in each call, never which. A change that still has one of those names in it is refused by a gate.
 **What it cannot do:** recognise the name of a person in a sentence, if nobody wrote it in the list.
 
 **A tripwire sits under the redactor.** Pattern matching only removes what it recognises, and a
@@ -1356,6 +1357,7 @@ left out before saving. Where the code may be sent is another choice (§23).
 
 Every limit a call is under has to allow it, on top of the budget of the whole ISL (§27). What the loop does by itself is on
 nobody's account. A limit in money needs the prices of the models: without them it stops nothing, and the page says so.
+While there is one, the prices can be changed only with the right `company.rules`: whoever sets them decides when it is reached.
 Everybody sees the limits they are under and how much is left (*Policy → Costs*).
 
 ## 27. Cost & capacity governance

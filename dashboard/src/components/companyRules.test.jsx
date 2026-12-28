@@ -165,11 +165,12 @@ describe('the spending limits', () => {
 
   it('are shown to whoever is under them', async () => {
     const reached = { id: 'x', of: 'project', who: 'p', period: 'day', tokens: null, cost: 3, name: 'Shop', used: { tokens: 1, cost: 3 }, reached: true };
-    answers('costGovernance', { ...API_SHAPES.costGovernance, limits: { yours: API_SHAPES.costGovernance.limits.yours, project: [reached] } });
+    answers('costGovernance', { ...API_SHAPES.costGovernance, mayChangeRates: false, limits: { yours: API_SHAPES.costGovernance.limits.yours, project: [reached] } });
     render(<CostBudget />);
     expect(await screen.findByText('48K of 100K tokens')).toBeTruthy();
     expect(screen.getByText('€3.00 of €3.00')).toBeTruthy();
     expect(screen.getByText(/no new run starts here/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Set the prices' })).toBeNull();
   });
 });
 
@@ -188,10 +189,13 @@ describe('people and customers', () => {
 
   it('are counted, not named, for who may only read', async () => {
     const { policy, ...rest } = API_SHAPES.egress;
-    answers('egress', { ...rest, policy: { ...policy, hiddenNames: 3 } });
-    render(<DataEgress canWrite={false} />);
+    answers('egress', { ...rest, mayChange: false, policy: { ...policy, hiddenNames: 3 } });
+    render(<DataEgress />);
     expect(await screen.findByText('3 more words are hidden.')).toBeTruthy();
     expect(screen.queryByLabelText(/^Hide these words too/)).toBeNull();
+    expect(screen.getByLabelText(/^Hide people and customers/)).toBeDisabled();
+    expect(screen.getByText(/only who sets the company rules can change them/)).toBeTruthy();
+    expect(screen.getByText(/this page does not say which/)).toBeTruthy();
   });
 });
 

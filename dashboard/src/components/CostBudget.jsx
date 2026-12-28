@@ -31,7 +31,7 @@ export default function CostBudget({ toast, canWrite = true }) {
       action={canWrite && res.data?.state && !editing && (
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-ghost" onClick={() => setEditing('limits')}><Icon name="edit" /> {tr('Set the limits')}</button>
-          <button type="button" className="btn-ghost" onClick={() => setEditing('prices')}><Icon name="cost" /> {tr('Set the prices')}</button>
+          {res.data.mayChangeRates && <button type="button" className="btn-ghost" onClick={() => setEditing('prices')}><Icon name="cost" /> {tr('Set the prices')}</button>}
         </div>
       )}
     >
