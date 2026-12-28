@@ -52,12 +52,28 @@ test('files that are new, changed, renamed and gone, as git writes them, with an
   }
   const found = (rel, text) => { write(rel, text); git('add', '-A'); const r = scanDiff(git('diff', '--cached', '--no-renames')); git('rm', '-qf', rel); return r.findings.map((x) => x.kind); };
   // A note about it, a test and a comment do not protect anything.
-  for (const [rel, text] of [['why.md', 'requireAuth is gone\n'], ['tests/a.js', 'requireAuth(app);\n'], ['b.js', '// requireAuth(app) was here\n'], ['b.js', 'go();//requireAuth\n'], ['b.js', '/* it was\n requireAuth(app)\n here */\n'], ['b.js', '/* requireAuth(app)\n'], ['b.py', 'go() #requireAuth\n']]) assert.deepEqual(found(rel, text), ['weakened-security'], rel);
-  for (const text of ['requireAuth(app);\n', "const at = 'http://a'; requireAuth(app);\n", '/* who may */ requireAuth(app); // all\n']) assert.deepEqual(found('other.js', text), [], 'it was only moved');
+  for (const [rel, text] of [
+    ['why.md', 'requireAuth is gone\n'], ['tests/a.js', 'requireAuth(app);\n'], ['b.js', '// requireAuth(app) was here\n'], ['b.js', 'go();//requireAuth\n'],
+    ['b.js', '/* it was\n requireAuth(app)\n here */\n'], ['b.js', '/* requireAuth(app)\n'], ['b.js', ' * requireAuth(app)\n'], ['b.js', 'requireAuth(app)\n still a note */\n'],
+    ['b.js', 'const s = "requireAuth(app)";\n'], ['b.js', 'const r = /`/;\n// requireAuth(app)\nconst q = `x`;\n'], ['b.py', 'go() #requireAuth\n'], ['b.py', '"""\nrequireAuth(app)\n"""\n'],
+    ['b.tf', '// requireAuth\n'], ['b.sql', '/* requireAuth */ select 1;\n'], ['b.hs', '{- requireAuth -}\n'], ['b.clj', '(go) ; requireAuth\n'], ['b.erl', 'go() % requireAuth\n'],
+    ['b.vb', "Go() ' requireAuth\n"], ['b.lua', 'go() -- requireAuth\n'], ['b.rs', '/* a /* b */ requireAuth */\n'],
+  ]) assert.deepEqual(found(rel, text), ['weakened-security'], `${rel}: ${text}`);
+  for (const [rel, text] of [
+    ['other.js', 'requireAuth(app);\n'], ['other.js', '/* who may */ requireAuth(app); // all\n'], ['other.js', '/**\n * Who may.\n */\nconst list = a[b[0]];\nrequireAuth(app);\n'],
+    ['other.py', 'def f():\n    """Who may."""\n    requireAuth(app)\n'],
+  ]) assert.deepEqual(found(rel, text), [], `it was only moved: ${rel}`);
   // Of what goes away, everything counts.
   for (const line of ['app.use(/* first */ requireAuth);', 'const n = 2 * requireAuth.length;', 'x = 1 // requireAuth']) {
     assert.deepEqual(scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${line}\n+go();\n`).findings.map((x) => x.kind), ['weakened-security'], line);
   }
+  // The comment a new line falls in was opened before it.
+  const beside = (above, line) => scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1,2 +1,2 @@\n ${above}\n-app.use(requireAuth);\n+${line}\n`).findings.length;
+  assert.deepEqual([beside('/* old', 'app.use(requireAuth);'), beside('/* old */', 'app.use(requireAuth);'), beside('go();', '  app.use(requireAuth, again);')], [1, 0, 0]);
+  // What was there only as a name between quotes may come back as one.
+  assert.deepEqual(scanDiff("--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-const b = require('bcrypt');\n+import b from 'bcrypt';\n").findings, []);
+  // And a note may be written again.
+  for (const [before, after] of [['go(); // escape the text', 'go(1); // escape the text'], ['// escape it', '// escape it twice']]) assert.deepEqual(scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${before}\n+${after}\n`).findings, [], after);
 });
 
 test('code that git was told not to show is refused, a picture is not', () => {

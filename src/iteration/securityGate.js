@@ -74,38 +74,53 @@ function codeOnly(line) {
 }
 
 /**
- * What is at work in the lines a change adds: a name in a comment protects nothing. It is asked only of what comes in.
- * Of what goes away every mention counts, because there a mistake must not let anything through.
- * A comment that is opened and not closed takes the rest with it, for the same reason.
+ * WHAT IS AT WORK IN THE LINES A CHANGE ADDS.
+ *
+ * A protection named in a comment or in a sentence protects nothing. This is no reader of forty languages, and it does not pretend to be: the marks most of
+ * them use are looked for everywhere, also inside a text between quotes. Where it is wrong it is wrong on one side only:
+ * it sees a comment that is not there, the protection counts as gone, and the change is refused.
+ *
+ * The lines around the new ones are read too, because a comment may have been opened before them.
  */
-const HASH = /\.(py|rb|sh|bash|zsh|ya?ml|toml|tf|pl|r|ex|exs|jl|nim|cr|ps1|conf|ini)$|(^|\/)(Dockerfile|Makefile)[^/]*$/i;
-const DASHES = /\.(sql|lua|hs|elm|ada|adb|vhdl?)$/i;
-function atWork(lines, file) {
-  const text = lines.map(codeOnly).join('\n');
-  const hash = HASH.test(file);
-  const dashes = DASHES.test(file);
+const BLOCKS = [['/*', '*/'], ['<!--', '-->'], ['=begin', '=end'], ['"""', '"""'], ["'''", "'''"], ['{-', '-}', 'haskell'], ['<#', '#>', 'powershell'], ['--[[', ']]', 'lua'], ['(*', '*)', 'fsharp']];
+const TO_THE_END = /(?:\/\/|#|--|\*>|^\s*(?:\*|;|%|!|'|"|rem\b)).*$/i;
+/** Marks that are something else in most languages. These, and the blocks that name a language, are looked for only there. */
+const ONLY_IN = { clojure: /;.*$/, erlang: /%.*$/, matlab: /%.*$/, vbnet: /'.*$/, vba: /'.*$/, fortran: /!.*$/, abap: /".*$/ };
+
+const blank = (text) => text.replace(/[^\n]/g, ' ');
+function withoutBlock(text, [open, close]) {
   let out = '';
-  let quote = null;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    const two = text.slice(i, i + 2);
-    if (quote) {
-      if (c === '\\') { out += two; i++; continue; }
-      if (c === quote || (c === '\n' && quote !== '`')) quote = null;
-    } else if (two === '/*' && !hash) {
-      const end = text.indexOf('*/', i + 2);
-      if (end < 0) break;
-      out += ' ';
-      i = end + 1;
-      continue;
-    } else if ((two === '//' && !hash) || (c === '#' && (hash || /\.php$/i.test(file))) || (two === '--' && dashes)) {
-      while (i < text.length && text[i] !== '\n') i++;
-      out += '\n';
-      continue;
-    } else if (c === '"' || c === "'" || c === '`') quote = c;
-    out += c;
+  let i = 0;
+  while (i < text.length) {
+    const from = text.indexOf(open, i);
+    if (open !== close) {
+      // It ends and was not seen beginning: all that comes before is part of it.
+      const stray = text.indexOf(close, i);
+      if (stray >= 0 && (from < 0 || stray < from)) { i = stray + close.length; out = blank(text.slice(0, i)); continue; }
+    }
+    if (from < 0) return out + text.slice(i);
+    const to = text.indexOf(close, from + open.length);
+    // Where the same mark opens and closes, an odd one leaves nobody able to say which side is the text.
+    if (to < 0) return open === close ? blank(text) : out + text.slice(i, from) + blank(text.slice(from));
+    out += text.slice(i, from) + blank(text.slice(from, to + close.length));
+    i = to + close.length;
   }
   return out;
+}
+
+const withoutTexts = (line) => line.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+
+/** The code of the new lines of a file, one block of the change at a time. */
+function atWork({ file, body }) {
+  const language = languageOf(file ?? '');
+  const marks = [TO_THE_END, ONLY_IN[language]].filter(Boolean);
+  const pairs = BLOCKS.filter(([, , only]) => !only || !language || only === language);
+  const blocks = [[]];
+  for (const l of body) { if (l.startsWith('@@ ')) blocks.push([]); else if (l[0] !== '-' && l[0] !== '\\') blocks.at(-1).push(l); }
+  return blocks.flatMap((lines) => {
+    const text = pairs.reduce(withoutBlock, lines.map((l) => codeOnly(l.slice(1))).join('\n')).split('\n');
+    return text.filter((_, i) => lines[i]?.[0] === '+').map((l) => marks.reduce((rest, mark) => rest.replace(mark, ''), l));
+  }).join('\n');
 }
 
 // Shannon entropy (bits/char) — random secrets sit high (~4.5+), English/code low (~3).
@@ -143,7 +158,7 @@ const SHOWN_BY_NOBODY = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|woff2?|ttf|otf
 /** Parse the diff into per-file added/removed lines. */
 function walkDiff(diff) {
   const textOf = (list) => list.map((l) => l.text);
-  return readDiff(diff).map((f) => ({ file: f.path, gone: f.isGone, added: textOf(f.added), removed: textOf(f.removed) }));
+  return readDiff(diff).map((f) => ({ file: f.path, gone: f.isGone, added: textOf(f.added), removed: textOf(f.removed), body: f.body }));
 }
 
 /**
@@ -185,11 +200,16 @@ export function scanDiff(diff) {
     // another one now: in code that runs, not in a note about it.
     if (!isTest) {
       const places = f.gone ? walked.filter((x) => !x.gone && x.file && !TEST_FILE.test(x.file) && isCodeLanguage(languageOf(x.file))) : [f];
-      const now = places.map((x) => atWork(x.added, x.file ?? '')).join('\n');
+      const now = places.map(atWork).join('\n');
+      const called = withoutTexts(now);
+      const written = places.flatMap((x) => x.added).join('\n');
       for (const removed of f.removed) {
         // Match against the CODE on the line, not its rendered prose — see `codeOnly`.
-        const m = codeOnly(removed).match(REMOVED_GUARD_RE);
-        if (m && !new RegExp(`\\b${m[1]}\\b`, 'i').test(now)) {
+        const code = codeOnly(removed);
+        // It has to come back as what it was: called, named between quotes (`require('bcrypt')`), or at least written.
+        const was = atWork({ file: f.file, body: [`+${removed}`] });
+        const [m, back] = [[withoutTexts(was), called], [was, now], [code, written]].map(([text, places]) => [text.match(REMOVED_GUARD_RE), places]).find(([hit]) => hit) ?? [];
+        if (m && !new RegExp(`\\b${m[1]}\\b`, 'i').test(back)) {
           findings.push({ severity: 'critical', kind: 'weakened-security', file: f.file, message: `${f.file}: removes a security control ("${m[1]}") — refuses to weaken security.` });
           break; // one per file is enough
         }
