@@ -185,7 +185,7 @@ describe('a new project', () => {
     await screen.findByRole('button', { name: 'new shop' });
     fireEvent.click(screen.getByRole('button', { name: 'Make it in here' }));
     expect(screen.getByLabelText('Folder to make').value).toBe('C:\\code\\flower-shop');
-    expect(await screen.findByText('This place is free: the software starts here.')).toBeTruthy();
+    expect(await screen.findByText('This place is free: ISL makes the folder here.')).toBeTruthy();
     expect(api.validatePath).toHaveBeenCalledWith('C:\\code\\flower-shop', true);
     fireEvent.change(await screen.findByLabelText(/^What does this software have to do/), { target: { value: 'People order flowers' } });
     expect(await axe(container, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
@@ -196,7 +196,7 @@ describe('a new project', () => {
     fireEvent.click(screen.getByLabelText(/^Have the four online researchers/));
     fireEvent.click(screen.getByRole('button', { name: 'Add the project' }));
     await waitFor(() => expect(api.createProject).toHaveBeenCalledWith({
-      name: 'Flòwer shop', codePath: 'C:\\code\\flower-shop', baseBranch: null, kind: 'new', brief: { answers: { what: 'People order flowers' }, look: true }, startGit: false,
+      name: 'Flòwer shop', codePath: 'C:\\code\\flower-shop', baseBranch: null, kind: 'new', brief: { answers: { what: 'People order flowers' }, look: true }, startGit: false, from: 'here', remote: null,
     }));
     expect(await screen.findByText('Get Flower shop going')).toBeTruthy();
   });
@@ -214,6 +214,45 @@ describe('a new project', () => {
     expect(api.createProject).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Add the project' }));
     await waitFor(() => expect(api.createProject).toHaveBeenCalledWith(expect.objectContaining({ kind: 'existing', startGit: true, brief: { answers: { better: 'It is slow' }, look: false } })));
+  });
+
+  it('whose code is online is copied from there, and what goes wrong stays on the page', async () => {
+    api.validatePath.mockResolvedValue({ fresh: true });
+    api.createProject.mockRejectedValueOnce(new Error('the token was refused: make a new one'));
+    const { container, unmount } = show();
+    await add();
+    fireEvent.click(screen.getByRole('radio', { name: /^In a repository online/ }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Old shop' } });
+    fireEvent.change(screen.getByLabelText('Folder to make'), { target: { value: '/srv/old' } });
+    fireEvent.change(screen.getByLabelText(/^Project/), { target: { value: ' acme/shop ' } });
+    fireEvent.change(await screen.findByLabelText(/^What do you want to improve/), { target: { value: 'It is slow' } });
+    expect(screen.queryByLabelText(/^Send the changes there/)).toBeNull(); // nothing can be sent without a token
+    fireEvent.change(screen.getByLabelText(/^Token/), { target: { value: 'a-token' } });
+    expect(await axe(container, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
+    fireEvent.click(screen.getByRole('button', { name: 'Add the project' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('the token was refused');
+    expect(api.createProject).toHaveBeenCalledWith(expect.objectContaining({ kind: 'existing', from: 'online', startGit: false, remote: { kind: 'github', place: 'acme/shop', token: 'a-token', requests: true } }));
+    unmount();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    expect(screen.getByLabelText(/^Project/).value).toBe(' acme/shop ');
+    expect(screen.getByLabelText(/^Token/).value).toBe(''); // it is not kept
+  });
+
+  it('that is new can have its repository made', async () => {
+    api.validatePath.mockResolvedValue({ fresh: true });
+    show();
+    await add('A new software');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Flowers' } });
+    fireEvent.change(screen.getByLabelText('Folder to make'), { target: { value: '/srv/flowers' } });
+    fireEvent.change(await screen.findByLabelText(/^What does this software have to do/), { target: { value: 'People order flowers' } });
+    fireEvent.change(screen.getByLabelText('Repository online (optional)'), { target: { value: 'gitlab' } });
+    fireEvent.change(screen.getByLabelText(/^Address, only if/), { target: { value: 'https://git.example.test' } });
+    fireEvent.change(screen.getByLabelText(/^Project/), { target: { value: 'team/flowers' } });
+    fireEvent.change(screen.getByLabelText(/^Token/), { target: { value: 'a-token' } });
+    fireEvent.click(screen.getByLabelText(/^Send the changes there/));
+    fireEvent.click(screen.getByRole('button', { name: 'Add the project' }));
+    await waitFor(() => expect(api.createProject).toHaveBeenCalledWith(expect.objectContaining({ kind: 'new', from: 'here', remote: { kind: 'gitlab', site: 'https://git.example.test', place: 'team/flowers', token: 'a-token', make: true, requests: false } })));
   });
 
   it('in a place that is taken cannot be added, and says why in the language of the page', async () => {

@@ -95,5 +95,6 @@ export default {
   open,
   finish,
   requests,
+  make: (t) => talk(t, 'POST', `${parts(t).home}/_apis/git/repositories?${V}`, { name: decodeURIComponent(parts(t).repo) }),
   git: (t) => ({ url: `${t.site}${parts(t).home}/_git/${parts(t).repo}`, authorization: basic('', t.token) }),
 };

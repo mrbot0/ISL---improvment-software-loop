@@ -7,11 +7,13 @@ import { Resource } from '../Resource.jsx';
 import { Check, Choices, Field, Note } from '../rules/parts.jsx';
 import { Spinner } from '../ui.jsx';
 import FolderField, { useFolderCheck } from './FolderField.jsx';
+import OnlineRepository, { NOWHERE, repositoryOf } from './OnlineRepository.jsx';
 import { Text } from './ProjectForms.jsx';
 
-const EMPTY = { kind: null, name: '', codePath: '', baseBranch: '', answers: {}, look: false, startGit: true };
-/** Ten answers are long to write: they wait here if the page is left, until the project is added or given up. */
+const EMPTY = { kind: null, from: 'here', name: '', codePath: '', baseBranch: '', answers: {}, look: false, startGit: true, remote: NOWHERE };
+/** Ten answers are long to write: they wait here if the page is left, until the project is added or given up. The token does not. */
 let kept = EMPTY;
+const keep = (v) => { kept = { ...v, remote: { ...v.remote, token: '' } }; return v; };
 export const forgetNewProject = () => { kept = EMPTY; };
 
 const folderName = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'new-software';
@@ -20,23 +22,28 @@ const folderName = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '
 export default function NewProject({ root, onClose, onCreated, toast }) {
   const [v, setV] = useState(kept);
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
   const questions = useResource('project-questions', api.projectQuestions);
   const fresh = v.kind === 'new';
-  const folder = useFolderCheck(v.codePath, fresh);
-  const set = (patch) => setV((x) => (kept = { ...x, ...patch }));
-  const answer = (id, text) => setV((x) => (kept = { ...x, answers: { ...x.answers, [id]: text } }));
-  const noHistory = !fresh && ['none', 'empty'].includes(folder.result?.history);
+  const copied = v.kind === 'existing' && v.from === 'online';
+  const made = fresh || copied; // the folder is not there yet: ISL makes it
+  const folder = useFolderCheck(v.codePath, made);
+  const set = (patch) => setV((x) => keep({ ...x, ...patch }));
+  const answer = (id, text) => setV((x) => keep({ ...x, answers: { ...x.answers, [id]: text } }));
+  const noHistory = !made && ['none', 'empty'].includes(folder.result?.history);
 
   const create = async (e) => {
     e.preventDefault();
     setBusy(true);
+    setProblem(null);
     try {
       // What was not looked at yet could need a word of who is adding it: the folder may have no history.
       const found = folder.result ?? await folder.check();
-      if (!folder.result && (found.error || (!fresh && (!found.isDirectory || found.history !== 'ready')))) { setBusy(false); return; }
+      if (!folder.result && (found.error || (!made && (!found.isDirectory || found.history !== 'ready')))) { setBusy(false); return; }
       const project = await api.createProject({
         name: v.name.trim(), codePath: v.codePath.trim(), baseBranch: v.baseBranch.trim() || null, kind: v.kind,
         brief: { answers: v.answers, look: v.look }, startGit: noHistory && v.startGit,
+        from: copied ? 'online' : 'here', remote: repositoryOf(v.remote, { copied, fresh }),
       });
       forgetNewProject();
       invalidateResource('projects');
@@ -44,7 +51,7 @@ export default function NewProject({ root, onClose, onCreated, toast }) {
       toast?.(secrets ? tr('Project added. {n} files that look like secrets were left out of its history.', { n: secrets }) : tr('Project added'), { type: 'success' });
       onCreated({ ...project, look: v.look });
     } catch (err) {
-      toast?.(say(err.message), { type: 'error' });
+      setProblem(err.message); // it stays: what to correct can be anywhere in a long page
       setBusy(false);
     }
   };
@@ -63,9 +70,17 @@ export default function NewProject({ root, onClose, onCreated, toast }) {
         <>
           <div className="grid gap-3 sm:grid-cols-2">
             <Text label={tr('Name')} value={v.name} onChange={(e) => set({ name: e.target.value })} required />
-            <Text label={tr('Base branch (optional)')} value={v.baseBranch} onChange={(e) => set({ baseBranch: e.target.value })} placeholder={fresh ? 'main' : tr('the branch checked out now')} />
+            <Text label={tr('Base branch (optional)')} value={v.baseBranch} onChange={(e) => set({ baseBranch: e.target.value })} placeholder={fresh ? 'main' : copied ? tr('the main one there') : tr('the branch checked out now')} />
+            {v.kind === 'existing' && (
+              <div className="sm:col-span-2">
+                <Choices
+                  legend={tr('Where its code is')} value={v.from} onChange={(from) => set({ from, remote: { ...v.remote, kind: v.remote.kind || (from === 'online' ? 'github' : '') } })}
+                  options={[{ value: 'here', label: tr('In a folder of this computer') }, { value: 'online', label: tr('In a repository online'), hint: tr('GitHub, GitLab, Azure DevOps or Bitbucket: ISL copies it here.') }]}
+                />
+              </div>
+            )}
             <div className="space-y-3 sm:col-span-2">
-              <FolderField label={fresh ? tr('Folder to make') : tr('Code folder')} value={v.codePath} onChange={(codePath) => set({ codePath })} folder={folder} root={root} toMake={fresh ? folderName(v.name) : undefined} />
+              <FolderField label={made ? tr('Folder to make') : tr('Code folder')} value={v.codePath} onChange={(codePath) => set({ codePath })} folder={folder} root={root} toMake={made ? folderName(v.name) : undefined} />
               {noHistory && (
                 <Note tone="warn">
                   <p>{tr('This folder has no history yet, and ISL needs one to work on a branch of its own.')}</p>
@@ -74,6 +89,7 @@ export default function NewProject({ root, onClose, onCreated, toast }) {
               )}
             </div>
           </div>
+          <OnlineRepository value={v.remote} onChange={(remote) => set({ remote })} copied={copied} fresh={fresh} />
           <Resource {...questions} rows={4}>
             {(d) => (
               <fieldset className="space-y-3 border-t border-ink-800 pt-4">
@@ -86,6 +102,8 @@ export default function NewProject({ root, onClose, onCreated, toast }) {
           </Resource>
         </>
       )}
+      {problem && <Note tone="bad" role="alert"><p>{say(problem)}</p></Note>}
+      {busy && v.remote.kind && <p role="status" className="text-right text-[12px] text-slate-400">{copied ? tr('ISL is copying the repository: a big one takes some minutes.') : tr('ISL is speaking with the repository.')}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => { forgetNewProject(); onClose(); }} className="btn-ghost">{tr('Cancel')}</button>
         <button type="submit" disabled={busy || !v.kind || !v.name.trim() || !v.codePath.trim() || folder.refused} className="btn-primary">{busy && <Spinner />} {tr('Add the project')}</button>

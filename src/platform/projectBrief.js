@@ -1,11 +1,13 @@
 import { bringAnswers } from '../context/contextDb.js';
+import { keepTracker, listTrackers } from '../connect/trackers.js';
 import { getSetting } from '../db.js';
 import { addFeature, setFeatureStatus } from '../db_iteration.js';
 import { setGoal } from '../iteration/goal.js';
 import { log } from '../logger.js';
 import { askEverybody, deskClosed } from '../research/desk.js';
-import { pdb } from './platformDb.js';
+import { audit, pdb } from './platformDb.js';
 import { KINDS } from './projectQuestions.js';
+import { unseal } from './secretBox.js';
 
 /**
  * WHAT A PROJECT HAS TO BECOME, ASKED WHEN IT IS ADDED.
@@ -79,6 +81,15 @@ const toLookFor = (kind, a) => cut(flat((kind === 'existing' ? [
   a.like && `Similar to: ${a.like}.`, `What it has to do: ${a.what}`,
 ]).filter(Boolean).join(' ')), 1100);
 
+/** The repository online the project was added with: from now on it is one of its connections, like any other. */
+function connect(remote, project) {
+  if (!remote || listTrackers().some((t) => t.kind === remote.kind && t.site === remote.site && t.place === remote.place)) return;
+  const token = unseal(remote.token);
+  if (!token) { log.warn('project', `the token of ${remote.place} cannot be read: connect it again from the rules`); return; }
+  const t = keepTracker({ ...remote, token });
+  audit('tracker.added', { actor: project.createdBy || 'system', target: String(t.id), detail: { kind: t.kind, place: t.place, requests: t.requests, push: t.push } });
+}
+
 /**
  * The project was just opened: if its answers are still waiting, they go where they are read. Doing it twice changes
  * nothing, so a program that stops in the middle finishes the next time.
@@ -86,10 +97,11 @@ const toLookFor = (kind, a) => cut(flat((kind === 'existing' ? [
 export function useBrief(project) {
   const row = pdb.prepare('SELECT kind, brief FROM projects WHERE id = ?').get(project.id);
   if (!row?.brief || !isKind(row.kind)) return null;
-  const { answers: a, look } = JSON.parse(row.brief);
+  const { answers: a, look, remote } = JSON.parse(row.brief);
   bringAnswers(KINDS[row.kind].filter((q) => a[q.id]).map((q) => ({ question: q.question, answer: a[q.id] })));
   const entries = row.kind === 'new' ? firstVersion(project.name, a) : whatToImprove(a);
   if (!getSetting('projectGoal', null)) setGoal({ text: cut(flat(row.kind === 'new' ? a.what : a.better), 400) });
+  connect(remote, project);
   pdb.prepare('UPDATE projects SET brief = NULL WHERE id = ?').run(project.id);
   let asked = 0;
   if (look) {

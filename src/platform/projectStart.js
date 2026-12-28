@@ -72,20 +72,23 @@ export function emptyOrNew(folder) {
   if (fs.readdirSync(folder).some((f) => f !== '.git')) throw no('There is already something in this folder. Choose an empty one, or a name that is not there yet; or say that the software exists already.', 409);
 }
 
-/** The folder of a software that does not exist yet, ready for its first run. */
-export async function startFromNothing(folder, { name, branch, answers }) {
+/** The folder of a software that does not exist yet, ready for its first run. `then`: what has to succeed too, or nothing is left here. */
+export async function startFromNothing(folder, { name, branch, answers, then = null }) {
   emptyOrNew(folder);
   const made = !there(folder);
+  const hadGit = !!there(path.join(folder, '.git'));
   if (!made && (await historyOf(folder)) === 'ready') throw no('This repository has a history already: say that the software exists already.', 409);
   if (made) fs.mkdirSync(folder);
   try {
     fs.writeFileSync(path.join(folder, 'README.md'), `${readme(name, answers)}\n`, { flag: 'wx' });
     fs.writeFileSync(path.join(folder, '.gitignore'), IGNORED, { flag: 'wx' });
-    return await firstCommit(folder, { branch, message: `${name}: what it has to do` });
+    const git = await firstCommit(folder, { branch, message: `${name}: what it has to do` });
+    await then?.();
+    return git;
   } catch (err) {
     // A folder left half made would be refused the next time, because there is something in it.
-    if (made) fs.rmSync(folder, { recursive: true, force: true });
-    else for (const f of ['README.md', '.gitignore']) fs.rmSync(path.join(folder, f), { force: true });
+    if (made) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    else for (const f of ['README.md', '.gitignore', ...(hadGit ? [] : ['.git'])]) fs.rmSync(path.join(folder, f), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     throw err;
   }
 }

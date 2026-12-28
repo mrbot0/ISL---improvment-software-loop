@@ -51,6 +51,7 @@ export const bitbucket = {
   wrongPlace: 'Write the project as workspace/repository.',
   check: (t) => cloud(t, 'GET', there(t)),
   requests: cloudRequests,
+  make: (t) => cloud(t, 'POST', there(t), { scm: 'git', is_private: true }),
   git: (t) => ({ url: `${t.site}/${t.place}.git`, authorization: basic(t.user ? 'x-bitbucket-api-token-auth' : 'x-token-auth', t.token) }),
 };
 
@@ -105,5 +106,6 @@ export const bitbucketServer = {
   wrongPlace: 'Write the key of the project and the repository, as in SHOP/web.',
   check: (t) => server(t, 'GET', inside(t)),
   requests: serverRequests,
+  make: (t) => server(t, 'POST', `/projects/${enc(split(t).key)}/repos`, { name: split(t).slug, scmId: 'git', public: false }),
   git: (t) => ({ url: `${t.site}/scm/${split(t).key.toLowerCase()}/${split(t).slug}.git`, authorization: `Bearer ${t.token}` }),
 };

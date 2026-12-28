@@ -10,7 +10,7 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 360 backend modules (~65,000 lines), 49 dashboard views and 209
+**Scale, as of 2026-12-28:** 362 backend modules (~65,000 lines), 49 dashboard views and 210
 components (~36,100 lines), 462 HTTP endpoints, 84 database tables, 21 improvement agents and a team of 87,
 18 managers, 53 language toolchain adapters.
 
@@ -1714,8 +1714,8 @@ deliver it, see that ISL has something to say and when, not what. ISL sends only
 
 | | Reports | Pull request | Errors of production |
 |---|---|---|---|
-| GitHub · Azure DevOps | with your label (a tag, on Azure) | yes | |
-| GitLab · Jira | with your label | | |
+| GitHub · GitLab · Azure DevOps | with your label (a tag, on Azure) | yes | |
+| Jira | with your label | | |
 | Bitbucket, in the cloud and Data Center | | yes | |
 | Sentry · Datadog | | | yes |
 | ServiceNow | the change requests of the releases, below | | |
@@ -1734,7 +1734,7 @@ deliver it, see that ISL has something to say and when, not what. ISL sends only
 > their instructions. One that tries to give orders waits for a person. In Jira and Azure DevOps whoever writes a report
 > can also label it, and what an error says can be what a visitor typed: there everything waits for a person unless you
 > decide otherwise. On a project of Azure DevOps or Bitbucket that everybody can see, a remark by somebody who is not among the
-> reviewers waits too. On Bitbucket Data Center every remark on such a project waits, because whoever approves there becomes
+> reviewers waits too, and on GitLab one by somebody who is not at least a reporter of the project. On Bitbucket Data Center every remark on such a project waits, because whoever approves there becomes
 > a reviewer.
 
 **The change request of each release** (`deploy/changeRequests.js`, *Release*). With ServiceNow connected, ISL opens the request in
@@ -1895,6 +1895,20 @@ time, because its database is only made then (`platform/projectBrief.js`):
 `platform/projectStart.js` makes the folder and the first commit. A software that does not exist yet needs a folder that is not
 there, or one with nothing in it. One that was never under git can get its first commit from the form: dependencies, generated
 files and what looks like a secret stay out of it, written in `.git/info/exclude`, so no file of the project is changed.
+**Its repository online** (`platform/projectMaking.js`, `connect/remoteGit.js`) is asked in the same form, for GitHub, GitLab, Azure DevOps
+and Bitbucket:
+
+| The project | What ISL does |
+|---|---|
+| exists online | copies it into a folder of this computer, with its history. Without a token it can copy a public one, and sends nothing back |
+| is in a folder here | sends its base branch if the repository is still empty, and nothing otherwise |
+| is a new software | makes the repository, private, if it is not there and you asked for it; then sends the first commit. One with something in it is refused |
+
+What can be wrong is found before anything is made, and what fails halfway leaves no folder behind. The connection is then one of the
+project, as if it had been added from the rules: its token is encrypted while it waits for the project to be opened, too. Git
+receives the token in its environment, never among its arguments nor in the files of the repository; it follows no redirect, runs no
+hook, and does not use the passwords this computer knows. Submodules are not copied.
+
 Where nothing is written yet the planner decides the layout, new folders included, and the surveyor is not asked to review nothing.
 
 *Needs you* gathers in one list what used to be found by visiting eight pages: releases that went wrong, changes

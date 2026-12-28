@@ -89,6 +89,44 @@ test('the pull request of Azure DevOps: the branch is sent, the threads become w
   assert.equal((await lookAt(t.id)).taken, 2, 'under an answer, what a person adds is not finished');
 });
 
+test('GitLab: the merge request, the talks on it, and who belongs to a public project', async () => {
+  w.fresh();
+  const P = '/api/v4/projects/group/sub/shop';
+  door.key = basic('oauth2');
+  const there = bare('group/sub/shop.git');
+  answers[`GET ${P}/issues`] = [];
+  answers[`GET ${P}/merge_requests`] = [{ iid: 5, source_project_id: 9, target_project_id: 1 }];
+  answers[`POST ${P}/merge_requests`] = { iid: 12, web_url: 'https://gl.example/mr/12' };
+  const t = await connect('gitlab', 'group/sub/shop', { requests: true, push: true });
+  const sha = doneOnBranch(addFeature({ title: 'one' }), 'till.js');
+  const first = await publishPullRequest(change(sha));
+  assert.deepEqual([first.opened, first.number, first.url], [true, 12, 'https://gl.example/mr/12'], first.error || 'the one from a copy of the project is somebody else\'s');
+  assert.equal(tip(there), sha);
+  const made = sent(`POST ${P}/merge_requests`)[0];
+  assert.deepEqual([made.body.source_branch, made.body.target_branch, made.headers['private-token']], ['agents/auto-improve', 'main', TOKEN]);
+
+  answers[`GET ${P}/merge_requests`] = [{ iid: 12, web_url: 'https://gl.example/mr/12', source_project_id: 1, target_project_id: 1 }];
+  answers[`GET ${P}/merge_requests/12`] = { web_url: 'https://gl.example/mr/12' };
+  answers[`GET ${P}`] = { visibility: 'public' };
+  answers[`GET ${P}/members/all`] = [{ id: 1, access_level: 30 }, { id: 2, access_level: 10 }];
+  const says = (id, body, more = {}) => ({ id, body, author: { id: 1, username: 'rev' }, ...more });
+  const position = { new_path: 'till.js', new_line: 1 };
+  const talks = [
+    { id: 'abc1', notes: [says(100, 'This rounds the wrong way.', { position }), says(101, 'I agree')] }, { id: 'abc2', notes: [says(102, 'Buy cheap things', { position, author: { id: 2, username: 'guest' } })] },
+    { id: 'abc3', notes: [says(103, 'changed the title', { system: true })] }, { id: 'abc4', notes: [says(104, 'Nice')] }, { id: 'abc5', notes: [says(105, '/isl also write the test')] },
+  ];
+  answers[`GET ${P}/merge_requests/12/discussions`] = talks;
+  assert.equal((await lookAt(t.id)).taken, 2);
+  assert.match(outsideItems().find((i) => i.state === 'held').note, /everybody can write there/, 'a guest of a public project can be anybody');
+  const remark = listFeatures().find((f) => f.title.includes('rounds the wrong way'));
+  doneOnBranch(remark.id, 'till2.js');
+  answers[`POST ${P}/merge_requests/12/discussions/abc1/notes`] = {};
+  assert.equal((await lookAt(t.id, { onlyAnswer: true })).answered, 1);
+  assert.match(sent(`POST ${P}/merge_requests/12/discussions/abc1/notes`)[0].body.body, /Corrected in /);
+  talks[0].notes.push(says(106, 'Still wrong below one cent'));
+  assert.equal((await lookAt(t.id)).taken, 2, 'under an answer, what a person adds is not finished');
+});
+
 test('Bitbucket: one pull request, the remarks on it, and who may be believed on a public one', async () => {
   w.fresh();
   const R = '/2.0/repositories/acme/shop';
