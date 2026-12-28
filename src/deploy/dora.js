@@ -73,7 +73,8 @@ registerSchema(() => {
     title         TEXT,
     by_isl        INTEGER NOT NULL DEFAULT 0,
     agents_json   TEXT,
-    iteration_id  INTEGER
+    iteration_id  INTEGER,
+    taken_back    INTEGER NOT NULL DEFAULT 0  -- undone on this branch afterwards, so it is not out any more
   );
   CREATE INDEX IF NOT EXISTS idx_depcommit_dep ON deployment_commits(deployment_id);
   `);

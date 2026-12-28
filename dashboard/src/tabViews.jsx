@@ -37,6 +37,8 @@ const v = {
   Memory: lazyView(() => import('./views/Memory.jsx')),
   Decisions: lazyView(() => import('./views/Decisions.jsx')),
   Projects: lazyView(() => import('./views/Projects.jsx')),
+  Campaigns: lazyView(() => import('./views/Campaigns.jsx')),
+  Returns: lazyView(() => import('./views/Returns.jsx')),
   Context: lazyView(() => import('./views/Context.jsx')),
   Explorer: lazyView(() => import('./views/Explorer.jsx')),
   Services: lazyView(() => import('./views/Services.jsx')),
@@ -44,6 +46,7 @@ const v = {
   Compliance: lazyView(() => import('./views/Compliance.jsx')),
   Governance: lazyView(() => import('./views/Governance.jsx')),
   Health: lazyView(() => import('./views/Health.jsx')),
+  Debt: lazyView(() => import('./views/Debt.jsx')),
   Analytics: lazyView(() => import('./views/Analytics.jsx')),
   Telemetry: lazyView(() => import('./views/Telemetry.jsx')),
   KPI: lazyView(() => import('./views/KPI.jsx')),
@@ -93,6 +96,8 @@ export const TAB_VIEWS = {
   decisions: (c) => <v.Decisions toast={c.toast} />,
 
   projects: (c) => <v.Projects user={c.user} activeId={c.activeProject?.id} events={c.events} onSwitch={c.switchProject} onNavigate={c.go} toast={c.toast} />,
+  campaigns: (c) => <v.Campaigns toast={c.toast} />,
+  returns: (c) => <v.Returns toast={c.toast} />,
   context: (c) => <v.Context toast={c.toast} events={c.events} />,
   explorer: (c) => full(<v.Explorer proposals={c.proposals} onOpenProposal={c.openProposal} toast={c.toast} />),
   services: (c) => full(<v.Services managers={c.managers} />),
@@ -102,6 +107,7 @@ export const TAB_VIEWS = {
   governance: (c) => <v.Governance toast={c.toast} user={c.user} />,
 
   health: (c) => <v.Health toast={c.toast} />,
+  debt: (c) => <v.Debt toast={c.toast} />,
   analytics: (c) => <v.Analytics metrics={c.metrics} iteration={c.iteration} plans={c.plans} />,
   telemetry: (c) => <v.Telemetry metrics={c.metrics} runs={c.runs} />,
   kpi: (c) => <v.KPI iteration={c.iteration} actions={c.actions} />,

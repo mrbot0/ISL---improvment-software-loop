@@ -25,7 +25,7 @@ const reader = (db) => (sql, ...args) => { try { return db.prepare(sql).get(...a
 export function figuresOf(db, now = Date.now()) {
   const one = reader(db);
   const runs = one(
-    `SELECT COUNT(*) AS n, SUM(status IN ('committed', 'promoted')) AS landed, SUM(status IN ('rolled_back', 'rejected', 'error')) AS failed
+    `SELECT COUNT(*) AS n, SUM(status IN ('committed', 'promoted') AND NOT rolled_back) AS landed, SUM(status IN ('rolled_back', 'rejected', 'error')) AS failed
        FROM iterations WHERE started_at >= ?`, now - WEEK);
   const last = one('SELECT id, status, started_at, finished_at FROM iterations ORDER BY id DESC LIMIT 1');
   const health = one('SELECT score, ts FROM health_snapshots ORDER BY id DESC LIMIT 1');

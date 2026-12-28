@@ -1,7 +1,9 @@
-import { iteration as cfg } from '../config.js';
+import { ACTIVE_PROJECT_ID, iteration as cfg } from '../config.js';
 import { askingGitOnce, git, revParse, branchExists, statusEntries } from '../sandbox/worktree.js';
 import { getQualityGates } from '../core/governance.js';
-import { approvalsHold, releaseHold, reviewRowOf } from '../core/reviewQueue.js';
+import { approvalsHold, ownHold, releaseHold, reviewRowOf } from '../core/reviewQueue.js';
+import { db } from '../db.js';
+import { heldTogether } from '../platform/campaignsDb.js';
 import { getLastDependencyScan } from '../deploy/depScan.js';
 import { audit } from '../platform/platformDb.js';
 import { bus, emit } from '../bus.js';
@@ -203,30 +205,56 @@ export function vulnerabilityHold() {
   return unrated ? `quality gate blockOnHighCve = on: nobody has said how serious some vulnerabilities are (${unrated}), so one of them may be critical` : null;
 }
 
-/** The changes on their way to the base that a policy rule denied, or that too few people approved. */
-function deniedCommits(target) {
+/** Why a commit waits for the same change in other projects, or null. `releasing`: the campaign that is letting them all go now. */
+export function togetherHold(sha, subject, releasing = null) {
+  const run = /^\[ai-iter#(\d+)\]/.exec(subject || '')?.[1] ?? db.prepare('SELECT id FROM iterations WHERE commit_sha = ?').get(sha)?.id;
+  return heldTogether(db, ACTIVE_PROJECT_ID, Number(run), { releasing });
+}
+
+/** A commit can say that it undoes another one; ISL also has to have written that it did. */
+const wasUndone = (row) => !!db.prepare('SELECT rolled_back FROM iterations WHERE id = ?').get(row?.iteration_id ?? null)?.rolled_back;
+
+/** The changes on their way to the base that a policy rule denied, that a person refused, that too few approved, or that others wait for. @param {string} [by] who is about to release them */
+function deniedCommits(target, releasing = null, by = null) {
   let lines;
   try {
-    lines = git(['log', '--format=%H%x1f%s', `${base()}..${target}`]).split('\n').filter(Boolean);
+    lines = git(['log', '--format=%H%x1f%s%x1f%b%x1e', `${base()}..${target}`]).split('\x1e').map((l) => l.trim()).filter(Boolean);
   } catch (error) {
     // Not knowing what is about to be released is not the same as knowing that no rule holds it.
     if (!branchExists(target) && !revParse(target)) return [];
     log.warn('promote', `the changes on their way to ${base()} could not be read: ${error.message}`);
     return [{ sha: String(target).slice(0, 8), title: '', reason: 'not readable by git, so nobody can tell whether a rule holds it back' }];
   }
+  const takenBack = new Set(); // by a commit that goes out with it, the newest first: one that undoes an undoing brings it back
+  for (const line of lines) {
+    const [sha, , body = ''] = line.split('\x1f');
+    if (!takenBack.has(sha)) for (const [, of] of body.matchAll(/This reverts commit ([0-9a-f]{40})/g)) takenBack.add(of);
+  }
   return lines.flatMap((line) => {
     const [sha, subject = ''] = line.split('\x1f');
     const row = reviewRowOf(sha, subject);
     const hold = releaseHold(row);
-    const reason = hold?.override ? hold.reason : approvalsHold(row);
+    const reason = hold?.override ? hold.reason : approvalsHold(row, { undone: takenBack.has(sha) && wasUndone(row) }) ?? ownHold(row, by) ?? togetherHold(sha, subject, releasing);
     return reason ? [{ sha: sha.slice(0, 8), title: subject, reason }] : [];
   });
 }
 
 /** What a person has to override to release up to `target`, in sentences. */
-function releaseHolds(target = cfg.workBranch) {
+function releaseHolds(target = cfg.workBranch, releasing = null, by = null) {
   const vulnerable = vulnerabilityHold();
-  return [...deniedCommits(target).map((d) => `${d.sha} is ${d.reason}`), ...(vulnerable ? [vulnerable] : [])];
+  return [...deniedCommits(target, releasing, by).map((d) => `${d.sha} is ${d.reason}`), ...(vulnerable ? [vulnerable] : [])];
+}
+
+const inTheWay = (files) => `${files.length} file(s) you have edited would be overwritten by this promotion — commit or stash them first: `
+  + `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
+
+/** What would stop `promoteToMain` from releasing up to `target`, asked before anything moves. @returns {string|null} */
+export function whyNotRelease(target, { campaign = null } = {}) {
+  if (!onBaseBranch()) return `the checkout is not on ${base()} — switch to it before promoting`;
+  const holds = releaseHolds(target, campaign);
+  if (holds.length) return holds.slice(0, 3).join('; ');
+  const blocking = blockingDirtyFiles(target);
+  return blocking.length ? inTheWay(blocking) : null;
 }
 
 function deployStatus_uncached() {
@@ -310,8 +338,9 @@ export const baselineStatus = cached(baselineStatus_uncached);
  * @param {boolean} opts.override  release even what the operator's own rules hold back: a change a policy rule
  *   denied, or any change while a critical vulnerability is open. Written in the audit record.
  * @param {string}  opts.by     who asked for the override
+ * @param {number}  opts.campaign  the campaign that is releasing this together with other projects
  */
-export function promoteToMain(upToSha = null, { stash = false, from = null, override = false, by = null } = {}) {
+export function promoteToMain(upToSha = null, { stash = false, from = null, override = false, by = null, campaign = null } = {}) {
   const source = from || cfg.workBranch;
   const status = deployStatus();
   // An assembled branch is its own justification for promoting: the commits are already on it.
@@ -349,7 +378,7 @@ export function promoteToMain(upToSha = null, { stash = false, from = null, over
     }
   }
 
-  const holds = releaseHolds(target);
+  const holds = releaseHolds(target, campaign, by);
   if (holds.length && !override) {
     throw Object.assign(
       new Error(`not released — ${holds.slice(0, 3).join('; ')}${holds.length > 3 ? `; and ${holds.length - 3} more` : ''}. To release anyway, confirm it with an explicit override.`),
@@ -373,10 +402,7 @@ export function promoteToMain(upToSha = null, { stash = false, from = null, over
   let stashed = null;
   if (blocking.length) {
     if (!stash) {
-      throw new Error(
-        `${blocking.length} file(s) you have edited would be overwritten by this promotion — commit or stash them first: `
-        + `${blocking.slice(0, 5).join(', ')}${blocking.length > 5 ? ` and ${blocking.length - 5} more` : ''}`,
-      );
+      throw new Error(inTheWay(blocking));
     }
     const label = `isl-promote-${Date.now()}`;
     try {

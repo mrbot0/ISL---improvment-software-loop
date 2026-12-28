@@ -70,7 +70,7 @@ function People({ data, canGrant, toast, onChanged }) {
     if (sure && (await act(() => api.revokeRole(g.userId), tr('Role taken away')))) onChanged();
   };
   return (
-    <Panel title={tr('People in this project')} subtitle={tr('Who may do what, in this project only. Administrators can do everything in every project. Nobody can approve a change they wrote themselves.')}>
+    <Panel title={tr('People in this project')} subtitle={tr('Who may do what, in this project only. Administrators can do everything in every project. Who starts a change does not approve it, unless nobody else could.')}>
       {confirmUI}
       {!canGrant && <Note>{tr('Your role is “{role}”: you can read this page. To change a role, ask who sets the rules of this project.', { role: called(data.you?.role) })}</Note>}
       {!grants.length && <Empty icon="users" title={tr('No role has been given yet')} hint={data.closed ? tr('Only administrators see the project.') : tr('Everybody has the usual one: users run the fleet, viewers only look, administrators do the rest.')} />}

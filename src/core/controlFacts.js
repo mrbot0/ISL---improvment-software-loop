@@ -23,6 +23,7 @@ import { getProtectedPaths, getQualityGates } from './governance.js';
 import { licenceInventory } from './licences.js';
 import { approvedModels } from './modelCatalogue.js';
 import { policyInForce } from './policy.js';
+import { approvedAlone } from './reviewQueue.js';
 import { signsCommits } from './signing.js';
 import { listInjections } from './untrusted.js';
 
@@ -75,8 +76,11 @@ export const TOPICS = {
   },
   duties: (period) => {
     const p = policyInForce();
+    const alone = approvedAlone(period.from, period.to);
+    const unknown = count("SELECT COUNT(*) AS n FROM review_queue q JOIN iterations i ON i.id = q.iteration_id WHERE i.trigger = 'manual' AND q.authored_by IS NULL AND q.status = 'approved' AND q.decided_at BETWEEN ? AND ?", period.from, period.to);
     return [
-      fact(true, 'Nobody can approve a change they wrote'),
+      fact(alone === 0, alone ? `Changes approved by the same person who started them, with nobody else who could: ${alone}` : 'Nobody approved a change they had started'),
+      ...(unknown ? [fact(false, `Approved changes of runs started by hand, from before ISL wrote down who had started them: ${unknown}`)] : []),
       decisions(period), released(),
       fact(!!p.enabled && p.rules.length > 0, `Rules that say who has to approve: ${p.enabled ? p.rules.length : 0}`),
     ];

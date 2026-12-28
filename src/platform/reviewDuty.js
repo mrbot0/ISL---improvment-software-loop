@@ -1,6 +1,6 @@
 import { emit } from '../bus.js';
 import { ACTIVE_PROJECT_ID } from '../config.js';
-import { assignTo, listReviewQueue, noteReminder } from '../core/reviewQueue.js';
+import { assignTo, decidesAlone, listReviewQueue, noteReminder } from '../core/reviewQueue.js';
 import { getSetting, setSetting } from '../db.js';
 import { notify, notifyOnce } from '../db_iteration.js';
 import { audit, getUserPrefs } from './platformDb.js';
@@ -161,6 +161,7 @@ export function dutyFor(items, user) {
   const mayGive = can(ACTIVE_PROJECT_ID, user, 'review.decide');
   const all = listUsers();
   const people = peopleWhoDecide(all);
+  const alone = mayGive && decidesAlone(user.email);
   const nameOf = (id) => { const u = all.find((x) => x.id === id); return u ? called(u) : null; };
   return {
     ...reviewDuty(),
@@ -168,7 +169,7 @@ export function dutyFor(items, user) {
     items: items.map((r) => ({
       ...r,
       assignedName: r.assignedTo ? nameOf(r.assignedTo) : null, assignedByName: r.assignedBy ? nameOf(r.assignedBy) : null,
-      ...(mayGive && r.status === 'pending' ? { couldDecide: whoCanDecide(r, people).map((u) => u.id) } : {}),
+      ...(mayGive && r.status === 'pending' ? { couldDecide: whoCanDecide(r, people).map((u) => u.id), alone } : {}),
     })),
   };
 }

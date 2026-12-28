@@ -237,12 +237,11 @@ export function ensureWorkBranch(branch, baseBranch = BASE_BRANCH) {
     // fast-forward into the baseline, so keeping it would be a slow-motion data loss:
     // work would pile up on a branch that can never land. Park it under a dated name
     // — nothing is deleted — and re-cut the work branch from the real baseline.
-    const parked = `${branch}-orphaned-${new Date().toISOString().slice(0, 10)}`;
-    try {
-      git(['branch', '-f', parked, branch]);
-    } catch {
-      /* the parking ref already exists — the old tip is still reachable from it */
-    }
+    // It can happen twice in a day: the second one must not take the place of the first.
+    const name = `${branch}-orphaned-${new Date().toISOString().slice(0, 10)}`;
+    let parked = name;
+    for (let n = 2; branchExists(parked); n++) parked = `${name}-${n}`;
+    git(['branch', parked, branch]);
     git(['branch', '-f', branch, base]);
     return base;
   }

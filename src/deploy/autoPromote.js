@@ -4,7 +4,7 @@ import { WORK_BRANCH, BASE_BRANCH } from '../config.js';
 import { agentTrust } from '../core/trust.js';
 import { autonomyMode } from '../core/autonomy.js';
 import { releaseHold, reviewRowOf } from '../core/reviewQueue.js';
-import { deployStatus, promoteToMain, vulnerabilityHold } from '../iteration/promote.js';
+import { deployStatus, promoteToMain, vulnerabilityHold, togetherHold } from '../iteration/promote.js';
 import { companyRules } from '../core/companyRules.js';
 import { log } from '../logger.js';
 
@@ -65,6 +65,9 @@ function judge({ sha, title }) {
   if (r.status === 'pending') return { ok: false, reason: 'still awaiting human review' };
   const hold = releaseHold(r);
   if (hold) return { ok: false, reason: `${hold.reason} — never released automatically, a person has to release it` };
+
+  const together = togetherHold(sha, title);
+  if (together) return { ok: false, reason: together };
 
   const trust = agentTrust(r.agent || 'implementer');
   if (r.status === 'approved') {

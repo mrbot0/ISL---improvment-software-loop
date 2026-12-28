@@ -355,6 +355,27 @@ test('an approval rule about files reads a path as the protected paths do', () =
   }
 });
 
+test('what a person refused does not go out, until it goes out together with what undoes it', () => {
+  git('checkout', '-q', '-B', WORK_BRANCH, 'main');
+  write('src/no.txt', 'x\n');
+  git('add', '-A');
+  git('commit', '-qm', '[ai-iter#78] refused');
+  const sha = git('rev-parse', 'HEAD');
+  git('revert', '--no-edit', sha);
+  const back = git('rev-parse', 'HEAD');
+  git('revert', '--no-edit', back);
+  git('checkout', '-q', 'main');
+  db.prepare("INSERT INTO iterations (id, status, started_at, commit_sha) VALUES (78, 'committed', 1, ?)").run(sha);
+  decideReview(queued({ iterationId: 78, commitSha: sha, files: ['src/no.txt'] }).id, 'reject', 'ann@example.com');
+  const refused = (e) => e.status === 409 && /is rejected by ann@example.com/.test(e.message);
+  assert.throws(() => promoteToMain(sha, { from: WORK_BRANCH, by: 'bob@example.com' }), refused);
+  assert.throws(() => promoteToMain(back, { from: WORK_BRANCH }), refused, 'a commit says it undoes it, and ISL did not do that');
+  db.prepare('UPDATE iterations SET rolled_back = 1 WHERE id = 78').run();
+  assert.throws(() => promoteToMain(sha, { from: WORK_BRANCH }), refused, 'what undoes it stays behind');
+  assert.throws(() => promoteToMain(WORK_BRANCH, { from: WORK_BRANCH }), refused, 'it was brought back');
+  assert.equal(promoteToMain(back, { from: WORK_BRANCH }).ok, true);
+});
+
 test('a rule that asks two people to approve is not passed by one person who releases', () => {
   git('checkout', '-q', '-B', WORK_BRANCH, 'main');
   write('src/two.txt', 'x\n');

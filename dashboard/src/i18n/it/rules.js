@@ -176,7 +176,7 @@ export default {
 
   /* policy: roles */
   'People in this project': 'Persone di questo progetto',
-  'Who may do what, in this project only. Administrators can do everything in every project. Nobody can approve a change they wrote themselves.': 'Chi può fare cosa, solo in questo progetto. Gli amministratori possono fare tutto in ogni progetto. Nessuno può approvare una modifica che ha scritto.',
+  'Who may do what, in this project only. Administrators can do everything in every project. Who starts a change does not approve it, unless nobody else could.': 'Chi può fare cosa, solo in questo progetto. Gli amministratori possono fare tutto in ogni progetto. Chi avvia una modifica non la approva, a meno che nessun altro possa farlo.',
   'What each role can do': 'Cosa può fare ogni ruolo',
   'this is you': 'sei tu',
   'Role given': 'Ruolo assegnato',

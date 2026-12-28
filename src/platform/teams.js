@@ -8,7 +8,7 @@ import { emit } from '../bus.js';
 import { ACTIVE_PROJECT_ID, AGENTS_ROOT, TEAM_KEY, TEAM_OF } from '../config.js';
 import { log } from '../logger.js';
 import { normalPath } from './accessPolicy.js';
-import { audit, setPlatformSetting } from './platformDb.js';
+import { audit, getPlatformSetting, setPlatformSetting } from './platformDb.js';
 import { getProject, teamsWanted } from './projects.js';
 import { isKept } from './undo.js';
 
@@ -52,17 +52,18 @@ export const listTeams = () => teamsWanted().map(told);
 const announce = (id) => emit('team.changed', { projectId: id, state: teams.get(id)?.state ?? 'gone' });
 
 function launch(id, falls = []) {
-  const t = { state: 'starting', working: false, port: null, key: randomBytes(24).toString('hex'), falls, leaving: false };
+  const t = { state: 'starting', working: false, port: null, key: randomBytes(24).toString('hex'), falls, leaving: false, asked: new Map() };
   teams.set(id, t);
-  t.child = fork(SERVER, [], { cwd: AGENTS_ROOT, env: { ...process.env, ISL_TEAM_OF: id, ISL_TEAM_KEY: t.key }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true });
+  t.child = fork(SERVER, [], { cwd: AGENTS_ROOT, env: { ...process.env, ISL_TEAM_OF: id, ISL_TEAM_KEY: t.key, ...((getPlatformSetting('teams.campaigns', []) || []).includes(id) ? { ISL_TEAM_QUIET: '1' } : {}) }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true });
   t.up = new Promise((resolve, reject) => {
     const late = setTimeout(() => reject(no(504, 'The team of this project did not start in time.')), UP_WITHIN);
     t.child.on('message', (m) => {
       if (m?.up) { Object.assign(t, { port: m.up, state: 'up' }); clearTimeout(late); resolve(); announce(id); }
       if (typeof m?.working === 'boolean' && m.working !== t.working) { t.working = m.working; announce(id); }
+      if (m?.answered) t.asked.get(m.answered)?.(m);
     });
     t.gone = new Promise((left) => {
-      const over = (why) => { clearTimeout(late); reject(no(502, 'The team of this project could not start. The reason is in the log of ISL.')); left(); ended(id, t, why); };
+      const over = (why) => { clearTimeout(late); reject(no(502, 'The team of this project could not start. The reason is in the log of ISL.')); for (const answer of t.asked.values()) answer({ error: 'The team of this project stopped before it answered.' }); left(); ended(id, t, why); };
       t.child.once('exit', (code, signal) => over(signal || `code ${code}`));
       t.child.once('error', (err) => over(err.message));
     });
@@ -116,7 +117,7 @@ export async function startTeam(id, by) {
     if (teams.get(id)?.working) throw no(409, RUNNING);
     await dismiss(id);
   } else {
-    if (teamsWanted().length >= MOST()) throw no(409, `At most ${MOST()} projects can have a team of their own on this computer.`);
+    if (teamsWanted().length >= MOST()) throw Object.assign(no(409, `At most ${MOST()} projects can have a team of their own on this computer.`), { full: true });
     const other = sharesFolder(project, [ACTIVE_PROJECT_ID, ...teamsWanted()]);
     if (other) throw no(409, `Its folder is also the one of ${other.name}: two teams would write in the same place.`);
     setPlatformSetting('teams', [...teamsWanted(), id]);
@@ -134,6 +135,21 @@ export async function stopTeam(id, by) {
   await dismiss(id);
   audit('team.stopped', { actor: by, target: id });
   announce(id);
+}
+
+let questions = 0;
+/** Has a team do something and waits for what it says. What can be asked is in `iteration/campaignPart.js`. */
+export function askTeam(id, what, args, within = 60_000) {
+  const t = teams.get(id);
+  if (t?.state !== 'up') return Promise.reject(no(503, 'The team of this project is starting. Try again in a moment.'));
+  return new Promise((resolve, reject) => {
+    const n = ++questions;
+    const answer = (m) => { clearTimeout(late); t.asked.delete(n); if (m.error) reject(no(m.status ?? 500, m.error)); else resolve(m.value); };
+    const late = setTimeout(() => answer({ error: 'The team of this project did not answer. Try again in a moment.', status: 504 }), within);
+    late.unref?.();
+    t.asked.set(n, answer);
+    t.child.send({ ask: n, what, args }, (err) => { if (err) answer({ error: err.message }); });
+  });
 }
 
 export const teamsWorking = () => [...teams].filter(([, t]) => t.working).map(([id]) => id);
@@ -207,14 +223,17 @@ export function fromTheMainServer(headers) {
   return given.length === ours.length && timingSafeEqual(given, ours);
 }
 
-/** A team says where it answers and whether it is at work, and leaves when it is told, or when who started it is gone. */
-export function reportToMain({ port, working, leave }) {
+/** A team says where it answers and whether it is at work, does what it is asked, and leaves when it is told, or when who started it is gone. */
+export function reportToMain({ port, working, leave, answer }) {
   if (!TEAM_OF) return;
   if (!process.connected) { leave(false); return; } // who started it went away while it was getting ready
   let last = null;
   const say = (m) => { if (process.connected) process.send(m, () => { /* the other side is leaving */ }); };
   const look = () => { const now = !!working(); if (now !== last) say({ working: last = now }); };
-  process.on('message', (m) => { if (m?.leave) leave(!!m.forGood); });
+  process.on('message', (m) => {
+    if (m?.leave) leave(!!m.forGood);
+    if (m?.ask) Promise.resolve().then(() => answer(m.what, m.args)).then((value) => { look(); say({ answered: m.ask, value }); }, (e) => say({ answered: m.ask, error: e.message, status: e.status }));
+  });
   process.on('disconnect', () => leave(false));
   say({ up: port });
   setInterval(look, 1000).unref();

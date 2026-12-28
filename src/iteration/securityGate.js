@@ -108,11 +108,13 @@ function withoutBlock(text, [open, close]) {
   return out;
 }
 
+const GOES_ON = /\\\r?$/; // a line that ends in the next one
 /**
  * Without what is between quotes. Of a text between backticks what is worked out in it stays: `${escape(name)}`.
  * Nothing here knows the languages, so a reading that may be wrong is not used. In what goes away, a backtick that nothing
  * closes begins no text. In what comes in, it leaves only what was before the first backtick. And a `/` may begin a pattern
  * with quotes, brackets and backticks of its own: after one, a quote ends the line and a backtick, wherever it is, ends everything.
+ * A quote whose line ends with a `\` goes on in the next one: that too ends everything.
  */
 function withoutTexts(text, { incoming = false } = {}) {
   const inside = []; // '`' a text between backticks, '$' what is worked out in it, '{' a brace in there
@@ -121,6 +123,7 @@ function withoutTexts(text, { incoming = false } = {}) {
   let opened = null;
   let first = null;
   let slash = false; // on this line, out of any quotes
+  const lineFrom = (i) => /^[^\n]*/.exec(text.slice(i))[0];
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (inside.at(-1) === '`') {
@@ -132,14 +135,15 @@ function withoutTexts(text, { incoming = false } = {}) {
     else if (c === '/') slash = true;
     else if (incoming && slash && c === '`') return first ?? out;
     else if (incoming && slash && (c === "'" || c === '"')) {
-      const rest = /^[^\n]*/.exec(text.slice(i))[0];
-      if (rest.includes('`')) return first ?? out; // it may open a text that goes on in the next lines
+      const rest = lineFrom(i);
+      if (rest.includes('`') || GOES_ON.test(rest)) return first ?? out; // it may open a text that goes on in the next lines
       i += rest.length - 1;
       continue;
     }
     quoted.lastIndex = i;
     const m = c === "'" || c === '"' ? quoted.exec(text) : null;
     if (m) { out += "''"; i += m[0].length - 1; continue; }
+    if (incoming && (c === "'" || c === '"') && GOES_ON.test(lineFrom(i))) return first ?? out;
     if (c === '`') { if (!inside.length) { opened = { at: i, out }; first ??= out; } inside.push(c); out += ' '; continue; }
     if (inside.length && c === '{') inside.push(c);
     if (inside.length && c === '}' && inside.pop() === '$') { out += ' '; continue; }

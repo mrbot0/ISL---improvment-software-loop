@@ -380,6 +380,11 @@ class UnifiedController {
     return this._execute((signal) => runIteration({ trigger, signal }), 'iteration');
   }
 
+  /** A run for one entry of the backlog and nothing else: a campaign asked for it (see `platform/campaigns.js`). */
+  runFeature(id) {
+    return this._execute((signal) => runIteration({ trigger: 'campaign', signal, only: id }), 'iteration');
+  }
+
   /**
    * Pick a failed run back up from the changes it had already made.
    * The engine decides where to resume based on why it died.

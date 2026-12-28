@@ -204,7 +204,6 @@ export default {
   'nothing could be checked at {0}: there are no tests ISL can run and nothing it knows how to start': 'a {0} non si è potuto controllare niente: non ci sono test che ISL sappia avviare, né qualcosa da far partire',
   'verified at {0}: {1} suite(s) green. There is nothing here that ISL knows how to start': 'controllato a {0}, gruppi di test riusciti: {1}. Qui non c’è niente che ISL sappia far partire',
   '{0} is waiting: it has {1} of the {2} approvals a policy rule asks for': '{0} aspetta: ha {1} delle {2} approvazioni chieste da una regola',
-  '{0} is rejected by {1}, and a policy rule asks for {2} approvals': '{0} è stato respinto da {1}, e una regola chiede {2} approvazioni',
   '{0} is not readable by git, so nobody can tell whether a rule holds it back': '{0} non è leggibile da git, quindi nessuno può dire se una regola lo trattiene',
 
   /* ------------------ what a phase of a run says when it ends ------------------ */
@@ -370,4 +369,8 @@ export default {
   'it is not known whether code of somebody else was copied: {0}': 'non si sa se è stato copiato codice di altri: {0}',
   'the libraries are too many for the time given, and some were not read': 'le librerie sono troppe per il tempo a disposizione, e alcune non sono state lette',
   '{0}: git does not show it as text, so no check could read it.': '{0}: git non lo mostra come testo, quindi nessun controllo ha potuto leggerlo.',
+  '{0} is waiting for somebody else than who started it to approve it': '{0} aspetta che la approvi qualcuno che non l’ha avviata',
+  '{0} is part of "{1}", which goes out in all its projects together': '{0} fa parte di «{1}», che esce in tutti i suoi progetti insieme',
+  'part of "{0}", which goes out in all its projects together': 'fa parte di «{0}», che esce in tutti i suoi progetti insieme',
+  '{0} is rejected by {1}': '{0} è stata respinta da {1}',
 };

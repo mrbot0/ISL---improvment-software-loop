@@ -438,6 +438,10 @@ own agents. You switch the active project from the dashboard, without restarting
 and kept alive by ISL, with its own loop. The page keeps the project in its address, so two tabs can show two projects.
 Two besides the open one, unless `ISL_MAX_TEAMS` says otherwise: all of them share the models of your computer.
 
+**One piece of work in many projects.** A campaign gives the same entry to all the projects you choose, follows each one, and
+undoes it everywhere if you change your mind. The parts can also be **one change made together**: each project is told what
+the one before did, and they are released all or none. If one cannot go out, the ones that did come back.
+
 No product name is hard-coded in the prompts: whatever the system knows about a project, it read from
 that project.
 
@@ -453,7 +457,8 @@ each with one question to answer:
 - **Inbox** — everything that waits for a person, in one list, most urgent first
 - **Runs** and **Backlog** — what each iteration did, why it failed, what comes next
 - **Agents** and **Memory** — who does the work, with which model, and what was learned
-- **Projects** and **Codebase** — the codebases, and what ISL understood of them
+- **Projects** and **Codebase** — the codebases, the same work done in many of them, what it gave back in hours and money,
+  and what ISL understood of them
 - **Security & rules** and **Metrics** — what is allowed, and the measurements
 - **Run the app** and **Release** — whether the application runs, and what reaches the main branch
 - **System**, **Settings**, **Admin** — whether ISL itself is well, and its configuration
@@ -490,6 +495,8 @@ in the page.
 - **Only the models the company approved**, for every project and every agent
 - **A limit for a person, a group or a project**, in tokens or in money, for a day or a month
 - **Each change to review has a person and a day**, and a substitute when they are away or late
+- **Who starts a change does not approve it**, as long as somebody else could
+- **What ISL gave back, in hours and money**, with the figures of your company, and the **technical debt** area by area
 - **People and customers are hidden** from the models on other machines: addresses, telephones, cards, accounts and the
   names you write become made-up ones, and come back in the answer
 

@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 324 backend modules (~60,500 lines), 44 dashboard views and 200
-components (~34,200 lines), 433 HTTP endpoints, 77 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-28:** 332 backend modules (~61,800 lines), 47 dashboard views and 202
+components (~35,500 lines), 443 HTTP endpoints, 80 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (433 endpoints) + WebSocket
+                               │ REST (443 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -288,6 +288,25 @@ process, started and kept alive by the first (`platform/teams.js`), which opens 
 - A team that falls is started again, and the ones that were at work come back when ISL starts
 - All of them use the same model server, so two projects at work are slower than one. `ISL_MAX_TEAMS` says how many there
   can be besides the open one: two, unless you change it
+
+**One piece of work in many projects** (`platform/campaigns.js`, *Projects → Campaigns*). A campaign is an entry given to
+several projects at once: a library to update everywhere, a rule to follow. It adds nothing to how a change is made. In
+each project it becomes an entry of the backlog, a run for that entry alone, the same checks, the same review. A project
+that is not open is given a team when there is room, one that does not go on with a loop of its own, and the team goes
+home when nobody needs it.
+
+- It is on the account of who started it, and at every step it is asked again whether they still may do that there
+- What fails is tried up to six times and then says why; *one after the other* stops the ones that come after it
+- A part is read and decided from the page of the campaign, also when its project is closed. A part that a person refuses
+  is undone and done again, and the agent reads why
+- People see the parts in the projects they may look at, and of the others only how many there are
+
+**One change that several projects make together** is a campaign with the parts tied: the service that answers and the
+site that asks. Each project is told what the one before it did and what changed in what others can use. None goes to its
+main branch by itself, not even with the automatic release. When all are approved they are assembled and checked first,
+then released one by one; if one cannot go out, the ones that did come back with a commit that undoes them, so the
+history says what happened. If even that fails, the page says which project stayed out. The parts can be untied, and the
+whole can be undone in every project.
 
 **Any layout, any language.** The product folders, the main language, the areas of work and the services are read from
 the repository: a Python `backend/` beside a `mobile/` folder is seen whole, and nothing assumes a web application. A
@@ -1037,6 +1056,12 @@ itself.
 ends it, and the item says who approved and how many are missing. A rejection can carry a reason: it is kept with the
 item, written in the audit record, and quoted in the lesson the agent learns from it.
 
+**Who starts a change does not approve it.** The run writes down the person who started it, by hand or with a campaign;
+the loop is nobody's. That person can neither approve the change nor release it while it waits, as long as somebody else
+in the project could decide. Where one person works alone there is nobody to ask: they decide, and the record and the
+report for the auditors say that they did it by themselves. A release against this, as against any other hold, takes the
+right to change the rules and leaves a name.
+
 **A change can have a person and a day** (`platform/reviewDuty.js`, *Review → Who decides*). A change that waits for
 somebody waits for nobody. It can be given to one of the people who may decide on it, or taken by one of them, and a
 project can have every new change given to whoever has the fewest: never to its author, never to who is away. The time to
@@ -1276,7 +1301,7 @@ encrypted (AES-256-GCM) with `ISL_SECRET_KEY`, or with a key ISL makes for itsel
 changes; it never says you may approve *this* one. Authorship is compared inside `decideReview` — not
 at the route, because that is the only place every path to a decision passes through — so no
 combination of role grants can be assembled into self-approval. A platform admin is `owner`
-everywhere, and SoD still refuses them.
+everywhere, and SoD still refuses them, unless nobody else in the project could decide (§21).
 
 The refusal **throws** rather than returning a soft failure (a self-approval that "didn't work" but
 returned normally reads as a bug and gets retried), and surfaces as **HTTP 409, not 403**: the
@@ -1474,6 +1499,19 @@ dangerous one. `safeToPromote` is true only when nothing loosened.
   used, so no breaking major bumps. Because nothing is installed, the upgrade is **not test-verified**
   — the output is an evidence-backed patch proposal, labelled as such.
 
+### What it gives back, and what is owed
+
+*Projects → Economic return* adds up every project the person may see: hours saved, what they are worth, what the models
+cost, the cost of a change that was kept, how many were undone, and the health of the code over time. **The hours are an
+estimate and the page says so**, with what it is made of: so many minutes for any change, more for the lines it adds, never
+more than a limit, less for a review, nothing for a change that was undone. The figures are the usual ones until somebody
+puts those of the company (`core/companyFigures.js`). A project nobody opened is named, not counted as zero.
+
+*Metrics → Technical debt* turns what the checks already found into hours and money, area by area: functions with too
+many branches or too long, big files, notes of things to do, practices not followed, lines no test reaches, libraries with
+known weaknesses. The letter compares it with what the code cost to write. What was never measured is said to be missing.
+An area can be sent to the backlog.
+
 ---
 
 # Part VI — Steering & operations
@@ -1508,11 +1546,14 @@ month" changes what is proposed, not just what is displayed.
 - **Promotion** — a fast-forward from the work branch to the base branch, refused on a
   non-fast-forward, a dirty tree, or the wrong checkout.
 - **Known risks** — before a release, each commit is compared with what ISL recorded about it: a low score, a broken
-  test, a start that failed, a review that was rejected (this one stops the release) or is still waiting (this one is
-  named and counted). "No known risk" is said only when there is none.
+  test, a start that failed, a review that was rejected or is still waiting (this one is named and counted).
+  "No known risk" is said only when there is none.
+- **A refusal holds** — what a person rejected goes out only with an explicit confirmation, or together with the commit
+  by which ISL undid it.
 - **Held by the rules** — a change a policy denied is listed on the page and needs an explicit confirmation. So does an
   open critical vulnerability when that gate is on, and so do dependencies the scan could not check (no answer, no
   consent to look them up, no exact version) or whose severity nobody stated: what is not known does not pass for clean.
+- **Held for the others** — a change made together with other projects waits for them, and goes out from its campaign.
 - **Trust-gated auto-promotion** — only a contiguous prefix of qualifying commits can move (walking
   base→tip and stopping at the first non-qualifying one), so it can never skip an unapproved change
   to ship a later one. Requires human approval or a `proven` agent, low risk, and autonomy not in
@@ -1697,10 +1738,10 @@ that a page reads and the real answer does not have — which is how a renamed f
 | Fleet | **Agents** | Agents · Managers | Who does the work and who supervises it |
 | | **Models** | Agent by agent · On this machine | Which models each agent may use, the installed ones, how they compare |
 | | **Memory** | What it knows · Routing decisions | What was learned, and how it changes the choices |
-| Project | **Projects** | | The codebases ISL can improve |
+| Project | **Projects** | Projects · Campaigns · Economic return | The codebases ISL can improve, what is done in many of them at once, and what it gave back |
 | | **Codebase** | Context · Explorer · Services | What ISL understood of the project, and its files |
 | Quality | **Security & rules** | Security · Best practices · Policy | What is allowed, and what was refused |
-| | **Metrics** | Codebase health · Run analytics · Cost & tokens · Targets | The measurements, and what they are compared with |
+| | **Metrics** | Codebase health · Technical debt · Run analytics · Cost & tokens · Targets | The measurements, and what they are compared with |
 | Ship | **Run the app** | Containers · Boot check · Diagnose & repair | Whether the application runs, and why not |
 | | **Release** | Promote · Cloud | What reaches the main branch, and what happened after |
 | System | **System** | Status · Reliability · Logs | Whether ISL itself is well |
@@ -1850,17 +1891,17 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-433 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+443 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 62 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, copied code, signature, statements, report on the controls, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
-| `admin` | 67 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, menu, system, slow requests |
+| `admin` | 69 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, menu, system, slow requests |
 | `models` | 20 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 13 | plan, promote, drift |
 | `control` | 12 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
-| `auth` · `projects` | 21 · 13 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures |
+| `auth` · `projects` | 21 · 19 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages |
 | `runs` · `chat` · `dependencies` · `flaky` · `dora` · `memory` | 5 each | |
@@ -1933,18 +1974,18 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**77 tables.** Platform (`platform.db`):
+**80 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
 `people_groups` · `group_members` · `group_roles` · `company_identities` ·
-`api_keys` · `push_devices` · `bench_results`
+`api_keys` · `push_devices` · `bench_results` · `campaigns` · `campaign_parts`
 
 Per project (`agents.db`):
 
 `agents` · `proposals` · `runs` · `events` · `messages` · `settings` · `kpi` · `logs` ·
 `iterations` · `phases` · `tasks` · `plans` · `features` · `functions` · `notifications` ·
-`health_snapshots` · `improvement_signals` · `flaky_events` · `error_events` ·
+`health_snapshots` · `debt_snapshots` · `improvement_signals` · `flaky_events` · `error_events` ·
 `anomalies` · `memory` · `documents` · `doc_findings` · `context_kv` · `context_questions` ·
 `knowledge_embeddings` · `manager_briefs` · `manager_messages` · `manager_advice` · `manager_history` ·
 `signal_outcomes` · `boot_times` · `best_practices` · `compliance_runs` · `compliance_findings` · `compliance_files` · `deploy_plans` · `terraform_findings` · `webhooks` ·
@@ -2036,6 +2077,7 @@ src/
                  routes/managerRoutes · compression · slowRequests
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
                  projectsOverview · apiDescription · prometheus · routes/{openRoutes,trackerRoutes,deviceRoutes}
+                 campaigns · campaignsDb · economics · routes/{campaignRoutes,portfolioRoutes}
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary
   agents/        registry · specialists · custom · trials · runner · roles

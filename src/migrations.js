@@ -75,6 +75,7 @@ export const PROJECT_STEPS = [
     notifications: { for_user: 'TEXT' },
   })],
   ['a run says whether its code is somebody else\'s', (db) => addColumns(db, { iterations: { copied_json: 'TEXT' } })],
+  ['a released change can be taken back', (db) => addColumns(db, { deployment_commits: { taken_back: 'INTEGER NOT NULL DEFAULT 0' } })],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

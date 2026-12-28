@@ -1,4 +1,5 @@
 import { db, registerSchema } from '../db.js';
+import { recordDebt } from './debt.js';
 import { scanFiles } from './structuralScan.js';
 
 /**
@@ -80,6 +81,7 @@ export function recordHealthSnapshot({ commitSha = null } = {}) {
     db.prepare('INSERT INTO health_snapshots (ts, score, components, commit_sha) VALUES (?, ?, ?, ?)').run(
       Date.now(), h.score, JSON.stringify(h.components), commitSha,
     );
+    try { recordDebt({ commitSha }); } catch { /* the score is kept anyway */ }
     return h.score;
   } catch {
     return null;

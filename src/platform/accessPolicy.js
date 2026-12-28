@@ -55,7 +55,7 @@ const RULES = [
   [/^\/api\/(scope|goal|kpi|schedule|writing-language|flaky|looks|control\/config)(\/|$)/, 'scope.write'],
 
   [/^\/api\/(context\/findings|compliance\/findings)\//, 'backlog.write'],
-  [/^\/api\/(backlog|structural|coverage\/seed|frontend-audit|cross-project)(\/|$)/, 'backlog.write'],
+  [/^\/api\/(backlog|structural|debt|coverage\/seed|frontend-audit|cross-project)(\/|$)/, 'backlog.write'],
   // What ISL knows about the project: its words, its lessons, its rules.
   [/^\/api\/(context|memory|bestpractices|knowledge)(\/|$)/, 'context.write'],
 
@@ -80,7 +80,7 @@ const RECORD_READS = new RegExp('^/api/(' + [
   'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'copied-code', 'change-budget', 'mutation-check', 'auto-promote', 'review-queue', 'inbox',
   'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations(/\\d+)?', 'similar-changes', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
-  'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'flaky', 'health-index', 'reliability', 'regression/.*',
+  'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'debt', 'flaky', 'health-index', 'reliability', 'regression/.*',
   'deploy(/(cloud|unlanded))?', 'dora', 'services', 'events', 'search',
 ].join('|') + ')$');
 
@@ -189,11 +189,12 @@ export function sameOrigin(headers = {}) {
  * as much as changing it, so it takes the same right; the release itself writes it in the audit record.
  */
 export function overrideOf(req) {
-  if (!req.body?.override) return { override: false };
+  const by = req.user?.email || req.user?.id;
+  if (!req.body?.override) return { override: false, by };
   if (!can(ACTIVE_PROJECT_ID, req.user, 'governance.write')) {
     throw Object.assign(new Error('your role in this project cannot release against its rules'), { status: 403 });
   }
-  return { override: true, by: req.user?.email || req.user?.id };
+  return { override: true, by };
 }
 
 /**
@@ -205,7 +206,7 @@ export function eventFor(user, event) {
   if (event.forUser && event.forUser !== user?.id) return null; // a notice for one person
   if (can(ACTIVE_PROJECT_ID, user, 'code.read')) return event;
   // The list of the projects is on every page. Nothing else of a closed project leaves it, not even that it happened.
-  if (!can(ACTIVE_PROJECT_ID, user, 'project.read') && !/^(project|team)\.changed$/.test(event.type)) return null;
+  if (!can(ACTIVE_PROJECT_ID, user, 'project.read') && !/^(project|team|campaign)\.changed$/.test(event.type)) return null;
   const { id, type, ts, iterationId, agentId, proposalId, status, phase } = event;
   return { id, type, ts, iterationId, agentId, proposalId, status, phase };
 }
