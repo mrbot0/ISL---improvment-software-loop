@@ -111,7 +111,7 @@ function withoutBlock(text, [open, close]) {
 /**
  * Without what is between quotes. Of a text between backticks what is worked out in it stays: `${escape(name)}`.
  * Nothing here knows the languages, so a reading that may be wrong is not used. In what goes away, a backtick that nothing
- * closes begins no text. In what comes in, nothing after it counts, and neither does what is worked out next to a `/`,
+ * closes begins no text. In what comes in, it takes away all that follows the first of them, and nor does it count what is worked out next to a `/`,
  * which may open a pattern with brackets and backticks of its own.
  */
 function withoutTexts(text, { incoming = false } = {}) {
@@ -119,6 +119,7 @@ function withoutTexts(text, { incoming = false } = {}) {
   const quoted = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/y;
   let out = '';
   let opened = null;
+  let first = null;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (inside.at(-1) === '`') {
@@ -129,13 +130,13 @@ function withoutTexts(text, { incoming = false } = {}) {
     quoted.lastIndex = i;
     const m = c === "'" || c === '"' ? quoted.exec(text) : null;
     if (m) { out += "''"; i += m[0].length - 1; continue; }
-    if (c === '`') { if (!inside.length) opened = { at: i, out }; inside.push(c); out += ' '; continue; }
+    if (c === '`') { if (!inside.length) { opened = { at: i, out }; first ??= out; } inside.push(c); out += ' '; continue; }
     if (inside.length && c === '{') inside.push(c);
     if (inside.length && c === '}' && inside.pop() === '$') { out += ' '; continue; }
     out += c;
   }
   if (!inside.length) return out;
-  return incoming ? opened.out : opened.out + text.slice(opened.at);
+  return incoming ? first : opened.out + text.slice(opened.at);
 }
 
 /**
