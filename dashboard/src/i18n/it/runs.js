@@ -416,4 +416,11 @@ export default {
   '{name} could not read the change': '{name} non ha potuto leggere la modifica',
   '{name} read the change: things wrong {n}': '{name} ha letto la modifica: cose che non vanno {n}',
   '{name} read the change and saw nothing wrong': '{name} ha letto la modifica e non ha visto niente che non va',
+  // Code somebody else wrote
+  'it can be used: keep its notice': 'si può usare: conservate la sua nota', 'it asks for something in return': 'chiede qualcosa in cambio',
+  'nobody knows what it allows': 'non si sa che cosa permette', 'licence unknown': 'licenza sconosciuta', 'code of others: {n}': 'codice di altri: {n}',
+  'Did somebody else write it?': 'L\'ha scritto qualcun altro?', 'If the licence does not allow it, the change is undone': 'Se la licenza non lo permette, la modifica viene annullata',
+  'If the licence does not allow it, a person decides': 'Se la licenza non lo permette, decide una persona',
+  'The libraries could not be read: {why}': 'Non è stato possibile leggere le librerie: {why}',
+  'Nothing the same was found in {n} libraries.': 'Niente di uguale è stato trovato in {n} librerie.',
 };

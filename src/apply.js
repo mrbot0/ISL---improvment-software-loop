@@ -4,6 +4,7 @@ import { AGENT_IDENTITY, REPO_ROOT, WORKTREE_DIR, autonomy } from './config.js';
 import { emit } from './bus.js';
 import { getProposal, getSetting, setProposalStatus } from './db.js';
 import { git, gitAsync, headCommit, removeWorktree } from './sandbox/worktree.js';
+import { signHead } from './sandbox/signHead.js';
 import { log } from './logger.js';
 
 const slug = (s) =>
@@ -79,6 +80,7 @@ function applyOnBranch(p) {
       `Co-Authored-By: ${AGENT_IDENTITY.name} <${AGENT_IDENTITY.email}>`,
     ].join('\n');
     git(['commit', '--quiet', '-m', body], dir);
+    signHead(dir);
   } catch (err) {
     // The branch can go only once no checkout uses it.
     removeWorktree(dir).then(() => gitAsync(['branch', '-D', branch], root)).catch(() => { /* a half-made branch is left, with nothing on it */ });

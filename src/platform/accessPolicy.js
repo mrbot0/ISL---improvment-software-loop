@@ -22,7 +22,7 @@ const RULES = [
   [/^\/api\/(auth|preferences|notifications)(\/|$)/, SELF],
   // Works only with the token given to whoever made the change, so it asks for nothing that change did not.
   [/^\/api\/undo\/[^/]+$/, SELF],
-  [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|eval\/compare)$/, 'project.read'],
+  [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|attestations\/verify|eval\/compare)$/, 'project.read'],
   // About ISL and not about a project: guarded on the route itself, by `requireAdmin` or `requireRight`.
   [/^\/api\/(admin|control\/shutdown|languages)(\/|$)/, SELF],
   // Switching re-points the whole fleet. The handler also asks for this in the project being OPENED.
@@ -30,12 +30,12 @@ const RULES = [
   [/^\/api\/projects(\/|$)/, SELF],
 
   [/^\/api\/governance\/roles(\/|$)/, 'roles.write'],
-  [/^\/api\/governance\/webhooks\/(mail|inside)$/, SELF], // of ISL: the route asks for the right to change its settings
+  [/^\/api\/governance\/(webhooks\/(mail|inside)|signing\/(key|commits))$/, SELF], // of ISL: the route asks for the right to change its settings
   [/^\/api\/governance\/(webhooks|deliveries|trackers)(\/|$)/, 'connections.write'],
   [/^\/api\/governance\/cost(\/|$)/, 'budget.write'],
   // What is in the file may need more than this: the route asks for that too, part by part.
   [/^\/api\/governance\/settings-file$/, 'governance.write'],
-  [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|mutation-check|change-budget|dependencies\/lookup)(\/|$)/, 'governance.write'],
+  [/^\/api\/(governance|isolation|autonomy|coverage-gate|scope-gate|copied-code|mutation-check|change-budget|dependencies\/lookup)(\/|$)/, 'governance.write'],
   [/^\/api\/managers\/([^/]+\/enabled|settings)$/, 'governance.write'],
 
   [/^\/api\/review-queue\/[^/]+\/(decide|assign)$/, 'review.decide'],
@@ -70,14 +70,14 @@ const RULES = [
 /** Reads about the person and about ISL, not about a project. */
 const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'openapi\\.json'].join('|') + ')$');
 const THE_RECORD = /^\/api\/governance\/(audit(\/.*)?|egress\/ledger)$/;
-const THE_EVIDENCE = /^\/api\/governance\/evidence(\/.*)?$/;
+const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|controls)(\/.*)?$/;
 /**
  * Reads that show states, scores, decisions and policies, and no source code. Everything else needs `code.read`, so a
  * new endpoint that returns a diff is closed to an auditor from the day it is written, not from the day somebody notices.
  */
 const RECORD_READS = new RegExp('^/api/(' + [
   'projects/active', 'notifications', 'state', 'control(/.*)?',
-  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'change-budget', 'mutation-check', 'auto-promote', 'review-queue', 'inbox',
+  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'copied-code', 'change-budget', 'mutation-check', 'auto-promote', 'review-queue', 'inbox',
   'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations(/\\d+)?', 'similar-changes', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'flaky', 'health-index', 'reliability', 'regression/.*',
@@ -157,7 +157,7 @@ const CLOSED_TO_YOU = 'this project is open only to who was given a role in it';
  * now is them. Who may do what, the way back to an old copy of the data, and taking copies away ask for the password
  * again when it was last typed more than a quarter of an hour ago.
  */
-const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders|company-rules|approved-models|limits)(\/|$)/, /^\/api\/governance\/roles(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
+const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders|company-rules|approved-models|limits|forwarding)(\/|$)/, /^\/api\/governance\/(roles|signing)(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
 export const asksForPassword = (method, path) => !isRead(method) && WEIGHTY.some((re) => re.test(normalPath(path)));
 
 export function requireFreshPassword(req, res, next) {

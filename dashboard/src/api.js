@@ -263,6 +263,11 @@ export const api = {
   turnOffScim: () => del('/api/admin/scim'),
   adminSecurity: () => get('/api/admin/security'),
   setAdminSecurity: (body) => put('/api/admin/security', body),
+  forwarding: () => get('/api/admin/forwarding'),
+  addForwarding: (body) => post('/api/admin/forwarding', body),
+  changeForwarding: (id, body) => put(`/api/admin/forwarding/${id}`, body),
+  removeForwarding: (id) => del(`/api/admin/forwarding/${id}`),
+  tryForwarding: (id) => post(`/api/admin/forwarding/${id}/try`),
   audit: (limit = 200) => get('/api/admin/audit?' + new URLSearchParams({ limit })),
   adminSessions: () => get('/api/admin/sessions'),
   revokeUserSessions: (id) => post(`/api/admin/users/${id}/revoke-sessions`),
@@ -409,6 +414,8 @@ export const api = {
   setScopeGate: (mode) => post('/api/scope-gate', { mode }),
   mutationCheck: () => get('/api/mutation-check'), // { mode, modes }
   setMutationCheck: (mode) => post('/api/mutation-check', { mode }),
+  copiedCode: () => get('/api/copied-code'), // { mode, modes }
+  setCopiedCode: (mode) => post('/api/copied-code', { mode }),
   autonomy: () => get('/api/autonomy'), // { mode, health, guardDrop, … }
   setAutonomy: (guardDrop) => post('/api/autonomy', { guardDrop }),
   modelRouting: () => get('/api/models/routing'), // { config }
@@ -425,6 +432,13 @@ export const api = {
   checkProtected: (files) => post('/api/governance/protected/check', { files }),
   sealAudit: (note) => post('/api/governance/audit/seal', { note }),
   verifyEvidence: (pack) => post('/api/governance/evidence/verify', { pack }),
+  signing: () => get('/api/governance/signing'), // { commits, keys, mayChange }
+  signCommits: (on) => post('/api/governance/signing/commits', { on }),
+  newSigningKey: () => post('/api/governance/signing/key'),
+  attestations: () => get('/api/governance/attestations'),
+  attestation: (id) => get(`/api/governance/attestations/${id}`),
+  verifyAttestation: (attestation) => post('/api/governance/attestations/verify', { attestation }),
+  controls: (period = {}) => get('/api/governance/controls?' + new URLSearchParams(period)),
 
   // ── what consumers outside the repository depend on ─────────────────────────
   contract: () => get('/api/contract'), // { counts, … }
@@ -446,6 +460,8 @@ export const api = {
   scanRepoSecrets: () => post('/api/governance/secrets/scan', {}),
   licences: () => get('/api/governance/licences'),
   scanLicences: () => post('/api/governance/licences/scan', {}),
+  copiedInProject: () => get('/api/governance/copied'),
+  scanCopied: () => post('/api/governance/copied/scan', {}),
   billOfMaterials: () => get('/api/governance/bill-of-materials'),
   apiDescription: () => get('/api/openapi.json'),
   settingsFile: () => get('/api/governance/settings-file'),

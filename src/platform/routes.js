@@ -26,11 +26,12 @@ import { mountDataRoutes } from './routes/dataRoutes.js';
 import { mountDeviceRoutes } from './routes/deviceRoutes.js';
 import { mountCompanyRoutes } from './routes/companyRoutes.js';
 import { mountCompanyRulesRoutes } from './routes/companyRulesRoutes.js';
+import { mountForwardingRoutes } from './routes/forwardingRoutes.js';
 import { asNobody } from '../core/whoAsks.js';
+import { VERSION } from '../core/version.js';
 import { mountPeopleRoutes } from './routes/peopleRoutes.js';
 
 /** The version that is running, from the one place that states it. */
-const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
 const wrap = (fn) => (req, res) => {
   new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
@@ -50,6 +51,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   mountAuthRoutes(app, { wrap });
   mountPeopleRoutes(app, { wrap });
   mountCompanyRulesRoutes(app, { wrap });
+  mountForwardingRoutes(app, { wrap });
   mountCompanyRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
   mountDeviceRoutes(app, { wrap });

@@ -56,6 +56,7 @@ import { releaseRepaired } from './flaky.js';
 import { mutationCheck, mutationMode, mutationVeto, sayMutation } from './mutationCheck.js';
 import { invalidateKnowledgeIndex } from '../context/knowledgeIndex.js';
 import { enqueueReview } from '../core/reviewQueue.js';
+import { attestChange } from '../core/attestation.js';
 import { modelForAgent } from '../core/modelAssignments.js';
 import { ModelNotApproved, isApproved } from '../core/modelCatalogue.js';
 import { placeOf } from '../core/modelPlace.js';
@@ -64,6 +65,7 @@ import { checkChangeBudget } from './changeBudget.js';
 import { checkIntentPreserved } from './intentGate.js';
 import { checkSchemaMigrations } from './schemaGuard.js';
 import { checkScope, scopeGateMode } from './scopeGate.js';
+import { checkCopied, copiedMode, copiedToDecide } from './copiedCode.js';
 import { checkConflictMarkers } from './conflictGate.js';
 import { diffContracts, snapshotContract } from './contractDiff.js';
 import { newDuplicateMembers } from './staticAnalysis.js';
@@ -383,6 +385,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
   // gate has run; the behaviour gate needs no equivalent, since it writes its record where it runs.
   let coverageResult = null;
   let mutation = null;
+  let copied = null;
   // Targets closed because the codebase already satisfied them. Kept at run scope so the failure
   // path can tell them apart from work that genuinely did not land.
   const satisfiedTargets = new Set();
@@ -980,6 +983,18 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         }
       }
 
+      /* DID SOMEBODY ELSE WRITE IT? (see copiedCode.js) Read where the libraries are installed: in the project, not in the copy. */
+      if (copiedMode() !== 'off') {
+        copied = { ...await checkCopied(diffInfo.diff, { sandbox }), mode: copiedMode() };
+        updateIteration(iterationId, { copiedJson: JSON.stringify(copied) });
+        if (copied.serious) lg.warn(copied.serious, { runId: iterationId });
+        else if (copied.missed) lg.warn(`it is not known whether code of somebody else was copied: ${copied.missed}`, { runId: iterationId });
+        else lg.info(`copied code: ${copied.found.length} piece(s) with a licence that allows it, ${copied.packages} package(s) read`, { runId: iterationId });
+        if (copied.serious && copied.mode === 'enforce') {
+          throw new Refused('the change copies code of somebody else', `copied-code veto — ${copied.serious}. Write it again without copying, or ask a person who can decide on the licence.`);
+        }
+      }
+
       /*
        * WOULD THE TESTS NOTICE A MISTAKE? (see mutationCheck.js) After everything else, because it runs the
        * suite up to three more times; and before the threshold, because its record belongs to this run.
@@ -1039,6 +1054,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
       // work twice. Two synchronous statements right after the git write shrink that window to
       // approximately nothing, and the guards in the reaper and the salvage query close what is left.
       updateIteration(iterationId, { status: 'committed', commitSha, branch: cfg.workBranch, resumable: 0 });
+      attestChange(iterationId, { commitSha, diff: diffInfo.diff, models: writers.length ? writers : [ollamaCfg.model], reviewer: reviewRes?.model ?? null, agents: batchPlan.byAgent, scores, total });
       lookCommitted(iterationId, commitSha); // the next run starts from these pictures
       return { summary: `Committed ${commitSha.slice(0, 8)} to ${cfg.workBranch} (score ${total})` };
     });
@@ -1092,7 +1108,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         enqueueReview({
           iterationId, agent: dominantAgent, area, title: batchPlan.title, commitSha, blast,
           filesChanged: diffInfo.files.length, additions: diffInfo.additions, deletions: diffInfo.deletions,
-          files: committedPaths(commitSha), contract, plannedBreaking: regRes?.declared ?? [],
+          files: committedPaths(commitSha), contract, plannedBreaking: regRes?.declared ?? [], copied: copiedToDecide(copied),
         });
       } catch (e) { lg.warn?.(`review-queue enqueue failed: ${e.message}`, { runId: iterationId }); }
 

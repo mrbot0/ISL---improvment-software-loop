@@ -33,6 +33,8 @@ const FLAGS = [
   '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
 ];
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+// The first answers wait for a program to start: one for the browser, one for each page. On a busy machine that takes long.
+const START_MS = 60_000;
 
 /** @returns {Promise<{page: (o?: object) => Promise<object>, close: () => Promise<void>}>} */
 export async function openBrowser({ bin = findBrowser(), timeoutMs = 20_000 } = {}) {
@@ -60,10 +62,10 @@ export async function openBrowser({ bin = findBrowser(), timeoutMs = 20_000 } = 
       } else listeners.get(m.sessionId)?.(m.method, m.params);
     }
   });
-  const send = (method, params = {}, sessionId = undefined) => new Promise((ok, no) => {
+  const send = (method, params = {}, sessionId = undefined, ms = timeoutMs) => new Promise((ok, no) => {
     if (gone) { no(gone); return; }
     const id = ++last;
-    const late = setTimeout(() => { waiting.delete(id); no(new Error(`the browser did not answer to ${method}`)); }, timeoutMs);
+    const late = setTimeout(() => { waiting.delete(id); no(new Error(`the browser did not answer to ${method}`)); }, ms);
     const done = (f) => (v) => { clearTimeout(late); f(v); };
     waiting.set(id, { ok: done(ok), no: done(no) });
     child.stdio[3].write(`${JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })}\0`);
@@ -76,7 +78,7 @@ export async function openBrowser({ bin = findBrowser(), timeoutMs = 20_000 } = 
     if (child.exitCode === null) child.kill('SIGKILL');
     await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
   };
-  try { await send('Browser.getVersion'); } catch (e) { await close(); throw e; }
+  try { await send('Browser.getVersion', {}, undefined, Math.max(START_MS, timeoutMs)); } catch (e) { await close(); throw e; }
   return { close, page: (o) => openPage(send, listeners, o) };
 }
 
@@ -126,8 +128,9 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
     'Runtime.consoleAPICalled': ({ type, args }) => { if (type === 'error') page.errors.push(args.map((a) => a.value ?? a.description ?? '').join(' ').split('\n')[0].slice(0, 300)); },
   };
   listeners.set(sessionId, (method, params) => on[method]?.(params));
+  await send('Page.enable', {}, sessionId, START_MS);
   await Promise.all([
-    say('Page.enable'), say('Runtime.enable'), say('Network.enable'), guarded(say),
+    say('Runtime.enable'), say('Network.enable'), guarded(say),
     say('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch }), say('Emulation.setTouchEmulationEnabled', { enabled: touch }),
     // Still: two pictures of the same page have to be the same picture.
     say('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }),

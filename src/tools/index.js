@@ -5,6 +5,7 @@ import { notForThisAgent } from '../agents/specialists.js';
 import { DENY_GLOBS, MAX_READ_BYTES, REPO_ROOT } from '../config.js';
 import { isSecret, offLimits } from '../core/offLimits.js';
 import { GENERATED_DIRS, exampleGlob, repoShape } from '../core/projectRoots.js';
+import { countLines } from '../core/readDiff.js';
 import { matchesAny } from '../glob.js';
 import { MEASURE_TOOL, NEWS_TOOL, sayMissed } from '../iteration/sandboxTools.js';
 import { lineHistory, listFiles, outlineOf, referencesTo, replaceTexts, withEndingsOf } from './codeTools.js';
@@ -576,25 +577,16 @@ export function makeTools(ctx) {
 
 /** Build a unified diff + line stats for a set of proposed file changes. */
 export function buildDiff(files) {
-  let additions = 0;
-  let deletions = 0;
-  const chunks = files.map((f) => {
-    const patch = createTwoFilesPatch(
-      f.isNew ? '/dev/null' : `a/${f.path}`,
-      `b/${f.path}`,
-      f.oldContent,
-      f.newContent,
-      undefined,
-      undefined,
-      { context: 4 },
-    );
-    for (const line of patch.split('\n')) {
-      if (line.startsWith('+') && !line.startsWith('+++')) additions++;
-      else if (line.startsWith('-') && !line.startsWith('---')) deletions++;
-    }
-    return patch;
-  });
-  return { diff: chunks.join('\n'), additions, deletions };
+  const diff = files.map((f) => createTwoFilesPatch(
+    f.isNew ? '/dev/null' : `a/${f.path}`,
+    `b/${f.path}`,
+    f.oldContent,
+    f.newContent,
+    undefined,
+    undefined,
+    { context: 4 },
+  )).join('\n');
+  return { diff, ...countLines(diff) };
 }
 
 export { ToolError, resolveInScope, rel };

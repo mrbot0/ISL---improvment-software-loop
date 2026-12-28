@@ -1,5 +1,6 @@
 import { WORK_BRANCH, AGENT_IDENTITY } from '../config.js';
 import { git, createSandbox, removeWorktree, moveBranch } from '../sandbox/worktree.js';
+import { signHead } from '../sandbox/signHead.js';
 import { runSuite } from '../sandbox/runSuite.js';
 import { testCommandFor, testFileCommand, toolMissing, whyNotRun } from './langRunners.js';
 import { log } from '../logger.js';
@@ -179,6 +180,7 @@ export async function revertCommit({ branch = WORK_BRANCH, sha } = {}) {
     const tip = git(['rev-parse', 'HEAD'], dir);
     try {
       git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'revert', '--no-edit', sha], dir);
+      signHead(dir, tip);
     } catch (e) {
       try { git(['revert', '--abort'], dir); } catch { /* nothing to abort */ }
       return { ok: false, reason: `revert did not apply cleanly: ${String(e.message).split('\n')[0]}` };

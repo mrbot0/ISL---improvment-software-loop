@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readDiff } from '../core/readDiff.js';
 
 /**
  * WHICH LINES DID THIS CHANGE ACTUALLY ADD?
@@ -69,60 +70,16 @@ export function isJudged(file) {
  * unambiguous when a path contains a space.
  */
 export function changedPaths(diff) {
-  const out = [];
-  if (!diff || typeof diff !== 'string') return out;
-  for (const raw of diff.split(/\r?\n/)) {
-    if (!raw.startsWith('+++ ')) continue;
-    const p = raw.slice(4).trim().replace(/\t.*$/, '');
-    if (p === '/dev/null') continue;
-    const rel = p.replace(/^[ab]\//, '');
-    if (rel && !out.includes(rel)) out.push(rel);
-  }
-  return out;
+  return [...new Set(readDiff(diff).filter((f) => f.path && !f.isGone).map((f) => f.path))];
 }
 
 export function addedLinesByFile(diff) {
   const out = new Map();
-  if (!diff || typeof diff !== 'string') return out;
-
-  let file = null;
-  let newLine = 0;
-  let inHunk = false;
-
-  for (const raw of diff.split(/\r?\n/)) {
-    // `+++ b/path` is the authoritative new path: it survives renames, and unlike the `diff --git`
-    // header it is unambiguous when a path contains a space.
-    if (raw.startsWith('+++ ')) {
-      const p = raw.slice(4).trim().replace(/\t.*$/, '');
-      file = p === '/dev/null' ? null : p.replace(/^[ab]\//, '');
-      inHunk = false;
-      continue;
-    }
-    if (raw.startsWith('--- ') || raw.startsWith('diff --git ')) { inHunk = false; continue; }
-
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(raw);
-    if (hunk) {
-      newLine = Number(hunk[1]);
-      // A hunk with a zero new-line count deletes only; there is nothing in the new file to walk.
-      inHunk = hunk[2] === undefined || Number(hunk[2]) > 0;
-      continue;
-    }
-    if (!inHunk || !file) continue;
-
-    if (raw.startsWith('+')) {
-      if (!out.has(file)) out.set(file, new Set());
-      out.get(file).add(newLine);
-      newLine++;
-    } else if (raw.startsWith('-')) {
-      // Deletions consume a line of the OLD file only.
-    } else if (raw.startsWith('\\')) {
-      // "\ No newline at end of file" — a marker, not content.
-    } else if (raw.startsWith(' ') || raw === '') {
-      newLine++;
-    } else {
-      // Anything else means the hunk ended (a stray trailer, a new file header we mis-split).
-      inHunk = false;
-    }
+  for (const { path: file, added } of readDiff(diff)) {
+    const lines = added.filter((l) => l.line !== null).map((l) => l.line);
+    if (!file || !lines.length) continue;
+    if (!out.has(file)) out.set(file, new Set());
+    for (const n of lines) out.get(file).add(n);
   }
   return out;
 }

@@ -28,6 +28,7 @@ import SettingsFile from './SettingsFile.jsx';
 import Trackers from './Trackers.jsx';
 import Webhooks from './Webhooks.jsx';
 import { gapOf } from './policyDraft.js';
+import { API_SHAPES } from '../../test/shapes.js';
 import { CAPABILITY_GROUPS, ROLE_CAPS } from '../../../../src/platform/capabilities.js';
 
 const at = 1760000000000;
@@ -68,7 +69,9 @@ const answers = (role = 'owner') => ({
   evidenceList: { changes: [{ id: 7, plan_title: 'Faster search', commit_sha: 'abcdef123', additions: 4, deletions: 1 }] },
   evidencePack: pack,
   sealAudit: { sealed: true, archived: 3, file: '/data/archive/audit-1-3.jsonl' },
-  verifyEvidence: { ok: true, digest: 'abc123' },
+  verifyEvidence: { ok: true, digest: 'abc123', signed: true, keyId: 'k1' },
+  copiedCode: API_SHAPES.copiedCode, copiedInProject: { total: 0, found: [], searched: 12, packages: 40, files: 300, cut: true, scannedAt: at },
+  signing: API_SHAPES.signing, attestations: API_SHAPES.attestations, controls: API_SHAPES.controls,
   repoSecrets: { total: 1, scanned: 30, scannedAt: at, findings: [{ file: 'a.js', line: 3, kind: 'token', severity: 'high', excerpt: 'ab…' }] },
   licences: { packages: 12, unread: 2, projects: [{ dir: '.', ecosystem: 'npm', packages: 12, unread: 2 }], byLicence: [{ license: 'MIT', count: 11, category: 'permissive' }], flagged: [{ name: 'x', version: '1.0.0', license: 'GPL-3.0', why: 'copyleft' }], flaggedCount: 1, scannedAt: at },
   webhooks: { hooks: [{ id: 1, url: 'https://example.com/hook', events: ['promotion'], hasSecret: true, lastStatus: 200, lastAt: at }], events: ['iteration.committed', 'iteration.rolled_back', 'review.pending', 'cve.critical', 'health.dropped', 'promotion'], insideHosts: ['chat.local'] },
@@ -105,7 +108,7 @@ const forbidden = () => Object.assign(new Error('forbidden'), { status: 403 });
 beforeEach(() => { serve(); invalidateResource('*'); setLocale('en'); H.missing.clear(); });
 
 describe('Policy', () => {
-  const SECTIONS = { Controlli: 'Livello di qualità', Approvazioni: 'Regole di approvazione', 'Percorsi protetti': 'Prova un percorso', Ruoli: 'Cosa può fare ogni ruolo', Costi: 'Per cosa sono stati usati i token', 'Dati in uscita': 'Chiamate ai modelli', Registro: 'Verifica un file', 'Segreti e licenze': 'Licenze delle dipendenze', 'Altri strumenti': 'Chiamalo quando' };
+  const SECTIONS = { 'Per una verifica': 'Che cosa chiede chi fa una verifica', Controlli: 'Livello di qualità', Approvazioni: 'Regole di approvazione', 'Percorsi protetti': 'Prova un percorso', Ruoli: 'Cosa può fare ogni ruolo', Costi: 'Per cosa sono stati usati i token', 'Dati in uscita': 'Chiamate ai modelli', Registro: 'Verifica un file', 'Segreti e licenze': 'Licenze delle dipendenze', 'Altri strumenti': 'Chiamalo quando' };
 
   it('has every section in Italian, with no sentence left in English, and readable by a screen reader', async () => {
     setLocale('it');

@@ -8,6 +8,7 @@ import { getRoutingConfig, resetRoutingConfig, setRoutingConfig } from '../core/
 import { log } from '../logger.js';
 import { mountCodeIntelRoutes } from './routes/codeIntelRoutes.js';
 import { mountOpenRoutes } from './routes/openRoutes.js';
+import { mountEvidenceRoutes } from './routes/evidenceRoutes.js';
 import { mountPluginRoutes } from './routes/pluginRoutes.js';
 import { mountTrackerRoutes } from './routes/trackerRoutes.js';
 import { announceRuleChanges, mountGovernanceRoutes } from './routes/governanceRoutes.js';
@@ -44,6 +45,7 @@ import { listFlakyEvents, listFlakyTests, flakyStats, getFlakyRetries, setFlakyR
 import { MODES as MUTATION_MODES, mutationMode, setMutationMode } from '../iteration/mutationCheck.js';
 import { ownCoverageMode, setCoverageGateMode, ownCoverageFloor, setCoverageGateFloor, DEFAULT_MIN_PCT } from '../iteration/changedLineCoverage.js';
 import { scopeGateMode, setScopeGateMode } from '../iteration/scopeGate.js';
+import { COPIED_MODES, copiedMode, setCopiedMode } from '../iteration/copiedCode.js';
 import { analyseTree, applyCleanup } from '../workbench/treeCleaner.js';
 import { pullModel, cancelPull, pullStatus, adoptModel, pullAndAdopt, currentAssignment, topLocalModels } from '../core/modelPull.js';
 import { diagnose, repair, lastDiagnosis } from '../repair/repair.js';
@@ -114,6 +116,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   mountGovernanceRoutes(app, { wrap });
   // What other programs read: measures, the description of the API, settings and components as files.
   mountOpenRoutes(app, { wrap });
+  mountEvidenceRoutes(app, { wrap });
   mountPluginRoutes(app, { wrap });
   mountTrackerRoutes(app, { wrap });
 
@@ -456,6 +459,10 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     if (!MUTATION_MODES.includes(req.body?.mode)) return res.status(400).json({ error: 'mode must be off, advisory or enforce' });
     res.json({ mode: setMutationMode(req.body.mode) });
   }));
+
+  // Whether a change brings in code that somebody else wrote. See copiedCode.js.
+  app.get('/api/copied-code', wrap((_req, res) => res.json({ mode: copiedMode(), modes: COPIED_MODES })));
+  app.post('/api/copied-code', wrap((req, res) => res.json({ mode: setCopiedMode(req.body?.mode) })));
 
   /*
    * Identificatori usati e legati da nessuna parte, sui soli file toccati dalla modifica.

@@ -10,6 +10,7 @@ import { getLocale, t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
 import { Field, Kept, Note, Panel, State } from './parts.jsx';
+import Signing, { SignatureNote } from './Signing.jsx';
 
 export const dateTime = (ts) => new Date(ts).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' });
 
@@ -24,6 +25,7 @@ export default function Record({ toast, canWrite = true, can = () => true }) {
     <div className="space-y-3">
       {can('audit.read') && <Trail toast={toast} canWrite={canWrite} />}
       {can('evidence.read') && <Evidence toast={toast} />}
+      {can('evidence.read') && <Signing toast={toast} />}
       <Verify />
     </div>
   );
@@ -162,7 +164,8 @@ function Verify() {
     try { pack = JSON.parse(source); } catch { pack = null; }
     if (!pack || typeof pack !== 'object') { setAnswer({ unreadable: true }); return; }
     setBusy(true);
-    try { setAnswer(await api.verifyEvidence(pack)); } catch (e) { setAnswer({ error: e.message }); } finally { setBusy(false); }
+    // A statement in the format of in-toto carries its text inside, the others carry their fingerprint.
+    try { setAnswer(pack.payload && pack.signatures ? { statement: true, ...await api.verifyAttestation(pack) } : await api.verifyEvidence(pack)); } catch (e) { setAnswer({ error: e.message }); } finally { setBusy(false); }
   };
   const upload = async (e) => {
     const file = e.target.files?.[0];
@@ -174,7 +177,7 @@ function Verify() {
   };
 
   return (
-    <Panel title={tr('Verify a file')} subtitle={tr('Somebody gave you the evidence of a change? Check that nobody edited it after ISL wrote it.')}>
+    <Panel title={tr('Verify a file')} subtitle={tr('Somebody gave you the evidence of a change, a report on the controls or a signed statement? Check that nobody edited it after ISL wrote it.')}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); check(text); }}>
         <Field label={tr('Choose the JSON file')}>
           <input type="file" accept="application/json,.json" className="block w-full text-[12px] text-slate-400" onChange={upload} />
@@ -186,10 +189,15 @@ function Verify() {
       </form>
       {answer?.unreadable && <Note tone="warn" role="alert">{tr('This is not an evidence file: it is not valid JSON.')}</Note>}
       {answer?.error && <Note tone="bad" role="alert">{answer.error}</Note>}
-      {answer && !answer.unreadable && !answer.error && (answer.ok ? (
+      {answer?.statement && !answer.error && (
+        <Note tone={answer.ok ? 'good' : 'bad'} role={answer.ok ? 'status' : 'alert'}>
+          {answer.ok ? <><p className="font-medium">{tr('Valid: this ISL signed it, with the key {id}.', { id: answer.keyId })}</p><p>{[answer.project, answer.title, answer.commitSha?.slice(0, 12)].filter(Boolean).join(' · ')}</p></> : <p className="font-medium">{say(answer.reason)}</p>}
+        </Note>
+      )}
+      {answer && !answer.statement && !answer.unreadable && !answer.error && (answer.ok ? (
         <Note tone="good" role="status">
           <p className="font-medium">{tr('Valid: the contents match their fingerprint.')}</p>
-          <p>{tr('Compare the fingerprint with the one ISL shows for this change: a file rewritten together with its fingerprint would also match.')}</p>
+          <SignatureNote answer={answer} />
           <p className="break-all font-mono text-[11px]">{answer.digest}</p>
         </Note>
       ) : (

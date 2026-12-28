@@ -8,6 +8,7 @@ import AdminGroups from '../components/ship/AdminGroups.jsx';
 import AdminCompany from '../components/ship/AdminCompany.jsx';
 import AdminRules from '../components/ship/AdminRules.jsx';
 import AdminBackups from '../components/ship/AdminBackups.jsx';
+import AdminForwarding from '../components/ship/AdminForwarding.jsx';
 import AdminData from '../components/ship/AdminData.jsx';
 import AdminLanguages from '../components/ship/AdminLanguages.jsx';
 import AdminMenu from '../components/ship/AdminMenu.jsx';
@@ -15,7 +16,7 @@ import { AdminAudit, AdminProjects, AdminServer, AdminSessions } from '../compon
 import { t as tr } from '../i18n.js';
 import { hasRight } from '../rights.js';
 
-/** Name, words, and the right it takes: none is for administrators only. */
+/** Name, words, and the rights it takes: none is for administrators only. */
 export const TABS = [
   ['users', 'People', 'users.manage'],
   ['groups', 'Groups', 'users.manage'],
@@ -29,12 +30,13 @@ export const TABS = [
   ['languages', 'Languages', 'platform.settings'],
   ['sessions', 'Open sessions', 'audit.view'],
   ['audit', 'Who did what', 'audit.view'],
+  ['forwarding', 'Send the record', 'platform.settings', 'audit.view'],
   ['system', 'Server', 'audit.view'],
 ];
 
 /** ISL itself. Each part is for who was given it; administrators have them all. The server checks every request again. */
 export default function Admin({ user, onConfigSaved, onNavigate }) {
-  const mine = TABS.filter(([, , right]) => (right ? hasRight(user, right) : user?.role === 'admin'));
+  const mine = TABS.filter(([, , ...rights]) => (rights[0] ? rights.every((r) => hasRight(user, r)) : user?.role === 'admin'));
   const [asked, setTab] = useFilter('show', mine[0]?.[0] ?? 'users');
   const tab = mine.some(([id]) => id === asked) ? asked : mine[0]?.[0];
   const overview = useResource('admin:overview', api.adminOverview);
@@ -53,7 +55,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
         </dl>
       )}
 
-      <div role="group" aria-label={tr('Sections')} className="flex gap-1 overflow-x-auto border-b border-ink-800 pb-2">
+      <div role="group" aria-label={tr('Sections')} className="flex gap-1 overflow-x-auto border-b border-ink-800 pb-2 sm:flex-wrap sm:overflow-visible">
         {mine.map(([id, label]) => (
           <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-[12px] ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>
             {tr(label)}
@@ -73,6 +75,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
       {tab === 'languages' && <AdminLanguages />}
       {tab === 'sessions' && <AdminSessions me={user} />}
       {tab === 'audit' && <AdminAudit />}
+      {tab === 'forwarding' && <AdminForwarding />}
       {tab === 'system' && <AdminServer />}
     </div>
   );

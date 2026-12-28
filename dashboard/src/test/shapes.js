@@ -241,6 +241,25 @@ export const API_SHAPES = {
   compareConfigs: { ok: true, setVersion: 1, cases: 20, evaluations: 60, baseline: { held: 30, auto: 30 }, candidate: { held: 28, auto: 32 }, flips: { loosened: 2, tightened: 0, loosenedCases: [], tightenedCases: [] }, verdict: 'looser', safeToPromote: false },
   coverageGate: { mode: 'advisory', minPct: 60, company: { mode: 'off', minPct: null }, modes: ['off', 'advisory', 'enforce'], defaultMinPct: 60 },
   scopeGate: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
+  copiedCode: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
+  copiedInProject: { total: null, hint: 'not scanned yet' },
+  signing: { commits: false, keys: [{ id: '0123456789abcdef', createdAt: now, current: true, ssh: 'ssh-ed25519 AAAA isl', pem: '-----BEGIN PUBLIC KEY-----' }], mayChange: true },
+  attestations: { attestations: [{ id: 1, ts: now, kind: 'change', iterationId: 7, commitSha: 'abcdef1234567', title: 'a change', keyId: '0123456789abcdef' }] },
+  controls: {
+    kind: 'controls', reportVersion: 1, isl: '2.0.0', project: 'Shop', generatedAt: '2026-01-01T00:00:00.000Z', period: { from: '2025-10-01T00:00:00.000Z', to: '2026-01-01T00:00:00.000Z' },
+    frameworks: [{
+      id: 'iso27001', name: 'ISO/IEC 27001:2022', counts: { met: 0, partly: 1, missing: 0, yours: 1 },
+      controls: [
+        { number: 'A.5.17', title: 'Passwords and other ways to prove who you are', state: 'partly', facts: [{ ok: true, text: 'The second factor is required: yes' }, { ok: false, text: 'Shortest password allowed: 8' }, { ok: null, text: 'Sign-in with the account of the company: no' }] },
+        { number: 'A.6.3', title: 'People are trained on security', state: 'yours', facts: [] },
+      ],
+    }],
+    digest: 'abc', signature: { algorithm: 'Ed25519', keyId: '0123456789abcdef', signature: 'abc', publicKey: '-----BEGIN PUBLIC KEY-----' },
+  },
+  forwarding: {
+    destinations: [{ id: 'f1', name: 'SIEM', kind: 'syslog', address: 'syslog+tls://siem.example.com:6514', header: null, sends: ['audit', 'egress'], on: true, since: now, hasKey: false, inTheClear: false, sentAt: now, error: null, lost: 0, waiting: 0 }],
+    kinds: [{ id: 'syslog', schemes: ['syslog:', 'syslog+tls:'], sends: ['audit', 'egress'] }, { id: 'splunk', schemes: ['https:', 'http:'], sends: ['audit', 'egress'] }, { id: 'json', schemes: ['https:', 'http:'], sends: ['audit', 'egress'] }, { id: 'otlp', schemes: ['https:', 'http:'], sends: ['audit', 'egress', 'metrics', 'runs'] }],
+  },
   mutationCheck: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
   qualityGates: { minScore: 70, maxRisk: 'medium', requireTests: true, requireGreenBuild: true, blockOnHighCve: false, specialists: 2, repairs: 1, advisers: 1, company: { minScore: null, maxRisk: null, requireTests: false, blockOnHighCve: false } },
   autonomy: { mode: 'normal', health: 72, peak: 75, drop: 3, threshold: 10, reason: 'health is stable', guardDrop: 10 },

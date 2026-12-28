@@ -1,3 +1,6 @@
+import { readDiff, unshown } from '../core/readDiff.js';
+import { isCodeLanguage, languageOf } from '../languages.js';
+
 /**
  * DETERMINISTIC SECURITY GATE (ISL_IMPROVE §1 & §6).
  *
@@ -70,7 +73,111 @@ function codeOnly(line) {
   return line.replace(/>([^<>]*)</g, (m, inner) => (inner.includes('{') ? m : '><'));
 }
 
-/** Parse the diff into per-file added/removed lines. */
+/**
+ * WHAT IS AT WORK IN THE LINES A CHANGE ADDS.
+ *
+ * A protection named in a comment or in a sentence protects nothing. This is no reader of forty languages, and it does not pretend to be: the marks most of
+ * them use are looked for everywhere, also inside a text between quotes. Where it is wrong it is wrong on one side only:
+ * it sees a comment that is not there, the protection counts as gone, and the change is refused.
+ *
+ * The lines around the new ones are read too, because a comment may have been opened before them.
+ */
+const BLOCKS = [['/*', '*/'], ['<!--', '-->'], ['=begin', '=end'], ['"""', '"""'], ["'''", "'''"], ['{-', '-}', 'haskell'], ['<#', '#>', 'powershell'], ['--[[', ']]', 'lua'], ['(*', '*)', 'fsharp']];
+const TO_THE_END = /(?:\/\/|#|--|\*>|^\s*(?:\*|;|%|!|rem\b))[^]*$/i;
+/** Marks that are something else in most languages. These, and the blocks that name a language, are looked for only there. */
+const ONLY_IN = { clojure: /;[^]*$/, erlang: /%[^]*$/, matlab: /%[^]*$/, vbnet: /'[^]*$/, vba: /'[^]*$/, fortran: /![^]*$/, abap: /"[^]*$/ };
+
+const blank = (text) => text.replace(/[^\n]/g, ' ');
+function withoutBlock(text, [open, close]) {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const from = text.indexOf(open, i);
+    if (open !== close) {
+      // It ends and was not seen beginning: all that comes before is part of it.
+      const stray = text.indexOf(close, i);
+      if (stray >= 0 && (from < 0 || stray < from)) { i = stray + close.length; out = blank(text.slice(0, i)); continue; }
+    }
+    if (from < 0) return out + text.slice(i);
+    const to = text.indexOf(close, from + open.length);
+    // Where the same mark opens and closes, an odd one leaves nobody able to say which side is the text.
+    if (to < 0) return open === close ? blank(text) : out + text.slice(i, from) + blank(text.slice(from));
+    out += text.slice(i, from) + blank(text.slice(from, to + close.length));
+    i = to + close.length;
+  }
+  return out;
+}
+
+/**
+ * Without what is between quotes. Of a text between backticks what is worked out in it stays: `${escape(name)}`.
+ * Nothing here knows the languages, so a reading that may be wrong is not used. In what goes away, a backtick that nothing
+ * closes begins no text. In what comes in, it leaves only what was before the first backtick. And a `/` may begin a pattern
+ * with quotes, brackets and backticks of its own: after one, a quote ends the line and a backtick, wherever it is, ends everything.
+ */
+function withoutTexts(text, { incoming = false } = {}) {
+  const inside = []; // '`' a text between backticks, '$' what is worked out in it, '{' a brace in there
+  const quoted = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/y;
+  let out = '';
+  let opened = null;
+  let first = null;
+  let slash = false; // on this line, out of any quotes
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inside.at(-1) === '`') {
+      if (c === '\\') i++;
+      else if (c === '`') { inside.pop(); if (incoming && !inside.length && out.slice(opened.out.length).includes('/')) out = opened.out; } else if (c === '$' && text[i + 1] === '{') { inside.push('$'); i++; out += ' '; } else if (c === '\n') out += c;
+      continue;
+    }
+    if (c === '\n') slash = false;
+    else if (c === '/') slash = true;
+    else if (incoming && slash && c === '`') return first ?? out;
+    else if (incoming && slash && (c === "'" || c === '"')) {
+      const rest = /^[^\n]*/.exec(text.slice(i))[0];
+      if (rest.includes('`')) return first ?? out; // it may open a text that goes on in the next lines
+      i += rest.length - 1;
+      continue;
+    }
+    quoted.lastIndex = i;
+    const m = c === "'" || c === '"' ? quoted.exec(text) : null;
+    if (m) { out += "''"; i += m[0].length - 1; continue; }
+    if (c === '`') { if (!inside.length) { opened = { at: i, out }; first ??= out; } inside.push(c); out += ' '; continue; }
+    if (inside.length && c === '{') inside.push(c);
+    if (inside.length && c === '}' && inside.pop() === '$') { out += ' '; continue; }
+    out += c;
+  }
+  if (!inside.length) return out;
+  return incoming ? first : opened.out + text.slice(opened.at);
+}
+
+/**
+ * Where a line is a note for certain: all of it, or its end after code with no quotes, no mark and not that name in it.
+ * A language that is not here has no note that is certain. Everything else is read as code, which only asks for more.
+ */
+const NOTE_IN = [
+  { whole: /^\s*#\s/, tail: /^[^'"`#]*\s#\s/, in: ['python', 'ruby', 'perl', 'r', 'julia', 'elixir', 'shell', 'powershell', 'terraform', 'dockerfile', 'nim', 'crystal', 'yaml', 'toml', 'php', 'graphql'] },
+  { whole: /^\s*--\s/, tail: /^[^'"`-]*\s--\s/, in: ['sql', 'plsql', 'tsql', 'lua', 'haskell'] },
+  { whole: /^\s*\/\/|^\s*\*\s|^\s*\/\*(?:(?!\*\/)[^])*(?:\*\/\s*)?$/, tail: /^[^'"`/]*\s\/\/\s/, in: ['javascript', 'typescript', 'java', 'kotlin', 'scala', 'groovy', 'csharp', 'go', 'rust', 'php', 'c', 'cpp', 'objc', 'swift', 'dart', 'solidity', 'vue', 'svelte', 'scss', 'less', 'zig', 'prisma'] },
+  { whole: /^\s*<!--(?:(?!-->)[^])*(?:-->\s*)?$/, in: ['html', 'xml', 'vue', 'svelte'] },
+];
+const inNote = (line, name, file) => NOTE_IN.some((note) => {
+  if (!note.in.includes(languageOf(file ?? ''))) return false;
+  const code = note.tail?.exec(line)?.[0];
+  return note.whole.test(line) || (!!code && !new RegExp(`\\b${name}\\b`, 'i').test(code));
+});
+
+/** The code of the new lines of a file, one block of the change at a time. */
+function atWork({ file, body }) {
+  const language = languageOf(file ?? '');
+  const marks = [TO_THE_END, ONLY_IN[language]].filter(Boolean);
+  const pairs = BLOCKS.filter(([, , only]) => !only || !language || only === language);
+  const blocks = [[]];
+  for (const l of body) { if (l.startsWith('@@ ')) blocks.push([]); else if (l[0] !== '-' && l[0] !== '\\') blocks.at(-1).push(l); }
+  return blocks.flatMap((lines) => {
+    const text = pairs.reduce(withoutBlock, lines.map((l) => codeOnly(l.slice(1))).join('\n')).split('\n');
+    return text.filter((_, i) => lines[i]?.[0] === '+').map((l) => marks.reduce((rest, mark) => rest.replace(mark, ''), l));
+  }).join('\n');
+}
+
 // Shannon entropy (bits/char) — random secrets sit high (~4.5+), English/code low (~3).
 function shannon(s) {
   const freq = {};
@@ -100,21 +207,13 @@ export function highEntropyLiterals(addedText, limit = 3) {
   return out;
 }
 
+/** Files that are never text. Anything else that git does not show was hidden: by a `.gitattributes`, or by a zero in it. */
+const SHOWN_BY_NOBODY = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|woff2?|ttf|otf|eot|pdf|mp[34]|webm|ogg|wav|mov)$/i;
+
+/** Parse the diff into per-file added/removed lines. */
 function walkDiff(diff) {
-  const files = [];
-  let cur = null;
-  for (const line of String(diff).split('\n')) {
-    const mf = line.match(/^\+\+\+ b\/(.+)$/);
-    if (mf) {
-      cur = { file: mf[1] === 'dev/null' ? null : mf[1], added: [], removed: [] };
-      if (cur.file) files.push(cur);
-      continue;
-    }
-    if (!cur) continue;
-    if (line.startsWith('+') && !line.startsWith('+++')) cur.added.push(line.slice(1));
-    else if (line.startsWith('-') && !line.startsWith('---')) cur.removed.push(line.slice(1));
-  }
-  return files;
+  const textOf = (list) => list.map((l) => l.text);
+  return readDiff(diff).map((f) => ({ file: f.path, gone: f.isGone, added: textOf(f.added), removed: textOf(f.removed), body: f.body }));
 }
 
 /**
@@ -124,7 +223,13 @@ export function scanDiff(diff) {
   const findings = [];
   if (!diff || !diff.trim()) return { findings, veto: false, summary: 'No changes to scan.' };
 
-  for (const f of walkDiff(diff)) {
+  // What nobody could read is not without problems.
+  for (const file of unshown(diff)) {
+    if (!SHOWN_BY_NOBODY.test(file)) findings.push({ severity: 'critical', kind: 'unreadable-code', file, message: `${file}: git does not show it as text, so no check could read it.` });
+  }
+
+  const walked = walkDiff(diff);
+  for (const f of walked) {
     const isTest = f.file && TEST_FILE.test(f.file);
     const addedText = f.added.join('\n');
 
@@ -146,12 +251,22 @@ export function scanDiff(diff) {
       findings.push({ severity: rule.sev, kind: rule.kind, file: f.file, message: `${f.file}: ${rule.msg}.` });
     }
 
-    // Security controls removed (in a non-test file) and NOT re-added.
+    // Security controls removed (in a non-test file) and NOT re-added. What was in a file taken away may be at work in
+    // another one now: in code that runs, not in a note about it.
     if (!isTest) {
+      const places = f.gone ? walked.filter((x) => !x.gone && x.file && !TEST_FILE.test(x.file) && isCodeLanguage(languageOf(x.file))) : [f];
+      const now = places.map(atWork).join('\n');
+      const called = withoutTexts(now, { incoming: true });
+      const written = places.flatMap((x) => x.added).join('\n');
       for (const removed of f.removed) {
         // Match against the CODE on the line, not its rendered prose — see `codeOnly`.
-        const m = codeOnly(removed).match(REMOVED_GUARD_RE);
-        if (m && !new RegExp(`\\b${m[1]}\\b`, 'i').test(addedText)) {
+        const code = codeOnly(removed);
+        const asCode = withoutTexts(code).match(REMOVED_GUARD_RE);
+        const m = asCode ?? code.match(REMOVED_GUARD_RE);
+        if (!m) continue;
+        // It has to come back as what it was: written in a note, called, or named between quotes (`require('bcrypt')`).
+        const back = inNote(code, m[1], f.file) ? written : asCode ? called : now;
+        if (!new RegExp(`\\b${m[1]}\\b`, 'i').test(back)) {
           findings.push({ severity: 'critical', kind: 'weakened-security', file: f.file, message: `${f.file}: removes a security control ("${m[1]}") — refuses to weaken security.` });
           break; // one per file is enough
         }

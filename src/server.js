@@ -4,6 +4,7 @@ import { listBefore, listLimit } from './platform/limits.js';
 import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
 import { isLetIn, onlyOurNetworks, throughAStranger } from './platform/network.js';
 import { startHousekeeping } from './platform/housekeeping.js';
+import { startForwarding } from './connect/forwarding.js';
 import { builtFiles, smallAnswers } from './platform/compression.js';
 import { timeRequests } from './platform/slowRequests.js';
 import http from 'node:http';
@@ -930,6 +931,7 @@ setInterval(() => reapSessions(), 30 * 60_000).unref();
 
 // A copy of the databases every day, and what is too old goes away.
 if (!TEAM_OF) startHousekeeping({ busy: () => controller.state().running || teamsWorking().length > 0 });
+startForwarding();
 if (restoredAtStart) {
   const { ok, backup, by, ids, error } = restoredAtStart;
   audit(ok ? 'backup.restored' : 'backup.restore_failed', { actor: by, target: backup, detail: { ids, error } });

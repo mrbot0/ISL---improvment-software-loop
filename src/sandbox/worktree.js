@@ -5,6 +5,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { projectRoots } from '../core/projectRoots.js';
 import { projectEnv } from '../core/projectEnv.js';
+import { signHead } from './signHead.js';
 import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } from '../config.js';
 
 export function git(args, cwd = REPO_ROOT) {
@@ -271,16 +272,14 @@ export async function stageProductAndDiff(dir) {
   // Not through `git()`. It trims, and a patch that ends with an empty line of context does not apply once
   // it has lost it; it stops at 1 MB, and a big change died there. `-z` gives the names as they are: an
   // accented one came back quoted, and every check that looked for that file did not find it.
-  const read = (...args) => gitAsync(['diff', '--cached', ...args], dir);
-  const [diff, names] = await Promise.all([read(), read('--name-only', '-z')]);
+  // Whoever uses git here may have other prefixes, colours or tools for it: every check reads this text, so it is always the same.
+  // A file that changed place is shown whole where it is now: what was allowed among the tests may not be in the product.
+  const read = (...args) => gitAsync(['-c', 'core.quotePath=off', 'diff', '--cached', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', ...args], dir);
+  const [diff, names, sizes] = await Promise.all([read('--no-renames'), read('--no-renames', '--name-only', '-z'), read('-M', '--numstat')]);
   const files = names.split('\0').filter(Boolean);
-  let additions = 0;
-  let deletions = 0;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+') && !line.startsWith('+++')) additions++;
-    else if (line.startsWith('-') && !line.startsWith('---')) deletions++;
-  }
-  return { diff, files, additions, deletions };
+  // How big the change is: there, a file that only changed place counts for nothing.
+  const sum = (at) => sizes.split('\n').reduce((n, l) => n + (Number(l.split('\t')[at]) || 0), 0);
+  return { diff, files, additions: sum(0), deletions: sum(1) };
 }
 
 /**
@@ -389,6 +388,7 @@ export function applyDiff(dir, diff) {
 /** Commit the already-staged changes in a worktree. Returns the new SHA. */
 export async function commitStaged(dir, message) {
   await gitAsync(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'commit', '--quiet', '-m', message], dir);
+  signHead(dir);
   return git(['rev-parse', 'HEAD'], dir);
 }
 

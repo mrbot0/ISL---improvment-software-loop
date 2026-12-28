@@ -5,6 +5,7 @@ import { getQualityGates } from './governance.js';
 import { egressPolicy } from './egress.js';
 import { getPolicy } from './policy.js';
 import { companyRules } from './companyRules.js';
+import { publicKeys, sign, verify } from './signing.js';
 import { ACTIVE_PROJECT_ID, REPO_ROOT, BASE_BRANCH, WORK_BRANCH } from '../config.js';
 
 /**
@@ -174,16 +175,26 @@ export function buildEvidencePack(iterationId) {
     },
   };
 
-  // The pack commits to itself: any later edit breaks the digest.
-  pack.digest = digestOf(pack);
-  return pack;
+  return stamp(pack);
+}
+const signedPart = ({ kind, digest }) => Buffer.from(`ISL ${kind === 'controls' ? 'report on the controls' : 'evidence pack'} ${digest}`);
+
+/**
+ * A document commits to itself, so any later edit breaks its fingerprint, and ISL signs it: whoever changes it can
+ * make another fingerprint, but not another signature.
+ */
+export function stamp(doc) {
+  doc.digest = digestOf(doc);
+  const { keyId, signature } = sign(signedPart(doc));
+  doc.signature = { algorithm: 'Ed25519', keyId, signature, publicKey: publicKeys().find((k) => k.id === keyId).pem };
+  return doc;
 }
 
 const safe = (fn, dflt) => { try { return fn(); } catch { return dflt; } };
 
-/** SHA-256 over the pack with its own digest field excluded — the value that must be recomputable. */
+/** SHA-256 over the pack with its own digest and signature excluded — the value that must be recomputable. */
 export function digestOf(pack) {
-  const { digest, ...rest } = pack;
+  const { digest, signature, ...rest } = pack;
   return crypto.createHash('sha256').update(JSON.stringify(rest)).digest('hex');
 }
 
@@ -191,9 +202,11 @@ export function digestOf(pack) {
 export function verifyEvidencePack(pack) {
   if (!pack?.digest) return { ok: false, reason: 'the pack carries no digest' };
   const expected = digestOf(pack);
-  return expected === pack.digest
-    ? { ok: true, digest: expected }
-    : { ok: false, reason: 'the pack contents do not match its digest — it was altered after generation', expected, found: pack.digest };
+  if (expected !== pack.digest) return { ok: false, reason: 'the pack contents do not match its digest — it was altered after generation', expected, found: pack.digest };
+  if (!pack.signature) return { ok: true, digest: expected, signed: false, why: 'it was made before ISL signed the packs, or the signature was taken away' };
+  // The key in the pack is there for who has no ISL. It proves nothing here: anybody can write theirs.
+  const seen = verify(signedPart({ kind: pack.kind, digest: expected }), pack.signature);
+  return { ok: true, digest: expected, signed: seen.ok, ...(seen.ok ? { keyId: seen.keyId } : { why: seen.reason }) };
 }
 
 /* ------------------------------ HTML rendering ------------------------------ */
@@ -308,6 +321,8 @@ ${row('Quality gates', JSON.stringify(p.governance.qualityGates))}
 <p>${integrityLine('Model-egress ledger', p.integrity.egressChain)}</p>
 <p class="muted">Pack digest (SHA-256, computed over this pack with the digest field removed):</p>
 <p class="digest">${esc(p.digest)}</p>
+${p.signature ? `<p class="muted">Signature (Ed25519, key ${esc(p.signature.keyId)}) over the text "ISL evidence pack " followed by the digest:</p>
+<p class="digest">${esc(p.signature.signature)}</p>` : ''}
 
 <h2>7. The change itself</h2>
 ${p.change.diff ? `<pre>${esc(p.change.diff)}</pre>` : '<p class="muted">No diff stored for this iteration.</p>'}

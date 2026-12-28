@@ -82,7 +82,7 @@ registerSchema(() => {
  * the public surface saw nothing or could not be made.
  * @returns {{ decision:'auto'|'review', risk:'low'|'medium'|'high', reasons:string[] }}
  */
-export function classifyChange({ agent, blast = null, filesChanged = 0, additions = 0, deletions = 0, files = [], area = null, contract = null, declaredBreaking = false, plannedBreaking = [] } = {}) {
+export function classifyChange({ agent, blast = null, filesChanged = 0, additions = 0, deletions = 0, files = [], area = null, contract = null, declaredBreaking = false, plannedBreaking = [], copied = null } = {}) {
   const trust = agentTrust(agent || 'implementer');
   const blastRisk = blast?.risk || 'low';
   const sensitive = !!blast?.sensitive;
@@ -125,6 +125,9 @@ export function classifyChange({ agent, blast = null, filesChanged = 0, addition
     reasons.push(`the plan removes public items on purpose (${plannedBreaking.slice(0, 5).join(', ') + more})`);
   }
 
+  // Whether a licence can be accepted is not for a model to say, nor for a number.
+  if (copied) { needsReview = true; reasons.push(copied); }
+
   const contractBreaking = contract?.counts?.breaking > 0 || plannedBreaking.length > 0;
   const risk = sensitive || blastRisk === 'high' || (contractBreaking && !declaredBreaking)
     ? 'high'
@@ -152,8 +155,8 @@ export function classifyChange({ agent, blast = null, filesChanged = 0, addition
 }
 
 /** Record a landed change in the queue (pending if it needs a human, else auto-approved). */
-export function enqueueReview({ iterationId, agent, area, title, commitSha, blast, filesChanged = 0, additions = 0, deletions = 0, files = [], contract = null, plannedBreaking = [], authoredBy = null } = {}) {
-  const cls = classifyChange({ agent, blast, filesChanged, additions, deletions, files, area, contract, plannedBreaking });
+export function enqueueReview({ iterationId, agent, area, title, commitSha, blast, filesChanged = 0, additions = 0, deletions = 0, files = [], contract = null, plannedBreaking = [], copied = null, authoredBy = null } = {}) {
+  const cls = classifyChange({ agent, blast, filesChanged, additions, deletions, files, area, contract, plannedBreaking, copied });
   const { decision, risk, reasons, trust } = cls;
   const status = decision === 'review' ? 'pending' : 'auto';
   const { version, company } = policyInForce();

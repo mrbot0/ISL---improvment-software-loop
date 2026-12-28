@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isTestPath } from '../core/projectRoots.js';
+import { readDiff } from '../core/readDiff.js';
 import { isCodeLanguage, languageOf } from '../languages.js';
 import { git, gitAsync } from '../sandbox/worktree.js';
 import { extractExports } from './contractDiff.js';
@@ -203,16 +204,7 @@ function isOrphan(root, file, created, ask) {
 }
 
 /** The files a diff creates. */
-function createdIn(diff) {
-  const created = new Set();
-  let fromNothing = false;
-  for (const line of String(diff).split('\n')) {
-    if (line.startsWith('--- ')) fromNothing = line.trim() === '--- /dev/null';
-    const m = /^\+\+\+ b\/(.+?)\t?$/.exec(line);
-    if (m) { if (fromNothing) created.add(m[1].trim()); fromNothing = false; }
-  }
-  return created;
-}
+const createdIn = (diff) => new Set(readDiff(diff).filter((f) => f.isNew).map((f) => f.path));
 
 const JS_EXPORTS = [
   /^\s*export\s+(?:async\s+)?(?:function\s*\*?|class)\s+([A-Za-z_$][\w$]*)/,

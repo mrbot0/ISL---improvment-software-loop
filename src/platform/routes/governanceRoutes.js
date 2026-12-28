@@ -7,6 +7,7 @@ import { companyRules } from '../../core/companyRules.js';
 import { allLimits, limitsOf, limitsIn, withUse } from '../../core/spendingLimits.js';
 import { masker } from '../../core/mask.js';
 import { licenceInventory } from '../../core/licences.js';
+import { copiedInProject } from '../../iteration/copiedCode.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
 import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
   listAudit, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
@@ -65,10 +66,11 @@ const actorOf = (req) => req.user?.email || req.user?.id || 'system';
  * The two scans are slow-ish (they read the working tree / node_modules), so their results are
  * cached in-process and refreshed on demand rather than recomputed per request.
  */
-let secretCache = null;
-let licenceCache = null;
+const scans = new Map(); // project and kind → what was found: another project never sees it
+const lastScan = (kind) => scans.get(`${ACTIVE_PROJECT_ID} ${kind}`);
+const keepScan = (kind, found, project = ACTIVE_PROJECT_ID) => { scans.set(`${project} ${kind}`, found); return found; };
 
-const RULE_ADDRESS = /^\/api\/(governance\/(gates|protected|settings-file|trackers|webhooks|egress|policy|roles|cost\/(budget|rates))|autonomy|coverage-gate|scope-gate|change-budget)(\/[\w@.-]+)?$/;
+const RULE_ADDRESS = /^\/api\/(governance\/(gates|protected|settings-file|trackers|webhooks|egress|policy|roles|cost\/(budget|rates))|autonomy|coverage-gate|scope-gate|copied-code|change-budget)(\/[\w@.-]+)?$/;
 const ONLY_ASKS = /\/(check|seal|preview|simulate)$/;
 
 /** A rule that changes is announced: the other open pages show it, and what was worked out with the old one is dropped. */
@@ -105,18 +107,16 @@ export function mountGovernanceRoutes(app, { wrap }) {
   }));
 
   // Repo-wide secret scan — credentials committed BEFORE ISL arrived, not just in the current diff.
-  app.get('/api/governance/secrets', wrap((_req, res) => res.json(secretCache || { total: null, hint: 'not scanned yet' })));
-  app.post('/api/governance/secrets/scan', wrap((_req, res) => {
-    secretCache = scanRepoSecrets();
-    res.json(secretCache);
-  }));
+  app.get('/api/governance/secrets', wrap((_req, res) => res.json(lastScan('secrets') || { total: null, hint: 'not scanned yet' })));
+  app.post('/api/governance/secrets/scan', wrap((_req, res) => res.json(keepScan('secrets', scanRepoSecrets()))));
 
   // Licence inventory — every dependency licence, flagged by policy for legal review.
-  app.get('/api/governance/licences', wrap((_req, res) => res.json(licenceCache || { flaggedCount: null, hint: 'not scanned yet' })));
-  app.post('/api/governance/licences/scan', wrap((_req, res) => {
-    licenceCache = licenceInventory();
-    res.json(licenceCache);
-  }));
+  app.get('/api/governance/licences', wrap((_req, res) => res.json(lastScan('licences') || { flaggedCount: null, hint: 'not scanned yet' })));
+  app.post('/api/governance/licences/scan', wrap((_req, res) => res.json(keepScan('licences', licenceInventory()))));
+
+  // Code that is the same as in a library: what was there before ISL looked at each change.
+  app.get('/api/governance/copied', wrap((_req, res) => res.json(lastScan('copied') || { total: null, hint: 'not scanned yet' })));
+  app.post('/api/governance/copied/scan', wrap(async (_req, res) => { const project = ACTIVE_PROJECT_ID; res.json(keepScan('copied', await copiedInProject(), project)); }));
 
   // Webhooks — let ISL notify the existing ops stack instead of demanding a watched dashboard.
   app.get('/api/governance/webhooks', wrap((req, res) => {

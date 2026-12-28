@@ -1,7 +1,7 @@
-import fs from 'node:fs';
 import { ACTIVE_PROJECT_ID, REPO_ROOT } from '../../config.js';
 import { billOfMaterials } from '../../core/licences.js';
 import { exportSettings, importSettings, previewSettings } from '../../core/settingsFile.js';
+import { VERSION } from '../../core/version.js';
 import { headCommit } from '../../sandbox/worktree.js';
 import { apiDescription } from '../apiDescription.js';
 import { audit } from '../platformDb.js';
@@ -10,7 +10,6 @@ import { prometheusText } from '../prometheus.js';
 import { can } from '../rbac.js';
 import { gone } from '../undo.js';
 
-const VERSION = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
 
 /** What ISL gives to other programs: its measures, the description of its API, its settings and the list of what a project is made of. */
 export function mountOpenRoutes(app, { wrap }) {

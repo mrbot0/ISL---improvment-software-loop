@@ -1,3 +1,5 @@
+import { readDiff } from '../core/readDiff.js';
+
 /**
  * DID THE CHANGE DO WHAT THE TASK SAID?
  *
@@ -54,11 +56,9 @@ export function countInDiff(diff = '', name = '') {
   const re = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
   let added = 0;
   let removed = 0;
-  for (const line of String(diff).split('\n')) {
-    // `+++`/`---` are file headers, not content.
-    if (line.startsWith('+++') || line.startsWith('---')) continue;
-    if (line.startsWith('+') && re.test(line)) added++;
-    else if (line.startsWith('-') && re.test(line)) removed++;
+  for (const f of readDiff(diff)) {
+    added += f.added.filter((l) => re.test(l.text)).length;
+    removed += f.removed.filter((l) => re.test(l.text)).length;
   }
   return { added, removed };
 }
@@ -72,16 +72,7 @@ export function countInDiff(diff = '', name = '') {
  */
 export function diffByFile(diff = '') {
   const out = new Map();
-  let current = null;
-  for (const line of String(diff).split('\n')) {
-    const m = /^\+\+\+ b\/(.+)$/.exec(line);
-    if (m) {
-      current = m[1];
-      if (!out.has(current)) out.set(current, []);
-      continue;
-    }
-    if (current) out.get(current).push(line);
-  }
+  for (const { path, body } of readDiff(diff)) if (path) out.set(path, [...(out.get(path) ?? []), ...body]);
   return new Map([...out].map(([k, v]) => [k, v.join('\n')]));
 }
 

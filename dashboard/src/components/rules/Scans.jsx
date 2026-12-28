@@ -9,6 +9,7 @@ import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
 import { Note, Panel } from './parts.jsx';
+import CopiedList from '../CopiedList.jsx';
 
 const ScanButton = ({ busy, done, onClick }) => (
   <button type="button" className={done ? 'btn-ghost' : 'btn-primary'} disabled={busy} onClick={onClick}>
@@ -21,6 +22,7 @@ export default function Scans({ toast, canWrite = true }) {
     <div className="space-y-3">
       <Secrets toast={toast} canWrite={canWrite} />
       <Licences toast={toast} canWrite={canWrite} />
+      <Copied toast={toast} canWrite={canWrite} />
     </div>
   );
 }
@@ -53,6 +55,31 @@ function Secrets({ toast, canWrite }) {
                 ))}
               </ul>
             )}
+          </>
+        )}
+      </Resource>
+    </Panel>
+  );
+}
+
+function Copied({ toast, canWrite }) {
+  const res = useResource('governance-copied', () => api.copiedInProject());
+  const [busy, act] = useAction(toast);
+  const d = res.data;
+  const done = d?.total != null;
+  const scan = async () => { if (await act(() => api.scanCopied())) res.refetch(); };
+  return (
+    <Panel title={tr('Code copied from the libraries')} subtitle={tr('Looks in the whole project for pieces that are the same as in a library installed here, even with other spaces and comments. Each change is searched by itself: this is for what was there before.')} action={canWrite && <ScanButton busy={busy} done={done} onClick={scan} />}>
+      <Resource {...res} isEmpty={() => !done} emptyIcon="copy" emptyTitle={tr('Not searched yet')}>
+        {() => (
+          <>
+            <Note tone={d.total ? 'warn' : 'good'} role="status">
+              {tr('Pieces found: {found}. Files of the project: {n}, libraries read: {packages}.', { found: d.total, n: d.searched, packages: d.packages })}
+              {d.scannedAt && <span className="ml-2 text-[11px] text-slate-500">{ago(d.scannedAt)}</span>}
+            </Note>
+            {!d.packages && <p className="text-[12px] text-amber-300">{tr('No library is installed here with its code, so there was nothing to compare with.')}</p>}
+            {d.cut && <p className="text-[12px] text-amber-300">{tr('The libraries are too many for one search: some were not read.')}</p>}
+            {d.found.length > 0 && <CopiedList found={d.found} />}
           </>
         )}
       </Resource>
