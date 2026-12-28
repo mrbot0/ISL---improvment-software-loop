@@ -5,9 +5,9 @@ import path from 'node:path';
 import { outside } from './outsideServer.js';
 import '../src/core/reviewQueue.js';
 import { db } from '../src/db.js';
-import { rejectedComesBack, saysItUndoes, stillIn, undoesOthers, undoneAmong } from '../src/iteration/takenBack.js';
+import { isUndone, rejectedComesBack, saysItUndoes, undoesOthers } from '../src/iteration/takenBack.js';
 
-/** Which commit undoes which: read from messages that anybody can write, and from the lines where it matters. */
+/** What was taken back: read from what git holds, because anybody can write a message. */
 const { git, commit, repo } = outside('taken-back');
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -23,64 +23,93 @@ test('an undoing is recognised however it was written', () => {
   assert.deepEqual(saysItUndoes('Add a button\n\nRevert to the old one from the settings.'), { shas: [], titles: [], vague: false }, 'a sentence about reverting is not one');
 });
 
-test('a commit that undoes an undoing brings the change back, and one that is not clear settles nothing', () => {
+test('a release that undoes something older is told from one that undoes its own', () => {
   const one = c(A, 'the cart');
   const two = c(B, `Revert "the cart"\n\nThis reverts commit ${A}.`);
-  assert.deepEqual([...undoneAmong([two, one])], [A]);
-  for (const third of [`This reverts commit ${B.slice(0, 8)}.`, 'Revert "Revert "the cart"" (#9)']) assert.deepEqual([...undoneAmong([c(C, third), two, one])], [B], third);
-  for (const third of ['Reverts acme/shop#11', 'Revert "something nobody has seen"']) assert.equal(undoneAmong([c(C, third), two, one]).size, 0, third);
-  assert.equal(undoneAmong([c(C, 'This reverts commit aaaaaaa'), c(`aaaaaaa1${'0'.repeat(32)}`, 'x'), one]).size, 0, 'a short name that fits two of them');
-  assert.deepEqual([...undoneAmong([c(C, `This reverts commit ${'d'.repeat(40)}`), two, one])], [A], 'it is about something older');
-
   assert.equal(undoesOthers([two, one]), false);
   assert.equal(undoesOthers([two]), true);
   assert.equal(undoesOthers([c(C, 'Revert "the cart" (#3)'), one]), false);
+  assert.equal(undoesOthers([c(C, 'Reverts acme/shop#11'), one]), true, 'it does not say what');
 });
 
-test('the lines say it even where the message does not', async () => {
-  const start = git(['rev-parse', 'HEAD']);
-  const rejected = commit('pay.js', 'export const price = 3;\nexport const fee = 12;\n}\n', 'a fee nobody wanted');
-  const removed = commit('pay.js', 'export const cost = 3;\n}\n', 'Tidy up');
-  const other = commit('other.js', 'export const other = 1;\n');
-  assert.equal(stillIn(rejected, rejected, start), true);
-  assert.equal(stillIn(rejected, removed, start), false, 'a bracket is in every file');
-  assert.equal(stillIn('f'.repeat(40), removed, start), true, 'not knowing is not a yes');
+const undo = (sha) => { git(['revert', '--no-edit', sha]); return git(['rev-parse', 'HEAD']); };
+const reject = (title, sha) => db.prepare("INSERT INTO review_queue (iteration_id, title, commit_sha, risk, decision, status, created_at) VALUES (1, ?, ?, 'low', 'review', 'rejected', 1)").run(title, sha);
 
-  assert.equal(await rejectedComesBack({ from: rejected, to: removed }), null, 'nobody rejected it');
-  db.prepare("INSERT INTO review_queue (iteration_id, title, commit_sha, risk, decision, status, created_at) VALUES (1, 'a fee', ?, 'low', 'review', 'rejected', 1), (2, 'gone', ?, 'low', 'review', 'rejected', 1)").run(rejected, 'e'.repeat(40));
-  assert.equal(await rejectedComesBack({ from: rejected, to: removed }), 'a fee');
-  assert.equal(await rejectedComesBack({ from: removed, to: other }), null);
-  assert.equal(await rejectedComesBack({ from: rejected, to: 'f'.repeat(40) }).catch(() => 'not known'), 'not known');
-  assert.equal(await rejectedComesBack({ from: rejected, to: removed, except: [rejected] }), null, 'it goes back with the rest');
+test('undone is only what a later commit took away exactly, and nothing did again', () => {
+  const start = commit('pay.js', 'export const price = 3;\nexport const name = 1;\nexport const last = 9;\n');
+  const fee = commit('pay.js', 'export const price = 3;\nexport const fee = 12;\nexport const name = 1;\nexport const last = 9;\n', 'a fee');
+  assert.equal(isUndone(fee, fee), false);
+  assert.equal(isUndone(fee, commit('pay.js', 'export const price = 3;\nexport const FEE = 12;\nexport const name = 1;\nexport const last = 9;\n', `This reverts commit ${fee}.`)), false, 'saying so is not doing it');
+  git(['reset', '-q', '--hard', fee]);
+  commit('pay.js', 'export const price = 3;\nexport const fee = 12;\nexport const name = 1;\nexport const last = 10;\n', 'something else in the same file');
+  const gone = undo(fee);
+  assert.equal(isUndone(fee, gone), true);
+  assert.equal(isUndone(fee, commit('other.js', '1;\n')), true);
+  assert.equal(isUndone(fee, undo(gone)), false, 'the undoing was undone');
+  assert.equal(isUndone(fee, 'f'.repeat(40)), false, 'not knowing is not a yes');
+  assert.equal(isUndone(start, git(['rev-parse', 'HEAD'])), false);
 });
 
-test('what a rejected change took away counts, and so does a file with no lines to compare', async () => {
-  const REJECTED = "INSERT INTO review_queue (iteration_id, title, commit_sha, risk, decision, status, created_at) VALUES (3, ?, ?, 'low', 'review', 'rejected', 1)";
+test('permissions, pictures and lines taken away count like the rest', () => {
   const guarded = commit('door.js', 'if (!allowed(user)) return refuse();\nopen();\n');
   const without = commit('door.js', 'open();\n', 'no check at the door');
-  const back = commit('door.js', 'if (!allowed(user)) return refuse();\nopen();\n', 'Tidy up');
-  assert.equal(stillIn(without, without, guarded), true, 'the check is still missing');
-  assert.equal(stillIn(without, back, guarded), false);
-  db.prepare(REJECTED).run('no check at the door', without);
-  assert.equal(await rejectedComesBack({ from: without, to: back }), 'no check at the door');
+  assert.equal(isUndone(without, commit('x.js', '1;\n')), false, 'the check is still missing');
+  assert.equal(isUndone(without, commit('door.js', 'if (!allowed(user)) return refuse();\nopen();\n', 'Tidy up')), true);
 
-  const before = git(['rev-parse', 'HEAD']);
-  const picture = commit('logo.png', 'PNG\u0000\u0001', 'a picture');
-  const other = commit('logo.png', 'PNG\u0000\u0002', 'another');
-  assert.equal(stillIn(picture, other, before), true, 'nobody can tell from its lines');
-  const words = commit('logo.png', 'a text now, with a line\n', 'no picture');
-  assert.equal(stillIn(words, other, before), true, 'nor from the lines of what goes out');
+  commit('logo.png', 'PNG\u0000\u0001');
+  const picture = commit('logo.png', 'PNG\u0000\u0002', 'another picture');
+  assert.equal(isUndone(picture, commit('logo.png', 'PNG\u0000\u0003')), false, 'gone, and not back to what it was: nobody can tell');
+  git(['reset', '-q', '--hard', picture]);
+  assert.equal(isUndone(picture, undo(picture)), true);
 
-  const run = (file, message) => { git(['update-index', '--chmod=+x', file]); git(['commit', '-q', '-m', message]); return git(['rev-parse', 'HEAD']); };
-  commit('run.sh', 'echo one of them\n');
-  const plain = commit('run.sh', 'echo another one\n');
-  fs.writeFileSync(path.join(repo, 'run.sh'), 'echo another one\necho and a third\n'); git(['add', 'run.sh']);
-  const open = run('run.sh', 'anybody can run it');
-  fs.writeFileSync(path.join(repo, 'run.sh'), 'echo another one\necho something else\n'); git(['add', 'run.sh']);
-  const later = run('run.sh', 'the line is gone, the permission is not');
-  assert.equal(stillIn(open, later, plain), true);
-  db.prepare(REJECTED).run('a picture', picture);
-  assert.equal(await rejectedComesBack({ from: picture, to: other }), 'a picture');
+  const run = (text, mode) => { fs.writeFileSync(path.join(repo, 'run.sh'), text); git(['add', 'run.sh']); git(['update-index', `--chmod=${mode}`, 'run.sh']); git(['commit', '-q', '-m', 'run']); return git(['rev-parse', 'HEAD']); };
+  commit('run.sh', 'echo one\n');
+  const open = run('echo one\necho and a second\n', '+x');
+  assert.equal(isUndone(open, run('echo one\n', '+x')), false, 'the line is gone, the permission is not');
+  assert.equal(isUndone(open, run('echo one\n', '-x')), false, 'in two steps nobody can tell');
+  git(['reset', '-q', '--hard', open]);
+  assert.equal(isUndone(open, run('echo one\n', '-x')), true);
+  assert.ok(guarded);
+});
+
+test('what a file holds cannot pass for a commit that undoes another', () => {
+  commit('keys.js', 'a;\n');
+  const bad = commit('keys.js', 'a;\nexport const open = true;\n', 'an open door');
+  const [was, is] = [`${bad}^`, bad].map((x) => git(['rev-parse', `${x}:keys.js`]));
+  const forged = `\x1e${'9'.repeat(40)}\r:100644 100644 ${is} ${was} M\tkeys.js\r\u2028\x1e${'8'.repeat(40)}\u2028:100644 100644 ${is} ${was} M\tkeys.js\n`;
+  assert.equal(isUndone(bad, commit('keys.js', `a;\nexport const open = true;\n${forged}`)), false);
+});
+
+test('a rejected change that was out is not put out again by going back', async () => {
+  db.exec('DELETE FROM review_queue');
+  const rejected = commit('fee.js', 'export const fee = 12;\n', 'a fee nobody wanted');
+  const removed = commit('fee.js', 'export const cost = 3;\n', 'Tidy up');
+  const other = commit('beside.js', 'export const other = 1;\n');
+  assert.equal(await rejectedComesBack({ from: rejected, to: removed }), null, 'nobody rejected it');
+  reject('a fee', rejected);
+  reject('gone', 'e'.repeat(40));
+  assert.equal(await rejectedComesBack({ from: rejected, to: removed }), 'a fee');
+  assert.equal(await rejectedComesBack({ from: removed, to: other }), null, 'its file is not touched');
+  assert.equal(await rejectedComesBack({ from: rejected, to: 'f'.repeat(40) }).catch(() => 'not known'), 'not known');
+  assert.equal(await rejectedComesBack({ from: rejected, to: removed, except: [rejected] }), null, 'it goes back with the rest');
+
+  const again = commit('fee.js', 'export const fee = 99;\n', 'another');
+  reject('another', again);
+  const clean = undo(again);
+  assert.equal(await rejectedComesBack({ from: clean, to: commit('fee.js', 'export const cost = 4;\n') }), 'a fee', 'the first one was never undone exactly');
+  db.prepare("DELETE FROM review_queue WHERE title = 'a fee'").run();
+  assert.equal(await rejectedComesBack({ from: clean, to: git(['rev-parse', 'HEAD']) }), null, 'undone before that release already');
+
+  // Carried to the main branch under another name.
+  git(['checkout', '-q', '-b', 'aside']);
+  const aside = commit('carried.js', 'export const carried = 1;\n', 'carried');
+  git(['checkout', '-q', 'main']);
+  commit('beside.js', 'export const other = 2;\n');
+  git(['cherry-pick', aside]);
+  const from = git(['rev-parse', 'HEAD']);
+  assert.notEqual(from, aside);
+  reject('carried', aside);
+  assert.equal(await rejectedComesBack({ from, to: commit('carried.js', '\n', 'Tidy up') }), 'carried');
 });
 
 test('every rejected change is looked at, not only the latest', async () => {

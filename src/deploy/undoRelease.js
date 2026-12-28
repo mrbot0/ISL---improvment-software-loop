@@ -35,7 +35,7 @@ export async function undoRelease(dep, { by }) {
     lg.warn(`release #${dep.id}: ${err.message}`);
     return no('git could not read the changes that were rejected, so nobody can tell whether one would be out again');
   }
-  if (rejected) return no(`"${rejected}" was rejected, and some of it would be out again: take this release back by hand`);
+  if (rejected) return no(`"${rejected}" was rejected, and could be out again: take this release back by hand`);
   // One that went out in several projects together goes back in all of them, or they no longer fit.
   const linked = commits.map((c) => linkedElsewhere(db, ACTIVE_PROJECT_ID, c.iteration_id)).find(Boolean);
   if (linked) return no(`part of "${linked.title}", which is out in several projects together: undo it from its campaign`);

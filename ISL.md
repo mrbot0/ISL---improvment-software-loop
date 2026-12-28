@@ -1568,8 +1568,8 @@ month" changes what is proposed, not just what is displayed.
   right to release. Every commit is undone with a new one, those of people too, all of them or none; nothing is rewritten.
   The work it was for is put aside until a person decides, and what takes a release back is never taken back by itself.
   A change that went out in several projects together goes back only from its campaign, and a release that itself undid an
-  earlier change does not go back like this, nor one that would put lines of a rejected change out again: no rule would have
-  looked at what comes out. The same can be done by hand.
+  earlier change does not go back like this, nor one that touches a file of a rejected change that was out before: no rule
+  would have looked at what comes out. The same can be done by hand.
 
   > ISL moves the main branch on this computer. If your installations start from a push, send it: ISL does not.
   > The time is counted from the release: if installing takes twenty minutes, watch for longer than that. A connected

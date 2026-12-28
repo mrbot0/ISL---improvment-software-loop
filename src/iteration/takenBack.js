@@ -1,14 +1,99 @@
-import { readDiff, unshown } from '../core/readDiff.js';
+import { readDiff } from '../core/readDiff.js';
 import { db } from '../db.js';
 import { git, gitAsync } from '../sandbox/worktree.js';
 
 /**
  * WHAT WAS TAKEN BACK, AND WHAT WOULD COME BACK.
  *
- * A change somebody rejected stops holding a release when another commit undoes it, and a release is not undone when that
- * would put a rejected change out again. Which commit undoes which is written in messages, by git, by the page of a
- * service, or by hand. A message is what somebody wrote and no proof, so where it matters the lines are looked at too.
+ * A change somebody rejected stops holding a release when another commit takes it away, and a release is not undone when
+ * that would put a rejected change out again. A message can say anything, and lines that look alike prove nothing: so what
+ * counts here is what git holds, and whatever is not certain counts against the release.
  */
+const PLAIN = ['--no-renames', '--no-ext-diff', '--diff-merges=first-parent'];
+const same = (a, b) => a.length === b.length && a.every((l, i) => l === b[i]);
+
+/**
+ * file → its permissions and its content before and after, and the lines that changed. What git says of the files comes
+ * first, and only a line feed ends a line there: whatever a file holds cannot pass for it.
+ */
+function readChange(text) {
+  const files = new Map();
+  const at = text.indexOf('\ndiff --git ');
+  for (const line of (at < 0 ? text : text.slice(0, at)).split('\n')) {
+    const m = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) [A-Z]\t([^]+)$/.exec(line);
+    if (m) files.set(m[5], { was: m[1], is: m[2], from: m[3], to: m[4], added: [], removed: [] });
+  }
+  for (const f of at < 0 ? [] : readDiff(text.slice(at + 1))) if (files.has(f.path)) Object.assign(files.get(f.path), { added: f.added.map((l) => l.text), removed: f.removed.map((l) => l.text) });
+  return files;
+}
+
+/** Whether `one` does to every file of `other` the same thing, or with `backwards` the exact contrary. */
+function repeats(one, other, backwards = false) {
+  return [...other].every(([file, o]) => {
+    const c = one.get(file);
+    if (!c) return false;
+    const b = backwards ? { was: c.is, is: c.was, from: c.to, to: c.from, added: c.removed, removed: c.added } : c;
+    if (b.was !== o.was || b.is !== o.is) return false;
+    if (b.from === o.from && b.to === o.to) return true;
+    if (o.from === o.to) return b.from === b.to; // only the permissions
+    return o.added.length + o.removed.length > 0 && same(b.added, o.added) && same(b.removed, o.removed); // the same lines, in a file that changed elsewhere meanwhile
+  });
+}
+
+/**
+ * Whether what this commit did was taken away before `target`: a later commit has to be its exact contrary, and none after
+ * that may do it again. One that does something like it is a change of its own, and is judged as such.
+ */
+export function isUndone(sha, target) {
+  try {
+    const files = git(['diff-tree', '-r', '--no-commit-id', '--name-only', '-z', '--no-renames', '--root', sha]).split('\0').filter(Boolean);
+    if (!files.length) return false;
+    const said = git(['-c', 'core.quotePath=false', 'log', '--reverse', '--topo-order', '--raw', '--no-abbrev', '-p', '-U0', ...PLAIN, '--format=%x1e%H', `${sha}^..${target}`, '--', ...files]);
+    const later = `\n${said}`.split('\n\x1e').slice(1).map((t) => ({ sha: t.slice(0, 40), does: readChange(t.slice(40)) }));
+    const mine = later.findIndex((c) => c.sha === sha);
+    if (mine < 0 || later[mine].does.size !== files.length) return false;
+    let gone = false;
+    for (const c of later.slice(mine + 1)) {
+      if (repeats(c.does, later[mine].does, true)) gone = true;
+      else if (gone && repeats(c.does, later[mine].does)) gone = false;
+    }
+    return gone;
+  } catch { return false; } // not knowing is not a yes
+}
+
+/** Whether this change was out at `sha`, by its own name or carried there under another. */
+function wasOut(change, sha) {
+  let there = true;
+  try { git(['merge-base', '--is-ancestor', change, sha]); } catch { there = false; } // under another name, maybe
+  if (there) return !isUndone(change, sha);
+  return git(['rev-list', '--cherry-pick', '--right-only', '--max-count=1', `${sha}...${change}`, `^${change}^`]) === '';
+}
+
+const AT_ONCE = 100;
+/**
+ * The title of a rejected change that could be out again if the main branch went back from `to` to `from`, or null: one
+ * that was out then, in a file that would go back.
+ */
+export async function rejectedComesBack({ from, to, except = [] }) {
+  const rejected = db.prepare("SELECT commit_sha AS sha, title FROM review_queue WHERE status = 'rejected' AND commit_sha IS NOT NULL ORDER BY id DESC").all().filter((r) => /^[0-9a-f]{40}$/.test(r.sha) && !except.includes(r.sha));
+  if (!rejected.length) return null;
+  const again = new Set((await gitAsync(['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', from, to, '--'])).split('\0').filter(Boolean));
+  for (let i = 0; i < rejected.length; i += AT_ONCE) {
+    const some = rejected.slice(i, i + AT_ONCE);
+    const shown = await gitAsync(['log', '--no-walk=unsorted', '--ignore-missing', '--name-only', '-z', ...PLAIN, '--format=%x1e%H%x00', ...some.map((r) => r.sha)]);
+    const titles = new Map(some.map((r) => [`\x1e${r.sha}`, r]));
+    let r = null;
+    const looked = new Set();
+    for (const word of shown.split('\0').map((f) => f.replace(/^\n/, ''))) {
+      if (titles.has(word)) r = titles.get(word);
+      else if (r && again.has(word) && !looked.has(r)) { looked.add(r); if (wasOut(r.sha, from)) return r.title || r.sha.slice(0, 8); }
+    }
+  }
+  return null;
+}
+
+/* ------------------------------ what a message says ----------------------------- */
+
 const plain = (title) => title.replace(/\s*\(#\d+\)$/, '').trim();
 
 /**
@@ -26,82 +111,11 @@ export function saysItUndoes(message) {
   return { shas, titles, vague: !shas.length && !titles.length && lines.some((l) => /^reverts?\s+\S*[#!]\d+/i.test(l)) };
 }
 
-/** Whether one of these commits undoes something that is not among them. Anything unclear counts. @param {{sha:string, message:string}[]} commits */
+/** Whether one of these commits says it undoes something that is not among them. Anything unclear counts. @param {{sha:string, message:string}[]} commits */
 export function undoesOthers(commits) {
   const titles = new Set(commits.map((c) => plain(c.message.split('\n')[0])));
   return commits.some((c) => {
     const says = saysItUndoes(c.message);
     return says.vague || says.titles.some((t) => !titles.has(t)) || says.shas.some((s) => !commits.some((o) => o.sha.startsWith(s)));
   });
-}
-
-/**
- * The commits of a stretch of history that another one in it undoes, the newest first: one that undoes an undoing
- * brings it back. When it is not clear what one of them undoes, none counts as undone.
- */
-export function undoneAmong(commits) {
-  const gone = new Set();
-  for (const c of commits) {
-    if (gone.has(c.sha)) continue;
-    const { shas, titles, vague } = saysItUndoes(c.message);
-    if (vague) return new Set();
-    for (const s of shas) {
-      const meant = commits.filter((o) => o.sha.startsWith(s));
-      if (meant.length > 1) return new Set();
-      if (meant.length) gone.add(meant[0].sha); // otherwise it is about something older than this stretch
-    }
-    if (shas.length) continue;
-    for (const t of titles) {
-      const meant = commits.filter((o) => o !== c && plain(o.message.split('\n')[0]) === t);
-      if (meant.length !== 1) return new Set();
-      gone.add(meant[0].sha);
-    }
-  }
-  return gone;
-}
-
-/* ------------------------------ the lines themselves ----------------------------- */
-
-const patch = (...what) => ['-c', 'core.quotePath=false', ...what.slice(0, 1), '-U0', '--no-renames', '--no-ext-diff', '--summary', ...what.slice(1)];
-const worth = (l) => l.length > 5 && /\w/.test(l); // a bracket is in every file
-const texts = (lines) => new Set(lines.map((l) => l.text.trim()).filter(worth));
-
-/** file → what a change does to it: the lines it puts in and takes out, and the permissions it gives. */
-function doneIn(diff) {
-  const files = new Map();
-  const of = (f) => files.get(f) ?? files.set(f, { in: new Set(), out: new Set(), mode: null }).get(f);
-  for (const f of unshown(diff)) of(f);
-  for (const [, mode, f] of diff.matchAll(/^ ?(?:mode change (\d+ => \d+)|(?:create|delete) mode \d+) (.+)$/gm)) of(f).mode = mode ?? null;
-  for (const f of readDiff(diff)) if (f.path) Object.assign(of(f.path), { in: texts(f.added), out: texts(f.removed) });
-  return files;
-}
-const shares = (a, b) => [...a].some((l) => b.has(l));
-const dark = (x) => !x.in.size && !x.out.size; // a picture, or lines too short to tell: nothing to compare, so it may be the same
-/** Whether `all` does, in the same file, something that `one` does: a check that was taken away counts like a line that was added. */
-const does = (all, one) => [...one].some(([file, mine]) => {
-  const theirs = all.get(file);
-  return !!theirs && (dark(mine) || dark(theirs) || (mine.mode && mine.mode === theirs.mode) || shares(mine.in, theirs.in) || shares(mine.out, theirs.out));
-});
-
-/** Whether something this commit did is still done between `base` and `target`: then it is not undone, whatever is written. */
-export function stillIn(sha, target, base) {
-  try {
-    return does(doneIn(git([...patch('diff', base, target), '--'])), doneIn(git([...patch('show', '--format=', sha), '--'])));
-  } catch { return true; } // not knowing is not a yes
-}
-
-const AT_ONCE = 100;
-/** The title of a rejected change that would be out again if the main branch went back from `to` to `from`, or null. */
-export async function rejectedComesBack({ from, to, except = [] }) {
-  const rejected = db.prepare("SELECT commit_sha AS sha, title FROM review_queue WHERE status = 'rejected' AND commit_sha IS NOT NULL ORDER BY id DESC").all().filter((r) => /^[0-9a-f]{40}$/.test(r.sha) && !except.includes(r.sha));
-  if (!rejected.length) return null;
-  const again = doneIn(await gitAsync([...patch('diff', to, from), '--']));
-  const only = again.size < 100 ? [...again.keys()] : []; // a command can be only so long
-  for (let i = 0; again.size && i < rejected.length; i += AT_ONCE) {
-    const some = rejected.slice(i, i + AT_ONCE);
-    const shown = await gitAsync([...patch('log', '--no-walk=unsorted', '--ignore-missing', '-p', '--format=%x1e%H', ...some.map((r) => r.sha)), '--', ...only]);
-    const back = shown.split('\x1e').slice(1).find((one) => does(again, doneIn(one)));
-    if (back) return some.find((r) => back.startsWith(r.sha))?.title || back.slice(0, 8);
-  }
-  return null;
 }
