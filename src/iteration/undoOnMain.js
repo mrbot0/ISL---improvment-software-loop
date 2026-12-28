@@ -5,6 +5,16 @@ import { promoteToMain } from './promote.js';
 import { dropPromotionBranch } from './promoteAgent.js';
 
 /**
+ * What a commit says it undoes: other commits, or only a title where the page of a service wrote it. The words may have
+ * been indented or quoted on the way, so they are looked for anywhere. It is what somebody wrote, and no proof.
+ */
+export function saysItUndoes(message) {
+  const shas = [...String(message).matchAll(/This reverts commit ([0-9a-f]{7,40})/gi)].map((m) => m[1].toLowerCase());
+  const title = /^revert\b[:\s]*"?(.*?)"?\s*(?:\(#\d+\))?$/i.exec(String(message).split('\n')[0].trim())?.[1];
+  return { shas, title: shas.length || title === undefined ? null : title };
+}
+
+/**
  * Takes these commits off the main branch with others that undo them, released like any other change: nothing is
  * rewritten. Either all of them go back, or nothing moves.
  *

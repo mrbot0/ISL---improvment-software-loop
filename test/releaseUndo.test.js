@@ -18,7 +18,8 @@ const ISSUES = 'GET /api/0/organizations/acme/issues/';
 const there = (file) => fs.existsSync(path.join(repo, file));
 const tip = (branch) => git(['rev-parse', branch]);
 const last = () => listDeployments(1)[0];
-const commitOn = (branch, file) => { git(['checkout', '-q', branch]); commit(file, '1;\n'); git(['checkout', '-q', 'main']); };
+let nth = 0;
+const commitOn = (branch, file, message) => { git(['checkout', '-q', branch]); commit(file, `${nth++};\n`, message); git(['checkout', '-q', 'main']); };
 
 /** Everything on the branch of the agents goes out, as if it had happened a while ago. */
 function goesOut({ minutesAgo = 20 } = {}) {
@@ -123,6 +124,12 @@ test('a release that carried the undoing of a rejected change does not bring it 
   const second = goesOut();
   assert.equal(there('rejected.js'), false);
   await assert.rejects(takeReleaseBack(second, { by: 'a@example.test' }), /would be out again/);
+
+  // The same words, moved by whoever joined the commits, and the ones of the button of GitHub, which names no commit.
+  for (const message of [`Tidy up\n\n* Revert "rejected"\n\n  This reverts commit ${rejected}.`, 'Revert "[ai-iter#1] rejected" (#12)\n\nReverts acme/shop#11', 'revert: rejected']) {
+    commitOn('agents/auto-improve', 'more.js', message);
+    await assert.rejects(takeReleaseBack(goesOut(), { by: 'a@example.test' }), /would be out again/, message);
+  }
 
   const both = doneOnBranch(addFeature({ title: 'both' }), 'both.js');
   commitOn('agents/auto-improve', 'kept.js');

@@ -150,11 +150,11 @@ test('Bitbucket Data Center: its own addresses, its own words', async () => {
     { action: 'COMMENTED', commentAnchor: { path: 'page.js', line: 1 }, comment: { id: 100, text: 'The name is not clear.', author, comments: [{ id: 102, text: 'I agree', author }] } },
   ] };
   answers[`GET ${R}`].public = true;
-  answers[`GET ${R}/pull-requests/12`] = { reviewers: [] };
-  assert.equal((await lookAt(t.id)).taken, 0, 'on one everybody can read, who is not a reviewer waits');
+  answers[`GET ${R}/pull-requests/12`] = { reviewers: [{ user: { id: 1 } }] };
+  assert.equal((await lookAt(t.id)).taken, 0, 'on one everybody can read, whoever approves becomes a reviewer: it proves nothing');
   assert.match(outsideItems()[0].note, /everybody can write there/);
   db.exec('DELETE FROM outside_items');
-  answers[`GET ${R}/pull-requests/12`] = { reviewers: [{ user: { id: 1 } }] };
+  answers[`GET ${R}`].public = false;
   assert.equal((await lookAt(t.id)).taken, 1);
   const [remark] = listFeatures().filter((f) => f.source === 'remark');
   assert.match(remark.title, /The name is not clear\. \(page\.js:1, 100\)/);

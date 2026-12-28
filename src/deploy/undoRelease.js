@@ -2,7 +2,7 @@ import { ACTIVE_PROJECT_ID, BASE_BRANCH } from '../config.js';
 import { db } from '../db.js';
 import { setFeatureStatus } from '../db_iteration.js';
 import { markUndone } from '../iteration/bisect.js';
-import { undoOnMain } from '../iteration/undoOnMain.js';
+import { saysItUndoes, undoOnMain } from '../iteration/undoOnMain.js';
 import { log } from '../logger.js';
 import { linkedElsewhere } from '../platform/campaignsDb.js';
 import { audit } from '../platform/platformDb.js';
@@ -15,8 +15,9 @@ const no = (reason) => ({ ok: false, reason });
 
 /** Whether one of these commits undoes something that is not among them. */
 function bringsBack(commits) {
-  const here = new Set(commits.map((c) => c.sha));
-  return commits.some((c) => [...git(['log', '-1', '--format=%B', c.sha]).matchAll(/^This reverts commit ([0-9a-f]{7,40})/gm)].some((m) => !here.has(m[1])));
+  const messages = commits.map((c) => git(['log', '-1', '--format=%B', c.sha]));
+  const titles = messages.map((m) => m.split('\n')[0].trim());
+  return messages.map(saysItUndoes).some(({ shas, title }) => shas.some((s) => !commits.some((c) => c.sha.startsWith(s))) || (title !== null && !titles.some((t) => t.replace(/\s*\(#\d+\)$/, '') === title)));
 }
 
 /**

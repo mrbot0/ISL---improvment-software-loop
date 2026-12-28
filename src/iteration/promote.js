@@ -11,6 +11,7 @@ import { log } from '../logger.js';
 import { notify } from '../db_iteration.js';
 import { recordDeployment } from '../deploy/dora.js';
 import { assessPromotion } from './promoteRisk.js';
+import { saysItUndoes } from './undoOnMain.js';
 
 /**
  * The hybrid gate. Iterations auto-commit onto the work branch; NOTHING reaches the
@@ -228,7 +229,7 @@ function deniedCommits(target, releasing = null, by = null) {
   const takenBack = new Set(); // by a commit that goes out with it, the newest first: one that undoes an undoing brings it back
   for (const line of lines) {
     const [sha, , body = ''] = line.split('\x1f');
-    if (!takenBack.has(sha)) for (const [, of] of body.matchAll(/This reverts commit ([0-9a-f]{40})/g)) takenBack.add(of);
+    if (!takenBack.has(sha)) for (const of of saysItUndoes(body).shas) takenBack.add(of);
   }
   return lines.flatMap((line) => {
     const [sha, subject = ''] = line.split('\x1f');

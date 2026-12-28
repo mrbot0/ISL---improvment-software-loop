@@ -1679,7 +1679,8 @@ deliver it, see that ISL has something to say and when, not what. ISL sends only
 > their instructions. One that tries to give orders waits for a person. In Jira and Azure DevOps whoever writes a report
 > can also label it, and what an error says can be what a visitor typed: there everything waits for a person unless you
 > decide otherwise. On a project of Azure DevOps or Bitbucket that everybody can see, a remark by somebody who is not among the
-> reviewers waits too.
+> reviewers waits too. On Bitbucket Data Center every remark on such a project waits, because whoever approves there becomes
+> a reviewer.
 
 > Azure DevOps, Bitbucket, Sentry and Datadog have been tried with local servers that answer as their documentation says,
 > not yet with the real ones.
