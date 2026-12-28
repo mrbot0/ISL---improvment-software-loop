@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import { outside, TOKEN } from './outsideServer.js';
 import { listTrackers } from '../src/connect/trackers.js';
+import { setInsideHosts } from '../src/core/outbound.js';
 import { activateProject } from '../src/platform/activeProject.js';
 import { pdb } from '../src/platform/platformDb.js';
 import { makeProject } from '../src/platform/projectMaking.js';
@@ -109,4 +111,38 @@ test('a folder of this computer sends its branch only to a repository that is st
   fs.writeFileSync(at('tools', 'b.js'), '1\n'); git(['add', 'b.js'], at('tools')); git(['-c', 'user.name=A', '-c', 'user.email=a@example.test', 'commit', '-q', '-m', 'b'], at('tools'));
   await existing('tools', { remote: remote('acme/tools') });
   assert.equal(tip(there), before);
+});
+
+test('the settings of a project do not decide where git goes while it carries the token', async () => {
+  clean();
+  const there = bare('acme/odd.git');
+  answers['GET /api/v3/repos/acme/odd/issues'] = [];
+  fs.mkdirSync(at('odd')); git(['init', '-q', '-b', 'main'], at('odd')); fs.writeFileSync(at('odd', 'a.js'), '1\n');
+  git(['add', '.'], at('odd')); git(['-c', 'user.name=A', '-c', 'user.email=a@example.test', 'commit', '-q', '-m', 'a'], at('odd'));
+  const proof = at('it-ran').replaceAll('\\', '/');
+  for (const [k, v] of [[`url.ext::sh -c "echo x > ${proof}" .insteadOf`, `http://${w.host}/`], ['protocol.ext.allow', 'always'], ['http.proxy', 'http://127.0.0.1:9'], [`http.http://${w.host}/.proxy`, 'http://127.0.0.1:9'], ['core.askPass', `echo x > ${proof}`]]) git(['config', k, v], at('odd'));
+  await existing('odd', { remote: remote('acme/odd') });
+  assert.equal(tip(there), git(['rev-parse', 'main'], at('odd')));
+  assert.ok(!fs.existsSync(proof));
+});
+
+test('git goes to the address that was checked, whatever the name answers afterwards', async (t) => {
+  clean();
+  const port = w.host.split(':')[1];
+  const there = bare('acme/named.git');
+  answers['GET /api/v3/repos/acme/named/issues'] = [];
+  const found = [{ address: '127.0.0.1', family: 4 }];
+  const own = at('temporary');
+  fs.mkdirSync(own);
+  const before = Object.fromEntries(['TEMP', 'TMP', 'TMPDIR'].map((k) => [k, process.env[k]]));
+  for (const k of Object.keys(before)) process.env[k] = own;
+  t.after(() => { for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  t.mock.method(dns.promises, 'lookup', async () => found);
+  t.mock.method(dns, 'lookup', (host, options, done) => done(null, found));
+  const site = `http://git.example.test:${port}`; // nobody answers to this name: only what was found here brings git there
+  await assert.rejects(fresh('named', { remote: remote('acme/named', { site }) }), /leads inside this network/);
+  setInsideHosts([w.host, `git.example.test:${port}`]);
+  await fresh('named', { remote: remote('acme/named', { site }) });
+  assert.equal(tip(there), git(['rev-parse', 'main'], at('named')));
+  assert.deepEqual(fs.readdirSync(own), [], 'nothing stays among the temporary files');
 });

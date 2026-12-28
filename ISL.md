@@ -1906,8 +1906,10 @@ and Bitbucket:
 
 What can be wrong is found before anything is made, and what fails halfway leaves no folder behind. The connection is then one of the
 project, as if it had been added from the rules: its token is encrypted while it waits for the project to be opened, too. Git
-receives the token in its environment, never among its arguments nor in the files of the repository; it follows no redirect, runs no
-hook, and does not use the passwords this computer knows. Submodules are not copied.
+receives the token in its environment, never among its arguments nor in the files of the repository. While it carries the token it reads no
+setting of the project, because an agent could have changed them: it works from an empty repository of its own, which only reaches the
+commits. It follows no redirect, runs no hook, does not use the passwords this computer knows, and connects to the address that was
+checked. Submodules are not copied. In the texts ISL writes there, a line that starts with a slash is not an order.
 
 Where nothing is written yet the planner decides the layout, new folders included, and the surveyor is not asked to review nothing.
 

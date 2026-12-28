@@ -58,7 +58,7 @@ export async function makeProject(user, body = {}) {
   const send = async () => {
     if (!t || copied || there.size) return;
     const main = branch || (await gitAsync(['branch', '--show-current'], codePath)).trim();
-    await sendCommit(t, (await gitAsync(['rev-parse', '--verify', `refs/heads/${main}`], codePath)).trim(), main, { cwd: codePath, ...NOT_YET });
+    await sendCommit(t, (await gitAsync(['rev-parse', '--verify', `refs/heads/${main}`], codePath)).trim(), main, { repo: codePath, ...NOT_YET });
   };
   let git = null;
   if (fresh) git = await startFromNothing(codePath, { name, branch, answers: said.answers, then: send });

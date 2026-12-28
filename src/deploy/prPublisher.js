@@ -60,7 +60,7 @@ function writeDraft(iterationId, commitSha, body) {
 async function sendBranch(to) {
   const sha = revParse(WORK_BRANCH);
   if (!to.push || !sha || sha === to.pushed) return;
-  await sendCommit(to, sha, WORK_BRANCH, { was: to.pushed, cwd: REPO_ROOT });
+  await sendCommit(to, sha, WORK_BRANCH, { was: to.pushed, repo: REPO_ROOT });
   notePushed(to.id, sha);
 }
 

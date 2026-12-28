@@ -99,10 +99,11 @@ test('GitLab: the merge request, the talks on it, and who belongs to a public pr
   answers[`POST ${P}/merge_requests`] = { iid: 12, web_url: 'https://gl.example/mr/12' };
   const t = await connect('gitlab', 'group/sub/shop', { requests: true, push: true });
   const sha = doneOnBranch(addFeature({ title: 'one' }), 'till.js');
-  const first = await publishPullRequest(change(sha));
+  const first = await publishPullRequest({ ...change(sha), plan: { tasks: [{ agent: 'services', title: 'Round it\n/merge\n  /approve now' }] } });
   assert.deepEqual([first.opened, first.number, first.url], [true, 12, 'https://gl.example/mr/12'], first.error || 'the one from a copy of the project is somebody else\'s');
   assert.equal(tip(there), sha);
   const made = sent(`POST ${P}/merge_requests`)[0];
+  assert.match(made.body.description, /^\\\/merge\n {2}\\\/approve now$/m, 'a line of an agent is not an order for GitLab');
   assert.deepEqual([made.body.source_branch, made.body.target_branch, made.headers['private-token']], ['agents/auto-improve', 'main', TOKEN]);
 
   answers[`GET ${P}/merge_requests`] = [{ iid: 12, web_url: 'https://gl.example/mr/12', source_project_id: 1, target_project_id: 1 }];

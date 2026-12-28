@@ -1,18 +1,24 @@
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import { ACTIVE_PROJECT_ID } from '../config.js';
-import { mayCall } from '../core/outbound.js';
+import { whereItLeads } from '../core/outbound.js';
 import { gitBin } from '../core/resolveBin.js';
 import { appendEgress } from '../platform/platformDb.js';
+import { gitAsync } from '../sandbox/worktree.js';
 import { KINDS } from './trackerKinds.js';
 
 /**
  * GIT, WITH A REPOSITORY ONLINE.
  *
  * The token travels in the environment of the program and never among its arguments, which every program of this machine
- * can read; it is not written in the repository either. The hooks do not run: they are files an agent may have just
- * changed, and this process carries the token. The passwords this computer knows are not used, and no redirect is
- * followed: the token goes only where who connected the project said.
+ * can read; it is not written in the repository either. Git does not read the settings of the project while it carries the
+ * token: an agent can change them, and they can send git elsewhere or start a program. So it works from an empty repository
+ * of its own, that only reaches the commits of the project. The passwords this computer knows are not used, no redirect is
+ * followed, and git connects to the address that was checked, not to what the name answers a moment later.
  */
 const WHY = [
   [/\[rejected\]|stale info|non-fast-forward|fetch first/, 'the branch there has commits that ISL did not send: they were left as they are'],
@@ -23,30 +29,56 @@ const WHY = [
 ];
 const whyNot = (err, otherwise) => (err.killed ? 'it took too long: git was stopped' : WHY.find(([re]) => re.test(`${err.stdout}${err.stderr}`))?.[1] ?? otherwise);
 
+/** Somewhere with no settings. @param {string} [repo]  the project whose commits it reaches */
+async function apart(repo, job) {
+  const at = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'isl-git-'));
+  try {
+    if (repo) {
+      const [common, format] = (await gitAsync(['rev-parse', '--git-common-dir', '--show-object-format'], repo)).trim().split(/\r?\n/);
+      const home = path.resolve(repo, common);
+      await gitAsync(['init', '-q', '--bare', '--template=', `--object-format=${format}`, at], at);
+      fs.mkdirSync(path.join(at, 'objects', 'info'), { recursive: true });
+      fs.writeFileSync(path.join(at, 'objects', 'info', 'alternates'), `${path.join(home, 'objects').replaceAll('\\', '/')}\n`);
+      if (fs.existsSync(path.join(home, 'shallow'))) fs.copyFileSync(path.join(home, 'shallow'), path.join(at, 'shallow'));
+    }
+    return await job(at);
+  } finally {
+    await fs.promises.rm(at, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {}); // a folder of the temporary files, empty of secrets
+  }
+}
+
 /**
  * @param {object} t        a connection: kind, site, place, user, token (none for what everybody can read)
  * @param {(url: string) => string[]} args
+ * @param {string} [o.repo]   the project whose commits are sent
  * @param {string} [o.sends]  the commit that leaves this computer: it is written in the record of what went out
  */
-async function remote(t, args, { cwd, timeout = 180_000, sends = null, projectId = ACTIVE_PROJECT_ID, otherwise = 'git could not reach it: check the address' } = {}) {
-  const { url, authorization } = KINDS[t.kind].git(t);
-  await mayCall(url);
+async function remote(t, args, { repo = null, timeout = 180_000, sends = null, projectId = ACTIVE_PROJECT_ID, otherwise = 'git could not reach it: check the address' } = {}) {
+  const { url: address, authorization } = KINDS[t.kind].git(t);
+  const { url, found } = await whereItLeads(address);
+  if (!found.length) throw Object.assign(new Error('git could not reach it: check the address'), { status: 400 });
   const settings = {
-    ...(t.token ? { [`http.${new URL(url).origin}/.extraHeader`]: `Authorization: ${authorization}` } : {}),
-    'http.followRedirects': 'false', 'credential.helper': '', 'core.hooksPath': '/dev/null',
-    'protocol.allow': 'never', 'protocol.https.allow': 'always', 'protocol.http.allow': 'always', // a repository can name others, in ways that run programs
+    ...(t.token ? { [`http.${url.origin}/.extraHeader`]: `Authorization: ${authorization}` } : {}),
+    ...(net.isIP(url.hostname.replace(/^\[|\]$/g, '')) ? {} : { 'http.curloptResolve': `${url.hostname}:${url.port || (url.protocol === 'https:' ? 443 : 80)}:${found.map((a) => (net.isIPv6(a) ? `[${a}]` : a)).join(',')}` }),
+    'http.followRedirects': 'false', 'credential.helper': '', 'core.askPass': '', 'core.hooksPath': '/dev/null', 'push.gpgSign': 'false', 'push.recurseSubmodules': 'no',
   };
-  const env = { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_LFS_SKIP_SMUDGE: '1', GIT_CONFIG_COUNT: String(Object.keys(settings).length) };
-  Object.entries(settings).forEach(([k, v], i) => { env[`GIT_CONFIG_KEY_${i}`] = k; env[`GIT_CONFIG_VALUE_${i}`] = v; });
-  const record = (reason) => sends && appendEgress({ purpose: 'push', provider: t.kind, host: new URL(t.site).host, destination: 'remote', decision: 'allow', reason, bytes: 0, parts: 1, projectId, payloadSha: sends });
-  try {
-    const { stdout } = await promisify(execFile)(gitBin(), args(url), { cwd, env, timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-    record(null);
-    return stdout;
-  } catch (err) {
-    record('it did not arrive');
-    throw Object.assign(new Error(whyNot(err, otherwise)), { status: 400 });
-  }
+  const record = (reason) => sends && appendEgress({ purpose: 'push', provider: t.kind, host: url.host, destination: 'remote', decision: 'allow', reason, bytes: 0, parts: 1, projectId, payloadSha: sends });
+  return apart(repo, async (at) => {
+    const env = {
+      ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '', GIT_LFS_SKIP_SMUDGE: '1',
+      GIT_ALLOW_PROTOCOL: 'https:http', // whatever the settings say: there are others that run programs
+      GIT_CEILING_DIRECTORIES: path.dirname(at), ...(repo ? { GIT_DIR: at } : {}), GIT_CONFIG_COUNT: String(Object.keys(settings).length),
+    };
+    Object.entries(settings).forEach(([k, v], i) => { env[`GIT_CONFIG_KEY_${i}`] = k; env[`GIT_CONFIG_VALUE_${i}`] = v; });
+    try {
+      const { stdout } = await promisify(execFile)(gitBin(), args(address), { cwd: at, env, timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+      record(null);
+      return stdout;
+    } catch (err) {
+      record('it did not arrive');
+      throw Object.assign(new Error(whyNot(err, otherwise)), { status: 400 });
+    }
+  });
 }
 
 /** The branches there and their commits. None: the repository is empty. */
