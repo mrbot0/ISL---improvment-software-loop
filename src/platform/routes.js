@@ -25,6 +25,8 @@ import { mountAuthRoutes } from './routes/authRoutes.js';
 import { mountDataRoutes } from './routes/dataRoutes.js';
 import { mountDeviceRoutes } from './routes/deviceRoutes.js';
 import { mountCompanyRoutes } from './routes/companyRoutes.js';
+import { mountCompanyRulesRoutes } from './routes/companyRulesRoutes.js';
+import { asNobody } from '../core/whoAsks.js';
 import { mountPeopleRoutes } from './routes/peopleRoutes.js';
 
 /** The version that is running, from the one place that states it. */
@@ -47,6 +49,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
 
   mountAuthRoutes(app, { wrap });
   mountPeopleRoutes(app, { wrap });
+  mountCompanyRulesRoutes(app, { wrap });
   mountCompanyRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
   mountDeviceRoutes(app, { wrap });
@@ -122,10 +125,14 @@ export function mountPlatformRoutes(app, ctx = {}) {
       // if it was running, so the loop keeps going.
       const wasRunning = controller?.desiredRunning === true || controller?.state?.().looping;
       controller?.stop?.({ persist: false });
-      const active = activateProject(id);
-      controller?.projectChanged?.();
-      reanalyzeManagers?.();
-      if (wasRunning) controller?.start?.();
+      // What begins now goes on by itself: it is not on the account of whoever opened the project.
+      const active = asNobody(() => {
+        const opened = activateProject(id);
+        controller?.projectChanged?.();
+        reanalyzeManagers?.();
+        if (wasRunning) controller?.start?.();
+        return opened;
+      });
       res.json({ active });
     }),
   );

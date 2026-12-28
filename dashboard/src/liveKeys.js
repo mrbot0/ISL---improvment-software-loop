@@ -32,6 +32,7 @@ export const EVENT_KEYS = {
   'iteration.plan': ['iterations*', 'iteration:*', 'decisions', 'security:risk', 'backlog'],
   'iteration.finished': ['iterations*', 'iteration:*', 'runs:*', 'decisions', 'security:risk', 'backlog', 'health-index:*', 'context:situation', 'inbox', 'review:*', 'insight:*', 'governance-cost:*', 'summary:commits', 'memory', 'impact', 'backlog-claims', 'changelog', 'similar:*', 'digest:*', 'coverage', 'structural', 'governance-autonomy', 'unlanded', 'auto-promote', 'flaky', 'regression:*', 'project-map', 'dependency-graph', 'models-compare:*', 'projects-overview'],
   'review.decided': ['review:*', 'insight:review', 'inbox', 'auto-promote'],
+  'review.assigned': ['review:*', 'inbox'],
   'impl.answered': ['conversations:*'],
   'backlog.handed_over': ['backlog'],
   'backlog.taken_in': ['backlog', 'governance-trackers'],
@@ -47,7 +48,7 @@ export const EVENT_KEYS = {
   'control.stuck': ['runs:*', 'inbox', 'health'],
   'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
   'languages.changed': ['languages'],
-  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks'],
+  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks', 'review:*', 'admin:company-rules', 'admin:approved-models', 'admin:limits'],
   'coverage.measured': ['coverage-measured', 'coverage', 'impact', 'project-map'],
 
   // ── models ────────────────────────────────────────────────────────────────

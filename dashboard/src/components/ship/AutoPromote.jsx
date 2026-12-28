@@ -4,6 +4,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
+import { Note } from '../rules/parts.jsx';
 import { useToast } from '../Toast.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
@@ -52,10 +53,11 @@ export default function AutoPromote({ base, onPromoted }) {
         <h2 className="text-sm font-semibold text-white">{tr('Automatic promotion')}</h2>
         {s && <span className={`pill ${s.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-ink-800 text-slate-400'}`}>{s.enabled ? tr('turned on') : tr('turned off')}</span>}
         <div className="flex-1" />
-        {s && <button type="button" onClick={toggle} disabled={!!busy} className="btn-ghost">{s.enabled ? tr('Turn off') : tr('Turn on')}</button>}
+        {s && !s.companyWantsAPerson && <button type="button" onClick={toggle} disabled={!!busy} className="btn-ghost">{s.enabled ? tr('Turn off') : tr('Turn on')}</button>}
         {s?.upTo && <button type="button" onClick={now} disabled={!!busy} className="btn-ghost"><Icon name="up" /> {s.promotable === 1 ? tr('Promote 1 now') : tr('Promote {n} now', { n: s.promotable })}</button>}
       </div>
       <p className="mt-1 text-[12px] text-slate-500">{tr('Only for commits somebody approved, or low-risk ones made by an agent with a proven record.')}</p>
+      {s?.companyWantsAPerson && <div className="mt-3"><Note role="note">{tr('The company wants a person to make every release, so nothing is promoted by itself.')}</Note></div>}
       <div className="mt-3">
         <Resource {...res} isEmpty={(d) => !d?.ahead} emptyTitle={tr('No commit is waiting')} rows={2}>
           {(d) => (

@@ -472,7 +472,7 @@ in the page.
   change the rules, somebody who steers the work and approves nothing
 - **A role can end by itself** on a day you choose, and is good for one project
 - **A project can be closed**: only who has a role in it knows it is there
-- **Looking after ISL can be shared** without making administrators: people, projects, data, settings, control, one by one
+- **Looking after ISL can be shared** without making administrators: people, projects, data, settings, control, the company's rules, one by one
 - **The page of a person** says what they can open and why, where they are signed in, their keys and what they did last
 - **A group can have a role**, and whoever is in it has it: in one project or in all of them
 - Nobody gives more than they have, and changing who may do what asks for the password again
@@ -485,6 +485,13 @@ in the page.
 - **The groups of the company become roles** here, as an administrator decides
 - **ISL can answer only to the company's network**, and passwords can follow the company's rules
 - **Everybody can have a copy of what ISL knows about them**, and be erased from it (GDPR)
+- **Rules for every project, written once**: the checks, the closed files, the approvals, a person for every release. A
+  project can only be stricter
+- **Only the models the company approved**, for every project and every agent
+- **A limit for a person, a group or a project**, in tokens or in money, for a day or a month
+- **Each change to review has a person and a day**, and a substitute when they are away or late
+- **People and customers are hidden** from the models on other machines: addresses, telephones, cards, accounts and the
+  names you write become made-up ones, and come back in the answer
 
 The company sign-in and the directory have been tried with a pretend service that signs real tokens, not yet with a real
 one: try them with yours before you count on them.

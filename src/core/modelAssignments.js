@@ -2,6 +2,7 @@ import os from 'node:os';
 import { SPECIALISTS, everyAgent, specialist } from '../agents/specialists.js';
 import { db, getSetting, inOneWrite, registerSchema, setSetting } from '../db.js';
 import { chosenModelFor, modelFor } from '../config.js';
+import { approver, isApproved } from './modelCatalogue.js';
 import { placeOf } from './modelPlace.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
@@ -130,8 +131,10 @@ registerSchema(() => {
  */
 export function usableModels(detected = getDetected(), { memoryBytes = os.totalmem(), chosen = [] } = {}) {
   const limitGB = (memoryBytes / 1e9) * RULES.maxMemoryShare;
+  const approved = approver();
   return (detected?.models ?? []).filter((m) =>
     m && m.chat !== false && !m.embedding &&
+    approved(placeOf(m.id).name) && // whoever chose it
     m.tools !== false && //  unknown is allowed; a declared "no" is not
     (chosen.some((id) => same(id, m.id)) || (
       !m.remote &&
@@ -309,6 +312,7 @@ export function chooseModels({ agents = [], way, models = [], by = 'operator' } 
     const can = usableModels(undefined, { chosen: which });
     for (const m of which) {
       if (!byId(known, m)) refuse(`${m} is not installed`);
+      if (!isApproved(placeOf(m).name)) refuse(`the company has not approved the model ${m}`);
       if (!byId(can, m)) refuse(`${m} cannot be used by an agent: it must be able to chat and to call tools`);
     }
   }

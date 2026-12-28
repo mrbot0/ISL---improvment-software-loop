@@ -13,6 +13,7 @@ import {
 } from './core/workQueue.js';
 import { runAgent } from './agents/runner.js';
 import { canStartIteration } from './core/costMeter.js';
+import { asNobody, asPerson, whoAsks } from './core/whoAsks.js';
 import { verifyProposal } from './sandbox/verifier.js';
 import { headCommit, headToShow } from './sandbox/worktree.js';
 import { log } from './logger.js';
@@ -204,11 +205,13 @@ export class Orchestrator {
   enqueue(agentId, { trigger = 'manual', instruction = null, idempotencyKey = null } = {}) {
     const agent = getAgent(agentId);
     if (!agent) throw new Error(`Unknown agent: ${agentId}`);
+    const own = canStartIteration();
+    if (own.person) throw Object.assign(new Error(`Not started: ${own.reason}`), { status: 409 }); // a job of theirs could only fail
     this._ensureRecovered();
 
     const job = enqueueJob({
       kind: JOB_KIND,
-      payload: { agentId, trigger, instruction, queuedAt: now() },
+      payload: { agentId, trigger, instruction, queuedAt: now(), askedBy: whoAsks() },
       idempotencyKey,
       maxAttempts: this.maxAttempts,
     });
@@ -232,7 +235,7 @@ export class Orchestrator {
    */
   drain() {
     if (this._inflight) return this._inflight;
-    this._inflight = this._drain().finally(() => {
+    this._inflight = asNobody(() => this._drain()).finally(() => {
       this._inflight = null;
     });
     return this._inflight;
@@ -274,7 +277,7 @@ export class Orchestrator {
         if (!job) break;
         this._invalidateView();
         try {
-          await this._runJob(job);
+          await asPerson(job.payload?.askedBy, () => this._runJob(job));
         } catch (err) {
           // `_runJob` chiude da sé ogni esito previsto; qui si finisce solo per un
           // guasto dell'infrastruttura (DB chiuso a metà). Il lease scade e il

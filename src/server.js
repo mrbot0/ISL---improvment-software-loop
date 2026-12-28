@@ -111,6 +111,7 @@ import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
 import { holdByHand, mountManagerRoutes } from './platform/routes/managerRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
+import { asPerson } from './core/whoAsks.js';
 import { fromTheMainServer, refuseNoTeam, reportToMain, socketToTheirTeam, startTeams, stopTeams, teamsWorking, toTheirTeam } from './platform/teams.js';
 import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
@@ -131,6 +132,7 @@ app.use(smallAnswers);
 app.use(rejectForeignOrigin);
 app.use(express.json({ limit: '4mb', type: ['application/json', 'application/scim+json'] }));
 app.use(attachUser);
+app.use((req, _res, next) => asPerson(req.user?.id, next)); // what this request sets off is on their account: see whoAsks.js
 
 // Everything under /api requires a session, except the auth handshake and the health probe; then the
 // caller's role must allow the operation. The platform routes are mounted right after.

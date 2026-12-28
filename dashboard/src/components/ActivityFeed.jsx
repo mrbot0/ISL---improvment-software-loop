@@ -24,6 +24,7 @@ function ended(e) {
 function tick(e) {
   if (e.skipped === 'daily_cap') return ['clock', wait, tr('The runs allowed for today are finished')];
   if (e.skipped === 'budget') return ['clock', wait, tr('The limit on spending is reached')];
+  if (e.skipped === 'model') return ['clock', wait, tr('The company has not approved the model in use')];
   if (e.salvaging) return ['restart', news, tr('Run #{id} starts again from where it stopped', { id: e.salvaging })];
   return null;
 }
@@ -55,6 +56,7 @@ const TELL = {
   'review.decided': (e) => (e.status === 'approved' ? ['check', ok, tr('A change was approved')]
     : e.status === 'pending' ? ['check', plain, tr('A change was approved, and waits for more people')]
       : ['x', plain, tr('A change was refused')]),
+  'review.assigned': () => ['user', plain, tr('A change has a person who must decide on it')],
   'deploy.promoted': (e) => ['rocket', ok, e.count === 1 ? tr('1 commit released on {branch}', { branch: e.branch }) : tr('{n} commits released on {branch}', { n: e.count, branch: e.branch })],
   'agent.started': (e) => ['play', plain, tr('{name} started', { name: e.agentName ?? e.agentId }), e.instruction],
   'agent.finished': (e) => (e.status === 'error' ? ['x', bad, tr('{name} stopped with an error', { name: e.agentName ?? e.agentId }), e.summary] : ['check', plain, tr('{name} finished', { name: e.agentName ?? e.agentId }), e.summary]),

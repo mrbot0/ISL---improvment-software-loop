@@ -2,6 +2,7 @@ import { chat } from '../ollama.js';
 import { classifyHost, noteRemoteModels, remoteHostOf } from './egress.js';
 import { contextInfo, noteModel, noteRemote, setChosenContexts } from './modelContext.js';
 import { idFor, placeOf, remoteByDefault } from './modelPlace.js';
+import { approver, isApproved, mustBeApproved } from './modelCatalogue.js';
 import { emit } from '../bus.js';
 import { getSetting, setSetting } from '../db.js';
 import { ollama, llm, setModelOverrides, ROLE_KEYS } from '../config.js';
@@ -153,7 +154,10 @@ async function loadedModels() {
 let _cache = null;
 export const getDetected = () => _cache;
 /** The same, with how much each model is read into: it changes while ISL runs. */
-export const detectedWithContext = () => _cache && { ..._cache, models: _cache.models.map((m) => (m.provider === 'ollama' && m.chat ? { ...m, context: contextInfo(placeOf(m.id).name) } : m)) };
+export const detectedWithContext = () => {
+  const approved = approver();
+  return _cache && { ..._cache, models: _cache.models.map((m) => ({ ...m, approved: approved(placeOf(m.id).name), ...(m.provider === 'ollama' && m.chat ? { context: contextInfo(placeOf(m.id).name) } : {}) })) };
+};
 
 /** Probe every configured backend for available models. */
 export async function detectModels() {
@@ -199,6 +203,7 @@ export function getModelConfig() {
 }
 
 export function setModelConfig(patch = {}) {
+  for (const id of [patch.default, patch.chat, patch.embed, ...Object.values(patch.roles || {})]) if (id) mustBeApproved(placeOf(String(id)).name);
   const cur = getModelConfig();
   const next = {
     default: patch.default != null ? String(patch.default) : cur.default,
@@ -264,10 +269,23 @@ export function effectiveModels() {
   };
 }
 
+/** The models ISL would use now, and for what: a list of approved ones that leaves them out stops the work. */
+export function modelsInUse() {
+  const now = effectiveModels();
+  const uses = new Map();
+  const add = (model, what) => { if (model) uses.set(model, [...(uses.get(model) ?? []), what]); };
+  add(now.default.model, 'default');
+  for (const r of ROLE_KEYS) add(now.roles[r].model, r);
+  add(now.chat.model, 'chat');
+  add(now.embed.model, 'embed');
+  return [...uses].map(([model, uses]) => ({ model, uses, approved: isApproved(placeOf(model).name) }));
+}
+
 /** Quick liveness probe for one model: can it actually answer? */
 export async function testModel(id, { embedding = false } = {}) {
   const started = Date.now();
   try {
+    mustBeApproved(placeOf(id).name);
     if (embedding) {
       const res = await fetch(`${ollama.host}/api/embeddings`, {
         method: 'POST', headers: { 'content-type': 'application/json' },

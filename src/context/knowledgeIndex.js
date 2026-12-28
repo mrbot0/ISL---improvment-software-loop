@@ -12,6 +12,7 @@ import { listMemory } from '../memory/memoryDb.js';
 import { landedCommits } from '../summary.js';
 import { listIterations } from '../db_iteration.js';
 import { guardEgress, locateModel } from '../core/egress.js';
+import { isApproved } from '../core/modelCatalogue.js';
 import { languageOf } from '../languages.js';
 import { log } from '../logger.js';
 
@@ -95,7 +96,7 @@ let oneByOne = false; // an Ollama from before 2024 takes one text at a time
  * queries (fall back to lexical fast when Ollama is busy) and long for the background build.
  */
 export async function embedAll(texts, timeoutMs = 60_000) {
-  if (!(await embedderThere())) return texts.map(() => null);
+  if (!isApproved(ollama.embedModel) || !(await embedderThere())) return texts.map(() => null);
   const guarded = guardEgress({
     purpose: 'embed',
     provider: 'ollama',

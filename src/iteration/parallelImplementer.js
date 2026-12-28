@@ -181,7 +181,7 @@ export async function runWithEscalation({ task, iterationId, taskId = null, sign
     try {
       return await attempt({ model, ...(repair ? { repair } : {}) });
     } catch (err) {
-      if (signal?.aborted || err.message === 'interrupted' || ['AbortError', 'EgressDenied', 'BudgetReached'].includes(err.name)) throw err;
+      if (signal?.aborted || err.message === 'interrupted' || ['AbortError', 'EgressDenied', 'ModelNotApproved', 'BudgetReached'].includes(err.name)) throw err;
       return { ok: false, summary: err.message, error: err.message, filesChanged: [], steps: 0, tokensIn: 0, tokensOut: 0, model };
     }
   };

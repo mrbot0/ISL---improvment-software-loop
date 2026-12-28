@@ -345,4 +345,21 @@ export default {
   'an objective can be measured by one of: {0}': 'un obiettivo si può misurare con uno di questi: {0}', 'say the figure to reach, as a number': 'indica la cifra da raggiungere, come numero',
   'Unknown project': 'Progetto sconosciuto', 'a word and what it means are both needed': 'servono sia la parola sia il suo significato', 'the glossary holds {0} words at most': 'il glossario contiene al massimo {0} parole',
   'Give the full path of the folder.': 'Indica il percorso completo della cartella.', 'This project is open: open another one before you archive it': 'Questo progetto è aperto: aprine un altro prima di archiviarlo', 'ISL could not read this folder.': 'ISL non è riuscito a leggere questa cartella.',
+
+  // What the company decides for every project, and who decides on a review
+  'Write a number from 0 to 100, or leave it empty.': 'Scrivi un numero da 0 a 100, o lascia vuoto.', '{0} must be one of {1}': '{0} deve essere uno tra {1}',
+  'paths must be a list': 'I percorsi devono essere un elenco', 'At most 500 names or codes to hide.': 'Al massimo 500 nomi o codici da nascondere.',
+  'This is too short, or too long, to be hidden everywhere: {0}': 'È troppo corto, o troppo lungo, per nasconderlo dappertutto: {0}', 'At most 300 models.': 'Al massimo 300 modelli.',
+  'This is not the name of a model: {0}': 'Questo non è il nome di un modello: {0}',
+  'Approve at least one model: with none, no agent could work.': 'Approva almeno un modello: senza, nessun agente potrebbe lavorare.',
+  'the company has not approved the model {0}': 'l\'azienda non ha approvato il modello {0}',
+  'A limit must be a positive number, or empty.': 'Un limite deve essere un numero positivo, o vuoto.', 'limits must be a list': 'I limiti devono essere un elenco',
+  'At most 500 limits.': 'Al massimo 500 limiti.', 'A limit is for a person, a group or a project.': 'Un limite è per una persona, un gruppo o un progetto.',
+  'A limit counts for a day or for a month.': 'Un limite conta per un giorno o per un mese.',
+  'Whoever this limit is for is no longer there.': 'La persona, il gruppo o il progetto di questo limite non c\'è più.',
+  'Write how many tokens, or how much money.': 'Scrivi quanti token, o quanto denaro.',
+  'There are two limits for {0} for the same period.': 'Ci sono due limiti per {0} per lo stesso periodo.',
+  'Write how many hours there are to decide, from 1 to 720.': 'Scrivi quante ore ci sono per decidere, da 1 a 720.',
+  'This person cannot decide on this change: they have no right to, they wrote it, or they already approved it.': 'Questa persona non può decidere su questa modifica: non ne ha il permesso, l\'ha scritta lei o l\'ha già approvata.',
+  'Somebody else changed this meanwhile. Look at it again.': 'Nel frattempo qualcun altro l\'ha cambiata. Guardala di nuovo.',
 };

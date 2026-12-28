@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { bus } from '../bus.js';
 import { ACTIVE_PROJECT_ID, TEAM_OF } from '../config.js';
 import { parseAddress, post } from '../core/outbound.js';
+import { db } from '../db.js';
 import { log } from '../logger.js';
 import { isSilent } from '../platform/notices.js';
 import { audit, getPlatformSetting, getUserPrefs, pdb, setPlatformSetting } from '../platform/platformDb.js';
@@ -149,12 +150,13 @@ async function deliver(device, message, { urgent = false, tries = 0, wait = TRY_
 }
 
 /** Who has to be told about this, on which devices. */
-export function devicesFor({ kind, severity }, { projectId = ACTIVE_PROJECT_ID, now = new Date() } = {}) {
+export function devicesFor({ kind, severity, forUser = null }, { projectId = ACTIVE_PROJECT_ID, now = new Date() } = {}) {
   const people = new Map();
   const personOf = (id) => { if (!people.has(id)) { const u = getUser(id); people.set(id, u && u.status === 'active' && roleFor(projectId, u) ? { ...u, quiet: getUserPrefs(id).quiet } : null); } return people.get(id); };
   return pdb.prepare('SELECT * FROM push_devices').all().filter((d) => {
+    if (forUser && d.user_id !== forUser) return false;
     const who = personOf(d.user_id);
-    return who && (d.everything || loud(severity)) && !(who.quiet?.kinds || []).includes(kind) && !isSilent(who.quiet, now, d.time_zone);
+    return who && (d.everything || forUser || loud(severity)) && !(who.quiet?.kinds || []).includes(kind) && !isSilent(who.quiet, now, d.time_zone);
   });
 }
 
@@ -163,6 +165,9 @@ async function write(device, { title, body, link, severity }, options) {
   const project = getProject(ACTIVE_PROJECT_ID)?.name;
   return deliver(device, { title: cut(say(title), 120), body: cut([body && say(body), project].filter(Boolean).join('\n'), 400), link: `/${TEAM_OF ? `?project=${TEAM_OF}` : ''}#/${placeOf(link)}`, tag: `${ACTIVE_PROJECT_ID}: ${title}` }, { urgent: loud(severity), ...options });
 }
+
+/** What is for one person goes round without its words: the pages of everybody hear what happens. They are read again here. */
+const noticeOf = (e) => { const n = db.prepare('SELECT title, body FROM notifications WHERE id = ?').get(e.noticeId); return { ...e, title: n?.title ?? '', body: n?.body ?? null }; };
 
 /** Tells everybody who asked to be told. @returns {Promise<number>} to how many devices */
 export async function pushNotice(notice, options) {
@@ -177,6 +182,6 @@ let wired = false;
 export function wirePush() {
   if (wired) return false;
   wired = true;
-  bus.on('notice.added', (e) => { pushNotice(e).catch((err) => lg.warn(`a notification was not sent: ${err.message}`)); });
+  bus.on('notice.added', (e) => { pushNotice(e.forUser ? noticeOf(e) : e).catch((err) => lg.warn(`a notification was not sent: ${err.message}`)); });
   return true;
 }

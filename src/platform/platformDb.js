@@ -222,6 +222,7 @@ CREATE TABLE IF NOT EXISTS egress_ledger (
   bytes       INTEGER NOT NULL DEFAULT 0,
   parts       INTEGER NOT NULL DEFAULT 0,     -- messages / inputs in the payload
   redactions  INTEGER NOT NULL DEFAULT 0,
+  masked      INTEGER NOT NULL DEFAULT 0,     -- people, cards and customer codes replaced by a name
   tripwires   TEXT NOT NULL DEFAULT '[]',     -- excluded files whose content was found in the payload
   payload_sha TEXT NOT NULL,
   payload     TEXT,                           -- only when the operator opts into full capture
@@ -272,6 +273,7 @@ export function setPlatformSetting(key, value) {
  * a rejected preference is not worth failing a request over, but it must not be persisted either.
  */
 const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(x)))].slice(0, 60) : []);
+const day = (v) => (typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? v : null);
 const hour = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
 const PREF_SCHEMA = {
   theme: (v) => (['dark', 'light', 'system'].includes(v) ? v : null),
@@ -297,6 +299,8 @@ const PREF_SCHEMA = {
     ? Object.fromEntries(Object.entries(v).filter(([k, ts]) => /^[\w-]{1,80}$/.test(k) && Number.isFinite(ts)).sort((a, b) => b[1] - a[1]).slice(0, 50)) : null),
   // The notifications this person does not want to be told about, and the hours when they want silence.
   quiet: (v) => (v && typeof v === 'object' ? { kinds: ids(v.kinds), from: hour(v.from), to: hour(v.to) } : null),
+  // When this person is not there, and who decides on the reviews in their place (also when they are late).
+  away: (v) => (v && typeof v === 'object' ? { from: day(v.from), until: day(v.until), substitute: typeof v.substitute === 'string' && /^[\w-]{1,80}$/.test(v.substitute) ? v.substitute : null } : null),
 };
 
 export const PREF_KEYS = Object.keys(PREF_SCHEMA);
@@ -384,6 +388,7 @@ export function sealAuditSegment({ upToId = null, actor = 'system', note = null 
 const egressCanonical = (r) => [
   r.ts, r.project_id ?? '', r.purpose, r.provider, r.model ?? '', r.host, r.destination,
   r.decision, r.reason ?? '', r.bytes, r.parts, r.redactions, r.tripwires, r.payload_sha,
+  ...(r.masked ? [`masked:${r.masked}`] : []), // the rows from before it was counted keep their hash
 ].join(' ');
 
 /**
@@ -406,6 +411,7 @@ export function appendEgress(row) {
       bytes: row.bytes | 0,
       parts: row.parts | 0,
       redactions: row.redactions | 0,
+      masked: row.masked | 0,
       tripwires: J(row.tripwires || []),
       payload_sha: row.payloadSha || '',
       payload: row.payload ?? null,
@@ -452,7 +458,7 @@ export function listEgress({ limit = 100, decision = null, destination = null } 
   if (decision) { where.push('decision = ?'); args.push(decision); }
   if (destination) { where.push('destination = ?'); args.push(destination); }
   const sql = `SELECT id, ts, project_id, purpose, provider, model, host, destination, decision,
-                      reason, bytes, parts, redactions, tripwires, payload_sha
+                      reason, bytes, parts, redactions, masked, tripwires, payload_sha
                FROM egress_ledger ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
                ORDER BY id DESC LIMIT ?`;
   return pdb.prepare(sql).all(...args, limit).map((r) => ({ ...r, tripwires: P(r.tripwires, []) }));
@@ -466,6 +472,7 @@ export function egressSummary() {
             SUM(CASE WHEN decision = 'deny' THEN 1 ELSE 0 END) AS denied,
             SUM(CASE WHEN destination = 'remote' THEN bytes ELSE 0 END) AS remoteBytes,
             SUM(redactions) AS redactions,
+            SUM(masked) AS masked,
             MIN(ts) AS since
      FROM egress_ledger`,
   ).get();
@@ -475,6 +482,7 @@ export function egressSummary() {
     denied: row?.denied || 0,
     remoteBytes: row?.remoteBytes || 0,
     redactions: row?.redactions || 0,
+    masked: row?.masked || 0,
     since: row?.since || null,
   };
 }

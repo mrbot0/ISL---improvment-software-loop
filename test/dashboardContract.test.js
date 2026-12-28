@@ -81,7 +81,8 @@ test('the answers the dashboard is tested with are the ones the server sends', {
   };
   // Depend on what is on the machine, or are there only when there is something to say.
   ARGUMENTS.person = [(await api.users())[0].id];
-  const OPTIONAL = [/^inbox\.items\[0\]\.(key|vars)$/, /^health\.ollama\.model$/, /\.by[A-Z]\w*\.\w+$/, /^managers\.briefs\[0\]\.(peerContext|models)$/, /^runEstimate\./];
+  // The first event, or the first thing a manager did, can be of another kind than the invented one: on a slow machine there is one.
+  const OPTIONAL = [/^(events|manager\.decisions)\[0\]\./, /^inbox\.items\[0\]\.(key|vars)$/, /^health\.ollama\.model$/, /\.by[A-Z]\w*\.\w+$/, /^managers\.briefs\[0\]\.(peerContext|models)$/, /^runEstimate\./];
   const wrong = [];
   let compared = 0;
   await Promise.all(Object.entries(API_SHAPES).filter(([name]) => !NEED_A_RUN.includes(name)).map(async ([name, fake]) => {

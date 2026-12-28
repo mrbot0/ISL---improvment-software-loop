@@ -6,6 +6,7 @@ import { getSetting, setSetting } from '../db.js';
 import { coverageRunnerFor, coverageBlockers, measureWith } from './coverageRun.js';
 import { judgedChangedLines } from './changedLines.js';
 import { toolMissing, whyNotRun } from './langRunners.js';
+import { companyRules, stricterMode } from '../core/companyRules.js';
 import { log } from '../logger.js';
 
 /**
@@ -335,19 +336,22 @@ export const DEFAULT_MIN_PCT = 50;
  * would rightly switch it off — permanently. Advisory records the number on every run, so the
  * decision to enforce is made against this repo's real distribution instead of a guess.
  */
-export function coverageGateMode() {
+/** What this project chose. The company may ask for more: what a change is judged with is `coverageGateMode`. */
+export function ownCoverageMode() {
   const v = String(getSetting('coverageGate.mode', 'advisory'));
   return ['off', 'advisory', 'enforce'].includes(v) ? v : 'advisory';
 }
+export const coverageGateMode = () => stricterMode(ownCoverageMode(), companyRules().coverage.mode);
 export function setCoverageGateMode(mode) {
   const v = ['off', 'advisory', 'enforce'].includes(String(mode)) ? String(mode) : 'advisory';
   setSetting('coverageGate.mode', v);
   return v;
 }
-export function coverageGateFloor() {
+export function ownCoverageFloor() {
   const v = Number(getSetting('coverageGate.minPct', DEFAULT_MIN_PCT));
   return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : DEFAULT_MIN_PCT;
 }
+export const coverageGateFloor = () => Math.max(ownCoverageFloor(), companyRules().coverage.minPct ?? 0);
 export function setCoverageGateFloor(pct) {
   const v = Math.max(0, Math.min(100, Number(pct) || 0));
   setSetting('coverageGate.minPct', v);

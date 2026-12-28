@@ -57,6 +57,8 @@ import { mutationCheck, mutationMode, mutationVeto, sayMutation } from './mutati
 import { invalidateKnowledgeIndex } from '../context/knowledgeIndex.js';
 import { enqueueReview } from '../core/reviewQueue.js';
 import { modelForAgent } from '../core/modelAssignments.js';
+import { ModelNotApproved, isApproved } from '../core/modelCatalogue.js';
+import { placeOf } from '../core/modelPlace.js';
 import { canStartIteration } from '../core/costMeter.js';
 import { checkChangeBudget } from './changeBudget.js';
 import { checkIntentPreserved } from './intentGate.js';
@@ -309,13 +311,23 @@ function aggregate(scores, kpi) {
  * goes on when the limit allows it again. Said once, not at every turn of the loop.
  */
 export function refuseOverBudget() {
+  // The same for a model the company did not approve: every call of the run would be refused, one after the other.
+  const { model } = modelForAgent('implementer');
+  if (model && !isApproved(placeOf(model).name)) {
+    notifyOnce({ kind: 'governance', severity: 'warn', title: 'Iterations stopped: the model is not approved', body: `The company has not approved ${model}. Choose another one, or have it approved.`, link: 'models' });
+    throw new ModelNotApproved(`the company has not approved the model ${model}`);
+  }
   const budget = canStartIteration();
   if (budget.allowed) return;
+  if (budget.person) { // theirs alone: the others go on, and need not know
+    notifyOnce({ kind: 'governance', severity: 'warn', title: 'Your run did not start: your limit is reached', body: `${budget.reason}.`, link: 'telemetry', forUser: budget.person });
+    throw new Error(`budget stop: ${budget.reason}`);
+  }
   notifyOnce({
     kind: 'governance',
     severity: 'warn',
     title: 'Iterations stopped: budget reached',
-    body: `${budget.reason}. Raise or clear the budget in Governance → Cost, or wait for the next period.`,
+    body: budget.byCompany ? `${budget.reason}. An administrator can raise it, or wait for the next period.` : `${budget.reason}. Raise or clear the budget in Governance → Cost, or wait for the next period.`,
     link: 'governance',
   });
   throw new Error(`budget stop: ${budget.reason}`);

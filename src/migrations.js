@@ -70,6 +70,10 @@ export const PROJECT_STEPS = [
     addColumns(db, { agents: { trial: 'TEXT' }, trackers: { ask: 'INTEGER NOT NULL DEFAULT 0' } });
     if (trackers.size && !trackers.has('ask')) db.exec("UPDATE trackers SET ask = 1 WHERE kind = 'jira'");
   }],
+  ['a review is given to a person, with a day to decide by, and a notice can be for one person', (db) => addColumns(db, {
+    review_queue: { assigned_to: 'TEXT', assigned_by: 'TEXT', assigned_at: 'INTEGER', due_at: 'INTEGER', reminded_at: 'INTEGER', handed_json: 'TEXT' },
+    notifications: { for_user: 'TEXT' },
+  })],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */
@@ -85,6 +89,7 @@ export const PLATFORM_STEPS = [
     users: { source: 'TEXT', external_id: 'TEXT', pass_set_at: 'INTEGER', pass_before: 'TEXT' }, sessions: { via: 'TEXT' },
   })],
   ['an account remembers whether the directory of the company suspended it', (db) => addColumns(db, { users: { suspended_by: 'TEXT' } })],
+  ['a call to a model says who asked for it, and how many people it hid', (db) => addColumns(db, { model_usage: { person: 'TEXT' }, egress_ledger: { masked: 'INTEGER NOT NULL DEFAULT 0' } })],
 ];
 
 export const versionOf = (db) => db.prepare('PRAGMA user_version').get().user_version;

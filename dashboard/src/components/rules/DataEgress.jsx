@@ -40,6 +40,7 @@ export default function DataEgress({ toast, canWrite = true, can = () => true })
 function Rules({ data, toast, canWrite }) {
   const { policy, current } = data;
   const hosts = useDraft({ text: (policy.approvedHosts || []).join('\n') });
+  const names = useDraft({ text: (policy.alsoHide || []).join('\n') });
   const [busy, act] = useAction(toast);
   const [confirm, confirmUI] = useConfirm();
   const save = async (patch) => { if (await act(() => api.setEgress(patch), tr('Saved'))) refresh(); };
@@ -72,6 +73,16 @@ function Rules({ data, toast, canWrite }) {
       )}
       <Check label={tr('Let the research search the web')} hint={tr('Short questions about the kind of product go to a search engine, never your code. It does not depend on the choice above.')} checked={policy.webSearch !== false} disabled={busy || !canWrite} onChange={(webSearch) => save({ webSearch })} />
       <Check label={tr('Remove secrets before sending')} hint={tr('Keys, tokens and passwords are replaced in everything that leaves this machine.')} checked={policy.redact} disabled={busy || !canWrite} onChange={(redact) => save({ redact })} />
+      <Check label={tr('Hide people and customers from models elsewhere')} hint={tr('Addresses, telephone numbers, cards, bank accounts and tax codes become a made-up name before they leave, and are put back in the answer. Models on this machine see them as they are.')} checked={policy.maskPeople} disabled={busy || !canWrite} onChange={(maskPeople) => save({ maskPeople })} />
+      {policy.maskPeople && canWrite && (
+        <div className="space-y-2 pl-6">
+          <Field label={tr('Hide these words too, one per line')} hint={tr('Names of customers, or codes: a # stands for a digit, so CUST-###### is every customer code of six digits.')}>
+            <textarea className="input font-mono" rows={3} value={names.value.text} spellCheck={false} onChange={(e) => names.set({ text: e.target.value })} />
+          </Field>
+          <SaveButton busy={busy} dirty={names.dirty} onClick={() => save({ alsoHide: names.value.text.split('\n').map((s) => s.trim()).filter(Boolean) })} />
+        </div>
+      )}
+      {policy.maskPeople && !canWrite && policy.hiddenNames > 0 && <p className="pl-6 text-[11px] text-slate-500">{policy.hiddenNames === 1 ? tr('1 more word is hidden.') : tr('{n} more words are hidden.', { n: policy.hiddenNames })}</p>}
       <Check label={tr('Keep a copy of what is sent')} hint={tr('Useful for an audit, but it makes a second copy of your code inside ISL.')} checked={policy.capturePayloads} disabled={busy || !canWrite} onChange={(capturePayloads) => save({ capturePayloads })} />
     </Panel>
   );
@@ -83,7 +94,7 @@ function Preview({ toast }) {
   const [busy, act] = useAction(toast);
   const run = async (e) => { e.preventDefault(); const r = await act(() => api.egressPreview(text)); if (r) setAnswer(r); };
   return (
-    <Panel title={tr('Try how secrets are removed')} subtitle={tr('Paste some text and see it as it would leave this machine. Nothing is sent.')}>
+    <Panel title={tr('Try what is removed')} subtitle={tr('Paste some text and see it as it would leave this machine. Nothing is sent.')}>
       <form className="space-y-2" onSubmit={run}>
         <Field label={tr('Text to try')}>
           <textarea className="input font-mono" rows={3} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); setAnswer(null); }} />
@@ -92,7 +103,7 @@ function Preview({ toast }) {
       </form>
       {answer && (
         <div role="status">
-          <p className="mb-1 text-[12px] text-slate-400">{!answer.redactions ? tr('No secret was recognised in this text.') : answer.redactions === 1 ? tr('1 secret removed') : tr('{n} secrets removed', { n: answer.redactions })}</p>
+          <p className="mb-1 text-[12px] text-slate-400">{!answer.redactions ? tr('No secret was recognised in this text.') : answer.redactions === 1 ? tr('1 secret removed') : tr('{n} secrets removed', { n: answer.redactions })}{answer.masked > 0 && <> {answer.masked === 1 ? tr('1 personal value hidden.') : tr('{n} personal values hidden.', { n: answer.masked })}</>}</p>
           <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-800 bg-ink-950/40 p-2 font-mono text-[11px] text-slate-300">{answer.redacted}</pre>
         </div>
       )}
@@ -135,7 +146,7 @@ function Ledger({ data, toast, canWrite }) {
         {(d) => (
           <div className="max-h-96 overflow-auto">
             <table className="table">
-              <thead><tr><th scope="col">{tr('When')}</th><th scope="col">{tr('Outcome')}</th><th scope="col">{tr('Purpose')}</th><th scope="col">{tr('Server')}</th><th scope="col">{tr('Model')}</th><th scope="col" className="num">{tr('Size')}</th><th scope="col">{tr('Secrets')}</th></tr></thead>
+              <thead><tr><th scope="col">{tr('When')}</th><th scope="col">{tr('Outcome')}</th><th scope="col">{tr('Purpose')}</th><th scope="col">{tr('Server')}</th><th scope="col">{tr('Model')}</th><th scope="col" className="num">{tr('Size')}</th><th scope="col">{tr('Secrets')}</th><th scope="col" className="num">{tr('Hidden')}</th></tr></thead>
               <tbody>
                 {d.entries.map((e) => (
                   <tr key={e.id}>
@@ -148,6 +159,7 @@ function Ledger({ data, toast, canWrite }) {
                     <td>{e.tripwires?.length > 0
                       ? <span className="text-rose-300" title={e.tripwires.join(', ')}>{tr('forbidden file')}</span>
                       : !e.redactions ? '—' : e.redactions === 1 ? tr('1 removed') : tr('{n} removed', { n: e.redactions })}</td>
+                    <td className="num">{e.masked || '—'}</td>
                   </tr>
                 ))}
               </tbody>

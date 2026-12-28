@@ -3,6 +3,8 @@ import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
 import { contextFor, readLess, readsRemotely, roomIn, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
 import { placeOf } from './core/modelPlace.js';
+import { inToolCalls, textsOf, withTexts } from './core/messageTexts.js';
+import { mustBeApproved } from './core/modelCatalogue.js';
 import { watchRepetition } from './core/repetition.js';
 import { recordUsage, withinBudget } from './core/costMeter.js';
 import { pulse } from './bus.js';
@@ -51,7 +53,7 @@ function errorText(err, depth = 4) {
 /** Would the same call work if it were made again later? The model server went away; nobody is at fault. */
 export function isTransient(err) {
   if (!err) return false;
-  if (err.name === 'AbortError' || err.name === 'EgressDenied' || err instanceof RepeatsItself) return false;
+  if (err.name === 'AbortError' || err.name === 'EgressDenied' || err.name === 'ModelNotApproved' || err instanceof RepeatsItself) return false;
   const msg = errorText(err);
   // A server-side 5xx is transient; a 4xx is our fault and will repeat.
   const status = msg.match(/→\s*(\d{3})/)?.[1];
@@ -169,6 +171,7 @@ export async function chat({
    */
   withinBudget(purpose);
   const { remote, name } = placeOf(model);
+  mustBeApproved(name);
   if (!remote) await locateModel(name, (body) => post('/api/show', body, signal));
   const provider = remote ? 'openai-compatible' : 'ollama';
   const answer = answerLimit(maxTokens);
@@ -184,10 +187,10 @@ export async function chat({
     provider,
     model: name,
     url: remote ? llm.baseUrl : cfg.host,
-    parts: readable.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))),
+    parts: textsOf(readable),
   });
   // A picture is not text: nothing here can say what is in it, so it never leaves this machine.
-  const safeMessages = readable.map(({ images, ...m }, i) => ({ ...m, content: guarded.parts[i], ...(images && guarded.destination === 'local' ? { images } : {}) }));
+  const safeMessages = withTexts(readable, guarded.parts).map(({ images, ...m }) => ({ ...m, ...(images && guarded.destination === 'local' ? { images } : {}) }));
 
   // What the call cost, whoever answered: failed ones too, because they are paid all the same.
   const meterStart = Date.now();
@@ -218,7 +221,9 @@ export async function chat({
   let heard = 0; // characters it has written in this turn
   const sent = tokensIn(safeMessages.reduce((n, m) => n + m.content.length, tooling));
   const estimate = () => ({ promptTokens: taken ? sent : 0, evalTokens: tokensIn(heard) });
-  const hear = (text, kind) => { taken = true; heard += text.length; pulse(); onToken?.(text, kind); };
+  // What was hidden from a model outside comes back while it writes, too.
+  const shown = onToken && guarded.hidden?.restoreInPieces(onToken);
+  const hear = (text, kind) => { taken = true; heard += text.length; pulse(); if (shown) shown.add(text, kind); else onToken?.(text, kind); };
   const add = (u) => { lost.promptTokens += u.promptTokens; lost.evalTokens += u.evalTokens; };
 
   let reason = think && !cannotThink.has(name);
@@ -236,6 +241,7 @@ export async function chat({
   const attemptTurn = async () => {
     taken = false;
     heard = 0;
+    shown?.forget();
     usage = { promptTokens: 0, evalTokens: 0 };
     if (remote) {
       ({ content, thinking, toolCalls, cut, usage } = await openaiChat({
@@ -309,6 +315,9 @@ export async function chat({
   meter(usage, false);
   // Some services shorten what is too long without a word. The number of tokens they read gives it away.
   if (remote && read && readLess(name, read, sent) && whole) throw new DoesNotFit(`${name} read only a part of it: ${read} tokens of about ${sent}`);
+  shown?.end();
+  const { hidden } = guarded;
+  if (hidden) return { content: hidden.restore(content), thinking: hidden.restore(thinking), toolCalls: inToolCalls(toolCalls, hidden.restoreAll), usage, cut };
   return { content, thinking, toolCalls, usage, cut };
 
   async function consumeStream(res, check) {

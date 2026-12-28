@@ -7,6 +7,7 @@ import { noteModel } from './modelContext.js';
 import { SECRET_RULES, highEntropyLiterals } from '../iteration/securityGate.js';
 import { appendEgress, getPlatformSetting, setPlatformSetting, audit } from '../platform/platformDb.js';
 import { notifyOnce } from '../db_iteration.js';
+import { checkedHidden, masker } from './mask.js';
 
 /**
  * LLM EGRESS FIREWALL (ISL_IMPROVE "Enterprise wave", P0).
@@ -59,6 +60,9 @@ const DEFAULT_POLICY = {
   // Storing payloads makes the ledger a second copy of the source code. Off unless asked for.
   capturePayloads: false,
   redact: true,
+  // People, cards, customer codes: replaced by a name before a call to another machine, and put back in its answer.
+  maskPeople: true,
+  alsoHide: [],
   // The research asks search engines short questions about the kind of product, never code. It is not a call to a
   // model, so the choice above does not decide it: this does, and the page shows both.
   webSearch: true,
@@ -77,9 +81,12 @@ export function setEgressPolicy(patch = {}, actor = 'system') {
   next.approvedHosts = (next.approvedHosts || []).map((h) => String(h).trim().toLowerCase()).filter(Boolean);
   next.forbiddenGlobs = (next.forbiddenGlobs || []).map(String).filter(Boolean);
   next.webSearch = next.webSearch !== false;
+  next.maskPeople = next.maskPeople !== false;
+  next.alsoHide = checkedHidden(next.alsoHide);
   setPlatformSetting(POLICY_KEY, next);
   // Loosening the data boundary is itself an auditable act.
-  audit('egress.policy_changed', { actor, detail: next });
+  // How many names, not which: whoever reads the record is not always who may know the customers.
+  audit('egress.policy_changed', { actor, detail: { ...next, alsoHide: next.alsoHide.length } });
   _tripwire = null; // forbidden globs may have changed
   return next;
 }
@@ -275,7 +282,8 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
  * @param {string} o.url       the endpoint being called — classified to decide local vs remote
  * @param {string[]} o.parts   the text pieces being sent (message contents, embedding inputs)
  * @param {boolean} o.web      a question to a search engine: `webSearch` decides if it may leave, not the mode
- * @returns {{parts: string[], destination: string, redactions: number, ledgerId: number|null}}
+ * @returns {{parts: string[], destination: string, redactions: number, masked: number, hidden: object|null, ledgerId: number|null}}
+ *   `hidden` puts back in the answer what was replaced by a name (see `mask.js`); null when nothing was
  * @throws {EgressDenied} when policy refuses the call — callers must let this propagate.
  */
 export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = null, url = '', parts = [], web = false }) {
@@ -286,7 +294,7 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
   const destination = web ? 'remote' : at.destination;
   const texts = parts.map((p) => String(p ?? ''));
 
-  const record = (decision, reason, finalTexts, redactions, tripwires) => {
+  const record = (decision, reason, finalTexts, redactions, tripwires, masked = 0) => {
     const joined = finalTexts.join('\n');
     return appendEgress({
       projectId: ACTIVE_PROJECT_ID,
@@ -294,6 +302,7 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
       bytes: Buffer.byteLength(joined, 'utf8'),
       parts: finalTexts.length,
       redactions,
+      masked,
       tripwires,
       payloadSha: sha256(joined),
       payload: policy.capturePayloads ? joined.slice(0, 200_000) : null,
@@ -325,7 +334,7 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
   //    machine degrades the answer and protects nothing that has not already been read from disk.
   if (destination === 'local') {
     const r = record('allow', null, texts, 0, []);
-    return { parts: texts, destination, redactions: 0, ledgerId: r.id ?? null };
+    return { parts: texts, destination, redactions: 0, masked: 0, hidden: null, ledgerId: r.id ?? null };
   }
 
   // 3. Redact, then check the tripwire on what would ACTUALLY be sent — checking before redaction
@@ -343,6 +352,10 @@ export function guardEgress({ purpose = 'unknown', provider = 'ollama', model = 
     throw new EgressDenied(reason);
   }
 
-  const r = record('allow', null, redacted, redactions, []);
-  return { parts: redacted, destination, redactions, ledgerId: r.id ?? null };
+  // 4. People last: the net above compares with the files as they are, and a name in place of a value would let it through.
+  const hidden = policy.maskPeople ? masker(policy.alsoHide) : null;
+  const sent = hidden ? redacted.map(hidden.mask) : redacted;
+  const masked = hidden?.count ?? 0;
+  const r = record('allow', null, sent, redactions, [], masked);
+  return { parts: sent, destination, redactions, masked, hidden: masked ? hidden : null, ledgerId: r.id ?? null };
 }

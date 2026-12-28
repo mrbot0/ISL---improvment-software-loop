@@ -121,6 +121,7 @@ export function stage(e) {
       if (e.skipped === 'not_leader') return { icon: 'pause', tint: 'amber', text: tr('Standing by'), sub: tr('Another process is running the loop ({who})', { who: e.leader || '?' }) };
       if (e.skipped === 'daily_cap') return { icon: 'pause', tint: 'slate', text: tr('The daily limit is reached'), sub: tr('{today} of {max} runs today', { today: e.todayCount, max: e.maxPerDay }) };
       if (e.skipped === 'budget') return { icon: 'pause', tint: 'amber', text: tr('The limit on spending is reached') };
+      if (e.skipped === 'model') return { icon: 'pause', tint: 'amber', text: tr('The company has not approved the model in use') };
       if (e.salvaging) return { icon: 'restart', tint: 'sky', text: tr('Picking up run #{id} again', { id: e.salvaging }), sub: facts(tr('attempt {n}', { n: e.attempt }), tr('Work already done, kept for the restart: {files}', { files: nFiles(e.filesChanged) })) };
       return null;
     case 'control.stuck': return { icon: 'alert', tint: 'rose', text: tr('A run does not end'), sub: e.restarting ? tr('ISL starts again by itself') : '' };

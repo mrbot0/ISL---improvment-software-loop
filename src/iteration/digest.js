@@ -37,7 +37,7 @@ function arrivedSince(since) {
   return {
     proposals: n('SELECT COUNT(*) AS n FROM proposals WHERE created_at >= ?'),
     backlog: n('SELECT COUNT(*) AS n FROM features WHERE created_at >= ?'),
-    warnings: n("SELECT COUNT(*) AS n FROM notifications WHERE ts >= ? AND severity IN ('warn', 'warning', 'error', 'critical')"),
+    warnings: n("SELECT COUNT(*) AS n FROM notifications WHERE for_user IS NULL AND ts >= ? AND severity IN ('warn', 'warning', 'error', 'critical')"),
   };
 }
 

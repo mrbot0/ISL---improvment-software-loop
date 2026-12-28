@@ -3,6 +3,7 @@ import { MERGED_ROUTES } from '../../merged.js';
 export const KIND = {
   iteration: { label: 'Runs', icon: 'runs', view: 'iterations' },
   regression: { label: 'Regressions', icon: 'alert', view: 'reliability' },
+  review: { label: 'Review', icon: 'square-check', view: 'review' },
   rollback: { label: 'Undone changes', icon: 'undo', view: 'reliability' },
   promotion: { label: 'Release', icon: 'up', view: 'deploy' },
   system: { label: 'System', icon: 'sliders', view: 'runs' },

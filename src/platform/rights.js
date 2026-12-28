@@ -5,7 +5,7 @@
  * backups, does not have to be one. What is not here is for administrators only: making another one, the roles a company
  * defines, who must have a second factor, reading the databases, putting a backup back.
  */
-export const RIGHTS = Object.freeze(['users.manage', 'projects.manage', 'data.manage', 'platform.settings', 'audit.view']);
+export const RIGHTS = Object.freeze(['users.manage', 'projects.manage', 'data.manage', 'platform.settings', 'audit.view', 'company.rules']);
 
 /** The rights of a person, from the most a row says: an administrator needs none written down. */
 export const rightsOf = (user) => (!user || user.limits ? [] : user.role === 'admin' ? [...RIGHTS] : RIGHTS.filter((r) => user.rights?.includes(r)));

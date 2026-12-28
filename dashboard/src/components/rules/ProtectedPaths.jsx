@@ -27,13 +27,19 @@ export default function ProtectedPaths({ toast, canWrite = true }) {
     <Panel title={tr('Protected paths')} subtitle={tr('Files and folders that need more care than the others.')}>
       {confirmUI}
       <Resource {...res} isEmpty={(d) => !d?.paths}>
-        {() => (
+        {(d) => (
           <>
             <Note role="note">
               {builtIn
                 ? tr('This is the list ISL comes with: a change that touches it waits for a person and is never released on its own, until you save a list of your own, which the agents cannot touch at all.')
                 : tr('This is your list: the agents cannot write in these files, and a change that touches one of them is refused.')}
             </Note>
+            {d.company?.length > 0 && (
+              <Note role="note">
+                <p>{tr('The company closes these too, in every project, whatever the list below says:')}</p>
+                <ul className="font-mono">{d.company.map((p) => <li key={p} className="break-all">{p}</li>)}</ul>
+              </Note>
+            )}
             <Field label={tr('One pattern per line')} hint={tr('Two asterisks stand for any folder: **/migrations/** is everything inside a folder called migrations.')}>
               <textarea className="input font-mono" rows={8} value={text} disabled={!canWrite} spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
             </Field>

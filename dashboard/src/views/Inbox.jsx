@@ -5,6 +5,7 @@ import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
+import { dueWords } from '../components/runs/dueWords.js';
 import { PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
@@ -34,7 +35,7 @@ const LEVELS = {
  * where the decision has its evidence next to it: approving a change from a list, without its diff, would
  * be a rubber stamp.
  */
-export default function Inbox({ toast, onNavigate }) {
+export default function Inbox({ toast, user, onNavigate }) {
   const res = useResource('inbox', api.inbox, { interval: SAFETY_NET_MS });
   const [kind, setKind] = useFilter('kind', 'all');
   const items = res.data?.items || [];
@@ -73,7 +74,7 @@ export default function Inbox({ toast, onNavigate }) {
       >
         {() => (
           <ul className="card divide-y divide-ink-800">
-            {shown.map((item) => <Entry key={item.id} item={item} toast={toast} onNavigate={onNavigate} onAnswered={res.refetch} />)}
+            {shown.map((item) => <Entry key={item.id} item={item} user={user} toast={toast} onNavigate={onNavigate} onAnswered={res.refetch} />)}
           </ul>
         )}
       </Resource>
@@ -81,7 +82,7 @@ export default function Inbox({ toast, onNavigate }) {
   );
 }
 
-function Entry({ item, toast, onNavigate, onAnswered }) {
+function Entry({ item, user, toast, onNavigate, onAnswered }) {
   const kind = KINDS[item.kind] || { icon: 'info', label: item.kind };
   const level = LEVELS[item.level];
   const [answer, setAnswer] = useState('');
@@ -110,6 +111,7 @@ function Entry({ item, toast, onNavigate, onAnswered }) {
           <span className={`pill ${level.pill}`}>{tr(level.label)}</span>
           <span>{tr(kind.label)}</span>
           {item.at && <span>{ago(item.at)}</span>}
+          {item.forUser && <span className={item.forUser === user?.id ? 'text-sky-300' : ''}>{item.forUser === user?.id ? tr('for you') : tr('for {name}', { name: item.forName })}{item.dueAt && `, ${dueWords(item.dueAt)}`}</span>}
         </div>
         <h3 className="mt-1 break-words text-[13px] font-medium text-slate-200">{title}</h3>
         {item.detail && <p className="mt-0.5 break-words text-[12px] leading-relaxed text-slate-400">{say(item.detail)}</p>}

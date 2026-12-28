@@ -25,7 +25,7 @@ export function searchRecords(text, { log = false } = {}) {
       .map((r) => ({ kind: 'proposal', ...r })),
     ...find(db, `SELECT id, title, status, updated_at AS at FROM features WHERE id = ? OR ${has('title', 'description')} ORDER BY id DESC LIMIT ?`)
       .map((r) => ({ kind: 'backlog', ...r })),
-    ...find(db, `SELECT id, title, kind AS about, link, ts AS at FROM notifications WHERE id = ? OR ${has('title', 'body')} ORDER BY id DESC LIMIT ?`)
+    ...find(db, `SELECT id, title, kind AS about, link, ts AS at FROM notifications WHERE for_user IS NULL AND (id = ? OR ${has('title', 'body')}) ORDER BY id DESC LIMIT ?`)
       .map((r) => ({ kind: 'notification', ...r })),
     ...(log ? find(db, `SELECT id, message AS title, source, level, ts AS at FROM logs WHERE id = ? OR ${has('source', 'message')} ORDER BY id DESC LIMIT ?`)
       .map((r) => ({ kind: 'log', ...r, title: r.title.slice(0, 300) })) : []),

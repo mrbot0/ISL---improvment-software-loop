@@ -91,12 +91,12 @@ export default function ModelLibrary({ events, toast }) {
                       <div className="min-w-0 flex-1 basis-56">
                         <span className="block break-all font-mono text-slate-200">{m.id}</span>
                         <span className="text-[11px] text-slate-500">
-                          {[m.remote && tr('runs elsewhere'), m.paramsB && tr('{n} billion parameters', { n: m.paramsB }), m.sizeGB && `${m.sizeGB} GB`].filter(Boolean).join(' · ')}
+                          {[m.approved === false && tr('not approved by the company'), m.remote && tr('runs elsewhere'), m.paramsB && tr('{n} billion parameters', { n: m.paramsB }), m.sizeGB && `${m.sizeGB} GB`].filter(Boolean).join(' · ')}
                         </span>
                       </div>
                       {usedFor.length > 0 && <span className="text-[11px] text-emerald-300">{tr('used for: {what}', { what: usedFor.map((id) => (WORK[id] ? tr(WORK[id].label) : id)).join(', ') })}</span>}
                       {m.context && <Reads model={m} disabled={!!busy} onChange={(n) => attempt(m.id, () => api.setModelConfig({ contexts: { [m.id]: n } }))} />}
-                      <button type="button" className="btn-ghost" disabled={!!busy || !pulls.data} onClick={() => setAsking({ model: m.id })} aria-label={tr('Use {model}', { model: m.id })}>
+                      <button type="button" className="btn-ghost" disabled={!!busy || !pulls.data || m.approved === false} onClick={() => setAsking({ model: m.id })} aria-label={tr('Use {model}', { model: m.id })}>
                         {busy === m.id ? <Spinner /> : null} {tr('Use it for…')}
                       </button>
                     </li>

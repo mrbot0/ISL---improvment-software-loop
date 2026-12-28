@@ -1,8 +1,11 @@
 import {
-  getQualityGates, setQualityGates,
+  ownQualityGates, setQualityGates,
   getProtectedPaths, setProtectedPaths, protectedPathsSaved, protectedViolations,
   scanRepoSecrets,
 } from '../../core/governance.js';
+import { companyRules } from '../../core/companyRules.js';
+import { limitsOf, limitsIn, withUse } from '../../core/spendingLimits.js';
+import { masker } from '../../core/mask.js';
 import { licenceInventory } from '../../core/licences.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
 import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
@@ -13,7 +16,7 @@ import { accessOf, can, giveRole, listGroupRoles, listProjectRoles, listRoles, p
 import { hasRight } from '../rights.js';
 import { getUser, listUsers } from '../users.js';
 import { getPolicy, setPolicy, validatePolicy, simulate, OUTCOMES, CONDITIONS } from '../../core/policy.js';
-import { budgetState, setBudget, getRates, setRates, usageBreakdown, efficiency } from '../../core/costMeter.js';
+import { budgetState, costOf, setBudget, getRates, setRates, usageBreakdown, efficiency } from '../../core/costMeter.js';
 import { buildGoldenSet, getGoldenSet, scoreConfig, compareConfigs } from '../../core/evalHarness.js';
 import { getChangeBudget } from '../../iteration/changeBudget.js';
 import { healthReport } from '../../iteration/healthIndex.js';
@@ -80,22 +83,22 @@ export function announceRuleChanges(req, res, next) {
 
 export function mountGovernanceRoutes(app, { wrap }) {
   // Quality gates — the organisation's bar for a change, independent of any model's opinion.
-  app.get('/api/governance/gates', wrap((_req, res) => res.json(getQualityGates())));
+  app.get('/api/governance/gates', wrap((_req, res) => res.json({ ...ownQualityGates(), company: companyRules().gates })));
   app.post('/api/governance/gates', wrap((req, res) => {
     const gates = setQualityGates(req.body || {});
     audit('governance.gates_changed', { actor: actorOf(req), detail: gates });
-    res.json(gates);
+    res.json({ ...gates, company: companyRules().gates });
   }));
 
   // Protected paths — globs the fleet may never touch autonomously. `saved` tells which of the two it is: the
   // list of the operator, which refuses a change, or the built-in one, which makes it wait for a person.
-  app.get('/api/governance/protected', wrap((_req, res) => res.json({ paths: getProtectedPaths(), saved: protectedPathsSaved() })));
+  app.get('/api/governance/protected', wrap((_req, res) => res.json({ paths: getProtectedPaths(), saved: protectedPathsSaved(), company: companyRules().protectedPaths })));
   app.post('/api/governance/protected', wrap((req, res) => {
     const { paths } = req.body || {};
     if (paths !== null && !Array.isArray(paths)) return res.status(400).json({ error: 'paths must be a list, or null to go back to the built-in one' });
     const now = { paths: setProtectedPaths(paths), saved: protectedPathsSaved() };
     audit('governance.protected_paths_changed', { actor: actorOf(req), detail: now });
-    res.json(now);
+    res.json({ ...now, company: companyRules().protectedPaths });
   }));
   app.post('/api/governance/protected/check', wrap((req, res) => {
     res.json({ violations: protectedViolations(Array.isArray(req.body?.files) ? req.body.files : []), saved: protectedPathsSaved() });
@@ -162,12 +165,14 @@ export function mountGovernanceRoutes(app, { wrap }) {
   /* ------------------------------ egress firewall ------------------------------ */
 
   // The data boundary: which models ISL may talk to, and the immutable record of what it sent.
-  app.get('/api/governance/egress', wrap((_req, res) => {
+  // The names of the customers are for whoever may write them. The others see how many there are.
+  const policyFor = (user, policy) => ({ ...policy, alsoHide: can(ACTIVE_PROJECT_ID, user, 'governance.write') ? policy.alsoHide : [], hiddenNames: policy.alsoHide.length });
+  app.get('/api/governance/egress', wrap((req, res) => {
     const policy = egressPolicy();
     const active = remoteByDefault();
     const current = classifyHost(active ? llm.baseUrl : ollama.host);
     res.json({
-      policy,
+      policy: policyFor(req.user, policy),
       modes: EGRESS_MODES,
       // What the CURRENT configuration would do — an operator should not have to simulate a call
       // to discover that their provider is about to be refused.
@@ -187,7 +192,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
 
   app.post('/api/governance/egress', wrap((req, res) => {
     const actor = req.user?.email || req.user?.id || 'system';
-    res.json(setEgressPolicy(req.body || {}, actor));
+    res.json(policyFor(req.user, setEgressPolicy(req.body || {}, actor)));
   }));
 
   app.get('/api/governance/egress/ledger', wrap((req, res) => {
@@ -214,7 +219,9 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.post('/api/governance/egress/preview', wrap((req, res) => {
     const { text = '' } = req.body || {};
     const r = redactText(String(text).slice(0, 100_000));
-    res.json({ redacted: r.text, redactions: r.count });
+    const { maskPeople, alsoHide } = egressPolicy();
+    const hidden = masker(alsoHide);
+    res.json({ redacted: maskPeople ? hidden.mask(r.text) : r.text, redactions: r.count, masked: hidden.count });
   }));
 
   /* ------------------------- audit trail & evidence packs ------------------------ */
@@ -303,6 +310,8 @@ export function mountGovernanceRoutes(app, { wrap }) {
     const health = safeCount(() => healthMoveSince(state.since));
     res.json({
       state,
+      // The limits the company set for whoever asks, with their groups, and for this project.
+      limits: { yours: limitsOf(req.user?.id).map((l) => withUse(l, costOf)), project: limitsIn(ACTIVE_PROJECT_ID).map((l) => withUse(l, costOf)) },
       rates: getRates(),
       breakdown: {
         byPurpose: usageBreakdown({ groupBy: 'purpose', since }),
@@ -334,7 +343,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.get('/api/governance/policy', wrap((_req, res) => {
     // The names a rule can use, so that nobody has to remember how ISL spells them.
     const known = { agents: loopAgents(), area: projectAreas().slice(0, 40) };
-    res.json({ policy: getPolicy(), outcomes: OUTCOMES, conditions: CONDITIONS, known });
+    res.json({ policy: getPolicy(), company: companyRules().rules, outcomes: OUTCOMES, conditions: CONDITIONS, known });
   }));
 
   app.post('/api/governance/policy', wrap((req, res) => {

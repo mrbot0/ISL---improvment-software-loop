@@ -359,4 +359,11 @@ export default {
   '{0} is {1} by {2} px: too small for a finger, with another control next to it': '{0} misura {1} per {2} px: troppo piccolo per un dito, con un altro comando accanto',
   'the page writes an error: {0}': 'la pagina scrive un errore: {0}',
   '{0} is covered by {1}': '{0} è coperto da {1}',
+
+  // What the company decides for every project, and who decides on a review
+  'the company wants a person to make every release': 'l\'azienda vuole che ogni rilascio lo faccia una persona',
+  'the company has not approved the model in use, so nothing starts until there is another one': 'l\'azienda non ha approvato il modello in uso, quindi non parte niente finché non ce n\'è un altro',
+  'giving out the reviews': 'l\'assegnazione delle revisioni', 'the limit of {0} for today is reached': 'è stato raggiunto il limite di oggi per {0}',
+  'the limit of {0} for this month is reached': 'è stato raggiunto il limite di questo mese per {0}',
+  'a name that stands for something hidden was left in the code in {0} file(s): {1}': 'nel codice è rimasto un nome che sta al posto di qualcosa di nascosto, in {0} file: {1}',
 };

@@ -20,6 +20,8 @@ export const CONDITION_TYPES = {
 };
 export const typeOf = (condition) => CONDITION_TYPES[condition]?.type || 'words';
 
+/** The rules of the company carry its mark in front, so that next to a change it is clear whose they are. */
+export const ownName = (id) => String(id).replace(/^company\//, '');
 export const toDraft = (policy) => ({ enabled: !!policy?.enabled, rules: (policy?.rules || []).map(keyed) });
 export const toDocument = (draft) => ({ enabled: draft.enabled, rules: draft.rules.map((r) => r.rule) });
 
