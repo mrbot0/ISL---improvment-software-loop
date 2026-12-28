@@ -7,7 +7,10 @@ import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript, unfinished } from '../core/transcript.js';
 import { asText, ownPass } from './instructions.js';
-import { guideHandlers, guideTools, mayWrite, readingOrder, readingTools, withoutWriting, writersNear } from './roles.js';
+import { guideHandlers, guideTools, looksOnline, mayWrite, readingOrder, readingTools, researchOrder, withoutWriting, writersNear } from './roles.js';
+import { ASK_TOOL, WEB_TOOLS, askHandler, webHandlers } from '../research/tools.js';
+import { deskOpenToAgents } from '../research/desk.js';
+import { egressPolicy } from '../core/egress.js';
 import { measureDrafts } from '../tools/measure.js';
 import { modelForAgent, reviewerFor } from '../core/modelAssignments.js';
 import { MAX_PARTS, partFor, splitDiff } from '../iteration/verdict.js';
@@ -46,6 +49,9 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
   // The model this agent's manager chose for it, fixed for the whole run.
   const choice = modelForAgent(agent.id);
   const writes = mayWrite(agent);
+  // Who looks online does it itself. The others leave the question to them, if there is anybody.
+  const online = looksOnline(agent) ? (egressPolicy().webSearch ? { tools: WEB_TOOLS, more: webHandlers() } : null)
+    : deskOpenToAgents() ? { tools: [ASK_TOOL], more: { ask_researcher: askHandler({ by: agent.id, signal }) } } : null;
   let limit = before?.state.limit ?? MAX_AGENT_STEPS; // what an ordinary job gets: the plan says if this one is bigger
   const tools = makeTools({
     scope: agent.scope,
@@ -98,6 +104,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
     more: {
       hand_over: handOverHandler({ from: agent.id, agents: writersNear(agent.id), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
       ...guideHandlers(agent.id),
+      ...online?.more,
     },
     onProposal: (path) => emit('agent.proposal_drafted', { runId, agentId: agent.id, path }),
     onVerify: (paths) => log.info(agent.id, `self-verifying ${paths.join(', ')}`, { agentId: agent.id, runId }),
@@ -124,7 +131,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
             `pick the single most CRITICAL improvement and commit to it with submit_plan (weighing pros & cons) → ` +
             `implement with stage_edit → prove it with verify_change → get a second opinion with critique_change → finish.`,
           `You may propose at most ${agent.maxProposals} change(s). Plan before you act; verify before you propose.`,
-        ] : [`\n${readingOrder}`]),
+        ] : [`\n${looksOnline(agent) ? researchOrder : readingOrder}`]),
       ]
         .filter(Boolean)
         .join('\n'),
@@ -138,7 +145,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
       if (hasEyes(choice.model)) messages[1].images = seen.slice(0, 2).map((l) => l.png.toString('base64'));
     }
   }
-  const every = toolSchemasFor(agent.id, [handOverTool(agent.id, writersNear(agent.id)), ...guideTools(agent.id)]);
+  const every = toolSchemasFor(agent.id, [handOverTool(agent.id, writersNear(agent.id)), ...guideTools(agent.id), ...(online?.tools ?? [])]);
   const schemas = writes ? every : readingTools(every);
   if (!writes) withoutWriting(tools); // not offered, and not there if it asks all the same
   const transcript = before?.transcript ?? openTranscript({ runId, jobId, agentId: agent.id, model: choice.model, base, title: instruction }, messages);

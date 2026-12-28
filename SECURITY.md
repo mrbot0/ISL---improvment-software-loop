@@ -77,6 +77,9 @@ Beyond that:
 - The agents read files and web pages that other people wrote, and a sentence in there can be addressed to them.
   They are told that it is data, and *Security* lists what looks like an order. This makes the attack harder, not
   impossible: the gates, the protected paths and your review are what stands behind it.
+- The questions left to the agents that look online go to a search engine, and the pages they open see the address of this
+  machine. Keys, passwords and lines of forbidden files are taken out before; the name of a customer written in a question is
+  not recognised. One switch in Policy closes the web to all of them, another on their page closes it to the agents only.
 - `.data/` holds the platform and project databases: users, sessions, audit trail, backlog, and the
   indexed content and documents of the target projects. It is in `.gitignore`, and it must not be
   published or copied elsewhere without thinking it through.

@@ -16,6 +16,7 @@ import { describeShape, repoShape } from '../core/projectRoots.js';
 import { isCodeLanguage, languageOf } from '../languages.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
+import { DATA_RULE, asData } from '../core/untrusted.js';
 
 /**
  * The Surveyor.
@@ -124,7 +125,7 @@ function evidenceBrief(ev) {
     ),
     block(
       'TODO / FIXME left in the code (real markers, real lines)',
-      ev.todos.map((t) => `- ${t.file}:${t.line} — ${t.text || '(no text)'}`),
+      ev.todos.length ? [asData(ev.todos.map((t) => `- ${t.file}:${t.line} — ${t.text || '(no text)'}`).join('\n'), 'comments of the code')] : [],
     ),
     block(
       'COVERAGE GAPS (substantial files with no test file of their own)',
@@ -181,7 +182,9 @@ swallowed error that hides a real failure; an integration seam missing a timeout
 genuine refactor of a hotspot that is measurably too complex. Each item is ONE focused change.
 
 Return ONLY JSON: {"items":[{"title","description","file","priority","kind"}]} where
-priority is 1-100 (higher = more valuable), kind is "test"|"fix"|"refactor"|"feature".`.trim();
+priority is 1-100 (higher = more valuable), kind is "test"|"fix"|"refactor"|"feature".
+
+${DATA_RULE}`.trim();
 
   const user = [
     briefingFor('surveyor'),
@@ -197,7 +200,7 @@ priority is 1-100 (higher = more valuable), kind is "test"|"fix"|"refactor"|"fea
     evidenceFromHistory(),
     // Le regole permanenti: una proposta che le viola nasce già destinata a essere respinta.
     rulesFor('planner'),
-    existing.length ? `\nAlready in the backlog (do NOT repeat):\n${existing.slice(0, 50).join('\n')}` : '',
+    existing.length ? `\nAlready in the backlog (do NOT repeat):\n${asData(existing.slice(0, 50).join('\n'), 'the backlog')}` : '',
     `\nPropose up to ${maxNew} items. Every "file" must be one from the evidence.`,
   ].filter(Boolean).join('\n');
 

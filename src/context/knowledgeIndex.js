@@ -9,6 +9,7 @@ import { unitsOf } from '../iteration/codeUnits.js';
 import { scanFiles } from '../iteration/structuralScan.js';
 import { extractSymbols } from '../iteration/refactorPlan.js';
 import { pagesToSearch, piecesOfPage } from '../connect/outsidePages.js';
+import { notesToSearch } from '../research/notes.js';
 import { listMemory } from '../memory/memoryDb.js';
 import { landedCommits } from '../summary.js';
 import { listIterations } from '../db_iteration.js';
@@ -261,6 +262,11 @@ async function buildIndex() {
     others.push(...passages.slice(0, MAX_PIECES).map((d) => ({ ...d, hash: hashOf(d.text.slice(0, EMBED_MAX_CHARS)) })));
   } catch { /* nothing connected */ }
 
+  // What was found online for this project, each answer with its sources.
+  try {
+    others.push(...notesToSearch().map((n) => ({ id: `research:${n.id}`, kind: 'research', title: n.title, text: n.text, url: n.url, hash: hashOf(n.text.slice(0, EMBED_MAX_CHARS)) })));
+  } catch { /* nobody has asked anything yet */ }
+
   let docs = [];
   let rested = documentsOf.reads();
   for (const f of scanFiles({ root, dirs })) {
@@ -414,7 +420,7 @@ function passageOf(text, qTokens) {
 }
 
 function snippetFor(doc, qTokens, root) {
-  if (doc.kind === 'page') return passageOf(doc.text, qTokens);
+  if (doc.kind === 'page' || doc.kind === 'research') return passageOf(doc.text, qTokens);
   const text = readText(doc, root);
   const lines = text.split('\n').slice(doc.kind === 'code' ? 1 : 0); // the first one of a piece is its own address
   for (const line of lines) {
@@ -489,7 +495,7 @@ export function startEmbeddingBuild() {
 /** Corpus stats for the dashboard. */
 export async function knowledgeStats() {
   const idx = await index();
-  const byKind = { page: 0 };
+  const byKind = { page: 0, research: 0 };
   for (const d of idx.docs) byKind[d.kind] = (byKind[d.kind] || 0) + 1;
   return {
     documents: idx.N,

@@ -60,6 +60,7 @@ const RULES = [
   [/^\/api\/(context|memory|bestpractices|knowledge)(\/|$)/, 'context.write'],
 
   // Running things: the web, the application, the assistant, the files, and the loop with its checks.
+  [/^\/api\/research\/notes\/[^/]+\/backlog$/, 'backlog.write'],
   [/^\/api\/research(\/|$)/, 'research.run'],
   [/^\/api\/(runtime|services|repair)(\/|$)/, 'services.run'],
   [/^\/api\/chat(\/|$)/, 'chat.use'],

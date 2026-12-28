@@ -11,6 +11,7 @@ import { mountOpenRoutes } from './routes/openRoutes.js';
 import { mountEvidenceRoutes } from './routes/evidenceRoutes.js';
 import { mountPluginRoutes } from './routes/pluginRoutes.js';
 import { mountTrackerRoutes } from './routes/trackerRoutes.js';
+import { mountResearchRoutes } from './routes/researchRoutes.js';
 import { announceRuleChanges, mountGovernanceRoutes } from './routes/governanceRoutes.js';
 import {
   onboardingStatus,
@@ -120,6 +121,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   mountEvidenceRoutes(app, { wrap });
   mountPluginRoutes(app, { wrap });
   mountTrackerRoutes(app, { wrap });
+  mountResearchRoutes(app, { wrap });
 
   const refresh = () => reanalyzeManagers?.();
 

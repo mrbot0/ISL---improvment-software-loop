@@ -410,4 +410,5 @@ export default {
   'ready to release': 'pronta per il rilascio', 'its entry is gone': 'la sua voce non c’è più', 'Release it': 'Rilasciala', 'Let it go on': 'Falla riprendere',
   'Undo the campaign': 'Annulla la campagna', 'Untie the parts': 'Sciogli le parti',
   'company page': 'pagina aziendale', 'It looks in the pages of the company too.': 'Guarda anche nelle pagine dell\'azienda.',
+  'found online': 'trovato online', 'It looks in what was found online too.': 'Cerca anche in quello che è stato trovato online.',
 };

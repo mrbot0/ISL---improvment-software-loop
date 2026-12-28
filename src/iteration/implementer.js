@@ -30,6 +30,8 @@ import { blastRadiusBlurb } from './blastRadius.js';
 import { similarChanges } from '../context/knowledgeIndex.js';
 import { hasPages } from '../connect/outsidePages.js';
 import { whatTheCompanyWrote } from '../context/companyWords.js';
+import { whatWasFoundOnline } from '../research/notes.js';
+import { askHandler, askTools } from '../research/tools.js';
 import { memoryBlurb } from '../memory/memoryDb.js';
 import { rulesFor } from '../memory/standingRules.js';
 import { decisionBrief } from '../core/decisionNetwork.js';
@@ -94,7 +96,8 @@ HARD RULES
   whole iteration at the workbench stage.
 - Other agents write other files of this same project while you work. Stay in the files of your task.
   A defect you see elsewhere goes to the agent whose work it is, with hand_over. If your change depends on
-  something another agent decides, ask it with ask_colleague instead of guessing.
+  something another agent decides, ask it with ask_colleague instead of guessing. What neither the code nor
+  read_docs can tell you (a defect of a library, what a standard asks) you ask with ask_researcher, if you have it.
 - ONLY abandon the task (finish with no edit) if it is genuinely IMPOSSIBLE — e.g. the target
   no longer exists, or doing it would require removing a public API. In that case explain the
   concrete blocker in one sentence AND name a smaller change you could have made instead.
@@ -650,10 +653,11 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         personaOf: voiceOf,
       }),
       ...guideHandlers(task.agent),
+      ask_researcher: askHandler({ by: task.agent, iterationId, signal }),
       ...(looks ? { look_at_page: lookHandler(sandboxRoot, { signal, base: git(['rev-parse', 'HEAD'], sandboxRoot), show: hasEyes(useModel) ? (images, said) => { pictures = { images, said }; } : null }) } : {}),
     },
   });
-  const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, toAsk), ...guideTools(task.agent), ...(hasPages() ? [PAGE_TOOL] : []), ...(looks ? [LOOK_TOOL] : [])]);
+  const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, toAsk), ...guideTools(task.agent), ...askTools(), ...(hasPages() ? [PAGE_TOOL] : []), ...(looks ? [LOOK_TOOL] : [])]);
   const brief = repairBrief(repair);
 
   // A tests task is pointed at the SOURCE file by the planner, but the test engineer
@@ -702,6 +706,9 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   } catch { /* retrieval is a nicety, never a blocker */ }
 
   const written = await whatTheCompanyWrote(`${task.title} ${task.rationale || ''} ${task.acceptance || ''}`);
+  // What the plan could not know from the code was asked when the plan was made: here its answer is waited for.
+  const doubt = task.doubt && !repair && askTools().length ? await askHandler({ by: task.agent, iterationId, signal, most: 1 })({ question: task.doubt, why: task.title }) : null;
+  const online = doubt ? `THE PLAN HAD A DOUBT: ${oneLine(task.doubt, 300)}\n${doubt}` : whatWasFoundOnline(`${task.title} ${task.rationale || ''} ${task.doubt || ''} ${(task.steps || []).join(' ')}`);
 
   // The Context Agent's working brief: app context + this iteration's mission, the
   // area's cautions, and what every peer task is doing in parallel — so the agent
@@ -759,6 +766,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         blast && `\n${blast}`,
         priorArt && `\n${priorArt}`,
         written && `\n${written}`,
+        online && `\n${online}`,
         testDirective,
         looks && '\nYou can see your work: after an edit call look_at_page. It measures the pages in a real browser, on a wide screen and on a phone, and marks what is new. Leave nothing NEW there.',
         showsDefect && '\nThis task repairs something that goes wrong today. FIRST write the test that shows it, and run that file alone: it must FAIL, for the reason of '

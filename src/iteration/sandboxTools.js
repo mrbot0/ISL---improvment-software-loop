@@ -392,6 +392,7 @@ export function makeImplementerTools(sandboxRoot, { held = new Map(), more = {},
         if (!results?.length) return `No knowledge matches for "${query}".`;
         const lines = results.map((r) => {
           if (r.kind === 'page') return `- [company page ${r.page}] ${r.title}: ${r.snippet.replace(/\s+/g, ' ')}`;
+          if (r.kind === 'research') return `- [found online] ${r.title}: ${r.snippet.replace(/\s+/g, ' ')}`;
           const tag = r.kind === 'memory' ? 'lesson' : r.kind === 'change' ? 'past change' : 'code';
           const extra = r.kind === 'memory'
             ? ` — ${r.snippet}`

@@ -89,7 +89,7 @@ touching code.
 
 ## The agents
 
-Twenty-one specialists, [a team of 83](#the-team-that-comes-with-isl), and the ones you add. They are not
+Twenty-one specialists, [a team of 87](#the-team-that-comes-with-isl), and the ones you add. They are not
 separate processes: they are **the personas the implementer puts on** depending on the task, each with its
 own objective, its own file scope and its own leaning toward strictness.
 
@@ -121,12 +121,27 @@ Each one gets, in its prompt: the project profile, the rules it must not break, 
 recorded for that area, and **the standing rules** — lessons drawn from defects that reached users
 after crossing an entirely green pipeline.
 
+### The four that look online
+
+What a model remembers is old, and sometimes invented. When an agent has a doubt about something outside the project, it leaves
+the question to one of four that look for the answer online: the one that knows that kind of thing best among those that are
+free. The answer comes back with the words of the page that say it, and the program checks that those words are in the page:
+what has no proof is thrown away, and you are told how much it was.
+
+- **The plan** can say what it does not know. The question leaves at once, and the task starts with the answer.
+- **Who writes the code**, and every agent you send on its own, can ask while it works, twice at most.
+- **You** ask from *Agents → Online research*, or through Alfred: one of them, or all four together when an application starts
+  from nothing.
+
+The answers stay in the project. The same question is not looked for twice in a month, and who starts a piece of work that
+speaks of it is told what is already known. Searching the web can be switched off in *Security & rules → Policy*.
+
 ### The team that comes with ISL
 
-Beside those twenty-one, every project has a team of 83, and no two of them do the same work:
+Beside those twenty-one, every project has a team of 87, and no two of them do the same work:
 
-- **37 were written for ISL**, for work nobody did: payments, search, background jobs, language models, data of one customer
-  that must not reach another, and so on. Each one is a file in [`src/agents/ours`](src/agents/ours);
+- **41 were written for ISL**, for work nobody did: payments, search, background jobs, language models, data of one customer
+  that must not reach another, and so on. Four of them [look online](#the-four-that-look-online) for all the others. Each one is a file in [`src/agents/ours`](src/agents/ours);
 - **46 come from [Agentic Virtual Team](https://github.com/mrbot0/ClaudeDev)**, an MIT plugin for
   [Claude Code](https://claude.com/claude-code), with their skills. The plugin has 37 more: they did what an agent or a manager of ISL
   already does, so [they stay out](#whose-work-is-done-here-already), and their guides go to who does that work.
@@ -138,6 +153,7 @@ There is nothing to bring in: they are there when a project is opened. Each has 
 | **Writes** | 33 agents | Gets tasks from the plan, when the work is about what it knows |
 | **Reviews** | 27 agents | Reads the changes it knows about, before the mark. It cannot write |
 | **Advises** | 23 agents | Reads the plan before anybody starts, when it is about what it knows, and answers the questions of its colleagues |
+| **Looks online** | 4 agents | Answers the questions the others and you leave to them, with the page each answer comes from. It cannot write |
 
 Where they come into the work:
 
@@ -161,7 +177,7 @@ You can rewrite, switch off or delete any of them. One you deleted stays away, a
 new version of ISL brings a different team.
 
 <details>
-<summary><b>The 37 written for ISL</b></summary>
+<summary><b>The 41 written for ISL</b></summary>
 
 | Agent | Its trade | Role | Manager |
 |---|---|---|---|
@@ -202,6 +218,10 @@ new version of ISL brings a different team.
 | **Experiments adviser** | Before building on an opinion: the smallest trial that could show it is wrong, and what would count as an answer | Advises | Insights |
 | **Growth adviser** | What happens with ten times the people or the data: the first thing that fills up, and the limit to put there | Advises | Throughput |
 | **Roles and rights adviser** | Who may do what: roles people understand, rights checked in one place, and what happens when somebody leaves | Advises | Security |
+| **Documentation researcher** | How a library, a language or a service really behaves in the version in use, and its known defects | Looks online | Knowledge |
+| **Product researcher** | Similar products and their users: what they offer, what people expect, what they complain about | Looks online | Knowledge |
+| **Rules and standards researcher** | What laws, standards and formats require: privacy, accessibility, security, payments, protocols | Looks online | Knowledge |
+| **Solutions researcher** | How others have built the same thing: open projects, architectures, comparisons, and what it cost them | Looks online | Knowledge |
 
 </details>
 

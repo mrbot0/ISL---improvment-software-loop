@@ -9,7 +9,7 @@ import { nFiles } from '../runs/words.js';
 /** Tool calls that change something get a louder colour than the ones that only look. */
 export const MUTATING = new Set([
   'approve_proposal', 'reject_proposal', 'reverify_proposal', 'configure_agent', 'run_agent', 'control_loop',
-  'run_research', 'run_compliance_check', 'build_context', 'switch_project', 'decide_advice',
+  'run_research', 'ask_researcher', 'run_compliance_check', 'build_context', 'switch_project', 'decide_advice',
 ]);
 
 /** A proposal or a run the answer names: what it is now, and what can be done about it without leaving the conversation. */

@@ -10,6 +10,7 @@ const KINDS = {
   memory: { label: 'lesson', pill: 'bg-amber-500/15 text-amber-300' },
   change: { label: 'past change', pill: 'bg-emerald-500/15 text-emerald-300' },
   page: { label: 'company page', pill: 'bg-violet-500/15 text-violet-300' },
+  research: { label: 'found online', pill: 'bg-indigo-500/15 text-indigo-300' },
 };
 
 /** The search the agents use before they write: over the code, the lessons and the changes already made. */
@@ -64,6 +65,7 @@ export default function KnowledgeSearch({ toast }) {
         </form>
         <p className="mt-1.5 text-[11px] text-slate-500">
           {stats?.byKind?.page > 0 && `${tr('It looks in the pages of the company too.')} `}
+          {stats?.byKind?.research > 0 && `${tr('It looks in what was found online too.')} `}
           {stats?.embedded > 0 ? tr('It searches the code, the lessons and past changes, by words and by meaning.') : tr('It searches the code, the lessons and past changes, by the words you write.')}
         </p>
         {found && (

@@ -76,6 +76,9 @@ const DURABLE = new Set([
   'survey.started',
   'survey.finished',
   'research.finished',
+  /* a question left to who looks online, and its answer */
+  'research.asked',
+  'research.done',
   'search.unreadable',
   'workbench.check',
   'workbench.healing',

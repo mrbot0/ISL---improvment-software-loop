@@ -21,7 +21,9 @@ import { getCodeStats } from './context/codeScan.js';
 import { hasPages, readPage } from './connect/outsidePages.js';
 import { queryIndex } from './context/knowledgeIndex.js';
 import { PAGE_TOOL } from './iteration/sandboxTools.js';
-import { DATA_RULE, toolAnswer } from './core/untrusted.js';
+import { DATA_RULE, asData, toolAnswer } from './core/untrusted.js';
+import { askOnline } from './research/desk.js';
+import { inWords } from './research/notes.js';
 import { complianceReport, startComplianceCheck } from './bestpractices/complianceManager.js';
 import { reliabilityReport } from './reliability/reliabilityManager.js';
 import { landedCommits } from './summary.js';
@@ -60,6 +62,8 @@ BEHAVIOUR
 - When the message says "this" (this run, this proposal), it is what the operator has open, stated at the end.
 - Be concise. The operator reads you in a sidebar, not a report. Answer in the operator's language.
 `.trim();
+
+const WAITS_FOR_ANSWER = 75_000; // for a question left to who looks online: then the answer is on its page
 
 /** The standing instructions, then the project as its own files and its profile describe it. */
 export function systemPrompt() {
@@ -276,6 +280,22 @@ const TOOLS = [
       name: 'run_research',
       description: 'Search the web for the best features to add to this kind of project and land ideas in the backlog. Background.',
       parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ask_researcher',
+      description: 'Leave a question to an agent that looks online and answers with the source of each thing: a library, a standard, how others solved something, similar products. Whoever is free takes it. Not for what is in the project.',
+      parameters: {
+        type: 'object',
+        properties: {
+          question: { type: 'string', description: 'One precise question, with exact names and versions. Never names of customers or people, keys or code of the project.' },
+          why: { type: 'string', description: 'What the answer is for.' },
+          deep: { type: 'boolean', description: 'true to have it studied: more pages and a second search.' },
+        },
+        required: ['question'],
+      },
     },
   },
   {
@@ -509,8 +529,8 @@ const HANDLERS = {
         title: r.title,
         ...(r.line ? { symbol: r.symbol ?? undefined, lines: `${r.line}-${r.endLine}` } : {}),
         symbols: r.symbols?.slice(0, 6),
-        snippet: ['memory', 'page'].includes(r.kind) ? r.snippet : undefined,
-        ...(r.kind === 'page' ? { page: r.page, url: r.url ?? undefined } : {}),
+        snippet: ['memory', 'page', 'research'].includes(r.kind) ? r.snippet : undefined,
+        ...(r.kind === 'page' ? { page: r.page, url: r.url ?? undefined } : r.kind === 'research' ? { url: r.url ?? undefined } : {}),
         score: r.score,
       })),
     });
@@ -544,6 +564,16 @@ const HANDLERS = {
   run_research: () => {
     researchProposals({ count: 8 }).catch((e) => log.error('chat', `research failed: ${e.message}`));
     return 'Started online feature research, including what similar projects offer. Idea proposals will appear on the Proposals page shortly.';
+  },
+
+  ask_researcher: async ({ question, why, deep }, { user } = {}) => {
+    const asked = askOnline({ question, why, depth: deep === true ? 'deep' : 'quick', by: user?.email || 'operator' });
+    let timer;
+    const late = new Promise((r) => { timer = setTimeout(() => r(null), WAITS_FOR_ANSWER); });
+    const n = await Promise.race([asked.answer, late]).finally(() => clearTimeout(timer));
+    if (!n) return `Somebody is looking for it: it takes some minutes. The answer will be on the Research page, as question ${asked.id}.`;
+    if (n.state !== 'done') return `Nobody found it: ${n.note ?? 'no page answers it'}. Say so, and do not answer from memory as if it had been found.`;
+    return `Found online. Give the address of each thing you repeat.\n${asData(inWords(n), `research "${n.question.slice(0, 80)}"`)}`;
   },
 
   build_context: () => {
@@ -623,6 +653,7 @@ export const TOOL_CAPS = {
   reverify_proposal: 'loop.run',
   run_compliance_check: 'loop.run',
   run_research: 'research.run',
+  ask_researcher: 'research.run',
   build_context: 'context.write',
   switch_project: 'loop.run',
   decide_advice: 'scope.write',
@@ -637,7 +668,7 @@ const SUBJECTS = {
   agents: ['configure_agent', 'run_agent', 'recent_activity'],
   loop: ['control_loop', 'run_research', 'get_shipped_summary', 'get_reliability'],
   proposals: ['approve_proposal', 'reject_proposal', 'reverify_proposal'],
-  project: ['get_project_context', 'build_context', 'get_code_composition', 'get_compliance', 'run_compliance_check', 'list_projects', 'switch_project'],
+  project: ['get_project_context', 'build_context', 'ask_researcher', 'get_code_composition', 'get_compliance', 'run_compliance_check', 'list_projects', 'switch_project'],
   managers: ['list_managers', 'ask_manager', 'decide_advice'],
 };
 const SHARE_FOR_TOOLS = 0.2;

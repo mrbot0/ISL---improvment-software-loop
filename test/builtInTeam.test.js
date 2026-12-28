@@ -104,7 +104,7 @@ test('nobody is there twice: whose work is done here is not brought in, and leav
   const names = team.agents.map((a) => a.name);
   assert.deepEqual(names.filter((n) => Object.hasOwn(DONE_BY, n)), []);
   for (const [who, by] of Object.entries(DONE_BY)) assert.ok(BUILT_IN.includes(by) || names.includes(by) || NAMES.includes(by), `${who} is replaced by ${by}, who exists`);
-  assert.equal(team.agents.filter((a) => a.file.startsWith('ours/')).length, Object.keys(DONE_BY).length, 'one new trade for each one that went');
+  assert.equal(team.agents.filter((a) => a.file.startsWith('ours/') && a.role !== 'researches').length, Object.keys(DONE_BY).length, 'one new trade for each one that went');
 
   // As an earlier version of ISL left them.
   const plugin = { root: TEAM, name: 'agentic-virtual-team', title: 'Agentic Virtual Team', version: '0.1.0' };
@@ -125,10 +125,10 @@ test('nobody is there twice: whose work is done here is not brought in, and leav
 test('the ones written for ISL say who they are, when they are called and where they stop', () => {
   for (const a of team.agents.filter((x) => x.file.startsWith('ours/'))) {
     assert.ok(a.called && a.description.length > 40 && a.description.length <= 140, `${a.name}: ${a.description?.length} letters, and the plan reads 140`);
-    assert.ok(['writes', 'reviews', 'advises'].includes(a.role) && NAMES.includes(a.owner), a.name);
+    assert.ok(['writes', 'reviews', 'advises', 'researches'].includes(a.role) && NAMES.includes(a.owner), a.name);
     assert.ok(a.calledFor.tags.length, `${a.name} is called by some words`);
     assert.ok(a.role !== 'reviews' || a.calledFor.globs.length + a.calledFor.words.length, `${a.name} knows its changes`);
-    assert.match(a.instructions, a.role === 'writes' ? /You are wrong if/ : /not a point|not a defect|not your subject|report nothing|does not have this problem|say so|Do not ask|Say which case|advise to do it|leave the plan as it is/, a.name);
+    assert.match(a.instructions, a.role === 'writes' ? /You are wrong if/ : /not a point|not a defect|not your subject|report nothing|does not have this problem|say so|Do not ask|Say which case|advise to do it|leave the plan as it is|say so|and not an answer|You are not a lawyer|Never copy/, a.name);
     assert.doesNotMatch(`${a.instructions}${a.description}`, /[àèéìòù]/, `${a.name} is in English`);
   }
 });
@@ -226,15 +226,15 @@ test('one that does not answer stops nothing, and with none asked for nobody is 
 
 test('the ones written for ISL are not of the plugin, and stay when its agents are taken away', () => {
   const ours = mine().filter((a) => a.custom.plugin.ours).map((a) => a.id);
-  assert.equal(ours.length, 37);
+  assert.equal(ours.length, 41);
   assert.deepEqual([...new Set(mine().filter((a) => a.custom.plugin.ours).map((a) => a.custom.plugin.title))], ['ISL']);
-  assert.equal(agentCards().filter((a) => a.custom?.plugin?.ours).length, 37, 'and the pages are told');
+  assert.equal(agentCards().filter((a) => a.custom?.plugin?.ours).length, 41, 'and the pages are told');
   const { deleted, putBack } = removePlugin('agentic-virtual-team');
   try {
     assert.equal(deleted, 46);
     assert.deepEqual(mine().map((a) => a.id).sort(), [...ours].sort());
   } finally { putBack(); }
-  assert.equal(mine().length, 83);
+  assert.equal(mine().length, 87);
 });
 
 test('the Director does not send the team on rounds: it works when there is work for it', () => {

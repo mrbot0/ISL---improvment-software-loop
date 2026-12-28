@@ -115,8 +115,8 @@ export function readHead(text) {
   return { head, body: text.slice(m[0].length).trim() };
 }
 
-/** What an agent does with a change: it writes it, it judges the one of another, or it says what it thinks when asked. */
-export const ROLES = Object.freeze(['writes', 'reviews', 'advises']);
+/** What an agent does with a change: it writes it, it judges the one of another, it says what it thinks when asked, or it looks online for who has a doubt. */
+export const ROLES = Object.freeze(['writes', 'reviews', 'advises', 'researches']);
 function roleOf({ name, description, tools, skills }) {
   if (!tools.length || tools.some((t) => /^(Edit|MultiEdit|\*)$/.test(t))) return 'writes'; // no list means every tool
   const judges = /review/i.test(name) || /\breviewer\b|^reviews?\b/i.test(description.slice(0, 80)) || skills.some((s) => /^review-(?!protocol)/.test(s));

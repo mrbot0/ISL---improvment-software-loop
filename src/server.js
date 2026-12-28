@@ -79,6 +79,7 @@ import { roleOf } from './agents/roles.js';
 import { loopAgents } from './agents/specialists.js';
 import { reviewPieces } from './iteration/specialistReview.js';
 import { advicePieces } from './iteration/planAdvice.js';
+import { researchPieces } from './research/look.js';
 import { orchestrator } from './orchestrator.js';
 import { controller } from './core/controller.js';
 import { estimateRun } from './core/runEstimate.js';
@@ -681,7 +682,8 @@ app.get('/api/agents/:id/prompts', wrap((req, res) => ok(res, { versions: listPr
 app.get('/api/agents/:id/instructions', wrap((req, res) => {
   const agent = getAgent(req.params.id);
   if (!agent) throw Object.assign(new Error('Unknown agent'), { status: 404 });
-  ok(res, { alone: ownPass(agent), task: loopAgents().includes(agent.id) ? taskPieces(agent.id) : null, review: roleOf(agent) === 'reviews' ? reviewPieces(agent.id) : null, advice: roleOf(agent) === 'advises' ? advicePieces(agent.id) : null });
+  ok(res, { alone: ownPass(agent), task: loopAgents().includes(agent.id) ? taskPieces(agent.id) : null, review: roleOf(agent) === 'reviews' ? reviewPieces(agent.id) : null, advice: roleOf(agent) === 'advises' ? advicePieces(agent.id) : null,
+    research: roleOf(agent) === 'researches' ? researchPieces(agent.systemPrompt) : null });
 }));
 app.post('/api/agents/:id/prompts/:version/restore', wrap((req, res) => {
   const agent = restorePrompt(req.params.id, Number(req.params.version));
