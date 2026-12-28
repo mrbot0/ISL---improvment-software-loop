@@ -5,7 +5,8 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import FirstRun from '../components/project/FirstRun.jsx';
-import { CreateProject, EditProject } from '../components/project/ProjectForms.jsx';
+import NewProject from '../components/project/NewProject.jsx';
+import { EditProject } from '../components/project/ProjectForms.jsx';
 import ProjectPlaces from '../components/project/ProjectPlaces.jsx';
 import ProjectFigures from '../components/project/ProjectFigures.jsx';
 import { PageHeader, ago } from '../components/ui.jsx';
@@ -55,7 +56,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
           {mayManage && !creating && <button type="button" onClick={() => setCreating(true)} className="btn-primary"><Icon name="plus" /> {tr('New project')}</button>}
         </PageHeader>
 
-        {creating && <CreateProject root={root} onClose={() => setCreating(false)} onCreated={(p) => { setCreating(false); setStarting(p); }} toast={toast} />}
+        {creating && <NewProject root={root} onClose={() => setCreating(false)} onCreated={(p) => { setCreating(false); setStarting(p); }} toast={toast} />}
         {starting && <FirstRun key={starting.id} project={starting} activeId={current} events={events} onSwitch={onSwitch} onNavigate={onNavigate} onClose={() => setStarting(null)} toast={toast} />}
 
         <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyIcon="projects" emptyTitle={tr('No projects yet')} emptyHint={tr('Add one to tell ISL which folder to work on.')}>

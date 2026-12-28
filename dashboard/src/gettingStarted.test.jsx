@@ -62,6 +62,20 @@ it('takes a new project from its folder to the first run', async () => {
   expect(onClose).toHaveBeenCalled();
 });
 
+it('has nothing to read of a software that does not exist yet: it shows what was answered, and who is looking online', async () => {
+  const notes = [{ ...API_SHAPES.researchDesk.notes[0], state: 'working' }, { ...API_SHAPES.researchDesk.notes[0], id: 99, state: 'done' }];
+  api.researchDesk.mockResolvedValue({ ...structuredClone(API_SHAPES.researchDesk), closed: null, notes });
+  api.context.mockResolvedValue({ profile: null, pending: 0, documents: {}, questions: [{ id: 1, question: 'What must never happen?', answer: 'A lost order', source: 'user' }] });
+  setLocale('it');
+  render(<FirstRun project={{ id: 'shop', name: 'Shop', kind: 'new', look: true }} activeId="shop" events={[]} onSwitch={vi.fn()} onNavigate={vi.fn()} onClose={vi.fn()} />);
+  expect(await screen.findByText('A lost order')).toBeTruthy();
+  expect(screen.getByText('Che cosa non deve mai succedere?')).toBeTruthy();
+  expect(await screen.findByText(/mancano ancora 1 risposte/)).toBeTruthy();
+  expect(screen.queryByText('Leggi il progetto')).toBeNull();
+  fireEvent.click(screen.getByText('Avanti'));
+  expect(await screen.findByLabelText('Backend')).toBeTruthy();
+});
+
 it('builds approval rules from ready-made ones and from names ISL knows', async () => {
   expect(READY_RULES.map((r) => newRule([{ rule: { id: r.id } }], r).rule.id)).toEqual(READY_RULES.map((r) => `${r.id}-2`));
   render(<ApprovalPolicy toast={vi.fn()} />);

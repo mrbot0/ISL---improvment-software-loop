@@ -30,6 +30,8 @@ const exists = (rel) => {
   }
 };
 const shape = () => repoShape(REPO_ROOT);
+/** A software nobody has written yet: there is no layout to respect, the first files make it. */
+const nothingYet = () => !shape().languages.some((l) => !TOOLING.has(LANGUAGES[l.key].family));
 
 /** Folders models imagine for one common layout, each valid only if the project has the real one. */
 function rootRemap() {
@@ -174,6 +176,7 @@ function judge(p, { kind, agent }) {
 
   const parent = path.posix.dirname(p);
   if (exists(parent)) return { path: p, ok: true, isNew: true };
+  if (nothingYet()) return { path: p, ok: true, isNew: true, newDir: parent };
   /*
    * A new file may create ONE new directory, provided its grandparent is real.
    *
@@ -273,7 +276,9 @@ export function repoFactsBrief() {
     f.services.length ? `- Services, under services/<name>/: ${f.services.join(', ')}. There are no others; do not invent one.` : '',
     schemas.length ? `- Prisma schema: ${schemas.slice(0, 6).join(', ')}, and nowhere else.` : '',
     PRODUCT_DIRS.includes('.') ? '' : `- Changes are accepted only under: ${PRODUCT_DIRS.join(', ')}.`,
-    `Every file you name in a task MUST use these real paths. A task that targets a path that doesn't exist is a wasted iteration.`,
+    nothingYet()
+      ? 'NOTHING IS WRITTEN YET. You decide the layout: name every file to create, in the one language and structure that fits what the operator asked for, the usual ones for it. The tasks of this run build on each other: declare what comes before what.'
+      : `Every file you name in a task MUST use these real paths. A task that targets a path that doesn't exist is a wasted iteration.`,
   ]
     .filter(Boolean)
     .join('\n');

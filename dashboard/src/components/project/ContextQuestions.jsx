@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { CardHead, Spinner } from '../ui.jsx';
 
@@ -97,18 +98,18 @@ function Question({ q, draft, write, drop, onSaved, toast }) {
   return (
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h4 className="min-w-0 flex-1 basis-60 break-words text-[13px] font-medium text-slate-200">{q.question}</h4>
+        <h4 className="min-w-0 flex-1 basis-60 break-words text-[13px] font-medium text-slate-200">{say(q.question)}</h4>
         <span className={`pill ${!answered ? 'bg-amber-500/15 text-amber-300' : q.source === 'auto' ? 'bg-sky-500/15 text-sky-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
           {!answered ? tr('to answer') : q.source === 'auto' ? tr('found in the documents') : tr('answered by you')}
         </span>
       </div>
-      {q.rationale && <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{q.rationale}</p>}
+      {q.rationale && <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{say(q.rationale)}</p>}
       {editing ? (
         <form onSubmit={save} className="mt-2 flex flex-wrap items-start gap-2">
           <textarea
             rows={text.length > 60 ? 3 : 1}
             className="input min-h-[36px] flex-1 basis-60 resize-y"
-            aria-label={`${tr('Your answer')}: ${q.question}`}
+            aria-label={`${tr('Your answer')}: ${say(q.question)}`}
             placeholder={tr('Your answer')}
             value={text}
             readOnly={busy}
@@ -120,7 +121,7 @@ function Question({ q, draft, write, drop, onSaved, toast }) {
       ) : (
         <div className="mt-1 flex flex-wrap items-start gap-2">
           <p className="min-w-0 flex-1 basis-60 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-slate-400">{answer}</p>
-          <button type="button" className="btn-ghost shrink-0" aria-label={`${tr('Change the answer')}: ${q.question}`} onClick={() => set(answer)}><Icon name="edit" /> {tr('Change the answer')}</button>
+          <button type="button" className="btn-ghost shrink-0" aria-label={`${tr('Change the answer')}: ${say(q.question)}`} onClick={() => set(answer)}><Icon name="edit" /> {tr('Change the answer')}</button>
         </div>
       )}
     </li>

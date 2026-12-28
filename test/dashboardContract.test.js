@@ -52,6 +52,10 @@ function invented(fake, real, at, out) {
   return out;
 }
 
+test('a quiet connection is kept for longer than the server can be busy', { skip }, async () => {
+  assert.match((await http(`${base}/api/health`)).headers.get('keep-alive'), /timeout=75/);
+});
+
 test('a live connection ends with the session it was opened with', { skip }, async () => {
   const cookie = await signIn();
   const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`, { headers: { cookie, origin: base } });

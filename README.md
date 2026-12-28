@@ -465,6 +465,13 @@ A project registry in `platform.db`. **Every project has its own database** unde
 `.data/projects/<id>/`, with its own detected layout (root, base branch, product directories) and its
 own agents. You switch the active project from the dashboard, without restarting.
 
+**A new software, or one to improve.** Whoever adds a project says which of the two it is and answers a few questions: what it
+has to do, what must never happen, what goes wrong today. A software that does not exist yet gets its folder, a README and a
+first commit, and its work in the right order: the foundations first, then each thing of the first version. One that was never
+under git gets its first commit, with dependencies, generated files and secrets left out. The answers become the objective and
+the first entries of the backlog, and who plans, writes and reviews reads them from the first run. If you want, the four online
+researchers look into it before anybody starts.
+
 **More projects can work together.** Give another project a team of its own from *Projects*: it is a second process, started
 and kept alive by ISL, with its own loop. The page keeps the project in its address, so two tabs can show two projects.
 Two besides the open one, unless `ISL_MAX_TEAMS` says otherwise: all of them share the models of your computer.

@@ -19,6 +19,7 @@ import {
   getProfile,
   setProfile,
   listQuestions,
+  saidByOperator,
   replaceQuestions,
   answerQuestion as dbAnswerQuestion,
   countPendingQuestions,
@@ -243,11 +244,9 @@ export function asProjectData(title, body) {
  */
 export function projectContextBlurb() {
   const p = getProfile();
-  if (!p) return '';
-  const answered = listQuestions().filter((q) => q.answer && q.answer.trim());
-  const lines = (qs) => qs.slice(0, 8).map((q) => `- ${q.question} → ${q.answer}`).join('\n');
-  const facts = lines(answered.filter((q) => q.source !== 'user'));
-  const fromOperator = lines(answered.filter((q) => q.source === 'user'));
+  const fromOperator = saidByOperator();
+  if (!p) return fromOperator; // said when the project was added, before anybody read it
+  const facts = listQuestions().filter((q) => q.answer?.trim() && q.source !== 'user').slice(0, 8).map((q) => `- ${q.question} → ${q.answer}`).join('\n');
   const areas = Array.isArray(p.areas) && p.areas.length
     ? p.areas.slice(0, 8).map((a) => `- ${a.name}${a.path ? ` (${a.path})` : ''}: ${a.responsibility || ''}`).join('\n')
     : '';
@@ -271,7 +270,7 @@ export function projectContextBlurb() {
   return [
     asProjectData('PROJECT CONTEXT', data),
     words.operator ? `What the words of this project mean, written by the operator:\n${words.operator}` : '',
-    fromOperator ? `Known constraints, set by the operator:\n${fromOperator}` : '',
+    fromOperator,
   ]
     .filter(Boolean)
     .join('\n\n');

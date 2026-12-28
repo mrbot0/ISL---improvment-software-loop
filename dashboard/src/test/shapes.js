@@ -342,7 +342,11 @@ export const API_SHAPES = {
   backlogClaims: { features: 0, functions: 0, total: 0, running: 0, selectable: { features: 1, functions: 2 } },
   projects: { list: [{ id: 'shop', name: 'Shop', codePath: '/srv/shop', baseBranch: 'main', description: '', color: 'brand', archived: false, contextReady: true, createdBy: 'admin', createdAt: now, updatedAt: now, mayChange: true }], active: { id: 'shop', name: 'Shop', codePath: '/srv/shop', baseBranch: 'main', description: '', color: 'brand', archived: false, contextReady: true, createdBy: 'admin', createdAt: now, updatedAt: now }, access: { role: 'owner' }, open: 'shop', teams: [] },
   projectFolders: { folders: ['/srv'] },
-  validatePath: { exists: true, isDirectory: true, productDirs: ['.'], language: 'go', services: [], baseBranch: 'main' },
+  validatePath: { exists: true, isDirectory: true, productDirs: ['.'], language: 'go', services: [], baseBranch: 'main', history: 'ready' },
+  projectQuestions: {
+    new: [{ id: 'what', question: 'What does this software have to do?', hint: 'In your own words: who does what with it, and what they get.', needed: true }],
+    existing: [{ id: 'better', question: 'What do you want to improve?', hint: 'It becomes the objective of the agents.', needed: true }],
+  },
   runtimeBrowse: { cwd: '', parent: null, dirs: ['ops'], files: [{ name: 'compose.yml', isCompose: true }] },
   contextDocuments: [{ id: 1, relPath: 'docs/a.md', type: 'md', title: 'A', size: 10, chars: 10, hash: 'h', mtime: now, stale: false, error: null, indexedAt: now }],
   contextFindings: [{ id: 1, relPath: 'docs/a.md', kind: 'stale', severity: 'medium', message: 'a.md references 1 path(s) that no longer exist', detail: 'src/gone.js', resolved: false, createdAt: now }],

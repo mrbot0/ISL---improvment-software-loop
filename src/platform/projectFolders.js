@@ -104,6 +104,25 @@ export function mayMoveTo(user, projectId, folder) {
   return mayUseFolder(user, folder);
 }
 
+/**
+ * May this person make a new folder here, for a software that does not exist yet? The folder it goes in may hold projects
+ * of others, but not be one of them. Nobody makes one inside another repository: the outer one would take its files.
+ * @returns {string} the path to make
+ */
+export function mayMakeFolder(user, folder) {
+  const asked = String(folder ?? '').trim();
+  if (!path.isAbsolute(asked)) throw no('Give the full path of the folder.', 400);
+  const whole = path.resolve(asked);
+  if (path.dirname(whole) === whole) throw no('Give the full path of the folder.', 400);
+  const above = insideTheirs(user, path.dirname(whole));
+  if (!fs.statSync(above, { throwIfNoEntry: false })?.isDirectory()) throw no(`The folder it goes in does not exist: ${path.dirname(whole)}`, 400);
+  const at = path.join(above, path.basename(whole));
+  if (user.role !== 'admin' && closedTo(user).some((c) => holds(c, real(at) ?? path.join(real(above), path.basename(whole))))) throw no(NOT_YOURS);
+  if (repositoryOf(real(above) ?? above).length) throw no('This place is inside a git repository already. A new software needs a folder of its own, outside of it.', 409);
+  // One that is there already can be a link, or keep its history elsewhere: it is judged like any other.
+  return fs.lstatSync(at, { throwIfNoEntry: false }) ? mayUseFolder(user, at) : at;
+}
+
 /** May this person make a project of this folder? @returns {string} the path to keep */
 export function mayUseFolder(user, folder) {
   const at = insideTheirs(user, folder);

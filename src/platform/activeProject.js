@@ -13,6 +13,7 @@ import { clearAllContext, getContext, setContext } from '../context/contextDb.js
 import { getProject, listProjects, ensureDefaultProject, markContextReady, teamsWanted } from './projects.js';
 import { sharesFolder } from './teams.js';
 import { getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
+import { useBrief } from './projectBrief.js';
 import { invalidateBlastGraph } from '../iteration/blastRadius.js';
 import { invalidateCoverage } from '../iteration/coverageRun.js';
 import { invalidateEgressTripwire } from '../core/egress.js';
@@ -98,6 +99,8 @@ export function activateProject(id) {
     emit('project.source_changed', { projectId: project.id, from: prevPath, to: resolved.repoRoot });
   }
   setContext('analyzedPath', resolved.repoRoot);
+  // What was answered when it was added is waiting for this moment. Without it the project works all the same.
+  try { useBrief(project); } catch (err) { log.warn('project', `the answers given for ${project.id} could not be used: ${err.message}`); }
 
   _active = { project, config: publicConfig(resolved), seed, sourceChanged };
   if (!TEAM_OF) setPlatformSetting('activeProjectId', project.id);

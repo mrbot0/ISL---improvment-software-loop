@@ -9,6 +9,8 @@ vi.mock('../../api.js', () => ({ api }));
 
 import Projects from '../../views/Projects.jsx';
 import { above, inside } from './FolderField.jsx';
+import { forgetNewProject } from './NewProject.jsx';
+import { API_SHAPES } from '../../test/shapes.js';
 
 const now = Date.now();
 const project = (id, extra = {}) => ({ id, name: id, codePath: `C:\\code\\${id}`, baseBranch: 'main', description: '', color: 'brand', archived: false, contextReady: true, createdBy: 'a', createdAt: now, updatedAt: now, mayChange: true, ...extra });
@@ -23,6 +25,10 @@ const browseFolders = (dir) => {
   return cwd in DISK ? Promise.resolve({ cwd, parent: PARENT[cwd], dirs: DISK[cwd], isRepo: cwd.endsWith('shop') }) : Promise.reject(new Error('This folder does not exist.'));
 };
 const show = (props = {}) => render(<Projects user={admin} activeId="shop" onSwitch={onSwitch} toast={toast} {...props} />);
+const add = async (kind = 'A software that exists already') => {
+  fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${kind}`) }));
+};
 const edit = async (name) => fireEvent.click(await screen.findByRole('button', { name: `Edit: ${name}` }));
 
 beforeEach(() => {
@@ -37,9 +43,10 @@ beforeEach(() => {
     changeSource: vi.fn().mockResolvedValue({ updated: true, reanalyzing: true, activeReset: true }),
     validatePath: vi.fn().mockResolvedValue({ exists: true, isDirectory: true, productDirs: ['.'], language: 'go', services: [], baseBranch: 'trunk' }),
     browseFolders: vi.fn(browseFolders),
+    projectQuestions: vi.fn(async () => structuredClone(API_SHAPES.projectQuestions)),
   });
 });
-afterEach(() => { cleanup(); invalidateResource('*'); });
+afterEach(() => { cleanup(); forgetNewProject(); invalidateResource('*'); });
 
 describe('editing a project', () => {
   it('sends only what changed', async () => {
@@ -74,7 +81,7 @@ describe('editing a project', () => {
     expect(screen.getAllByRole('button', { name: /^(Edit|Archive):/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Edit: mine', 'Archive: mine']);
     expect(screen.queryByText('Where others can add projects')).toBeNull();
     // The folder of the open project may be out of their reach: they start from the ones they choose among.
-    fireEvent.click(screen.getByRole('button', { name: 'New project' }));
+    await add();
     fireEvent.click(screen.getByRole('button', { name: 'Choose from the folders' }));
     await waitFor(() => expect(api.browseFolders).toHaveBeenCalledWith(''));
   });
@@ -108,7 +115,7 @@ describe('the folder of a project', () => {
 
   it('of a new project is found next to the open one, without typing', async () => {
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    await add();
     fireEvent.click(screen.getByRole('button', { name: 'Choose from the folders' }));
     fireEvent.click(await screen.findByRole('button', { name: 'new shop' }));
     expect(await screen.findByText('git repository')).toBeTruthy();
@@ -119,7 +126,7 @@ describe('the folder of a project', () => {
 
   it('can be on another disk', async () => {
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    await add();
     fireEvent.click(screen.getByRole('button', { name: 'Choose from the folders' }));
     for (const wait of ['new shop', 'code']) { await screen.findByRole('button', { name: wait }); fireEvent.click(screen.getByRole('button', { name: 'Up' })); }
     expect(await screen.findByRole('button', { name: 'D:\\' })).toBeTruthy();
@@ -131,6 +138,7 @@ describe('the folder of a project', () => {
     setLocale('it');
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Nuovo progetto' }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Un software che esiste già/ }));
     fireEvent.change(screen.getByLabelText('Cartella del codice'), { target: { value: 'C:\\gone' } });
     fireEvent.click(screen.getByRole('button', { name: 'Scegli tra le cartelle' }));
     expect(await screen.findByText('Questa cartella non esiste.')).toBeTruthy();
@@ -141,7 +149,7 @@ describe('the folder of a project', () => {
   it('is not refused because of what was typed before', async () => {
     api.validatePath.mockResolvedValue({ exists: false });
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    await add();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'x' } });
     const field = screen.getByLabelText('Code folder');
     fireEvent.change(field, { target: { value: '/wrong' } });
@@ -160,6 +168,66 @@ describe('the folder of a project', () => {
     expect(inside('C:\\', 'code')).toBe('C:\\code');
     expect(inside('/', 'srv')).toBe('/srv');
     expect(['C:\\code\\shop', 'C:\\shop', 'C:\\', '/srv/shop/', '/srv', '/', undefined].map(above)).toEqual(['C:\\code\\', 'C:\\', '', '/srv/', '/', '', '']);
+  });
+});
+
+describe('a new project', () => {
+  it('that does not exist yet gets a folder of its own and its answers, and they wait if the page is left', async () => {
+    api.validatePath.mockResolvedValue({ fresh: true });
+    api.createProject.mockResolvedValue({ id: 'flowers', name: 'Flower shop', kind: 'new', git: { files: 2, leftOut: [] } });
+    api.researchDesk = vi.fn(async () => ({ ...structuredClone(API_SHAPES.researchDesk), closed: null, notes: [] }));
+    const { container, unmount } = show();
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    expect(screen.queryByLabelText('Name')).toBeNull(); // first which of the two it is
+    fireEvent.click(screen.getByRole('radio', { name: /^A new software/ }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Flòwer shop' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from the folders' }));
+    await screen.findByRole('button', { name: 'new shop' });
+    fireEvent.click(screen.getByRole('button', { name: 'Make it in here' }));
+    expect(screen.getByLabelText('Folder to make').value).toBe('C:\\code\\flower-shop');
+    expect(await screen.findByText('This place is free: the software starts here.')).toBeTruthy();
+    expect(api.validatePath).toHaveBeenCalledWith('C:\\code\\flower-shop', true);
+    fireEvent.change(await screen.findByLabelText(/^What does this software have to do/), { target: { value: 'People order flowers' } });
+    expect(await axe(container, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
+    unmount();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+    expect((await screen.findByLabelText(/^What does this software have to do/)).value).toBe('People order flowers');
+    fireEvent.click(screen.getByLabelText(/^Have the four online researchers/));
+    fireEvent.click(screen.getByRole('button', { name: 'Add the project' }));
+    await waitFor(() => expect(api.createProject).toHaveBeenCalledWith({
+      name: 'Flòwer shop', codePath: 'C:\\code\\flower-shop', baseBranch: null, kind: 'new', brief: { answers: { what: 'People order flowers' }, look: true }, startGit: false,
+    }));
+    expect(await screen.findByText('Get Flower shop going')).toBeTruthy();
+  });
+
+  it('that is not under git is not added before saying so', async () => {
+    api.validatePath.mockResolvedValue({ exists: true, isDirectory: true, productDirs: ['.'], services: [], history: 'none' });
+    show();
+    await add();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Old shop' } });
+    fireEvent.change(screen.getByLabelText('Code folder'), { target: { value: '/srv/old' } });
+    fireEvent.change(await screen.findByLabelText(/^What do you want to improve/), { target: { value: 'It is slow' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add the project' }));
+    const start = await screen.findByLabelText(/^Start git in this folder/);
+    expect(start.checked).toBe(true);
+    expect(api.createProject).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add the project' }));
+    await waitFor(() => expect(api.createProject).toHaveBeenCalledWith(expect.objectContaining({ kind: 'existing', startGit: true, brief: { answers: { better: 'It is slow' }, look: false } })));
+  });
+
+  it('in a place that is taken cannot be added, and says why in the language of the page', async () => {
+    setLocale('it');
+    api.validatePath.mockResolvedValue({ error: 'This place is inside a git repository already. A new software needs a folder of its own, outside of it.' });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuovo progetto' }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Un software nuovo/ }));
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'x' } });
+    const field = screen.getByLabelText('Cartella da creare');
+    fireEvent.change(field, { target: { value: '/srv/shop/x' } });
+    fireEvent.blur(field);
+    expect(await screen.findByText(/si trova già dentro un repository git/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Aggiungi il progetto' }).disabled).toBe(true);
   });
 });
 

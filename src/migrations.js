@@ -95,6 +95,7 @@ export const PLATFORM_STEPS = [
   })],
   ['an account remembers whether the directory of the company suspended it', (db) => addColumns(db, { users: { suspended_by: 'TEXT' } })],
   ['a call to a model says who asked for it, and how many people it hid', (db) => addColumns(db, { model_usage: { person: 'TEXT' }, egress_ledger: { masked: 'INTEGER NOT NULL DEFAULT 0' } })],
+  ['a project says whether it is a new software, and what was answered when it was added', (db) => addColumns(db, { projects: { kind: 'TEXT', brief: 'TEXT' } })],
 ];
 
 export const versionOf = (db) => db.prepare('PRAGMA user_version').get().user_version;

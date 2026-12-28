@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS projects (
   archived     INTEGER NOT NULL DEFAULT 0,
   context_ready INTEGER NOT NULL DEFAULT 0,    -- has the Context Manager onboarded it?
   closed       INTEGER NOT NULL DEFAULT 0,     -- only who was given a role in it sees it (rbac.js)
+  kind         TEXT,                           -- new | existing; NULL: added before anybody asked (projectBrief.js)
+  brief        TEXT,                           -- JSON: the answers given then, until the project is opened for the first time
   created_by   TEXT,
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL

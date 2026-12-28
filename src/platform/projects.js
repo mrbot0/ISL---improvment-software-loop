@@ -32,6 +32,7 @@ const rowToProject = (r) =>
     archived: !!r.archived,
     closed: !!r.closed,
     contextReady: !!r.context_ready,
+    kind: r.kind ?? null,
     createdBy: r.created_by,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -55,12 +56,12 @@ const NOT_FULL = 'Give the full path of the folder.';
 /** The folder of a project, in full: half a path means another folder when ISL is started from another place. */
 const fullPath = (p) => { if (!path.isAbsolute(p)) throw fail(400, NOT_FULL); return p; };
 /** The name of a branch goes into git commands, where `--output=x` is an order to write a file. */
-const branchName = (name) => {
+export const branchName = (name) => {
   if (name && !/^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/.test(name)) throw fail(400, `"${name}" cannot be the name of a branch`);
   return name || null;
 };
 
-export function createProject({ name, codePath, baseBranch = null, description = '', color = 'brand', createdBy = 'system' }) {
+export function createProject({ name, codePath, baseBranch = null, description = '', color = 'brand', createdBy = 'system', kind = null, brief = null }) {
   if (!name?.trim()) throw new Error('Project name is required');
   if (!codePath?.trim()) throw new Error('Code path is required');
   const abs = fullPath(codePath.trim());
@@ -68,11 +69,11 @@ export function createProject({ name, codePath, baseBranch = null, description =
   if (!fs.statSync(abs).isDirectory()) throw new Error(`Code path is not a directory: ${abs}`);
   const id = slugify(name);
   pdb.prepare(
-    `INSERT INTO projects (id, name, code_path, base_branch, description, color, created_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, name.trim(), abs, branchName(baseBranch), description || '', color || 'brand', createdBy, now(), now());
+    `INSERT INTO projects (id, name, code_path, base_branch, description, color, kind, brief, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, name.trim(), abs, branchName(baseBranch), description || '', color || 'brand', kind, brief && JSON.stringify(brief), createdBy, now(), now());
   fs.mkdirSync(projectDataDir(id), { recursive: true });
-  audit('project.created', { actor: createdBy, target: id, detail: { name, codePath: abs } });
+  audit('project.created', { actor: createdBy, target: id, detail: { name, codePath: abs, ...(kind ? { kind } : {}) } });
   return getProject(id);
 }
 

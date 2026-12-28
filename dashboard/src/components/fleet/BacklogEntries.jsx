@@ -3,6 +3,7 @@ import Icon from '../Icon.jsx';
 import { Empty } from '../ui.jsx';
 import { useFilter } from '../../filters.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import BacklogBoard, { CAN_GO } from './BacklogBoard.jsx';
 import BacklogChange from './BacklogChange.jsx';
 import { STATUS } from './backlogWords.js';
@@ -101,11 +102,11 @@ function Entry({ entry: f, whole, waits, onUpdate, onDelete, picked, onPick }) {
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3">
       {onPick && <input type="checkbox" className="mr-1 mt-0.5 h-4 w-4 shrink-0 accent-sky-500" checked={picked} onChange={onPick} aria-label={tr('Choose {title}', { title: f.title })} />}
       <div className="min-w-0 flex-1 basis-72">
-        <h4 className="break-words text-[13px] font-medium text-slate-200">{f.title}</h4>
+        <h4 className="break-words text-[13px] font-medium text-slate-200">{say(f.title)}</h4>
         {f.description && <p className="mt-0.5 line-clamp-2 break-words text-[12px] leading-relaxed text-slate-400">{f.description}</p>}
         <p className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
           {f.area && <span>{f.area}</span>}
-          {f.stage && <span>{whole ? tr('stage {n} of "{title}"', { n: f.stage, title: whole.title }) : tr('stage {n}', { n: f.stage })}</span>}
+          {f.stage && <span>{whole ? tr('stage {n} of "{title}"', { n: f.stage, title: say(whole.title) }) : tr('stage {n}', { n: f.stage })}</span>}
           {waits && <span className="text-amber-300">{waits.status === 'deferred' ? tr('waits for stage {n}, which was put aside', { n: waits.stage }) : tr('waits for stage {n}', { n: waits.stage })}</span>}
           {f.askedBy ? <span>{tr('left by {from} for {to}', { from: f.askedBy, to: f.agent })}</span> : f.source && <span>{SOURCE[f.source] ? tr(SOURCE[f.source]) : f.source}</span>}
           {f.failures > 0 && <span className="text-amber-300">{f.failures === 1 ? tr('1 failed attempt') : tr('{n} failed attempts', { n: f.failures })}{f.lastReason ? `: ${f.lastReason}` : ''}</span>}

@@ -8,6 +8,7 @@ import { setLocale } from './i18n.js';
 import SAID from './i18n/it/server.js';
 import REFUSED from './i18n/it/serverErrors.js';
 import REASONS from './i18n/it/serverReasons.js';
+import { KINDS } from '../../src/platform/projectQuestions.js';
 
 const IT = { ...SAID, ...REFUSED, ...REASONS };
 
@@ -84,6 +85,11 @@ describe('what the server writes', () => {
     const notices = sentencesOf(read(file), { noticesOnly: true });
     expect(notices.length).toBeGreaterThan(0);
     expect(notices.filter((s) => !(s in IT))).toEqual([]);
+  });
+
+  it('what is asked when a project is added has its Italian', () => {
+    const asked = Object.values(KINDS).flat().flatMap((q) => [q.question, q.hint, ...(q.choices ?? [])]).filter(Boolean);
+    expect(asked.filter((s) => !(s in IT))).toEqual([]);
   });
 
   it('what is said of two attempts, of an exercise and of a trial has its Italian', () => {

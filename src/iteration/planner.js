@@ -19,6 +19,7 @@ import { chooseAgent, prioritise, inferArea, recordedArea } from '../core/decisi
 import { operatorRulesBrief } from '../core/governance.js';
 import { asData } from '../core/untrusted.js';
 import { askOnline, deskOpenToAgents } from '../research/desk.js';
+import { whatWasFoundOnline } from '../research/notes.js';
 import { getScope, focusShare, themeForAgent, themeBlocked, scopeBrief, THEME_KEYS } from '../core/scope.js';
 
 const THEME_COUNT = THEME_KEYS.length;
@@ -384,7 +385,8 @@ Return ONLY JSON:
   const rules = operatorRulesBrief();
   const context = scopeLine + goalLine + (rules ? `${rules}\n\n` : '') + (briefing ? `${briefing}\n\n` : '');
   const code = readForPlan(candidates);
-  const candidateList = candidates.map(candidateLine).join('\n') + (code ? `\n\nTHE CODE THEY ARE ABOUT:\n${code}` : '');
+  const found = whatWasFoundOnline(candidates.map((c) => `${c.target} ${c.why}`).join(' '));
+  const candidateList = candidates.map(candidateLine).join('\n') + (found ? `\n\n${found}` : '') + (code ? `\n\nTHE CODE THEY ARE ABOUT:\n${code}` : '');
   const user =
     context +
     (memBlurb ? `${memBlurb}\n\n` : '') +
