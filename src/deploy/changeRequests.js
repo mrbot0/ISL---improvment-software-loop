@@ -5,6 +5,7 @@ import { db, registerSchema } from '../db.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { getProject } from '../platform/projects.js';
+import { sameAsOneOf } from '../iteration/takenBack.js';
 import { git, revParse } from '../sandbox/worktree.js';
 import { commitsBetween } from './dora.js';
 
@@ -35,6 +36,7 @@ registerSchema(() => {
     state         TEXT NOT NULL,             -- asked | approved | refused | out | closed
     not_before    INTEGER,                   -- the hours it was approved for
     not_after     INTEGER,
+    read_at       INTEGER,                   -- when ServiceNow last said it
     deployment_id INTEGER,
     note          TEXT,                      -- what ServiceNow did not accept
     asked_by      TEXT,
@@ -48,16 +50,25 @@ registerSchema(() => {
 const short = (sha) => String(sha).slice(0, 8);
 const bad = (message, status = 409) => Object.assign(new Error(message), { status });
 const moved = () => bad('Another project was opened meanwhile. Nothing was changed.');
-const latest = () => { try { return db.prepare('SELECT * FROM change_requests ORDER BY id DESC LIMIT 1').get() ?? null; } catch { return null; } };
+/** The last one of this connection: what another register approved says nothing here. */
+const latest = (desk) => { try { return db.prepare('SELECT * FROM change_requests WHERE tracker_id = ? ORDER BY id DESC LIMIT 1').get(desk.id) ?? null; } catch { return null; } };
 const waiting = (r) => !!r && ['asked', 'approved'].includes(r.state);
 
 /**
  * The commits between `from` and `target` that were not in what somebody asked for, or null when that is no longer known.
- * One that was carried to another branch has another name and says the same: git looks at what it changes. One that joins
- * two branches is always news.
+ * One that was carried to another branch has another name and does the same. Git finds those that look alike, without
+ * looking at the spaces; in some languages a space decides what is run, so each has to be the same to the last one.
+ * One that joins two branches is always news.
  */
 function notAsked(r, target, from = BASE_BRANCH) {
-  try { return git(['rev-list', '--cherry-pick', '--right-only', `${r.up_to}...${target}`, `^${from}`]).split('\n').filter(Boolean); } catch { return null; }
+  const list = (...args) => git(['rev-list', ...args]).split('\n').filter(Boolean);
+  try {
+    const news = list('--cherry-pick', '--right-only', `${r.up_to}...${target}`, `^${from}`);
+    const alike = list(target, `^${r.up_to}`, `^${from}`).filter((sha) => !news.includes(sha));
+    if (!alike.length) return news;
+    const same = sameAsOneOf(alike, list(r.up_to, `^${target}`));
+    return [...news, ...alike.filter((sha) => !same.includes(sha))];
+  } catch { return null; }
 }
 const covers = (r, target, from) => notAsked(r, target, from)?.length === 0;
 /** The newest of these commits, each on top of the next, that was asked for with all those under it. */
@@ -77,18 +88,30 @@ function notYet(r) {
   return null;
 }
 
+const HOLDS = 15 * 60_000; // the clock looks every ten
+/** Whether what was approved a while ago still is: it can be taken back there at any moment. */
+const old = (r) => (Date.now() - (r.read_at ?? 0) > HOLDS ? `ServiceNow has not said lately whether ${r.number} is still approved: look again` : null);
+/** Before a release: what the register says now. When it does not answer, what it said a moment ago still holds. */
+export async function askBeforeRelease() {
+  const desk = changeDesk();
+  if (desk?.ask && latest(desk)?.state === 'approved') await lookAtRequests().catch((err) => lg.warn(`the register did not answer before a release: ${err.message}`));
+}
+/** The connection goes to another register: what was open in the one before is no longer followed, and counts for nothing. */
+export const leaveRequests = (trackerId) => db.prepare("UPDATE change_requests SET state = 'closed', closed_at = ?, note = 'the connection was moved to another register' WHERE tracker_id = ? AND state <> 'closed'").run(Date.now(), trackerId);
+
 /** Why a release up to `target` waits for its change request, or null. */
 export function heldByRequest(target) {
-  if (!changeDesk()?.ask) return null;
-  const r = latest();
-  return notYet(r) ?? (covers(r, revParse(target)) ? null : `the change request ${r.number} was asked up to ${short(r.up_to)}: release up to there, or ask for a new one`);
+  const desk = changeDesk();
+  if (!desk?.ask) return null;
+  const r = latest(desk);
+  return notYet(r) ?? old(r) ?? (covers(r, revParse(target)) ? null : `the change request ${r.number} was asked up to ${short(r.up_to)}: release up to there, or ask for a new one`);
 }
 
 /** What the page shows, or null when no register is connected. `covered`: the newest of these commits that was asked for. @param {string[]} ahead the newest first */
 export function requestState(ahead) {
   const desk = changeDesk();
   if (!desk) return null;
-  const r = latest();
+  const r = latest(desk);
   return {
     waits: desk.ask, hold: desk.ask ? notYet(r) : null, covered: waiting(r) ? coveredOf(r, ahead) : null,
     request: r && { number: r.number, url: /^https?:/.test(r.url || '') ? r.url : null, state: r.state, note: r.note, askedBy: r.asked_by, askedAt: r.asked_at },
@@ -126,10 +149,10 @@ export const askForChange = ({ upTo = null, by }) => inTurn(async () => {
   const target = revParse(upTo || WORK_BRANCH);
   const commits = commitsBetween(BASE_BRANCH, target);
   if (!commits.length) throw bad('nothing to promote', 400);
-  const r = latest();
+  const r = latest(desk);
   if (waiting(r) && covers(r, target)) throw bad(`the change request ${r.number} already covers this`);
   await openOne(desk, { commits, target, by });
-  return { number: latest().number };
+  return { number: latest(desk).number };
 });
 
 async function openOne(desk, { commits, target, by, type = desk.label, deploymentId = null }) {
@@ -145,7 +168,7 @@ async function openOne(desk, { commits, target, by, type = desk.label, deploymen
   let stopped = null;
   const sent = await serviceNow.send(desk, made.key, type).catch((err) => { stopped = err.message; });
   if (home !== db) return;
-  if (sent?.approved && !deploymentId) db.prepare("UPDATE change_requests SET state = 'approved', not_before = ?, not_after = ? WHERE id = ?").run(sent.from, sent.until, id); // of a kind the company approved once for all
+  if (sent?.approved && !deploymentId) db.prepare("UPDATE change_requests SET state = 'approved', not_before = ?, not_after = ?, read_at = ? WHERE id = ?").run(sent.from, sent.until, Date.now(), id); // of a kind the company approved once for all
   if (stopped) db.prepare('UPDATE change_requests SET note = ? WHERE id = ?').run(`it was opened, but not sent to who approves: ${stopped}`, id);
   for (const r of older) {
     db.prepare("UPDATE change_requests SET state = 'closed', closed_at = ? WHERE id = ?").run(Date.now(), r.id);
@@ -155,7 +178,8 @@ async function openOne(desk, { commits, target, by, type = desk.label, deploymen
 
 /** A release went out: the request that was asked for it is at work. */
 export function requestIsOut(deploymentId, { from, to }) {
-  const r = latest();
+  const desk = changeDesk();
+  const r = desk && latest(desk);
   if (waiting(r) && covers(r, to, from)) db.prepare("UPDATE change_requests SET state = 'out', deployment_id = ? WHERE id = ?").run(deploymentId, r.id);
 }
 
@@ -204,7 +228,7 @@ export const followRequests = (desk) => inTurn(async () => {
     if (home !== db) throw moved();
     if (there.state === STATE.closed || (r.state === 'out' && there.state === STATE.canceled)) { set(r, 'closed'); continue; }
     if (r.state !== 'out') {
-      db.prepare('UPDATE change_requests SET not_before = ?, not_after = ? WHERE id = ?').run(there.from, there.until, r.id);
+      db.prepare('UPDATE change_requests SET not_before = ?, not_after = ?, read_at = ? WHERE id = ?').run(there.from, there.until, Date.now(), r.id);
       // One that could not be sent is still where it began, and nobody refused it.
       const now = there.approved ? 'approved' : there.refused && !(r.note && there.state === STATE.new) ? 'refused' : 'asked';
       if (now !== r.state) set(r, now); else if (r.note && there.state !== STATE.new) set(r, now);

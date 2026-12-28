@@ -46,7 +46,6 @@ const SEARCHED = "SELECT p.* FROM outside_pages p JOIN trackers t ON t.id = p.tr
 export const pagesToSearch = () => db.prepare(`${SEARCHED} ORDER BY p.id`).all().map((p) => ({ id: p.id, title: p.title, url: web(p.url), text: p.text }));
 export function hasPages() { try { return !!db.prepare(`${SEARCHED} LIMIT 1`).get(); } catch { return false; } }
 
-const SHOWN = 4000;
 const AT_ONCE = 8000;
 /** One page, from its number, a piece at a time. For an agent: what cannot be read is said, not thrown. */
 export function readPage({ page, from = 0 } = {}) {
@@ -57,12 +56,12 @@ export function readPage({ page, from = 0 } = {}) {
   return `${p.title}${web(p.url) ? ` (${p.url})` : ''}\n\n${p.text.slice(at, at + AT_ONCE)}${rest > 0 ? `\n\n[${rest} more characters: ask again with from ${at + AT_ONCE}]` : ''}`;
 }
 
-/** For the page of the connections: how many there are in each, and the ones that wait for a person. */
+/** For the page of the connections: how many there are in each, and the ones that wait for a person, whole: who says yes has to be able to read it all. */
 export function pagesSummary({ text = true } = {}) {
   try {
     const count = new Map(db.prepare('SELECT tracker_id, COUNT(*) AS n FROM outside_pages GROUP BY tracker_id').all().map((r) => [r.tracker_id, r.n]));
     const held = db.prepare("SELECT * FROM outside_pages WHERE state = 'held' ORDER BY id DESC LIMIT 30").all()
-      .map((p) => ({ id: p.id, trackerId: p.tracker_id, version: p.version, title: p.title, url: web(p.url), ...(text ? { why: suspicious(`${p.title}\n${p.text}`).map((x) => x.excerpt), text: p.text.length > SHOWN ? `${p.text.slice(0, SHOWN)}…` : p.text } : { why: [], text: null }) }));
+      .map((p) => ({ id: p.id, trackerId: p.tracker_id, version: p.version, title: p.title, url: web(p.url), ...(text ? { why: suspicious(`${p.title}\n${p.text}`).map((x) => x.excerpt), text: p.text } : { why: [], text: null }) }));
     return { count, held };
   } catch { return { count: new Map(), held: [] }; }
 }

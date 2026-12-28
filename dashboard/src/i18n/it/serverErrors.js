@@ -397,4 +397,6 @@ export default {
   'Write the site as in its address: contoso.sharepoint.com/sites/Shop.': 'Scrivi il sito come nel suo indirizzo: contoso.sharepoint.com/sites/Shop.',
   'Write the email of who made the token.': 'Scrivi l\'email di chi ha creato il token.',
   'this page has changed: read it again': 'questa pagina è cambiata: rileggila',
+  'This connection holds the releases: it takes the right to change the rules.': 'Questo collegamento trattiene i rilasci: serve il diritto di cambiare le regole.',
+  'It is too big once it is opened, or it is damaged': 'È troppo grande una volta aperto, oppure è rovinato',
 };

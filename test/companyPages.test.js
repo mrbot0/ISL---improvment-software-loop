@@ -119,6 +119,10 @@ test('a page or a document written to stop ISL does not', async () => {
   const bomb = archive('word/document.xml', Buffer.alloc(3_000_000), 10);
   assert.ok(bomb.length < 5000);
   assert.deepEqual([opensWithin(bomb, 1_000_000), opensWithin(bomb, 4_000_000), opensWithin(Buffer.from('not an archive'), 1)], [false, true, true]);
+  const small = archive('word/document.xml', Buffer.from('<w:p/>'));
+  const hidden = Buffer.from(small); hidden.writeUInt16LE(0, hidden.length - 12); // it says it holds nothing
+  const moved = Buffer.concat([Buffer.from('MZ'), small]); // something was put before it
+  assert.deepEqual([small, hidden, moved].map((z) => opensWithin(z, 1_000_000)), [true, false, false]);
   assert.match((await extractBuffer(archive('word/document.xml', Buffer.alloc(120_000_000), 10), 'plan.docx')).error, /too big once it is opened/);
 });
 

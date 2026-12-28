@@ -10,7 +10,7 @@ import { log } from '../logger.js';
 import { seal, unseal } from '../platform/secretBox.js';
 import { takeOut } from '../platform/undo.js';
 import { git } from '../sandbox/worktree.js';
-import { followRequests } from '../deploy/changeRequests.js';
+import { followRequests, leaveRequests } from '../deploy/changeRequests.js';
 import { isIn, isOut } from '../deploy/deploymentsDb.js';
 import { followPages } from './companyPages.js';
 import { errorReport } from './errorReport.js';
@@ -139,6 +139,7 @@ export async function changeTracker(id, patch = {}) {
   const found = await tried(t);
   db.prepare('UPDATE trackers SET site = ?, place = ?, person = ?, token = ?, label = ?, close = ?, requests = ?, push = ?, ask = ?, least = ?, watch = ?, pushed = CASE WHEN place = ? AND site = ? THEN pushed END, last_answer = NULL WHERE id = ?')
     .run(t.site, t.place, t.user, seal(t.token), t.label, +t.close, +t.requests, +t.push, +!!t.ask, t.least, +t.watch, t.place, t.site, r.id);
+  if (KINDS[t.kind].changes && (t.place !== r.place || t.site !== r.site)) leaveRequests(r.id);
   if (KINDS[t.kind].pages && (t.place !== r.place || t.site !== r.site || t.user !== r.person)) {
     forgetPages(r.id);
     db.prepare('UPDATE trackers SET last_at = NULL WHERE id = ?').run(r.id); // the clock looks there soon, if nobody does before

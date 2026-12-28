@@ -1695,8 +1695,11 @@ it to who approves; follows it; and closes it with how the release really went, 
 *successful with issues* when nobody could check it or somebody had to solve something, *unsuccessful* when it was undone.
 
 - **Nothing goes out before the approval**, nor out of the hours it was approved for, unless you turn that off. An approval
-  is for the commits it was asked for: one added afterwards needs a new request, one moved to another branch does not. Then
-  ISL only opens a request when each release goes out.
+  is for the commits it was asked for: one added afterwards needs a new request, one moved to another branch does not, as
+  long as it is the same to the last space. Turned off, ISL only opens a request when each release goes out.
+- **ServiceNow is asked again right before a release**: an approval taken back there counts here. When it does not answer, what
+  it said in the last fifteen minutes holds, and after that nothing goes out.
+- Connecting, changing or removing this register takes the right to change the rules, besides the one to connect tools.
 - Who may release can go ahead without it, as with every other rule: it stays in the record, and in ServiceNow it becomes an
   emergency change, which ISL closes only after somebody has approved it there.
 - What your ServiceNow does not let ISL do is said on the page, and a person does it there. If your states or your required

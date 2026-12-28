@@ -402,4 +402,6 @@ export default {
   'the file is at an address that is not safe': 'il file è a un indirizzo non sicuro',
   'the change request {0} does not cover the last commits: release up to the ones it covers, or ask for a new one': 'la richiesta di modifica {0} non comprende gli ultimi commit: rilascia fino a quelli compresi, o chiedine una nuova',
   '{0} document(s) cannot be read: {1}': '{0} documento/i non si possono leggere: {1}',
+  'ServiceNow has not said lately whether {0} is still approved: look again': 'ServiceNow non ha detto di recente se {0} è ancora approvata: guarda di nuovo',
+  'the connection was moved to another register': 'il collegamento è stato spostato su un altro registro',
 };

@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import express from 'express';
 import { outside, TOKEN } from './outsideServer.js';
 import { db } from '../src/db.js';
 import { addFeature } from '../src/db_iteration.js';
 import { addTracker, changeTracker, lookAt } from '../src/connect/trackers.js';
 import { plan } from '../src/deploy/autoPromote.js';
-import { askForChange, heldByRequest, requestState } from '../src/deploy/changeRequests.js';
+import { askBeforeRelease, askForChange, heldByRequest, requestState } from '../src/deploy/changeRequests.js';
 import { resolveBreach } from '../src/deploy/dora.js';
 import { applyPlan } from '../src/iteration/promoteAgent.js';
 import { deployStatus, promoteToMain } from '../src/iteration/promote.js';
+import { mountTrackerRoutes } from '../src/platform/routes/trackerRoutes.js';
 
 /** Every release in the register of the company: opened, waited for, and closed with how it went. */
 const w = outside('change-requests');
@@ -193,4 +195,66 @@ test('one that was sent back holds, and one that could not be sent is not a refu
   await askForChange(BY);
   assert.deepEqual([there.length, state().request.number], [2, 'CHG0002']);
   assert.equal(sent(`PATCH ${TABLE}/id1`).at(-1).body.state, '-4', 'what is over is left as it is');
+});
+
+test('a change that differs only in its spaces is another change', async () => {
+  register();
+  const t = await connect();
+  const file = (inside) => `def close(ok):\n    if ok:\n        ready()\n${inside}remove_all()\n`;
+  w.commit('close.py', 'def close(ok):\n    if ok:\n        ready()\n');
+  git(['branch', '-f', WORK, 'main']);
+  git(['checkout', '-q', WORK]);
+  const asked = w.commit('close.py', file('        '));
+  git(['checkout', '-q', 'main']);
+  await askForChange(BY);
+  there[0].state = '-2';
+  await lookAt(t.id);
+  assert.equal(heldByRequest(asked), null);
+  git(['checkout', '-q', '-b', 'looks-alike', 'main']);
+  const other = w.commit('close.py', file('    '));
+  git(['checkout', '-q', 'main']);
+  assert.match(heldByRequest(other), /was asked up to/, 'now it always removes everything');
+});
+
+test('an approval that was taken back there lets nothing out here', async () => {
+  register();
+  const t = await connect();
+  change('eleven');
+  await askForChange(BY);
+  there[0].state = '-2';
+  await lookAt(t.id);
+  assert.equal(heldByRequest(WORK), null);
+  there[0].state = '4';
+  await askBeforeRelease();
+  assert.match(heldByRequest(WORK), /CHG0001 was sent back or cancelled/);
+
+  db.prepare("UPDATE change_requests SET state = 'approved', read_at = ?").run(Date.now() - 3_600_000);
+  answers[`GET ${TABLE}/id1`] = 503;
+  await askBeforeRelease();
+  assert.match(heldByRequest(WORK), /has not said lately whether CHG0001 is still approved/, 'nobody knows, so it waits');
+
+  db.prepare("UPDATE change_requests SET state = 'approved', read_at = ?").run(Date.now());
+  assert.equal(heldByRequest(WORK), null);
+  answers['GET /api/now/table/sys_user_group'] = { result: [{ sys_id: 'g2' }] };
+  await changeTracker(t.id, { place: 'Another group', site: `http://${w.host}`, label: 'normal', token: TOKEN });
+  assert.match(heldByRequest(WORK), /nobody has asked for one/, 'what another register approved says nothing');
+});
+
+test('who may only connect tools cannot switch off the register that holds the releases', async () => {
+  register();
+  const t = await connect();
+  const app = express();
+  let user = { id: 1, role: 'viewer', email: 'bo@example.test' };
+  app.use(express.json(), (req, _, next) => { req.user = user; next(); });
+  mountTrackerRoutes(app, { wrap: (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((err) => res.status(err.status ?? 400).json({ error: err.message })) });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => { server.once('listening', r); });
+  const call = async (method, id = '', body = {}) => (await fetch(`http://127.0.0.1:${server.address().port}/api/governance/trackers${id}`, { method, headers: { 'content-type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) })).status;
+  try {
+    assert.deepEqual([await call('PUT', `/${t.id}`, { enabled: false }), await call('DELETE', `/${t.id}`), await call('POST', '', { kind: 'serviceNow' })], [403, 403, 403]);
+    change('twelve');
+    assert.match(heldByRequest(WORK), /nobody has asked for one/);
+    user = { ...user, role: 'admin' };
+    assert.equal(await call('DELETE', `/${t.id}`), 200);
+  } finally { server.close(); }
 });

@@ -36,7 +36,8 @@ const clip = (s) => {
 const MOST_OPENED = 100_000_000;
 /**
  * A Word document is an archive, and a few megabytes can hold thousands of times as many. Each part is opened here with a
- * limit before the library opens them all without one. What it declares is not believed.
+ * limit before the library opens them all without one. What it declares is not believed, and one that is not written as
+ * it should be is not opened: the library could find in it a part that was not seen here.
  */
 export function opensWithin(zip, most) {
   let end = zip.length - 22;
@@ -44,17 +45,21 @@ export function opensWithin(zip, most) {
   if (end < 0) return true; // not an archive: the library says so
   let left = most;
   try {
-    for (let at = zip.readUInt32LE(end + 16), n = zip.readUInt16LE(end + 10); n > 0; n--) {
-      const size = zip.readUInt32LE(at + 20);
+    let at = zip.readUInt32LE(end + 16);
+    for (let n = zip.readUInt16LE(end + 10); n > 0; n--) {
       const local = zip.readUInt32LE(at + 42);
+      if (zip.readUInt32LE(at) !== 0x02014b50 || zip.readUInt32LE(local) !== 0x04034b50) return false;
+      const size = zip.readUInt32LE(at + 20);
       const from = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
       const part = zip.subarray(from, from + size);
-      left -= zip.readUInt16LE(at + 10) === 8 ? zlib.inflateRawSync(part, { maxOutputLength: Math.max(1, left) }).length : part.length;
+      const packed = zip.readUInt16LE(at + 10);
+      if (part.length !== size || ![0, 8].includes(packed)) return false;
+      left -= packed === 8 ? zlib.inflateRawSync(part, { maxOutputLength: Math.max(1, left) }).length : part.length;
       if (left <= 0) return false;
       at += 46 + zip.readUInt16LE(at + 28) + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
     }
-  } catch (err) { return !(err instanceof RangeError && err.code === 'ERR_BUFFER_TOO_LARGE'); }
-  return true;
+    return at === end;
+  } catch { return false; } // too big, or not an archive after all
 }
 
 /**
@@ -99,7 +104,7 @@ export async function extractBuffer(buffer, name) {
         }
       }
     } else if (type === 'docx') {
-      if (!opensWithin(buffer, MOST_OPENED)) return { ...base, error: 'It is too big once it is opened', text: '', chars: 0, title: name };
+      if (!opensWithin(buffer, MOST_OPENED)) return { ...base, error: 'It is too big once it is opened, or it is damaged', text: '', chars: 0, title: name };
       const mammoth = await import('mammoth');
       const { value } = await mammoth.extractRawText({ buffer });
       text = value || '';
