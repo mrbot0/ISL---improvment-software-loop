@@ -4,7 +4,7 @@ import { inferArea } from '../core/decisionNetwork.js';
 import { isListed, mayCall } from '../core/outbound.js';
 import { invalidateKnowledgeIndex } from '../context/knowledgeIndex.js';
 import { inspect } from '../core/untrusted.js';
-import { db, registerSchema } from '../db.js';
+import { db, registerSchema, whichDb } from '../db.js';
 import { addFeature, getFeature, getIteration, setFeatureStatus } from '../db_iteration.js';
 import { log } from '../logger.js';
 import { seal, unseal } from '../platform/secretBox.js';
@@ -240,7 +240,7 @@ function again(known, note) {
 }
 
 async function takeErrors(t, errors) {
-  const home = db;
+  const home = whichDb();
   let taken = 0;
   let fresh = 0;
   for (const e of errors) {
@@ -250,7 +250,7 @@ async function takeErrors(t, errors) {
     if (e.times < t.least || fresh >= NEW_ERRORS) continue;
     fresh++;
     const report = errorReport(e, e.known ?? await KINDS[t.kind].detail(t, e.key).catch(() => ({})), t.label);
-    if (home !== db) return taken;
+    if (home !== whichDb()) return taken;
     taken += take(t, 'error', report, '');
   }
   return taken;
@@ -288,11 +288,11 @@ function ready(trackerId) {
 }
 
 async function answerReady(t) {
-  const home = db;
+  const home = whichDb();
   let answered = 0;
   let wrong = null;
   for (const it of ready(t.id)) {
-    const settle = (state, note = null) => { if (home === db) db.prepare('UPDATE outside_items SET state = ?, note = ?, answered_at = ? WHERE id = ?').run(state, note, state === 'taken' ? null : Date.now(), it.id); };
+    const settle = (state, note = null) => { if (home === whichDb()) db.prepare('UPDATE outside_items SET state = ?, note = ?, answered_at = ? WHERE id = ?').run(state, note, state === 'taken' ? null : Date.now(), it.id); };
     try {
       const is = KINDS[t.kind];
       if (it.kind !== 'remark' && !t.close) { settle('done'); continue; }
@@ -315,7 +315,7 @@ const busy = new Set();
 async function look(t, { onlyAnswer = false } = {}) {
   if (busy.has(t.id)) return { taken: 0, answered: 0 };
   busy.add(t.id);
-  const home = db;
+  const home = whichDb();
   let taken = 0;
   let answered = 0;
   let wrong = null;
@@ -329,17 +329,17 @@ async function look(t, { onlyAnswer = false } = {}) {
       ({ read, note, stopped = false } = await followPages(t, is));
     }
     if (is.changes) answered = await followRequests({ ...t, since: rowOf(t.id).created_at });
-    if (!onlyAnswer && t.id && is.open) { const found = await is.open(t); if (home !== db) return { taken, answered }; taken += is.errors ? await takeErrors(t, found) : takeIssues(t, found); if (home !== db) return { taken, answered }; }
+    if (!onlyAnswer && t.id && is.open) { const found = await is.open(t); if (home !== whichDb()) return { taken, answered }; taken += is.errors ? await takeErrors(t, found) : takeIssues(t, found); if (home !== whichDb()) return { taken, answered }; }
     if (!onlyAnswer && t.requests) {
       const request = await is.requests.find(t, { head: WORK_BRANCH, base: BASE_BRANCH });
       const asks = request ? await is.requests.asks(t, request.number) : [];
-      if (home !== db) return { taken, answered };
+      if (home !== whichDb()) return { taken, answered };
       if (request) taken += takeRemarks(t, request.number, asks);
     }
     if (!is.changes && !is.pages) answered = await answerReady(t);
   } catch (err) { wrong = err; lg.warn(`${t.kind} ${t.place}: ${err.message}`); } finally { busy.delete(t.id); }
-  if (home === db && t.id && !stopped) db.prepare('UPDATE trackers SET last_at = ?, last_answer = ? WHERE id = ?').run(Date.now(), wrong ? String(wrong.message).slice(0, 200) : note, t.id);
-  if (home === db && (taken || answered)) emit('backlog.taken_in', { taken, answered });
+  if (home === whichDb() && t.id && !stopped) db.prepare('UPDATE trackers SET last_at = ?, last_answer = ? WHERE id = ?').run(Date.now(), wrong ? String(wrong.message).slice(0, 200) : note, t.id);
+  if (home === whichDb() && (taken || answered)) emit('backlog.taken_in', { taken, answered });
   if (wrong) throw wrong;
   return { taken, answered, ...(read ? { read } : {}) };
 }

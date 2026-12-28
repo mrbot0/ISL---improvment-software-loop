@@ -122,7 +122,9 @@ test('a page or a document written to stop ISL does not', async () => {
   const small = archive('word/document.xml', Buffer.from('<w:p/>'));
   const hidden = Buffer.from(small); hidden.writeUInt16LE(0, hidden.length - 12); // it says it holds nothing
   const moved = Buffer.concat([Buffer.from('MZ'), small]); // something was put before it
-  assert.deepEqual([small, hidden, moved].map((z) => opensWithin(z, 1_000_000)), [true, false, false]);
+  const twoCounts = Buffer.from(small); twoCounts.writeUInt16LE(2, twoCounts.length - 14); // two numbers that do not agree
+  const farther = Buffer.from(small); farther.writeUInt32LE(9, farther.length - 10); // the list is said to be elsewhere
+  assert.deepEqual([small, hidden, moved, twoCounts, farther].map((z) => opensWithin(z, 1_000_000)), [true, false, false, false, false]);
   assert.match((await extractBuffer(archive('word/document.xml', Buffer.alloc(120_000_000), 10), 'plan.docx')).error, /too big once it is opened/);
 });
 

@@ -34,5 +34,6 @@ const MAY_BE_MISSING = [
   /^\/api\/dashboard-config\.labels\./, /^\/api\/preferences\.prefs\./, /^\/api\/schedule\.lastRuns\./, /^\/api\/scope\.scope\.caps\./, /\.conflictingCommits\.[0-9a-f]+$/,
   /^\/api\/backlog\.\w+\.counts\./, /\.proposalsByStatus\./, /^\/api\/health\.ollama\./, /\.payload\.\w+$/,
   /^\/api\/inbox\.items\[\]\.(key|vars)$/, /^\/api\/managers\/today\.stuck\.advice\[\]\.what$/, /^\/api\/state\.managers\.record$/, /^\/api\/iterations\/:id\.plan\./,
+  /^\/api\/(state\.)?events\[\]\.\w+$/, // each kind of event has its own fields
 ];
 export const notSent = (fields) => [...fields].filter((f) => !MAY_BE_MISSING.some((re) => re.test(f))).sort();

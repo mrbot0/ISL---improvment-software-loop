@@ -1,7 +1,7 @@
 import { emit } from '../bus.js';
 import { invalidateKnowledgeIndex } from '../context/knowledgeIndex.js';
 import { inspect } from '../core/untrusted.js';
-import { db, inOneWrite } from '../db.js';
+import { db, inOneWrite, whichDb } from '../db.js';
 import { log } from '../logger.js';
 import './outsidePages.js';
 import { clean } from './trackerTalk.js';
@@ -24,10 +24,10 @@ const bad = (message, status = 400) => Object.assign(new Error(message), { statu
  * @returns {Promise<{read:number, note:string|null, stopped?:boolean}>}  `stopped`: the connection is no longer the one it was
  */
 export async function followPages(t, service) {
-  const home = db;
+  const home = whichDb();
   // Reading hundreds of pages takes minutes. Meanwhile another project can be opened, or this connection taken away or sent
   // somewhere else: what comes from the old place is not kept under the new one.
-  const same = () => home === db && !!db.prepare('SELECT 1 FROM trackers WHERE id = ? AND site = ? AND place = ? AND person IS ?').get(t.id, t.site, t.place, t.user ?? null);
+  const same = () => home === whichDb() && !!db.prepare('SELECT 1 FROM trackers WHERE id = ? AND site = ? AND place = ? AND person IS ?').get(t.id, t.site, t.place, t.user ?? null);
   const { items, whole, text } = await service.pages(t, MOST_PAGES);
   if (!same()) return { read: 0, note: null, stopped: true };
   const known = new Map(db.prepare('SELECT key, version FROM outside_pages WHERE tracker_id = ?').all(t.id).map((r) => [r.key, r.version]));

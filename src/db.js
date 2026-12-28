@@ -13,6 +13,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
  * active. Switching projects is just `openProjectDb(otherProjectsDbPath)`.
  */
 let _handle = null;
+let _path = null;
 
 export const db = new Proxy(
   {},
@@ -24,6 +25,12 @@ export const db = new Proxy(
     },
   },
 );
+
+/**
+ * Which database is open. For who waits for an answer from outside: `db` itself is always the same object, whatever
+ * project it leads to, and another project may have been opened while waiting.
+ */
+export const whichDb = () => _path;
 
 /** Schema initialisers other modules register (e.g. db_iteration.js). */
 const _schemaInits = [];
@@ -37,6 +44,7 @@ export function openProjectDb(dbPath) {
   closeProjectDb();
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   _handle = openDatabase(dbPath);
+  _path = dbPath;
   try {
     migrate(_handle, PROJECT_STEPS, `The database of this project (${dbPath})`);
     initCoreSchema();
@@ -74,6 +82,7 @@ export function closeProjectDb() {
       /* already closed */
     }
     _handle = null;
+    _path = null;
   }
 }
 

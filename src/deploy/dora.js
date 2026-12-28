@@ -1,4 +1,4 @@
-import { db, getSetting, setSetting } from '../db.js';
+import { db, getSetting, setSetting, whichDb } from '../db.js';
 import './deploymentsDb.js';
 import { git } from '../sandbox/worktree.js';
 import { iteration as cfg, AGENT_IDENTITY } from '../config.js';
@@ -313,7 +313,7 @@ async function verdictOn(dep, again) {
 }
 
 async function lookAtReleases(again) {
-  const home = db;
+  const home = whichDb();
   let breached = 0;
   let closed = 0;
   let open = [];
@@ -325,7 +325,7 @@ async function lookAtReleases(again) {
 
   for (const dep of open) {
     const verdict = await verdictOn(dep, again);
-    if (home !== db) break; // another project was opened while production was answering
+    if (home !== whichDb()) break; // another project was opened while production was answering
 
     if (verdict.breached) {
       db.prepare("UPDATE deployments SET bake_status = 'breached', breach_reason = ?, evidence_json = ? WHERE id = ?")

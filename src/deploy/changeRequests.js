@@ -1,7 +1,7 @@
 import { ACTIVE_PROJECT_ID, BASE_BRANCH, WORK_BRANCH } from '../config.js';
 import { changeDesk } from '../connect/trackers.js';
 import { serviceNow, STATE } from '../connect/serviceNow.js';
-import { db, registerSchema } from '../db.js';
+import { db, registerSchema, whichDb } from '../db.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { getProject } from '../platform/projects.js';
@@ -28,6 +28,7 @@ registerSchema(() => {
   CREATE TABLE IF NOT EXISTS change_requests (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     tracker_id    INTEGER NOT NULL,
+    register      TEXT NOT NULL,             -- the site and the group it was asked to
     key           TEXT NOT NULL,             -- its name there
     number        TEXT NOT NULL,             -- CHG0030012
     url           TEXT,
@@ -50,8 +51,9 @@ registerSchema(() => {
 const short = (sha) => String(sha).slice(0, 8);
 const bad = (message, status = 409) => Object.assign(new Error(message), { status });
 const moved = () => bad('Another project was opened meanwhile. Nothing was changed.');
-/** The last one of this connection: what another register approved says nothing here. */
-const latest = (desk) => { try { return db.prepare('SELECT * FROM change_requests WHERE tracker_id = ? ORDER BY id DESC LIMIT 1').get(desk.id) ?? null; } catch { return null; } };
+const registerOf = (desk) => `${desk.site}\n${desk.place}`;
+/** The last one asked to this register: what another one approved says nothing here, not even one this connection led to before. */
+const latest = (desk) => { try { return db.prepare('SELECT * FROM change_requests WHERE tracker_id = ? AND register = ? ORDER BY id DESC LIMIT 1').get(desk.id, registerOf(desk)) ?? null; } catch { return null; } };
 const waiting = (r) => !!r && ['asked', 'approved'].includes(r.state);
 
 /**
@@ -93,8 +95,10 @@ const HOLDS = 15 * 60_000; // the clock looks every ten
 const old = (r) => (Date.now() - (r.read_at ?? 0) > HOLDS ? `ServiceNow has not said lately whether ${r.number} is still approved: look again` : null);
 /** Before a release: what the register says now. When it does not answer, what it said a moment ago still holds. */
 export async function askBeforeRelease() {
+  const home = whichDb();
   const desk = changeDesk();
-  if (desk?.ask && latest(desk)?.state === 'approved') await lookAtRequests().catch((err) => lg.warn(`the register did not answer before a release: ${err.message}`));
+  if (desk?.ask && ['asked', 'approved', 'refused'].includes(latest(desk)?.state)) await lookAtRequests().catch((err) => lg.warn(`the register did not answer before a release: ${err.message}`));
+  if (home !== whichDb()) throw moved(); // who asked may release the other one, not this
 }
 /** The connection goes to another register: what was open in the one before is no longer followed, and counts for nothing. */
 export const leaveRequests = (trackerId) => db.prepare("UPDATE change_requests SET state = 'closed', closed_at = ?, note = 'the connection was moved to another register' WHERE tracker_id = ? AND state <> 'closed'").run(Date.now(), trackerId);
@@ -156,18 +160,18 @@ export const askForChange = ({ upTo = null, by }) => inTurn(async () => {
 });
 
 async function openOne(desk, { commits, target, by, type = desk.label, deploymentId = null }) {
-  const home = db;
+  const home = whichDb();
   const made = await serviceNow.ask(desk, { ...written(commits, target), type });
-  if (home !== db) throw moved(); // it stays open there, and nothing here knows of it
+  if (home !== whichDb()) throw moved(); // it stays open there, and nothing here knows of it
   const older = db.prepare("SELECT * FROM change_requests WHERE state IN ('asked', 'approved', 'refused')").all();
-  const { lastInsertRowid: id } = db.prepare('INSERT INTO change_requests (tracker_id, key, number, url, type, up_to, state, deployment_id, asked_by, asked_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(desk.id, made.key, made.number, made.url, type, target, deploymentId ? 'out' : 'asked', deploymentId, by, Date.now());
+  const { lastInsertRowid: id } = db.prepare('INSERT INTO change_requests (tracker_id, register, key, number, url, type, up_to, state, deployment_id, asked_by, asked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .run(desk.id, registerOf(desk), made.key, made.number, made.url, type, target, deploymentId ? 'out' : 'asked', deploymentId, by, Date.now());
   emit('deploy.change_request', { number: made.number, state: 'asked' });
   lg.info(`opened ${made.number} for ${commits.length} commit(s)`);
   // Where who approves is chosen by hand, the company may let it go no further: then a person sends it, there.
   let stopped = null;
   const sent = await serviceNow.send(desk, made.key, type).catch((err) => { stopped = err.message; });
-  if (home !== db) return;
+  if (home !== whichDb()) return;
   if (sent?.approved && !deploymentId) db.prepare("UPDATE change_requests SET state = 'approved', not_before = ?, not_after = ?, read_at = ? WHERE id = ?").run(sent.from, sent.until, Date.now(), id); // of a kind the company approved once for all
   if (stopped) db.prepare('UPDATE change_requests SET note = ? WHERE id = ?').run(`it was opened, but not sent to who approves: ${stopped}`, id);
   for (const r of older) {
@@ -203,10 +207,10 @@ export async function lookAtRequests() {
 
 /** What changed there comes here, and what happened here goes there. @returns how many moved on */
 export const followRequests = (desk) => inTurn(async () => {
-  const home = db;
+  const home = whichDb();
   let went = 0;
   const set = (r, state, note = null) => {
-    if (home !== db) throw moved();
+    if (home !== whichDb()) throw moved();
     went++;
     db.prepare('UPDATE change_requests SET state = ?, note = ?, closed_at = ? WHERE id = ?').run(state, note, state === 'closed' ? Date.now() : null, r.id);
     emit('deploy.change_request', { number: r.number, state });
@@ -219,13 +223,13 @@ export const followRequests = (desk) => inTurn(async () => {
     const commits = commitsBetween(dep.from_sha, dep.to_sha);
     if (!commits.length) continue;
     await openOne(desk, { commits, target: dep.to_sha, by: 'isl', type: desk.ask ? 'emergency' : desk.label, deploymentId: dep.id });
-    if (home !== db) throw moved();
+    if (home !== whichDb()) throw moved();
     went++;
   }
 
-  for (const r of db.prepare("SELECT * FROM change_requests WHERE tracker_id = ? AND state <> 'closed' ORDER BY id DESC LIMIT 20").all(desk.id)) {
+  for (const r of db.prepare("SELECT * FROM change_requests WHERE tracker_id = ? AND register = ? AND state <> 'closed' ORDER BY id DESC LIMIT 20").all(desk.id, registerOf(desk))) {
     const there = await serviceNow.read(desk, r.key);
-    if (home !== db) throw moved();
+    if (home !== whichDb()) throw moved();
     if (there.state === STATE.closed || (r.state === 'out' && there.state === STATE.canceled)) { set(r, 'closed'); continue; }
     if (r.state !== 'out') {
       db.prepare('UPDATE change_requests SET not_before = ?, not_after = ?, read_at = ? WHERE id = ?').run(there.from, there.until, Date.now(), r.id);
@@ -235,7 +239,7 @@ export const followRequests = (desk) => inTurn(async () => {
       continue;
     }
     await finish(r, there, set).catch((err) => {
-      if (home !== db) throw moved();
+      if (home !== whichDb()) throw moved();
       // The rules there are those of the company: what ISL may not close is closed by a person.
       db.prepare('UPDATE change_requests SET note = ? WHERE id = ?').run(`ServiceNow did not accept it: ${err.message}`, r.id);
       lg.warn(`${r.number}: ${err.message}`);
@@ -248,7 +252,7 @@ export const followRequests = (desk) => inTurn(async () => {
     const how = outcomeOf(dep);
     if (there.state < STATE.implement && !there.approved) { // released before anybody approved it
       const note = 'it is out, and nobody has approved it there yet: it can be closed only after that';
-      if (r.note !== note) { await serviceNow.note(desk, r.key, `Released to ${BASE_BRANCH} in ${short(r.up_to)}, before the approval.`); if (home === db) db.prepare('UPDATE change_requests SET note = ? WHERE id = ?').run(note, r.id); }
+      if (r.note !== note) { await serviceNow.note(desk, r.key, `Released to ${BASE_BRANCH} in ${short(r.up_to)}, before the approval.`); if (home === whichDb()) db.prepare('UPDATE change_requests SET note = ? WHERE id = ?').run(note, r.id); }
       return;
     }
     if (there.state === STATE.scheduled) await serviceNow.move(desk, r.key, STATE.implement, { work_notes: `Released to ${BASE_BRANCH} in ${short(dep?.to_sha ?? r.up_to)}.` });

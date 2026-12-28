@@ -1,5 +1,5 @@
 import { ACTIVE_PROJECT_ID, BASE_BRANCH } from '../config.js';
-import { db } from '../db.js';
+import { db, whichDb } from '../db.js';
 import { setFeatureStatus } from '../db_iteration.js';
 import { markUndone } from '../iteration/bisect.js';
 import { rejectedComesBack, undoesOthers } from '../iteration/takenBack.js';
@@ -40,10 +40,10 @@ export async function undoRelease(dep, { by }) {
   const linked = commits.map((c) => linkedElsewhere(db, ACTIVE_PROJECT_ID, c.iteration_id)).find(Boolean);
   if (linked) return no(`part of "${linked.title}", which is out in several projects together: undo it from its campaign`);
 
-  const home = db;
+  const home = whichDb();
   const done = await undoOnMain(commits.map((c) => c.sha), { by, override: true }, { follow: true });
   if (!done.ok) { lg.warn(`release #${dep.id} could not be undone: ${done.reason}`); return done; }
-  if (home !== db) return done; // another project was opened meanwhile: what is written below is not about it
+  if (home !== whichDb()) return done; // another project was opened meanwhile: what is written below is not about it
   db.prepare('UPDATE deployment_commits SET taken_back = 1 WHERE deployment_id = ?').run(dep.id);
   db.prepare('UPDATE deployments SET reverted_sha = ?, resolved_at = ? WHERE id = ?').run(done.sha, Date.now(), dep.id);
   db.prepare('UPDATE deployments SET undoes = ? WHERE id = (SELECT MAX(id) FROM deployments WHERE to_sha = ?)').run(dep.id, done.sha);

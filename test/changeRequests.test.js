@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import express from 'express';
 import { outside, TOKEN } from './outsideServer.js';
-import { db } from '../src/db.js';
+import { db, initCoreSchema, openProjectDb } from '../src/db.js';
 import { addFeature } from '../src/db_iteration.js';
 import { addTracker, changeTracker, lookAt } from '../src/connect/trackers.js';
 import { plan } from '../src/deploy/autoPromote.js';
@@ -229,6 +230,9 @@ test('an approval that was taken back there lets nothing out here', async () => 
   assert.match(heldByRequest(WORK), /CHG0001 was sent back or cancelled/);
 
   db.prepare("UPDATE change_requests SET state = 'approved', read_at = ?").run(Date.now() - 3_600_000);
+  answers[`GET ${TABLE}/id1`] = () => { openProjectDb(path.join(w.root, 'other.db')); initCoreSchema(); return { result: { sys_id: 'id1', number: 'CHG0001', state: '-2' } }; };
+  await assert.rejects(askBeforeRelease(), /Another project was opened meanwhile/, 'who asked may not release that one');
+  openProjectDb(path.join(w.root, 'p.db'));
   answers[`GET ${TABLE}/id1`] = 503;
   await askBeforeRelease();
   assert.match(heldByRequest(WORK), /has not said lately whether CHG0001 is still approved/, 'nobody knows, so it waits');
@@ -237,6 +241,7 @@ test('an approval that was taken back there lets nothing out here', async () => 
   assert.equal(heldByRequest(WORK), null);
   answers['GET /api/now/table/sys_user_group'] = { result: [{ sys_id: 'g2' }] };
   await changeTracker(t.id, { place: 'Another group', site: `http://${w.host}`, label: 'normal', token: TOKEN });
+  db.prepare("UPDATE change_requests SET state = 'approved', read_at = ?").run(Date.now()); // an answer of the one before, that arrives late
   assert.match(heldByRequest(WORK), /nobody has asked for one/, 'what another register approved says nothing');
 });
 

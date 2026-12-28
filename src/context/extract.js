@@ -46,7 +46,10 @@ export function opensWithin(zip, most) {
   let left = most;
   try {
     let at = zip.readUInt32LE(end + 16);
-    for (let n = zip.readUInt16LE(end + 10); n > 0; n--) {
+    const parts = zip.readUInt16LE(end + 10);
+    // On one disk, all its parts counted, and the list of them right before its end.
+    if (zip.readUInt32LE(end + 4) !== 0 || zip.readUInt16LE(end + 8) !== parts || parts === 0xffff || at + zip.readUInt32LE(end + 12) !== end) return false;
+    for (let n = parts; n > 0; n--) {
       const local = zip.readUInt32LE(at + 42);
       if (zip.readUInt32LE(at) !== 0x02014b50 || zip.readUInt32LE(local) !== 0x04034b50) return false;
       const size = zip.readUInt32LE(at + 20);
