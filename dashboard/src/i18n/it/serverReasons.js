@@ -404,4 +404,5 @@ export default {
   '{0} document(s) cannot be read: {1}': '{0} documento/i non si possono leggere: {1}',
   'ServiceNow has not said lately whether {0} is still approved: look again': 'ServiceNow non ha detto di recente se {0} è ancora approvata: guarda di nuovo',
   'the connection was moved to another register': 'il collegamento è stato spostato su un altro registro',
+  'another project was opened meanwhile: nothing was undone': 'nel frattempo è stato aperto un altro progetto: niente è stato annullato',
 };
