@@ -66,6 +66,7 @@ export const PAGES = [
         id: 'fleet', label: 'Agents', icon: 'agents', tabs: [
           tab('fleet', 'Agents', 'agents', 'the specialists and what each one is allowed to do'),
           tab('managers', 'Managers', 'managers', 'who supervises them and what they are saying'),
+          tab('skills', 'Skills', 'book', 'what the agents can open while they work, and who has what', 'code.read'),
           tab('research', 'Online research', 'globe', 'ask something of the agents that look online, and read what they found', 'code.read'),
         ],
       },

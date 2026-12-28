@@ -20,6 +20,7 @@ export const LONGEST = 20_000;
 /** How many guides an agent can open, beside what it always has in front of it. */
 export const MOST_GUIDES = 16;
 const LARGEST_FILE = 400_000;
+const PLAIN = /^\w[\w.-]*$/;
 const MOST_AGENTS = 300;
 
 /**
@@ -65,23 +66,30 @@ const agentFiles = (root) => list(root, 'agents').filter((e) => e.isFile() && e.
 const DEEP = 5, MOST_FOLDERS = 3000;
 const NOT_THERE = /^(\.git|node_modules|\.venv|venv|dist|build|__pycache__)$/;
 
-/** The folders with agents in the one a person named: the plugin itself, or anything that contains it. */
-export function findPlugins(folder) {
-  const said = String(folder ?? '').trim().replace(/^"(.*)"$/, '$1');
-  if (said === TEAM) return [{ root: TEAM, ...aboutPlugin(TEAM) }];
-  if (!said || !path.isAbsolute(said)) throw bad('Write the whole path of the folder of the plugin.');
-  if (!fs.statSync(said, { throwIfNoEntry: false })?.isDirectory()) throw bad('This folder is not there.');
+const said = (folder) => String(folder ?? '').trim().replace(/^"(.*)"$/, '$1');
+/** The folders `is` recognises in the one a person named: that one, or some below it. */
+function foldersIn(folder, is, whole) {
+  const start = said(folder);
+  if (!start || !path.isAbsolute(start)) throw bad(whole);
+  if (!fs.statSync(start, { throwIfNoEntry: false })?.isDirectory()) throw bad('This folder is not there.');
   const found = [];
-  let level = [path.resolve(said)], seen = 0;
+  let level = [path.resolve(start)], seen = 0;
   for (let depth = 0; depth <= DEEP && level.length; depth++) {
     const below = [];
     for (const dir of level) {
       if (++seen > MOST_FOLDERS) break;
-      if (agentFiles(dir).length && (depth === 0 || fs.existsSync(path.join(dir, '.claude-plugin', 'plugin.json')))) { found.push(dir); continue; }
+      if (is(dir, depth)) { found.push(dir); continue; }
       for (const e of list(dir)) if (e.isDirectory() && !NOT_THERE.test(e.name)) below.push(path.join(dir, e.name));
     }
     level = below;
   }
+  return found;
+}
+
+/** The folders with agents in the one a person named: the plugin itself, or anything that contains it. */
+export function findPlugins(folder) {
+  if (said(folder) === TEAM) return [{ root: TEAM, ...aboutPlugin(TEAM) }];
+  const found = foldersIn(folder, (dir, depth) => agentFiles(dir).length && (depth === 0 || fs.existsSync(path.join(dir, '.claude-plugin', 'plugin.json'))), 'Write the whole path of the folder of the plugin.');
   if (!found.length) throw bad('There are no agents in this folder: a plugin keeps them in “agents”, one file each.');
   return found.map((root) => ({ root, ...aboutPlugin(root) }));
 }
@@ -230,6 +238,8 @@ const guessCalls = ({ name, theme }) => {
 
 const plainName = (s) => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
 const LETTERS = { cicd: 'CI/CD', iac: 'IaC', finops: 'FinOps', graphql: 'GraphQL', ...Object.fromEntries(['api', 'ci', 'cd', 'ux', 'ui', 'sql', 'sast', 'dast', 'pr', 'sre', 'e2e', 'rca', 'qa', 'seo', 'aws', 'gcp', 'ai', 'llm', 'db', 'pdf', 'php'].map((w) => [w, w.toUpperCase()])) };
+/** What a person writes, as a name nobody else has to spell. */
+export const idOf = (name) => String(name ?? '').trim().slice(0, 120).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
 /** `ci-pipeline-engineer` as a person writes it. */
 export const nice = (id) => { const s = id.split(/[-_\s]+/).filter(Boolean).map((w) => (Object.hasOwn(LETTERS, w.toLowerCase()) ? LETTERS[w.toLowerCase()] : w)).join(' '); return s.charAt(0).toUpperCase() + s.slice(1); };
 /** One line, without the name of the plugin: here everybody knows where it comes from, and the plan reads this line. */
@@ -316,10 +326,32 @@ export function readPlugin(root) {
   return { root, ...about, agents: agents.sort((x, y) => x.name.localeCompare(y.name)), protocol, doneHere };
 }
 
+/* ------------------------------------ the skills ------------------------------------ */
+
+const pagesIn = (root, ...at) => list(root, ...at, 'references').filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => e.name.slice(0, -3)).filter((n) => PLAIN.test(n)).sort();
+/** The pages of a skill about one tool or language. */
+export const pagesOf = (root, skill) => pagesIn(root, 'skills', skill);
+/** What a skill of a plugin says of itself, in one line. */
+export const aboutSkill = (root, skill) => cut(String(readHead(readText(root, 'skills', skill, 'SKILL.md')).head.description ?? '').replace(/\s+/g, ' ').trim(), 200);
+
+/** The skills in a folder of this machine, wherever they are in it: each is a folder with a `SKILL.md`. Its programs are left there. */
+export function findSkills(folder) {
+  const found = foldersIn(folder, (dir) => list(dir).some((e) => e.isFile() && e.name === 'SKILL.md'), 'Write the whole path of the folder of the skills.');
+  if (!found.length) throw bad('There are no skills in this folder: each one is a folder with a file “SKILL.md”.');
+  return found.slice(0, MOST_AGENTS).map((root) => {
+    const { head, body } = readHead(readText(root, 'SKILL.md'));
+    return {
+      root, name: String(head.name || path.basename(root)), about: cut(String(head.description ?? '').replace(/\s+/g, ' ').trim(), 200), text: withoutTheirTools(body),
+      pages: Object.fromEntries(pagesIn(root).slice(0, MOST_GUIDES).map((p) => [p, withoutTheirTools(readHead(readText(root, 'references', `${p}.md`)).body)]).filter(([, t]) => t)),
+      programs: list(root, 'scripts').filter((e) => e.isFile()).length,
+    };
+  }).filter((s) => s.text);
+}
+
 /** One guide of the plugin (`skill`, or `skill/page`), as an agent reads it while it works. Null when it is not there any more. */
 export function readGuide(root, name) {
   const [skill, page, ...more] = String(name).split('/');
-  if (more.length || ![skill, page ?? skill].every((n) => /^\w[\w.-]*$/.test(n))) return null;
+  if (more.length || ![skill, page ?? skill].every((n) => PLAIN.test(n))) return null;
   const text = page === undefined ? readText(root, 'skills', skill, 'SKILL.md') : readText(root, 'skills', skill, 'references', `${page}.md`);
   return text === null ? null : withoutTheirTools(readHead(text).body);
 }

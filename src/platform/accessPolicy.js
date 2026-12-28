@@ -47,6 +47,7 @@ const RULES = [
   // Steering: who does the work, with which model, on what and when.
   [/^\/api\/agents\/[^/]+\/run$/, 'agents.run'],
   [/^\/api\/agents(\/|$)/, 'agents.write'],
+  [/^\/api\/skills(\/|$)/, 'agents.write'], // what is in a skill is told to an agent, like its instructions
   [/^\/api\/models(\/|$)/, 'models.write'],
   // What an advice does may need more than this: the route asks for that too.
   [/^\/api\/managers\/advice\/[^/]+$/, 'scope.write'],

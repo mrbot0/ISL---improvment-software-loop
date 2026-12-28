@@ -16,7 +16,7 @@ export const fromPlugin = (agent) => (agent.custom?.plugin?.ours ? null : agent.
 const OF_A_THEME = { backend: 'api', architecture: 'refactor' };
 export const metaOf = (agent) => AGENT_META[agent.id] ?? AGENT_META[OF_A_THEME[agent.custom?.theme] ?? agent.custom?.theme] ?? { icon: 'agents', tint: 'text-slate-300' };
 
-const flat = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const flat = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** The agents that answer to what was written and chosen. `from` is the name of a plugin, `isl`, or nothing. */
 export function pickAgents(agents, { text = '', trade = 'all', from = '' }) {
   const words = flat(text).split(/\s+/).filter(Boolean);

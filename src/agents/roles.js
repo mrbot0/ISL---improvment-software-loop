@@ -1,5 +1,4 @@
-import { customAgents, loopAgents, specialist } from './specialists.js';
-import { TEAM, readGuide } from './pluginFolder.js';
+import { customAgents, loopAgents } from './specialists.js';
 import { TRADE_GUIDES } from './teamWork.js';
 import { managerOf } from '../core/modelAssignments.js';
 
@@ -74,37 +73,6 @@ export function colleaguesOf(agent, tasks = []) {
   return [...new Set([...writersNear(agent), ...readers, ...tasks.map((t) => t.agent).filter(Boolean)])];
 }
 
-/* ------------------------------------ what it can still open ------------------------------------ */
-
+/** What it can still open while it works: the skills of its trade, and the ones it was given (`skills.js`). */
 export { TRADE_GUIDES };
-
-function guidesOf(id) {
-  if (Object.hasOwn(TRADE_GUIDES, id)) return { guides: TRADE_GUIDES[id], root: TEAM };
-  const a = specialist(id);
-  return a?.plugin && a.guides?.length ? { guides: a.guides, root: a.plugin.root } : null;
-}
-
-/** The tool that opens a guide on the trade of an agent; nothing for one that somebody wrote by hand. */
-export function guideTools(id) {
-  const a = guidesOf(id);
-  return a ? [{
-    type: 'function',
-    function: {
-      name: 'read_guide',
-      description: 'Open a guide on your trade, or one your instructions name; “skill/page” is its page about one tool or language. They are long: open one only when the work at hand needs it.',
-      parameters: { type: 'object', properties: { name: { type: 'string', enum: a.guides } }, required: ['name'] },
-    },
-  }] : [];
-}
-const MOST = 16_000;
-export function guideHandlers(id) {
-  const a = guidesOf(id);
-  return a ? {
-    read_guide: ({ name } = {}) => {
-      if (!a.guides.includes(name)) return `There is no guide "${name}". Choose one of: ${a.guides.join(', ')}.`;
-      const text = readGuide(a.root, name);
-      if (text === null) return 'The folder of the plugin is not there any more: go on without this guide, and say so in finish().';
-      return text.length > MOST ? `${text.slice(0, MOST)}\n\n(${text.length - MOST} more characters were not shown.)` : text;
-    },
-  } : {};
-}
+export { guideHandlers, guideTools } from './skills.js';

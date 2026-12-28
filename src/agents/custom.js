@@ -2,7 +2,8 @@ import { FIRST_THEME_OWNER, managerNames } from '../core/modelAssignments.js';
 import { THEMES } from '../core/scope.js';
 import { addAgent, db, getAgent } from '../db.js';
 import { takeOut } from '../platform/undo.js';
-import { MOST_GUIDES, ROLES } from './pluginFolder.js';
+import { MOST_GUIDES, ROLES, idOf } from './pluginFolder.js';
+import { forgetChoicesOf } from './skills.js';
 import { BUILT_IN } from './specialists.js';
 
 /**
@@ -19,7 +20,6 @@ const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const text = (v, most) => String(v ?? '').trim().slice(0, most);
 const globs = (v) => [...new Set((Array.isArray(v) ? v : []).map((g) => text(g, 200).replace(/\\/g, '/').replace(/^\.?\//, '')).filter((g) => g && !g.split('/').includes('..')))].slice(0, 40);
 
-export const idOf = (name) => text(name, 120).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
 const texts = (v, most) => (Array.isArray(v) ? v : []).map((x) => text(x, 200)).filter(Boolean).slice(0, most);
 const callsOf = (c) => (c && typeof c === 'object' ? { globs: texts(c.globs, 40), words: texts(c.words, 60), facts: texts(c.facts, 5), tags: texts(c.tags, 20) } : null);
 
@@ -56,5 +56,6 @@ export function removeAgent(id) {
   if (!agent.custom) throw bad('This agent comes with ISL: you can switch it off, not delete it.');
   const itself = takeOut(db, 'agents', 'id = ?', id);
   const versions = takeOut(db, 'agent_prompts', 'agent_id = ?', id);
-  return { deleted: itself.deleted, putBack: () => { itself.putBack(); versions.putBack(); } };
+  const skills = forgetChoicesOf(id);
+  return { deleted: itself.deleted, putBack: () => { itself.putBack(); versions.putBack(); skills.putBack(); } };
 }

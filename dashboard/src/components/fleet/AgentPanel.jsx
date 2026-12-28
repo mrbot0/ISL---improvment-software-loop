@@ -6,6 +6,7 @@ import { AgentState } from '../AgentCard.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { ago } from '../ui.jsx';
+import AgentSkills from './AgentSkills.jsx';
 import ModelChoice from './ModelChoice.jsx';
 import { decidedBy, whyModel } from './modelWords.js';
 import Conversation from '../runs/Conversation.jsx';
@@ -99,6 +100,10 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
           {isRunning && thought && <p className="border-l-2 border-emerald-700/60 pl-2 text-[12px] italic leading-relaxed text-slate-400">{thought}</p>}
           {!runs.length && <Quiet>{tr('No recent run of its own. Its work inside the improvement cycle is counted above.')}</Quiet>}
           <ul className="space-y-2.5">{runs.slice(0, 6).map((r) => <RunLine key={r.id} run={r} onRead={() => setReading(r.id)} />)}</ul>
+        </Part>
+
+        <Part title={tr('Skills it can open')}>
+          <AgentSkills agent={agent} toast={toast} />
         </Part>
 
         <Part title={trade === 'writes' ? tr('Objective and files') : tr('Objective')}>

@@ -1,5 +1,6 @@
 import { bus, emit } from '../bus.js';
 import { noteCalled } from '../agents/plugins.js';
+import { skillsInFront } from '../agents/skills.js';
 import { customAgents, specialist } from '../agents/specialists.js';
 import { suits } from '../agents/teamWork.js';
 import { invalidateKnowledgeIndex } from '../context/knowledgeIndex.js';
@@ -69,7 +70,7 @@ async function begin(job, who) {
     beginNote(job.id, who.id);
     say('searching');
     const { model } = readerFor(who.id, 'research');
-    answer = await job.look({ question: job.question, why: job.why, depth: job.depth, persona: specialist(who.id)?.text ?? '', model, signal: AbortSignal.any([job.stop.signal, limit]), step: say });
+    answer = await job.look({ question: job.question, why: job.why, depth: job.depth, persona: [specialist(who.id)?.text, skillsInFront(who.id)].filter(Boolean).join('\n\n'), model, signal: AbortSignal.any([job.stop.signal, limit]), step: say });
   } catch (err) {
     answer = job.stop.signal.aborted ? { state: 'stopped', note: String(job.stop.signal.reason?.message ?? 'somebody stopped it') }
       : { state: 'failed', note: limit.aborted ? 'it took too long' : String(err.message).slice(0, 300) };

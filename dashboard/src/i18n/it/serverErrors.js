@@ -404,4 +404,13 @@ export default {
   'Too many questions are waiting: try again when some are answered.': 'Ci sono troppe domande in attesa: riprova quando qualcuna avrà risposta.',
   'Nobody is looking for this any more.': 'Nessuno sta più cercando questa risposta.', 'This answer is not there any more.': 'Questa risposta non c\'è più.',
   'It takes the right to change the agents.': 'Serve il diritto di cambiare gli agenti.',
+  'This skill is not there any more.': 'Questa skill non c\'è più.', 'Give the skill a name.': 'Dai un nome alla skill.',
+  'Say in one line when it is needed: the agents choose from that line.': 'Scrivi in una riga quando serve: gli agenti scelgono da quella riga.',
+  'Write what an agent should know, in at least a couple of lines.': 'Scrivi che cosa deve sapere un agente, in almeno un paio di righe.',
+  'A skill can have {0} characters at most: what comes after is not read. Make two of it.': 'Una skill può avere al massimo {0} caratteri: quello che viene dopo non viene letto. Fanne due.',
+  'There is already a skill with this name.': 'C\'è già una skill con questo nome.',
+  'This skill comes with its agents: you can switch it off, or write another one.': 'Questa skill arriva insieme ai suoi agenti: puoi spegnerla, o scriverne un\'altra.',
+  '{0} would have more than {1} skills: it would no longer choose well. Take one away first.': '{0} avrebbe più di {1} skill: non sceglierebbe più bene. Prima togline una.',
+  'Choose at least one skill.': 'Scegli almeno una skill.', 'Write the whole path of the folder of the skills.': 'Scrivi il percorso completo della cartella delle skill.',
+  'There are no skills in this folder: each one is a folder with a file “SKILL.md”.': 'In questa cartella non ci sono skill: ognuna è una cartella con un file “SKILL.md”.',
 };

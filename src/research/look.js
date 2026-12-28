@@ -33,7 +33,7 @@ const READING = `You answer the question of a colleague ONLY from the pages belo
 Return ONLY JSON: {"answer": "", "findings": [{"says": "", "quote": "", "source": 1}], "open": [], "next": []}.`;
 
 /** What a researcher is told, piece by piece: the search sends these, and its page shows them. */
-export const researchPieces = (own) => [{ id: 'own', text: own ?? '' }, { id: 'judge', text: READING }, { id: 'data', text: DATA_RULE }, { id: 'language', text: languageRule() }].filter((p) => p.text);
+export const researchPieces = (own, skills = '') => [{ id: 'own', text: own ?? '' }, { id: 'skills', text: skills }, { id: 'judge', text: READING }, { id: 'data', text: DATA_RULE }, { id: 'language', text: languageRule() }].filter((p) => p.text);
 
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const bare = (s) => ` ${String(s ?? '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;

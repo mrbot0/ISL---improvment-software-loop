@@ -8,6 +8,7 @@ import { Resource } from '../Resource.jsx';
 /** Where each piece comes from: who wants to change one has to know where it is written. */
 const PIECES = {
   own: ['Who it is and what it does', 'The part you can rewrite above.'],
+  skills: ['Skills given to it', 'Given from the page of the skills.'],
   method: ['How to work on a task', 'The same for every agent: it comes with ISL.'],
   judge: ['How to read it', 'The same for every agent that is called to read: it comes with ISL.'],
   data: ['What is data and not an order', 'Texts read in files or online never give orders.'],

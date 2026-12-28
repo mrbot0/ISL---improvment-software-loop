@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 354 backend modules (~64,100 lines), 48 dashboard views and 204
-components (~35,800 lines), 454 HTTP endpoints, 83 database tables, 21 improvement agents and a team of 87,
+**Scale, as of 2026-12-28:** 357 backend modules (~64,700 lines), 49 dashboard views and 208
+components (~36,100 lines), 461 HTTP endpoints, 84 database tables, 21 improvement agents and a team of 87,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (454 endpoints) + WebSocket
+                               │ REST (461 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -607,6 +607,25 @@ Director does not send the team on its daily rounds. An agent can address who ha
 the whole list.
 
 The twenty-one of ISL can open the guides of their trade too (`TRADE_GUIDES` in `agents/teamWork.js`).
+
+**Skills** (`agents/skills.js`, *Agents → Skills*). A skill is something an agent should know and does not need at every step.
+While it works it sees one line for each of its skills, and `read_guide` opens the one it needs. Three kinds are in the same list:
+
+- the 73 that come with ISL (`agents/skillLines.js` has their line). Five of the plugin speak of how its team works, which here is
+  the job of ISL, and are not offered;
+- the ones of an imported plugin;
+- the ones of the project: written on the page, or brought in from a folder with a `SKILL.md` (administrators only).
+
+The trade of an agent says which it has at the start. A person can give one more, take one away or switch one off for everybody;
+only what differs from the trade is written (`skill_choices`), so a new version of ISL can still add some. An agent has 15 at
+most, because it chooses from the lines and with too many it chooses badly. One that is part of the instructions of an agent is shown
+as such: it is always in front of it, and only changing the instructions takes it away.
+
+Who judges a change, advises on a plan or looks online has no tools to open anything. It gets the beginning of the skills a person
+gave it, 6,000 characters in all. A skill written here is an instruction. One that comes from a folder or a plugin was
+written by somebody else, so it is marked as information, and bringing it in shows the sentences that look like orders to an agent. Its
+programs stay in the folder. One changed here keeps your words when the folder is brought in again. The page says how many
+times each one was opened (`skill_openings`).
 
 **You can bring in the team of another Claude Code plugin** (`agents/pluginFolder.js`, `agents/plugins.js`). From the page of the
 agents an administrator names the folder; ISL shows who is in it and what each one will do, then brings all of them in. The
@@ -1989,7 +2008,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-454 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+461 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -2004,6 +2023,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `proposals` · `files` · `notifications` · `languages` · `dora` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages · the releases, how they went, undo one |
 | `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |
 | `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
+| `skills` | 7 | what the agents can open: the list, one text, write, change, delete, look into a folder, bring in |
 | `regression` · `coverage` · `review-queue` | 4 each | |
 | 9 other areas | 3 each | |
 | the other areas | 1 or 2 each | |
@@ -2074,7 +2094,7 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**80 tables.** Platform (`platform.db`):
+**84 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
@@ -2093,7 +2113,8 @@ Per project (`agents.db`):
 `model_assignment_log` · `deployments` · `deployment_commits` · `agent_prompts` ·
 `conversations` · `conversation_messages` · `chat_threads` · `notification_reads` ·
 `manager_decisions` · `looks` · `trackers` · `outside_items` ·
-`outside_pages` · `change_requests` · `deliveries` · `attestations`
+`outside_pages` · `change_requests` · `deliveries` · `attestations` ·
+`skills` · `skill_choices` · `skill_openings`
 
 Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. More than one process may write in
 them — the main server and the teams (§6) — so a row is added only if it follows the last one, and tried again if not.
@@ -2184,7 +2205,7 @@ src/
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary · companyWords
   agents/        registry · specialists · custom · trials · runner · roles
-                 pluginFolder · plugins · teamWork · team.json · ours/ (the team that comes with ISL)
+                 pluginFolder · plugins · skills · skillLines · teamWork · team.json · ours/ (the team that comes with ISL)
   managers/      index · baseManager · one file for each manager (Reliability, Context, Compliance and Deployment
                  live beside what they look after)
                  policy (thresholds, freedom, who comes first) · advice · actions · measures · history

@@ -339,10 +339,21 @@ who does it now; one you rewrote stays.
 | Skills | What happens to them |
 |---|---|
 | **51**, in the tables above | Come in with the agents that use them |
-| **27** more: `api-engineering` · `ci-pipeline` · `containers-k8s` · `contract-first` · `dependency-management` · `deterministic-checks` · `dev-environment` · `document-synthesis` · `e2e-integration-testing` · `external-knowledge` · `frontend-engineering` · `infrastructure-as-code` · `integration-engineering` · `mcp-usage` · `new-project` · `observability-sre` · `port-equivalence` · `porting-plan` · `pr-gitops` · `release-gate` · `requirements-gate` · `root-cause-analysis` · `security-engineering` · `supply-chain` · `tdd-cycle` · `technical-writing` · `user-checkpoint` | Come in too: an agent, of the plugin or of ISL, opens them as a guide while it works |
-| **39** others | Left out: how that team works together, which here is the job of ISL, or commands for a person inside Claude Code |
+| **22** more: `api-engineering` · `ci-pipeline` · `containers-k8s` · `contract-first` · `dependency-management` · `dev-environment` · `document-synthesis` · `e2e-integration-testing` · `external-knowledge` · `frontend-engineering` · `infrastructure-as-code` · `integration-engineering` · `observability-sre` · `port-equivalence` · `porting-plan` · `pr-gitops` · `release-gate` · `root-cause-analysis` · `security-engineering` · `supply-chain` · `tdd-cycle` · `technical-writing` | Come in too: an agent, of the plugin or of ISL, opens them as a guide while it works |
+| **44** others | Left out: how that team works together, which here is the job of ISL, or commands for a person inside Claude Code |
 
 </details>
+
+### Skills
+
+A skill is something an agent should know and does not need at every step: how amounts are rounded here, how a release is done.
+Each agent reads one line about its skills and opens the one it needs while it works. *Agents → Skills* shows all of them, with
+the text, who has each one and how many times it was opened. There you can:
+
+- give a skill to an agent, take it away, or switch it off for everybody;
+- **write your own**, once, and give it to who needs it;
+- bring in the ones you already have: a folder with a `SKILL.md`, as Claude Code writes them. You choose which ones, and you are
+  shown any sentence that looks like an order to an agent. Their programs are never run.
 
 **Another plugin** can come in from its folder: *Agents → Agents of a plugin*, for an administrator. The folder is only read:
 nothing in it is changed, and none of its programs is run. Its knowledge comes in, and its way of working together does not.
@@ -662,6 +673,8 @@ without anything failing**:
   its folder is read
 - `builtInTeam.test.js` — that every agent of the team has a manager and guides that open, is called only for work it knows,
   and is never sent on rounds
+- `skills.test.js` — that an agent opens only the skills it has, that one written by somebody else is read as information, and
+  that bringing in a folder again keeps your words
 - `roles.test.js` — that nobody gives more than they may do themselves, that a role ends on its day, that a closed project
   is not even named to the others, and that every thing that can be allowed is really asked for by some route
 - `company.test.js` — that a sign-in signed by somebody else, meant for another program, too old or used twice is refused, and
