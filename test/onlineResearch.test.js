@@ -308,7 +308,7 @@ test('what comes from the web stays information, also when it becomes work to do
   // Whoever leaves it, and whatever it has read before: what is in there is information for who takes it.
   const left = listFeatures({ limit: 20 }).find((f) => /trusts the retry/.test(f.title));
   assert.deepEqual([left.source, isFromOutside(left.source)], ['agent', true]);
-  assert.deepEqual(['operator', 'coverage', 'issue', 'research', null].map(isFromOutside), [false, false, true, true, true]);
+  assert.deepEqual(['operator', 'coverage', 'issue', 'research', 'survey', 'flaky', null].map(isFromOutside), [false, false, true, true, true, true, true]);
 });
 
 test('what was found is told to who starts something that speaks of it, and comes out of the search', async () => {

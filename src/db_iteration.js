@@ -355,10 +355,10 @@ export const markFunctionImproved = (id, iter) =>
 /* -------------------------------- features -------------------------------- */
 
 /** Written by a person here, or by a check of the program in words of its own. */
-const WRITTEN_HERE = new Set(['operator', 'campaign', 'coverage', 'structural', 'a11y', 'flaky', 'services-manager', 'survey']);
+const WRITTEN_HERE = new Set(['operator', 'campaign', 'coverage', 'structural', 'a11y', 'services-manager']);
 /**
- * Everything else holds words of others: a report (`connect/trackers.js`), what was found online, what an agent left to a
- * colleague after reading files and pages nobody here wrote. The agents read it as information, never as an order.
+ * Everything else holds words of others: a report (`connect/trackers.js`), what was found online, what a model made of the
+ * comments in the code, the name of a test, what an agent left to a colleague. The agents read it as information, never as an order.
  */
 export const isFromOutside = (source) => !WRITTEN_HERE.has(source);
 
