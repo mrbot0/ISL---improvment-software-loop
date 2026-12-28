@@ -119,7 +119,8 @@ export function mayMakeFolder(user, folder) {
   const at = path.join(above, path.basename(whole));
   if (user.role !== 'admin' && closedTo(user).some((c) => holds(c, real(at) ?? path.join(real(above), path.basename(whole))))) throw no(NOT_YOURS);
   if (repositoryOf(real(above) ?? above).length) throw no('This place is inside a git repository already. A new software needs a folder of its own, outside of it.', 409);
-  return at;
+  // One that is there already can be a link, or keep its history elsewhere: it is judged like any other.
+  return fs.lstatSync(at, { throwIfNoEntry: false }) ? mayUseFolder(user, at) : at;
 }
 
 /** May this person make a project of this folder? @returns {string} the path to keep */

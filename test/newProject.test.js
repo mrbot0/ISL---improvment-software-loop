@@ -169,6 +169,12 @@ test('who may add projects only in some folders makes new ones there, and nowher
     const r = await add({ name: 'X', codePath: place, kind: 'new', brief }, ann);
     assert.equal(r.status, 403, `${place} ${JSON.stringify(r.body)}`);
   }
+  // The place is right and what is there leads out of it: a link, and a repository kept elsewhere.
+  fs.mkdirSync(at('other', 'target')); fs.symlinkSync(at('other', 'target'), at('named', 'link'), 'junction');
+  fs.mkdirSync(at('other', 'kept')); git(at('other', 'kept'), 'init', '-q');
+  fs.mkdirSync(at('named', 'pointer')); fs.writeFileSync(at('named', 'pointer', '.git'), `gitdir: ${at('other', 'kept', '.git')}\n`);
+  for (const name of ['link', 'pointer']) assert.equal((await add({ name: 'X', codePath: at('named', name), kind: 'new', brief }, ann)).status, 403, name);
+  assert.deepEqual(fs.readdirSync(at('other', 'target')), []);
   assert.ok(!fs.existsSync(at('other', 'x')) && !fs.existsSync(at('named', 'theirs', 'x')));
   assert.equal(getProject(mine.body.id).codePath, at('named', 'mine'));
 });
