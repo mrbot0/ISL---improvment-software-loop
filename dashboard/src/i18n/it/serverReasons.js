@@ -367,4 +367,7 @@ export default {
   'the limit of {0} for this month is reached': 'è stato raggiunto il limite di questo mese per {0}',
   'a name that stands for something hidden was left in the code in {0} file(s): {1}': 'nel codice è rimasto un nome che sta al posto di qualcosa di nascosto, in {0} file: {1}',
   'code of somebody else: {0}': 'codice di altri: {0}', 'the search stopped': 'la ricerca si è interrotta', 'it took too long': 'ci ha messo troppo',
+  'it is not known whether code of somebody else was copied: {0}': 'non si sa se è stato copiato codice di altri: {0}',
+  'the libraries are too many for the time given, and some were not read': 'le librerie sono troppe per il tempo a disposizione, e alcune non sono state lette',
+  '{0}: git does not show it as text, so no check could read it.': '{0}: git non lo mostra come testo, quindi nessun controllo ha potuto leggerlo.',
 };

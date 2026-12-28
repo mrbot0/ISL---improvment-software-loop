@@ -5,6 +5,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { projectRoots } from '../core/projectRoots.js';
 import { projectEnv } from '../core/projectEnv.js';
+import { countLines } from '../core/readDiff.js';
 import { signHead } from './signHead.js';
 import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } from '../config.js';
 
@@ -272,16 +273,11 @@ export async function stageProductAndDiff(dir) {
   // Not through `git()`. It trims, and a patch that ends with an empty line of context does not apply once
   // it has lost it; it stops at 1 MB, and a big change died there. `-z` gives the names as they are: an
   // accented one came back quoted, and every check that looked for that file did not find it.
-  const read = (...args) => gitAsync(['diff', '--cached', ...args], dir);
+  // Whoever uses git here may have other prefixes, colours or tools for it: every check reads this text, so it is always the same.
+  const read = (...args) => gitAsync(['-c', 'core.quotePath=off', 'diff', '--cached', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', ...args], dir);
   const [diff, names] = await Promise.all([read(), read('--name-only', '-z')]);
   const files = names.split('\0').filter(Boolean);
-  let additions = 0;
-  let deletions = 0;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+') && !line.startsWith('+++')) additions++;
-    else if (line.startsWith('-') && !line.startsWith('---')) deletions++;
-  }
-  return { diff, files, additions, deletions };
+  return { diff, files, ...countLines(diff) };
 }
 
 /**

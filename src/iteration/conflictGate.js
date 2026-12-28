@@ -1,3 +1,5 @@
+import { readDiff } from '../core/readDiff.js';
+
 /**
  * MARCATORI DI CONFLITTO IN UNA MODIFICA.
  *
@@ -17,9 +19,9 @@
  * e bloccarla non lo riparerebbe.
  */
 
-const MARKER = /^[+](<{7}|={7}|>{7})(\s|$)/;
+const MARKER = /^(<{7}|={7}|>{7})(\s|$)/;
 /** A name that stood for a person or a customer in front of a model outside (`core/mask.js`), and never became the value again. */
-const STAND_IN = /^[+].*\bMASKED_[A-Z]{2,8}_[0-9A-F]{6}\b/;
+const STAND_IN = /\bMASKED_[A-Z]{2,8}_[0-9A-F]{6}\b/;
 
 /**
  * @param {string} diff  diff unificato
@@ -27,11 +29,8 @@ const STAND_IN = /^[+].*\bMASKED_[A-Z]{2,8}_[0-9A-F]{6}\b/;
  */
 export function checkConflictMarkers(diff) {
   const findings = [];
-  let file = null;
-  for (const line of String(diff || '').split('\n')) {
-    if (line.startsWith('+++ b/')) { file = line.slice(6).trim(); continue; }
-    if (line.startsWith('+++ ') || line.startsWith('--- ')) continue;
-    if (MARKER.test(line) || STAND_IN.test(line)) findings.push({ file: file || '(unknown file)', line: line.slice(1, 40), standIn: !MARKER.test(line) });
+  for (const { path, added } of readDiff(diff)) {
+    for (const { text } of added) if (MARKER.test(text) || STAND_IN.test(text)) findings.push({ file: path || '(unknown file)', line: text.slice(0, 39), standIn: !MARKER.test(text) });
   }
   if (!findings.length) return { veto: false, findings, summary: 'no conflict markers' };
   const files = [...new Set(findings.map((f) => f.file))];

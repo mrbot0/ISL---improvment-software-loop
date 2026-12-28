@@ -10,7 +10,7 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 323 backend modules (~60,500 lines), 44 dashboard views and 200
+**Scale, as of 2026-12-28:** 324 backend modules (~60,500 lines), 44 dashboard views and 200
 components (~34,200 lines), 433 HTTP endpoints, 77 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
@@ -849,7 +849,11 @@ both are wired at the single choke point in `src/ollama.js` rather than at each 
   hardcoded password assignments, plus an **entropy heuristic** for vendor-less tokens
 - **Weakening changes** — `rejectUnauthorized: false`, `Math.random()` for security material,
   `eval`, shell interpolation, weak hashes, disabled security lint rules
-- **Removed controls** — an auth/ownership check deleted from a `-` line
+- **Removed controls** — an auth/ownership check that went out and did not come back
+- **Unreadable code** — a file of code that git was told not to show as text
+
+Every gate reads a change through `core/readDiff.js`, which counts the lines each block announces: a line of code that
+starts with `++` or `--` is code, not the name of a file.
 
 `safetyGate.js` covers destructive change: truncating a table, dropping a column, removing a
 migration.
@@ -1452,7 +1456,8 @@ dangerous one. `safeToPromote` is true only when nothing loosened.
   project, whatever its spaces and comments, and searched for the notices people leave when they copy: a licence, a
   copyright, the address of an answer on the web. What is found says the file, the line, the library and its licence. A
   licence that only wants its notice kept is written in the run; one that asks for more, or that nobody knows, waits for a
-  person, or refuses the change (*off / advisory / enforce*). *Secrets and licences* searches the whole project at once. It
+  person, or refuses the change (*off / advisory / enforce*). When the search failed or had no time for every library, the
+  run says so, and with *enforce* a person decides. *Secrets and licences* searches the whole project at once. It
   runs apart, so it does not slow ISL down. **What it cannot see:** code whose names were changed, and code of a project that
   is not installed here. No service that knows all the code of the world is asked, on purpose: it would have to be sent yours.
 - **Best-practices knowledge base** — rules across every supported language (including ABAP), with a
@@ -2008,7 +2013,7 @@ src/
                  machine (free disk, memory and load) · fileMemo (what was worked out from a file, until it changes)
                  modelPlace · modelContext · repetition · pace · runEstimate · modelComparison · modelOutcomes
                  browser (the one of this machine, without a window) · containerEngine · settingsFile · workQueue
-                 signing (the key of ISL) · attestation · controlsReport · controlFacts · version
+                 signing (the key of ISL) · attestation · controlsReport · controlFacts · version · readDiff
   iteration/     engine · planner · parallelImplementer · implementer · graders
                  securityGate · safetyGate · deadCode · contractDiff · changeBudget
                  blastRadius · impactRank · structuralScan · coverageScan · coverageRun

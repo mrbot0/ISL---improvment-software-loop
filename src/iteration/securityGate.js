@@ -1,3 +1,6 @@
+import { readDiff, unshown } from '../core/readDiff.js';
+import { isCodeLanguage, languageOf } from '../languages.js';
+
 /**
  * DETERMINISTIC SECURITY GATE (ISL_IMPROVE §1 & §6).
  *
@@ -101,20 +104,8 @@ export function highEntropyLiterals(addedText, limit = 3) {
 }
 
 function walkDiff(diff) {
-  const files = [];
-  let cur = null;
-  for (const line of String(diff).split('\n')) {
-    const mf = line.match(/^\+\+\+ b\/(.+)$/);
-    if (mf) {
-      cur = { file: mf[1] === 'dev/null' ? null : mf[1], added: [], removed: [] };
-      if (cur.file) files.push(cur);
-      continue;
-    }
-    if (!cur) continue;
-    if (line.startsWith('+') && !line.startsWith('+++')) cur.added.push(line.slice(1));
-    else if (line.startsWith('-') && !line.startsWith('---')) cur.removed.push(line.slice(1));
-  }
-  return files;
+  const textOf = (list) => list.map((l) => l.text);
+  return readDiff(diff).map((f) => ({ file: f.path, gone: f.isGone, added: textOf(f.added), removed: textOf(f.removed) }));
 }
 
 /**
@@ -124,7 +115,13 @@ export function scanDiff(diff) {
   const findings = [];
   if (!diff || !diff.trim()) return { findings, veto: false, summary: 'No changes to scan.' };
 
-  for (const f of walkDiff(diff)) {
+  // Code nobody could read is not code without problems.
+  for (const file of unshown(diff)) {
+    if (isCodeLanguage(languageOf(file))) findings.push({ severity: 'critical', kind: 'unreadable-code', file, message: `${file}: git does not show it as text, so no check could read it.` });
+  }
+
+  const walked = walkDiff(diff);
+  for (const f of walked) {
     const isTest = f.file && TEST_FILE.test(f.file);
     const addedText = f.added.join('\n');
 
@@ -146,12 +143,13 @@ export function scanDiff(diff) {
       findings.push({ severity: rule.sev, kind: rule.kind, file: f.file, message: `${f.file}: ${rule.msg}.` });
     }
 
-    // Security controls removed (in a non-test file) and NOT re-added.
+    // Security controls removed (in a non-test file) and NOT re-added. What was in a file taken away may be in another one now.
     if (!isTest) {
+      const now = f.gone ? walked.flatMap((x) => x.added).join('\n') : addedText;
       for (const removed of f.removed) {
         // Match against the CODE on the line, not its rendered prose — see `codeOnly`.
         const m = codeOnly(removed).match(REMOVED_GUARD_RE);
-        if (m && !new RegExp(`\\b${m[1]}\\b`, 'i').test(addedText)) {
+        if (m && !new RegExp(`\\b${m[1]}\\b`, 'i').test(now)) {
           findings.push({ severity: 'critical', kind: 'weakened-security', file: f.file, message: `${f.file}: removes a security control ("${m[1]}") — refuses to weaken security.` });
           break; // one per file is enough
         }

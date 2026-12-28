@@ -101,6 +101,7 @@ export function GateRecord({ gates, detail }) {
       {cop && (
         <Panel title={tr('Did somebody else write it?')} note={cop.mode === 'enforce' ? tr('If the licence does not allow it, the change is undone') : tr('If the licence does not allow it, a person decides')}>
           {!cop.checked && <p className="text-[12px] text-amber-300">{tr('The libraries could not be read: {why}', { why: say(cop.reason) })}</p>}
+          {cop.checked && cop.cut && <p className="text-[12px] text-amber-300">{tr('The libraries are too many for one search: some were not read.')}</p>}
           {cop.found.length + cop.marks.length ? <CopiedList found={cop.found} marks={cop.marks} />
             : cop.checked && <p className="text-[12px] text-slate-300">{tr('Nothing the same was found in {n} libraries.', { n: cop.packages })}</p>}
         </Panel>

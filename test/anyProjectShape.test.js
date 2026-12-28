@@ -22,7 +22,7 @@ const { diffContracts, snapshotContract } = await import('../src/iteration/contr
 const { auditFrontend } = await import('../src/iteration/frontendAudit.js');
 const { isTestPath, repoShape } = await import('../src/core/projectRoots.js');
 
-test.after(() => { closeProjectDb(); fs.rmSync(tmp, { recursive: true, force: true }); });
+test.after(() => { closeProjectDb(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
 
 function project(name, files) {
   const root = path.join(tmp, name);

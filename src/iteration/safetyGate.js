@@ -1,3 +1,5 @@
+import { readDiff } from '../core/readDiff.js';
+
 /**
  * DETERMINISTIC SAFETY GATE (ISL_IMPROVE §6 — "do no harm", beyond security).
  *
@@ -37,38 +39,27 @@ const DISABLE = [
   { kind: 'disable-healthcheck', re: /health(?:check)?\b[^\n]*(?:=\s*false|disabled|\.disable\()/i, msg: 'disables a health check' },
 ];
 
-function walk(diff) {
-  const files = [];
-  let cur = null;
-  for (const line of String(diff).split('\n')) {
-    const mf = line.match(/^\+\+\+ b\/(.+)$/);
-    if (mf) { cur = { file: mf[1] === 'dev/null' ? null : mf[1], added: [] }; if (cur.file) files.push(cur); continue; }
-    if (cur && line.startsWith('+') && !line.startsWith('+++')) cur.added.push(line.slice(1));
-  }
-  return files;
-}
-
 /** @returns {{ findings, veto, summary }} */
 export function scanSafety(diff) {
   const findings = [];
   if (!diff || !diff.trim()) return { findings, veto: false, summary: 'No changes to scan.' };
 
-  for (const f of walk(diff)) {
-    const lenient = f.file && LENIENT_FILE.test(f.file);
-    const text = f.added.join('\n');
+  for (const { path: file, added } of readDiff(diff)) {
+    const lenient = file && LENIENT_FILE.test(file);
+    const text = added.map((l) => l.text).join('\n');
 
     if (!lenient) {
       for (const rule of DESTRUCTIVE) {
-        if (rule.re.test(text)) findings.push({ severity: 'critical', kind: rule.kind, file: f.file, message: `${f.file}: ${rule.msg}.` });
+        if (rule.re.test(text)) findings.push({ severity: 'critical', kind: rule.kind, file, message: `${file}: ${rule.msg}.` });
       }
       const m = FS_RECURSIVE.exec(text);
       if (m) {
         const target = (m[1] || m[2] || '').trim();
-        if (!TEMP_PATH.test(target)) findings.push({ severity: 'critical', kind: 'fs-recursive-delete', file: f.file, message: `${f.file}: recursively deletes a non-temp path (${target.slice(0, 40)}).` });
+        if (!TEMP_PATH.test(target)) findings.push({ severity: 'critical', kind: 'fs-recursive-delete', file, message: `${file}: recursively deletes a non-temp path (${target.slice(0, 40)}).` });
       }
     }
     for (const rule of DISABLE) {
-      if (rule.re.test(text)) findings.push({ severity: 'high', kind: rule.kind, file: f.file, message: `${f.file}: ${rule.msg}.` });
+      if (rule.re.test(text)) findings.push({ severity: 'high', kind: rule.kind, file, message: `${file}: ${rule.msg}.` });
     }
   }
 

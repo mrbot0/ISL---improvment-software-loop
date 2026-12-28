@@ -95,9 +95,12 @@ function clean(body, old) {
   if (header && !/^[\w-]{1,60}$/.test(header)) throw bad('This is not the name of a header.');
   const typed = String(body.key ?? '').trim();
   if (/[^\x20-\x7e]/.test(typed)) throw bad('The key holds a character that no key has.');
-  const moved = old && new URL(old.address).host !== url.host;
-  // Or whoever changes the address would be sent the key of the old one.
-  if (moved && old.key && !typed) throw bad('The address leads to another computer: write the key again.');
+  // Or whoever changes the address would be sent the key of the old one, or read it on the way.
+  const was = old && new URL(old.address);
+  if (was && old.key && !typed) {
+    if (was.host !== url.host) throw bad('The address leads to another computer: write the key again.');
+    if (inTheClear(url.href) && !inTheClear(old.address)) throw bad('With this address the key would be sent without encryption: write it again.');
+  }
   const key = typed ? seal(typed) : old?.key ?? null;
   if (kind === 'splunk' && !key) throw bad('Splunk wants a key.');
   return { kind, name, address: url.href, sends, header: header || null, key, on: body.on ?? old?.on ?? true };
@@ -214,8 +217,10 @@ export async function tryForwarding(id) {
   } catch (err) { return { ok: false, error: err.message }; }
 }
 
+/** Nobody waits for it: what goes wrong is in the log, and on the page. */
+export const forwardSoon = () => { forward().catch((err) => lg.error(`forwarding stopped: ${err.message}`)); };
+
 export function startForwarding() {
-  const go = () => forward().catch((err) => lg.error(`forwarding stopped: ${err.message}`));
-  setTimeout(go, 20_000).unref();
-  setInterval(go, EVERY_MS).unref();
+  setTimeout(forwardSoon, 20_000).unref();
+  setInterval(forwardSoon, EVERY_MS).unref();
 }

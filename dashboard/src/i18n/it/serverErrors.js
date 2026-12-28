@@ -377,4 +377,5 @@ export default {
   'No more than {0} destinations.': 'Non più di {0} destinazioni.', 'This destination is not there any more.': 'Questa destinazione non c\'è più.',
   'The record does not reach {0}': 'Il registro non arriva a {0}', 'the change copies code of somebody else': 'la modifica copia codice di altri',
   'copied-code veto — {0}. Write it again without copying, or ask a person who can decide on the licence.': 'fermata: {0}. Va riscritta senza copiare, oppure chiedete a chi può decidere sulla licenza.',
+  'With this address the key would be sent without encryption: write it again.': 'Con questo indirizzo la chiave partirebbe senza cifratura: scrivetela di nuovo.',
 };

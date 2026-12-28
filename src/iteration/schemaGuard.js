@@ -18,6 +18,7 @@
  */
 
 /** Schema files whose model fields map to real database columns. */
+import { readDiff } from '../core/readDiff.js';
 import { changedPaths } from './changedLines.js';
 
 const SCHEMA_FILE = /\.prisma$/i;
@@ -35,30 +36,20 @@ const MIGRATION_FILE = /(^|\/)(migrations?|migrate)\//i;
 export function addedSchemaFields(diff = '') {
   const out = [];
   const removed = new Set();
-  let file = null;
+  const schemas = readDiff(diff).filter((f) => f.path && SCHEMA_FILE.test(f.path));
 
   // First pass: field names this diff also DELETES. Prisma models get re-aligned whenever a field
   // is added — adding one long name re-indents the whole block — so a naive read of the `+` lines
   // reports every field in the model as new. Only names that appear on the added side and nowhere
   // on the removed side are actually new. (Verified against run #91: without this the guard named
   // `id`, `name` and `handle` alongside the one field that was genuinely added.)
-  for (const line of String(diff).split('\n')) {
-    const f = /^\+\+\+ b\/(.+)$/.exec(line);
-    if (f) { file = f[1]; continue; }
-    if (!file || !SCHEMA_FILE.test(file)) continue;
-    if (!line.startsWith('-') || line.startsWith('---')) continue;
-    const m = /^([A-Za-z_]\w*)\s+/.exec(line.slice(1).trim());
-    if (m) removed.add(`${file}:${m[1]}`);
+  for (const f of schemas) for (const { text } of f.removed) {
+    const m = /^([A-Za-z_]\w*)\s+/.exec(text.trim());
+    if (m) removed.add(`${f.path}:${m[1]}`);
   }
 
-  file = null;
-  for (const line of String(diff).split('\n')) {
-    const f = /^\+\+\+ b\/(.+)$/.exec(line);
-    if (f) { file = f[1]; continue; }
-    if (!file || !SCHEMA_FILE.test(file)) continue;
-    if (!line.startsWith('+') || line.startsWith('+++')) continue;
-
-    const body = line.slice(1).trim();
+  for (const { path: file, added } of schemas) for (const { text } of added) {
+    const body = text.trim();
     if (!body || body.startsWith('//') || body.startsWith('@@') || body.startsWith('}') || body.startsWith('{')) continue;
     // `name Type ...` — a scalar field. A relation names a model type and carries `@relation`, and
     // a list (`Item[]`) is likewise virtual.

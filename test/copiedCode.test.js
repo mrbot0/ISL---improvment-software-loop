@@ -7,7 +7,7 @@ import { tempDir } from './tempDir.js';
 await import('../src/db_iteration.js');
 const { openProjectDb, closeProjectDb } = await import('../src/db.js');
 const { classifyChange } = await import('../src/core/reviewQueue.js');
-const { checkCopied, copiedInProject, copiedMode, piecesOf, setCopiedMode } = await import('../src/iteration/copiedCode.js');
+const { checkCopied, copiedInProject, copiedMode, copiedToDecide, piecesOf, setCopiedMode } = await import('../src/iteration/copiedCode.js');
 
 /** Code that a library has too, and the marks a copy leaves. */
 openProjectDb(path.join(tempDir('copied-db'), 'project.db'));
@@ -109,6 +109,13 @@ test('the whole project can be searched, one search at a time', async () => {
 });
 
 test('a person decides on a licence, whatever the agent has earned', () => {
+  // A search that did not see everything is not a change without copies.
+  const half = { serious: null, missed: 'the search stopped' };
+  assert.equal(copiedToDecide({ ...half, mode: 'advisory' }), null);
+  assert.match(copiedToDecide({ ...half, mode: 'enforce' }), /^it is not known .*: the search stopped$/);
+  assert.equal(copiedToDecide({ ...half, serious: 'code of somebody else: a.js', mode: 'enforce' }), 'code of somebody else: a.js');
+  assert.equal(copiedToDecide({ serious: null, missed: null, mode: 'enforce' }), null);
+  assert.equal(copiedToDecide(null), null);
   const d = classifyChange({ agent: 'quality', copied: 'code of somebody else: a.js (tally, GPL-3.0-only)' });
   assert.equal(d.decision, 'review');
   assert.ok(d.reasons.some((r) => r.startsWith('code of somebody else')));

@@ -65,7 +65,7 @@ import { checkChangeBudget } from './changeBudget.js';
 import { checkIntentPreserved } from './intentGate.js';
 import { checkSchemaMigrations } from './schemaGuard.js';
 import { checkScope, scopeGateMode } from './scopeGate.js';
-import { checkCopied, copiedMode } from './copiedCode.js';
+import { checkCopied, copiedMode, copiedToDecide } from './copiedCode.js';
 import { checkConflictMarkers } from './conflictGate.js';
 import { diffContracts, snapshotContract } from './contractDiff.js';
 import { newDuplicateMembers } from './staticAnalysis.js';
@@ -988,7 +988,8 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         copied = { ...await checkCopied(diffInfo.diff, { sandbox }), mode: copiedMode() };
         updateIteration(iterationId, { copiedJson: JSON.stringify(copied) });
         if (copied.serious) lg.warn(copied.serious, { runId: iterationId });
-        else lg.info(copied.checked ? `copied code: ${copied.found.length} piece(s) with a licence that allows it, ${copied.packages} package(s) read` : `copied code: not searched, ${copied.reason}`, { runId: iterationId });
+        else if (copied.missed) lg.warn(`it is not known whether code of somebody else was copied: ${copied.missed}`, { runId: iterationId });
+        else lg.info(`copied code: ${copied.found.length} piece(s) with a licence that allows it, ${copied.packages} package(s) read`, { runId: iterationId });
         if (copied.serious && copied.mode === 'enforce') {
           throw new Refused('the change copies code of somebody else', `copied-code veto — ${copied.serious}. Write it again without copying, or ask a person who can decide on the licence.`);
         }
@@ -1107,7 +1108,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null } =
         enqueueReview({
           iterationId, agent: dominantAgent, area, title: batchPlan.title, commitSha, blast,
           filesChanged: diffInfo.files.length, additions: diffInfo.additions, deletions: diffInfo.deletions,
-          files: committedPaths(commitSha), contract, plannedBreaking: regRes?.declared ?? [], copied: copied?.serious ?? null,
+          files: committedPaths(commitSha), contract, plannedBreaking: regRes?.declared ?? [], copied: copiedToDecide(copied),
         });
       } catch (e) { lg.warn?.(`review-queue enqueue failed: ${e.message}`, { runId: iterationId }); }
 

@@ -148,6 +148,10 @@ test('the key of one address does not follow to another, and what makes no sense
   assert.throws(() => changeForwarding(d.id, { address: 'https://elsewhere.example.com' }, 'boss'), /write the key again/);
   assert.equal(changeForwarding(d.id, { name: 'Other', on: false }, 'boss').name, 'Other');
   assert.ok(!JSON.stringify(getPlatformSetting('forwarding')).includes('k1'));
+  const far = addForwarding({ kind: 'json', name: 'Far', address: 'https://siem.example.com:8443/a', key: 'k3', sends: ['audit'], on: false }, 'boss');
+  assert.throws(() => changeForwarding(far.id, { address: 'http://siem.example.com:8443/a' }, 'boss'), /without encryption/);
+  assert.equal(changeForwarding(far.id, { address: 'http://siem.example.com:8443/a', key: 'k4' }, 'boss').inTheClear, true, 'who writes the key again knows');
+  removeForwarding(far.id, 'boss');
   assert.ok(!listAudit(3).some((r) => String(r.detail).includes('k1')));
   audit('while.off');
   await forward();

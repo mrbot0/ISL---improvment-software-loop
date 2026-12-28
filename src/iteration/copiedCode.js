@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { REPO_ROOT } from '../config.js';
 import { licenceKind } from '../core/licences.js';
+import { readDiff } from '../core/readDiff.js';
 import { gitBin } from '../core/resolveBin.js';
 import { getSetting, setSetting } from '../db.js';
 import { familyOf } from './copiedSearch.js';
@@ -20,6 +21,9 @@ import { familyOf } from './copiedSearch.js';
  *   advisory  what is found is written in the run; a person decides when the licence asks for something serious
  *   enforce   the change is refused in that case
  *
+ * A search that failed, or that had no time to read every library, does not say that nothing was copied: the run says so,
+ * and with `enforce` a person decides then too.
+ *
  * What it cannot see: code of a project that is not installed here. A public index of the code of the world would find
  * more, and would have to be sent the code.
  */
@@ -35,24 +39,13 @@ export function setCopiedMode(mode) {
 export function piecesOf(diff) {
   const added = [];
   const removed = [];
-  let file = null;
-  let old = null;
-  let line = 0;
-  let block = null;
-  for (const raw of String(diff || '').split(/\r?\n/)) {
-    if (raw.startsWith('--- ')) { old = raw.slice(4).replace(/\t.*$/, '').replace(/^[ab]\//, ''); block = null; continue; }
-    if (raw.startsWith('+++ ')) { const p = raw.slice(4).replace(/\t.*$/, ''); file = p === '/dev/null' ? null : p.replace(/^[ab]\//, ''); block = null; continue; }
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(raw);
-    if (hunk) { line = Number(hunk[1]); block = null; continue; }
-    if (raw.startsWith('+') && file) {
-      if (!block) added.push(block = { file, line, text: '' });
-      block.text += `${raw.slice(1)}\n`;
-      line++;
-    } else if (raw.startsWith('-')) {
-      const name = old === '/dev/null' ? file : old;
-      const last = removed.at(-1);
-      if (last?.file === name) last.text += `${raw.slice(1)}\n`; else if (name) removed.push({ file: name, text: `${raw.slice(1)}\n` });
-    } else if (raw.startsWith(' ') || raw === '') { line++; block = null; }
+  for (const f of readDiff(diff)) {
+    if (f.removed.length) removed.push({ file: f.path, text: f.removed.map((l) => `${l.text}\n`).join('') });
+    let block = null;
+    f.added.forEach(({ line, text }, i) => {
+      if (!block || line !== f.added[i - 1].line + 1) added.push(block = { file: f.path, line, text: '' });
+      block.text += `${text}\n`;
+    });
   }
   return { added, removed };
 }
@@ -111,7 +104,8 @@ function serious({ found, marks }) {
 
 /**
  * @param {string} diff  @param {{sandbox?: string, root?: string, home?: string, mostMs?: number}} where  `root`: the project as it is installed
- * @returns {Promise<{checked:boolean, reason?:string, found:object[], marks:object[], packages:number, files:number, cut:boolean, serious:string|null}>}
+ * @returns {Promise<{checked:boolean, reason?:string, found:object[], marks:object[], packages:number, files:number, cut:boolean, serious:string|null, missed:string|null}>}
+ *   `missed`: why it cannot say that nothing was copied
  */
 export async function checkCopied(diff, { sandbox = REPO_ROOT, root = REPO_ROOT, home, mostMs = 45_000 } = {}) {
   const { added, removed } = piecesOf(diff);
@@ -119,11 +113,14 @@ export async function checkCopied(diff, { sandbox = REPO_ROOT, root = REPO_ROOT,
   try {
     const { found, packages, files, cut } = await search({ pieces: added, before: removed, root, home, mostMs });
     const result = { checked: true, found: withKind(found), marks, packages, files, cut };
-    return { ...result, serious: serious(result) };
+    return { ...result, serious: serious(result), missed: cut ? 'the libraries are too many for the time given, and some were not read' : null };
   } catch (err) {
-    return { checked: false, reason: err.message, found: [], marks, packages: 0, files: 0, cut: false, serious: serious({ found: [], marks }) };
+    return { checked: false, reason: err.message, found: [], marks, packages: 0, files: 0, cut: false, serious: serious({ found: [], marks }), missed: err.message };
   }
 }
+
+/** What a person has to decide before this change goes on, or null. */
+export const copiedToDecide = (c) => c?.serious ?? (c?.missed && c.mode === 'enforce' ? `it is not known whether code of somebody else was copied: ${c.missed}` : null);
 
 const NOT_WRITTEN_HERE = /(^|\/)(node_modules|vendor|third_party|dist|build|coverage)\//;
 /** The whole project, when somebody asks: what was there before ISL arrived. */
