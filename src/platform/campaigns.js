@@ -49,11 +49,11 @@ function stateOf(part) {
 }
 
 const SHOWN = { waiting: 'waiting', working: 'working', failed: 'failed', stopped: 'stopped' };
-function shownPart(part, user) {
+function shownPart(part, user, before) {
   const s = part.feature_id && part.status !== 'waiting' ? stateOf(part) : { runs: [], reason: null };
   return {
     id: part.id, projectId: part.project_id, name: nameOf(part.project_id), text: part.text,
-    status: SHOWN[part.status] ?? s.status, reason: part.reason, tries: part.tries, tryAfter: part.try_after, reviewId: s.reviewId ?? null,
+    status: SHOWN[part.status] ?? s.status, reason: before ?? part.reason, tries: part.tries, tryAfter: part.try_after, reviewId: s.reviewId ?? null,
     runs: s.runs.map(({ id, title, status, files, additions, deletions, undone }) => ({ id, title, status, files, additions, deletions, undone: !!undone })),
     may: { read: mayIn(user, part, 'code.read'), decide: s.status === 'review' && mayIn(user, part, 'review.decide'), work: mayIn(user, part, 'loop.run'), release: mayIn(user, part, 'deploy.promote'), undo: mayIn(user, part, 'deploy.revert') },
   };
@@ -61,19 +61,32 @@ function shownPart(part, user) {
 const mayIn = (user, part, capability) => can(part.project_id, user, capability);
 const READY = new Set(['landed', 'nothing', 'released']);
 
+const AFTER = 'It comes after one that failed.';
+
+/** What went wrong, by project: the ones this person may not look at have no name and no reason. */
+const notes = (list) => (list.length ? JSON.stringify(list) : null);
+function wentWrong(c, user) {
+  const list = JSON.parse(c.reason || '[]').flatMap(({ project, text, stuck }) => {
+    if (!user || !mayIn(user, { project_id: project }, 'project.read')) return [stuck ? 'In a project you may not see, the change went out and could not be taken back.' : 'In a project you may not see, something went wrong.'];
+    return [...(stuck ? [`${nameOf(project)}: It went out and could not be taken back.`] : []), `${nameOf(project)}: ${text}`];
+  });
+  return [...new Set(list)].join(' · ') || null;
+}
+
 /** A person sees the parts in the projects they may look at. Of the others, only how many there are. */
 function shownCampaign(c, user) {
   const all = partsOf(c.id);
   const seen = all.filter((p) => mayIn(user, p, 'project.read'));
   if (!seen.length) return null;
-  const parts = seen.map((p) => shownPart(p, user));
+  const broke = seen.find((p) => p.status === 'failed');
+  const parts = seen.map((p) => shownPart(p, user, broke && p.status === 'stopped' && p.reason === AFTER ? `It comes after ${nameOf(broke.project_id)}, which failed.` : null));
   const everywhere = (capability) => all.every((p) => mayIn(user, p, capability));
   const ended = all.every((p) => OVER.has(p.status));
   const have = (...statuses) => parts.some((p) => statuses.includes(p.status));
   const live = c.status === 'open' || c.status === 'paused';
   return {
     id: c.id, title: c.title, description: c.description, together: !!c.together, inTurn: !!c.in_turn, priority: c.priority,
-    status: c.status, reason: c.reason, ended, createdAt: c.created_at, endedAt: c.ended_at, by: getUser(c.by_user)?.name ?? null,
+    status: c.status, reason: wentWrong(c, user), ended, createdAt: c.created_at, endedAt: c.ended_at, by: getUser(c.by_user)?.name ?? null,
     parts, hidden: all.length - seen.length,
     may: {
       steer: live && !ended && everywhere('loop.run'),
@@ -150,9 +163,9 @@ export function steerCampaign(user, id, how) {
 export function tryAgain(user, id) {
   const c = allowed(user, id, 'again', 'No part of this campaign failed.');
   const refused = partsOf(c.id).filter((x) => x.status === 'done' && stateOf(x).status === 'rejected');
-  if (refused.some((p) => !mayIn(user, p, 'deploy.revert'))) throw fail(403, 'A change that was refused is undone before it is done again, and you may not undo it in every project.');
-  for (const p of refused) changePart(p.id, { status: 'waiting', reason: null, tries: 0, try_after: null, told_json: null });
-  for (const p of partsOf(c.id).filter((x) => x.status === 'failed')) {
+  if (refused.some((p) => mayNot(user, p.project_id, toUndo(stateOf(p))))) throw fail(403, 'A change that was refused is undone before it is done again, and you may not undo it in every project.');
+  for (const p of refused) changePart(p.id, { status: 'waiting', reason: null, tries: 0, try_after: null, told_json: null, again_by: user.id });
+  for (const p of partsOf(c.id).filter((x) => x.status === 'failed' || x.status === 'stopped')) { // and the ones that were stopped because of them
     inProject(p, "UPDATE features SET status = 'pending', failures = 0 WHERE (id = ?1 OR parent_id = ?1) AND status = 'deferred'");
     changePart(p.id, { status: 'waiting', reason: null, tries: 0, try_after: null, ...(stateOf(p).status === 'gone' ? { feature_id: null } : {}) });
   }
@@ -176,7 +189,7 @@ export function askRelease(user, id) {
 export function askUndo(user, id) {
   const { c, shown } = mine(user, id);
   if (!shown.may.undo) throw fail(409, 'There is nothing to undo here.');
-  if (shown.parts.some((p) => p.status === 'released' && !p.may.release)) throw fail(403, 'Taking a change off the main branch needs the right to release.');
+  if (partsOf(c.id).some((p) => stateOf(p).onMain && !mayIn(user, p, 'deploy.promote'))) throw fail(403, 'Taking a change off the main branch needs the right to release.');
   for (const p of partsOf(c.id).filter((x) => !OVER.has(x.status))) setAside(p, 'stopped', null);
   changeCampaign(c.id, { status: 'undoing', asked_by: user.id, reason: null, ended_at: null });
   return after(user, c, 'undo_asked');
@@ -222,6 +235,9 @@ function mayNot(user, projectId, capabilities) {
   const missing = capabilities.find((x) => !can(projectId, user, x));
   return missing ? 'whoever asked for this may not do it in this project.' : null;
 }
+
+/** What taking the work of a part away takes: what is on the main branch comes off with a release. */
+const toUndo = ({ onMain }) => ['deploy.revert', ...(onMain ? ['deploy.promote'] : [])];
 
 /** A small change in the data of a project that may not be open. */
 function inProject(part, sql) {
@@ -294,8 +310,9 @@ async function partOn(c, part, before) {
 
   if (part.feature_id) {
     const s = stateOf(part);
-    if (s.status === 'rejected' && part.status === 'waiting') return doAgain(c, part, by, s);
-    if (s.status === 'working' && works(id)) { if (part.status !== 'working') changePart(part.id, { status: 'working', reason: null }); return undefined; }
+    if (part.again_by) return doAgain(c, part, s);
+    // Until there is a plan nothing says which entry a run is for: what goes on after this began it is its own.
+    if (works(id) && (s.status === 'working' || (s.status === 'waiting' && part.status === 'working'))) { if (part.status !== 'working') changePart(part.id, { status: 'working', reason: null }); return undefined; }
     if (s.status === 'gone' || s.status === 'failed') return changePart(part.id, { status: 'failed', reason: s.reason || 'It was tried several times, and it did not work.' });
     if (s.status !== 'waiting' && s.status !== 'working') {
       const tale = c.together && isOpen(id) ? await ask(id, 'tell', { featureId: part.feature_id }, LONG).catch(() => null) : null;
@@ -318,22 +335,27 @@ async function partOn(c, part, before) {
   return changePart(part.id, { status: 'working', reason: null, tries: part.tries + 1, try_after: null });
 }
 
-/** What a person refused is taken away, and the work begins again knowing why. */
-async function doAgain(c, part, by, { reviewId }) {
+/** What a person refused is taken away, and the work begins again knowing why. It is on the account of who asked for it. */
+async function doAgain(c, part, s) {
+  const by = getUser(part.again_by);
+  const leave = (reason) => changePart(part.id, { status: 'done', reason, again_by: null });
+  if (s.status !== 'rejected') return leave(null);
+  const why = mayNot(by, part.project_id, toUndo(s));
+  if (why) return leave(why);
   const r = await there(part.project_id, by, 'undo', { featureId: part.feature_id, campaignId: c.id });
-  if (!r.ok) return later(part, r.reason, MINUTE);
+  if (!r.ok) return r.later ? later(part, r.reason, EVERY) : leave(r.reason);
   const db = openReadOnly(part.project_id);
   let note = null;
-  try { note = db?.prepare('SELECT decision_note AS note FROM review_queue WHERE id = ?').get(reviewId)?.note; } finally { db?.close(); }
-  return changePart(part.id, { feature_id: null, refused: note || null, try_after: null });
+  try { note = db?.prepare('SELECT decision_note AS note FROM review_queue WHERE id = ?').get(s.reviewId)?.note; } finally { db?.close(); }
+  return changePart(part.id, { feature_id: null, refused: note || null, try_after: null, again_by: null });
 }
 
 /** Something that must happen in a project now, wherever it is open. */
 async function there(projectId, by, what, args) {
   held.add(projectId);
   try {
-    if (works(projectId)) return { ok: false, reason: 'Another run is going on in this project.' };
-    await open(projectId, by);
+    if (works(projectId)) return { ok: false, later: true, reason: 'Another run is going on in this project.' };
+    try { await open(projectId, by); } catch (e) { return { ok: false, later: true, reason: e.message }; }
     return await ask(projectId, what, { ...args, by: by.email, asPersonId: by.id }, LONG);
   } catch (e) { return { ok: false, reason: e.message }; } finally { held.delete(projectId); await sendHomeSoon(projectId); }
 }
@@ -345,7 +367,7 @@ async function sendHomeSoon(projectId) {
 }
 const held = new Set();
 
-const inWords = (part, reason) => `${nameOf(part.project_id)}: ${reason}`;
+const inWords = (part, text, stuck = false) => ({ project: part.project_id, text, ...(stuck ? { stuck } : {}) });
 
 async function releaseAll(c) {
   const by = getUser(c.asked_by);
@@ -353,9 +375,9 @@ async function releaseAll(c) {
   const goes = parts.filter((p) => p.state === 'landed');
   const end = (patch) => { changeCampaign(c.id, patch); finished(c); };
   const refused = goes.map(({ part }) => [part, mayNot(by, part.project_id, ['deploy.promote'])]).find(([, why]) => why);
-  if (refused) return end({ status: 'open', reason: inWords(...refused) });
+  if (refused) return end({ status: 'open', reason: notes([inWords(...refused)]) });
   const late = c.together && parts.find((p) => !READY.has(p.state));
-  if (late) return end({ status: 'open', reason: inWords(late.part, 'it is not ready.') });
+  if (late) return end({ status: 'open', reason: notes([inWords(late.part, 'it is not ready.')]) });
 
   const args = (part) => ({ featureId: part.feature_id, campaignId: c.id });
   const wrong = [];
@@ -377,15 +399,15 @@ async function releaseAll(c) {
   for (const m of ready.filter((x) => x.branch && !x.gone)) await there(m.part.project_id, by, 'drop', { branch: m.branch });
   const all = c.together || parts.every((p) => READY.has(p.state)); // the ones that were not ready can follow
   if (!wrong.length) return end({ status: all ? 'released' : 'open', reason: null, ended_at: Date.now() });
-  if (!c.together) return end({ status: 'open', reason: wrong.join(' · ') });
+  if (!c.together) return end({ status: 'open', reason: notes(wrong) });
 
   const stuck = [];
   for (const m of out.reverse()) {
     const back = await there(m.part.project_id, by, 'takeBack', args(m.part));
-    if (!back.ok) stuck.push(inWords(m.part, back.reason));
+    if (!back.ok) stuck.push(inWords(m.part, back.reason, true));
   }
-  if (stuck.length) lg.error(`"${c.title}": released only in part: ${stuck.join(' · ')}`);
-  return end({ status: 'open', reason: [...wrong, ...stuck.map((s) => `It went out and could not be taken back. ${s}`)].join(' · ') });
+  if (stuck.length) lg.error(`"${c.title}": released only in part: ${notes(stuck)}`);
+  return end({ status: 'open', reason: notes([...wrong, ...stuck]) });
 }
 
 async function undoAll(c) {
@@ -393,13 +415,13 @@ async function undoAll(c) {
   const wrong = [];
   // The last one first: what it needed is taken away after it.
   for (const part of partsOf(c.id).filter((p) => p.feature_id).reverse()) {
-    const { status, runs } = stateOf(part);
-    if (!runs.some((r) => r.sha && !r.undone)) continue;
-    const why = mayNot(by, part.project_id, ['deploy.revert', ...(status === 'released' ? ['deploy.promote'] : [])]);
+    const s = stateOf(part);
+    if (!s.runs.some((r) => r.sha && !r.undone)) continue;
+    const why = mayNot(by, part.project_id, toUndo(s));
     const r = why ? { ok: false, reason: why } : await there(part.project_id, by, 'undo', { featureId: part.feature_id, campaignId: c.id });
     if (!r.ok) wrong.push(inWords(part, r.reason));
   }
-  changeCampaign(c.id, { status: wrong.length ? 'stopped' : 'undone', reason: wrong.join(' · ') || null, ended_at: Date.now() });
+  changeCampaign(c.id, { status: wrong.length ? 'stopped' : 'undone', reason: notes(wrong), ended_at: Date.now() });
   finished(c);
 }
 
@@ -409,7 +431,7 @@ function finished(c) {
   const failed = partsOf(c.id).filter((p) => p.status === 'failed').length;
   const waits = now.status === 'open' && partsOf(c.id).some((p) => p.status === 'done' && stateOf(p).status === 'review');
   const how = { released: 'was released', undone: 'was undone', stopped: 'was stopped' }[now.status] ?? (now.reason ? 'needs you' : failed ? 'ended, and not everywhere' : waits ? 'is done, and waits to be approved' : 'is ready in every project');
-  try { notify({ kind: 'campaign', severity: now.reason || failed ? 'warn' : 'info', title: `"${c.title}" ${how}`.slice(0, 200), body: now.reason, link: 'campaigns', forUser: now.by_user }); } catch { /* no project open */ }
+  try { notify({ kind: 'campaign', severity: now.reason || failed ? 'warn' : 'info', title: `"${c.title}" ${how}`.slice(0, 200), body: wentWrong(now, getUser(now.by_user)), link: 'campaigns', forUser: now.by_user }); } catch { /* no project open */ }
   audit('campaign.ended', { actor: 'isl', target: c.title, detail: { campaign: c.id, status: now.status, reason: now.reason } });
 }
 
@@ -435,7 +457,7 @@ export async function goOn() {
     for (const [i, p] of parts.entries()) {
       if (OVER.has(p.status) && !(c.in_turn && p.status === 'failed')) continue;
       if (p.status === 'failed') { // what comes after may need it
-        for (const rest of parts.slice(i + 1).filter((x) => !OVER.has(x.status))) setAside(rest, 'stopped', `It comes after ${nameOf(p.project_id)}, which failed.`);
+        for (const rest of parts.slice(i + 1).filter((x) => !OVER.has(x.status))) setAside(rest, 'stopped', AFTER);
         told(c.id);
         break;
       }

@@ -21,6 +21,19 @@ test('what fails is said, what comes after it does not start, and it can be trie
   assert.equal((await w.on(n, 'again')).status, 409, 'a campaign that was stopped does not begin again');
 });
 
+test('while the plan is being thought, the part is at work, and is not taken for the run of somebody else', async () => {
+  let goOn;
+  w.hold = new Promise((r) => { goOn = r; });
+  const n = await w.start({ title: 'The slow version', description: 'Say VERSION 5', parts: w.parts('lamp') });
+  await w.until(n, (x) => x.parts[0].status === 'working');
+  await w.on(n, 'pause'); await w.on(n, 'resume'); // it looks at everything again
+  await new Promise((r) => { setTimeout(r, 1500); });
+  const [part] = (await w.campaign(n)).parts;
+  assert.deepEqual([part.status, part.reason, part.tries], ['working', null, 1]);
+  goOn();
+  assert.deepEqual(how(await w.until(n, (x) => x.ended)), ['lamp review']);
+});
+
 test('what a person refused is taken away and done again, knowing why', async () => {
   w.seen.length = 0;
   const n = await w.start({ title: 'The fourth version', description: 'Say VERSION 4', parts: w.parts('shop') });

@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
   in_turn     INTEGER NOT NULL DEFAULT 0,   -- one project after the other, in the order they were given
   priority    INTEGER NOT NULL DEFAULT 80,
   status      TEXT NOT NULL DEFAULT 'open', -- open | paused | stopped | releasing | released | undoing | undone
-  reason      TEXT,
+  reason      TEXT,                         -- JSON: what went wrong and in which project, since not everybody may see them all
   by_user     TEXT NOT NULL,                -- whose rights and whose account the work is on
   asked_by    TEXT,                         -- who asked to release it or to undo it
   created_at  INTEGER NOT NULL,
@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS campaign_parts (
   try_after   INTEGER,
   told_json   TEXT,                         -- what it did, for the parts that come after
   refused     TEXT,                         -- what the person who refused it wrote
+  again_by    TEXT,                         -- who asked to undo it and do it again
   updated_at  INTEGER NOT NULL,
   UNIQUE (campaign_id, project_id)
 );
@@ -77,6 +78,7 @@ const LANDED = new Set(['committed', 'promoted']);
  * How the work of one part stands, read from the database of its project.
  * `status`: waiting | working | failed | gone, and once it is done: nothing (it was there already) | review | rejected |
  * landed (on the work branch) | released (on the main one) | undone.
+ * `onMain`: some of it is on the main branch, whatever the status: taking it off is a release too.
  */
 export function partState(db, featureId) {
   const all = (sql, ...args) => { try { return db.prepare(sql).all(...args); } catch { return []; } }; // a table a project has never needed
@@ -89,7 +91,9 @@ export function partState(db, featureId) {
   const done = runs.filter((r) => LANDED.has(r.status) && r.sha);
   const kept = done.filter((r) => !r.undone);
   const reason = feature.last_reason || all(`SELECT last_reason FROM features WHERE parent_id = ? AND last_reason IS NOT NULL ORDER BY updated_at DESC LIMIT 1`, featureId)[0]?.last_reason || null;
-  const say = (status, more) => ({ status, runs, reason, ...more });
+  const out = new Set();
+  if (kept.length) for (const r of all(`SELECT DISTINCT iteration_id AS id FROM deployment_commits WHERE NOT taken_back AND iteration_id IN (${kept.map(() => '?').join(', ')})`, ...kept.map((k) => k.id))) out.add(r.id);
+  const say = (status, more) => ({ status, runs, reason, onMain: out.size > 0, ...more });
   if (feature.status !== 'done') {
     if (runs.some((r) => r.status === 'running')) return say('working');
     return say(all(`SELECT 1 FROM features WHERE id IN (${marks}) AND status = 'deferred'`, ...ids).length ? 'failed' : 'waiting');
@@ -98,7 +102,6 @@ export function partState(db, featureId) {
   if (!kept.length) return say('undone');
   const of = kept.map((r) => r.id);
   const these = of.map(() => '?').join(', ');
-  const out = new Set(all(`SELECT DISTINCT iteration_id AS id FROM deployment_commits WHERE NOT taken_back AND iteration_id IN (${these})`, ...of).map((r) => r.id));
   if (of.every((id) => out.has(id))) return say('released');
   const reviews = all(`SELECT id, status FROM review_queue WHERE iteration_id IN (${these})`, ...of);
   const review = reviews.find((r) => r.status === 'rejected') ?? reviews.find((r) => r.status === 'pending');

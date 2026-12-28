@@ -7,6 +7,8 @@ import { db } from '../db.js';
 import { addFeature, getPendingDiff } from '../db_iteration.js';
 import { log } from '../logger.js';
 import { partState } from '../platform/campaignsDb.js';
+import { can } from '../platform/rbac.js';
+import { getUser } from '../platform/users.js';
 import { signHead } from '../sandbox/signHead.js';
 import { createSandbox, git, removeWorktree } from '../sandbox/worktree.js';
 import { markUndone, revertCommit } from './bisect.js';
@@ -102,9 +104,11 @@ function release({ tip, branch, by, campaignId }) {
 }
 
 /** Takes these runs off the main branch with commits that undo them, never by rewriting it. */
-async function offTheMain(runs, { by, campaignId }) {
+async function offTheMain(runs, { by, asPersonId, campaignId }) {
   const there = runs.map((r) => released(r.id)).filter((sha) => sha && isIn(sha, BASE_BRANCH));
   if (!there.length) return { ok: true, nothing: true };
+  // Asked here, where one sees what is really there: something may have gone out since the button was pressed.
+  if (!can(ACTIVE_PROJECT_ID, getUser(asPersonId), 'deploy.promote')) return { ok: false, reason: 'Taking a change off the main branch needs the right to release.' };
   const branch = `isl-promoted-${Date.now()}`;
   const dir = await createSandbox([], BASE_BRANCH);
   try {
@@ -133,12 +137,12 @@ async function offTheMain(runs, { by, campaignId }) {
 }
 
 /** The release of another project failed: this one goes back too. The work stays on the work branch. */
-const takeBack = ({ featureId, by, campaignId }) => offTheMain(partState(db, featureId).runs.filter((r) => r.sha && !r.undone), { by, campaignId });
+const takeBack = ({ featureId, ...who }) => offTheMain(partState(db, featureId).runs.filter((r) => r.sha && !r.undone), who);
 
 /** All that was done for this entry is undone, where it is: the work branch, and the main one when it was released. */
-async function undo({ featureId, by, campaignId }) {
+async function undo({ featureId, ...who }) {
   const mine = partState(db, featureId).runs.filter((r) => r.sha && !r.undone);
-  const out = await offTheMain(mine, { by, campaignId });
+  const out = await offTheMain(mine, who);
   if (!out.ok) return out;
   for (const r of mine.reverse()) {
     if (!isIn(r.sha, WORK_BRANCH)) { markUndone(r.sha); continue; } // on a branch that was set aside: nothing carries it any more

@@ -957,4 +957,8 @@ export default {
   '"{0}" was released': '«{0}» è stata rilasciata', '"{0}" was undone': '«{0}» è stata annullata', '"{0}" was stopped': '«{0}» è stata fermata', '"{0}" needs you': '«{0}» ha bisogno di te',
   '"{0}" ended, and not everywhere': '«{0}» è finita, ma non dappertutto', '"{0}" is done, and waits to be approved': '«{0}» è fatta, e aspetta l’approvazione',
   '"{0}" is ready in every project': '«{0}» è pronta in ogni progetto',
+  'It comes after one that failed.': 'Viene dopo uno che non è riuscito.',
+  'In a project you may not see, something went wrong.': 'In un progetto che non puoi vedere qualcosa non ha funzionato.',
+  'In a project you may not see, the change went out and could not be taken back.': 'In un progetto che non puoi vedere la modifica è uscita e non si è potuta riprendere.',
+  'It went out and could not be taken back.': 'È uscita e non si è potuta riprendere.',
 };

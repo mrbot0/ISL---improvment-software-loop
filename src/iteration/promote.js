@@ -211,22 +211,30 @@ export function togetherHold(sha, subject, releasing = null) {
   return heldTogether(db, ACTIVE_PROJECT_ID, Number(run), { releasing });
 }
 
-/** The changes on their way to the base that a policy rule denied, that too few people approved, or that others wait for. @param {string} [by] who is about to release them */
+/** A commit can say that it undoes another one; ISL also has to have written that it did. */
+const wasUndone = (row) => !!db.prepare('SELECT rolled_back FROM iterations WHERE id = ?').get(row?.iteration_id ?? null)?.rolled_back;
+
+/** The changes on their way to the base that a policy rule denied, that a person refused, that too few approved, or that others wait for. @param {string} [by] who is about to release them */
 function deniedCommits(target, releasing = null, by = null) {
   let lines;
   try {
-    lines = git(['log', '--format=%H%x1f%s', `${base()}..${target}`]).split('\n').filter(Boolean);
+    lines = git(['log', '--format=%H%x1f%s%x1f%b%x1e', `${base()}..${target}`]).split('\x1e').map((l) => l.trim()).filter(Boolean);
   } catch (error) {
     // Not knowing what is about to be released is not the same as knowing that no rule holds it.
     if (!branchExists(target) && !revParse(target)) return [];
     log.warn('promote', `the changes on their way to ${base()} could not be read: ${error.message}`);
     return [{ sha: String(target).slice(0, 8), title: '', reason: 'not readable by git, so nobody can tell whether a rule holds it back' }];
   }
+  const takenBack = new Set(); // by a commit that goes out with it, the newest first: one that undoes an undoing brings it back
+  for (const line of lines) {
+    const [sha, , body = ''] = line.split('\x1f');
+    if (!takenBack.has(sha)) for (const [, of] of body.matchAll(/This reverts commit ([0-9a-f]{40})/g)) takenBack.add(of);
+  }
   return lines.flatMap((line) => {
     const [sha, subject = ''] = line.split('\x1f');
     const row = reviewRowOf(sha, subject);
     const hold = releaseHold(row);
-    const reason = hold?.override ? hold.reason : approvalsHold(row) ?? ownHold(row, by) ?? togetherHold(sha, subject, releasing);
+    const reason = hold?.override ? hold.reason : approvalsHold(row, { undone: takenBack.has(sha) && wasUndone(row) }) ?? ownHold(row, by) ?? togetherHold(sha, subject, releasing);
     return reason ? [{ sha: sha.slice(0, 8), title: subject, reason }] : [];
   });
 }

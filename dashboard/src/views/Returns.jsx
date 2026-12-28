@@ -32,7 +32,7 @@ export default function Returns({ toast }) {
           <>
             <InAll d={d} />
             <ByProject d={d} />
-            <Made key={JSON.stringify(d.figures)} d={d} toast={toast} />
+            <Made key={Object.values(d.figures).join()} d={d} toast={toast} />
           </>
         )}
       </Resource>

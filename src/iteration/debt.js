@@ -107,13 +107,15 @@ export function technicalDebt() {
   }
   const minutes = items.reduce((n, i) => n + i.minutes, 0);
   const money = (m) => Math.round((m / 60) * hourly);
+  // Nobody has looked at the functions yet: little found is not little owed, and a grade would say it is.
+  const graded = (m, n) => (unknown.includes('tangled') ? null : letterOf(m, n, minutesPerLine));
   const heaviest = (list) => list.sort((x, y) => y.minutes - x.minutes);
   return {
     minutes, lines, unknown, kinds, currency, hourly, chosen, rule: RULE, minutesPerLine,
     money: money(minutes),
-    letter: letterOf(minutes, lines, minutesPerLine),
+    letter: graded(minutes, lines),
     areas: heaviest([...areas.values()].filter((a) => a.minutes > 0).map((a) => ({
-      ...a, money: money(a.minutes), letter: letterOf(a.minutes, a.lines, minutesPerLine),
+      ...a, money: money(a.minutes), letter: graded(a.minutes, a.lines),
       files: heaviest([...a.files.values()].map((f) => ({ ...f, why: heaviest(f.why).slice(0, 6) }))).slice(0, 8),
     }))),
     trend: rows('SELECT ts, minutes, lines FROM debt_snapshots ORDER BY id DESC LIMIT 200').reverse(),

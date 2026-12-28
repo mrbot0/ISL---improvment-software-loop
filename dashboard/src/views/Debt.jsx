@@ -49,7 +49,7 @@ function Owed({ d, toast }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label={tr('Time to put it right')} value={time(d.minutes)} icon="clock" />
         <Kpi label={tr('In money')} value={cash(d.money, d.currency)} sub={tr('at {money} an hour', { money: cash(d.hourly, d.currency) })} icon="cost" />
-        <Kpi label={tr('Compared with the code')} value={d.letter ?? '—'} sub={share && tr(share)} accent={accent} icon="health" />
+        <Kpi label={tr('Compared with the code')} value={d.letter ?? '—'} sub={share ? tr(share) : tr('too little was measured to say')} accent={accent} icon="health" />
         <Kpi label={tr('Lines of code')} value={num(d.lines)} sub={tr('tests not counted')} icon="book" />
       </div>
       {d.unknown.length > 0 && (

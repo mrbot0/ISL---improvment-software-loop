@@ -78,6 +78,13 @@ test('a figure that makes no sense is refused, and so is one nobody knows', () =
   assert.equal(hoursOf(0, companyFigures()), 1);
 });
 
+test('a project whose functions were never listed gets no grade', () => {
+  open('Debt');
+  const d = technicalDebt();
+  assert.ok(d.unknown.includes('tangled'));
+  assert.equal(d.letter, null);
+});
+
 test('the debt has a time for each thing that was found, by part of the project, and says what was never measured', () => {
   open('Debt');
   const fn = db.prepare('INSERT INTO functions (path, name, loc, complexity, todos, updated_at) VALUES (?, ?, ?, ?, ?, 0)');

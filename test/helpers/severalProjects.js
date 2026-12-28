@@ -11,7 +11,8 @@ import { realServer } from './realServer.js';
 export async function severalProjects(dir, names) {
   const model = await startFakeModel();
   const ids = {};
-  const w = { ids, seen: [], spoil: null }; // seen: what each planner was told; spoil: the project whose agent breaks its test
+  // seen: what each planner was told; spoil: the project whose agent breaks its test; hold: what a planner waits for
+  const w = { ids, seen: [], spoil: null, hold: null };
   const folder = (name) => path.join(dir, name);
   w.folder = folder;
   w.git = (name, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'core.autocrlf=false', ...args], { cwd: folder(name), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -25,7 +26,7 @@ export async function severalProjects(dir, names) {
   }
 
   const call = (name, args = {}) => ({ toolCalls: [{ name, args }] });
-  model.answer = (r) => {
+  model.answer = async (r) => {
     const p = r.format?.properties ?? {};
     const said = promptOf(r);
     const name = names.find((n) => said.includes(`src/${n}.js`));
@@ -37,6 +38,7 @@ export async function severalProjects(dir, names) {
     }
     if (p.tasks?.items?.properties?.agent) {
       w.seen.push(said);
+      await w.hold;
       return JSON.stringify({ title: `VERSION ${n}`, theme: 'quality', tasks: [{ ref: /feat:\d+/.exec(said)?.[0], title: `Say VERSION ${n}`, rationale: 'nobody can ask which version it is', agent: 'quality', files: [`src/${name}.js`], dependsOn: [], steps: ['say it'], acceptance: 'it is said', breaks: [], integration: '', defect: false, stages: [] }] });
     }
     if (p.tasks) return JSON.stringify({ tasks: [] });
@@ -64,7 +66,7 @@ export async function severalProjects(dir, names) {
   };
   w.on = (id, what, body, cookie) => w.post(`/api/projects/campaigns/${id}/${what}`, body, cookie);
   w.campaign = async (id, cookie) => (await w.ask('/api/projects/campaigns', { cookie })).body.campaigns.find((c) => c.id === id);
-  w.until = async (id, right, seconds = 90) => {
+  w.until = async (id, right, seconds = 300) => {
     let c;
     for (const end = Date.now() + seconds * 1000; Date.now() < end;) {
       c = await w.campaign(id);

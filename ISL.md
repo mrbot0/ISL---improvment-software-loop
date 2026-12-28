@@ -1546,8 +1546,10 @@ month" changes what is proposed, not just what is displayed.
 - **Promotion** — a fast-forward from the work branch to the base branch, refused on a
   non-fast-forward, a dirty tree, or the wrong checkout.
 - **Known risks** — before a release, each commit is compared with what ISL recorded about it: a low score, a broken
-  test, a start that failed, a review that was rejected (this one stops the release) or is still waiting (this one is
-  named and counted). "No known risk" is said only when there is none.
+  test, a start that failed, a review that was rejected or is still waiting (this one is named and counted).
+  "No known risk" is said only when there is none.
+- **A refusal holds** — what a person rejected goes out only with an explicit confirmation, or together with the commit
+  by which ISL undid it.
 - **Held by the rules** — a change a policy denied is listed on the page and needs an explicit confirmation. So does an
   open critical vulnerability when that gate is on, and so do dependencies the scan could not check (no answer, no
   consent to look them up, no exact version) or whose severity nobody stated: what is not known does not pass for clean.

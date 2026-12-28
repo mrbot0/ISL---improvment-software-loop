@@ -208,16 +208,15 @@ export function releaseHold(r) {
 }
 
 /**
- * What is still owed before a person may release this change alone, or null. Only where a rule asks several
- * people to approve: otherwise whoever releases it is the person who had to decide.
+ * What is still owed before a person may release this change alone, or null. A rejection holds it until the change is
+ * `undone`. One that nobody decided on is held where a rule asks several people to approve: otherwise whoever releases it
+ * is the person who had to decide.
  */
-export function approvalsHold(r) {
+export function approvalsHold(r, { undone = false } = {}) {
   if (!r || r.status === 'approved') return null;
+  if (r.status === 'rejected') return undone ? null : `rejected by ${r.decided_by || 'a person'}`;
   const { required, given } = approvalsOf(r);
-  if (required < 2) return null;
-  return r.status === 'rejected'
-    ? `rejected by ${r.decided_by}, and a policy rule asks for ${required} approvals`
-    : `waiting: it has ${given.length} of the ${required} approvals a policy rule asks for`;
+  return required < 2 ? null : `waiting: it has ${given.length} of the ${required} approvals a policy rule asks for`;
 }
 
 /** Who started a change does not get round the review by releasing it: somebody else decides on it first, where there is somebody. */
