@@ -52,8 +52,12 @@ test('files that are new, changed, renamed and gone, as git writes them, with an
   }
   const found = (rel, text) => { write(rel, text); git('add', '-A'); const r = scanDiff(git('diff', '--cached', '--no-renames')); git('rm', '-qf', rel); return r.findings.map((x) => x.kind); };
   // A note about it, a test and a comment do not protect anything.
-  for (const [rel, text] of [['why.md', 'requireAuth is gone\n'], ['tests/a.js', 'requireAuth(app);\n'], ['b.js', '// requireAuth(app) was here\n']]) assert.deepEqual(found(rel, text), ['weakened-security'], rel);
-  assert.deepEqual(found('other.js', 'requireAuth(app);\n'), [], 'it was only moved');
+  for (const [rel, text] of [['why.md', 'requireAuth is gone\n'], ['tests/a.js', 'requireAuth(app);\n'], ['b.js', '// requireAuth(app) was here\n'], ['b.js', 'go();//requireAuth\n'], ['b.js', '/* it was\n requireAuth(app)\n here */\n'], ['b.js', '/* requireAuth(app)\n'], ['b.py', 'go() #requireAuth\n']]) assert.deepEqual(found(rel, text), ['weakened-security'], rel);
+  for (const text of ['requireAuth(app);\n', "const at = 'http://a'; requireAuth(app);\n", '/* who may */ requireAuth(app); // all\n']) assert.deepEqual(found('other.js', text), [], 'it was only moved');
+  // Of what goes away, everything counts.
+  for (const line of ['app.use(/* first */ requireAuth);', 'const n = 2 * requireAuth.length;', 'x = 1 // requireAuth']) {
+    assert.deepEqual(scanDiff(`--- a/w.js\n+++ b/w.js\n@@ -1 +1 @@\n-${line}\n+go();\n`).findings.map((x) => x.kind), ['weakened-security'], line);
+  }
 });
 
 test('code that git was told not to show is refused, a picture is not', () => {
@@ -67,6 +71,9 @@ test('code that git was told not to show is refused, a picture is not', () => {
   git('add', '-A');
   const r = scanDiff(git('diff', '--cached'));
   assert.deepEqual([r.veto, r.findings.map((x) => [x.kind, x.file])], [true, [['unreadable-code', 'Dockerfile'], ['unreadable-code', 'quiet.js']]]);
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qm', 'first');
+  git('rm', '-q', 'quiet.js', 'logo.png');
+  assert.deepEqual(scanDiff(git('diff', '--cached')).findings.map((x) => x.file), ['quiet.js'], 'nor what it held');
 });
 
 test('a file that changed place is read whole where it is now, and does not make the change bigger', async () => {

@@ -73,8 +73,40 @@ function codeOnly(line) {
   return line.replace(/>([^<>]*)</g, (m, inner) => (inner.includes('{') ? m : '><'));
 }
 
-/** A line without its comment: a name in a comment protects nothing, whether it goes or it comes. */
-const live = (line) => codeOnly(line).replace(/(^|\s)(?:\/\/|\/\*|\*(?=\s|\/|$)|#(?=\s|$)|--\s).*$/, '$1');
+/**
+ * What is at work in the lines a change adds: a name in a comment protects nothing. It is asked only of what comes in.
+ * Of what goes away every mention counts, because there a mistake must not let anything through.
+ * A comment that is opened and not closed takes the rest with it, for the same reason.
+ */
+const HASH = /\.(py|rb|sh|bash|zsh|ya?ml|toml|tf|pl|r|ex|exs|jl|nim|cr|ps1|conf|ini)$|(^|\/)(Dockerfile|Makefile)[^/]*$/i;
+const DASHES = /\.(sql|lua|hs|elm|ada|adb|vhdl?)$/i;
+function atWork(lines, file) {
+  const text = lines.map(codeOnly).join('\n');
+  const hash = HASH.test(file);
+  const dashes = DASHES.test(file);
+  let out = '';
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const two = text.slice(i, i + 2);
+    if (quote) {
+      if (c === '\\') { out += two; i++; continue; }
+      if (c === quote || (c === '\n' && quote !== '`')) quote = null;
+    } else if (two === '/*' && !hash) {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) break;
+      out += ' ';
+      i = end + 1;
+      continue;
+    } else if ((two === '//' && !hash) || (c === '#' && (hash || /\.php$/i.test(file))) || (two === '--' && dashes)) {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+      continue;
+    } else if (c === '"' || c === "'" || c === '`') quote = c;
+    out += c;
+  }
+  return out;
+}
 
 // Shannon entropy (bits/char) — random secrets sit high (~4.5+), English/code low (~3).
 function shannon(s) {
@@ -153,10 +185,10 @@ export function scanDiff(diff) {
     // another one now: in code that runs, not in a note about it.
     if (!isTest) {
       const places = f.gone ? walked.filter((x) => !x.gone && x.file && !TEST_FILE.test(x.file) && isCodeLanguage(languageOf(x.file))) : [f];
-      const now = places.flatMap((x) => x.added.map(live)).join('\n');
+      const now = places.map((x) => atWork(x.added, x.file ?? '')).join('\n');
       for (const removed of f.removed) {
         // Match against the CODE on the line, not its rendered prose — see `codeOnly`.
-        const m = live(removed).match(REMOVED_GUARD_RE);
+        const m = codeOnly(removed).match(REMOVED_GUARD_RE);
         if (m && !new RegExp(`\\b${m[1]}\\b`, 'i').test(now)) {
           findings.push({ severity: 'critical', kind: 'weakened-security', file: f.file, message: `${f.file}: removes a security control ("${m[1]}") — refuses to weaken security.` });
           break; // one per file is enough

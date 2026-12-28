@@ -75,8 +75,8 @@ export function readDiff(diff) {
   return files;
 }
 
-/** The files git shows no line of: it holds them for pictures and the like, or was told to by a `.gitattributes`. */
-export const unshown = (diff) => [...String(diff ?? '').matchAll(/^Binary files .+ and "?b\/(.+?)"? differ\r?$/gm)].map((m) => m[1]);
+/** The files git shows no line of, the ones taken away too: it holds them for pictures and the like, or was told to by a `.gitattributes`. */
+export const unshown = (diff) => [...String(diff ?? '').matchAll(/^Binary files (?:.+ and "?b\/(.+?)"?|"?a\/(.+?)"? and \/dev\/null) differ\r?$/gm)].map((m) => m[1] ?? m[2]);
 
 /** How many lines came in and went out. */
 export function countLines(diff) {
