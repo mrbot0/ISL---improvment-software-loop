@@ -32,10 +32,12 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
   const [wsStatus, setWsStatus] = useState('offline');
   const [error, setError] = useState(null);
   const project = useRef(null);
+  const here = useRef(false); // an answer that arrives after the page was left is nobody's
 
   const refetch = useCallback(async () => {
     try {
       const s = await api.state();
+      if (!here.current) return;
       setSnapshot(s);
       // Joined, not replaced: some events are only told and never stored, and they are part of what happened.
       // What came from another project is not.
@@ -47,18 +49,21 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
       setLogs((had) => together(s.logs, same ? had : []).slice(-MAX_LOGS));
       setError(null);
     } catch (e) {
+      if (!here.current) return;
       if (e.status === 401) return onUnauthorized?.();
       setError(e.message);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    refetch();
-  }, [refetch]);
-
   // Coalesce refetches so an agent emitting a burst doesn't hammer the API.
   const pending = useRef(null);
+  useEffect(() => {
+    here.current = true;
+    refetch();
+    return () => { here.current = false; clearTimeout(pending.current); pending.current = null; };
+  }, [refetch]);
+
   const refetchSoon = useCallback(() => {
     if (pending.current) return;
     pending.current = setTimeout(() => {
