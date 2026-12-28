@@ -28,7 +28,7 @@ const { projectContextBlurb } = await import('../src/context/contextManager.js')
 const { listNotes } = await import('../src/research/notes.js');
 const it = await import('../src/db_iteration.js');
 
-const root = tempDir('new-project');
+const root = fs.realpathSync.native(tempDir('new-project')); // the folder of the temporary files can be written in a short way
 const at = (...parts) => path.join(root, ...parts);
 const git = (folder, ...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const app = express();
@@ -97,9 +97,13 @@ test('the four who look online are asked only when it was wanted, and the answer
   assert.equal(it.listFeatures({ limit: 50 }).filter((f) => f.stage === 2).length, 1, 'nobody said what comes first: the main thing it is for');
 });
 
-test('a software that exists: what is wrong and what is missing become work, and its files stay as they are', async () => {
+test('a software that exists: what is wrong and what is missing become work, and its files stay as they are', async (t) => {
+  // As where a capital letter counts, on every system: there git does not see .ENV in a rule about .env.
+  const before = { ...process.env };
+  Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.ignorecase', GIT_CONFIG_VALUE_0: 'false' });
+  t.after(() => { for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) if (k in before) process.env[k] = before[k]; else delete process.env[k]; });
   const folder = at('shop');
-  for (const [rel, text] of Object.entries({ 'src/index.js': 'export const a = 1;\n', '.env': 'KEY=1\n', 'deep/.ENV.local': 'KEY=2\n', 'node_modules/x/index.js': 'x\n' })) {
+  for (const [rel, text] of Object.entries({ 'src/index.js': 'export const a = 1;\n', '.env': 'KEY=1\n', 'deep/.ENV.local': 'KEY=2\n', 'deep/a [1] key/x.PEM': 'KEY=3\n', 'node_modules/x/index.js': 'x\n' })) {
     fs.mkdirSync(path.dirname(path.join(folder, rel)), { recursive: true });
     fs.writeFileSync(path.join(folder, rel), text);
   }

@@ -830,6 +830,10 @@ app.use((err, _req, res, next) => {
 /* --------------------------------- server ---------------------------------- */
 
 const httpServer = http.createServer(app);
+// Node closes a quiet connection after five seconds. When git kept this process busy meanwhile, it closes it on the
+// request that has just arrived, and whoever pressed a button is told that ISL does not answer.
+httpServer.keepAliveTimeout = 75_000;
+httpServer.headersTimeout = 80_000;
 const wss = new WebSocketServer({ noServer: true });
 /** Where a request that is not one of Express comes from, by the same rule about proxies. */
 const addressOf = (req) => Reflect.get(express.request, 'ip', Object.create(req, { app: { value: app } }));
