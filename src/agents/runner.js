@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MAX_AGENT_STEPS, REPO_ROOT } from '../config.js';
 import { fit } from '../core/conversation.js';
-import { bringsOutside, handOverHandler, handOverTool, noteOutside } from '../core/handover.js';
+import { handOverHandler, handOverTool } from '../core/handover.js';
 import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript, unfinished } from '../core/transcript.js';
@@ -50,7 +50,6 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
   const choice = modelForAgent(agent.id);
   const writes = mayWrite(agent);
   // Who looks online does it itself. The others leave the question to them, if there is anybody.
-  const seen = { outside: looksOnline(agent) || !!before?.messages.some((m) => m.role === 'tool' && bringsOutside(m.tool)) };
   const online = looksOnline(agent) ? (egressPolicy().webSearch ? { tools: WEB_TOOLS, more: webHandlers() } : null)
     : deskOpenToAgents() ? { tools: [ASK_TOOL], more: { ask_researcher: askHandler({ by: agent.id, signal }) } } : null;
   let limit = before?.state.limit ?? MAX_AGENT_STEPS; // what an ordinary job gets: the plan says if this one is bigger
@@ -103,7 +102,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
     },
     measure: (drafts, what) => measureDrafts(drafts, what, base),
     more: {
-      hand_over: handOverHandler({ from: agent.id, agents: writersNear(agent.id), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}`, seen }),
+      hand_over: handOverHandler({ from: agent.id, agents: writersNear(agent.id), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
       ...guideHandlers(agent.id),
       ...online?.more,
     },
@@ -148,7 +147,6 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
   }
   const every = toolSchemasFor(agent.id, [handOverTool(agent.id, writersNear(agent.id)), ...guideTools(agent.id), ...(online?.tools ?? [])]);
   const schemas = writes ? every : readingTools(every);
-  noteOutside(tools, seen);
   if (!writes) withoutWriting(tools); // not offered, and not there if it asks all the same
   const transcript = before?.transcript ?? openTranscript({ runId, jobId, agentId: agent.id, model: choice.model, base, title: instruction }, messages);
   let turn = []; // what is said in the step being done, as it was said: `messages` gets shorter as it grows

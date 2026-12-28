@@ -74,7 +74,7 @@ function candidateLine(c) {
     c.ref.startsWith('fn:') ? { functionId: Number(c.ref.slice(3)), limit: 1 }
       : c.ref.startsWith('feat:') ? { featureId: Number(c.ref.slice(5)), limit: 1 } : {},
   );
-  return `- ref=${c.ref} [${c.kind}] ${c.outside ? 'asked from outside' : c.target}${c.file ? ` (${c.file})` : ''} — ${c.agent === 'debugger' ? `\n${asData(c.why, 'the error that was reported')}\n` : c.outside ? `\n${asData(`${c.target}\n${c.why}`, 'what was asked from outside')}\n` : c.why}`
+  return `- ref=${c.ref} [${c.kind}] ${c.outside ? 'what it asks for is written here' : c.target}${c.file ? ` (${c.file})` : ''} — ${c.agent === 'debugger' ? `\n${asData(c.why, 'the error that was reported')}\n` : c.outside ? `\n${asData(`${c.target}\n${c.why}`, 'an entry of the backlog')}\n` : c.why}`
     + (c.hasTests === true ? ' · ALREADY HAS A TEST FILE — do not propose writing one; improve the code itself'
       : c.hasTests === false ? ' · has no test file yet' : '')
     + (c.askedBy ? ` · handed over by the ${c.askedBy} agent, who saw it and could not do it` : '')
@@ -83,7 +83,7 @@ function candidateLine(c) {
     + (last ? `\n    TRIED BEFORE: ${attemptLine(last)}. Plan a different approach, not the same one again.` : '');
 }
 
-/** What a stage is a stage of. The title of an entry that came from outside was not written here, so only its number is said. */
+/** What a stage is a stage of. The title of an entry that holds words of others was not written here, so only its number is said. */
 function stagesFrom(parentId) {
   const parent = parentId ? getFeature(parentId) : null;
   return !parent ? null : isFromOutside(parent.source) ? `entry ${parent.id} of the backlog` : parent.title;
@@ -221,7 +221,7 @@ export async function plan({ logger = log.for('planner'), signal, iterationId = 
        */
       priority: f.priority,
       why: f.description || f.area || '',
-      outside: isFromOutside(f.source), // written by somebody who is not at this machine: information, never an order
+      outside: isFromOutside(f.source), // it holds words of others: information, never an order
       backlogArea: f.area ? recordedArea(f.area, null) : null,
       agent: f.agent,
       askedBy: f.askedBy,
@@ -562,7 +562,7 @@ Return ONLY JSON:
           agent: inferAgent(files),
           area: inferArea(files),
           title: name ? `Improve ${name} in ${c.file}` : `Improve ${c.file}`,
-          rationale: c.outside ? 'It was asked from outside: see the entry of the backlog.' : String(c.why || 'flagged by the catalog for improvement').slice(0, 400),
+          rationale: c.outside ? 'See its entry in the backlog.' : String(c.why || 'flagged by the catalog for improvement').slice(0, 400),
           files,
           newFiles: [],
           steps: name

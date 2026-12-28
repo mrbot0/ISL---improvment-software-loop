@@ -44,7 +44,6 @@ const { bus } = await import('../src/bus.js');
 const { plan } = await import('../src/iteration/planner.js');
 const { runTask } = await import('../src/iteration/implementer.js');
 const { CHAT_TOOLS, TOOL_CAPS } = await import('../src/chat.js');
-const { noteOutside } = await import('../src/core/handover.js');
 seedAgents();
 bringTeam();
 const FOUR = ['docs-researcher', 'product-researcher', 'solutions-researcher', 'standards-researcher'];
@@ -306,22 +305,10 @@ test('what comes from the web stays information, also when it becomes work to do
   const steps = [{ name: 'hand_over', args: { to: 'refactor', title: 'pay() trusts the retry of the client', problem: 'Version 4 of the client does not retry any more: src/pay.js relies on it.', file: 'src/pay.js' } }, { name: 'finish', args: { summary: 'Left to who writes.' } }];
   answer = () => ({ content: '', toolCalls: [steps.shift()] });
   assert.equal((await runAgent(getAgent('docs-researcher'), { trigger: 'manual', instruction: 'Look at the retries' })).error, null);
-  assert.equal(listFeatures({ limit: 20 }).find((f) => /trusts the retry/.test(f.title)).source, 'online');
-
-  // Who writes hands over its own words, until it has read something from outside.
-  const left = (title) => ({ name: 'hand_over', args: { to: 'refactor', title, problem: 'What it does today is not what the library does: src/pay.js, line 1.', file: 'src/pay.js' } });
-  const turns = [left('pay is a number nobody reads'), { name: 'ask_researcher', args: { question: 'Does version 4 of the client retry a request that timed out?' } }, left('the client is called without a limit'), { name: 'finish', args: { summary: 'Done.' } }];
-  answer = () => ({ content: '', toolCalls: [turns.shift()] });
-  assert.equal((await runAgent(getAgent('services'), { trigger: 'manual', instruction: 'Look at the retries' })).error, null);
-  const source = (re) => listFeatures({ limit: 20 }).find((f) => re.test(f.title)).source;
-  assert.deepEqual([source(/nobody reads/), source(/without a limit/)], ['agent', 'online']);
-  for (const [said, outside] of [['- [code] src/pay.js', false], ['Top matches:\n- [company page 3] Payments: x', true]]) {
-    const seen = { outside: false };
-    const tools = { search_knowledge: async () => said };
-    noteOutside(tools, seen);
-    await tools.search_knowledge({ query: 'x' });
-    assert.equal(seen.outside, outside);
-  }
+  // Whoever leaves it, and whatever it has read before: what is in there is information for who takes it.
+  const left = listFeatures({ limit: 20 }).find((f) => /trusts the retry/.test(f.title));
+  assert.deepEqual([left.source, isFromOutside(left.source)], ['agent', true]);
+  assert.deepEqual(['operator', 'coverage', 'issue', 'research', null].map(isFromOutside), [false, false, true, true, true]);
 });
 
 test('what was found is told to who starts something that speaks of it, and comes out of the search', async () => {

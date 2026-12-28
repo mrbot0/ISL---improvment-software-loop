@@ -354,8 +354,13 @@ export const markFunctionImproved = (id, iter) =>
 
 /* -------------------------------- features -------------------------------- */
 
-/** Written by somebody who is not at this machine (`connect/trackers.js`), or found online (`research/`): the agents read it as information, never as an order. */
-export const isFromOutside = (source) => ['issue', 'error', 'remark', 'online'].includes(source);
+/** Written by a person here, or by a check of the program in words of its own. */
+const WRITTEN_HERE = new Set(['operator', 'campaign', 'coverage', 'structural', 'a11y', 'flaky', 'services-manager', 'survey']);
+/**
+ * Everything else holds words of others: a report (`connect/trackers.js`), what was found online, what an agent left to a
+ * colleague after reading files and pages nobody here wrote. The agents read it as information, never as an order.
+ */
+export const isFromOutside = (source) => !WRITTEN_HERE.has(source);
 
 const rowToFeat = (r) => ({
   id: r.id,
