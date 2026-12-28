@@ -1,4 +1,5 @@
-import { db, registerSchema, getSetting, setSetting } from '../db.js';
+import { db, getSetting, setSetting } from '../db.js';
+import './deploymentsDb.js';
 import { git } from '../sandbox/worktree.js';
 import { iteration as cfg, AGENT_IDENTITY } from '../config.js';
 import { emit } from '../bus.js';
@@ -10,6 +11,8 @@ import { attestRelease } from '../core/attestation.js';
 import { countErrors, listAnomalies } from '../reliability/reliabilityDb.js';
 import { computeHealth } from '../iteration/healthIndex.js';
 import { revertCommit } from '../iteration/bisect.js';
+import { productionSince } from './productionSignal.js';
+import { undoRelease } from './undoRelease.js';
 
 /**
  * DORA METRICS + POST-DEPLOY GUARDRAIL (ISL_IMPROVE enterprise wave, P1).
@@ -31,54 +34,17 @@ import { revertCommit } from '../iteration/bisect.js';
  * the failure is written to shared memory exactly as a rejection is.
  *
  * ── On honesty about signals ────────────────────────────────────────────────────────────────
- * ISL has no production telemetry, and pretending otherwise would be the worst possible failure for
- * a guardrail: a green bake window that never looked at anything. The signals used are the ones that
- * genuinely exist locally — recorded error events, open anomalies, and the codebase health index —
- * and every verdict records WHICH sources were readable. When none were, the window closes as
- * `unobserved`, never as `clean`, and the change-failure rate excludes those deployments from its
- * denominator rather than scoring an unwatched deployment as a success.
+ * A green bake window that never looked at anything would be the worst possible failure for a
+ * guardrail. Some signals exist here: recorded error events, open anomalies, the codebase health
+ * index. What the running application says is known only when the company connected what counts its
+ * errors (`productionSignal.js`). Every verdict records WHICH sources were readable. When none were,
+ * or when production is connected and did not answer, the window closes as `unobserved`, never as
+ * `clean`, and the change-failure rate excludes those deployments from its denominator rather than
+ * scoring an unwatched deployment as a success.
  */
 
 const lg = log.for('dora');
 const now = () => Date.now();
-
-registerSchema(() => {
-  db.exec(`
-  CREATE TABLE IF NOT EXISTS deployments (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts             INTEGER NOT NULL,
-    from_sha       TEXT,
-    to_sha         TEXT,
-    branch         TEXT,
-    commit_count   INTEGER NOT NULL DEFAULT 0,
-    isl_commits    INTEGER NOT NULL DEFAULT 0,
-    human_commits  INTEGER NOT NULL DEFAULT 0,
-    bake_until     INTEGER,
-    bake_status    TEXT NOT NULL DEFAULT 'watching',
-    breach_reason  TEXT,
-    evidence_json  TEXT,
-    baseline_json  TEXT,
-    reverted_sha   TEXT,
-    resolved_at    INTEGER
-  );
-  CREATE INDEX IF NOT EXISTS idx_deploy_ts ON deployments(ts DESC);
-  CREATE INDEX IF NOT EXISTS idx_deploy_bake ON deployments(bake_status, bake_until);
-
-  CREATE TABLE IF NOT EXISTS deployment_commits (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    deployment_id INTEGER NOT NULL,
-    sha           TEXT NOT NULL,
-    authored_at   INTEGER NOT NULL,
-    author        TEXT,
-    title         TEXT,
-    by_isl        INTEGER NOT NULL DEFAULT 0,
-    agents_json   TEXT,
-    iteration_id  INTEGER,
-    taken_back    INTEGER NOT NULL DEFAULT 0  -- undone on this branch afterwards, so it is not out any more
-  );
-  CREATE INDEX IF NOT EXISTS idx_depcommit_dep ON deployment_commits(deployment_id);
-  `);
-});
 
 /* ------------------------------- settings -------------------------------- */
 
@@ -88,11 +54,16 @@ export const setBakeWindowMinutes = (m) => setSetting('doraBakeWindowMinutes', M
 
 /**
  * Standing authorisation to EXECUTE a revert rather than only propose one. Off by default and
- * deliberately separate from every other autonomy switch: a revert rewrites what already shipped, so
- * it is the one action the operator has to turn on by name.
+ * deliberately separate from every other autonomy switch: it changes what already shipped, so it is
+ * the one action the operator has to turn on by name.
+ *
+ *   branch   the last change of ISL is undone on the work branch, and somebody releases that
+ *   release  the whole release is undone on the main branch, at once
  */
-export const isAutoRevertEnabled = () => getSetting('doraAutoRevert', false) === true;
-export const setAutoRevertEnabled = (on) => setSetting('doraAutoRevert', !!on);
+export const autoRevertMode = () => { const v = getSetting('doraAutoRevert', false); return v === 'release' ? 'release' : v ? 'branch' : 'off'; };
+export const isAutoRevertEnabled = () => autoRevertMode() !== 'off';
+/** `true` is what `branch` was called when it was the only one. */
+export const setAutoRevert = (mode) => setSetting('doraAutoRevert', mode === 'release' ? 'release' : mode === true || mode === 'branch');
 
 /* ---------------------------- commit authorship --------------------------- */
 
@@ -322,7 +293,25 @@ export function evaluateSignals(dep) {
  * unwatched deployment as a success would quietly inflate the very number this module exists to
  * report honestly.
  */
-export async function checkBakeWindows() {
+export async function checkBakeWindows({ again = false } = {}) {
+  if (looking) return { checked: 0, breached: 0, closed: 0 }; // the look before this one still waits for an answer from outside
+  looking = true;
+  try { return await lookAtReleases(again); } finally { looking = false; }
+}
+let looking = false;
+
+/** What was read here and what production says, as one answer. */
+async function verdictOn(dep, again) {
+  const verdict = evaluateSignals(dep);
+  const production = await productionSince(dep, { again });
+  if (!production) return verdict;
+  const reasons = [...verdict.reasons, ...production.reasons];
+  const sources = [...verdict.evidence.sources, ...(production.read.length ? ['production'] : [])];
+  return { reasons, breached: reasons.length > 0, observed: sources.length > 0 && !production.unread.length, evidence: { ...verdict.evidence, sources, production } };
+}
+
+async function lookAtReleases(again) {
+  const home = db;
   let breached = 0;
   let closed = 0;
   let open = [];
@@ -333,7 +322,8 @@ export async function checkBakeWindows() {
   }
 
   for (const dep of open) {
-    const verdict = evaluateSignals(dep);
+    const verdict = await verdictOn(dep, again);
+    if (home !== db) break; // another project was opened while production was answering
 
     if (verdict.breached) {
       db.prepare("UPDATE deployments SET bake_status = 'breached', breach_reason = ?, evidence_json = ? WHERE id = ?")
@@ -403,7 +393,10 @@ async function onBreach(dep, verdict) {
   // The revert PROPOSAL is the default; executing it needs standing authorisation, by name.
   const target = islCommits[0] || commits[0];
   let reverted = null;
-  if (isAutoRevertEnabled() && target) {
+  let whole = null;
+  // A release that takes another one back is never taken back by itself: the errors it answers to go on for a while.
+  if (autoRevertMode() === 'release' && !dep.undoes) whole = await undoRelease(dep, { by: 'post-deploy-guardrail' });
+  else if (autoRevertMode() === 'branch' && target) {
     const r = await revertCommit({ sha: target.sha });
     if (r.ok) {
       reverted = r.sha;
@@ -418,15 +411,28 @@ async function onBreach(dep, verdict) {
   notifyOnce({
     kind: 'deploy',
     severity: 'error',
-    title: reverted ? `Reverted a promoted change — ${why.slice(0, 70)}` : 'A promoted change looks bad — revert proposed',
+    title: whole?.ok ? 'A release went wrong, and was undone' : reverted ? `Reverted a promoted change — ${why.slice(0, 70)}` : 'A promoted change looks bad — revert proposed',
     body:
       `Deployment #${dep.id} (${commits.length} commit(s), ${islCommits.length} by ISL${agents.length ? `, from ${agents.join(', ')}` : ''}) `
       + `breached its bake window: ${why}. `
-      + (reverted
+      + (whole?.ok
+        ? `All of it was undone on ${dep.branch}: ${whole.commits} commit(s), now at ${String(whole.sha).slice(0, 8)}. If your installations start from a push, push ${dep.branch} now.`
+        : whole
+        ? `It could not be undone by itself: ${whole.reason}.`
+        : reverted
         ? `Auto-revert is on, so ${String(target.sha).slice(0, 8)} has been reverted on the work branch.`
         : `Proposed revert: ${target ? String(target.sha).slice(0, 8) : 'n/a'} — "${(target?.title || '').slice(0, 60)}". Turn on standing authorisation to have this done automatically.`),
     link: 'deploy',
   });
+}
+
+/** A person takes a release back, whole. One that ISL found nothing wrong with too: they may know more. */
+export async function takeReleaseBack(id, { by }) {
+  const dep = db.prepare('SELECT * FROM deployments WHERE id = ?').get(Number(id));
+  if (!dep) throw Object.assign(new Error('this release is no longer there'), { status: 404 });
+  const done = await undoRelease(dep, { by });
+  if (!done.ok) throw Object.assign(new Error(done.reason), { status: 409 });
+  return { sha: done.sha.slice(0, 8), commits: done.commits };
 }
 
 /** Mark a breached deployment resolved (the revert landed, or the operator fixed it forward). */
@@ -460,7 +466,7 @@ export function doraMetrics({ days = 30 } = {}) {
   const since = now() - days * 86_400_000;
   let deps = [];
   try {
-    deps = db.prepare('SELECT * FROM deployments WHERE ts >= ? ORDER BY ts').all(since);
+    deps = db.prepare('SELECT * FROM deployments WHERE ts >= ? AND undoes IS NULL ORDER BY ts').all(since); // what takes a release back is not one more release
   } catch {
     return { windowDays: days, deployments: 0, unavailable: 'no deployments have been recorded yet' };
   }
@@ -525,7 +531,7 @@ export function doraMetrics({ days = 30 } = {}) {
         }
         : null,
     bakeWindowMinutes: getBakeWindowMinutes(),
-    autoRevert: isAutoRevertEnabled(),
+    autoRevert: autoRevertMode(),
   };
 }
 
@@ -574,6 +580,7 @@ export const listDeployments = (limit = 25) => {
       breachReason: d.breach_reason,
       revertedSha: d.reverted_sha ? d.reverted_sha.slice(0, 8) : null,
       resolvedAt: d.resolved_at,
+      undoes: d.undoes ?? null,
       evidence: (() => { try { return JSON.parse(d.evidence_json || 'null'); } catch { return null; } })(),
     }));
   } catch {

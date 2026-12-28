@@ -10,7 +10,7 @@ import { STATUS } from './backlogWords.js';
 const SOURCE = {
   operator: 'added by a person', survey: 'found by reading the code', research: 'idea found online', coverage: 'tests are missing here',
   structural: 'the code here is hard to change', a11y: 'found by the accessibility check', 'services-manager': 'found by the Services manager', agent: 'left by another agent',
-  issue: 'reported from outside', remark: 'asked by a reviewer',
+  issue: 'reported from outside', error: 'an error of production', remark: 'asked by a reviewer',
 };
 const PAGE = 20;
 

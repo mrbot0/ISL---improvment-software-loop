@@ -1,6 +1,7 @@
 import { egressPolicy } from '../core/egress.js';
 import { get } from '../core/outbound.js';
-import { askEngines, decode } from './searchEngines.js';
+import { pageText } from '../core/pageText.js';
+import { askEngines } from './searchEngines.js';
 
 /**
  * Searching the web and reading a page of it. Which engine answers is in searchEngines.js.
@@ -26,9 +27,6 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 /** @returns {Promise<Array<{title:string, snippet:string, url:string|null}>>} */
 export const webSearch = (query, options) => askEngines(query, options);
 
-/** Markup che non e' testo leggibile: va tolto PRIMA di spogliare i tag, o il suo contenuto resta. */
-const NON_TESTO = /<(script|style|noscript|svg|head)\b[\s\S]*?<\/\1>/gi;
-
 /**
  * Scarica una pagina e ne estrae il testo.
  *
@@ -52,17 +50,4 @@ export async function readPage(url, { maxChars = 4000, timeoutMs = 10000 } = {})
   } catch {
     return '';
   }
-}
-
-/** What a page says, without its code. */
-export function pageText(html, { lines = false } = {}) {
-  const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? html;
-  if (lines) {
-    // A manual is read by its headings and its paragraphs, so they are kept; the menus around the text are not.
-    const main = /<(main|article)\b[^>]*>([\s\S]*)<\/\1>/i.exec(body)?.[2] ?? body;
-    const marked = main.replace(NON_TESTO, ' ').replace(/<(nav|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ')
-      .replace(/<h([1-6])\b[^>]*>/gi, (_, n) => `\n\n${'#'.repeat(Number(n))} `).replace(/<(?:br|\/?(?:p|div|li|tr|pre|ul|ol|table|section|dt|dd|h[1-6]))\b[^>]*>/gi, '\n');
-    return decode(marked.replace(/<[^>]+>/g, '')).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  }
-  return decode(body.replace(NON_TESTO, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 }

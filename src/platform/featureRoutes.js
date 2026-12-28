@@ -71,7 +71,7 @@ import { autonomyMode, getHealthGuard, setHealthGuard } from '../core/autonomy.j
 import { autoPromoteStatus, runAutoPromote, isAutoPromoteEnabled, setAutoPromoteEnabled } from '../deploy/autoPromote.js';
 import {
   doraMetrics, listDeployments, checkBakeWindows, resolveBreach,
-  getBakeWindowMinutes, setBakeWindowMinutes, isAutoRevertEnabled, setAutoRevertEnabled,
+  getBakeWindowMinutes, setBakeWindowMinutes, autoRevertMode, setAutoRevert, takeReleaseBack,
 } from '../deploy/dora.js';
 import { getScope, setScope, resetScope, scopeBrief, focusShare, THEMES, THEME_KEYS, themeForAgent } from '../core/scope.js';
 import { detectModels, detectedWithContext, getDetected, getModelConfig, setModelConfig, resetModelConfig, effectiveModels, testModel } from '../core/models.js';
@@ -528,16 +528,25 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
 
   // DORA + the post-deploy guardrail. The metrics are split ISL vs human and reported whichever way
   // they come out; `autoRevert` is standing authorisation to EXECUTE a revert rather than propose
-  // one, so it is a deliberate, separately-named switch.
+  // one, so it is a deliberate, separately-named choice.
   // `recent`, not `deployments` — the metrics object already has a `deployments` COUNT, and
   // spreading a list over it would silently turn a number into an array for every reader.
   app.get('/api/dora', wrap((req, res) => res.json({
     ...doraMetrics({ days: Math.min(365, Math.max(1, Number(req.query?.days) || 30)) }),
     recent: listDeployments(25),
   })));
-  app.post('/api/dora/check', wrap(async (_req, res) => res.json(await checkBakeWindows())));
+  app.post('/api/dora/check', wrap(async (_req, res) => res.json(await checkBakeWindows({ again: true }))));
   app.post('/api/dora/bake-window', wrap((req, res) => { setBakeWindowMinutes(req.body?.minutes); res.json({ minutes: getBakeWindowMinutes() }); }));
-  app.post('/api/dora/auto-revert', wrap((req, res) => { setAutoRevertEnabled(req.body?.enabled); res.json({ enabled: isAutoRevertEnabled() }); }));
+  app.post('/api/dora/auto-revert', wrap((req, res) => {
+    const { mode } = req.body || {};
+    if (!['off', 'branch', 'release'].includes(mode)) return res.status(400).json({ error: "mode must be 'off', 'branch' or 'release'" });
+    // It lets ISL move the main branch by itself, so it takes the right to do that.
+    if (mode === 'release' && !can(ACTIVE_PROJECT_ID, req.user, 'deploy.promote')) return res.status(403).json({ error: 'Undoing a whole release needs the right to release.' });
+    setAutoRevert(mode);
+    audit('deploy.take_back_changed', { actor: req.user?.email || 'operator', detail: { mode } });
+    return res.json({ mode: autoRevertMode() });
+  }));
+  app.post('/api/dora/:id/undo', wrap(async (req, res) => res.json(await takeReleaseBack(req.params.id, { by: req.user?.email || 'operator' }))));
   app.post('/api/dora/:id/resolve', wrap((req, res) => res.json(resolveBreach(Number(req.params.id), { revertedSha: req.body?.sha || null }))));
 
   // Health-gated autonomy: the drop threshold below a recent health peak that suspends auto-land.

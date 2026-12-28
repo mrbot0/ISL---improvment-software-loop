@@ -46,7 +46,7 @@ test('one that cannot go out brings back the ones that did', async () => {
   fs.rmSync(lock);
   await w.on(linked, 'release');
   c = await w.until(linked, (x) => x.status !== 'releasing');
-  assert.deepEqual([c.status, c.reason, ...how(c)], ['released', null, 'shop released', 'lamp released']);
+  assert.deepEqual([c.status, c.reason, ...how(c)], ['released', null, 'shop released', 'lamp released'], `${c.reason}\n${w.server.said()}`);
   for (const n of ['shop', 'lamp']) assert.match(w.onMain(n), /version = 2/);
 });
 

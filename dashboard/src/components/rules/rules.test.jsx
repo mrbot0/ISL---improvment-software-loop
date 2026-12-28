@@ -471,7 +471,7 @@ describe('work from outside', () => {
   it('connects a project, and sends only what was filled in', async () => {
     serve({ trackers: { trackers: [], items: [] }, addTracker: { id: 1 } });
     const { container } = render(<Trackers toast={vi.fn()} canWrite />);
-    expect(await screen.findByText(/only who belongs to the project can label one/)).toBeInTheDocument();
+    expect(await screen.findByText(/only those with the label you choose are taken/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Connect a project' }));
     fireEvent.change(screen.getByLabelText(/^Project/), { target: { value: 'acme/shop' } });
     fireEvent.change(screen.getByLabelText(/^Token/), { target: { value: 'secret' } });
@@ -500,6 +500,31 @@ describe('work from outside', () => {
     await waitFor(() => expect(H.api.updateTracker).toHaveBeenCalledWith(1, { site: 'https://github.com', place: 'acme/shop', user: '', label: 'isl', close: false, ask: false, requests: true, push: false }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove GitHub acme/shop' }));
     await waitFor(() => expect(H.api.deleteTracker).toHaveBeenCalledWith(1));
+  });
+
+  it('asks of each service only what it has, and says how many errors it found', async () => {
+    serve({ trackers: { trackers: [], items: [] }, addTracker: { id: 2, lately: 0 } });
+    const toast = vi.fn();
+    const { container } = render(<Trackers toast={toast} canWrite />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect a project' }));
+    const where = screen.getByLabelText('Where');
+    fireEvent.change(where, { target: { value: 'bitbucket' } });
+    expect(screen.queryByLabelText(/^Label/)).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Answer and close/ })).toBeNull();
+    expect(screen.getByText(/ISL opens a pull request with the changes/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Send the branch of the agents to Bitbucket/ })).toBeInTheDocument();
+
+    fireEvent.change(where, { target: { value: 'sentry' } });
+    expect(screen.getByLabelText(/^Environment/)).toHaveValue('production');
+    expect(screen.getByRole('checkbox', { name: /A person reads each error/ })).toBeChecked();
+    fireEvent.change(screen.getByLabelText(/^Environment/), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(/^Times in a day/), { target: { value: '25' } });
+    fireEvent.change(screen.getByLabelText(/^Project/), { target: { value: 'acme/shop' } });
+    fireEvent.change(screen.getByLabelText(/^Token/), { target: { value: 'secret' } });
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(H.api.addTracker).toHaveBeenCalledWith({ kind: 'sentry', place: 'acme/shop', user: '', label: '', close: true, ask: true, least: 25, watch: true, token: 'secret' }));
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('counted no errors in two weeks'), expect.objectContaining({ type: 'info' }));
   });
 
   it('is only to be read by who cannot change the rules', async () => {

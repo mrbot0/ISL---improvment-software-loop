@@ -1,4 +1,4 @@
-import { ACTIVE_PROJECT_ID, AGENT_IDENTITY, BASE_BRANCH, WORK_BRANCH } from '../config.js';
+import { ACTIVE_PROJECT_ID, BASE_BRANCH, WORK_BRANCH } from '../config.js';
 import { emit } from '../bus.js';
 import { controller } from '../core/controller.js';
 import { decideReview } from '../core/reviewQueue.js';
@@ -9,13 +9,14 @@ import { log } from '../logger.js';
 import { partState } from '../platform/campaignsDb.js';
 import { can } from '../platform/rbac.js';
 import { getUser } from '../platform/users.js';
-import { signHead } from '../sandbox/signHead.js';
-import { createSandbox, git, removeWorktree } from '../sandbox/worktree.js';
+import { isIn } from '../deploy/deploymentsDb.js';
+import { git } from '../sandbox/worktree.js';
 import { markUndone, revertCommit } from './bisect.js';
 import { contractDiffBetween } from './contractDiff.js';
 import { promoteToMain, whyNotRelease } from './promote.js';
 import { applyPlan, dropPromotionBranch } from './promoteAgent.js';
 import { verifyAtCommit } from './promoteRisk.js';
+import { undoOnMain } from './undoOnMain.js';
 
 /**
  * WHAT A CAMPAIGN DOES INSIDE ONE PROJECT.
@@ -68,7 +69,6 @@ async function tell({ featureId }) {
 
 /** On the main branch, by run: a commit that was released from a branch of its own has another name there. */
 const released = (runId) => db.prepare('SELECT sha FROM deployment_commits WHERE iteration_id = ? AND NOT taken_back ORDER BY id DESC LIMIT 1').get(runId)?.sha ?? null;
-const isIn = (sha, branch) => { try { git(['merge-base', '--is-ancestor', sha, branch]); return true; } catch { return false; } };
 
 /** Ready to go out: assembled, checked, and nothing touched yet. */
 async function prepare({ featureId, campaignId, verify = true }) {
@@ -109,31 +109,11 @@ async function offTheMain(runs, { by, asPersonId, campaignId }) {
   if (!there.length) return { ok: true, nothing: true };
   // Asked here, where one sees what is really there: something may have gone out since the button was pressed.
   if (!can(ACTIVE_PROJECT_ID, getUser(asPersonId), 'deploy.promote')) return { ok: false, reason: 'Taking a change off the main branch needs the right to release.' };
-  const branch = `isl-promoted-${Date.now()}`;
-  const dir = await createSandbox([], BASE_BRANCH);
-  try {
-    git(['checkout', '-B', branch, BASE_BRANCH], dir);
-    for (const sha of there.reverse()) {
-      const tip = git(['rev-parse', 'HEAD'], dir);
-      try {
-        git(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'revert', '--no-edit', sha], dir);
-        signHead(dir, tip);
-      } catch (e) {
-        try { git(['revert', '--abort'], dir); } catch { /* nothing to abort */ }
-        return { ok: false, reason: `${short(sha)} cannot be undone on ${BASE_BRANCH}: ${String(e.message).split('\n')[0]}` };
-      }
-    }
-    const tip = git(['rev-parse', 'HEAD'], dir);
-    promoteToMain(tip, { from: branch, by, campaign: campaignId });
-    const back = db.prepare('UPDATE deployment_commits SET taken_back = 1 WHERE iteration_id = ?');
-    for (const r of runs) back.run(r.id);
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, reason: e.message };
-  } finally {
-    await removeWorktree(dir);
-    dropPromotionBranch(branch);
-  }
+  const out = await undoOnMain(there.reverse(), { by, campaign: campaignId });
+  if (!out.ok) return out;
+  const back = db.prepare('UPDATE deployment_commits SET taken_back = 1 WHERE iteration_id = ?');
+  for (const r of runs) back.run(r.id);
+  return { ok: true };
 }
 
 /** The release of another project failed: this one goes back too. The work stays on the work branch. */

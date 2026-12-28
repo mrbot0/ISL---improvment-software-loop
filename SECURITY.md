@@ -58,9 +58,12 @@ Beyond that:
   sign-in, the tokens of the trackers, the password of the mail server and the second factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.
 - The keys for scripts act as the person who made them, never with more than they may do, and never to approve, change a rule
   or touch an account. Give each program its own, for as little as it needs, and take away the ones nobody uses.
-- The token of GitHub, GitLab or Jira and the password of the mail server are encrypted in the databases and never shown
-  again. Give the token only that repository. A report can be written by anybody: it reaches the agents marked as
-  information, one that gives orders waits for a person, and so does every report from Jira unless you decide otherwise.
+- The tokens of the services you connect (GitHub, GitLab, Azure DevOps, Bitbucket, Jira, Sentry, Datadog) and the password
+  of the mail server are encrypted in the databases and never shown again. Give each token only that project. A report can
+  be written by anybody: it reaches the agents marked as
+  information, one that gives orders waits for a person, and so does everything from Jira, Azure DevOps, Sentry and Datadog
+  unless you decide otherwise. An error of production can hold what a visitor typed, or who they are: people are hidden
+  before it is kept, but a name in a sentence is not recognised.
 - Notifications with the page closed pass through Google, Mozilla, Apple or Microsoft, encrypted for the browser that
   receives them: they see when ISL has something to say, not what.
 - A project with a team of its own (ISL.md, section 6) is a second process on `127.0.0.1`. It answers only to who has the key

@@ -4,7 +4,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { get, kindOfAddress, mayCall, post, setInsideHosts } from '../src/core/outbound.js';
 import { addWebhook, dispatchWebhook, listWebhooks } from '../src/connect/webhooks.js';
-import { pageText, readPage } from '../src/iteration/websearch.js';
+import { pageText } from '../src/core/pageText.js';
+import { readPage } from '../src/iteration/websearch.js';
 import { db, openProjectDb } from '../src/db.js';
 import { tempDir } from './tempDir.js';
 

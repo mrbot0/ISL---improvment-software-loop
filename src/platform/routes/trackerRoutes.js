@@ -4,10 +4,10 @@ import { audit } from '../platformDb.js';
 import { can } from '../rbac.js';
 import { gone } from '../undo.js';
 
-/** Where reports and remarks come from: GitHub, GitLab and Jira. The token goes in and never comes out. */
+/** Where reports, remarks and the errors of production come from. The token goes in and never comes out. */
 export function mountTrackerRoutes(app, { wrap }) {
   const by = (req) => req.user?.email || 'operator';
-  const told = (t) => ({ kind: t.kind, place: t.place, label: t.label, close: t.close, requests: t.requests, push: t.push, ask: t.ask, enabled: t.enabled });
+  const told = (t) => ({ kind: t.kind, place: t.place, label: t.label, close: t.close, requests: t.requests, push: t.push, ask: t.ask, ...(t.watch == null ? {} : { least: t.least, watch: t.watch }), enabled: t.enabled });
 
   app.get('/api/governance/trackers', wrap((req, res) => res.json({ trackers: listTrackers(), items: outsideItems({ text: can(ACTIVE_PROJECT_ID, req.user, 'code.read') }) })));
   app.post('/api/governance/trackers', wrap(async (req, res) => {

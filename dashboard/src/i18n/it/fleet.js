@@ -800,4 +800,5 @@ export default {
   '{n} of {m} shown': '{n} su {m} mostrati',
   'All the agents': 'Tutti',
   'from {name}': 'da {name}',
+  'an error of production': 'un errore in produzione',
 };

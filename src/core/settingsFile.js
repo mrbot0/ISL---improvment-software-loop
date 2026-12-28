@@ -1,7 +1,7 @@
 import { createAgent } from '../agents/custom.js';
 import { emit } from '../bus.js';
 import { ownAutoPromote, setAutoPromoteEnabled } from '../deploy/autoPromote.js';
-import { getBakeWindowMinutes, isAutoRevertEnabled, setAutoRevertEnabled, setBakeWindowMinutes } from '../deploy/dora.js';
+import { autoRevertMode, getBakeWindowMinutes, setAutoRevert, setBakeWindowMinutes } from '../deploy/dora.js';
 import { getAgent, getSetting, inOneWrite, listAgents, setSetting, updateAgent } from '../db.js';
 import { getChangeBudget, setChangeBudget } from '../iteration/changeBudget.js';
 import { ownCoverageFloor, ownCoverageMode, setCoverageGateFloor, setCoverageGateMode } from '../iteration/changedLineCoverage.js';
@@ -58,11 +58,11 @@ const PARTS = {
   approvals: [() => pick(getPolicy(), ['enabled', 'rules']), (v, by) => setPolicy(v, by)],
   protectedPaths: [() => (protectedPathsSaved() ? getProtectedPaths() : null), (v) => setProtectedPaths(v)],
   autonomy: [
-    () => ({ healthGuard: getHealthGuard(), releaseByItself: ownAutoPromote(), takeBackByItself: isAutoRevertEnabled(), watchMinutes: getBakeWindowMinutes(), applyMode: getSetting('applyMode', null), proposalsWaiting: getSetting('maxPendingProposals', null) }),
+    () => ({ healthGuard: getHealthGuard(), releaseByItself: ownAutoPromote(), takeBackByItself: autoRevertMode(), watchMinutes: getBakeWindowMinutes(), applyMode: getSetting('applyMode', null), proposalsWaiting: getSetting('maxPendingProposals', null) }),
     (v) => {
       if (v.healthGuard !== undefined) setHealthGuard(v.healthGuard);
       if (v.releaseByItself !== undefined) setAutoPromoteEnabled(v.releaseByItself);
-      if (v.takeBackByItself !== undefined) setAutoRevertEnabled(v.takeBackByItself);
+      if (v.takeBackByItself !== undefined) setAutoRevert(v.takeBackByItself);
       if (v.watchMinutes !== undefined) setBakeWindowMinutes(v.watchMinutes);
       if (v.applyMode != null) { if (!['branch', 'direct'].includes(v.applyMode)) throw bad("applyMode must be 'branch' or 'direct'"); setSetting('applyMode', v.applyMode); }
       if (v.proposalsWaiting != null) setSetting('maxPendingProposals', Math.min(500, Math.max(1, Math.round(Number(v.proposalsWaiting)) || 20)));

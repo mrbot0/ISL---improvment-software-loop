@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 332 backend modules (~61,800 lines), 47 dashboard views and 202
-components (~35,500 lines), 443 HTTP endpoints, 80 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-28:** 343 backend modules (~62,600 lines), 47 dashboard views and 202
+components (~35,500 lines), 444 HTTP endpoints, 80 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (443 endpoints) + WebSocket
+                               │ REST (444 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -1559,6 +1559,21 @@ month" changes what is proposed, not just what is displayed.
   to ship a later one. Requires human approval or a `proven` agent, low risk, and autonomy not in
   stabilise mode. **Off by default.**
 - **PR publisher** — opens a real pull request with the change, its evidence and its provenance.
+- **Watched after it is out** (`deploy/dora.js`, *Release → After the release*) — for as long as you choose. Errors and
+  anomalies recorded here, the health score, and the errors of the running application when Sentry or Datadog is
+  connected (`productionSignal.js`). A release has gone wrong when it has more than twice the errors an hour than before,
+  or one that nobody had ever seen. It is judged up to the next release: from there on the errors are of that one.
+- **When it goes wrong** you choose what happens: ISL tells you and proposes to undo it (as it is at first), undoes its
+  last change on the work branch, or **undoes the whole release** on the main branch (`undoRelease.js`). The last one takes the
+  right to release. Every commit is undone with a new one, those of people too, all of them or none; nothing is rewritten.
+  The work it was for is put aside until a person decides, and what takes a release back is never taken back by itself.
+  A change that went out in several projects together goes back only from its campaign, and a release that itself undid an
+  earlier change does not go back like this, nor one that touches a file of a rejected change that was out before: no rule
+  would have looked at what comes out. The same can be done by hand.
+
+  > ISL moves the main branch on this computer. If your installations start from a push, send it: ISL does not.
+  > The time is counted from the release: if installing takes twenty minutes, watch for longer than that. A connected
+  > service that does not answer is not good news, and that release does not count as a good one.
 - **Terraform drift** — infrastructure changes are checked against declared state.
 - **Cloud** — GCP/AWS detection and a deploy manager.
 - **The Deployment manager** says how many changes wait, why they cannot go, whether the last release is still being
@@ -1643,14 +1658,33 @@ their browsers or phones. The message is encrypted for that browser (RFC 8291): 
 deliver it, see that ISL has something to say and when, not what. ISL sends only to those four. It needs `https` or
 `localhost`, because browsers want it, and on an iPhone ISL has to be installed as an app first.
 
-**Work from where it is born** (`connect/trackers.js`). Reports on GitHub, GitLab or Jira that carry your label enter the
-backlog, and are answered and closed there when the change is **released**, not when an agent says it is done. On GitHub
-there is one pull request for the branch of the agents, kept up to date; a remark on a line becomes a correction, and is
-answered when the correction is on the branch. ISL never overwrites a commit it did not send.
+**Work from where it is born** (`connect/trackers.js`, *Rules → Other tools*). What each service gives:
+
+| | Reports | Pull request | Errors of production |
+|---|---|---|---|
+| GitHub · Azure DevOps | with your label (a tag, on Azure) | yes | |
+| GitLab · Jira | with your label | | |
+| Bitbucket, in the cloud and Data Center | | yes | |
+| Sentry · Datadog | | | yes |
+
+- **Reports** enter the backlog, and are answered and closed there when the change is **out and staying out**: not when an
+  agent says it is done, and not while the release is being watched or after it went wrong.
+- **The pull request** is one, for the branch of the agents, and is kept up to date. A remark on a line becomes a
+  correction, and is answered when the correction is on the branch. ISL never overwrites a commit it did not send.
+- **Errors** become work when they happen at least so many times in a day (ten, unless you choose another number), at most
+  ten new ones at each look. The entry says how often, since when, in which version, and names the file of the project
+  the last call was in. People and secrets in the text are hidden for good. When the correction is out the error is
+  marked as solved there; if it goes on happening an hour later, it is work again.
 
 > Anybody can write a report, and a report can speak to the agents. It reaches them marked as information, never among
-> their instructions. One that tries to give orders waits for a person. In Jira, where whoever writes a report can also
-> label it, every report waits for a person unless you decide otherwise.
+> their instructions. One that tries to give orders waits for a person. In Jira and Azure DevOps whoever writes a report
+> can also label it, and what an error says can be what a visitor typed: there everything waits for a person unless you
+> decide otherwise. On a project of Azure DevOps or Bitbucket that everybody can see, a remark by somebody who is not among the
+> reviewers waits too. On Bitbucket Data Center every remark on such a project waits, because whoever approves there becomes
+> a reviewer.
+
+> Azure DevOps, Bitbucket, Sentry and Datadog have been tried with local servers that answer as their documentation says,
+> not yet with the real ones.
 
 **The systems that watch the company** (*Admin → Send the record*, `connect/forwarding.js`). Who did what and the calls to the
 models can go to up to ten places, a few seconds after they are written: syslog in the CEF format (which most SIEM read), the HTTP Event Collector
@@ -1891,7 +1925,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-443 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+444 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -1903,8 +1937,8 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `control` | 12 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
 | `auth` · `projects` | 21 · 19 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
-| `proposals` · `files` · `notifications` · `languages` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages |
-| `runs` · `chat` · `dependencies` · `flaky` · `dora` · `memory` | 5 each | |
+| `proposals` · `files` · `notifications` · `languages` · `dora` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages · the releases, how they went, undo one |
+| `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |
 | `regression` · `coverage` · `review-queue` | 4 each | |
 | 9 other areas | 3 each | |
 | the other areas | 1 or 2 each | |
@@ -1921,6 +1955,7 @@ POST /api/control/waiting/clear       forget the runs waiting to start again
 GET  /api/admin/slow-requests         the addresses that took more than a second, without what was asked
 GET  /api/contract/diff?base=<ref>    what this change breaks
 POST /api/deploy/promote              release; { upTo, stash, override } — override needs the right to change the rules
+POST /api/dora/:id/undo               take a whole release back, on the main branch   (the right to release)
 POST /api/projects/:id/team           give a project a team of its own; DELETE sends it home
 GET  /api/search?q=                   the exact words, in everything ISL has written down
 POST /api/undo/:token                 take back what was just taken away, for ten minutes
@@ -2043,6 +2078,7 @@ src/
   tools/         index · codeTools · libraryDocs · measure
   bench/         bench · child (the same exercises for every model)
   connect/       webhooks · channels · digestSender · smtp · push · trackers · trackerKinds · say
+                 trackerTalk · trackerAzure · trackerBitbucket · trackerErrors · errorReport
                  forwarding · forwardFormats (the record, to the systems of the company)
 
   core/          controller · scheduler · autonomy · scope · policy · costMeter
@@ -2062,7 +2098,7 @@ src/
                  flaky · changelog · digest · regression · researcher · websearch
                  langRunners (53 adapters) · sandboxTools · pathGuard
                  cataloger · codeUnits (functions and classes, in every main language)
-                 surveyor · promote · llm · importGraph (who uses what, in every main language)
+                 surveyor · promote · takenBack · llm · importGraph (who uses what, in every main language)
                  nearTests (where the suite is slow, the tests that speak of the change go first)
                  planReading · planReview · proof · colleague · searchEngines · libraryNews · goal
                  duel (two models on a critical task) · projectMap · proposalEvidence · changedLineCoverage
@@ -2089,6 +2125,7 @@ src/
   memory/        memoryDb
   deploy/        deployManager · autoPromote · prPublisher · depScan · cveRemediate
                  cloudDetect · deployDb · releases
+                 dora · deploymentsDb · productionSignal · undoRelease
   sandbox/       worktree · container · runSuite (the only way to run a suite) · signHead
   workbench/     workbench · workbenchAgent · bootTimes · bootInside · looks · measurePage
   reliability/   reliabilityManager · outcomes (did the correction help?)
