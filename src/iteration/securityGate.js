@@ -73,7 +73,9 @@ function codeOnly(line) {
   return line.replace(/>([^<>]*)</g, (m, inner) => (inner.includes('{') ? m : '><'));
 }
 
-/** Parse the diff into per-file added/removed lines. */
+/** A line without its comment: a name in a comment protects nothing, whether it goes or it comes. */
+const live = (line) => codeOnly(line).replace(/(^|\s)(?:\/\/|\/\*|\*(?=\s|\/|$)|#(?=\s|$)|--\s).*$/, '$1');
+
 // Shannon entropy (bits/char) — random secrets sit high (~4.5+), English/code low (~3).
 function shannon(s) {
   const freq = {};
@@ -103,6 +105,10 @@ export function highEntropyLiterals(addedText, limit = 3) {
   return out;
 }
 
+/** Files that are never text. Anything else that git does not show was hidden: by a `.gitattributes`, or by a zero in it. */
+const SHOWN_BY_NOBODY = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|woff2?|ttf|otf|eot|pdf|mp[34]|webm|ogg|wav|mov)$/i;
+
+/** Parse the diff into per-file added/removed lines. */
 function walkDiff(diff) {
   const textOf = (list) => list.map((l) => l.text);
   return readDiff(diff).map((f) => ({ file: f.path, gone: f.isGone, added: textOf(f.added), removed: textOf(f.removed) }));
@@ -115,9 +121,9 @@ export function scanDiff(diff) {
   const findings = [];
   if (!diff || !diff.trim()) return { findings, veto: false, summary: 'No changes to scan.' };
 
-  // Code nobody could read is not code without problems.
+  // What nobody could read is not without problems.
   for (const file of unshown(diff)) {
-    if (isCodeLanguage(languageOf(file))) findings.push({ severity: 'critical', kind: 'unreadable-code', file, message: `${file}: git does not show it as text, so no check could read it.` });
+    if (!SHOWN_BY_NOBODY.test(file)) findings.push({ severity: 'critical', kind: 'unreadable-code', file, message: `${file}: git does not show it as text, so no check could read it.` });
   }
 
   const walked = walkDiff(diff);
@@ -143,12 +149,14 @@ export function scanDiff(diff) {
       findings.push({ severity: rule.sev, kind: rule.kind, file: f.file, message: `${f.file}: ${rule.msg}.` });
     }
 
-    // Security controls removed (in a non-test file) and NOT re-added. What was in a file taken away may be in another one now.
+    // Security controls removed (in a non-test file) and NOT re-added. What was in a file taken away may be at work in
+    // another one now: in code that runs, not in a note about it.
     if (!isTest) {
-      const now = f.gone ? walked.flatMap((x) => x.added).join('\n') : addedText;
+      const places = f.gone ? walked.filter((x) => !x.gone && x.file && !TEST_FILE.test(x.file) && isCodeLanguage(languageOf(x.file))) : [f];
+      const now = places.flatMap((x) => x.added.map(live)).join('\n');
       for (const removed of f.removed) {
         // Match against the CODE on the line, not its rendered prose — see `codeOnly`.
-        const m = codeOnly(removed).match(REMOVED_GUARD_RE);
+        const m = live(removed).match(REMOVED_GUARD_RE);
         if (m && !new RegExp(`\\b${m[1]}\\b`, 'i').test(now)) {
           findings.push({ severity: 'critical', kind: 'weakened-security', file: f.file, message: `${f.file}: removes a security control ("${m[1]}") — refuses to weaken security.` });
           break; // one per file is enough

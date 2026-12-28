@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { tempDir } from './tempDir.js';
 
 /**
  * Planning, routing and the contract gate on repositories that have neither a `backend/` nor a
@@ -10,8 +10,7 @@ import path from 'node:path';
  * must not change.
  */
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-shape-'));
-process.env.ISL_DATA_DIR = path.join(tmp, 'data');
+const tmp = tempDir('isl-shape');
 
 const { resolveProjectConfig, setActiveProjectConfig } = await import('../src/config.js');
 const { closeProjectDb, db, initCoreSchema, openProjectDb } = await import('../src/db.js');
@@ -22,7 +21,7 @@ const { diffContracts, snapshotContract } = await import('../src/iteration/contr
 const { auditFrontend } = await import('../src/iteration/frontendAudit.js');
 const { isTestPath, repoShape } = await import('../src/core/projectRoots.js');
 
-test.after(() => { closeProjectDb(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+test.after(closeProjectDb);
 
 function project(name, files) {
   const root = path.join(tmp, name);

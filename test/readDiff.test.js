@@ -50,8 +50,10 @@ test('files that are new, changed, renamed and gone, as git writes them, with an
     // The guard went away with its file, and nothing took its place.
     assert.deepEqual(scanDiff(diff).findings.map((x) => [x.kind, x.file]), [['weakened-security', 'gone.js']]);
   }
-  write('other.js', 'requireAuth(app);\n'); git('add', '-A');
-  assert.deepEqual(scanDiff(git('diff', '--cached', '--no-renames')).findings, [], 'it was only moved');
+  const found = (rel, text) => { write(rel, text); git('add', '-A'); const r = scanDiff(git('diff', '--cached', '--no-renames')); git('rm', '-qf', rel); return r.findings.map((x) => x.kind); };
+  // A note about it, a test and a comment do not protect anything.
+  for (const [rel, text] of [['why.md', 'requireAuth is gone\n'], ['tests/a.js', 'requireAuth(app);\n'], ['b.js', '// requireAuth(app) was here\n']]) assert.deepEqual(found(rel, text), ['weakened-security'], rel);
+  assert.deepEqual(found('other.js', 'requireAuth(app);\n'), [], 'it was only moved');
 });
 
 test('code that git was told not to show is refused, a picture is not', () => {
@@ -59,11 +61,27 @@ test('code that git was told not to show is refused, a picture is not', () => {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   git('init', '-q');
   fs.writeFileSync(path.join(root, '.gitattributes'), '*.js -diff\n');
+  fs.writeFileSync(path.join(root, 'Dockerfile'), 'FROM x\0\n');
   fs.writeFileSync(path.join(root, 'quiet.js'), 'eval(input);\n');
   fs.writeFileSync(path.join(root, 'logo.png'), Buffer.from([0x89, 0x50, 0, 0, 1]));
   git('add', '-A');
   const r = scanDiff(git('diff', '--cached'));
-  assert.deepEqual([r.veto, r.findings.map((x) => [x.kind, x.file])], [true, [['unreadable-code', 'quiet.js']]]);
+  assert.deepEqual([r.veto, r.findings.map((x) => [x.kind, x.file])], [true, [['unreadable-code', 'Dockerfile'], ['unreadable-code', 'quiet.js']]]);
+});
+
+test('a file that changed place is read whole where it is now, and does not make the change bigger', async () => {
+  const root = tempDir('read-diff-moved');
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'core.autocrlf=false', ...args], { cwd: root, encoding: 'utf8' });
+  const { PRODUCT_DIRS } = await import('../src/config.js');
+  const dir = PRODUCT_DIRS[0] ?? 'src';
+  fs.mkdirSync(path.join(root, dir, 'fixtures'), { recursive: true });
+  fs.writeFileSync(path.join(root, dir, 'fixtures/run.js'), 'export const run = (x) => eval(x);\nexport const two = 2;\n');
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'first');
+  fs.renameSync(path.join(root, dir, 'fixtures/run.js'), path.join(root, dir, 'run.js'));
+  const { stageProductAndDiff } = await import('../src/sandbox/worktree.js');
+  const r = await stageProductAndDiff(root);
+  assert.deepEqual([r.files.sort(), r.additions, r.deletions], [[`${dir}/fixtures/run.js`, `${dir}/run.js`], 0, 0]);
+  assert.ok(scanDiff(r.diff).findings.some((x) => x.file === `${dir}/run.js`), JSON.stringify(scanDiff(r.diff)));
 });
 
 test('pieces without a name, blocks that say the wrong number of lines, and nothing at all', () => {

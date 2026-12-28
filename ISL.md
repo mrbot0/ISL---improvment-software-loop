@@ -850,10 +850,10 @@ both are wired at the single choke point in `src/ollama.js` rather than at each 
 - **Weakening changes** — `rejectUnauthorized: false`, `Math.random()` for security material,
   `eval`, shell interpolation, weak hashes, disabled security lint rules
 - **Removed controls** — an auth/ownership check that went out and did not come back
-- **Unreadable code** — a file of code that git was told not to show as text
+- **Unreadable files** — anything git does not show as text and that is not a picture, a font, a sound or a PDF
 
 Every gate reads a change through `core/readDiff.js`, which counts the lines each block announces: a line of code that
-starts with `++` or `--` is code, not the name of a file.
+starts with `++` or `--` is code, not the name of a file. A file that changed place is read whole where it is now.
 
 `safetyGate.js` covers destructive change: truncating a table, dropping a column, removing a
 migration.
