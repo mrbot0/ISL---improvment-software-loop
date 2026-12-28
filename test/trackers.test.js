@@ -51,6 +51,7 @@ test('a report with the label becomes work, and is answered and closed when the 
 
 test('what is answered after another project was opened is not written in that one', async () => {
   w.fresh();
+  answers[`GET ${GH}/issues`] = [];
   const t = await github();
   answers[`GET ${GH}/issues`] = () => { openProjectDb(path.join(root, 'other.db')); initCoreSchema(); return [issue(5)]; };
   try {
