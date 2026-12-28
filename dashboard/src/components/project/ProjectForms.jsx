@@ -7,51 +7,12 @@ import Icon from '../Icon.jsx';
 import { Spinner } from '../ui.jsx';
 import FolderField, { useFolderCheck } from './FolderField.jsx';
 
-const Text = ({ label, className = '', ...rest }) => (
+export const Text = ({ label, className = '', ...rest }) => (
   <label className={`block ${className}`}>
     <span className="stat-label">{label}</span>
     <input className="input mt-1" autoComplete="off" {...rest} />
   </label>
 );
-
-export function CreateProject({ root, onClose, onCreated, toast }) {
-  const [v, setV] = useState({ name: '', codePath: '', baseBranch: '', description: '' });
-  const [busy, setBusy] = useState(false);
-  const folder = useFolderCheck(v.codePath);
-  const set = (key) => (e) => setV((x) => ({ ...x, [key]: e.target.value }));
-
-  const create = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const project = await api.createProject({ name: v.name.trim(), codePath: v.codePath.trim(), baseBranch: v.baseBranch.trim() || null, description: v.description.trim() });
-      invalidateResource('projects');
-      toast?.(tr('Project added'), { type: 'success' });
-      onCreated(project);
-    } catch (err) {
-      toast?.(err.message, { type: 'error' });
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form onSubmit={create} className="card p-4">
-      <h3 className="mb-3 text-[13px] font-medium text-slate-200">{tr('New project')}</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Text label={tr('Name')} value={v.name} onChange={set('name')} autoFocus required />
-        <Text label={tr('Base branch (optional)')} value={v.baseBranch} onChange={set('baseBranch')} placeholder={tr('the branch checked out now')} />
-        <div className="sm:col-span-2">
-          <FolderField label={tr('Code folder')} value={v.codePath} onChange={(codePath) => setV((x) => ({ ...x, codePath }))} folder={folder} root={root} />
-        </div>
-        <Text className="sm:col-span-2" label={tr('Description (optional)')} value={v.description} onChange={set('description')} />
-      </div>
-      <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onClose} className="btn-ghost">{tr('Cancel')}</button>
-        <button type="submit" disabled={busy || !v.name.trim() || !v.codePath.trim() || folder.refused} className="btn-primary">{busy && <Spinner />} {tr('Add the project')}</button>
-      </div>
-    </form>
-  );
-}
 
 /**
  * Name, description and branch are saved together. The folder has its own button: changing it throws away

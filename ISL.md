@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 357 backend modules (~64,700 lines), 49 dashboard views and 208
-components (~36,100 lines), 461 HTTP endpoints, 84 database tables, 21 improvement agents and a team of 87,
+**Scale, as of 2026-12-28:** 360 backend modules (~65,000 lines), 49 dashboard views and 209
+components (~36,100 lines), 462 HTTP endpoints, 84 database tables, 21 improvement agents and a team of 87,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (461 endpoints) + WebSocket
+                               │ REST (462 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -1280,7 +1280,8 @@ administrators.
 folders an administrator named on the Projects page, and what they contain (`platform/projectFolders.js`): until one is named,
 only administrators add projects. The folder of ISL, the one of its data and the ones of projects that are not theirs are
 refused, also through a link or a repository that is kept elsewhere. Changing, moving or archiving a project also takes the
-role that sets its rules.
+role that sets its rules. The folder of a software that does not exist yet follows the same rule: it is made only inside a named
+folder, and never inside another repository.
 
 **Nobody gives more than they have.** Not a role that allows something they may not do in that project, not a right they lack,
 not an administrator. Nor do they change, suspend or take over the account of somebody who may do more (`platform/people.js`).
@@ -1879,6 +1880,23 @@ project**: its files by how much each matters, who leans on whom, and what stops
 *Projects* shows all of them with their figures: health, last runs, what waits for a person. *First run* takes a new folder
 to its first change without leaving the page.
 
+**Adding a project** starts from what it is (`platform/projectQuestions.js`): a new software or one that exists already, each with
+its own questions. Only the first one needs an answer. The answers wait in the registry until the project is opened for the first
+time, because its database is only made then (`platform/projectBrief.js`):
+
+| What was answered | Where it goes |
+|---|---|
+| every answer | with the questions of ISL, as said by the operator: the planner, the surveyor, the reviewers and who writes the code read it, before and after ISL reads the project; it can be corrected there |
+| what it has to do, or what to improve | the objective |
+| what the first version does | the backlog: the foundations are stage 1, every other thing is stage 2 and waits for them |
+| what goes wrong and what is missing | the backlog, one entry for each line |
+| "have the four online researchers look into it first" | one question to each of the four, from what was answered: off unless it is chosen |
+
+`platform/projectStart.js` makes the folder and the first commit. A software that does not exist yet needs a folder that is not
+there, or one with nothing in it. One that was never under git can get its first commit from the form: dependencies, generated
+files and what looks like a secret stay out of it, written in `.git/info/exclude`, so no file of the project is changed.
+Where nothing is written yet the planner decides the layout, new folders included, and the surveyor is not asked to review nothing.
+
 *Needs you* gathers in one list what used to be found by visiting eight pages: releases that went wrong, changes
 waiting for approval, runs that can be restarted, questions about the project, managers' requests, spending limits,
 work that is not in the main branch, a model server that does not answer. If one of its sources cannot be read, the list says it is incomplete.
@@ -2008,7 +2026,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-461 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+462 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -2018,7 +2036,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 15 | plan, promote, the change request, drift |
 | `control` | 12 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
-| `auth` · `projects` | 21 · 19 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
+| `auth` · `projects` | 21 · 20 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` · `dora` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages · the releases, how they went, undo one |
 | `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |

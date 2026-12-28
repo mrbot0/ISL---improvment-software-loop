@@ -5,6 +5,7 @@ import { t as tr } from '../../i18n.js';
 import { RunEstimate } from '../../runEstimate.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
+import { say } from '../../serverText.js';
 import { Spinner } from '../ui.jsx';
 import ContextQuestions, { useDrafts } from './ContextQuestions.jsx';
 import { startJob, useJobEnd } from './contextJob.js';
@@ -32,7 +33,7 @@ export default function FirstRun({ project, activeId, events, onSwitch, onNaviga
         ))}
       </ol>
       {!open ? <Open project={project} onSwitch={onSwitch} toast={toast} />
-        : step === 1 ? <Read events={events} toast={toast} onNext={() => setStep(2)} />
+        : step === 1 ? <Read project={project} onNavigate={onNavigate} events={events} toast={toast} onNext={() => setStep(2)} />
           : step === 2 ? <Focus toast={toast} onNext={() => setStep(3)} onNavigate={onNavigate} />
             : <Start toast={toast} onNavigate={onNavigate} onClose={onClose} />}
     </section>
@@ -60,7 +61,24 @@ function Open({ project, onSwitch, toast }) {
   );
 }
 
-function Read({ events, toast, onNext }) {
+/** Whoever added the project wanted the online researchers first: how far they are, or why they cannot. */
+function LookingOnline({ onNavigate }) {
+  const res = useResource('research', api.researchDesk, { interval: 5000 });
+  if (!res.data) return null;
+  const { closed, notes } = res.data;
+  const left = notes.filter((n) => ['waiting', 'working'].includes(n.state)).length;
+  return (
+    <p role="status" className="max-w-2xl text-[12px] leading-relaxed text-slate-300">
+      {closed ? tr('Nobody can look online: {why}.', { why: say(closed) })
+        : left ? tr('The researchers are looking online: {n} answers still to come. The first run plans better when they are there.', { n: left })
+          : tr('The researchers have finished: the agents read what they found.')}{' '}
+      <button type="button" className="underline underline-offset-2" onClick={() => onNavigate?.('research')}>{tr('Online research')}</button>
+    </p>
+  );
+}
+
+function Read({ project, events, toast, onNext, onNavigate }) {
+  const nothingYet = project.kind === 'new'; // there is no code: what the agents know is what was answered
   const [job, setJob] = useState(null);
   const [asking, act] = useDoing(toast);
   const res = useResource('context:status', api.context, { interval: job ? 5000 : null });
@@ -70,13 +88,14 @@ function Read({ events, toast, onNext }) {
     <Resource {...res} rows={3}>
       {(c) => (
         <div className="space-y-3">
-          {!c.profile && !job && <Line>{tr('ISL reads the documents and the code, writes down what the project is, and asks what it cannot find out alone. It can take a few minutes.')}</Line>}
+          {project.look && <LookingOnline onNavigate={onNavigate} />}
+          {!c.profile && !job && <Line>{nothingYet ? tr('There is nothing to read yet: this is what the agents know. ISL reads the project when there is some code.') : tr('ISL reads the documents and the code, writes down what the project is, and asks what it cannot find out alone. It can take a few minutes.')}</Line>}
           <div role="status" className="empty:hidden">{job && <Line><Spinner className="mr-1 inline" /> {tr('ISL is reading the project. It can take a few minutes: this page fills in by itself.')}</Line>}</div>
           {c.profile && <p className="max-w-2xl text-[13px] leading-relaxed text-slate-200">{c.profile.summary}</p>}
-          {c.profile && !job && <ContextQuestions questions={c.questions || []} answers={answers} onSaved={res.refetch} toast={toast} />}
+          {(c.profile || nothingYet) && !job && <ContextQuestions questions={c.questions || []} answers={answers} onSaved={res.refetch} toast={toast} />}
           <div className="flex flex-wrap gap-2">
-            {!c.profile && <button type="button" className="btn-primary" disabled={asking || !!job} onClick={() => act(async () => setJob((await startJob('build', c, events)).job))}>{(asking || job) && <Spinner />} {tr('Read the project')}</button>}
-            <button type="button" className={c.profile ? 'btn-primary' : 'btn-ghost'} onClick={onNext}>{c.profile ? tr('Go on') : tr('Skip')}</button>
+            {!c.profile && !nothingYet && <button type="button" className="btn-primary" disabled={asking || !!job} onClick={() => act(async () => setJob((await startJob('build', c, events)).job))}>{(asking || job) && <Spinner />} {tr('Read the project')}</button>}
+            <button type="button" className={c.profile || nothingYet ? 'btn-primary' : 'btn-ghost'} onClick={onNext}>{c.profile || nothingYet ? tr('Go on') : tr('Skip')}</button>
           </div>
         </div>
       )}

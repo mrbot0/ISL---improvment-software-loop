@@ -413,4 +413,17 @@ export default {
   '{0} would have more than {1} skills: it would no longer choose well. Take one away first.': '{0} avrebbe più di {1} skill: non sceglierebbe più bene. Prima togline una.',
   'Choose at least one skill.': 'Scegli almeno una skill.', 'Write the whole path of the folder of the skills.': 'Scrivi il percorso completo della cartella delle skill.',
   'There are no skills in this folder: each one is a folder with a file “SKILL.md”.': 'In questa cartella non ci sono skill: ognuna è una cartella con un file “SKILL.md”.',
+  // a new project
+  'Say whether this is a new software or one that exists already.': 'Di’ se è un software nuovo o uno che esiste già.',
+  'This question needs an answer: “{0}”': 'Serve una risposta a questa domanda: “{0}”',
+  'Keep each answer under {0} characters: every agent reads it, every time.': 'Tieni ogni risposta sotto i {0} caratteri: ogni agente la legge, ogni volta.',
+  'Choose one of the answers to: “{0}”': 'Scegli una delle risposte a: “{0}”',
+  'Write at most {0} things for each question: the others can go in the backlog later.': 'Scrivi al massimo {0} cose per ogni domanda: le altre si possono aggiungere dopo alla lista dei lavori.',
+  'Git could not start a history in this folder: {0}': 'Git non è riuscito a iniziare una storia in questa cartella: {0}',
+  'This is a file, not a folder.': 'Questo è un file, non una cartella.',
+  'This cannot be the name of a folder.': 'Questo non può essere il nome di una cartella.',
+  'There is already something in this folder. Choose an empty one, or a name that is not there yet; or say that the software exists already.': 'In questa cartella c’è già qualcosa. Scegline una vuota, o un nome che non c’è ancora; oppure di’ che il software esiste già.',
+  'This repository has a history already: say that the software exists already.': 'Questo repository ha già una storia: di’ che il software esiste già.',
+  'The folder it goes in does not exist: {0}': 'La cartella che deve contenerla non esiste: {0}',
+  'This place is inside a git repository already. A new software needs a folder of its own, outside of it.': 'Questo posto si trova già dentro un repository git. A un software nuovo serve una cartella sua, fuori da lì.',
 };

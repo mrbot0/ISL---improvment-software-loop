@@ -28,7 +28,7 @@
  * slice that changes its decision at a length that fits its prompt — a planner needs the whole
  * shape of the app, a reviewer needs the rules for the files in front of it.
  */
-import { getProfile } from './contextDb.js';
+import { getProfile, saidByOperator } from './contextDb.js';
 import { situationSnapshot } from './contextAgent.js';
 import { asProjectData } from './contextManager.js';
 import { db, getAllManagerBriefs } from '../db.js';
@@ -38,6 +38,8 @@ const clip = (s, n) => {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
+
+const operatorSaid = () => { try { return saidByOperator(); } catch { return ''; } };
 
 /** Best-effort profile read. No context is a reason to say less, never to throw. */
 function profile() {
@@ -173,7 +175,10 @@ function situationLine() {
  */
 export function briefingFor(audience, { files = [], area = null, includeSituation = true } = {}) {
   const p = profile();
-  if (!p) return '';
+  // Who plans and who judges has to know what the operator said, also before anybody has read the project. Who writes the
+  // code gets it with the context of the project, and is not told twice.
+  const said = ['planner', 'surveyor', 'reviewer', 'security'].includes(audience) ? operatorSaid() : '';
+  if (!p) return said;
 
   const touched = files.length
     ? areasForFiles(files, p)
@@ -233,7 +238,7 @@ export function briefingFor(audience, { files = [], area = null, includeSituatio
 
   if (includeSituation) parts.push(situationLine());
 
-  return asProjectData('PROJECT BRIEFING', parts.filter(Boolean).join('\n\n'));
+  return [asProjectData('PROJECT BRIEFING', parts.filter(Boolean).join('\n\n')), said].filter(Boolean).join('\n\n');
 }
 
 /* ------------------------------ what was tried ------------------------------ */

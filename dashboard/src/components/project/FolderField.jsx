@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { Spinner } from '../ui.jsx';
@@ -19,8 +20,9 @@ export const above = (dir) => /^(.*[\\/])[^\\/]+[\\/]*$/.exec(dir || '')?.[1] ??
 /**
  * What ISL finds in a folder. The answer is only given for the path it was asked about: an old "does not
  * exist" must not keep blocking a path that has been corrected since.
+ * @param {boolean} fresh  the folder is to be made: what is asked is whether the place is free
  */
-export function useFolderCheck(path) {
+export function useFolderCheck(path, fresh = false) {
   const [answer, setAnswer] = useState(null);
   const [checking, setChecking] = useState(false);
   const latest = useRef(null);
@@ -33,23 +35,29 @@ export function useFolderCheck(path) {
     setChecking(true);
     let found;
     try {
-      found = await api.validatePath(asked);
+      found = await api.validatePath(asked, fresh);
     } catch (e) {
       found = { error: e.message };
     }
-    if (latest.current !== asked) return;
-    setAnswer({ path: asked, ...found });
-    setChecking(false);
+    if (latest.current === asked) {
+      setAnswer({ path: asked, asFresh: fresh, ...found });
+      setChecking(false);
+    }
+    return found;
   };
 
-  const result = answer?.path === wanted ? answer : null;
-  return { check, checking, result, refused: !!result && !result.error && !result.isDirectory };
+  const result = answer?.path === wanted && answer.asFresh === fresh ? answer : null;
+  return { check, checking, result, refused: !!result && (fresh ? !!result.error : !result.error && !result.isDirectory) };
 }
 
-/** The folder of a project: chosen by opening folders, or typed. `root` is where the open project is. */
-export default function FolderField({ value, onChange, folder, root, label }) {
+/**
+ * The folder of a project: chosen by opening folders, or typed. `root` is where the open project is.
+ * @param {string} [toMake]  the name of the folder to make in the chosen one, for a software that does not exist yet
+ */
+export default function FolderField({ value, onChange, folder, root, label, toMake }) {
   const [browsing, setBrowsing] = useState(false);
-  const pick = (path) => {
+  const pick = (dir) => {
+    const path = toMake ? inside(dir, toMake) : dir;
     onChange(path);
     setBrowsing(false);
     folder.check(path);
@@ -78,19 +86,20 @@ export default function FolderField({ value, onChange, folder, root, label }) {
         </button>
       </div>
       {/* A new project is often next to the open one. */}
-      {browsing && <FolderBrowser start={value.trim() || above(root)} onPick={pick} />}
+      {browsing && <FolderBrowser start={(toMake ? above(value.trim()) : value.trim()) || above(root)} onPick={pick} pickLabel={toMake && tr('Make it in here')} />}
       <FolderAnswer result={folder.result} />
     </div>
   );
 }
 
 function FolderAnswer({ result: r }) {
-  const problem = r && ((r.error && tr(r.error)) || (!r.exists ? tr('This folder does not exist.') : !r.isDirectory ? tr('This is a file, not a folder.') : null));
+  const problem = r && !r.fresh && ((r.error && say(r.error)) || (!r.exists ? tr('This folder does not exist.') : !r.isDirectory ? tr('This is a file, not a folder.') : null));
   const whole = r?.productDirs?.length === 1 && r.productDirs[0] === '.';
   return (
     <div role="status" className="mt-2 text-[12px] leading-relaxed empty:hidden">
       {r && problem && <p className="text-rose-300"><Icon name="alert" /> {problem}</p>}
-      {r && !problem && (
+      {r?.fresh && <p className="text-emerald-300"><Icon name="check" /> {tr('This place is free: the software starts here.')}</p>}
+      {r && !problem && !r.fresh && (
         <>
           <p className="text-emerald-300"><Icon name="check" /> {tr('ISL can work on this folder.')}</p>
           <ul className="mt-0.5 space-y-0.5 text-slate-400">
@@ -106,7 +115,7 @@ function FolderAnswer({ result: r }) {
 }
 
 /** The folders of the machine ISL runs on, one at a time. */
-export function FolderBrowser({ start, onPick }) {
+export function FolderBrowser({ start, onPick, pickLabel }) {
   const [dir, setDir] = useState(start);
   const res = useResource(`folders:${dir}`, () => api.browseFolders(dir));
   const at = res.data;
@@ -125,7 +134,7 @@ export function FolderBrowser({ start, onPick }) {
         </button>
         <span ref={here} tabIndex={-1} className="min-w-0 flex-1 basis-40 break-all font-mono text-[11px] text-slate-300">{at?.cwd || dir || tr('This computer')}</span>
         {at?.isRepo && <span className="pill bg-emerald-500/15 text-emerald-300">{tr('git repository')}</span>}
-        <button type="button" className="btn-ghost" disabled={!at?.cwd || !!res.error} onClick={() => onPick(at.cwd)}>{tr('Use this folder')}</button>
+        <button type="button" className="btn-ghost" disabled={!at?.cwd || !!res.error} onClick={() => onPick(at.cwd)}>{pickLabel || tr('Use this folder')}</button>
       </div>
       <div className="mt-2 max-h-52 overflow-auto">
         <Resource {...res} error={res.error && tr(res.error.message)} rows={2} isEmpty={(d) => !d?.dirs} emptyTitle={tr('No folders to show')}>

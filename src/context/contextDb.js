@@ -236,6 +236,23 @@ export function replaceQuestions(questions) {
   }
 }
 
+/** What a person already said, before anybody asked: it is an answer of theirs like the others, and none is written over. */
+export function bringAnswers(list) {
+  const there = new Map(listQuestions().map((q) => [questionKey(q.question), q]));
+  let ord = there.size;
+  for (const { question, answer } of list) {
+    const q = there.get(questionKey(question));
+    if (!q) db.prepare("INSERT INTO context_questions (ord, question, answer, source, updated_at) VALUES (?, ?, ?, 'user', ?)").run(ord++, question, answer, now());
+    else if (q.source !== 'user') answerQuestion(q.id, answer);
+  }
+}
+
+/** What the operator answered, for who decides. These are instructions, from the one person who may give them. */
+export function saidByOperator() {
+  const said = listQuestions().filter((q) => q.source === 'user' && q.answer?.trim());
+  return said.length ? `Known constraints, set by the operator:\n${said.slice(0, 20).map((q) => `- ${q.question} → ${q.answer}`).join('\n')}` : '';
+}
+
 const rowToQ = (r) => ({
   id: r.id,
   ord: r.ord,

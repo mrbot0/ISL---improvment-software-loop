@@ -157,6 +157,11 @@ export async function survey({ maxNew = 12, signal, logger = lg } = {}) {
   logger.info?.('surveying the codebase for grounded backlog items…');
 
   const ev = await gatherEvidence();
+  // A model asked to review nothing invents something.
+  if (!ev.fileCount) {
+    emit('survey.finished', { added: 0, rejected: 0, evidence: { hotspots: 0, todos: 0, coverageGaps: 0 } });
+    return { summary: 'There is no code to look at yet', added: 0, rejected: 0, evidence: ev, tokensIn: 0, tokensOut: 0 };
+  }
   const existing = listFeatures({ limit: 80 }).map((f) => f.title);
 
   /*

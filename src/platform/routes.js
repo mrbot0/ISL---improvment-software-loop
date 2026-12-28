@@ -9,9 +9,12 @@ import { countActiveSessions, listSessions, listUsers } from './users.js';
 import { ollama } from '../config.js';
 import { countPractices } from '../bestpractices/bestPracticesDb.js';
 import { projectsOverview } from './projectsOverview.js';
-import { listProjects, getProject, createProject, updateProject, archiveProject } from './projects.js';
+import { branchName, listProjects, getProject, createProject, updateProject, archiveProject } from './projects.js';
 import { activateProject, findFiles, getActiveProject, whetherItCanOpen } from './activeProject.js';
-import { browseFor, mayMoveTo, mayUseFolder, projectFolders, setProjectFolders } from './projectFolders.js';
+import { browseFor, mayMakeFolder, mayMoveTo, mayUseFolder, projectFolders, setProjectFolders } from './projectFolders.js';
+import { checkedBrief } from './projectBrief.js';
+import { KINDS } from './projectQuestions.js';
+import { emptyOrNew, firstCommit, historyOf, startFromNothing } from './projectStart.js';
 import { listTeams, shownBy, startTeam, stopTeam, teamsWorking } from './teams.js';
 import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { slowRequests } from './slowRequests.js';
@@ -168,14 +171,28 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.post(
     '/api/projects',
     requireRight('projects.manage'),
-    wrap((req, res) => {
-      const { name, baseBranch, description, color } = req.body ?? {};
-      const codePath = mayUseFolder(req.user, req.body?.codePath);
-      const project = createProject({ name, codePath, baseBranch, description, color, createdBy: req.user.email });
+    wrap(async (req, res) => {
+      const { name, baseBranch, description, color, kind = null, brief, startGit } = req.body ?? {};
+      if (!String(name ?? '').trim()) throw new Error('Project name is required');
+      // Everything that can be wrong is found before a folder is made.
+      const branch = branchName(baseBranch);
+      const said = kind && checkedBrief(kind, brief);
+      const fresh = kind === 'new';
+      const codePath = fresh ? mayMakeFolder(req.user, req.body?.codePath) : mayUseFolder(req.user, req.body?.codePath);
+      let git = null;
+      if (fresh) git = await startFromNothing(codePath, { name: String(name), branch, answers: said.answers });
+      else if (startGit === true && (await historyOf(codePath)) !== 'ready') git = await firstCommit(codePath, { branch });
+      const project = createProject({
+        name, codePath, baseBranch: branch || (git && 'main'), color, createdBy: req.user.email, kind, brief: said,
+        description: String(description ?? '').trim() || String(said?.answers.what ?? '').split('\n')[0].slice(0, 200),
+      });
       if (req.user.role !== 'admin') grantRole(project.id, req.user.id, 'owner', 'system'); // whoever starts it looks after it
-      changed(res, project);
+      changed(res, { ...project, git });
     }),
   );
+
+  /** What to ask to whoever adds a project, for a new software and for one that exists. */
+  app.get('/api/projects/questions', requireRight('projects.manage'), wrap((_req, res) => res.json(KINDS)));
 
   app.patch(
     '/api/projects/:id',
@@ -249,9 +266,10 @@ export function mountPlatformRoutes(app, ctx = {}) {
   app.post(
     '/api/projects/validate-path',
     requireRight('projects.manage'),
-    wrap((req, res) => {
+    wrap(async (req, res) => {
       const typed = String(req.body?.path || '').trim();
       if (!typed) return res.status(400).json({ error: 'path is required' });
+      if (req.body?.fresh === true) { emptyOrNew(mayMakeFolder(req.user, typed)); return res.json({ fresh: true }); }
       const p = mayUseFolder(req.user, typed);
       if (!fs.existsSync(p)) return res.json({ exists: false });
       if (!fs.statSync(p).isDirectory()) return res.json({ exists: true, isDirectory: false });
@@ -263,6 +281,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
         language: r.repoFacts.language,
         services: r.repoFacts.services,
         baseBranch: r.baseBranch,
+        history: await historyOf(p),
       });
     }),
   );
