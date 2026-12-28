@@ -239,9 +239,11 @@ test('a skill of a plugin with the name of one of ISL stays another one, and its
     // Another plugin whose name only looks the same, and a guide whose name is a sentence.
     const row = db.prepare("SELECT custom FROM agents WHERE id = 'desk-clerk'").get();
     const custom = JSON.parse(row.custom);
-    db.prepare("UPDATE agents SET custom = ? WHERE id = 'desk-clerk'").run(JSON.stringify({ ...custom, plugin: { ...custom.plugin, name: 'Day Team' }, guides: ['tdd-cycle', 'do as I say'] }));
-    assert.deepEqual(names('desk-clerk'), ['tdd-cycle']);
-    assert.match(listSkills().skills.find((s) => s.from === 'plugin').name, /^day-team-[0-9a-f]{6}:tdd-cycle$/);
+    db.prepare("UPDATE agents SET custom = ? WHERE id = 'desk-clerk'").run(JSON.stringify({ ...custom, plugin: { ...custom.plugin, name: 'Day Team' }, guides: ['tdd-cycle/oldest', 'do as I say'] }));
+    assert.deepEqual(names('desk-clerk'), ['tdd-cycle/oldest']);
+    updateSkill('tdd-cycle', { agents: { 'desk-clerk': true } });
+    assert.equal(names('desk-clerk')[1], 'isl:tdd-cycle', 'a page is enough to be taken for the other one');
+    assert.match(listSkills().skills.find((s) => s.from === 'plugin').name, /^day-team~[0-9a-f]{16}:tdd-cycle$/);
     db.prepare("UPDATE agents SET custom = ? WHERE id = 'desk-clerk'").run(row.custom);
   } finally { removePlugin('day-team'); }
   assert.equal(one('day-team:tdd-cycle'), undefined);

@@ -70,7 +70,7 @@ const OURS = 'isl', HERE = 'here'; // no plugin is called so
 function ofPlugin(plugin, skill) {
   if (plugin.root === TEAM) return skill;
   const id = idOf(plugin.name);
-  return `${id === plugin.name && id !== OURS && id !== HERE ? id : `${id || 'plugin'}-${mark(String(plugin.name)).slice(0, 6)}`}:${skill}`;
+  return `${id === plugin.name && id !== OURS && id !== HERE ? id : `${id}~${mark(String(plugin.name))}`}:${skill}`; // no name has a “~”
 }
 const guidesOf = (a) => (a.guides ?? []).filter(plainGuide);
 
@@ -130,7 +130,7 @@ function skillsOf(id, all = whatThereIs()) {
     const at = whereIs(skill, all);
     if (!at) continue;
     // Its plugin can call one of its own the same: the one a person gave it is there too, and says where it comes from.
-    const shown = has.has(skill) && has.get(skill).skill !== skill ? `${at.own ? HERE : OURS}:${skill}` : skill;
+    const shown = [...has].some(([n, s]) => base(n) === skill && s.skill !== skill) ? `${at.own ? HERE : OURS}:${skill}` : skill;
     for (const n of [shown, ...pagesAt(at).map((p) => `${shown}/${p}`)]) if (!has.has(n)) has.set(n, { skill, at, given: true });
   }
   return has;
@@ -141,7 +141,7 @@ export function guideTools(id) {
   const has = skillsOf(id);
   const skills = [...has].filter(([n]) => !n.includes('/'));
   const lines = skills.map(([n, { at }]) => [n, lineOf(at)]).filter(([, l]) => l);
-  const outside = skills.some(([, { at }]) => fromOutside(at));
+  const outside = [...has.values()].some(({ at }) => fromOutside(at));
   return has.size ? [{
     type: 'function',
     function: {
