@@ -117,7 +117,7 @@ export async function startTeam(id, by) {
     if (teams.get(id)?.working) throw no(409, RUNNING);
     await dismiss(id);
   } else {
-    if (teamsWanted().length >= MOST()) throw no(409, `At most ${MOST()} projects can have a team of their own on this computer.`);
+    if (teamsWanted().length >= MOST()) throw Object.assign(no(409, `At most ${MOST()} projects can have a team of their own on this computer.`), { full: true });
     const other = sharesFolder(project, [ACTIVE_PROJECT_ID, ...teamsWanted()]);
     if (other) throw no(409, `Its folder is also the one of ${other.name}: two teams would write in the same place.`);
     setPlatformSetting('teams', [...teamsWanted(), id]);

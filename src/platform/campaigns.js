@@ -219,12 +219,11 @@ export async function decidePart(user, id, partId, { verdict, note } = {}) {
   const { c, part } = onePart(user, id, partId);
   if (part.status !== 'review') throw fail(409, 'Nothing waits for a decision here.');
   if (!part.may.decide) throw fail(403, 'your role in this project cannot decide reviews');
-  held.add(part.projectId);
-  try {
-    await open(part.projectId, user);
+  return hold(part.projectId, async () => {
+    await open(part.projectId, user, { now: true });
     const r = await ask(part.projectId, 'decide', { reviewId: part.reviewId, verdict: verdict === 'approve' ? 'approve' : 'reject', note: text(note, 4000), by: user.email, asPersonId: user.id });
     return { ...r, campaign: after(user, c, 'decided', { project: part.projectId, verdict: r.status }) };
-  } finally { held.delete(part.projectId); }
+  });
 }
 
 /* ------------------------------------ going on ------------------------------------ */
@@ -260,13 +259,30 @@ const housed = () => getPlatformSetting(HOUSED, []) || [];
 /** Whoever opens the project by hand keeps it: it is not sent home from here any more. */
 export const keepTeam = (projectId) => { if (housed().includes(projectId)) setPlatformSetting(HOUSED, housed().filter((x) => x !== projectId)); };
 
-/** The project is open somewhere, with a team of its own when needed. Throws when there is no room. */
-async function open(projectId, by) {
+/** While this lasts, the team of the project is not sent home by somebody else who needs its place. */
+const held = new Map();
+async function hold(projectId, work) {
+  held.set(projectId, (held.get(projectId) ?? 0) + 1);
+  try { return await work(); } finally { if (held.get(projectId) > 1) held.set(projectId, held.get(projectId) - 1); else held.delete(projectId); }
+}
+
+/**
+ * The project is open somewhere, with a team of its own when needed. Throws when there is no room. For what cannot wait
+ * (`now`), a team that was opened from here and is doing nothing leaves its place.
+ */
+async function open(projectId, by, { now = false } = {}) {
   await leaving.get(projectId);
   if (isOpen(projectId)) return;
   if (listTeams().some((t) => t.id === projectId)) throw fail(503, 'The team of this project is starting.');
   setPlatformSetting(HOUSED, [...new Set([...housed(), projectId])]); // before it starts: it is told not to go on with a loop of its own
-  try { await startTeam(projectId, by.email); } catch (e) { if (!listTeams().some((t) => t.id === projectId)) keepTeam(projectId); throw e; }
+  try { await startTeam(projectId, by.email); } catch (e) {
+    if (listTeams().some((t) => t.id === projectId)) throw e;
+    keepTeam(projectId);
+    const idle = now && e.full && listTeams().find((t) => housed().includes(t.id) && !held.has(t.id) && !works(t.id));
+    if (!idle) throw e;
+    await goHome(idle.id);
+    await open(projectId, by, { now });
+  }
 }
 
 const leaving = new Map(); // project → until its team has gone
@@ -352,20 +368,20 @@ async function doAgain(c, part, s) {
 
 /** Something that must happen in a project now, wherever it is open. */
 async function there(projectId, by, what, args) {
-  held.add(projectId);
-  try {
+  const r = await hold(projectId, async () => {
     if (works(projectId)) return { ok: false, later: true, reason: 'Another run is going on in this project.' };
-    try { await open(projectId, by); } catch (e) { return { ok: false, later: true, reason: e.message }; }
-    return await ask(projectId, what, { ...args, by: by.email, asPersonId: by.id }, LONG);
-  } catch (e) { return { ok: false, reason: e.message }; } finally { held.delete(projectId); await sendHomeSoon(projectId); }
+    try { await open(projectId, by, { now: true }); } catch (e) { return { ok: false, later: true, reason: e.message }; }
+    return ask(projectId, what, { ...args, by: by.email, asPersonId: by.id }, LONG);
+  }).catch((e) => ({ ok: false, reason: e.message }));
+  await sendHomeSoon(projectId);
+  return r;
 }
 /** In a campaign with more projects than room, one goes home before the next one comes. */
 async function sendHomeSoon(projectId) {
-  if (!housed().includes(projectId) || works(projectId)) return;
+  if (!housed().includes(projectId) || works(projectId) || held.has(projectId)) return;
   const others = liveCampaigns().some((c) => c.status === 'open' && partsOf(c.id).some((p) => p.project_id === projectId && !OVER.has(p.status)));
   if (!others) await goHome(projectId);
 }
-const held = new Set();
 
 const inWords = (part, text, stuck = false) => ({ project: part.project_id, text, ...(stuck ? { stuck } : {}) });
 
@@ -461,7 +477,7 @@ export async function goOn() {
         told(c.id);
         break;
       }
-      if (!(p.try_after > Date.now())) alone(`part:${p.id}`, c.id, () => partOn(c, partRow(p.id), parts.slice(0, i)));
+      if (!(p.try_after > Date.now())) alone(`part:${p.id}`, c.id, () => hold(p.project_id, () => partOn(c, partRow(p.id), parts.slice(0, i))));
       if (c.in_turn) break;
     }
   }
