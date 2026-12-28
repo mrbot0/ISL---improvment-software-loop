@@ -8,7 +8,7 @@ import { getFeature, isFromOutside } from '../db_iteration.js';
 import { askColleagueHandler, askColleagueTool } from './colleague.js';
 import { IMPLEMENTER_MAX_STEPS } from '../config.js';
 import { fit } from '../core/conversation.js';
-import { handOverHandler, handOverTool } from '../core/handover.js';
+import { handOverHandler, handOverTool, noteOutside } from '../core/handover.js';
 import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript } from '../core/transcript.js';
@@ -642,12 +642,13 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   const agents = writersNear(task.agent);
   const toAsk = colleaguesOf(task.agent, colleagues);
   const looks = LOOKERS.has(task.agent) && !whyNotLook(sandboxRoot);
+  const seen = { outside: false }; // whether it has read something written outside the project
   let pictures = null; // taken in this turn, for a model that can see them
   const { handlers, touched, created, duplicates, prove } = makeImplementerTools(sandboxRoot, {
     held,
     agent: task.agent,
     more: {
-      hand_over: handOverHandler({ from: task.agent, agents, exists: (rel) => !offLimits(sandboxRoot, rel) && fs.existsSync(path.join(sandboxRoot, rel)), run: iterationId ? `run #${iterationId}` : null }),
+      hand_over: handOverHandler({ from: task.agent, agents, exists: (rel) => !offLimits(sandboxRoot, rel) && fs.existsSync(path.join(sandboxRoot, rel)), run: iterationId ? `run #${iterationId}` : null, seen }),
       ask_colleague: askColleagueHandler({
         task, tasks: colleagues, agents: toAsk, iterationId, signal, read: (rel) => handlers.read_file({ path: rel }),
         personaOf: voiceOf,
@@ -657,6 +658,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
       ...(looks ? { look_at_page: lookHandler(sandboxRoot, { signal, base: git(['rev-parse', 'HEAD'], sandboxRoot), show: hasEyes(useModel) ? (images, said) => { pictures = { images, said }; } : null }) } : {}),
     },
   });
+  noteOutside(handlers, seen);
   const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, toAsk), ...guideTools(task.agent), ...askTools(), ...(hasPages() ? [PAGE_TOOL] : []), ...(looks ? [LOOK_TOOL] : [])]);
   const brief = repairBrief(repair);
 
@@ -733,6 +735,7 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   // The plan says what it understood of an error. Who has to find its cause needs the error.
   // The same for what came from outside: the plan is a reading of it, and a reviewer's remark names the exact line.
   const entry = task.featureId ? getFeature(task.featureId) : null;
+  if (online || written || isFromOutside(entry?.source)) seen.outside = true;
   const reported = task.agent === 'debugger' || isFromOutside(entry?.source) ? entry?.description : null;
 
   const messages = [

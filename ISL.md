@@ -1670,7 +1670,8 @@ read at all. "Not found" is an answer, and it is not the same as "no search engi
 *What is kept* (`research_notes`, one table for each project). The same question asked again within 30 days is answered from there.
 Who starts a task that speaks of the same thing is told what was found in the last 90 days, and the search of the project finds
 it too (*found online*). Texts of the web reach a model only as data (§23), and so does an answer that became an entry of the
-backlog, or what one of the four left to a colleague: the entry is marked as found online, like a report from outside.
+backlog, or what an agent that had read something from outside left to a colleague: the entry is marked as found online, like a report
+from outside.
 
 *Closing it.* **Let the research search the web** in Policy closes it for everybody. A switch on the page closes it to the agents
 and leaves it open to people; it takes the right to change the agents.

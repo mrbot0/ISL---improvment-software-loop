@@ -34,11 +34,25 @@ export function handOverTool(from, agents) {
   };
 }
 
+/** Tools that bring back what was written outside the project. */
+const FROM_OUTSIDE = ['ask_researcher', 'search_web', 'open_result', 'read_company_page', 'release_notes'];
+export const bringsOutside = (tool) => FROM_OUTSIDE.includes(tool);
+/** From the first time one of them is used, `seen.outside` is true: what the agent writes after can hold a sentence of a page. */
+export function noteOutside(tools, seen) {
+  for (const name of FROM_OUTSIDE) {
+    const real = tools[name];
+    if (real) tools[name] = (...args) => { seen.outside = true; return real(...args); };
+  }
+  // The search of the project mixes them with the code, and says which they are.
+  const search = tools.search_knowledge;
+  if (search) tools.search_knowledge = async (...args) => { const said = await search(...args); if (/^- \[(?:company page|found online)/m.test(said)) seen.outside = true; return said; };
+}
+
 /**
- * @param {string} [o.source]  `online` for who has read the web: what it writes can hold a sentence of a page
+ * @param {{outside: boolean}} [o.seen]  whether who hands over has read something from outside; when nobody says it, it has
  * @returns {(args) => string} the handler: what it answers is what the agent reads
  */
-export function handOverHandler({ from, agents, exists = () => true, run = null, source = 'agent' }) {
+export function handOverHandler({ from, agents, exists = () => true, run = null, seen = { outside: true } }) {
   let left = PER_RUN;
   return ({ to, title, problem, file } = {}) => {
     if (!agents.includes(to) || to === from) return `There is no agent "${to}" to hand this over to. Choose one of: ${agents.filter((a) => a !== from).join(', ')}.`;
@@ -54,7 +68,7 @@ export function handOverHandler({ from, agents, exists = () => true, run = null,
     if (same) return `The backlog already has this: "${same.title}". Go on with your task.`;
     left--;
     const id = addFeature({
-      title: what, description: `${why}\n\nTarget files/areas: ${where}`, area: inferArea([where]), source, agent: to, askedBy: from, priority: to === 'security' ? 75 : 55,
+      title: what, description: `${why}\n\nTarget files/areas: ${where}`, area: inferArea([where]), source: seen.outside ? 'online' : 'agent', agent: to, askedBy: from, priority: to === 'security' ? 75 : 55,
     });
     emit('backlog.handed_over', { id, from, to, title: what, run });
     return `Handed over to ${to}: it is in the backlog. Leave that code alone and go on with your task.`;
