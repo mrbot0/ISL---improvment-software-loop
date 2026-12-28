@@ -102,7 +102,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
     },
     measure: (drafts, what) => measureDrafts(drafts, what, base),
     more: {
-      hand_over: handOverHandler({ from: agent.id, agents: writersNear(agent.id), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
+      hand_over: handOverHandler({ from: agent.id, agents: writersNear(agent.id), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}`, source: looksOnline(agent) ? 'online' : 'agent' }),
       ...guideHandlers(agent.id),
       ...online?.more,
     },

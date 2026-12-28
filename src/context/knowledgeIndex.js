@@ -495,7 +495,7 @@ export function startEmbeddingBuild() {
 /** Corpus stats for the dashboard. */
 export async function knowledgeStats() {
   const idx = await index();
-  const byKind = { page: 0 };
+  const byKind = { page: 0, research: 0 };
   for (const d of idx.docs) byKind[d.kind] = (byKind[d.kind] || 0) + 1;
   return {
     documents: idx.N,

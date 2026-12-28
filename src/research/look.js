@@ -116,14 +116,14 @@ export async function lookOnline({ question, why = null, depth = 'quick', person
     chosen.forEach((r, i) => {
       if (texts[i].length < 200) return;
       // A page that speaks to an AI agent is left out: what is found here ends in front of who writes code.
-      if (suspicious(texts[i]).length) { strange++; return; }
+      if (suspicious(`${r.title}\n${r.url}\n${texts[i]}`).length) { strange++; return; }
       pages.push({ title: clip(r.title, 160), url: r.url, text: texts[i], plain: bare(texts[i]) });
       added++;
     });
     if (!added) break;
     step('answering');
     const { data } = await call(researchPieces(persona).map((p) => p.text).join('\n\n'),
-      `${asks}\n\nTHE PAGES:\n${pages.map((p, i) => `[${i + 1}] ${p.title} — ${p.url}\n${asData(piecesAbout(p.text, about, way.each), p.url)}`).join('\n\n')}\n\nReturn the JSON now.`, RESEARCH);
+      `${asks}\n\nTHE PAGES:\n${pages.map((p, i) => `[${i + 1}]\n${asData(`${p.title} — ${p.url}\n\n${piecesAbout(p.text, about, way.each)}`, p.url)}`).join('\n\n')}\n\nReturn the JSON now.`, RESEARCH);
     stop();
     last = data;
     queries = (Array.isArray(data?.next) ? data.next : []).map((q) => clip(q, 200)).filter(Boolean).slice(0, 3);

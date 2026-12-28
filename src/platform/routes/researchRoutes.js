@@ -1,5 +1,5 @@
 import { askEverybody, askOnline, deskState, letAgentsAsk, stopLooking } from '../../research/desk.js';
-import { deleteNote, listNotes, readNote } from '../../research/notes.js';
+import { deleteNote, listNotes, noteToBacklog, readNote } from '../../research/notes.js';
 import { emit } from '../../bus.js';
 import { invalidateKnowledgeIndex } from '../../context/knowledgeIndex.js';
 import { ACTIVE_PROJECT_ID } from '../../config.js';
@@ -28,6 +28,12 @@ export function mountResearchRoutes(app, { wrap }) {
   app.post('/api/research/notes/:id/stop', wrap((req, res) => {
     stopLooking(req.params.id, `stopped by ${by(req)}`);
     res.json({ ok: true });
+  }));
+  app.post('/api/research/notes/:id/backlog', wrap((req, res) => {
+    const id = noteToBacklog(req.params.id);
+    if (id === null) return res.status(404).json({ error: 'This answer is not there any more.' });
+    emit('config.changed', { note: 'feature added to backlog' });
+    return res.json({ id });
   }));
   app.delete('/api/research/notes/:id', wrap((req, res) => {
     const answer = deleteNote(req.params.id);

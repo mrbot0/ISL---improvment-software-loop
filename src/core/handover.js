@@ -34,8 +34,11 @@ export function handOverTool(from, agents) {
   };
 }
 
-/** @returns {(args) => string} the handler: what it answers is what the agent reads */
-export function handOverHandler({ from, agents, exists = () => true, run = null }) {
+/**
+ * @param {string} [o.source]  `online` for who has read the web: what it writes can hold a sentence of a page
+ * @returns {(args) => string} the handler: what it answers is what the agent reads
+ */
+export function handOverHandler({ from, agents, exists = () => true, run = null, source = 'agent' }) {
   let left = PER_RUN;
   return ({ to, title, problem, file } = {}) => {
     if (!agents.includes(to) || to === from) return `There is no agent "${to}" to hand this over to. Choose one of: ${agents.filter((a) => a !== from).join(', ')}.`;
@@ -51,7 +54,7 @@ export function handOverHandler({ from, agents, exists = () => true, run = null 
     if (same) return `The backlog already has this: "${same.title}". Go on with your task.`;
     left--;
     const id = addFeature({
-      title: what, description: `${why}\n\nTarget files/areas: ${where}`, area: inferArea([where]), source: 'agent', agent: to, askedBy: from, priority: to === 'security' ? 75 : 55,
+      title: what, description: `${why}\n\nTarget files/areas: ${where}`, area: inferArea([where]), source, agent: to, askedBy: from, priority: to === 'security' ? 75 : 55,
     });
     emit('backlog.handed_over', { id, from, to, title: what, run });
     return `Handed over to ${to}: it is in the backlog. Leave that code alone and go on with your task.`;

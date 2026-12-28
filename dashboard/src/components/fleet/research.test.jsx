@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   setLocale('en');
   for (const [name, value] of Object.entries(API_SHAPES)) api[name] = vi.fn().mockResolvedValue(value);
-  for (const name of ['addFeature', 'undo', 'setResearchDesk', 'stopResearch']) api[name] = vi.fn().mockResolvedValue({ ok: true });
+  for (const name of ['researchToBacklog', 'undo', 'setResearchDesk', 'stopResearch']) api[name] = vi.fn().mockResolvedValue({ ok: true });
   act(() => invalidateResource('*'));
 });
 
@@ -70,7 +70,7 @@ describe('online research', () => {
     await waitFor(() => expect(api.stopResearch).toHaveBeenCalledWith(3));
     await waitFor(() => expect(screen.getByRole('button', { name: `Add to the backlog: ${q}` }).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: `Add to the backlog: ${q}` }));
-    await waitFor(() => expect(api.addFeature).toHaveBeenCalledWith({ title: q, description: 'Not since version 4.\nVersion 4 does not retry. (https://lib.example/4)', area: null, priority: 60 }));
+    await waitFor(() => expect(api.researchToBacklog).toHaveBeenCalledWith(2));
     await waitFor(() => expect(screen.getByRole('button', { name: `Delete: ${q}` }).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: `Delete: ${q}` }));
     await waitFor(() => expect(api.deleteResearch).toHaveBeenCalledWith(2));

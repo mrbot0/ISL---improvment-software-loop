@@ -63,7 +63,7 @@ export function webHandlers({ search = webSearch, read = readPage } = {}) {
     search_web: async ({ query } = {}) => {
       if (!String(query ?? '').trim()) return 'Write what to search for in "query".';
       if (++searches > SEARCHES) return `You have searched ${SEARCHES} times. Finish with what you have.`;
-      const found = (await search(String(query), { max: 8 })).filter((r) => r.url);
+      const found = (await search(String(query), { max: 8 })).filter((r) => r.url && !suspicious(`${r.title}\n${r.url}\n${r.snippet ?? ''}`).length);
       if (!found.length) return 'Nothing was found, or no search engine could be read.';
       return found.map((r) => `[${results.push(r)}] ${r.title}\n${r.url}\n${r.snippet}`).join('\n\n');
     },

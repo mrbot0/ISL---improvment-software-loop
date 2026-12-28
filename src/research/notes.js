@@ -1,4 +1,5 @@
 import { db, registerSchema } from '../db.js';
+import { addFeature } from '../db_iteration.js';
 import { covered, likeness, wordsOf } from '../core/similar.js';
 import { asData } from '../core/untrusted.js';
 import { takeOut } from '../platform/undo.js';
@@ -88,6 +89,13 @@ export function inWords(n, { most = 8 } = {}) {
     n.findings.slice(0, most).map((f) => `- ${f.says}\n  “${f.quote}” — ${f.title}${f.url ? ` (${f.url})` : ''}`).join('\n'),
     n.open.length && `Not found: ${n.open.join(' · ')}`,
   ].filter(Boolean).join('\n');
+}
+
+/** An answer becomes work to do. It comes from the web, and its entry says so: who plans and who writes read it as information. */
+export function noteToBacklog(id) {
+  const n = readNote(id);
+  if (n?.state !== 'done') return null;
+  return addFeature({ title: n.question.replace(/\s+/g, ' ').slice(0, 160), description: inWords(n), source: 'online', priority: 60 });
 }
 
 /** What was already found about a piece of work: at most two answers, and only when their question is about it. */

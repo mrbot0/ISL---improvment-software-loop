@@ -11,7 +11,7 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 and it analyses the real layout, detects the languages, and works on them.
 
 **Scale, as of 2026-12-28:** 354 backend modules (~64,100 lines), 48 dashboard views and 204
-components (~35,800 lines), 453 HTTP endpoints, 83 database tables, 21 improvement agents and a team of 87,
+components (~35,800 lines), 454 HTTP endpoints, 83 database tables, 21 improvement agents and a team of 87,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (453 endpoints) + WebSocket
+                               │ REST (454 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -1669,7 +1669,8 @@ read at all. "Not found" is an answer, and it is not the same as "no search engi
 
 *What is kept* (`research_notes`, one table for each project). The same question asked again within 30 days is answered from there.
 Who starts a task that speaks of the same thing is told what was found in the last 90 days, and the search of the project finds
-it too (*found online*). Texts of the web reach a model only as data (§23).
+it too (*found online*). Texts of the web reach a model only as data (§23), and so does an answer that became an entry of the
+backlog, or what one of the four left to a colleague: the entry is marked as found online, like a report from outside.
 
 *Closing it.* **Let the research search the web** in Policy closes it for everybody. A switch on the page closes it to the agents
 and leaves it open to people; it takes the right to change the agents.
@@ -1988,7 +1989,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-453 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+454 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -2002,7 +2003,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` · `dora` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages · the releases, how they went, undo one |
 | `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |
-| `research` | 7 | start a search for ideas; the desk of those who look online: ask, read, stop, delete |
+| `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
 | `regression` · `coverage` · `review-queue` | 4 each | |
 | 9 other areas | 3 each | |
 | the other areas | 1 or 2 each | |

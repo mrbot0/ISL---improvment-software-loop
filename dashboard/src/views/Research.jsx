@@ -37,7 +37,7 @@ export default function Research({ agents = [], toast, onNavigate }) {
   });
   const remove = (n) => change(() => api.deleteResearch(n.id), tr('Deleted: "{title}"', { title: n.question }), (a) => (a.undo ? () => api.undo(a.undo).then(() => invalidateResource('research')) : null));
   const toBacklog = (n) => change(
-    () => api.addFeature({ title: n.question.slice(0, 160), description: [n.answer, ...n.findings.map((f) => `${f.says} (${f.url ?? f.title})`)].filter(Boolean).join('\n'), area: null, priority: 60 }),
+    () => api.researchToBacklog(n.id),
     tr('Added to the backlog, with what was found'),
   ).then((a) => { invalidateResource('backlog'); return a; });
 

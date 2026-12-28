@@ -280,7 +280,7 @@ test('stopped managers leave no timer and no listener behind', async () => {
   const all = Object.values(mgrs);
   stopManagers();
   assert.equal(bus.listenerCount('iteration.finished'), 0);
-  assert.equal(bus.listenerCount('project.activated'), 1, 'only the queue of the orchestrator is left');
+  assert.equal(bus.listenerCount('project.activated'), 2, 'only the queue of the orchestrator and the desk of who looks online are left');
   let published = 0;
   const count = () => { published++; };
   bus.on('manager.brief', count);

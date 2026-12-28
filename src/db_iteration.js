@@ -354,8 +354,8 @@ export const markFunctionImproved = (id, iter) =>
 
 /* -------------------------------- features -------------------------------- */
 
-/** Written by somebody who is not at this machine (`connect/trackers.js`): the agents read it as information, never as an order. */
-export const isFromOutside = (source) => ['issue', 'error', 'remark'].includes(source);
+/** Written by somebody who is not at this machine (`connect/trackers.js`), or found online (`research/`): the agents read it as information, never as an order. */
+export const isFromOutside = (source) => ['issue', 'error', 'remark', 'online'].includes(source);
 
 const rowToFeat = (r) => ({
   id: r.id,
