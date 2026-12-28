@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { outside } from './outsideServer.js';
+import '../src/core/reviewQueue.js';
+import { db } from '../src/db.js';
+import { rejectedComesBack, saysItUndoes, stillIn, undoesOthers, undoneAmong } from '../src/iteration/takenBack.js';
+
+/** Which commit undoes which: read from messages that anybody can write, and from the lines where it matters. */
+const { git, commit } = outside('taken-back');
+const A = 'a'.repeat(40);
+const B = 'b'.repeat(40);
+const C = 'c'.repeat(40);
+const c = (sha, message) => ({ sha, message });
+
+test('an undoing is recognised however it was written', () => {
+  const git1 = saysItUndoes(`Revert "the cart"\n\nThis reverts commit ${A}.`);
+  assert.deepEqual(git1, { shas: [A], titles: ['the cart'], vague: false });
+  assert.deepEqual(saysItUndoes(`Tidy\n\n* Revert "x" (#4)\n  > This reverts commits ${A}, bbbbbbb and CCCCCCCC`), { shas: [A, 'bbbbbbb', 'cccccccc'], titles: ['x'], vague: false });
+  assert.deepEqual(saysItUndoes('revert(cart)!: the total').titles, ['the total']);
+  assert.equal(saysItUndoes('Merge\n\nReverts acme/shop#11').vague, true);
+  assert.deepEqual(saysItUndoes('Add a button\n\nRevert to the old one from the settings.'), { shas: [], titles: [], vague: false }, 'a sentence about reverting is not one');
+});
+
+test('a commit that undoes an undoing brings the change back, and one that is not clear settles nothing', () => {
+  const one = c(A, 'the cart');
+  const two = c(B, `Revert "the cart"\n\nThis reverts commit ${A}.`);
+  assert.deepEqual([...undoneAmong([two, one])], [A]);
+  for (const third of [`This reverts commit ${B.slice(0, 8)}.`, 'Revert "Revert "the cart"" (#9)']) assert.deepEqual([...undoneAmong([c(C, third), two, one])], [B], third);
+  for (const third of ['Reverts acme/shop#11', 'Revert "something nobody has seen"']) assert.equal(undoneAmong([c(C, third), two, one]).size, 0, third);
+  assert.equal(undoneAmong([c(C, 'This reverts commit aaaaaaa'), c(`aaaaaaa1${'0'.repeat(32)}`, 'x'), one]).size, 0, 'a short name that fits two of them');
+  assert.deepEqual([...undoneAmong([c(C, `This reverts commit ${'d'.repeat(40)}`), two, one])], [A], 'it is about something older');
+
+  assert.equal(undoesOthers([two, one]), false);
+  assert.equal(undoesOthers([two]), true);
+  assert.equal(undoesOthers([c(C, 'Revert "the cart" (#3)'), one]), false);
+});
+
+test('the lines say it even where the message does not', async () => {
+  const start = git(['rev-parse', 'HEAD']);
+  const rejected = commit('pay.js', 'export const fee = 12;\n}\n', 'a fee nobody wanted');
+  const removed = commit('pay.js', '}\n', 'Tidy up');
+  const other = commit('other.js', 'export const other = 1;\n');
+  assert.equal(stillIn(rejected, rejected, start), true);
+  assert.equal(stillIn(rejected, removed, start), false, 'a bracket is in every file');
+  assert.equal(stillIn('f'.repeat(40), removed, start), true, 'not knowing is not a yes');
+
+  assert.equal(await rejectedComesBack({ from: rejected, to: removed }), null, 'nobody rejected it');
+  db.prepare("INSERT INTO review_queue (iteration_id, title, commit_sha, risk, decision, status, created_at) VALUES (1, 'a fee', ?, 'low', 'review', 'rejected', 1), (2, 'gone', ?, 'low', 'review', 'rejected', 1)").run(rejected, 'e'.repeat(40));
+  assert.equal(await rejectedComesBack({ from: rejected, to: removed }), 'a fee');
+  assert.equal(await rejectedComesBack({ from: removed, to: other }), null);
+  assert.equal(await rejectedComesBack({ from: rejected, to: removed, except: [rejected] }), null, 'it goes back with the rest');
+});

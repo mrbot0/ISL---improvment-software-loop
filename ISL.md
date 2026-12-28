@@ -10,7 +10,7 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 342 backend modules (~62,500 lines), 47 dashboard views and 202
+**Scale, as of 2026-12-28:** 343 backend modules (~62,600 lines), 47 dashboard views and 202
 components (~35,500 lines), 444 HTTP endpoints, 80 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
@@ -1568,7 +1568,8 @@ month" changes what is proposed, not just what is displayed.
   right to release. Every commit is undone with a new one, those of people too, all of them or none; nothing is rewritten.
   The work it was for is put aside until a person decides, and what takes a release back is never taken back by itself.
   A change that went out in several projects together goes back only from its campaign, and a release that itself undid an
-  earlier change does not go back like this: no rule would have looked at what comes out again. The same can be done by hand.
+  earlier change does not go back like this, nor one that would put lines of a rejected change out again: no rule would have
+  looked at what comes out. The same can be done by hand.
 
   > ISL moves the main branch on this computer. If your installations start from a push, send it: ISL does not.
   > The time is counted from the release: if installing takes twenty minutes, watch for longer than that. A connected
@@ -2097,7 +2098,7 @@ src/
                  flaky · changelog · digest · regression · researcher · websearch
                  langRunners (53 adapters) · sandboxTools · pathGuard
                  cataloger · codeUnits (functions and classes, in every main language)
-                 surveyor · promote · llm · importGraph (who uses what, in every main language)
+                 surveyor · promote · takenBack · llm · importGraph (who uses what, in every main language)
                  nearTests (where the suite is slow, the tests that speak of the change go first)
                  planReading · planReview · proof · colleague · searchEngines · libraryNews · goal
                  duel (two models on a critical task) · projectMap · proposalEvidence · changedLineCoverage

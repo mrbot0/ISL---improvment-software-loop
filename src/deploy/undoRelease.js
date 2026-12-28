@@ -2,7 +2,8 @@ import { ACTIVE_PROJECT_ID, BASE_BRANCH } from '../config.js';
 import { db } from '../db.js';
 import { setFeatureStatus } from '../db_iteration.js';
 import { markUndone } from '../iteration/bisect.js';
-import { saysItUndoes, undoOnMain } from '../iteration/undoOnMain.js';
+import { rejectedComesBack, undoesOthers } from '../iteration/takenBack.js';
+import { undoOnMain } from '../iteration/undoOnMain.js';
 import { log } from '../logger.js';
 import { linkedElsewhere } from '../platform/campaignsDb.js';
 import { audit } from '../platform/platformDb.js';
@@ -12,13 +13,6 @@ import { isIn } from './deploymentsDb.js';
 const lg = log.for('dora');
 const short = (sha) => String(sha).slice(0, 8);
 const no = (reason) => ({ ok: false, reason });
-
-/** Whether one of these commits undoes something that is not among them. */
-function bringsBack(commits) {
-  const messages = commits.map((c) => git(['log', '-1', '--format=%B', c.sha]));
-  const titles = messages.map((m) => m.split('\n')[0].trim());
-  return messages.map(saysItUndoes).some(({ shas, title }) => shas.some((s) => !commits.some((c) => c.sha.startsWith(s))) || (title !== null && !titles.some((t) => t.replace(/\s*\(#\d+\)$/, '') === title)));
-}
 
 /**
  * A whole release goes back: every commit of it, the ones people wrote too, undone on the main branch in one go. What
@@ -34,7 +28,10 @@ function bringsBack(commits) {
 export async function undoRelease(dep, { by }) {
   const commits = db.prepare('SELECT * FROM deployment_commits WHERE deployment_id = ? AND NOT taken_back ORDER BY id').all(dep.id).filter((c) => isIn(c.sha, BASE_BRANCH));
   if (!commits.length) return no('nothing of this release is on the main branch any more');
-  if (dep.undoes || bringsBack(commits)) return no('it undid an earlier change, which would be out again: release that change the usual way');
+  const said = commits.map((c) => ({ sha: c.sha, message: git(['log', '-1', '--format=%B', c.sha]) }));
+  if (dep.undoes || undoesOthers(said)) return no('it undid an earlier change, which would be out again: release that change the usual way');
+  const rejected = await rejectedComesBack({ from: dep.from_sha, to: dep.to_sha, except: commits.map((c) => c.sha) });
+  if (rejected) return no(`"${rejected}" was rejected, and some of it would be out again: take this release back by hand`);
   // One that went out in several projects together goes back in all of them, or they no longer fit.
   const linked = commits.map((c) => linkedElsewhere(db, ACTIVE_PROJECT_ID, c.iteration_id)).find(Boolean);
   if (linked) return no(`part of "${linked.title}", which is out in several projects together: undo it from its campaign`);

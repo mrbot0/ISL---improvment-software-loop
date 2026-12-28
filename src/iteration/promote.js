@@ -11,7 +11,7 @@ import { log } from '../logger.js';
 import { notify } from '../db_iteration.js';
 import { recordDeployment } from '../deploy/dora.js';
 import { assessPromotion } from './promoteRisk.js';
-import { saysItUndoes } from './undoOnMain.js';
+import { stillIn, undoneAmong } from './takenBack.js';
 
 /**
  * The hybrid gate. Iterations auto-commit onto the work branch; NOTHING reaches the
@@ -226,16 +226,12 @@ function deniedCommits(target, releasing = null, by = null) {
     log.warn('promote', `the changes on their way to ${base()} could not be read: ${error.message}`);
     return [{ sha: String(target).slice(0, 8), title: '', reason: 'not readable by git, so nobody can tell whether a rule holds it back' }];
   }
-  const takenBack = new Set(); // by a commit that goes out with it, the newest first: one that undoes an undoing brings it back
-  for (const line of lines) {
-    const [sha, , body = ''] = line.split('\x1f');
-    if (!takenBack.has(sha)) for (const of of saysItUndoes(body).shas) takenBack.add(of);
-  }
+  const takenBack = undoneAmong(lines.map((line) => { const [sha, subject = '', body = ''] = line.split('\x1f'); return { sha, message: `${subject}\n${body}` }; }));
   return lines.flatMap((line) => {
     const [sha, subject = ''] = line.split('\x1f');
     const row = reviewRowOf(sha, subject);
     const hold = releaseHold(row);
-    const reason = hold?.override ? hold.reason : approvalsHold(row, { undone: takenBack.has(sha) && wasUndone(row) }) ?? ownHold(row, by) ?? togetherHold(sha, subject, releasing);
+    const reason = hold?.override ? hold.reason : approvalsHold(row, { undone: takenBack.has(sha) && wasUndone(row) && !stillIn(sha, target, base()) }) ?? ownHold(row, by) ?? togetherHold(sha, subject, releasing);
     return reason ? [{ sha: sha.slice(0, 8), title: subject, reason }] : [];
   });
 }

@@ -131,6 +131,13 @@ test('a release that carried the undoing of a rejected change does not bring it 
     await assert.rejects(takeReleaseBack(goesOut(), { by: 'a@example.test' }), /would be out again/, message);
   }
 
+  // Taken away by hand, and nobody wrote so: the lines say it.
+  const refused = doneOnBranch(addFeature({ title: 'refused' }), 'refused.js', 'export const refused = true;\n');
+  goesOut();
+  db.prepare("INSERT INTO review_queue (iteration_id, title, commit_sha, risk, decision, status, created_at) VALUES (99, 'a fee', ?, 'low', 'review', 'rejected', 1)").run(refused);
+  git(['checkout', '-q', 'agents/auto-improve']); commit('refused.js', '\n', 'Tidy up'); git(['checkout', '-q', 'main']);
+  await assert.rejects(takeReleaseBack(goesOut(), { by: 'a@example.test' }), /"a fee" was rejected, and some of it would be out again/);
+
   const both = doneOnBranch(addFeature({ title: 'both' }), 'both.js');
   commitOn('agents/auto-improve', 'kept.js');
   git(['checkout', '-q', 'agents/auto-improve']); git(['revert', '--no-edit', both]); git(['checkout', '-q', 'main']);

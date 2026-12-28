@@ -64,5 +64,5 @@ export async function realServer(dir, project, more = {}) {
     return login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   };
   const cookie = await signIn({ ...admin, inviteCode: firstCode(data) });
-  return { base, port, data, admin, cookie, signIn, stop, http };
+  return { base, port, data, admin, cookie, signIn, stop, http, said: () => output.slice(-4000) };
 }
