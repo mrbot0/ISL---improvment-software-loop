@@ -410,4 +410,5 @@ export default {
   'somebody stopped it': 'qualcuno l\'ha fermata', 'stopped by {0}': 'fermata da {0}', 'another project was opened': 'è stato aperto un altro progetto',
   'ISL was closed, or another project was opened, before the answer': 'ISL è stato chiuso, o è stato aperto un altro progetto, prima della risposta',
   '{0} page(s) were left out: they speak to an AI agent': '{0} pagina/e scartate: si rivolgono a un agente AI',
+  'another project was opened meanwhile: nothing was undone': 'nel frattempo è stato aperto un altro progetto: niente è stato annullato',
 };

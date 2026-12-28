@@ -245,6 +245,29 @@ test('an approval that was taken back there lets nothing out here', async () => 
   assert.match(heldByRequest(WORK), /nobody has asked for one/, 'what another register approved says nothing');
 });
 
+test('what waits its turn is asked for in the project it was meant for, or not at all', async () => {
+  register();
+  const t = await connect();
+  change('waits');
+  const elsewhere = () => { openProjectDb(path.join(w.root, 'other.db')); initCoreSchema(); };
+  const asked = answers[`POST ${TABLE}`];
+  answers[`POST ${TABLE}`] = (b) => { const said = asked(b); elsewhere(); return said; };
+  const [first, second, looked] = await Promise.allSettled([askForChange(BY), askForChange(BY), lookAt(t.id)]);
+  assert.deepEqual([first, second].map((r) => r.reason?.message), Array(2).fill('Another project was opened meanwhile. Nothing was changed.'));
+  assert.equal(looked.status === 'fulfilled' && looked.value.answered > 0, false);
+  assert.equal(sent(`POST ${TABLE}`).length, 1, 'nothing was asked for the other project');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM change_requests').get().n, 0);
+
+  // Those it takes the place of are closed here, whatever is opened while the register cancels them.
+  openProjectDb(path.join(w.root, 'p.db'));
+  answers[`POST ${TABLE}`] = asked;
+  const row = db.prepare("INSERT INTO change_requests (tracker_id, register, key, number, type, up_to, state, asked_by, asked_at) VALUES (?, 'before', ?, ?, 'normal', ?, 'asked', 'x', 1)");
+  for (const id of ['old1', 'old2']) { row.run(t.id, id, id, tip('main')); answers[`PATCH ${TABLE}/${id}`] = () => { elsewhere(); return { result: { state: '4' } }; }; }
+  await askForChange(BY).catch(() => {});
+  openProjectDb(path.join(w.root, 'p.db'));
+  assert.deepEqual(db.prepare("SELECT state FROM change_requests WHERE key LIKE 'old%'").all().map((r) => r.state), ['closed', 'closed']);
+});
+
 test('who may only connect tools cannot switch off the register that holds the releases', async () => {
   register();
   const t = await connect();

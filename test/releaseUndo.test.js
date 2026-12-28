@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { outside, TOKEN } from './outsideServer.js';
-import { db } from '../src/db.js';
+import { db, initCoreSchema, openProjectDb } from '../src/db.js';
 import { addFeature, getFeature, getIteration } from '../src/db_iteration.js';
 import { addTracker } from '../src/connect/trackers.js';
+import { revertCommit } from '../src/iteration/bisect.js';
+import { undoOnMain } from '../src/iteration/undoOnMain.js';
 import { isOut } from '../src/deploy/deploymentsDb.js';
 import { autoRevertMode, checkBakeWindows, doraMetrics, listDeployments, recordDeployment, setAutoRevert, takeReleaseBack } from '../src/deploy/dora.js';
 
@@ -164,4 +166,21 @@ test('a release under a later one goes back when nothing in between touches the 
   assert.equal(tip('main'), was);
   assert.equal(git(['branch', '--list', 'isl-promot*']), '');
   assert.equal(autoRevertMode(), 'off');
+});
+
+test('if another project is opened before anything moved, nothing is undone', async () => {
+  start();
+  doneOnBranch(addFeature({ title: 'stays' }), 'stays.js');
+  const id = goesOut();
+  const before = tip('main');
+  const elsewhere = () => { openProjectDb(path.join(w.root, 'other.db')); initCoreSchema(); };
+  for (const undo of [() => takeReleaseBack(id, { by: 'a@example.test' }), async () => { const r = await undoOnMain([before]); if (!r.ok) throw new Error(r.reason); }, async () => { const r = await revertCommit({ sha: before }); if (!r.ok) throw new Error(r.reason); }]) {
+    openProjectDb(path.join(w.root, 'p.db'));
+    const going = undo();
+    elsewhere();
+    await assert.rejects(going, /another project was opened meanwhile: nothing was undone/);
+    assert.deepEqual([tip('main'), tip('agents/auto-improve'), there('stays.js')], [before, before, true]);
+  }
+  openProjectDb(path.join(w.root, 'p.db'));
+  assert.equal(last().revertedSha ?? null, null);
 });

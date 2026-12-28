@@ -399,10 +399,11 @@ async function onBreach(dep, verdict) {
   // A release that takes another one back is never taken back by itself: the errors it answers to go on for a while.
   if (autoRevertMode() === 'release' && !dep.undoes) whole = await undoRelease(dep, { by: 'post-deploy-guardrail' });
   else if (autoRevertMode() === 'branch' && target) {
+    const home = whichDb();
     const r = await revertCommit({ sha: target.sha });
     if (r.ok) {
       reverted = r.sha;
-      db.prepare('UPDATE deployments SET reverted_sha = ?, resolved_at = ? WHERE id = ?').run(r.sha, now(), dep.id);
+      if (home === whichDb()) db.prepare('UPDATE deployments SET reverted_sha = ?, resolved_at = ? WHERE id = ?').run(r.sha, now(), dep.id);
       lg.info(`auto-reverted ${String(target.sha).slice(0, 8)} → ${String(r.sha).slice(0, 8)} (standing authorisation is on)`);
       audit('deploy.auto_reverted', { actor: 'post-deploy-guardrail', target: String(target.sha).slice(0, 12), detail: { newSha: r.sha } });
     } else {
