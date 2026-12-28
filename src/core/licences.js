@@ -67,11 +67,38 @@ function sitePackages(root, dir) {
 /** `License: UNKNOWN`, or the whole text of a licence pasted in one line, say nothing. */
 const said = (v) => (v && v.length < 80 && !/^(?:unknown|dual license|see license)/i.test(v) ? v : null);
 
+const there = (folders) => folders.find((at) => fs.existsSync(at)) ?? null;
+const distInfo = (root, dir) => new Map(sitePackages(root, dir).flatMap((at) => inside(at).filter((e) => e.name.endsWith('.dist-info')).map((e) => [pyName(e.name.slice(0, -10).split('-')[0]), path.join(at, e.name)])));
+const cargo = (home) => { const at = path.join(home, '.cargo', 'registry', 'src'); return inside(at).map((e) => path.join(at, e.name)); };
+const goModule = (home, p) => path.join(home, 'go', 'pkg', 'mod', ...`${p.name.replace(/[A-Z]/g, (c) => `!${c.toLowerCase()}`)}@${p.version}`.split('/'));
+const bundles = (root, dir) => upwards(root, dir).flatMap((at) => inside(at, 'vendor', 'bundle', 'ruby').map((e) => path.join(at, 'vendor', 'bundle', 'ruby', e.name)));
+const pubCache = (home) => [path.join(home, '.pub-cache'), path.join(home, 'AppData', 'Local', 'Pub', 'Cache')].flatMap((x) => inside(x, 'hosted').map((e) => path.join(x, 'hosted', e.name)));
+
+/** The same for the folder where the code of a package is. A package of .NET or Java comes without its code. */
+const WHERE = {
+  npm: (root, dir) => (p) => ({ folder: there(upwards(root, dir).map((at) => path.join(at, 'node_modules', p.name))) }),
+  PyPI: (root, dir) => {
+    const known = distInfo(root, dir);
+    // The files are next to those of the others: the package keeps a list of its own.
+    return (p) => {
+      const at = known.get(pyName(p.name));
+      const files = (at && read(at, 'RECORD')?.split(/\r?\n/).map((l) => l.split(',')[0]).filter((f) => f.endsWith('.py') && !f.startsWith('..'))) || [];
+      return { folder: at ? path.dirname(at) : null, files: files.map((f) => path.join(path.dirname(at), f)) };
+    };
+  },
+  'crates.io': (_root, _dir, home) => { const places = cargo(home); return (p) => ({ folder: there(places.map((x) => path.join(x, `${p.name}-${p.version}`))) }); },
+  Go: (_root, _dir, home) => (p) => ({ folder: there([goModule(home, p)]) }),
+  RubyGems: (root, dir) => { const at = bundles(root, dir); return (p) => ({ folder: there(at.map((x) => path.join(x, 'gems', `${p.name}-${p.version}`))) }); },
+  Packagist: (root, dir) => (p) => ({ folder: there([path.join(root, dir, 'vendor', p.name)]) }),
+  Pub: (_root, _dir, home) => { const at = pubCache(home); return (p) => ({ folder: there(at.map((x) => path.join(x, `${p.name}-${p.version}`))) }); },
+  Hex: (root, dir) => (p) => ({ folder: there([path.join(root, dir, 'deps', p.name)]) }),
+};
+
 /** For each ecosystem a function that prepares what it needs once, and answers `(package) => licence or null`. */
 const LOOK = {
   npm: (root, dir) => (p) => p.license || upwards(root, dir).map((at) => npmLicence(parsed(read(at, 'node_modules', p.name, 'package.json')))).find(Boolean),
   PyPI: (root, dir) => {
-    const known = new Map(sitePackages(root, dir).flatMap((at) => inside(at).filter((e) => e.name.endsWith('.dist-info')).map((e) => [pyName(e.name.slice(0, -10).split('-')[0]), path.join(at, e.name)])));
+    const known = distInfo(root, dir);
     return (p) => {
       const at = known.get(pyName(p.name));
       const text = at && read(at, 'METADATA')?.split(/\r?\n\r?\n/)[0];
@@ -79,13 +106,12 @@ const LOOK = {
     };
   },
   'crates.io': (_root, _dir, home) => {
-    const at = path.join(home, '.cargo', 'registry', 'src');
-    const places = inside(at).map((e) => path.join(at, e.name));
+    const places = cargo(home);
     return (p) => places.map((x) => one(/^license\s*=\s*"([^"]+)"/m, read(x, `${p.name}-${p.version}`, 'Cargo.toml'))).find(Boolean);
   },
-  Go: (_root, _dir, home) => (p) => fromWords(path.join(home, 'go', 'pkg', 'mod', ...`${p.name.replace(/[A-Z]/g, (c) => `!${c.toLowerCase()}`)}@${p.version}`.split('/'))),
+  Go: (_root, _dir, home) => (p) => fromWords(goModule(home, p)),
   RubyGems: (root, dir) => {
-    const specs = upwards(root, dir).flatMap((at) => inside(at, 'vendor', 'bundle', 'ruby').map((e) => path.join(at, 'vendor', 'bundle', 'ruby', e.name, 'specifications')));
+    const specs = bundles(root, dir).map((at) => path.join(at, 'specifications'));
     return (p) => specs.map((at) => one(/\.licenses\s*=\s*\[([^\]]*)\]/, read(at, `${p.name}-${p.version}.gemspec`))?.match(/"([^"]+)"/g)?.map((x) => x.slice(1, -1)).join(' OR ')).find(Boolean);
   },
   Packagist: (root, dir) => (p) => p.license || [parsed(read(root, dir, 'vendor', p.name, 'composer.json'))?.license].flat().filter(Boolean).join(' OR '),
@@ -95,7 +121,7 @@ const LOOK = {
     return one(/<licenses>[\s\S]*?<name>([^<]+)</, read(home, '.m2', 'repository', ...group.split('.'), artifact, p.version, `${artifact}-${p.version}.pom`));
   },
   Pub: (_root, _dir, home) => {
-    const at = [path.join(home, '.pub-cache'), path.join(home, 'AppData', 'Local', 'Pub', 'Cache')].flatMap((x) => inside(x, 'hosted').map((e) => path.join(x, 'hosted', e.name)));
+    const at = pubCache(home);
     return (p) => at.map((x) => fromWords(path.join(x, `${p.name}-${p.version}`))).find(Boolean);
   },
   Hex: (root, dir) => (p) => one(/\{<<"licenses">>,\s*\[<<"([^"]+)">>/, read(root, dir, 'deps', p.name, 'hex_metadata.config')) || fromWords(path.join(root, dir, 'deps', p.name)),
@@ -108,15 +134,16 @@ function installedNpm(root, dir) {
     .map((name) => parsed(read(at, name, 'package.json'))).filter((pj) => pj?.name && pj.version).map((pj) => ({ name: pj.name, version: pj.version, license: npmLicence(pj) }));
 }
 
-/** Every package of the project once, with its licence or null. */
-export function components({ root = REPO_ROOT, home = os.homedir() } = {}) {
+/** Every package of the project once, with its licence or null. `withCode`: and where its code is on this computer. */
+export function components({ root = REPO_ROOT, home = os.homedir(), withCode = false } = {}) {
   const out = new Map();
   for (const set of readDependencies(root)) {
     const licenceOf = LOOK[set.ecosystem]?.(root, set.dir, home) || (() => null);
+    const codeOf = (withCode && WHERE[set.ecosystem]?.(root, set.dir, home)) || (() => ({}));
     const list = set.ecosystem === 'npm' && !set.locked ? installedNpm(root, set.dir) : set.packages;
     for (const p of list) {
       const key = `${set.ecosystem}\0${p.name}\0${p.version}`;
-      const known = out.get(key) || { ecosystem: set.ecosystem, name: p.name, version: p.version, licence: licenceOf(p) || null, files: [], dirs: [] };
+      const known = out.get(key) || { ecosystem: set.ecosystem, name: p.name, version: p.version, licence: licenceOf(p) || null, files: [], dirs: [], ...(withCode ? { code: codeOf(p) } : {}) };
       if (!known.files.includes(set.file)) { known.files.push(set.file); known.dirs.push(set.dir); }
       out.set(key, known);
     }

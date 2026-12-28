@@ -6,6 +6,7 @@ import { log } from '../logger.js';
 import { notifyOnce } from '../db_iteration.js';
 import { remember } from '../memory/memoryDb.js';
 import { audit } from '../platform/platformDb.js';
+import { attestRelease } from '../core/attestation.js';
 import { countErrors, listAnomalies } from '../reliability/reliabilityDb.js';
 import { computeHealth } from '../iteration/healthIndex.js';
 import { revertCommit } from '../iteration/bisect.js';
@@ -206,6 +207,8 @@ export function recordDeployment({ from, to, branch = cfg.baseBranch, count = 0 
     for (const c of commits) {
       ins.run(id, c.sha, c.authoredAt, c.author || null, c.title, c.byIsl ? 1 : 0, JSON.stringify(c.agents || []), c.iterationId);
     }
+
+    if (to) attestRelease({ id, from, to, branch, commits });
 
     lg.info(`deployment #${id}: ${commits.length} commit(s) (${isl} by ISL) → ${String(to).slice(0, 8)}; baking for ${getBakeWindowMinutes()}m`);
     emit('dora.deployed', { id, to: String(to).slice(0, 8), commits: commits.length, islCommits: isl, bakeMinutes: getBakeWindowMinutes() });

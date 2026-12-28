@@ -5,6 +5,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { projectRoots } from '../core/projectRoots.js';
 import { projectEnv } from '../core/projectEnv.js';
+import { signHead } from './signHead.js';
 import { AGENT_IDENTITY, BASE_BRANCH, PRODUCT_DIRS, REPO_ROOT, WORKTREE_DIR } from '../config.js';
 
 export function git(args, cwd = REPO_ROOT) {
@@ -389,6 +390,7 @@ export function applyDiff(dir, diff) {
 /** Commit the already-staged changes in a worktree. Returns the new SHA. */
 export async function commitStaged(dir, message) {
   await gitAsync(['-c', `user.name=${AGENT_IDENTITY.name}`, '-c', `user.email=${AGENT_IDENTITY.email}`, 'commit', '--quiet', '-m', message], dir);
+  signHead(dir);
   return git(['rev-parse', 'HEAD'], dir);
 }
 

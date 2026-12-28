@@ -8,6 +8,7 @@ import { ownCoverageFloor, ownCoverageMode, setCoverageGateFloor, setCoverageGat
 import { getFlakyRetries, quarantineOn, setFlakyRetries, setQuarantine } from '../iteration/flaky.js';
 import { mutationMode, setMutationMode } from '../iteration/mutationCheck.js';
 import { scopeGateMode, setScopeGateMode } from '../iteration/scopeGate.js';
+import { copiedMode, setCopiedMode } from '../iteration/copiedCode.js';
 import { changePolicy, policySnapshot } from '../managers/policy.js';
 import { getHealthGuard, setHealthGuard } from './autonomy.js';
 import { getProtectedPaths, ownQualityGates, protectedPathsSaved, setProtectedPaths, setQualityGates } from './governance.js';
@@ -41,13 +42,14 @@ const agentAsSaved = (a) => ({
 /** `[part, how it is read, how it is written]`. The order is the one in which they are written. */
 const PARTS = {
   checks: [
-    () => ({ gates: ownQualityGates(), coverage: { mode: ownCoverageMode(), least: ownCoverageFloor() }, scopeGate: scopeGateMode(), mutationCheck: mutationMode(), flaky: { retries: getFlakyRetries(), quarantine: quarantineOn() }, changeSize: getChangeBudget() }),
+    () => ({ gates: ownQualityGates(), coverage: { mode: ownCoverageMode(), least: ownCoverageFloor() }, scopeGate: scopeGateMode(), mutationCheck: mutationMode(), copiedCode: copiedMode(), flaky: { retries: getFlakyRetries(), quarantine: quarantineOn() }, changeSize: getChangeBudget() }),
     (v) => {
       if (v.gates) setQualityGates(v.gates);
       if (v.coverage?.mode) setCoverageGateMode(v.coverage.mode);
       if (v.coverage?.least !== undefined) setCoverageGateFloor(v.coverage.least);
       if (v.scopeGate) setScopeGateMode(v.scopeGate);
       if (v.mutationCheck) setMutationMode(v.mutationCheck);
+      if (v.copiedCode) setCopiedMode(v.copiedCode);
       if (v.flaky?.retries !== undefined) setFlakyRetries(v.flaky.retries);
       if (v.flaky?.quarantine !== undefined) setQuarantine(v.flaky.quarantine);
       if (v.changeSize) setChangeBudget(v.changeSize);

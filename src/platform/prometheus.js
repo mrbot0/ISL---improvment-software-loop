@@ -39,15 +39,19 @@ const FIGURES = [
   ['process_start_time_seconds', 'gauge', 'When this process started.', () => Math.round(Date.now() / 1000 - process.uptime())],
 ];
 
+/** @returns {{name:string, kind:string, help:string, points:[object, number][]}[]} */
+export const readFigures = () => FIGURES.flatMap(([name, kind, help, read]) => {
+  let value;
+  try { value = read(); } catch { return []; }
+  if (value == null) return [];
+  return [{ name, kind, help, points: (Array.isArray(value) ? value : [[{}, value]]).filter(([, v]) => Number.isFinite(v)) }];
+});
+
 export function prometheusText() {
   const project = getProject(ACTIVE_PROJECT_ID)?.name;
-  const out = [];
-  for (const [name, kind, help, read] of FIGURES) {
-    let value;
-    try { value = read(); } catch { continue; }
-    if (value == null) continue;
+  const lines = readFigures().flatMap(({ name, kind, help, points }) => {
     const own = name.startsWith('isl_') ? { project } : {};
-    out.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${kind}`, ...(Array.isArray(value) ? value : [[{}, value]]).filter(([, v]) => Number.isFinite(v)).map(([labels, v]) => line(name, { ...own, ...labels }, v)));
-  }
-  return `${out.join('\n')}\n`;
+    return [`# HELP ${name} ${help}`, `# TYPE ${name} ${kind}`, ...points.map(([labels, v]) => line(name, { ...own, ...labels }, v))];
+  });
+  return `${lines.join('\n')}\n`;
 }

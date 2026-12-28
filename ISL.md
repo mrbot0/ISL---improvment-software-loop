@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 310 backend modules (~59,000 lines), 44 dashboard views and 196
-components (~34,200 lines), 417 HTTP endpoints, 76 database tables, 21 improvement agents and a team of 83,
+**Scale, as of 2026-12-28:** 323 backend modules (~60,500 lines), 44 dashboard views and 200
+components (~34,200 lines), 433 HTTP endpoints, 77 database tables, 21 improvement agents and a team of 83,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (417 endpoints) + WebSocket
+                               │ REST (433 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -371,6 +371,7 @@ the exact line that triggered it, and no score overrides them.
 | **Refactor** | A "structural change" that added code and deleted nothing (it duplicated instead of replacing) |
 | **Behaviour** | A refactor whose suite results differ from the base — including *fewer tests collected* |
 | **Change size** | A diff beyond the configured budget |
+| **Copied code** | Code of somebody else whose licence is unknown or asks for something in return, when that check is in `enforce` mode (§29) |
 | **Coverage** | Changed lines below the floor, when the coverage gate is in `enforce` mode |
 | **Useless tests** | Tests that notice none of the mistakes put in the code on purpose, when that check is in `enforce` mode (§19) |
 | **Boot** | A change after which the application no longer starts, or compiled code no longer compiles |
@@ -1151,9 +1152,33 @@ Rows written before chaining are reported as `unchainedLegacy`, never counted as
 **Evidence packs** (`core/evidencePack.js`) assemble, for one landed change: the originating task,
 the plan the agent committed to *before* editing, every gate phase with its score and **raw inputs**,
 the diff, the human decision and who made it, the policy version that actually held it, and the
-integrity state of both chains. The pack commits to itself with a SHA-256 digest, and renders to a
+integrity state of both chains. The pack commits to itself with a SHA-256 digest, is **signed by ISL**, and renders to a
 **self-contained HTML file** — no external stylesheet, script or font — that an auditor can read
 without ISL, without the network, and without a build step.
+
+**The signature** (`core/signing.js`, *Policy → Record*). A fingerprint says that a file was not damaged; whoever changes the
+file can make another one. So ISL has a key of its own (Ed25519), made the first time it is needed and encrypted with
+`secret.key`, and signs the packs, the reports and the statements. The public half is on the page, for `openssl` and for
+`git`. A new key can be made at any time: what the old one signed stays valid, and its public half stays in the list.
+Commits are signed only if an administrator turns it on, because GitHub and GitLab mark as *Unverified* a commit signed
+with a key they do not know: put the public key there first.
+
+**Where each change comes from** (`core/attestation.js`). For every change that lands, and for every release, ISL writes a
+statement in the format of [in-toto](https://in-toto.io) with the predicate of [SLSA](https://slsa.dev) provenance: the
+commit it started from and the one it made, the fingerprint of the diff, what was asked, the agents and the models that
+worked on it, the scores. It is signed, can be saved as a file, and any program that reads in-toto can check it. There are no names of people in it.
+What it does not say: that the machine where ISL runs was not tampered with. The key is there, so it is not one of the
+higher levels of SLSA, and ISL does not claim one.
+
+**What an auditor asks** (*Policy → For an audit*, `core/controlsReport.js`). ISO/IEC 27001:2022, SOC 2, art. 21(2) of NIS2 and
+the EU AI Act, control by control, each with the facts ISL can check now or count in the period you choose. A control is
+*met* when every fact is so, *partly met* or *not met* when it is not; one ISL cannot know is *for the company*, and is never
+counted as met. It can be read, printed, opened as a table, or saved signed. The titles are in our own words, and there are
+no names of people or of changes: it is made to be handed out. Whoever may read the evidence of a project sees in it a few figures of the whole ISL too (how many
+people, how they sign in). **It is evidence for an audit, not a certification**, and which of these rules apply
+to you is not something ISL can say.
+
+**The record can go to the systems of the company** (*Admin → Send the record*, `connect/forwarding.js`): see §33b.
 
 ## 25. RBAC & segregation of duties
 
@@ -1423,6 +1448,13 @@ dangerous one. `safeToPromote` is true only when nothing loosened.
 - **Repo-wide secret scan** — credentials committed *before* ISL arrived, not just in the current
   diff.
 - **Licence inventory** — every dependency licence, flagged by policy for legal review.
+- **Code that somebody else wrote** (`iteration/copiedCode.js`) — each change is compared with the libraries installed for the
+  project, whatever its spaces and comments, and searched for the notices people leave when they copy: a licence, a
+  copyright, the address of an answer on the web. What is found says the file, the line, the library and its licence. A
+  licence that only wants its notice kept is written in the run; one that asks for more, or that nobody knows, waits for a
+  person, or refuses the change (*off / advisory / enforce*). *Secrets and licences* searches the whole project at once. It
+  runs apart, so it does not slow ISL down. **What it cannot see:** code whose names were changed, and code of a project that
+  is not installed here. No service that knows all the code of the world is asked, on purpose: it would have to be sent yours.
 - **Best-practices knowledge base** — rules across every supported language (including ABAP), with a
   compliance agent and manager that audit against them.
 - **Webhooks** — HMAC-SHA256-signed outbound notifications, so ISL fits an existing ops stack rather
@@ -1573,6 +1605,19 @@ answered when the correction is on the branch. ISL never overwrites a commit it 
 > Anybody can write a report, and a report can speak to the agents. It reaches them marked as information, never among
 > their instructions. One that tries to give orders waits for a person. In Jira, where whoever writes a report can also
 > label it, every report waits for a person unless you decide otherwise.
+
+**The systems that watch the company** (*Admin → Send the record*, `connect/forwarding.js`). Who did what and the calls to the
+models can go to up to ten places, a few seconds after they are written: syslog in the CEF format (which most SIEM read), the HTTP Event Collector
+of Splunk, OpenTelemetry (OTLP over HTTP), or a web address of yours. OpenTelemetry can have the measures and the runs too, each phase with its time. Every
+entry has its hash and the one before, so whoever receives them can see that none is missing. While a system does not
+answer, its entries wait: ISL tries again, less and less often, and tells the administrators after a while. It takes two rights, *Settings* and *Control*, because
+it decides who else reads the record.
+
+> The entries hold the addresses of the people who did things. Once sent they are in the other system, and erasing a person
+> from ISL does not erase them there. Syslog never answers "received": over it, what ISL knows is that everything was
+> taken and the connection closed without a complaint. If your certificates are made inside the company, start ISL with
+> `NODE_EXTRA_CA_CERTS=<file>`; a certificate it cannot check is refused. All four have been tried with programs that speak
+> their language on the same machine, not yet with a real SIEM.
 
 **For other programs.** `GET /api/metrics/prometheus` gives the figures to Prometheus; `GET /api/openapi.json` describes the
 API and is read from the code, so it cannot be out of date. Both are read with a key (§25).
@@ -1800,12 +1845,12 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-417 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+433 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
-| `governance` | 53 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
-| `admin` | 62 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, menu, system, slow requests |
+| `governance` | 62 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, copied code, signature, statements, report on the controls, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
+| `admin` | 67 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, menu, system, slow requests |
 | `models` | 20 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 13 | plan, promote, drift |
@@ -1863,6 +1908,12 @@ POST /api/services/try                try the calls between services that change
 POST /api/coverage/measure            start a real coverage run
 GET  /api/coverage/measured           its state and result
 GET  /api/governance/evidence/:id     an evidence pack (?format=html for the auditor's copy)
+GET  /api/governance/controls         the report on the controls (?from= &to= in milliseconds, &format=html|csv &language=)
+GET  /api/governance/signing          the public keys of ISL, and whether it signs the commits
+GET  /api/governance/attestations/:id a statement of where a change comes from, signed (in-toto, SLSA)
+POST /api/governance/attestations/verify   is this statement ours, and untouched?
+POST /api/governance/copied/scan      search the whole project for code copied from its libraries
+GET|POST /api/admin/forwarding        where the record is sent; /:id to change or remove one, /:id/try to try it   (settings and control)
 POST /api/governance/policy/simulate  what a draft policy would have changed
 POST /api/governance/eval/compare     is this configuration safe to promote?
 GET  /api/governance/egress/ledger    what left, and to whom
@@ -1877,7 +1928,7 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**76 tables.** Platform (`platform.db`):
+**77 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
@@ -1895,7 +1946,7 @@ Per project (`agents.db`):
 `review_queue` · `work_queue` · `leadership` · `flaky_tests` · `model_attempts` ·
 `model_assignment_log` · `deployments` · `deployment_commits` · `agent_prompts` ·
 `conversations` · `conversation_messages` · `chat_threads` · `notification_reads` ·
-`manager_decisions` · `looks` · `trackers` · `outside_items` · `deliveries`
+`manager_decisions` · `looks` · `trackers` · `outside_items` · `deliveries` · `attestations`
 
 Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. More than one process may write in
 them — the main server and the teams (§6) — so a row is added only if it follows the last one, and tried again if not.
@@ -1946,6 +1997,7 @@ src/
   tools/         index · codeTools · libraryDocs · measure
   bench/         bench · child (the same exercises for every model)
   connect/       webhooks · channels · digestSender · smtp · push · trackers · trackerKinds · say
+                 forwarding · forwardFormats (the record, to the systems of the company)
 
   core/          controller · scheduler · autonomy · scope · policy · costMeter
                  egress · evalHarness · evidencePack · reviewQueue · trust
@@ -1956,6 +2008,7 @@ src/
                  machine (free disk, memory and load) · fileMemo (what was worked out from a file, until it changes)
                  modelPlace · modelContext · repetition · pace · runEstimate · modelComparison · modelOutcomes
                  browser (the one of this machine, without a window) · containerEngine · settingsFile · workQueue
+                 signing (the key of ISL) · attestation · controlsReport · controlFacts · version
   iteration/     engine · planner · parallelImplementer · implementer · graders
                  securityGate · safetyGate · deadCode · contractDiff · changeBudget
                  blastRadius · impactRank · structuralScan · coverageScan · coverageRun
@@ -1968,6 +2021,7 @@ src/
                  planReading · planReview · proof · colleague · searchEngines · libraryNews · goal
                  duel (two models on a critical task) · projectMap · proposalEvidence · changedLineCoverage
                  scopeGate · conflictGate · behaviourGate · staticAnalysis
+                 copiedCode · copiedSearch · copiedWorker (code that a library has too)
   platform/      platformDb · hashChain · capabilities · rbac · rights · people · projects · activeProject · users
                  authMiddleware · routes · featureRoutes · routes/codeIntelRoutes
                  routes/governanceRoutes · dbExplorer · accessPolicy · inbox
@@ -1988,7 +2042,7 @@ src/
   memory/        memoryDb
   deploy/        deployManager · autoPromote · prPublisher · depScan · cveRemediate
                  cloudDetect · deployDb · releases
-  sandbox/       worktree · container · runSuite (the only way to run a suite)
+  sandbox/       worktree · container · runSuite (the only way to run a suite) · signHead
   workbench/     workbench · workbenchAgent · bootTimes · bootInside · looks · measurePage
   reliability/   reliabilityManager · outcomes (did the correction help?)
   bestpractices/ bestPracticesDb · complianceDb · complianceManager · seed · seedExtended
@@ -2029,6 +2083,8 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | "Too many attempts" | Somebody typed a wrong password too many times. Wait what it says, or restart ISL. |
 | Webhook "leads inside this network" | It is refused on purpose. An administrator can allow that computer in Policy → Other tools. |
 | Webhook address "cannot be read" | `ISL_SECRET_KEY` or `secret.key` changed. Put the old one back, or add the webhook again. |
+| GitHub says a commit is "Unverified" | ISL signs the commits and GitHub does not know its key. Add the public key *For git* (Policy → Record) as a signing key of the account that pushes, or turn the signature off. |
+| The record does not reach a system | *Admin → Send the record* says what it answered. "Self-signed certificate" means that ISL does not know who made it: start it with `NODE_EXTRA_CA_CERTS`. |
 | Dashboard changes do not appear | Rebuild: `npm --prefix dashboard run build`. |
 | A feature works on one project, not another | A live binding was captured into a module-level `const`. See §4. |
 | An iteration is stuck | The watchdog aborts it after `ITERATION_MAX_MINUTES`; Runs → Problems offers a restart from the right phase. |

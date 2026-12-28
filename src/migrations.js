@@ -74,6 +74,7 @@ export const PROJECT_STEPS = [
     review_queue: { assigned_to: 'TEXT', assigned_by: 'TEXT', assigned_at: 'INTEGER', due_at: 'INTEGER', reminded_at: 'INTEGER', handed_json: 'TEXT' },
     notifications: { for_user: 'TEXT' },
   })],
+  ['a run says whether its code is somebody else\'s', (db) => addColumns(db, { iterations: { copied_json: 'TEXT' } })],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

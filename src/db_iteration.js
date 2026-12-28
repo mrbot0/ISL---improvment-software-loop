@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS iterations (
   behaviour_json TEXT,
   coverage_json  TEXT,
   mutation_json  TEXT,
+  copied_json    TEXT,
   waves_json     TEXT,
   workbench_score INTEGER,
   parallel_saved_ms INTEGER NOT NULL DEFAULT 0,
@@ -602,9 +603,10 @@ const rowToIter = (r, { withDiff = false } = {}) => ({
       mode: c.mode, pass: c.verdict?.pass, reason: c.applicable ? undefined : c.reason,
     })),
     mutation: summarise(r.mutation_json, (m) => ({ checked: m.checked, tried: m.tried, noticed: m.noticed, mode: m.mode, reason: m.reason })),
+    copied: summarise(r.copied_json, (c) => ({ checked: c.checked, count: c.found.length + c.marks.length, serious: c.serious, mode: c.mode })),
   },
   ...(withDiff
-    ? { scoreRule: P(r.score_rule), gateDetail: { behaviour: P(r.behaviour_json), coverage: P(r.coverage_json), mutation: P(r.mutation_json) } }
+    ? { scoreRule: P(r.score_rule), gateDetail: { behaviour: P(r.behaviour_json), coverage: P(r.coverage_json), mutation: P(r.mutation_json), copied: P(r.copied_json) } }
     : {}),
   filesChanged: r.files_changed,
   additions: r.additions,
@@ -661,7 +663,7 @@ export function updateIteration(id, patch) {
     failureExplanation: 'failure_explanation', failureRemedy: 'failure_remedy',
     resumeFrom: 'resume_from', resumable: 'resumable', pendingDiff: 'pending_diff',
     restarts: 'restarts', wavesJson: 'waves_json', parallelSavedMs: 'parallel_saved_ms',
-    isolation: 'isolation', behaviourJson: 'behaviour_json', coverageJson: 'coverage_json', mutationJson: 'mutation_json',
+    isolation: 'isolation', behaviourJson: 'behaviour_json', coverageJson: 'coverage_json', mutationJson: 'mutation_json', copiedJson: 'copied_json',
   };
   const sets = [];
   const vals = [];

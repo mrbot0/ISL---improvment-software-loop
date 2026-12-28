@@ -1,5 +1,6 @@
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import CopiedList from './CopiedList.jsx';
 
 /*
  * What the two checks without a mark found: are the new lines run by any test, and does the code still
@@ -20,6 +21,7 @@ export function GatePills({ gates }) {
   const cov = gates?.coverage;
   const beh = gates?.behaviour;
   const mut = gates?.mutation;
+  const cop = gates?.copied;
   const blocks = cov?.mode === 'enforce';
   return (
     <>
@@ -41,6 +43,7 @@ export function GatePills({ gates }) {
           {tr('mistakes the tests noticed: {n} of {m}', { n: mut.noticed, m: mut.tried })}
         </span>
       )}
+      {cop?.count > 0 && <span className={`pill ${cop.serious ? (cop.mode === 'enforce' ? BAD : WARN) : QUIET}`}>{tr('code of others: {n}', { n: cop.count })}</span>}
     </>
   );
 }
@@ -71,7 +74,8 @@ export function GateRecord({ gates, detail }) {
   const cov = detail?.coverage || gates?.coverage;
   const beh = detail?.behaviour || gates?.behaviour;
   const mut = detail?.mutation || gates?.mutation;
-  if (!cov && !beh && !mut) return null;
+  const cop = detail?.copied;
+  if (!cov && !beh && !mut && !cop) return null;
   return (
     <section className="space-y-2.5 border-b border-ink-800 px-4 py-3">
       <h3 className="text-[12px] font-medium text-slate-300">{tr('What the checks found')}</h3>
@@ -92,6 +96,13 @@ export function GateRecord({ gates, detail }) {
               </Row>
             )}
           </dl>
+        </Panel>
+      )}
+      {cop && (
+        <Panel title={tr('Did somebody else write it?')} note={cop.mode === 'enforce' ? tr('If the licence does not allow it, the change is undone') : tr('If the licence does not allow it, a person decides')}>
+          {!cop.checked && <p className="text-[12px] text-amber-300">{tr('The libraries could not be read: {why}', { why: say(cop.reason) })}</p>}
+          {cop.found.length + cop.marks.length ? <CopiedList found={cop.found} marks={cop.marks} />
+            : cop.checked && <p className="text-[12px] text-slate-300">{tr('Nothing the same was found in {n} libraries.', { n: cop.packages })}</p>}
         </Panel>
       )}
       {beh && (

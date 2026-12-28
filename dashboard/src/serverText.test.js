@@ -52,7 +52,7 @@ const NOT_EXPLAINED = [/^\{0\} hidden, default=/];
 
 /** The files that leave a notification, or write a message that goes out: what is in it, and nothing else of the file. */
 const NOTIFIERS = [
-  'connect/digestSender.js', 'connect/webhooks.js', 'platform/housekeeping.js',
+  'connect/digestSender.js', 'connect/forwarding.js', 'connect/webhooks.js', 'platform/housekeeping.js',
   ...['controller', 'egress', 'reviewQueue', 'untrusted'].map((f) => `core/${f}.js`), 'deploy/dora.js', ...['engine', 'parkWork', 'promote'].map((f) => `iteration/${f}.js`),
 ];
 

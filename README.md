@@ -493,6 +493,12 @@ in the page.
 - **People and customers are hidden** from the models on other machines: addresses, telephones, cards, accounts and the
   names you write become made-up ones, and come back in the answer
 
+- **A report for who audits you**: ISO 27001, SOC 2, NIS2 and the AI Act, control by control, with what ISL can prove and
+  what only you can show. It is evidence, not a certification
+- **Each change says where it comes from**, in a signed statement (SLSA, in-toto), and so do the evidence and the reports
+- **Code copied from somebody else is found**, with its licence, in each change and in the whole project
+- **The record goes to your SIEM** as it is written: syslog, Splunk, OpenTelemetry or an address of yours
+
 The company sign-in and the directory have been tried with a pretend service that signs real tokens, not yet with a real
 one: try them with yours before you count on them.
 

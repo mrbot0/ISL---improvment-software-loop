@@ -366,4 +366,5 @@ export default {
   'giving out the reviews': 'l\'assegnazione delle revisioni', 'the limit of {0} for today is reached': 'è stato raggiunto il limite di oggi per {0}',
   'the limit of {0} for this month is reached': 'è stato raggiunto il limite di questo mese per {0}',
   'a name that stands for something hidden was left in the code in {0} file(s): {1}': 'nel codice è rimasto un nome che sta al posto di qualcosa di nascosto, in {0} file: {1}',
+  'code of somebody else: {0}': 'codice di altri: {0}', 'the search stopped': 'la ricerca si è interrotta', 'it took too long': 'ci ha messo troppo',
 };

@@ -46,7 +46,15 @@ Beyond that:
   accounts, tax codes) and on the names you write. The name of a person in a sentence goes out as it is. If that cannot
   happen, keep the models on your machines.
 - **A list of networks** is a second lock, not the first: it does not replace TLS, a VPN or the second factor.
-- `.data/secret.key` opens what is encrypted in the databases: the addresses and keys of webhooks, the secret of the company
+- **The signature of ISL** proves that a pack, a report or a statement came from this installation and was not changed after.
+  It does not prove that the machine was not tampered with: whoever has the databases and `secret.key` can sign as ISL. If
+  that may have happened, make a new key (*Policy → Record*) and tell who checks the signatures: what was signed with the
+  old one still checks as valid, whoever signed it.
+- **Sending the record out** (*Admin → Send the record*) gives another system the addresses of your people and what they did.
+  Erasing somebody from ISL does not erase them there. Use an encrypted address (`https`, `syslog+tls`): the page warns
+  you when it is not, and then the key can be read on the way too.
+- `.data/secret.key` opens what is encrypted in the databases: the key ISL signs with, the addresses and keys of webhooks and of
+  the systems that receive the record, the secret of the company
   sign-in, the tokens of the trackers, the password of the mail server and the second factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.
 - The keys for scripts act as the person who made them, never with more than they may do, and never to approve, change a rule
   or touch an account. Give each program its own, for as little as it needs, and take away the ones nobody uses.

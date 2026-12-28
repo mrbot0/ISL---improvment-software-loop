@@ -1,5 +1,6 @@
 import { AGENT_IDENTITY, iteration as cfg } from '../config.js';
 import { git, createSandbox, removeWorktree } from '../sandbox/worktree.js';
+import { signHead } from '../sandbox/signHead.js';
 import { log } from '../logger.js';
 
 /**
@@ -325,6 +326,7 @@ export async function applyPlan(shas = [], { verify = null } = {}) {
       try {
         // Same two rules as the rehearsal: an already-present change is dropped, not fatal.
         pick(sha, sandbox);
+        signHead(sandbox, head);
         const now = git(['rev-parse', 'HEAD'], sandbox);
         if (now === head) alreadyPresent.push(sha);
         else { applied.push(sha); head = now; }

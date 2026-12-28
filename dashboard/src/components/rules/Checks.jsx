@@ -23,6 +23,11 @@ const MISTAKES = {
   advisory: 'Every run says how many mistakes the tests noticed. Nothing is stopped.',
   enforce: 'A change is undone when its tests notice none of them.',
 };
+const COPIES = {
+  off: 'Nobody looks for it.',
+  advisory: 'What is found is written in the run. When the licence is unknown or asks for something in return, a person decides.',
+  enforce: 'A change is undone when it copies code whose licence is unknown or asks for something in return.',
+};
 const modeOptions = (modes, hints) => modes.map((m) => ({ value: m, label: MODE[m] ? tr(MODE[m]) : m, hint: hints[m] && tr(hints[m]) }));
 
 export function CoverageGate({ toast, canWrite = true }) {
@@ -92,6 +97,14 @@ export const MutationCheck = ({ toast, canWrite = true }) => (
     id="governance-mutation-check" load={() => api.mutationCheck()} store={(mode) => api.setMutationCheck(mode)} hints={MISTAKES} toast={toast} canWrite={canWrite}
     title={tr('Tests that notice a mistake')}
     subtitle={tr('ISL puts up to three small mistakes in the lines a change adds, in its own copy, and runs the tests again: a useful test fails. It is skipped when the tests take more than a minute.')}
+  />
+);
+
+export const CopiedCode = ({ toast, canWrite = true }) => (
+  <ModeOnly
+    id="governance-copied-code" load={() => api.copiedCode()} store={(mode) => api.setCopiedCode(mode)} hints={COPIES} toast={toast} canWrite={canWrite}
+    title={tr('Code that somebody else wrote')}
+    subtitle={tr('Each change is compared with the libraries installed for this project, and searched for the notices of a copy. Code of projects that are not installed here cannot be recognised.')}
   />
 );
 
