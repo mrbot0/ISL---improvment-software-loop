@@ -472,6 +472,11 @@ under git gets its first commit, with dependencies, generated files and secrets 
 the first entries of the backlog, and who plans, writes and reviews reads them from the first run. If you want, the four online
 researchers look into it before anybody starts.
 
+**With its repository online.** The same form connects the project to GitHub, GitLab, Azure DevOps or Bitbucket. A software that
+exists there is copied to this computer, with its history; a new one can have a private repository made for it, and gets its
+first commit there. From then on the changes of the agents go to a branch of their own, with a pull request. A public repository
+can be copied without a token.
+
 **More projects can work together.** Give another project a team of its own from *Projects*: it is a second process, started
 and kept alive by ISL, with its own loop. The page keeps the project in its address, so two tabs can show two projects.
 Two besides the open one, unless `ISL_MAX_TEAMS` says otherwise: all of them share the models of your computer.
@@ -560,7 +565,7 @@ All of it is off until you set it up, and everything that leaves is written in a
 
 - **GitHub, GitLab, Azure DevOps, Jira** — reports with your label enter the backlog, and are answered and closed when the
   change is released
-- **GitHub, Azure DevOps, Bitbucket** — one pull request for the branch of the agents: a remark on a line becomes a
+- **GitHub, GitLab, Azure DevOps, Bitbucket** — one pull request for the branch of the agents: a remark on a line becomes a
   correction
 - **Sentry, Datadog** — errors of the running application that happen often enough become work, with the file they are in.
   After each release their number says whether it went well, and if you want ISL undoes a bad one by itself

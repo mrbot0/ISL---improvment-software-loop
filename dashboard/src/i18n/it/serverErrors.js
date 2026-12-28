@@ -426,4 +426,10 @@ export default {
   'This repository has a history already: say that the software exists already.': 'Questo repository ha già una storia: di’ che il software esiste già.',
   'The folder it goes in does not exist: {0}': 'La cartella che deve contenerla non esiste: {0}',
   'This place is inside a git repository already. A new software needs a folder of its own, outside of it.': 'Questo posto si trova già dentro un repository git. A un software nuovo serve una cartella sua, fuori da lì.',
+  // a repository online
+  'Say where the code is.': 'Di’ dove si trova il codice.',
+  'There is already something in that repository: use an empty one, or say that the software exists already.': 'In quel repository c’è già qualcosa: usane uno vuoto, oppure di’ che il software esiste già.',
+  'That repository is empty: say that this is a new software.': 'Quel repository è vuoto: di’ che è un software nuovo.',
+  'There is no branch with this name there: {0}': 'Lì non c’è un ramo con questo nome: {0}', 'it took too long: git was stopped': 'ci ha messo troppo: git è stato fermato',
+  'git could not reach it: check the address': 'git non è riuscito a raggiungerlo: controlla l’indirizzo',
 };

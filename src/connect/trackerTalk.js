@@ -18,7 +18,9 @@ export const byIsl = (text) => { const s = String(text || '').trimEnd(); return 
 export const enc = encodeURIComponent;
 export const list = (x) => (Array.isArray(x) ? x : []);
 export const clean = (text) => redactText(text).text;
-export const said = (text, mark = MARK) => `${clean(text)}\n\n${mark}`;
+/** A line that starts with a slash is an order: to GitLab, and to the robots of many projects. What an agent wrote gives none. */
+const noOrders = (text) => text.replace(/^([ \t]*)\//gm, '$1\\/');
+export const said = (text, mark = MARK) => `${noOrders(clean(text))}\n\n${mark}`;
 /** Nothing in the name of a place may lead somewhere else. */
 export const segments = (s, least, one = /^[\w.-]+$/) => { const parts = s.split('/'); return parts.length >= least && parts.every((p) => one.test(p) && !/^\.+$/.test(p)); };
 export const basic = (user, secret) => `Basic ${Buffer.from(`${user}:${secret}`).toString('base64')}`;

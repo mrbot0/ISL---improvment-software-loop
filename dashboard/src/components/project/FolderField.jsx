@@ -98,7 +98,7 @@ function FolderAnswer({ result: r }) {
   return (
     <div role="status" className="mt-2 text-[12px] leading-relaxed empty:hidden">
       {r && problem && <p className="text-rose-300"><Icon name="alert" /> {problem}</p>}
-      {r?.fresh && <p className="text-emerald-300"><Icon name="check" /> {tr('This place is free: the software starts here.')}</p>}
+      {r?.fresh && <p className="text-emerald-300"><Icon name="check" /> {tr('This place is free: ISL makes the folder here.')}</p>}
       {r && !problem && !r.fresh && (
         <>
           <p className="text-emerald-300"><Icon name="check" /> {tr('ISL can work on this folder.')}</p>

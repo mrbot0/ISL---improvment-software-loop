@@ -1,7 +1,7 @@
 /**
  * What a page has to know of each service. `ownSite`: it has an address of its own, always. `reports`: people write
  * there what does not work. `errors`: it counts what goes wrong in the running application. `requests`: it holds the
- * pull requests. `changes`: the company approves there what goes out. `pages`: the company writes there about its software. `waits`: anybody can put the label, so a person reads first.
+ * pull requests, and the repository can be made, copied or sent there. `changes`: the company approves there what goes out. `pages`: the company writes there about its software. `waits`: anybody can put the label, so a person reads first.
  */
 export const TRACKERS = {
   github: {
@@ -9,8 +9,8 @@ export const TRACKERS = {
     token: 'GitHub, Settings, Developer settings, Fine-grained tokens: only this project, with Issues in writing. For the pull request also Pull requests, and Contents to send the branch.',
   },
   gitlab: {
-    name: 'GitLab', site: 'https://gitlab.com', reports: true, place: ['Project', 'As in group/name.'],
-    token: 'GitLab, the settings of the project, Access tokens: role Developer, permission api.',
+    name: 'GitLab', site: 'https://gitlab.com', reports: true, requests: true, place: ['Project', 'As in group/name.'],
+    token: 'GitLab, the settings of the project, Access tokens: role Developer, permission api. To send the branch also write_repository.',
   },
   azure: {
     name: 'Azure DevOps', site: 'https://dev.azure.com', reports: true, requests: true, waits: true, place: ['Project', 'As in organisation/project. Add /repository when it has another name.'],

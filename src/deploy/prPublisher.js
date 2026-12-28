@@ -1,13 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { ACTIVE_PROJECT_ID, BASE_BRANCH, DATA_DIR, REPO_ROOT, WORK_BRANCH } from '../config.js';
+import { BASE_BRANCH, DATA_DIR, REPO_ROOT, WORK_BRANCH } from '../config.js';
 import { noteAnswer, notePushed, requestsTo } from '../connect/trackers.js';
+import { sendCommit } from '../connect/remoteGit.js';
 import { KINDS } from '../connect/trackerKinds.js';
-import { gitBin } from '../core/resolveBin.js';
 import { log } from '../logger.js';
-import { appendEgress } from '../platform/platformDb.js';
 import { revParse } from '../sandbox/worktree.js';
 
 /**
@@ -57,32 +54,13 @@ function writeDraft(iterationId, commitSha, body) {
 }
 
 /**
- * Send the branch of the agents, when who connected the project asked for it.
- *
- * It overwrites only what ISL itself sent the last time: a commit somebody else added there stops it. The hooks of the
- * project do not run: they are files an agent may have just changed, and this process carries the token.
+ * Send the branch of the agents, when who connected the project asked for it. It overwrites only what ISL itself sent the
+ * last time: a commit somebody else added there stops it.
  */
 async function sendBranch(to) {
   const sha = revParse(WORK_BRANCH);
   if (!to.push || !sha || sha === to.pushed) return;
-  const { url, authorization } = KINDS[to.kind].git(to);
-  const settings = {
-    [`http.${new URL(url).origin}/.extraHeader`]: `Authorization: ${authorization}`, // never among the arguments: every program of this machine can read those
-    'http.followRedirects': 'false',
-    'credential.helper': '',
-    'core.hooksPath': '/dev/null',
-  };
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_CONFIG_COUNT: String(Object.keys(settings).length) };
-  Object.entries(settings).forEach(([k, v], i) => { env[`GIT_CONFIG_KEY_${i}`] = k; env[`GIT_CONFIG_VALUE_${i}`] = v; });
-  const ref = `refs/heads/${WORK_BRANCH}`;
-  const record = (reason) => appendEgress({ purpose: 'push', provider: to.kind, host: new URL(to.site).host, destination: 'remote', decision: 'allow', reason, bytes: 0, parts: 1, projectId: ACTIVE_PROJECT_ID, payloadSha: sha });
-  try {
-    await promisify(execFile)(gitBin(), ['push', '--porcelain', ...(to.pushed ? [`--force-with-lease=${ref}:${to.pushed}`] : []), url, `${sha}:${ref}`], { cwd: REPO_ROOT, env, timeout: 180_000, windowsHide: true });
-  } catch (err) {
-    record('it did not arrive');
-    throw new Error(/\[rejected\]|stale info|non-fast-forward/.test(`${err.stdout}${err.stderr}`) ? 'the branch there has commits that ISL did not send: they were left as they are' : 'the branch could not be sent: check what the token may do');
-  }
-  record(null);
+  await sendCommit(to, sha, WORK_BRANCH, { was: to.pushed, repo: REPO_ROOT });
   notePushed(to.id, sha);
 }
 

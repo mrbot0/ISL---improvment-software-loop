@@ -11,6 +11,7 @@ import { basic, byIsl, clean, enc, list, said, segments, speaker, toIsl } from '
  *
  *   open, finish     the entries that are open, and how one is answered and closed
  *   requests, git    the pull request of the agents, what is said about it, and where their branch is sent
+ *   make             a repository that is not there yet, private
  *   count, fresh     how many errors there were between two moments, and those nobody had seen before (`errors: true`)
  *   ask, send, move  the change request of a release (`changes: true`): `deploy/changeRequests.js` decides
  *   pages            what the company writes there about its software: `companyPages.js` keeps a copy
@@ -64,6 +65,42 @@ const githubRequests = {
   },
 };
 
+/* -------------------------- the merge request, on GitLab ------------------------ */
+
+const at = (t) => `/projects/${enc(t.place)}`;
+const merge = (r) => ({ number: r.iid, url: r.web_url });
+const REPORTER = 20; // the least of who belongs to the project; a guest of a public one can be anybody
+
+const gitlabRequests = {
+  find: async (t, { head, base }) => {
+    const found = list(await gitlab(t, 'GET', `${at(t)}/merge_requests?state=opened&source_branch=${enc(head)}&target_branch=${enc(base)}`)).find((r) => r.source_project_id === r.target_project_id);
+    return found ? merge(found) : null;
+  },
+  open: async (t, { title, body, head, base }) => merge(await gitlab(t, 'POST', `${at(t)}/merge_requests`, { source_branch: head, target_branch: base, title: clean(title), description: said(body) })),
+  say: (t, number, text) => gitlab(t, 'POST', `${at(t)}/merge_requests/${number}/notes`, { body: said(text) }),
+  answer: (t, number, comment, text) => gitlab(t, 'POST', `${at(t)}/merge_requests/${number}/discussions/${enc(comment.split('.')[0])}/notes`, { body: said(text) }),
+
+  asks: async (t, number) => {
+    const talks = list(await gitlab(t, 'GET', `${at(t)}/merge_requests/${number}/discussions?per_page=100`));
+    const theirs = (n) => !n.system && n.body?.trim() && !byIsl(n.body);
+    if (!talks.some((d) => list(d.notes).some(theirs))) return [];
+    const [project, request] = await Promise.all([gitlab(t, 'GET', at(t)), gitlab(t, 'GET', `${at(t)}/merge_requests/${number}`)]);
+    const known = project?.visibility === 'private' ? null : new Set(list(await gitlab(t, 'GET', `${at(t)}/members/all?per_page=100`)).filter((m) => m.access_level >= REPORTER).map((m) => m.id));
+    return talks.flatMap((d) => {
+      const place = d.notes?.[0]?.position;
+      const path = place?.new_path ?? place?.old_path;
+      return list(d.notes).flatMap((n, i) => {
+        const text = theirs(n) ? (path ? n.body : toIsl(n.body)) : null;
+        if (!text?.trim()) return [];
+        return [{
+          key: path ? `line-${d.id}${i ? `.${n.id}` : ''}` : `talk-${n.id}`, url: `${request.web_url}#note_${n.id}`, by: n.author?.username, text: text.trim(), stranger: !!known && !known.has(n.author?.id),
+          ...(path ? { path, line: place.new_line ?? null, under: i ? `line-${d.id}` : null } : {}),
+        }];
+      });
+    });
+  },
+};
+
 /* --------------------------------- the kinds --------------------------------- */
 
 export const KINDS = Object.freeze({
@@ -79,6 +116,11 @@ export const KINDS = Object.freeze({
       await github(t, 'PATCH', `/repos/${t.place}/issues/${enc(key)}`, { state: 'closed', state_reason: 'completed' });
     },
     requests: githubRequests,
+    make: async (t) => {
+      const [owner, name] = t.place.split('/');
+      const mine = (await github(t, 'GET', '/user'))?.login?.toLowerCase() === owner.toLowerCase();
+      await github(t, 'POST', mine ? '/user/repos' : `/orgs/${enc(owner)}/repos`, { name, private: true });
+    },
     git: (t) => ({ url: `${t.site}/${t.place}.git`, authorization: basic('x-access-token', t.token) }),
   },
   gitlab: {
@@ -91,6 +133,14 @@ export const KINDS = Object.freeze({
     finish: async (t, key, text) => {
       await gitlab(t, 'POST', `/projects/${enc(t.place)}/issues/${enc(key)}/notes`, { body: said(text) });
       await gitlab(t, 'PUT', `/projects/${enc(t.place)}/issues/${enc(key)}`, { state_event: 'close' });
+    },
+    requests: gitlabRequests,
+    git: (t) => ({ url: `${t.site}/${t.place}.git`, authorization: basic('oauth2', t.token) }),
+    make: async (t) => {
+      const cut = t.place.lastIndexOf('/');
+      const group = await gitlab(t, 'GET', `/namespaces/${enc(t.place.slice(0, cut))}`);
+      const name = t.place.slice(cut + 1);
+      await gitlab(t, 'POST', '/projects', { name, path: name, namespace_id: group?.id, visibility: 'private' });
     },
   },
   jira: {

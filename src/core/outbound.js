@@ -78,14 +78,16 @@ export function parseAddress(text) {
   return url;
 }
 
-/** Say no while somebody is typing it, when it can already be told. A name that does not answer yet is not a no. */
-export async function mayCall(text) {
+/** The address and where it leads now, checked. @returns {{url: URL, found: string[]}} nothing found: the name does not answer */
+export async function whereItLeads(text) {
   const url = parseAddress(text);
   const at = literal(url);
   const found = at ? [at] : await dns.promises.lookup(url.hostname, { all: true }).then((l) => l.map((x) => x.address), () => []);
   check(url, found, { listed: true });
-  return url;
+  return { url, found };
 }
+/** Say no while somebody is typing it, when it can already be told. A name that does not answer yet is not a no. */
+export const mayCall = async (text) => (await whereItLeads(text)).url;
 
 /** Finds the address of a name and asks about it, in the moment the connection is made. `ask` throws to refuse. */
 const lookupThat = (ask) => (host, options, done) => dns.lookup(host, { ...options, all: true }, (err, list) => {

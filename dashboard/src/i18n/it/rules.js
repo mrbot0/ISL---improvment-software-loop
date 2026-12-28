@@ -767,4 +767,5 @@ export default {
   'These pages of the company speak to an AI agent, or hide something. The agents do not read them until you say so.': 'Queste pagine dell\'azienda parlano a un agente AI, o nascondono qualcosa. Gli agenti non le leggono finché non lo dici tu.',
   'It is fine: the agents can read it': 'Va bene: gli agenti possono leggerla',
   'What was noticed: {what}': 'Che cosa si è notato: {what}',
+  'GitLab, the settings of the project, Access tokens: role Developer, permission api. To send the branch also write_repository.': 'GitLab, impostazioni del progetto, Access tokens: ruolo Developer, permesso api. Per mandare il ramo anche write_repository.',
 };

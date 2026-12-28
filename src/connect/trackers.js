@@ -91,7 +91,8 @@ export function listTrackers() { try { return db.prepare('SELECT * FROM trackers
 const rowOf = (id) => { const r = db.prepare('SELECT * FROM trackers WHERE id = ?').get(Number(id)); if (!r) throw bad('this connection is no longer there', 404); return r; };
 const withToken = (r) => { const token = unseal(r.token); if (!token) throw bad('the token cannot be read: the key that encrypts it has changed. Write it again.'); return { ...rowToTracker(r), token, pushed: r.pushed }; };
 
-async function checked({ kind, site, place, user, token, label, close, requests, push, ask, least, watch }) {
+/** What was written about a connection, put in order. @param {boolean} [o.tokenless]  it only reads what everybody can read */
+export async function checkedConnection({ kind, site, place, user, token, label, close, requests, push, ask, least, watch }, { tokenless = false } = {}) {
   if (!Object.hasOwn(KINDS, kind)) throw bad('Choose one of the services ISL knows.');
   const is = KINDS[kind];
   const url = await mayCall(String(site || '').trim() || is.site);
@@ -101,27 +102,32 @@ async function checked({ kind, site, place, user, token, label, close, requests,
   if (is.person && !is.person(clean.user ?? '')) throw bad(is.wrongPerson);
   if (is.changes) { clean.label = is.labels.includes(clean.label) ? clean.label : is.labels[0]; } // which kind of change it is
   else if (!/^[\w][\w .:/-]{0,49}$/.test(clean.label) && !(is.errors && !clean.label)) throw bad(is.errors ? 'This is not the name of an environment.' : 'Write the label: only the reports that have it are taken.');
-  if (!String(token || '').trim()) throw bad('Write the token.');
+  if (!String(token || '').trim() && !tokenless) throw bad('Write the token.');
   const asks = !!is.requests && (!!requests || !is.open); // where there are no reports, the pull request is all there is
   return {
-    ...clean, token: String(token).trim(), close: close !== false, ask: ask ?? !!is.waits, requests: asks, push: asks && !!push,
+    ...clean, token: String(token || '').trim(), close: close !== false, ask: ask ?? !!is.waits, requests: asks, push: asks && !!push,
     least: Math.min(1_000_000, Math.max(1, Math.round(Number(least)) || LEAST)), watch: watch !== false,
   };
 }
 
 /** Said now and not in ten minutes: whether the name and the token are right. For the errors, also how many it finds. */
-async function tried(t) {
+export async function tried(t) {
   const is = KINDS[t.kind];
   await (is.check ?? is.open)(t);
   return is.errors ? { lately: await is.count(t, Date.now() - 14 * DAY, Date.now()) } : {};
 }
 
 export async function addTracker(input = {}) {
-  const t = await checked(input);
+  const t = await checkedConnection(input);
   const found = await tried(t);
+  return { ...keepTracker(t), ...found };
+}
+
+/** A connection that was already checked becomes one of this project. */
+export function keepTracker(t) {
   const { lastInsertRowid } = db.prepare('INSERT INTO trackers (kind, site, place, person, token, label, close, requests, push, ask, least, watch, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(t.kind, t.site, t.place, t.user, seal(t.token), t.label, +t.close, +t.requests, +t.push, +!!t.ask, t.least, +t.watch, Date.now());
-  return { ...rowToTracker(rowOf(lastInsertRowid)), ...found };
+  return rowToTracker(rowOf(lastInsertRowid));
 }
 
 /** What changes. The token is kept only while it goes to the same place: another address could read it. */
@@ -135,7 +141,7 @@ export async function changeTracker(id, patch = {}) {
   }
   const next = { ...before, ...patch, kind: r.kind };
   const moved = patch.site !== undefined && String(patch.site).replace(/\/+$/, '') !== r.site;
-  const t = await checked({ ...next, token: patch.token || (moved ? '' : unseal(r.token)) });
+  const t = await checkedConnection({ ...next, token: patch.token || (moved ? '' : unseal(r.token)) });
   const found = await tried(t);
   db.prepare('UPDATE trackers SET site = ?, place = ?, person = ?, token = ?, label = ?, close = ?, requests = ?, push = ?, ask = ?, least = ?, watch = ?, pushed = CASE WHEN place = ? AND site = ? THEN pushed END, last_answer = NULL WHERE id = ?')
     .run(t.site, t.place, t.user, seal(t.token), t.label, +t.close, +t.requests, +t.push, +!!t.ask, t.least, +t.watch, t.place, t.site, r.id);
