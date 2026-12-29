@@ -68,4 +68,18 @@ test('one commit that says nothing of the agents, merged before ISL saw the requ
   assert.match(ok(await K.bringIn({ by })).note, /takes the right to release/, 'nobody said they may: they may not');
   assert.match(ok(await K.bringIn({ by, mayRelease: true })).note, /^it changes files the agents changed too, and their work cannot go out: /);
   assert.equal(tip('main'), before);
+  // The agents started again from the main branch: what was sent is what is judged.
+  git(['branch', '-f', WORK, 'main']);
+  assert.match((await K.bringIn({ by, mayRelease: true })).note, /^it changes files the agents changed too/);
+  assert.equal(tip('main'), before);
+});
+
+test('with nobody asking, what a person merged there arrives only when it could have gone out alone', async () => {
+  await start();
+  K.setKeep('bring', by);
+  await K.lookAtRequest();
+  mergeThere();
+  assert.match((await K.keepRequest()).why, /^it was merged there, and not here: [0-9a-f]{8}: nobody has judged how risky it is/);
+  ok(await K.bringIn({ by, mayRelease: true }));
+  assert.equal(tip('main'), on.pr.as, 'somebody who may asked for it');
 });
