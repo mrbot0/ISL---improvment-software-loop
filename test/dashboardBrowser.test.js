@@ -199,7 +199,7 @@ test('each right opens its parts of the administration, on a phone too, and noth
     const mine = parts.filter((p) => !p.includes('&')).length;
     for (const part of parts) {
       await page.evaluate((show) => { window.__refused.length = 0; location.hash = `#/admin?show=${show}`; }, part);
-      await page.until((n) => document.querySelectorAll('main [role=group][aria-label=Sezioni] button').length === n && !document.querySelector('main .skeleton'), { ms: 30_000, args: [mine] }).catch(() => wrong.push(`${right} on ${part}: not its ${mine} parts`));
+      await page.until((n) => [...document.querySelectorAll('main label')].find((l) => l.textContent.startsWith('Sezioni'))?.querySelectorAll('option').length === n && !document.querySelector('main .skeleton'), { ms: 30_000, args: [mine] }).catch(() => wrong.push(`${right} on ${part}: not its ${mine} parts`));
       await page.settle(3000);
       const m = await page.evaluate(measurePage, { phone: true });
       if (process.env.ISL_SHOTS) fs.writeFileSync(path.join(process.env.ISL_SHOTS, `admin-${part.split('=')[0]}.png`), await page.shot({ full: true }));

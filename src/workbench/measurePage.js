@@ -62,11 +62,11 @@ export function measurePage({ phone }) {
     const r = range.getClientRects()[0];
     if (!r) continue;
     const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
-    let shown = true; // or scrolled away, inside something that scrolls
+    let shown = true; // or scrolled away, inside something that scrolls. A line cut in half by its edge is on its way out: the browser rounds the point, and finds what is beyond
     for (let n = e; shown && n && n !== document.body; n = n.parentElement) {
       if (getComputedStyle(n).overflow === 'visible') continue;
       const b = n.getBoundingClientRect();
-      shown = x > b.left && x < b.right && y > b.top && y < b.bottom;
+      shown = x > b.left + 1 && x < b.right - 1 && y > b.top + 1 && y < b.bottom - 1;
     }
     const top = shown && document.elementFromPoint(x, y);
     if (top && !e.contains(top) && covers(top, e)) add('covered', nameOf(e), nameOf(top));
