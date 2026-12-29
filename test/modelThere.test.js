@@ -111,6 +111,21 @@ test('a model removed while ISL runs: the question that finds it gone is asked t
   assert.equal(config.ollama.model, 'there:12b', 'and from now on everybody knows');
 });
 
+test('nothing takes the place of a model that a person named for an agent, or of one that judges', async () => {
+  await install(model('mine:8b', 8), model('there:12b', 12));
+  M.setModelConfig({ default: 'mine:8b' });
+  const gone = async (what) => { tags = [model('there:12b', 12)]; asked.length = 0; await assert.rejects(chat(what), /The model mine:8b is not installed, and no other may take its place here/); assert.deepEqual(asked, [], 'and nobody else was asked'); await install(model('mine:8b', 8), model('there:12b', 12)); };
+  await gone({ messages: hi, model: 'mine:8b', purpose: 'review' });
+  await gone({ messages: hi, model: 'mine:8b', purpose: 'security' });
+  MA.chooseModels({ agents: ['security'], way: 'among', models: ['mine:8b'] });
+  await gone({ messages: hi, model: 'mine:8b', purpose: 'agent' });
+  MA.chooseModels({ agents: ['security'], way: 'fixed', models: ['mine:8b'] });
+  await gone({ messages: hi, model: 'mine:8b', purpose: 'agent' });
+  MA.chooseModels({ agents: ['security'], way: 'manager' });
+  tags = [model('there:12b', 12)];
+  assert.equal((await chat({ messages: hi, model: 'mine:8b', purpose: 'plan' })).content, 'I am there:12b');
+});
+
 test('a server that does not answer is not a model that is missing, and no model at all is said in words', async () => {
   M.setModelConfig({ default: 'mine:8b' });
   const host = config.ollama.host;

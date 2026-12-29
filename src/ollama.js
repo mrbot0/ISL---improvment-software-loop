@@ -1,4 +1,4 @@
-import { ollama as cfg, llm, lookAgain, standInFor } from './config.js';
+import { ollama as cfg, llm, lookAgain, mayBeReplaced, standInFor } from './config.js';
 import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
 import { contextFor, readLess, readsRemotely, roomIn, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
@@ -155,12 +155,15 @@ export async function chat(asked) {
     if (placeOf(model).remote || !isNotThere(err)) throw err;
     // Nobody had looked yet, or it was removed since: look now, and ask the one that takes its place. Nothing was said yet.
     await lookAgain();
+    // Who judges a change must be known by name, and an agent works only with the models it was given: they stop here.
+    if (JUDGES.has(asked.purpose) || !mayBeReplaced(model)) throw new OllamaError(`The model ${model} is not installed, and no other may take its place here: choose one from the Models page`);
     const other = standInFor(model);
     if (other === model) throw new OllamaError(`The model ${model} is not installed, and there is no other to use: install one from the Models page`);
     log.warn('ollama', `${model} is not installed: asked ${other} instead`);
     return turn({ ...asked, model: other });
   }
 }
+const JUDGES = new Set(['review', 'security']);
 const isNotThere = (err) => /→ 404\b.*\bnot found\b/i.test(errorText(err));
 
 async function turn({

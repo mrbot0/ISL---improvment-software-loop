@@ -519,4 +519,5 @@ export default {
   '{0} is not installed: {1} works in its place': '{0} non è installato: al suo posto lavora {1}',
   'the strongest model installed: nobody chose another': 'il modello più capace installato: nessuno ne ha scelto un altro',
   'The model {0} is not installed, and there is no other to use: install one from the Models page': 'Il modello {0} non è installato, e non ce n’è un altro da usare: se ne può installare uno dalla pagina Modelli',
+  'The model {0} is not installed, and no other may take its place here: choose one from the Models page': 'Il modello {0} non è installato, e qui nessun altro può prenderne il posto: se ne può scegliere uno dalla pagina Modelli',
 };

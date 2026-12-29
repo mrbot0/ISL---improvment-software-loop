@@ -151,10 +151,12 @@ export function writtenModel(use) {
  * model that was not there, and failed. Now the name is looked at in one place, on the way out, and what is written
  * stays written: the day that model is installed, it is used. `core/models.js` knows what is there.
  */
-let _there = { standIn: (id) => id, look: async () => {} };
-export const knowWhatIsThere = (who) => { _there = who; };
+const _there = { standIn: (id) => id, look: async () => {}, isForAgents: () => false };
+export const knowWhatIsThere = (who) => { Object.assign(_there, who); };
 export const standInFor = (id) => _there.standIn(id);
 export const lookAgain = () => _there.look();
+/** Only a model of the Settings has somebody in its place. One that a person named for an agent says also what must not be used. */
+export const mayBeReplaced = (id) => ['default', 'chat', ...ROLE_KEYS].some((use) => writtenModel(use).model === id) && !_there.isForAgents(id);
 
 /** The model named for this role, by the operator or in the environment, or '' when nobody chose one. */
 export const chosenModelFor = (role) => _modelOverrides.roles?.[role] || ROLE_MODELS[role] || '';

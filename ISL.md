@@ -913,7 +913,9 @@ that was chosen comes back. Nothing chosen is rewritten. The Models page, the in
 which one works instead; when nobody had chosen anything there is nothing to say, and the strongest installed is simply the one
 in use. Three cases are left alone: an Ollama that does not answer (silence is not absence), a model of somebody else's
 computer, and a list of models a person gave an agent. A model removed while ISL runs is noticed by the first question it does
-not answer, which is asked again to the one that takes its place.
+not answer, which is asked again to the one that takes its place. That does not happen for a model a person named for an agent
+(`fixed` or `among`), nor for a review or a security check, whose record must name who really judged: there the question fails,
+and says which model is missing.
 
 **Provider abstraction.** Default is local Ollama. Setting `ISL_LLM_PROVIDER=openai` routes to any
 OpenAI-compatible chat-completions API.

@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { SPECIALISTS, everyAgent, specialist } from '../agents/specialists.js';
 import { db, getSetting, inOneWrite, registerSchema, setSetting } from '../db.js';
-import { chosenModelFor, modelFor } from '../config.js';
+import { chosenModelFor, knowWhatIsThere, modelFor } from '../config.js';
 import { isApproved } from './modelCatalogue.js';
 import { placeOf } from './modelPlace.js';
 import { emit } from '../bus.js';
@@ -205,6 +205,7 @@ const read = () => {
 const write = (s) => setSetting(KEY, s);
 
 const among = (list, id) => list.some((x) => same(x, id));
+knowWhatIsThere({ isForAgents: (id) => { const { pins, allowed } = read(); return among([...Object.values(pins), ...Object.values(allowed).flat()], id); } });
 /** Who judges or advises writes nothing: it works with the model of the review, not with one chosen from how its changes went. */
 const onlyReads = (agentId) => (specialist(agentId)?.role ?? 'writes') !== 'writes';
 /** What this agent can use right now. A model somebody named for it is a choice of theirs, like a pin: wherever it runs. */
