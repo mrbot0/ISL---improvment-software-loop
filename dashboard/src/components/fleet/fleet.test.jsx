@@ -12,7 +12,7 @@ import { ALL_PAGES } from '../../pages.js';
 
 const ROUTING = { config: { enabled: true, minParamsB: 4, minSavingRatio: 0.6, maxFiles: 1, maxSteps: 2, maxTargetBytes: 24576, agents: ['docs', 'quality'], readable: true, from: 'default', reason: null } };
 const api = vi.hoisted(() => ({}));
-const CALLS = ['chooseModels', 'setModelRouting', 'setModelConfig', 'updateFeature', 'deleteFeature', 'addFeature', 'deleteMemory'];
+const CALLS = ['chooseModels', 'setModelRouting', 'setModelConfig', 'updateFeature', 'deleteFeature', 'addFeature', 'deleteMemory', 'savePreferences'];
 vi.mock('../../api.js', () => ({ api }));
 
 import Backlog from '../../views/Backlog.jsx';
@@ -69,7 +69,8 @@ describe('the agents', () => {
     expect(await axe(container)).toHaveNoViolations();
     fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
     expect(screen.queryByRole('table', { name: 'Agents' })).toBeNull();
-    takePrefs({});
+    expect(api.savePreferences).toHaveBeenCalledWith({ fleetAs: 'cards' });
+    act(() => takePrefs({ fleetAs: null })); // the tests after this one start from no choice
   });
 
   it('have one colour for each field of work, the same everywhere', () => {
