@@ -2251,7 +2251,8 @@ Per project (`agents.db`):
 `online_request` · `brought_in` · `attacks`
 
 Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. More than one process may write in
-them — the main server and the teams (§6) — so a row is added only if it follows the last one, and tried again if not.
+them — the main server and the teams (§6) — so a row is added only if it follows the last one, and tried again if not. A row the database has no time for waits in memory,
+and when the process ends first it is left in `.data/record-late-*.json`, for the next one that opens the database to write.
 
 **Migrations have a number.** `src/migrations.js` lists the steps that bring an older database here. Each runs once,
 in a transaction, and the number of the last one is in the file (`PRAGMA user_version`). A step that fails leaves

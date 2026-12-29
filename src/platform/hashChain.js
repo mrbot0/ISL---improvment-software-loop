@@ -53,7 +53,7 @@ const TRY_AGAIN_MS = 3000;
  * proves what was done, and a hole in it looks like nothing happened. One that can never be written is reported and let go,
  * so that it does not keep the others out.
  * @param {(row:object) => object} write
- * @returns {{add:(row:object) => {id:number, row_hash:string}|{late:number}|{error:string}, flush:() => number}} `flush` says how many are still waiting
+ * @returns {{add:(row:object) => {id:number, row_hash:string}|{late:number}|{error:string}, flush:() => number, rest:() => object[]}} `flush` says how many are still waiting, `rest` which ones
  */
 export function patientWriter(write, { report = () => {}, tryAgainMs = TRY_AGAIN_MS } = {}) {
   const waiting = [];
@@ -77,6 +77,7 @@ export function patientWriter(write, { report = () => {}, tryAgainMs = TRY_AGAIN
     // While some are waiting nobody else waits for the database: a request must not be held up once for every row.
     add(row) { waiting.push(row); return timer && waiting.length <= MOST_WAITING ? { late: waiting.length } : goOn(); },
     flush() { clearTimeout(timer); timer = null; goOn(); clearTimeout(timer); timer = null; return waiting.length; },
+    rest: () => [...waiting],
   };
 }
 
