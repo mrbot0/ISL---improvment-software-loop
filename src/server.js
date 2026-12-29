@@ -941,7 +941,7 @@ setInterval(() => {
 // Platform boot MUST run first: it opens the active project's SQLite database
 // (nothing below can touch the DB until a project is active) and seeds the
 // bootstrap admin. seedAgents() now happens inside project activation.
-if (!TEAM_OF) closeWithTheNewKey({ putBack: !!restoredAtStart?.ok }); // before anybody looks for a secret
+if (!TEAM_OF) closeWithTheNewKey({ putBack: restoredAtStart?.ok ? restoredAtStart.ids : [] }); // before anybody looks for a secret
 const firstSignIn = TEAM_OF ? null : seedAdmin();
 seedBestPractices();
 const activated = bootActiveProject();

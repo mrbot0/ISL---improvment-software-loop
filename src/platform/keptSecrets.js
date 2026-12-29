@@ -7,7 +7,7 @@ import { openDatabase } from '../sqlite.js';
 import { environmentInVault, refresh, troubleOf, vaultStatus } from '../core/vault.js';
 import { audit, getPlatformSetting, pdb } from './platformDb.js';
 import { listProjects } from './projects.js';
-import { aboutTheKey, doneWithTheKeysBefore, isInVault, isLost, referenceIn, useTheKeysBeforeAgain, withTheNewKey } from './secretBox.js';
+import { aboutTheKey, doneWithTheKeysBefore, isInVault, isLost, referenceIn, withTheNewKey } from './secretBox.js';
 
 /**
  * EVERY SECRET ISL KEEPS: where it is, and what is done to all of them together.
@@ -40,7 +40,7 @@ function inEachProject(look, options) {
     const file = projectDbPath(p.id);
     if (!fs.existsSync(file)) continue;
     let at;
-    try { at = openDatabase(file, options); look(at, p); } catch (err) { missed.push(p.name); lg.error(`the secrets of ${p.name} were not looked at: ${err.message}`); } finally { at?.close(); }
+    try { at = openDatabase(file, options); look(at, p); } catch (err) { missed.push(p); lg.error(`the secrets of ${p.name} were not looked at: ${err.message}`); } finally { at?.close(); }
   }
   return missed;
 }
@@ -88,27 +88,28 @@ export const secretsNow = () => ({ key: aboutTheKey(), vault: vaultStatus(), env
 
 /* ------------------------------------ another key ------------------------------------ */
 
-function closeAgain(at, places) {
+function closeAgain(at, places, where) {
   let done = 0;
   for (const { table, column, row, text } of [...rowsOf(at, places)]) {
-    const next = withTheNewKey(text);
+    const next = withTheNewKey(text, where);
     if (next !== text) done += Number(at.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ? AND ${column} = ?`).run(next, row, text).changes);
   }
   return done;
 }
 
 /**
- * When the key is another one, everything the old one closed is closed again with the new one, in every database. Once:
- * after that the old key is worth nothing, wherever it is still written.
- * @param {{putBack?: boolean}} o  a backup has just been put back, and it can be from the time of the old key
+ * When the key is another one, everything the old one closed is closed again with the new one, in every database. Once for
+ * each: after that the old key is worth nothing there, wherever it is still written.
+ * @param {{putBack?: string[]}} o  the databases that have just come back from a backup: they can be from the time of the old key
  */
-export function closeWithTheNewKey({ putBack = false } = {}) {
-  if (putBack) useTheKeysBeforeAgain();
-  if (!aboutTheKey().before) return null;
-  let secrets = closeAgain(pdb, PLACES.platform);
-  const missed = inEachProject((at) => { secrets += closeAgain(at, PLACES.project); });
+export function closeWithTheNewKey({ putBack = [] } = {}) {
+  if (!aboutTheKey().before && !(aboutTheKey().over && putBack.length)) return null;
+  const where = (database) => ({ database, putBack: putBack.includes(database) });
+  let secrets = closeAgain(pdb, PLACES.platform, where('platform'));
+  const left = inEachProject((at, p) => { secrets += closeAgain(at, PLACES.project, where(p.id)); });
+  doneWithTheKeysBefore(left.map((p) => p.id), putBack); // those are tried again at the next start
+  const missed = left.map((p) => p.name);
   if (secrets) audit('secrets.key_changed', { detail: { secrets, ...(missed.length ? { missed } : {}) } });
-  if (!missed.length) doneWithTheKeysBefore(); // one that did not open is tried again at the next start
   if (!missed.length) lg.info(`${secrets ? `${secrets} secrets are closed with the new key` : 'every secret is closed with the new key'}: ${aboutTheKey().file ? 'secret.key in the data folder' : 'ISL_SECRET_KEY_BEFORE'} is only needed for the backups made before`);
   return { secrets, missed };
 }

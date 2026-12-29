@@ -23,8 +23,11 @@ import { environmentInVault, opensIsl, troubleOf, valueOf } from '../core/vault.
 const MARK = 'sealed:v1:';
 const POINT = 'vault:v1:';
 const KEY_FILE = path.join(DATA_DIR, 'secret.key');
-/** Which keys have done all they had to, signed with the one of now. Not in a database: who can write there could take it away. */
-const DONE_FILE = path.join(DATA_DIR, 'secret.changed');
+/**
+ * What each key of before still has to open: the databases that could not be opened when it changed, and no other. Not in
+ * a database, because who can write there could give a key its power back.
+ */
+const BEFORE_FILE = path.join(DATA_DIR, 'secret.changed');
 
 const written = (name) => {
   const given = (process.env[name] || '').trim();
@@ -42,36 +45,37 @@ function inFile({ make }) {
   return bytes;
 }
 
-const done = (old, key) => crypto.createHmac('sha256', key).update('done with\0').update(old).digest('hex');
-function doneWith() {
-  try { return fs.readFileSync(DONE_FILE, 'utf8').split('\n').filter(Boolean); } catch (err) { if (err.code === 'ENOENT') return []; throw err; }
+const nameOf = (key) => crypto.createHmac('sha256', key).update('the name of this key').digest('hex').slice(0, 32);
+function readBefore() {
+  try { return JSON.parse(fs.readFileSync(BEFORE_FILE, 'utf8')); } catch (err) { if (err.code === 'ENOENT') return {}; throw new Error(`${BEFORE_FILE} cannot be read: ${err.message}`); }
 }
 
 let cached = null;
-/** `now` closes and opens; `before` only opens what has to be closed again, until that is done. */
+/** `now` closes and opens. `before` only opens what has to be closed again, and `left` says where: null is everywhere, until it was done once. */
 function keys() {
   if (cached) return cached;
   const given = written('ISL_SECRET_KEY');
   const now = given ?? inFile({ make: true });
   const old = [written('ISL_SECRET_KEY_BEFORE'), given && inFile({ make: false })].filter((k) => k && !k.equals(now));
-  const over = old.length ? doneWith() : [];
-  cached = { now, old, before: old.filter((k) => !over.includes(done(k, now))) };
+  const list = old.length ? readBefore() : {};
+  cached = { now, before: old.map((key) => ({ key, left: list[nameOf(key)] ?? null })) };
   return cached;
 }
-/** A backup that was put back is closed with the key of its time: somebody asked for it, so that key is needed once more. */
-export function useTheKeysBeforeAgain() { cached = { ...keys(), before: keys().old }; }
-/** Everything is closed with the key of now. */
-export function doneWithTheKeysBefore() {
-  const { now, old, before } = keys();
-  if (!before.length) return;
-  fs.writeFileSync(`${DONE_FILE}.part`, `${old.map((k) => done(k, now)).join('\n')}\n`, { mode: 0o600, flush: true });
-  fs.renameSync(`${DONE_FILE}.part`, DONE_FILE);
-  cached = { ...keys(), before: [] };
+const isOver = (k) => k.left !== null && !k.left.length;
+/** Everything is closed with the key of now, except in these databases: those of before are worth nothing anywhere else, whatever the next key is. */
+export function doneWithTheKeysBefore(missed = [], putBack = []) {
+  const { now, before } = keys();
+  const next = before.map(({ key, left }) => ({ key, left: missed.filter((id) => left === null || left.includes(id) || putBack.includes(id)) }));
+  if (JSON.stringify(next.map((k) => k.left)) === JSON.stringify(before.map((k) => k.left))) return;
+  const list = { ...readBefore(), ...Object.fromEntries(next.map((k) => [nameOf(k.key), k.left])) };
+  fs.writeFileSync(`${BEFORE_FILE}.part`, JSON.stringify(list), { mode: 0o600, flush: true });
+  fs.renameSync(`${BEFORE_FILE}.part`, BEFORE_FILE);
+  cached = { now, before: next };
 }
 /** For the page, and for who changes the key. Never the key. */
 export const aboutTheKey = () => ({
   from: !(process.env.ISL_SECRET_KEY || '').trim() ? 'file' : environmentInVault().some((x) => x.name === 'ISL_SECRET_KEY') ? 'vault' : 'environment',
-  before: keys().before.length > 0, over: keys().old.length > 0 && !keys().before.length, file: fs.existsSync(KEY_FILE),
+  before: keys().before.some((k) => !isOver(k)), over: keys().before.length > 0 && keys().before.every(isOver), file: fs.existsSync(KEY_FILE),
 });
 
 export const isSealed = (text) => String(text ?? '').startsWith(MARK) || isInVault(text);
@@ -140,11 +144,15 @@ export function openSecret(kept) {
 
 /* -------------------------------- another key -------------------------------- */
 
-/** Closed again with the key of now, wherever in this text there is something closed with one of before. The same text when there is nothing to do. */
-export function withTheNewKey(text) {
+/**
+ * Closed again with the key of now, wherever in this text there is something closed with one of before. The same text when there is nothing to do.
+ * @param {{database: string, putBack?: boolean}} where  `putBack`: this database has just come back from a backup, that can be from the time of any of them
+ */
+export function withTheNewKey(text, { database, putBack = false }) {
+  const before = keys().before.filter((k) => putBack || k.left === null || k.left.includes(database)).map((k) => k.key);
   return String(text).replace(/sealed:v1:[\w-]+/g, (sealed) => {
     if (open(sealed, keys().now) !== null) return sealed;
-    for (const key of keys().before) { const plain = open(sealed, key); if (plain !== null) return seal(plain); }
+    for (const key of before) { const plain = open(sealed, key); if (plain !== null) return seal(plain); }
     return sealed;
-  }).replace(/vault:v1:[\w-]{43}:[\w./#-]+/g, (kept) => { const reference = signedWith(keys().before, kept); return reference ? pointTo(reference) : kept; });
+  }).replace(/vault:v1:[\w-]{43}:[\w./#-]+/g, (kept) => { const reference = signedWith(before, kept); return reference ? pointTo(reference) : kept; });
 }

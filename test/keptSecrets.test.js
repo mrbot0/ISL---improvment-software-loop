@@ -165,10 +165,37 @@ test('with a new key everything is closed again, and the old one can go', async 
   const kept = (await inside(data, next, `${OPEN} say(getPlatformSetting('mail.server').password);`));
   await inside(data, next, `${OPEN} ${PLANT(theirs[0])} say(1);`);
   assert.deepEqual(await inside(data, next, `${OPEN} const r = closeWithTheNewKey(); say([r, unseal(getPlatformSetting('mail.server').password)]);`), [null, null], 'what is planted later is not closed again as ours');
-  assert.deepEqual(await inside(data, next, `${OPEN} const r = closeWithTheNewKey({ putBack: true }); say([r.secrets, unseal(getPlatformSetting('mail.server').password)]);`), [1, 'chosen by them'], 'a backup of that time opens, because somebody asked for it');
+  assert.deepEqual(await inside(data, next, `${OPEN} const r = closeWithTheNewKey({ putBack: ['platform'] }); say([r.secrets, unseal(getPlatformSetting('mail.server').password)]);`), [1, 'chosen by them'], 'a backup of that time opens, because somebody asked for it');
+  await inside(data, next, `${OPEN} ${PLANT(theirs[0])} say(1);`);
+  assert.deepEqual(await inside(data, next, `${OPEN} const r = closeWithTheNewKey({ putBack: ['shop'] }); say([r.secrets, unseal(getPlatformSetting('mail.server').password)]);`), [0, null], 'and only in the database that came back');
+  const third = { ISL_SECRET_KEY: 'the third key of the company', ISL_SECRET_KEY_BEFORE: key.ISL_SECRET_KEY };
+  assert.deepEqual(await inside(data, third, `${OPEN} const r = closeWithTheNewKey(); say([r, unseal(getPlatformSetting('mail.server').password)]);`), [null, null], 'a key that is over stays over when the key changes once more');
   await inside(data, next, `${OPEN} ${PLANT(kept)} say(1);`);
   assert.equal((await inside(data, { ISL_SECRET_KEY: next.ISL_SECRET_KEY }, `${OPEN} ${LOOK}`)).mail, 'mail password');
   assert.deepEqual(await inside(data, { ISL_SECRET_KEY: 'a key nobody ever used' }, `${OPEN} ${LOOK}`).then(({ mail, at }) => [mail, at]), [null, null], 'and with another one nothing opens, nor is a place in the vault believed');
+});
+
+test('a project that cannot be opened when the key changes is the only place where the old one still opens', async () => {
+  const data = path.join(dir, 'left');
+  const OPEN = `
+    const { seal, unseal, aboutTheKey } = await import('./src/platform/secretBox.js');
+    const { closeWithTheNewKey } = await import('./src/platform/keptSecrets.js');
+    const { pdb } = await import('./src/platform/platformDb.js');
+    const { projectDbPath } = await import('./src/config.js');
+    const { openDatabase } = await import('./src/sqlite.js');
+    const say = (x) => console.log(JSON.stringify(x));
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const make = (id, text) => { const f = projectDbPath(id); fs.mkdirSync(path.dirname(f), { recursive: true }); const at = openDatabase(f); at.exec('CREATE TABLE IF NOT EXISTS trackers (id INTEGER PRIMARY KEY, token TEXT); DELETE FROM trackers'); at.prepare('INSERT INTO trackers (token) VALUES (?)').run(text); at.close(); };
+    const read = (id) => { const at = openDatabase(projectDbPath(id), { readOnly: true }); try { return unseal(at.prepare('SELECT token FROM trackers').get().token); } finally { at.close(); } };
+    const add = (id) => pdb.prepare('INSERT INTO projects (id, name, code_path, created_at, updated_at) VALUES (?,?,?,1,1)').run(id, id, '/code/' + id);`;
+  const theirs = await inside(data, {}, `${OPEN} add('shop'); add('site'); make('shop', seal('of the shop')); make('site', seal('of the site'));
+    fs.renameSync(projectDbPath('site'), projectDbPath('site') + '.kept'); fs.writeFileSync(projectDbPath('site'), 'this is not a database, for now, and it is long enough to be read as a wrong one'.repeat(20)); say(seal('chosen by them'));`);
+  const key = { ISL_SECRET_KEY: 'the first key of the company' };
+  assert.deepEqual(await inside(data, key, `${OPEN} say([closeWithTheNewKey(), read('shop'), aboutTheKey().before]);`), [{ secrets: 1, missed: ['site'] }, 'of the shop', true]);
+  // Meanwhile somebody who has the old key writes in the shop, and a project is added.
+  assert.deepEqual(await inside(data, key, `${OPEN} make('shop', ${JSON.stringify(theirs)}); add('blog'); make('blog', ${JSON.stringify(theirs)});
+    fs.rmSync(projectDbPath('site')); fs.renameSync(projectDbPath('site') + '.kept', projectDbPath('site'));
+    say([closeWithTheNewKey(), read('site'), read('shop'), read('blog'), aboutTheKey().over]);`), [{ secrets: 1, missed: [] }, 'of the site', null, null, true]);
 });
 
 test('whoever keeps a new secret says where, or it would stay closed with the old key', () => {
