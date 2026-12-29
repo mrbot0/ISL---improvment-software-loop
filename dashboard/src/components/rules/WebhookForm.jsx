@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLanguages } from '../LanguageChoice.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
 import { Check, Field } from './parts.jsx';
+import VaultHint from '../VaultHint.jsx';
 
 export const EVENTS = {
   'iteration.committed': 'A change was applied',
@@ -31,7 +32,7 @@ const WHERE = {
   telegram: 'Write to @BotFather to make a bot, then add it to the chat.',
 };
 export const nameOf = (e) => (EVENTS[e] ? tr(EVENTS[e]) : e);
-export const titleOf = (h) => h.name || h.url || `${KINDS[h.kind] || h.kind} ${h.id}`;
+export const titleOf = (h) => h.name || h.url || h.inVault || `${KINDS[h.kind] || h.kind} ${h.id}`;
 
 /** A new address, or one that is being corrected (`hook`): then what is left empty stays as it is. */
 export default function WebhookForm({ hook = null, events, mailReady, busy, onSave, onCancel }) {
@@ -86,6 +87,7 @@ export default function WebhookForm({ hook = null, events, mailReady, busy, onSa
           </Field>
         )}
       </div>
+      {!['telegram', 'email'].includes(kind) && <VaultHint />}
       <fieldset>
         <legend className="mb-1 text-[11px] font-medium text-slate-400">{kind === 'webhook' ? tr('Call it when') : tr('Write when')}</legend>
         <div className="grid gap-1.5 sm:grid-cols-2">

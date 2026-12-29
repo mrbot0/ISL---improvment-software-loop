@@ -550,10 +550,12 @@ in the page.
 - **ISL attacks a copy of the application that is running**, says what gave way and has it fixed: values that end up in a query or in
   a page, files that can be downloaded, addresses that ask nobody who they are
 - **Code copied from somebody else is found**, with its licence, in each change and in the whole project
+- **Passwords and keys stay in your vault**: HashiCorp Vault, Azure Key Vault or AWS Secrets Manager. ISL keeps where a secret
+  is, not what it is, and the key that opens its databases can be there too
 - **The record goes to your SIEM** as it is written: syslog, Splunk, OpenTelemetry or an address of yours
 
-The company sign-in and the directory have been tried with a pretend service that signs real tokens, not yet with a real
-one: try them with yours before you count on them.
+The company sign-in, the directory and the vaults have been tried with pretend services, not yet with a real one: try them
+with yours before you count on them.
 
 ### It looks at the pages too
 
@@ -640,7 +642,8 @@ npm run serve
 ```
 
 **Backups.** ISL copies its databases once a day, and whenever you ask, from *Admin → Backups*, where you can also go back
-to one. `secret.key` is left out on purpose: keep a copy of it somewhere else.
+to one. `secret.key` is left out on purpose: keep a copy of it somewhere else, or keep the key in the vault of the
+company (*Admin → Passwords and keys* says where each secret is).
 
 **Nobody can sign in any more?** From the computer ISL runs on:
 

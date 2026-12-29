@@ -72,7 +72,7 @@ const RULES = [
 ];
 
 /** Reads about the person and about ISL, not about a project. */
-const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'openapi\\.json', 'editor/vscode\\.vsix'].join('|') + ')$');
+const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'openapi\\.json', 'editor/vscode\\.vsix', 'vault'].join('|') + ')$');
 const THE_RECORD = /^\/api\/governance\/(audit(\/.*)?|egress\/ledger)$/;
 const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|controls)(\/.*)?$/;
 /**

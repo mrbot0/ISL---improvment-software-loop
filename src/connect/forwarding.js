@@ -6,7 +6,7 @@ import { log } from '../logger.js';
 import { audit, getPlatformSetting, pdb, setPlatformSetting } from '../platform/platformDb.js';
 import { getProject } from '../platform/projects.js';
 import { readFigures } from '../platform/prometheus.js';
-import { seal, unseal } from '../platform/secretBox.js';
+import { openSecret, referenceIn, seal } from '../platform/secretBox.js';
 import { KINDS } from './forwardFormats.js';
 
 /**
@@ -73,7 +73,7 @@ export function listForwarding() {
     const places = placesOf(d.id);
     const record = readPlace(d.id);
     return {
-      ...d, hasKey: !!key, inTheClear: inTheClear(d.address),
+      ...d, hasKey: !!key, keyInVault: referenceIn(key), inTheClear: inTheClear(d.address),
       sentAt: Math.max(0, ...places.map((p) => p.okAt || 0)) || null, error: places.find((p) => p.error)?.error ?? null, lost: record.lost ?? 0,
       waiting: ['audit', 'egress'].filter((s) => d.sends.includes(s)).reduce((n, s) => n + waitingIn(LEDGERS[s].table, record[s] ?? 0), 0),
     };
@@ -138,7 +138,7 @@ export function removeForwarding(id, by) {
 
 /* ------------------------------------ sending ------------------------------------ */
 
-const open = (d) => ({ ...d, key: d.key ? unseal(d.key) : '' });
+const open = (d) => ({ ...d, key: d.key ? openSecret(d.key) : '' });
 
 async function sendLedger(d, record, place) {
   const { table } = LEDGERS[record];
@@ -179,30 +179,31 @@ async function sendMetrics(d, place) {
 }
 
 /** One part of one destination, or not yet: whoever does not answer is left alone longer and longer, up to a quarter of an hour. */
-async function part(d, name, work, now) {
-  const place = readPlace(d.id, name);
+async function part(kept, name, work, now) {
+  const { id, name: called } = kept;
+  const place = readPlace(id, name);
   if (!now && (place.nextAt ?? 0) > Date.now()) return;
   try {
-    await work(place);
+    await work(open(kept), place);
     Object.assign(place, { error: null, failures: 0, failingSince: null, nextAt: 0 });
   } catch (err) {
     const failures = (place.failures ?? 0) + 1;
     Object.assign(place, { error: String(err.message).slice(0, 300), failures, failingSince: place.failingSince ?? Date.now(), nextAt: Date.now() + Math.min(WORST_WAIT_MS, EVERY_MS * 2 ** (failures - 1)) });
-    lg.warn(`nothing reached ${d.name}: ${err.message}`);
+    lg.warn(`nothing reached ${called}: ${err.message}`);
     if (Date.now() - place.failingSince > WORTH_SAYING_MS) {
-      try { notifyOnce({ windowMs: 24 * 3600_000, kind: 'system', severity: 'error', title: `The record does not reach ${d.name}`, body: place.error, link: '#/admin?show=forwarding' }); } catch { /* no project is open */ }
+      try { notifyOnce({ windowMs: 24 * 3600_000, kind: 'system', severity: 'error', title: `The record does not reach ${called}`, body: place.error, link: '#/admin?show=forwarding' }); } catch { /* no project is open */ }
     }
   }
-  writePlace(d.id, name, place);
+  writePlace(id, name, place);
 }
 
 let working = null;
 /** @param {{now?: boolean}} o  `now`: also who did not answer a moment ago */
 export function forward({ now = false } = {}) {
-  working ??= Promise.all(saved().filter((d) => d.on).map(open).flatMap((d) => [
+  working ??= Promise.all(saved().filter((d) => d.on).flatMap((kept) => [
     // The ledgers are one for the whole of ISL: one process sends them.
-    !TEAM_OF && d.sends.some((s) => s in LEDGERS) && part(d, 'record', async (place) => { for (const s of Object.keys(LEDGERS)) if (d.sends.includes(s)) await sendLedger(d, s, place); }, now),
-    ACTIVE_PROJECT_ID && d.sends.some((s) => !(s in LEDGERS)) && part(d, ACTIVE_PROJECT_ID, async (place) => { if (d.sends.includes('runs')) await sendRuns(d, place); if (d.sends.includes('metrics')) await sendMetrics(d, place); }, now),
+    !TEAM_OF && kept.sends.some((s) => s in LEDGERS) && part(kept, 'record', async (d, place) => { for (const s of Object.keys(LEDGERS)) if (d.sends.includes(s)) await sendLedger(d, s, place); }, now),
+    ACTIVE_PROJECT_ID && kept.sends.some((s) => !(s in LEDGERS)) && part(kept, ACTIVE_PROJECT_ID, async (d, place) => { if (d.sends.includes('runs')) await sendRuns(d, place); if (d.sends.includes('metrics')) await sendMetrics(d, place); }, now),
   ])).finally(() => { working = null; });
   return working;
 }

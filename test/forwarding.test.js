@@ -11,6 +11,7 @@ const { resolveProjectConfig, setActiveProjectConfig } = await import('../src/co
 const { createProject } = await import('../src/platform/projects.js');
 const { appendEgress, audit, getPlatformSetting, listAudit, sealAuditSegment } = await import('../src/platform/platformDb.js');
 const { addForwarding, changeForwarding, forward, listForwarding, removeForwarding, tryForwarding } = await import('../src/connect/forwarding.js');
+const { pointTo } = await import('../src/platform/secretBox.js');
 const { cefLine, syslogFrame, otlpTraces } = await import('../src/connect/forwardFormats.js');
 
 /** The record goes to real servers of this computer, which say yes, say no, or are not there. */
@@ -174,4 +175,15 @@ test('a try says what went wrong, and the keys of a cloud machine are out of rea
     const bad = addForwarding({ kind, name: kind, address, sends: ['audit'] }, 'boss');
     assert.match((await tryForwarding(bad.id)).error, /inside this network/);
   }
+});
+
+test('a key that the vault does not give stops its own destination only', async () => {
+  addForwarding({ kind: 'json', name: 'Vaulted', address: `${at}/a`, key: pointTo('vault:team/siem#key'), sends: ['audit'] }, 'boss');
+  addForwarding({ kind: 'json', name: 'Plain', address: `${at}/b`, key: 'written here', sends: ['audit'] }, 'boss');
+  audit('something');
+  await forward({ now: true });
+  assert.deepEqual(got.map((g) => g.url), ['/b'], 'and nothing leaves without its key');
+  const [vaulted, plain] = ['Vaulted', 'Plain'].map((n) => listForwarding().find((d) => d.name === n));
+  assert.match(vaulted.error, /vault/i);
+  assert.deepEqual([vaulted.keyInVault, vaulted.waiting > 0, plain.error, plain.keyInVault], ['vault:team/siem#key', true, null, null]);
 });

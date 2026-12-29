@@ -7,6 +7,7 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
+import VaultHint, { keptHint } from '../VaultHint.jsx';
 import { Spinner, ago } from '../ui.jsx';
 import { Check, Field, Note, Panel, State } from '../rules/parts.jsx';
 import { useAction } from './useAction.js';
@@ -116,12 +117,13 @@ function Form({ start, kinds, onSaved, onClose }) {
         <Field label={tr('Name')}><input className="input" required maxLength={60} value={v.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label={tr('Address')}><input className="input" required value={v.address} placeholder={KINDS[v.kind][1]} spellCheck={false} onChange={(e) => set({ address: e.target.value })} /></Field>
         {v.kind !== 'syslog' && (
-          <Field label={v.kind === 'splunk' ? tr('Key') : tr('Key (optional)')} hint={v.hasKey ? tr('There is one, and it is not shown. Write here only to replace it.') : tr('Kept encrypted, and never shown again.')}>
+          <Field label={v.kind === 'splunk' ? tr('Key') : tr('Key (optional)')} hint={keptHint(v.hasKey, v.keyInVault)}>
             <input type="password" className="input" autoComplete="off" value={v.key} onChange={(e) => set({ key: e.target.value })} />
           </Field>
         )}
         {(v.kind === 'otlp' || v.kind === 'json') && <Field label={tr('Header of the key (optional)')} hint={tr('Authorization, if nothing is written.')}><input className="input" value={v.header} spellCheck={false} onChange={(e) => set({ header: e.target.value })} /></Field>}
       </div>
+      {v.kind !== 'syslog' && <VaultHint />}
       <fieldset className="space-y-2">
         <legend className="mb-1 text-[11px] font-medium text-slate-400">{tr('What to send')}</legend>
         {can.map((s) => <Check key={s} label={tr(SENDS[s][0])} hint={tr(SENDS[s][1])} checked={sends.includes(s)} onChange={(on) => set({ sends: on ? [...sends, s] : sends.filter((x) => x !== s) })} />)}

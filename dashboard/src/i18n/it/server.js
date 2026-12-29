@@ -1063,4 +1063,9 @@ export default {
   // the pull request of the agents
   'Pull request {number} needs a person': 'La pull request {number} ha bisogno di una persona', 'The pull request needs a person': 'La pull request ha bisogno di una persona',
   'Looks after the pull request: joins what is new on the main branch, settles the conflicts and says what is in the way.': 'Si occupa della pull request: unisce le novità del ramo principale, sistema i conflitti e dice che cosa la blocca.',
+  // how ISL gets into the vault
+  'the token in a file': 'il token in un file', 'a token': 'un token', 'an application role': 'un ruolo di applicazione', 'the Kubernetes role {0}': 'il ruolo Kubernetes {0}',
+  'the identity of its Kubernetes account': 'l’identità del suo account Kubernetes', 'an application of the company': 'un’applicazione dell’azienda',
+  'the identity of the machine': 'l’identità della macchina', 'an access key': 'una chiave di accesso', 'the role of its Kubernetes account': 'il ruolo del suo account Kubernetes',
+  'the role of its container': 'il ruolo del suo container', 'the role of the machine': 'il ruolo della macchina',
 };

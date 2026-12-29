@@ -7,6 +7,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CODE_EXTENSIONS, LANGUAGES, codeGlobsUnder, isCodeLanguage, languageOf } from './languages.js';
 import { GENERATED_DIRS, isTestPath } from './core/projectRoots.js';
+import { openEnvironment } from './core/vault.js';
+
+await openEnvironment(); // what .env says is in the vault: everything below, and every other file, reads the value
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 

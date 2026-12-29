@@ -47,7 +47,7 @@ export async function realServer(dir, project, more = {}) {
   child.once('exit', (code) => { if (!asked) console.error(`the server of the test stopped by itself (${code}):\n${output.slice(-2000)}`); });
   const stop = async () => {
     asked = true;
-    if (child.exitCode !== null) return;
+    if (child.exitCode !== null || child.signalCode !== null) return; // one that was stopped has a signal and no code
     const gone = new Promise((r) => { child.once('exit', r); });
     child.kill();
     await gone;
