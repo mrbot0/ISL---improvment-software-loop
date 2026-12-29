@@ -18,8 +18,8 @@ import { sha256Of } from './restore.js';
  * Each file is written again next to the old one, tried, and only then takes its place. One that another program has open is
  * left as it is until the next start: it would go on writing in a file that is not there any more.
  */
-const OURS = /^(?:(?:aside\/[^/]+\/)?(?:platform\.db|projects\/[^/]+\/agents\.db)|(?:backups|archive)\/(?:[^./][^/]*\/)?[^/]+\.db)$/;
-const LINES = /^archive\/[^/]+\.jsonl(?:\.gz)?$/;
+const OURS = /^(?:(?:aside\/[^/]+\/)?(?:platform\.db|projects\/[^/]+\/agents\.db|archive\/[^/]+\.db)|backups\/[^/]+\/[^/]+\.db)$/;
+const LINES = /^(?:aside\/[^/]+\/)?archive\/[^/]+\.jsonl(?:\.gz)?$/;
 
 function filesIn(dir, at = '', deep = 0) {
   if (deep > 4 || !fs.existsSync(path.join(dir, at))) return [];
@@ -42,12 +42,20 @@ function wipe(file) {
   fs.rmSync(file, { force: true });
 }
 
+const isSame = (a, b) => { const [x, y] = [a, b].map((f) => fs.statSync(f, { bigint: true, throwIfNoEntry: false })); return !!x && !!y && x.ino === y.ino && x.dev === y.dev; };
+/** What a start that was cut short left next to a file: it can be in clear text. The second name of a file that is still in its place is only a name. */
+function cleanAround(file) {
+  for (const x of ['.wipe', '.part-journal', '.part-wal', '.part-shm', '.part']) {
+    const left = file + x;
+    if (!fs.existsSync(left)) continue;
+    if (isSame(left, file)) fs.rmSync(left); else wipe(left);
+  }
+}
+
 /** @param {(part: string) => void} ready  the new file is there, and in a moment takes the place of the old one */
 function closeAgain(file, from, to, ready) {
-  const part = `${file}.part`; const old = `${file}.old`;
+  const part = `${file}.part`; const old = `${file}.wipe`;
   const windows = process.platform === 'win32';
-  for (const x of ['', '-wal', '-shm', '-journal']) fs.rmSync(part + x, { force: true });
-  fs.rmSync(old, { force: true });
   const now = from ? openClosed(file, from, { waitMs: 1000 }) : new DatabaseSync(file);
   let open = true;
   try {
@@ -58,6 +66,7 @@ function closeAgain(file, from, to, ready) {
     now.prepare('VACUUM INTO ?').run(part);
     const next = openClosed(part, from);
     try {
+      next.exec('PRAGMA journal_mode = MEMORY'); // the pages of before would go through the disk once more
       next.closeWith(to);
       if (next.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok') throw new Error('it was not written well');
     } finally { next.close(); }
@@ -74,14 +83,13 @@ function closeAgain(file, from, to, ready) {
     if (fs.existsSync(old)) wipe(old);
   } finally {
     if (open) now.close();
-    fs.rmSync(part, { force: true });
+    cleanAround(file);
   }
 }
 
 /** @param {Iterable<string>} lines  records taken out of a database: they go in one of their own, that can be closed */
 export function writeRecords(file, lines) {
   const part = `${file}.part`;
-  fs.rmSync(part, { force: true });
   try {
     const db = openClosed(part, databaseKey());
     try {
@@ -136,6 +144,7 @@ export function closeDatabases({ dir = DATA_DIR, say = (text) => console.log(`[d
   for (const name of filesIn(dir)) {
     const file = path.join(dir, name);
     try {
+      cleanAround(LINES.test(name) ? `${file}.db` : file);
       if (LINES.test(name)) {
         if (!key) continue;
         tell();

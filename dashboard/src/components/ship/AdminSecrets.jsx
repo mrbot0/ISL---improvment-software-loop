@@ -18,6 +18,22 @@ const KEY = {
   vault: ['In the vault of the company', 'ISL reads it when it starts, and it is written nowhere on this machine.'],
 };
 
+const DATABASES = {
+  environment: 'They are encrypted, with a key in the environment of ISL.',
+  vault: 'They are encrypted, with a key in the vault of the company.',
+};
+/** Whether who takes the disk away can read it. */
+function OnTheDisk({ from, before, missed }) {
+  return (
+    <Panel title={tr('The databases on the disk')} subtitle={tr('Everything ISL remembers: the projects, the people, the record, the backups.')} action={from ? <State ok>{tr('encrypted')}</State> : <State>{tr('in clear text')}</State>}>
+      <p className="text-[13px] text-slate-200">{from ? tr(DATABASES[from]) : tr('They are in clear text.')}</p>
+      <p className="text-[12px] leading-relaxed text-slate-400">{from ? tr('Without that key nothing opens any more, not even a backup: keep a copy of it somewhere else.') : tr('Whoever takes the disk, or copies the data folder, reads everything except passwords and tokens. Write a key in ISL_DATABASE_KEY, or put it in the vault, and ISL encrypts them when it starts.')}</p>
+      {missed.length > 0 && <Note tone="warn">{tr('These could not be written again, and ISL tries when it starts. The reason is in its log: {files}', { files: missed.join(', ') })}</Note>}
+      {before && !missed.length && <Note tone="info">{tr('Everything was written again: ISL_DATABASE_KEY_BEFORE can be taken away.')}</Note>}
+    </Panel>
+  );
+}
+
 /** Where the passwords and the keys are: here, closed with a key, or in the vault of the company. What they are is never shown. */
 export default function AdminSecrets() {
   const res = useResource('admin:secrets', api.secrets);
@@ -40,6 +56,8 @@ export default function AdminSecrets() {
             {d.key.before && <Note tone="warn">{tr('A project could not be opened, and its secrets are still closed with the old key: leave it where it is. ISL tries again when it starts.')}</Note>}
             {d.key.over && <Note tone="info">{d.key.file ? tr('The secrets are closed with the new key. The file secret.key in the data folder only opens the backups made before: keep it with them, and take it away from here.') : tr('The secrets are closed with the new key. ISL_SECRET_KEY_BEFORE only opens the backups made before.')}</Note>}
           </Panel>
+
+          <OnTheDisk from={d.databases.key} before={d.databases.before} missed={d.databases.missed} />
 
           <Panel
             title={tr('The vault of the company')}

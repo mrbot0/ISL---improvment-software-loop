@@ -48,7 +48,8 @@ test('a fact follows what is so, in the period that was asked', () => {
   setPasswordRules({ min: 14 });
   const signIn = one(controlsReport(), 'iso27001 A.8.5');
   assert.deepEqual([signIn.state, text(signIn, 'Shortest').ok, text(signIn, 'People who sign in').text], ['partly', true, 'People who sign in with a second factor: 0 of 1']);
-  assert.equal(one(r, 'iso27001 A.8.24').state, 'partly', 'the databases are not encrypted, and it says so');
+  const closed = !!process.env.ISL_DATABASE_KEY;
+  assert.deepEqual([one(r, 'iso27001 A.8.24').state, text(one(r, 'iso27001 A.8.24'), 'The databases of ISL').ok], closed ? ['met', true] : ['partly', false], 'whether the databases are encrypted, it says so');
 });
 
 test('the period has to make sense', () => {

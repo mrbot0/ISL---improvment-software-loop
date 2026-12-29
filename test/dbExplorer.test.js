@@ -9,9 +9,11 @@ import { createUser, createSession } from '../src/platform/users.js';
 import { listTables, readTable, runQuery } from '../src/platform/dbExplorer.js';
 import { createProject } from '../src/platform/projects.js';
 import { DATA_DIR, projectDbPath } from '../src/config.js';
+import { openDatabase } from '../src/sqlite.js';
 
-const guarded = typeof DatabaseSync.prototype.setAuthorizer === 'function';
-const skip = guarded ? false : 'this Node cannot guard the columns of a query';
+const closed = !!process.env.ISL_DATABASE_KEY;
+const guarded = !closed && typeof DatabaseSync.prototype.setAuthorizer === 'function';
+const skip = guarded ? false : 'nobody can guard the columns of a query here';
 
 /** An administrator may look at every row ISL keeps, and at nothing that would let somebody in. */
 const user = createUser({ email: 'ann@example.test', password: randomBytes(9).toString('hex') });
@@ -25,7 +27,7 @@ const open = guarded ? 'platform' : (() => {
   const code = path.join(folder, 'plain');
   fs.mkdirSync(code);
   const p = createProject({ name: 'Plain', codePath: code });
-  const db = new DatabaseSync(projectDbPath(p.id));
+  const db = openDatabase(projectDbPath(p.id));
   db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT, role TEXT)');
   db.close();
   return `project:${p.id}`;
@@ -76,11 +78,11 @@ test('the answer says which columns were hidden', { skip }, () => {
   assert.deepEqual(runQuery('platform', 'SELECT email FROM users').hidden, []);
 });
 
-test('without the guard of a recent Node the free query is refused where there is something to hide', () => {
+test('without a guard the free query is refused where there is something to hide', () => {
   const guard = Object.getOwnPropertyDescriptor(DatabaseSync.prototype, 'setAuthorizer');
   delete DatabaseSync.prototype.setAuthorizer;
   try {
-    assert.throws(() => runQuery('platform', 'SELECT email FROM users'), /Node/);
+    assert.throws(() => runQuery('platform', 'SELECT email FROM users'), closed ? /in an encrypted one they cannot be hidden/ : /Node/);
     safe(readTable('platform', 'users'));
   } finally { if (guard) Object.defineProperty(DatabaseSync.prototype, 'setAuthorizer', guard); }
 });
@@ -114,7 +116,7 @@ test('a query without an end is refused: the whole server would wait for it', ()
 
 test('the same holds in the database of a project', { skip }, () => {
   const p = createProject({ name: 'Shop', codePath: folder });
-  const db = new DatabaseSync(projectDbPath(p.id));
+  const db = openDatabase(projectDbPath(p.id));
   db.exec("CREATE TABLE webhooks (id INTEGER PRIMARY KEY, url TEXT, secret TEXT); INSERT INTO webhooks (url, secret) VALUES ('https://hooks.example.test', 'sign-with-this');");
   db.exec("CREATE TABLE usage (id INTEGER PRIMARY KEY, prompt_tokens INTEGER, vector BLOB); INSERT INTO usage (prompt_tokens, vector) VALUES (42, x'010203')");
   db.exec("CREATE VIRTUAL TABLE notes USING fts5(body); INSERT INTO notes VALUES ('a needle in here')");

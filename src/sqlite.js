@@ -48,7 +48,7 @@ export function openDatabase(file, { readOnly = false, lasting = false, closed =
     db.exec(`PRAGMA busy_timeout = ${BUSY_MS}`); // first: the next line already needs the database
     if (!readOnly) {
       db.exec('PRAGMA journal_mode = WAL');
-      if (!lasting) db.exec('PRAGMA synchronous = NORMAL');
+      db.exec(`PRAGMA synchronous = ${lasting ? 'FULL' : 'NORMAL'}`); // said in both cases: the two SQLite do not start from the same
       db.exec('PRAGMA foreign_keys = ON');
     }
     return db;

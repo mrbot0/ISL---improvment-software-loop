@@ -44,8 +44,8 @@ test('it is built, it starts, and the second machine goes on when the first one 
   execFileSync('chmod', ['-R', 'a+rwX', path.join(home, 'projects')]); // whoever ISL is in the container is somebody else here
   const [port, port2] = [await freePort(), await freePort()];
   const word = () => randomBytes(16).toString('hex');
-  const [key, password] = [word(), word()];
-  fs.writeFileSync(path.join(home, 'env'), [`PORT=${port}`, `ISL_SECRET_KEY=${key}`, `POSTGRES_PASSWORD=${password}`, 'ADMIN_EMAIL=admin@example.test', `ISL_PROJECTS=${path.join(home, 'projects')}`,
+  const [key, password, databases] = [word(), word(), word()];
+  fs.writeFileSync(path.join(home, 'env'), [`PORT=${port}`, `ISL_SECRET_KEY=${key}`, `ISL_DATABASE_KEY=${databases}`, `POSTGRES_PASSWORD=${password}`, 'ADMIN_EMAIL=admin@example.test', `ISL_PROJECTS=${path.join(home, 'projects')}`,
     'DEFAULT_PROJECT_PATH=/projects/shop', 'DEFAULT_PROJECT_NAME=Shop', 'ISL_MACHINE=first'].join('\n'));
 
   await compose('up', '-d', '--build', '--wait');
@@ -55,6 +55,8 @@ test('it is built, it starts, and the second machine goes on when the first one 
   const inside = (cmd) => compose('exec', '-T', 'isl', 'sh', '-c', cmd);
   assert.deepEqual((await inside('ls -A /isl')).trim().split(/\s+/).sort(), ['LICENSE', 'dashboard', 'editors', 'node_modules', 'package-lock.json', 'package.json', 'src', 'supervisor.mjs', 'tools']);
   assert.match(await inside('id -un; touch /isl/src/x 2>&1 || echo refused'), /^node\n[\s\S]*refused/, 'ISL cannot change itself');
+
+  assert.doesNotMatch(await inside('head -c 15 /data/platform.db | tr -d "\\000"'), /SQLite format/, 'encrypted on the disk');
 
   const base = `http://127.0.0.1:${port}`;
   assert.match(await (await fetch(base)).text(), /<div id="root"/, 'the pages are there');
@@ -73,7 +75,7 @@ test('it is built, it starts, and the second machine goes on when the first one 
   assert.equal((await ask('/api/editor/vscode.vsix')).status, 200, 'the extension is given out');
 
   await docker('run', '-d', '--name', second, '--network', `${NAME}_default`, '-p', `127.0.0.1:${port2}:7878`, '-v', `${path.join(home, 'projects')}:/projects`,
-    '-e', `ISL_SECRET_KEY=${key}`, '-e', `ISL_POSTGRES=postgres://isl:${password}@postgres/isl?sslmode=disable`, '-e', 'ISL_MACHINE=second', 'isl');
+    '-e', `ISL_SECRET_KEY=${key}`, '-e', `ISL_DATABASE_KEY=${databases}`, '-e', `ISL_POSTGRES=postgres://isl:${password}@postgres/isl?sslmode=disable`, '-e', 'ISL_MACHINE=second', 'isl');
   let machines;
   for (let i = 0; i < 120 && !machines?.some((m) => m.name === 'second' && m.ready); i++) { await new Promise((r) => { setTimeout(r, 500); }); ({ machines } = await (await ask('/api/admin/machines')).json()); }
   assert.deepEqual(machines.map((m) => [m.name, m.atWork, m.ready]), [['first', true, false], ['second', false, true]]);

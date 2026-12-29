@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   server:
-    name: Server · ${{ matrix.os }} · Node ${{ matrix.node }}
+    name: Server · ${{ matrix.os }} · Node ${{ matrix.node }}${{ matrix.databases == 'encrypted' && ' · encrypted databases' || '' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -23,6 +23,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         node: [22, 24]
+        databases: [clear]
+        include:
+          - { os: ubuntu-latest, node: 24, databases: encrypted }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,6 +34,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+        env:
+          ISL_DATABASE_KEY: ${{ matrix.databases == 'encrypted' && 'only for the tests, a key' || '' }}
 
   dashboard:
     name: Dashboard

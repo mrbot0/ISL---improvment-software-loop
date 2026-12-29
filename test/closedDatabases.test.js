@@ -63,6 +63,8 @@ test('it answers like the SQLite of Node', () => {
     'a row': (db) => db.prepare('INSERT INTO p (a, b) VALUES (?, ?)').run('one', Buffer.from([1, 2])),
     'a name for each value': (db) => db.prepare('INSERT INTO p (a, b) VALUES ($a, $b)').run({ a: 'two', b: null }),
     'bytes that are not a Buffer': (db) => db.prepare('INSERT INTO p (a, b) VALUES (?, ?)').run('three', new Uint8Array([9])),
+    'one value in two places': (db) => db.prepare('SELECT id FROM p WHERE substr(a, 1, length(?1)) = ?1 ORDER BY id').all('t'),
+    'the same, to write': (db) => db.prepare('UPDATE p SET a = ?2 || a WHERE a = ?1 OR b = ?1').run('two', '').changes,
     'the bytes again': (db) => db.prepare('SELECT b FROM p ORDER BY id').all(),
     'a row that is not there': (db) => [db.prepare('SELECT * FROM p WHERE id = ?').get(99) === undefined],
     'a write that gives back': (db) => db.prepare('UPDATE p SET a = ? WHERE id = ? RETURNING id, a').all('four', 3),
@@ -76,6 +78,13 @@ test('it answers like the SQLite of Node', () => {
     'words that are searched': (db) => { db.exec("CREATE VIRTUAL TABLE f USING fts5 (x); INSERT INTO f VALUES ('the price of a thing')"); return db.prepare("SELECT x FROM f WHERE f MATCH 'price'").all(); },
   })) assert.deepEqual(says(() => ask(closed)), says(() => ask(clear)), name);
 
+  // What each connection is told, and what it is never told: the two are not born equal.
+  for (const lasting of [true, false]) {
+    withKeys('');
+    const [a, b] = ['clear.db', 'closed.db'].map((f) => { const d = openDatabase(path.join(home, 'like', f), { lasting }); const r = Object.fromEntries(['journal_mode', 'synchronous', 'foreign_keys', 'busy_timeout', 'recursive_triggers'].map((p) => [p, Object.values(d.prepare(`PRAGMA ${p}`).get())[0]])); d.close(); withKeys(KEY); return r; });
+    assert.deepEqual(b, a); assert.equal(b.synchronous, lasting ? 2 : 1, 'the record of who did what is on the disk before the next line');
+  }
+
   // Another program is writing: the same number says to try again.
   closed.exec('BEGIN IMMEDIATE');
   const second = openDatabase(path.join(home, 'like', 'closed.db'));
@@ -88,10 +97,12 @@ test('it answers like the SQLite of Node', () => {
 /** What there can be in the folder of ISL, all of it in clear text. */
 function oldData(dir) {
   const make = (name, x) => { const f = path.join(dir, name); fs.mkdirSync(path.dirname(f), { recursive: true }); const d = new DatabaseSync(f); d.exec('PRAGMA journal_mode = WAL; PRAGMA user_version = 7; CREATE TABLE t (x TEXT)'); d.prepare('INSERT INTO t VALUES (?)').run(x); d.close(); return f; };
-  const of = { platform: make('platform.db', 'secret of the platform'), project: make('projects/shop/agents.db', 'secret of the project'), backup: make('backups/2026-01-01T00-00-00-auto/platform.db', 'secret of the backup'), aside: make('aside/2026/projects/shop/agents.db', 'secret put aside'), theirs: make('projects/shop/code/their.db', 'not of ISL') };
+  const of = { platform: make('platform.db', 'secret of the platform'), project: make('projects/shop/agents.db', 'secret of the project'), backup: make('backups/2026-01-01T00-00-00-auto/platform.db', 'secret of the backup'), aside: make('aside/2026/projects/shop/agents.db', 'secret put aside'), begun: make('backups/.2026-01-02T00-00-00-auto.part/platform.db', 'secret of a backup that was not finished'), theirs: make('projects/shop/code/their.db', 'not of ISL') };
   fs.writeFileSync(path.join(path.dirname(of.backup), 'backup.json'), JSON.stringify({ kind: 'auto', files: [{ id: 'platform', file: 'platform.db', bytes: 1, sha256: sha256Of(of.backup) }] }));
   fs.mkdirSync(path.join(dir, 'archive'));
   fs.writeFileSync(path.join(dir, 'archive/audit-1-2.jsonl'), '{"id":1,"who":"secret of the record"}\n{"id":2}\n');
+  fs.mkdirSync(path.join(dir, 'aside/2026/archive'));
+  fs.writeFileSync(path.join(dir, 'aside/2026/archive/audit-0-0.jsonl'), '{"id":0,"who":"secret of the record put aside"}\n');
   fs.writeFileSync(path.join(dir, 'archive/egress-1-1.jsonl.gz'), zlib.gzipSync('{"id":1,"who":"secret of a call"}\n'));
   return of;
 }
@@ -105,7 +116,7 @@ test('when the key arrives everything ISL keeps is encrypted, once; it can chang
 
   withKeys(KEY);
   const done = closeDatabases({ dir, ...quiet });
-  assert.deepEqual([done.key, done.changed, done.missed], ['environment', 6, []]);
+  assert.deepEqual([done.key, done.changed, done.missed], ['environment', 8, []]);
   assert.equal(onDisk(dir).includes('secret'), false, 'the databases, the backups, what was put aside, the old records');
   assert.deepEqual([of.platform, of.project, of.backup, of.aside].map((f) => words(f)[0]), ['secret of the platform', 'secret of the project', 'secret of the backup', 'secret put aside']);
   const d = openDatabase(of.platform, { readOnly: true }); assert.equal(d.prepare('PRAGMA user_version').get().user_version, 7); d.close();
@@ -114,7 +125,7 @@ test('when the key arrives everything ISL keeps is encrypted, once; it can chang
   assert.equal(new DatabaseSync(of.theirs).prepare('SELECT x FROM t').get().x, 'not of ISL', 'a database of the program ISL works on is not touched');
   const list = () => JSON.parse(fs.readFileSync(path.join(path.dirname(of.backup), 'backup.json'), 'utf8')).files[0];
   assert.deepEqual([list().sha256, list().bytes], [sha256Of(of.backup), fs.statSync(of.backup).size], 'the backup knows its new files');
-  assert.equal(fs.readdirSync(dir, { recursive: true }).some((n) => /\.(part|old)$/.test(n)), false);
+  assert.equal(fs.readdirSync(dir, { recursive: true }).some((n) => /\.db\.(part|wipe)/.test(n)), false);
   assert.equal(closeDatabases({ dir, ...quiet }).changed, 0, 'the next time there is nothing to do');
 
   withKeys(OTHER);
@@ -123,14 +134,14 @@ test('when the key arrives everything ISL keeps is encrypted, once; it can chang
   assert.throws(() => words(of.platform), /encrypted, and ISL_DATABASE_KEY is not written/);
 
   withKeys(OTHER, KEY);
-  assert.equal(closeDatabases({ dir, ...quiet }).changed, 6);
+  assert.equal(closeDatabases({ dir, ...quiet }).changed, 8);
   assert.deepEqual([databasesNow().before, databasesNow().missed], [true, []]);
   withKeys(OTHER);
   assert.equal(words(of.project)[0], 'secret of the project');
   assert.equal(list().sha256, sha256Of(of.backup));
 
   withKeys('', OTHER);
-  assert.equal(closeDatabases({ dir, ...quiet }).changed, 6);
+  assert.equal(closeDatabases({ dir, ...quiet }).changed, 8);
   withKeys('');
   assert.deepEqual([words(of.platform)[0], recordsIn(path.join(dir, 'archive/audit-1-2.jsonl.db')).length], ['secret of the platform', 2]);
   assert.ok(fs.readFileSync(of.platform).includes('SQLite format'));
@@ -149,7 +160,7 @@ test('a database another program has open is left to it, and the others are encr
     withKeys(KEY);
     const done = closeDatabases({ dir, ...quiet });
     assert.deepEqual(done.missed, [{ file: 'platform.db', error: 'another program has it open' }]);
-    assert.equal(done.changed, 5);
+    assert.equal(done.changed, 7);
     assert.equal(words(of.platform)[0], 'secret of the platform', 'ISL works with it as it is');
   } finally { const over = new Promise((r) => { other.once('exit', r); }); other.stdin.end('go on'); await over; }
   assert.deepEqual(closeDatabases({ dir, ...quiet }).missed, []);
@@ -169,6 +180,21 @@ test('a backup whose conversion was cut short is still a backup', () => {
   assert.equal(list().before, sha256Of(of.backup), 'its list knows the old file too');
   assert.equal(closeDatabases({ dir, ...quiet }).changed, 1);
   assert.equal(list().sha256, sha256Of(of.backup));
+});
+
+test('what a start that was cut short left in clear text goes away at the next one, and nothing else does', () => {
+  const dir = folder('left');
+  withKeys('');
+  const of = oldData(dir);
+  const text = fs.readFileSync(of.platform);
+  withKeys(KEY);
+  closeDatabases({ dir, ...quiet });
+  for (const x of ['.wipe', '.part', '.part-journal']) fs.writeFileSync(of.platform + x, text); // it stopped after the new file took its place
+  fs.linkSync(of.project, `${of.project}.wipe`); // and here just before
+  assert.equal(closeDatabases({ dir, ...quiet }).changed, 0);
+  assert.equal(onDisk(dir).includes('secret'), false);
+  assert.deepEqual([words(of.platform)[0], words(of.project)[0]], ['secret of the platform', 'secret of the project'], 'the second name of a good file is not written over');
+  assert.equal(fs.readdirSync(dir, { recursive: true }).some((n) => /\.db\.(part|wipe)/.test(n)), false);
 });
 
 test('the copy for the other machines follows an encrypted database while it is written, and only what changed travels', async () => {

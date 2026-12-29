@@ -188,7 +188,7 @@ describe('several machines', { concurrency: 3 }, () => {
   test('the real ISL: the same people and the same record on the machine that goes on, and off means off everywhere', options, async () => {
     const dir = path.join(home, 'real'); fs.mkdirSync(dir);
     const url = await database('real');
-    const real = { ISL_SERVER_ENTRY: path.join(ROOT, 'src/server.js'), DEFAULT_PROJECT_PATH: smallProject(dir), DEFAULT_PROJECT_NAME: 'Shop', ADMIN_EMAIL: 'admin@example.test', AUTOSTART_LOOP: 'false', ITERATION_AUTOSTART: 'false' };
+    const real = { ISL_SERVER_ENTRY: path.join(ROOT, 'src/server.js'), DEFAULT_PROJECT_PATH: smallProject(dir), DEFAULT_PROJECT_NAME: 'Shop', ISL_DATABASE_KEY: 'the databases are encrypted', ADMIN_EMAIL: 'admin@example.test', AUTOSTART_LOOP: 'false', ITERATION_AUTOSTART: 'false' };
     const one = await machine('one', dir, url, real);
     await until(() => `one is ready:\n${one.said()}`, async () => (await one.get('/api/ready'))?.ok);
     const admin = { email: 'admin@example.test', password: randomBytes(12).toString('hex') };
@@ -205,6 +205,10 @@ describe('several machines', { concurrency: 3 }, () => {
     assert.deepEqual(seen.machines.map((m) => [m.name, m.atWork, m.trouble]), [['one', true, null], ['two', false, null]]);
     assert.ok(seen.kept && seen.copy.version > 0 && !seen.copy.error);
     assert.equal(JSON.stringify(seen).includes('postgres://'), false);
+    for (const m of [one, two]) assert.equal(fs.readFileSync(path.join(m.data, 'platform.db')).includes('SQLite format'), false, `${m.name}: encrypted on its disk`);
+    const without = await machine('without', dir, url, { ...real, ISL_DATABASE_KEY: '' });
+    await until(() => `it says that the key is missing:\n${without.said()}`, async () => /ISL_DATABASE_KEY has to be the same/.test((await without.get('/api/x'))?.error));
+    await without.kill();
     const over = await ask('POST', '/api/admin/machines/hand-over');
     assert.deepEqual([over.status, await over.json()], [200, { to: ['two'] }]);
 

@@ -46,19 +46,22 @@ function asNode(work) {
 }
 
 class Statement {
-  #db; #s;
-  constructor(db, s) { this.#db = db; this.#s = s; }
-  get(...values) { return asNode(() => (this.#s.reader ? this.#s.get(...values) : void this.#s.run(...values))); }
-  all(...values) { return asNode(() => (this.#s.reader ? this.#s.all(...values) : (this.#s.run(...values), []))); }
-  run(...values) {
+  #db; #s; #numbered;
+  constructor(db, s, numbered) { this.#db = db; this.#s = s; this.#numbered = numbered; }
+  /** `?1`, that can be there twice, is a place for Node and a name for the package. */
+  #given(values) { return this.#numbered && values.length ? [Object.fromEntries(values.map((v, i) => [i + 1, v]))] : values; }
+  get(...given) { const values = this.#given(given); return asNode(() => (this.#s.reader ? this.#s.get(...values) : void this.#s.run(...values))); }
+  all(...given) { const values = this.#given(given); return asNode(() => (this.#s.reader ? this.#s.all(...values) : (this.#s.run(...values), []))); }
+  run(...given) {
+    const values = this.#given(given);
     return asNode(() => {
       if (!this.#s.reader) return this.#s.run(...values);
       this.#s.all(...values); // a write that gives something back
       return this.#db.prepare('SELECT changes() AS changes, last_insert_rowid() AS lastInsertRowid').get();
     });
   }
-  * iterate(...values) {
-    const rows = asNode(() => this.#s.iterate(...values));
+  * iterate(...given) {
+    const rows = asNode(() => this.#s.iterate(...this.#given(given)));
     try { for (;;) { const next = asNode(() => rows.next()); if (next.done) return; yield next.value; } } finally { rows.return(); }
   }
   columns() { return this.#s.reader ? this.#s.columns() : []; }
@@ -67,7 +70,7 @@ class Statement {
 class ClosedDatabase {
   #db;
   constructor(db) { this.#db = db; }
-  prepare(sql) { return new Statement(this.#db, asNode(() => this.#db.prepare(sql))); }
+  prepare(sql) { return new Statement(this.#db, asNode(() => this.#db.prepare(sql)), /\?\d/.test(sql)); }
   exec(sql) { asNode(() => { this.#db.exec(sql); }); }
   /** @param {Buffer|null} key  what it is closed with from now on; null: with nothing. Only for who has the file for himself */
   closeWith(key) { asNode(() => this.#db.pragma(key ? `rekey = "x'${key.toString('hex')}'"` : "rekey = ''")); }

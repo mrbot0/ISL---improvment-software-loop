@@ -684,4 +684,12 @@ export default {
   'The last time it could not be made: {why}. If it goes on, ISL stops here, because another machine may start.': 'L’ultima volta non è riuscita: {why}. Se continua così, ISL si ferma qui, perché un’altra macchina può partire.',
   'ISL is on this machine only: if it stops, nobody goes on.': 'ISL è solo su questa macchina: se si ferma, nessuno continua.',
   'With a PostgreSQL database two or more machines can take turns: one works, and another goes on when it stops. It is chosen in the environment of ISL, with ISL_POSTGRES: how to do it is in ISL.md, under several machines.': 'Con un database PostgreSQL due o più macchine possono darsi il cambio: una lavora, e un’altra continua quando si ferma. Si sceglie nell’ambiente di ISL, con ISL_POSTGRES: come si fa è in ISL.md, sotto «Several machines».',
+  'They are encrypted, with a key in the environment of ISL.': 'Sono cifrati, con una chiave nell’ambiente di ISL.',
+  'They are encrypted, with a key in the vault of the company.': 'Sono cifrati, con una chiave nel vault dell’azienda.', 'The databases on the disk': 'I database sul disco',
+  'Everything ISL remembers: the projects, the people, the record, the backups.': 'Tutto ciò che ISL ricorda: i progetti, le persone, il registro, i backup.', 'encrypted': 'cifrati',
+  'in clear text': 'in chiaro', 'They are in clear text.': 'Sono in chiaro.',
+  'Without that key nothing opens any more, not even a backup: keep a copy of it somewhere else.': 'Senza quella chiave non si apre più nulla, nemmeno un backup: conservane una copia altrove.',
+  'Whoever takes the disk, or copies the data folder, reads everything except passwords and tokens. Write a key in ISL_DATABASE_KEY, or put it in the vault, and ISL encrypts them when it starts.': 'Chi porta via il disco, o copia la cartella dei dati, legge tutto tranne password e token. Scrivi una chiave in ISL_DATABASE_KEY, o mettila nel vault, e ISL li cifra quando parte.',
+  'These could not be written again, and ISL tries when it starts. The reason is in its log: {files}': 'Questi non si sono potuti riscrivere, e ISL ci riprova quando parte. Il motivo è nel suo registro: {files}',
+  'Everything was written again: ISL_DATABASE_KEY_BEFORE can be taken away.': 'È stato riscritto tutto: ISL_DATABASE_KEY_BEFORE si può togliere.',
 };

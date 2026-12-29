@@ -8,7 +8,7 @@ changing, writes the change in an isolated sandbox, puts it through a battery of
 when you promote that work, not before.
 
 Version **2.0.0** · Node ≥ 22.5 · six production dependencies (`express`, `ws`,
-`dotenv`, `diff`, `pdf-parse`, `mammoth`) · native SQLite, no ORM.
+`dotenv`, `diff`, `pdf-parse`, `mammoth`), and one more only for encrypted databases · native SQLite, no ORM.
 
 **In a hurry?** Go to [Startup](#startup). How every part works, in detail: [ISL.md](ISL.md).
 
@@ -552,6 +552,7 @@ in the page.
 - **Code copied from somebody else is found**, with its licence, in each change and in the whole project
 - **Passwords and keys stay in your vault**: HashiCorp Vault, Azure Key Vault or AWS Secrets Manager. ISL keeps where a secret
   is, not what it is, and the key that opens its databases can be there too
+- **The databases can be encrypted on the disk** with a key of the company, and their backups with them
 - **The record goes to your SIEM** as it is written: syslog, Splunk, OpenTelemetry or an address of yours
 - **When the machine ISL runs on stops, another one goes on** within about a minute, with the same people, projects and record. Their
   data are kept in your PostgreSQL, closed with your key
@@ -655,7 +656,8 @@ npm run serve
 
 **Backups.** ISL copies its databases once a day, and whenever you ask, from *Admin → Backups*, where you can also go back
 to one. `secret.key` is left out on purpose: keep a copy of it somewhere else, or keep the key in the vault of the
-company (*Admin → Passwords and keys* says where each secret is).
+company (*Admin → Passwords and keys* says where each secret is). With `ISL_DATABASE_KEY` the databases are encrypted on the disk, and the
+backups with them: without that key nothing opens any more, so keep a copy of it away from this machine.
 
 **Nobody can sign in any more?** From the computer ISL runs on:
 

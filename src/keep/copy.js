@@ -10,7 +10,7 @@ import { NAME, PIECE, piecesOf } from './blocks.js';
  * Everything ISL remembers goes in it, the backups too. Left out: what can be made again, what a program was writing, and
  * the file with the key, because the copy is closed with a key and what opens it does not travel with it.
  */
-const LEFT_OUT = [/^(?:coverage|changed-coverage|aside|\.keep)(?:\/|$)/, /^secret\.key$/, /^keep\.json(?:\.part)?$/, /\.(?:log|part|taken|restoring|old)(?:\/|$)/, /-(?:wal|shm|journal)$/];
+const LEFT_OUT = [/^(?:coverage|changed-coverage|aside|\.keep)(?:\/|$)/, /^secret\.key$/, /^keep\.json(?:\.part)?$/, /\.(?:log|part|taken|restoring|old|wipe)(?:\/|$)/, /-(?:wal|shm|journal)$/];
 /** One that programs are writing in, and has to be asked for a copy of itself. Those in the backups are files like others. */
 const isLive = (name) => name.endsWith('.db') && !/^(?:backups|archive)\//.test(name);
 /** Copying a database while it is written came with Node 22.16: asked for here, so that an older one gives a reason and not an error of syntax. */
