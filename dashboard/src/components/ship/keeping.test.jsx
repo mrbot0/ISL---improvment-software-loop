@@ -109,7 +109,7 @@ describe('people', () => {
 
   it('who must have a second factor is one choice', async () => {
     show(<AdminUsers me={{ id: 'ann', role: 'admin' }} />);
-    fireEvent.change(await screen.findByLabelText('Second factor'), { target: { value: 'admins' } });
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Second factor' }), { target: { value: 'admins' } });
     await waitFor(() => expect(api.setAdminSecurity).toHaveBeenCalledWith({ secondFactor: 'admins' }));
   });
 });

@@ -151,7 +151,7 @@ describe('where the record goes', () => {
   });
 
   it('the page is only for who has both rights', async () => {
-    answers('adminOverview', API_SHAPES.adminOverview ?? {}); answers('forwarding', API_SHAPES.forwarding); answers('audit', API_SHAPES.audit ?? {}); answers('adminSessions', API_SHAPES.adminSessions ?? {});
+    answers('adminOverview', API_SHAPES.adminOverview ?? {}); answers('forwarding', API_SHAPES.forwarding); answers('auditPage', API_SHAPES.auditPage); answers('adminSessions', API_SHAPES.adminSessions ?? {});
     const { rerender } = show(<Admin user={{ role: 'user', rights: ['audit.view'] }} />);
     expect(screen.queryByRole('button', { name: 'Send the record' })).toBeNull();
     rerender(<ToastProvider><Admin user={{ role: 'user', rights: ['audit.view', 'platform.settings'] }} /></ToastProvider>);

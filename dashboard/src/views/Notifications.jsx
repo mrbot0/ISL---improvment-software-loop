@@ -8,6 +8,8 @@ import NoticeChoice, { grouped, useQuiet } from '../components/runs/NoticeChoice
 import { KIND, targetOf } from '../components/runs/noticeTarget.js';
 import { t as tr } from '../i18n.js';
 import { useFilter } from '../filters.js';
+import { Ticked, useTicks } from '../components/table/Ticked.jsx';
+import { useToast } from '../components/Toast.jsx';
 import { say } from '../serverText.js';
 
 export { targetOf };
@@ -51,6 +53,26 @@ export default function Notifications({ notifications, actions, onNavigate }) {
   const [quiet] = useQuiet();
   const shown = grouped(list.filter((n) => (severity === 'all' || severityOf(n) === severity) && (kind === 'all' || n.kind === kind) && (!onlyUnread || isNew(n))));
 
+  const toast = useToast();
+  const ticks = useTicks();
+  const chosen = shown.filter(ticks.has);
+  const idsOf = (some) => some.flatMap((n) => n.ids || [n.id]);
+  const mark = async (some, how, done, undo) => {
+    const ids = idsOf(some);
+    try {
+      await actions.markNotifications(ids, how);
+      if (how === null) for (const id of ids) fresh.current.delete(id);
+      if (done) toast?.(done, { type: 'success', ...(undo && { undo: () => mark(some, null) }) });
+      return true;
+    } catch (e) { toast?.(say(e.message), { type: 'error' }); return false; }
+  };
+  const isKept = (n) => idsOf([n]).some((id) => list.find((x) => x.id === id)?.kept);
+  const many = [
+    { label: tr('Take away'), icon: 'x', run: (some) => mark(some, 'away', some.length === 1 ? tr('Taken away from your list') : tr('{n} taken away from your list', { n: some.length }), true) },
+    { label: tr('Keep as unread'), icon: 'bell', when: (n) => !isKept(n), run: (some) => mark(some, 'unread', tr('They stay unread until you say otherwise')) },
+    { label: tr('Mark as read'), icon: 'check', when: (n) => isKept(n) || isNew(n), run: (some) => mark(some, null) },
+  ];
+
   return (
     <div className="page-narrow">
       <PageHeader title={tr('Notifications')} subtitle={tr('what happened while you were away')} />
@@ -78,6 +100,12 @@ export default function Notifications({ notifications, actions, onNavigate }) {
       <PushChoice />
 
       <div className="card">
+        {shown.length > 0 && actions?.markNotifications && (
+          <div className="flex items-start gap-3 border-b border-ink-800 px-4 py-2 text-note text-slate-500">
+            <input type="checkbox" className="accent-pick mt-1" aria-label={tr('Select all the notifications')} checked={chosen.length === shown.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < shown.length; }} onChange={(e) => ticks.tick(shown, e.target.checked)} />
+            {chosen.length > 0 ? <Ticked chosen={chosen} actions={many} onClear={ticks.clear} /> : <span className="mt-0.5">{shown.length === 1 ? tr('1 notification') : tr('{n} notifications', { n: shown.length })}</span>}
+          </div>
+        )}
         {!shown.length ? (
           <Empty
             icon="bell"
@@ -91,6 +119,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
               const target = targetOf(n);
               return (
                 <li key={n.id} className={`flex items-start gap-3 px-4 py-3 ${isNew(n) ? 'bg-ink-800/30' : ''}`}>
+                  {actions?.markNotifications && <input type="checkbox" className="accent-pick mt-1 shrink-0" aria-label={tr('Select: {title}', { title: say(n.title) })} checked={ticks.has(n)} onChange={(e) => ticks.tick([n], e.target.checked)} />}
                   <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${s.dot}`} role="img" aria-label={tr(s.label)} title={tr(s.label)} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">

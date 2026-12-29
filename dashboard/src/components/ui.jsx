@@ -1,5 +1,5 @@
 import Icon from './Icon.jsx';
-import { t as tr } from '../i18n.js';
+import { getLocale, t as tr } from '../i18n.js';
 
 export const AGENT_META = {
   security: { icon: 'shield', tint: 'text-cat-5' },
@@ -64,6 +64,11 @@ export const Churn = ({ additions, deletions }) => (
     <span className="text-bad">−{deletions}</span>
   </span>
 );
+
+/** How long ago something happened, with the exact moment for who needs it. */
+export const When = ({ ts }) => (Number(ts) > 0
+  ? <time className="whitespace-nowrap" dateTime={new Date(ts).toISOString()} title={new Date(ts).toLocaleString(getLocale(), { dateStyle: 'full', timeStyle: 'medium' })}>{ago(ts)}</time>
+  : '—');
 
 export function ago(ts, fallback = 'never') {
   /*

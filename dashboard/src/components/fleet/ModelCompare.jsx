@@ -8,7 +8,7 @@ import { Panel, TONE_TEXT, num, took, tone } from '../metrics/parts.jsx';
 import Period, { usePeriod } from '../Period.jsx';
 import { Resource } from '../Resource.jsx';
 import Chips from '../runs/Chips.jsx';
-import { SavedTable } from '../Saved.jsx';
+import Table from '../table/Table.jsx';
 
 const WORK = {
   implement: 'Writing the changes', plan: 'Planning', survey: 'Looking for work', review: 'Review', security: 'Security', chat: 'Assistant',
@@ -48,36 +48,16 @@ function Tasks({ d }) {
   return (
     <div className="space-y-3">
       <Chips label={tr('Kind of work')} value={task.purpose} onChange={setChosen} options={d.tasks.map((x) => ({ id: x.purpose, label: WORK[x.purpose] ? tr(WORK[x.purpose]) : say(x.purpose), count: num(x.calls) }))} />
-      <SavedTable name={tr('Models side by side')}>
-        <table className="w-full min-w-[620px] text-left text-body">
-          <thead>
-            <tr className="text-note text-slate-500">
-              <th className="py-1.5 pr-3 font-medium">{tr('Model')}</th>
-              <th className="pr-3 text-right font-medium">{tr('Changes kept')}</th>
-              <th className="pr-3 text-right font-medium">{tr('Time for an answer')}</th>
-              <th className="pr-3 text-right font-medium">{tr('Tokens a second')}</th>
-              <th className="pr-3 text-right font-medium">{tr('Cost of an answer')}</th>
-              <th className="text-right font-medium">{tr('No answer')}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-ink-800 tabular-nums text-slate-400">
-            {models.map((m) => (
-              <tr key={m.model}>
-                <th scope="row" className="break-all py-2 pr-3 font-mono font-normal text-slate-200">{m.model}</th>
-                <td className="pr-3 text-right">
-                  {!m.quality?.decided ? '—' : m.quality.decided < ENOUGH
-                    ? tr('{n} of {of}, too few to say', { n: m.quality.landed, of: m.quality.decided })
-                    : <><span className={TONE_TEXT[tone(m.quality.rate)]}>{m.quality.rate}%</span> <span className="text-slate-500">{tr('of {n}', { n: m.quality.decided })}</span>{quality(m) === top.quality && <Best />}</>}
-                </td>
-                <td className="pr-3 text-right">{m.msPerCall == null ? '—' : <>{took(m.msPerCall)}{m.msPerCall === top.ms && <Best />}</>}</td>
-                <td className="pr-3 text-right">{m.tokensPerSecond == null ? '—' : num(m.tokensPerSecond)}</td>
-                <td className="pr-3 text-right">{m.costPerCall == null ? '—' : <>{money(m.costPerCall)}{m.costPerCall === top.cost && <Best />}</>}</td>
-                <td className="text-right">{m.failed ? <span className="text-warn">{num(m.failed)}</span> : 0}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </SavedTable>
+      <Table id="models" name={tr('Models side by side')} rows={models} rowKey={(m) => m.model} columns={[
+        { key: 'model', label: tr('Model'), main: true, filter: 'text', className: 'break-all font-mono' },
+        { key: 'kept', label: tr('Changes kept'), num: true, value: quality, render: (m) => (!m.quality?.decided ? '—' : m.quality.decided < ENOUGH
+          ? tr('{n} of {of}, too few to say', { n: m.quality.landed, of: m.quality.decided })
+          : <><span className={TONE_TEXT[tone(m.quality.rate)]}>{m.quality.rate}%</span> <span className="text-slate-500">{tr('of {n}', { n: m.quality.decided })}</span>{quality(m) === top.quality && <Best />}</>) },
+        { key: 'msPerCall', label: tr('Time for an answer'), num: true, render: (m) => (m.msPerCall == null ? '—' : <>{took(m.msPerCall)}{m.msPerCall === top.ms && <Best />}</>) },
+        { key: 'tokensPerSecond', label: tr('Tokens a second'), num: true },
+        { key: 'costPerCall', label: tr('Cost of an answer'), num: true, render: (m) => (m.costPerCall == null ? '—' : <>{money(m.costPerCall)}{m.costPerCall === top.cost && <Best />}</>) },
+        { key: 'failed', label: tr('No answer'), num: true, value: (m) => m.failed || 0, render: (m) => (m.failed ? <span className="text-warn">{num(m.failed)}</span> : 0) },
+      ]} />
       <p className="text-note text-slate-500">
         {models.some((m) => m.quality) ? tr('A change is kept when it passes the checks and enters the code. A model takes the blame only for its own mistakes, not for a run that ended for other reasons.') : tr('For this kind of work nobody judges the result afterwards: only times and costs are known.')}
         {models.every((m) => m.costPerCall == null) && ` ${tr('The cost appears when you give the models a price, in Governance.')}`}
@@ -85,14 +65,11 @@ function Tasks({ d }) {
       {genres.length > 0 && (
         <details className="text-body">
           <summary className="cursor-pointer text-slate-400">{tr('Kind by kind')}</summary>
-          <SavedTable name={tr('Kind by kind')} className="mt-2">
-            <table className="w-full text-left text-body">
-              <thead><tr className="text-note text-slate-500"><th className="py-1 pr-3 font-medium">{tr('Kind of work')}</th><th className="pr-3 font-medium">{tr('Model')}</th><th className="text-right font-medium">{tr('Changes kept')}</th></tr></thead>
-              <tbody className="divide-y divide-ink-800 text-slate-400">
-                {genres.map((g) => <tr key={`${g.genre} ${g.model}`}><td className="break-all py-1 pr-3">{kindName(g.genre)}</td><td className="break-all pr-3 font-mono text-slate-300">{g.model}</td><td className="text-right tabular-nums">{tr('{n} of {of}', { n: g.landed, of: g.decided })}</td></tr>)}
-              </tbody>
-            </table>
-          </SavedTable>
+          <Table id="kinds" name={tr('Kind by kind')} className="mt-2" rows={genres} rowKey={(g) => `${g.genre} ${g.model}`} columns={[
+            { key: 'genre', label: tr('Kind of work'), main: true, raw: (g) => g.genre, value: (g) => kindName(g.genre), className: 'break-all' },
+            { key: 'model', label: tr('Model'), className: 'break-all font-mono' },
+            { key: 'landed', label: tr('Changes kept'), num: true, value: (g) => g.rate ?? null, render: (g) => tr('{n} of {of}', { n: g.landed, of: g.decided }) },
+          ]} />
         </details>
       )}
     </div>

@@ -6,6 +6,7 @@ import { Resource } from '../Resource.jsx';
 import { Spinner, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
+import Table from '../table/Table.jsx';
 import { useAction, useDraft } from './hooks.js';
 import { Field, Note, Panel } from './parts.jsx';
 
@@ -103,15 +104,11 @@ function Verdict({ r }) {
         {loosened > 0 && tightened > 0 && <p>{tr('And {n} become stricter.', { n: tightened })}</p>}
         <p>{tr('Each change is judged once for every level of trust an agent can have, when the real one is not known. In all, {n} verdicts.', { n: r.evaluations })}</p>
       </Note>
-      <div className="overflow-x-auto">
-        <table className="table">
-          <thead><tr><th scope="col">{tr('Verdict')}</th><th scope="col" className="num">{tr('With the size in use')}</th><th scope="col" className="num">{tr('With the new size')}</th></tr></thead>
-          <tbody>
-            <tr><td>{tr('Waits for a person')}</td><td className="num">{r.baseline.held}</td><td className="num">{r.candidate.held}</td></tr>
-            <tr><td>{tr('Applied by itself')}</td><td className="num">{r.baseline.auto}</td><td className="num">{r.candidate.auto}</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <Table plain name={tr('Verdict')} rows={[{ id: 'held', label: tr('Waits for a person') }, { id: 'auto', label: tr('Applied by itself') }]} columns={[
+        { key: 'label', label: tr('Verdict'), main: true },
+        { key: 'now', label: tr('With the size in use'), num: true, value: (v) => r.baseline[v.id] },
+        { key: 'then', label: tr('With the new size'), num: true, value: (v) => r.candidate[v.id] },
+      ]} />
     </>
   );
 }

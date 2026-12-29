@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useFilter } from '../filters.js';
 import { invalidateResource, useResource } from '../hooks.js';
@@ -12,7 +12,10 @@ import { Resource } from './Resource.jsx';
 import { Preview } from './ship/Previews.jsx';
 import { RISK, TRUST, Tag } from './runs/pills.jsx';
 import { dueWords } from './runs/dueWords.js';
-import { GivenTo } from './runs/ReviewDuty.jsx';
+import { GiveTogether, GivenTo } from './runs/ReviewDuty.jsx';
+import Dialog from './Dialog.jsx';
+import { Ticked, useTicks } from './table/Ticked.jsx';
+import { useTogether } from './table/together.js';
 import { reasonsOf } from './runs/reviewReasons.js';
 import { nFiles } from './runs/words.js';
 import { t as tr } from '../i18n.js';
@@ -56,6 +59,33 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
   // the one on screen, and the buttons would decide that instead.
   if (selected == null && waiting.length) setSelected(waiting[0].id);
   const current = waiting.find((i) => i.id === selected);
+  // What was on the screen here, with its diff: only this can be approved together with others.
+  const opened = useRef(new Set());
+  if (current) opened.current.add(current.id);
+
+  const ticks = useTicks();
+  const chosen = waiting.filter(ticks.has);
+  const together = useTogether(toast);
+  const [asking, setAsking] = useState(null); // { act: 'give' | 'reject', some, end }
+  const ask = (act) => (some) => new Promise((end) => setAsking({ act, some, end: (done) => { setAsking(null); end(done); } }));
+  const each = async (some, fn, done) => {
+    const ok = await together(some, async (i) => { try { return await fn(i); } catch (e) { throw new Error(refusal(e)); } }, { done, name: (i) => i.title });
+    invalidateResource('review:*');
+    return ok;
+  };
+  const settle = (verdict, note) => async (i) => {
+    const answer = await (note ? api.decideReview(i.id, verdict, note) : api.decideReview(i.id, verdict));
+    if (answer?.status !== 'pending') setDecided((d) => new Set(d).add(i.id));
+  };
+  const mayApprove = (i) => opened.current.has(i.id) && !isMine(i, user) && !iApproved(i, user);
+  const actions = [
+    { label: tr('Approve'), icon: 'check', when: mayApprove, run: (some) => each(some, settle('approve'), some.length === 1 ? tr('Change approved') : tr('Your approval of {n} changes is recorded', { n: some.length })) },
+    { label: tr('Reject'), icon: 'x', danger: true, when: (i) => !isMine(i, user), run: ask('reject') },
+    duty?.people?.length > 0 && { label: tr('Give them to somebody'), icon: 'users', when: (i) => i.couldDecide?.length > 0, run: ask('give') },
+  ];
+  // The one on the screen may have been decided together with the others: the page goes on with the next.
+  useEffect(() => { if (selected != null && decided.has(selected) && waiting.length) setSelected(waiting[0].id); }, [decided, selected, waiting]);
+
   useReviewKeys({ ids: waiting.map((i) => i.id), current: selected, onSelect: setSelected });
 
   const decide = async (item, verdict, comments) => {
@@ -95,12 +125,22 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
         <Chips label={tr('Which changes')} value={onlyMine ? 'mine' : 'all'} onChange={(v) => setOnlyMine(v === 'mine')} options={[{ id: 'all', label: tr('All'), count: all.length }, { id: 'mine', label: tr('Given to you'), count: forMe.length }]} />
       )}
       <div className="card overflow-hidden lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-        <ul className="max-h-[40vh] divide-y divide-ink-800 overflow-y-auto border-b border-ink-800 lg:max-h-[75vh] lg:border-b-0 lg:border-r" aria-label={tr('Changes to review')}>
+        <div className="min-w-0 border-b border-ink-800 lg:border-b-0 lg:border-r">
+        {waiting.length > 1 && (
+          <div className="flex items-start gap-2 border-b border-ink-800 px-3 py-2 text-note text-slate-500">
+            <input type="checkbox" className="accent-pick mt-1" aria-label={tr('Select all the changes')} checked={chosen.length === waiting.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < waiting.length; }} onChange={(e) => ticks.tick(waiting, e.target.checked)} />
+            {chosen.length > 0
+              ? <Ticked chosen={chosen} actions={actions} onClear={ticks.clear} note={chosen.some((i) => !mayApprove(i)) && tr('Together you approve only the ones you have opened, and never your own.')} />
+              : <span className="mt-0.5">{tr('{n} changes', { n: waiting.length })}</span>}
+          </div>
+        )}
+        <ul className="max-h-[40vh] divide-y divide-ink-800 overflow-y-auto lg:max-h-[75vh]" aria-label={tr('Changes to review')}>
           {waiting.map((item) => {
             const reasons = reasonsOf(item);
             return (
-              <li key={item.id}>
-                <button type="button" onClick={() => setSelected(item.id)} aria-current={item.id === selected || undefined} className={`block w-full px-3 py-2.5 text-left ${item.id === selected ? 'bg-ink-800/70' : 'hover:bg-ink-800/40'}`}>
+              <li key={item.id} className={`flex items-start ${item.id === selected ? 'bg-ink-800/70' : 'hover:bg-ink-800/40'}`}>
+                {waiting.length > 1 && <input type="checkbox" className="accent-pick ml-3 mt-3.5 shrink-0" aria-label={tr('Select: {title}', { title: item.title })} checked={ticks.has(item)} onChange={(e) => ticks.tick([item], e.target.checked)} />}
+                <button type="button" onClick={() => setSelected(item.id)} aria-current={item.id === selected || undefined} className="block min-w-0 flex-1 px-3 py-2.5 text-left">
                   <span className="flex items-center gap-2">
                     <Tag of={RISK} is={item.risk} />
                     {isMine(item, user) && <Pill tone="warn">{tr('yours')}</Pill>}
@@ -116,6 +156,7 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
             );
           })}
         </ul>
+        </div>
 
         {current ? (
           <Change key={current.id} item={current} duty={duty} user={user} toast={toast} mine={isMine(current, user)} approved={iApproved(current, user)} refusal={refused[current.id]} busy={busy} onDecide={decide} note={notes[current.id] || ''} onNote={(text) => setNotes((all) => ({ ...all, [current.id]: text }))} />
@@ -126,7 +167,29 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
           </div>
         )}
       </div>
+      {asking?.act === 'give' && <GiveTogether items={asking.some} duty={duty} user={user} onClose={() => asking.end(false)} onGive={async (body, name) => asking.end(await each(asking.some, (i) => api.giveReview(i.id, body), tr('Given to {name}', { name })))} />}
+      {asking?.act === 'reject' && <RejectTogether n={asking.some.length} onClose={() => asking.end(false)} onReject={async (why) => asking.end(await each(asking.some, settle('reject', why), asking.some.length === 1 ? tr('Change rejected') : tr('{n} changes rejected', { n: asking.some.length })))} />}
     </div>
+  );
+}
+
+/** One reason for all of them: the agents read it, so it is asked for here too. */
+function RejectTogether({ n, onClose, onReject }) {
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog wide title={n === 1 ? tr('Reject 1 change?') : tr('Reject {n} changes?', { n })} onClose={onClose}>
+      <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); setBusy(true); onReject(why.trim()); }}>
+        <label className="block">
+          <span className="mb-1 block text-note font-medium text-slate-400">{tr('Why? The agents read it before their next work (optional)')}</span>
+          <textarea data-autofocus className="input" rows={3} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} />
+        </label>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
+          <button type="submit" className="btn-danger" disabled={busy}>{busy && <Spinner />}{tr('Reject')}</button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

@@ -5,7 +5,9 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
 import Icon from '../Icon.jsx';
-import { Spinner } from '../ui.jsx';
+import Table from '../table/Table.jsx';
+import { usePages } from '../table/usePages.js';
+import { Empty, Spinner } from '../ui.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
 import { useAction, useDraft } from './hooks.js';
 import { Check, Choices, Field, Kept, Note, Panel, SaveButton, State } from './parts.jsx';
@@ -16,7 +18,7 @@ const MODES = {
   'approved-vendors': ['Only the servers you approve', 'Calls go out only to the servers listed here.'],
   any: ['Any server', 'Nothing is refused. Secrets are still removed and every call is still recorded.'],
 };
-const refresh = () => invalidateResource('governance-egress*');
+const refresh = () => { invalidateResource('governance-egress*'); invalidateResource('pages:calls:*'); };
 export const bytes = (n) => (n >= 1024 ? `${(n / 1024).toLocaleString(getLocale(), { maximumFractionDigits: 1 })} kB` : `${n} B`);
 
 /** What may leave this machine, what is removed first, and the list of what already left. */
@@ -114,12 +116,12 @@ function Preview({ toast, notShown }) {
 }
 
 function Ledger({ data, toast, canWrite }) {
-  const res = useResource('governance-egress-ledger', () => api.egressLedger(100), { interval: SAFETY_NET_MS });
+  const calls = usePages('calls', api.egressLedger, { interval: SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
   const [confirm, confirmUI] = useConfirm();
   const [kept, setKept] = useState(null); // the last seal: how many calls, and the file they went to
   const { summary: s, chain } = data;
-  const seals = res.data?.checkpoints?.length || 0;
+  const seals = calls.data?.checkpoints?.length || 0;
 
   const seal = async () => {
     const sure = await confirm({
@@ -144,29 +146,23 @@ function Ledger({ data, toast, canWrite }) {
     >
       {confirmUI}
       {kept && <Kept seal={kept} />}
-      <Resource {...res} isEmpty={(d) => !d?.entries?.length} emptyIcon="shield" emptyTitle={tr('No calls yet')} emptyHint={tr('Every call an agent makes to a model is written here, with its size and its fingerprint.')}>
-        {(d) => (
-          <div className="max-h-96 overflow-auto">
-            <table className="table">
-              <thead><tr><th scope="col">{tr('When')}</th><th scope="col">{tr('Outcome')}</th><th scope="col">{tr('Purpose')}</th><th scope="col">{tr('Server')}</th><th scope="col">{tr('Model')}</th><th scope="col" className="num">{tr('Size')}</th><th scope="col">{tr('Secrets')}</th><th scope="col" className="num">{tr('Hidden')}</th></tr></thead>
-              <tbody>
-                {d.entries.map((e) => (
-                  <tr key={e.id}>
-                    <td className="whitespace-nowrap tabular-nums">{dateTime(e.ts)}</td>
-                    <td className={e.decision === 'deny' ? 'text-bad' : ''} title={e.reason || undefined}>{e.decision === 'deny' ? tr('refused') : tr('sent')}</td>
-                    <td>{e.purpose}</td>
-                    <td className={`font-mono ${e.destination === 'remote' ? 'text-warn' : ''}`}>{e.host}</td>
-                    <td>{e.model || '—'}</td>
-                    <td className="num whitespace-nowrap">{bytes(e.bytes)}</td>
-                    <td>{e.tripwires?.length > 0
-                      ? <span className="text-bad" title={e.tripwires.join(', ')}>{tr('forbidden file')}</span>
-                      : !e.redactions ? '—' : e.redactions === 1 ? tr('1 removed') : tr('{n} removed', { n: e.redactions })}</td>
-                    <td className="num">{e.masked || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <Resource {...calls} isEmpty={() => false}>
+        {() => (
+          <Table id="calls" name={tr('Calls to the models')} maxHeight="24rem" rows={calls.rows} more={calls.more}
+            empty={<Empty icon="shield" title={tr('No calls yet')} hint={tr('Every call an agent makes to a model is written here, with its size and its fingerprint.')} />}
+            columns={[
+              { key: 'when', label: tr('When'), filter: 'date', value: (e) => new Date(e.ts), render: (e) => dateTime(e.ts), className: 'whitespace-nowrap tabular-nums' },
+              { key: 'decision', label: tr('Outcome'), filter: 'choice', choices: [{ id: 'allow', label: tr('sent') }, { id: 'deny', label: tr('refused') }], value: (e) => (e.decision === 'deny' ? tr('refused') : tr('sent')), render: (e) => <span className={e.decision === 'deny' ? 'text-bad' : ''} title={e.reason || undefined}>{e.decision === 'deny' ? tr('refused') : tr('sent')}</span> },
+              { key: 'purpose', label: tr('Purpose'), filter: 'text' },
+              { key: 'destination', label: tr('Where'), filter: 'choice', choices: [{ id: 'local', label: tr('this machine') }, { id: 'remote', label: tr('another machine') }], value: (e) => (e.destination === 'remote' ? tr('another machine') : tr('this machine')), render: (e) => <span className={e.destination === 'remote' ? 'text-warn' : ''}>{e.destination === 'remote' ? tr('another machine') : tr('this machine')}</span> },
+              { key: 'host', label: tr('Server'), filter: 'text', className: 'break-all font-mono' },
+              { key: 'model', label: tr('Model'), filter: 'text', className: 'break-all' },
+              { key: 'bytes', label: tr('Size'), num: true, render: (e) => bytes(e.bytes) },
+              { key: 'redactions', label: tr('Secrets'), num: true, render: (e) => (e.tripwires?.length > 0
+                ? <span className="text-bad" title={e.tripwires.join(', ')}>{tr('forbidden file')}</span>
+                : !e.redactions ? '—' : e.redactions === 1 ? tr('1 removed') : tr('{n} removed', { n: e.redactions })) },
+              { key: 'masked', label: tr('Hidden'), num: true, render: (e) => e.masked || '—' },
+            ]} />
         )}
       </Resource>
       {seals > 0 && <p className="text-note text-slate-500">{tr('Older calls were sealed and are no longer in this list.')}</p>}

@@ -5,7 +5,10 @@ import { useResource } from '../../hooks.js';
 import { RIGHTS } from '../../rights.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { ago, Empty, Pill, Spinner } from '../ui.jsx';
+import { useConfirm } from '../ConfirmDialog.jsx';
+import Table from '../table/Table.jsx';
+import { useTogether } from '../table/together.js';
+import { Pill, Spinner, When } from '../ui.jsx';
 import Dialog from '../Dialog.jsx';
 import OnceOnly from '../OnceOnly.jsx';
 import { Check } from '../rules/parts.jsx';
@@ -18,19 +21,20 @@ import { getLocale, t as tr } from '../../i18n.js';
 export default function AdminUsers({ me, onChanged }) {
   const res = useResource('admin:users', api.users);
   const [open, setOpen] = useFilter('person', '');
-  const [text, setText] = useFilter('q', '');
-  const [kind, setKind] = useFilter('kind', '');
-  const [status, setStatus] = useFilter('status', '');
+  const [confirm, confirmUI] = useConfirm();
+  const together = useTogether();
   const [inviting, setInviting] = useState(false);
   const [invited, setInvited] = useState(null); // the person whose code is on the screen
   const admin = me?.role === 'admin';
   const users = useMemo(() => res.data || [], [res.data]);
   const admins = users.filter((u) => u.role === 'admin' && u.status !== 'disabled');
-  const shown = useMemo(() => {
-    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-    return users.filter((u) => (!kind || (kind === 'rights' ? u.rights?.length > 0 && u.role !== 'admin' : u.role === kind)) && (!status || u.status === status) && words.every((w) => `${u.email} ${u.name || ''}`.toLowerCase().includes(w)));
-  }, [users, text, kind, status]);
   const changed = () => { res.refetch(); onChanged?.(); };
+  const each = async (some, fn, done) => { const ok = await together(some, fn, { done, name: (u) => u.name || u.email }); changed(); return ok; };
+  const suspend = async (some) => (await confirm({
+    title: some.length === 1 ? tr('Suspend 1 person?') : tr('Suspend {n} people?', { n: some.length }),
+    message: tr('They are signed out at once and cannot get in until somebody gives them access again. What they did stays.'),
+    confirmLabel: tr('Suspend'),
+  })) && each(some, (u) => api.updateUser(u.id, { status: 'disabled' }), tr('Suspended'));
 
   return (
     <div className="space-y-3">
@@ -53,19 +57,8 @@ export default function AdminUsers({ me, onChanged }) {
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2 text-body" role="search">
-            <input type="search" className="input w-56 py-1 text-body" aria-label={tr('Find a person')} placeholder={tr('Find a person')} value={text} onChange={(e) => setText(e.target.value)} />
-            <select className="input w-auto py-1 text-body" aria-label={tr('Kind of account')} value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="">{tr('Every kind')}</option>
-              {Object.keys(ROLE).map((r) => <option key={r} value={r}>{word(ROLE, r)}</option>)}
-              <option value="rights">{tr('Looks after something')}</option>
-            </select>
-            <select className="input w-auto py-1 text-body" aria-label={tr('Status')} value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">{tr('Any status')}</option>
-              {Object.keys(USER_STATUS).map((s) => <option key={s} value={s}>{word(USER_STATUS, s)}</option>)}
-            </select>
-            <span role="status" className="text-slate-500">{shown.length < users.length ? tr('{n} of {m} shown', { n: shown.length, m: users.length }) : ''}</span>
-            <span className="flex-1" />
+          {confirmUI}
+          <div className="flex flex-wrap items-center justify-end gap-2 text-body">
             <WhoNeedsIt readOnly={!admin} onChanged={res.refetch} />
             <button type="button" onClick={() => setInviting((v) => !v)} aria-expanded={inviting} className={inviting ? 'btn-ghost' : 'btn-primary'}>
               <Icon name={inviting ? 'x' : 'plus'} /> {inviting ? tr('Cancel') : tr('Invite someone')}
@@ -74,41 +67,25 @@ export default function AdminUsers({ me, onChanged }) {
           {inviting && <Invite me={me} onDone={(person) => { setInviting(false); setInvited(person); changed(); }} />}
 
           <Resource {...res} emptyTitle={tr('No users')}>
-            {() => (shown.length ? (
-              <div className="card relative overflow-x-auto">
-                <table className="table min-w-[560px]">
-                  <thead>
-                    <tr>
-                      <th scope="col">{tr('Person')}</th>
-                      <th scope="col">{tr('Kind of account')}</th>
-                      <th scope="col">{tr('Status')}</th>
-                      <th scope="col">{tr('Last sign-in')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.map((u) => (
-                      <tr key={u.id}>
-                        <td>
-                          <button type="button" className="text-left font-medium text-slate-200 hover:underline" onClick={() => setOpen(u.id)}>{u.name || u.email}</button>
-                          {u.id === me?.id && <span className="ml-1 text-note text-slate-500">({tr('you')})</span>}
-                          {u.name && <div className="text-note text-slate-500">{u.email}</div>}
-                        </td>
-                        <td>
-                          {word(ROLE, u.role)}
-                          {u.role !== 'admin' && u.rights?.length > 0 && <div className="text-note text-slate-500">{tr('looks after: {what}', { what: u.rights.map((r) => tr(RIGHTS[r]?.[0] ?? r)).join(', ') })}</div>}
-                        </td>
-                        <td>
-                          <Pill tone={(USER_STATUS[u.status] || USER_STATUS.disabled).tone}>{word(USER_STATUS, u.status)}</Pill>
-                          {u.secondFactor && <span className="mt-0.5 flex items-center gap-1 text-note text-good"><Icon name="shield" /> {tr('second factor')}</span>}
-                          {u.status === 'pending' && !(u.invitedUntil > Date.now()) && <span className="block text-note text-warn">{tr('the code is no longer good')}</span>}
-                        </td>
-                        <td className="text-note text-slate-500">{u.lastLogin ? ago(u.lastLogin) : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : <Empty icon="search" title={tr('Nobody like this')} hint={tr('Change the words or the filters.')} />)}
+            {() => (
+              <Table id="accounts" className="card" name={tr('People')} rows={users} onOpen={(u) => setOpen(u.id)} actions={admin && [
+                { label: tr('Suspend'), icon: 'pause', when: (u) => u.status !== 'disabled' && u.id !== me?.id, run: suspend },
+                { label: tr('Give access again'), icon: 'unlock', when: (u) => u.status === 'disabled', run: (some) => each(some, (u) => api.updateUser(u.id, { status: 'active' }), tr('They have access again')) },
+                { label: tr('Sign out everywhere'), icon: 'logout', when: (u) => u.status !== 'disabled' && u.id !== me?.id, run: (some) => each(some, (u) => api.revokeUserSessions(u.id), tr('Signed out everywhere')) },
+              ]} columns={[
+                { key: 'person', label: tr('Person'), main: true, filter: 'text', value: (u) => [u.name, u.email].filter(Boolean).join(' · '), render: (u) => <>{u.name || u.email}{u.id === me?.id && <span className="ml-1 text-note font-normal text-slate-500">({tr('you')})</span>}{u.name && <span className="block text-note font-normal text-slate-500">{u.email}</span>}</> },
+                { key: 'role', label: tr('Kind of account'), filter: 'choice', raw: (u) => u.role, value: (u) => word(ROLE, u.role) },
+                { key: 'rights', label: tr('Looks after'), filter: 'text', value: (u) => (u.role === 'admin' ? tr('everything') : (u.rights || []).map((r) => tr(RIGHTS[r]?.[0] ?? r)).join(', ') || null) },
+                { key: 'status', label: tr('Status'), filter: 'choice', raw: (u) => u.status, value: (u) => word(USER_STATUS, u.status), render: (u) => (
+                  <>
+                    <Pill tone={(USER_STATUS[u.status] || USER_STATUS.disabled).tone}>{word(USER_STATUS, u.status)}</Pill>
+                    {u.status === 'pending' && !(u.invitedUntil > Date.now()) && <span className="block text-note text-warn">{tr('the code is no longer good')}</span>}
+                  </>
+                ) },
+                { key: 'factor', label: tr('Second factor'), filter: 'choice', raw: (u) => (u.secondFactor ? 'yes' : 'no'), value: (u) => (u.secondFactor ? tr('yes') : tr('no')) },
+                { key: 'last', label: tr('Last sign-in'), filter: 'date', value: (u) => (u.lastLogin ? new Date(u.lastLogin) : null), render: (u) => <When ts={u.lastLogin} /> },
+              ]} />
+            )}
           </Resource>
         </>
       )}

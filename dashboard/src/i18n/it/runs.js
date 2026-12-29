@@ -427,4 +427,15 @@ export default {
   '{from} leaves a question for who looks online': '{from} lascia una domanda a chi cerca online', '{name} found the answer online': '{name} ha trovato la risposta online',
   'Nobody found the answer online': 'Nessuno ha trovato la risposta online',
   'Committed': 'Applicato',
+  // many reviews together
+  'Your approval of {n} changes is recorded': 'La tua approvazione di {n} modifiche è registrata', 'Give them to somebody': 'Affida a qualcuno',
+  'Select all the changes': 'Seleziona tutte le modifiche',
+  'Together you approve only the ones you have opened, and never your own.': 'Insieme si approvano solo quelle che hai aperto, e mai le tue.', 'Given to {name}': 'Affidate a {name}',
+  '{n} changes rejected': '{n} modifiche rifiutate', 'Reject 1 change?': 'Rifiutare 1 modifica?', 'Reject {n} changes?': 'Rifiutare {n} modifiche?',
+  'Why? The agents read it before their next work (optional)': 'Perché? Gli agenti lo leggono prima del prossimo lavoro (facoltativo)',
+  'Give 1 change to somebody': 'Affida 1 modifica a qualcuno', 'Give {n} changes to somebody': 'Affida {n} modifiche a qualcuno',
+  'Nobody can decide all of these. Select fewer: who started a change cannot decide it.': 'Nessuno può deciderle tutte. Selezionane meno: chi ha fatto partire una modifica non può deciderla.',
+  'Points of each check': 'Punti di ogni controllo', 'Taken away from your list': 'Tolta dal tuo elenco', '{n} taken away from your list': '{n} tolte dal tuo elenco',
+  'Keep as unread': 'Tieni come non letta', 'They stay unread until you say otherwise': 'Restano non lette finché non dici tu', 'Mark as read': 'Segna come letta',
+  'Select all the notifications': 'Seleziona tutte le notifiche', '1 notification': '1 notifica', '{n} notifications': '{n} notifiche',
 };

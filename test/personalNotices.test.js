@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { notify } from '../src/db_iteration.js';
 import { db, openProjectDb } from '../src/db.js';
 import { createUser } from '../src/platform/users.js';
-import { setUserPrefs } from '../src/platform/platformDb.js';
-import { isSilent, noticesFor, readNotices } from '../src/platform/notices.js';
+import { getUserPrefs, setUserPrefs } from '../src/platform/platformDb.js';
+import { isSilent, markNotices, noticesFor, readNotices } from '../src/platform/notices.js';
 import { boot, keepEvent, lastSeq, missedSince } from '../src/platform/recentEvents.js';
 import { searchRecords } from '../src/platform/search.js';
 import { insideARun, log, thisRunIs } from '../src/logger.js';
@@ -37,6 +37,40 @@ test('a kind that is muted is in the list and not in the count', () => {
   setUserPrefs(bob.id, { quiet: { kinds: ['security'], from: null, to: null } });
   assert.equal(noticesFor(bob).unread, 0);
   assert.equal(noticesFor(bob).list[0].title, 'Three');
+});
+
+test('one person puts some aside or keeps them as unread, and the others see no difference', () => {
+  const eva = createUser({ email: 'eva@test.local' });
+  readNotices(eva);
+  const [three, two, first] = noticesFor(eva).list;
+  assert.equal(markNotices(eva, [two.id, two.id], 'away'), 1);
+  assert.equal(markNotices(eva, [first.id], 'unread'), 1);
+  assert.deepEqual(noticesFor(eva).list.map((n) => [n.title, n.read]), [['Three', true], ['One', false]]);
+  assert.equal(noticesFor(eva).unread, 1);
+  readNotices(eva); // opening the page does not make it read: it was kept to come back to
+  assert.equal(noticesFor(eva).unread, 1);
+  assert.equal(noticesFor(ada).list.length, 3);
+  assert.equal(noticesFor(ada).unread, 0);
+  markNotices(eva, [first.id, two.id], null);
+  assert.deepEqual([noticesFor(eva).list.length, noticesFor(eva).unread], [3, 0]);
+  // One that is for somebody else cannot even be marked, and what makes no sense is refused.
+  notify({ kind: 'system', title: 'For Ada', forUser: ada.id });
+  const hers = noticesFor(ada).list[0];
+  assert.equal(markNotices(eva, [hers.id], 'away'), 0);
+  assert.equal(noticesFor(ada).list[0].title, 'For Ada');
+  for (const [ids, mark] of [[[three.id], 'gone'], [[], 'away'], ['1', 'away'], [[1.5], null]]) assert.throws(() => markNotices(eva, ids, mark), { status: 400 });
+});
+
+test('how a table is arranged is kept, and what has the wrong shape is left out', () => {
+  setUserPrefs(ada.id, { tables: {
+    people: { sort: { key: 'name', dir: 'asc' }, order: ['name', 'role', 'name'], hidden: ['last'], pinned: ['<b>'], widths: { name: 200, role: 9e9, last: 'wide' }, group: 'role', extra: 1 },
+    odd: { sort: { key: 'name', dir: 'sideways' }, widths: null },
+    '<script>': { hidden: ['a'] },
+  } });
+  assert.deepEqual(getUserPrefs(ada.id).tables, {
+    people: { sort: { key: 'name', dir: 'asc' }, group: 'role', order: ['name', 'role'], hidden: ['last'], pinned: [], widths: { name: 200 } },
+    odd: {},
+  });
 });
 
 test('the silent hours can go past midnight', () => {

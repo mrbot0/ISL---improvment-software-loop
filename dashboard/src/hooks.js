@@ -289,3 +289,12 @@ export function invalidateResource(key) {
     }
   }
 }
+
+/**
+ * Runs `then` when `value` changes, and not when the page appears: what it would put back is already there, and whoever
+ * is quick may have begun to write in the instant between the drawing and the effect.
+ */
+export function useWhenChanged(value, then) {
+  const was = useRef(value);
+  useEffect(() => { if (was.current !== value) { was.current = value; then(); } });
+}

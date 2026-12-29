@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import AgentCard from '../src/components/AgentCard.jsx';
-import DataTable from '../src/components/DataTable.jsx';
 import Dialog from '../src/components/Dialog.jsx';
 import DiffViewer from '../src/components/DiffViewer.jsx';
 import Icon, { ICON_NAMES } from '../src/components/Icon.jsx';
@@ -15,7 +14,6 @@ import { ErrorBoundary } from '../src/components/ErrorBoundary.jsx';
 import { GatePills, GateRecord } from '../src/components/GateRecord.jsx';
 import { Logo, LogoMark } from '../src/components/Logo.jsx';
 import { Resource } from '../src/components/Resource.jsx';
-import { SavedTable } from '../src/components/Saved.jsx';
 import { ToastProvider, useToast } from '../src/components/Toast.jsx';
 import { AreaChart, BarChart, Donut, Kpi, Sparkline } from '../src/components/charts.jsx';
 import Overlay from '../src/components/fleet/Overlay.jsx';
@@ -27,8 +25,9 @@ import FailureCard from '../src/components/runs/FailureCard.jsx';
 import PhaseStrip from '../src/components/runs/PhaseStrip.jsx';
 import { Scores } from '../src/components/runs/ScoreRing.jsx';
 import TaskTimeline from '../src/components/runs/TaskTimeline.jsx';
+import Table from '../src/components/table/Table.jsx';
 import { PROPOSAL_STATUS, REVIEW_STATUS, RISK, RunStatus, SEVERITY, Score, TRUST, Tag } from '../src/components/runs/pills.jsx';
-import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Skeleton, Spinner } from '../src/components/ui.jsx';
+import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Skeleton, Spinner, When } from '../src/components/ui.jsx';
 
 /**
  * Every shared piece of the interface, in every state it can be in.
@@ -75,7 +74,7 @@ const Broken = ({ message }) => { throw new Error(message); };
 
 const HISTORY = Array.from({ length: 24 }, (_, i) => ({ id: i + 1, score: 60 + ((i * 7) % 35), files: 2 + (i % 6) }));
 const PEOPLE = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, name: i % 9 ? `Entry ${i + 1}` : LONG, runs: (i * 37) % 100, last: i % 5 ? `${i} h ago` : null }));
-const COLUMNS = [{ key: 'name', label: 'Name' }, { key: 'runs', label: 'Runs', width: 90 }, { key: 'last', label: 'Last time', width: 120 }];
+const COLUMNS = [{ key: 'name', label: 'Name', main: true }, { key: 'runs', label: 'Runs', num: true, total: 'sum' }, { key: 'last', label: 'Last time' }];
 const DIFF = `diff --git a/src/basket.js b/src/basket.js
 --- a/src/basket.js
 +++ b/src/basket.js
@@ -116,14 +115,14 @@ export const PIECES = [
     filled: () => <div className="max-w-sm space-y-2"><input className="input" aria-label="Name" defaultValue="Shop" /><select className="input" aria-label="Role" defaultValue="b"><option value="a">Viewer</option><option value="b">Owner</option></select><textarea className="input" rows={2} aria-label="Notes" defaultValue="Two lines of notes" /></div>,
     disabled: () => <div className="max-w-sm"><input className="input" aria-label="Name" defaultValue="Shop" disabled /></div>,
   } },
-  { id: 'rows', title: 'Table', from: 'src/components/Saved.jsx', states: {
-    filled: () => <SavedTable name="Runs"><table className="table"><thead><tr><th>Name</th><th className="num">Runs</th></tr></thead><tbody>{PEOPLE.slice(0, 3).map((p) => <tr key={p.id}><td>{p.name}</td><td className="num">{p.runs}</td></tr>)}</tbody></table></SavedTable>,
+  { id: 'table', title: 'Table', from: 'src/components/table/Table.jsx', states: {
+    filled: () => <Table id="catalogue-filled" name="Entries" rows={PEOPLE} columns={COLUMNS} maxHeight="20rem" step={20} onOpen={none} />,
+    'some rows ticked': () => <Pressed find="tbody input"><Table id="catalogue-ticked" name="Entries" rows={PEOPLE.slice(0, 4)} columns={COLUMNS} actions={[{ label: 'Delete', icon: 'trash', run: none }]} /></Pressed>,
+    'with the filters': () => <Pressed find="button[aria-expanded]"><Table id="catalogue-filters" name="Entries" rows={PEOPLE.slice(0, 5)} columns={COLUMNS} /></Pressed>,
+    'without tools': () => <Table plain name="Entries" rows={PEOPLE.slice(0, 3)} columns={COLUMNS} />,
+    empty: () => <Table id="catalogue-empty" name="Entries" rows={[]} columns={COLUMNS} />,
   } },
-  { id: 'data-table', title: 'Long table', from: 'src/components/DataTable.jsx', states: {
-    filled: () => <DataTable id="catalogue-filled" name="Entries" rows={PEOPLE} columns={COLUMNS} maxHeight={200} onRowClick={none} />,
-    'choosing the columns': () => <Pressed find="button[aria-expanded]"><DataTable id="catalogue-columns" name="Entries" rows={PEOPLE.slice(0, 3)} columns={COLUMNS} /></Pressed>,
-    empty: () => <DataTable id="catalogue-empty" name="Entries" rows={[]} columns={COLUMNS} />,
-  } },
+  { id: 'when', title: 'How long ago', from: 'src/components/ui.jsx', states: { known: () => <When ts={NOW - 3 * 3600e3} />, never: () => <When ts={null} /> } },
   { id: 'icons', title: 'Icons', from: 'src/components/Icon.jsx', states: {
     all: () => <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">{ICON_NAMES.map((n) => <li key={n} className="flex items-center gap-2 text-note text-slate-400"><span className="text-title text-slate-200"><Icon name={n} /></span>{n}</li>)}</ul>,
   } },

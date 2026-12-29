@@ -5,7 +5,9 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
 import Icon from '../Icon.jsx';
-import { Churn, Spinner } from '../ui.jsx';
+import Table from '../table/Table.jsx';
+import { usePages } from '../table/usePages.js';
+import { Churn, Empty, Spinner } from '../ui.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
@@ -32,7 +34,7 @@ export default function Record({ toast, canWrite = true, can = () => true }) {
 }
 
 function Trail({ toast, canWrite }) {
-  const res = useResource('governance-audit', () => api.auditTrail(60), { interval: SAFETY_NET_MS });
+  const res = usePages('record', api.auditTrail, { interval: SAFETY_NET_MS });
   const [busy, act] = useAction(toast);
   const [confirm, confirmUI] = useConfirm();
   const [kept, setKept] = useState(null); // the last seal: how many entries, and the file they went to
@@ -64,23 +66,14 @@ function Trail({ toast, canWrite }) {
       {confirmUI}
       {kept && <Kept seal={kept} />}
       {chain?.unchainedLegacy > 0 && <p className="text-note text-slate-500">{tr('{n} older entries were written before this protection existed: nothing can be said about them.', { n: chain.unchainedLegacy })}</p>}
-      <Resource {...res} isEmpty={(d) => !d?.entries?.length} emptyIcon="report" emptyTitle={tr('Nothing recorded yet')}>
-        {(d) => (
-          <div className="max-h-80 overflow-auto">
-            <table className="table">
-              <thead><tr><th scope="col">{tr('When')}</th><th scope="col">{tr('What')}</th><th scope="col">{tr('Who')}</th><th scope="col">{tr('On')}</th></tr></thead>
-              <tbody>
-                {d.entries.map((e) => (
-                  <tr key={e.id}>
-                    <td className="whitespace-nowrap tabular-nums">{dateTime(e.ts)}</td>
-                    <td>{e.action}</td>
-                    <td className="break-words">{e.actor}</td>
-                    <td className="max-w-xs truncate" title={e.target || undefined}>{e.target || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <Resource {...res} isEmpty={() => false}>
+        {() => (
+          <Table id="record" name={tr('What was done, and by whom')} maxHeight="24rem" rows={res.rows} more={res.more} empty={<Empty icon="report" title={tr('Nothing recorded yet')} />} columns={[
+            { key: 'when', label: tr('When'), filter: 'date', value: (e) => new Date(e.ts), render: (e) => dateTime(e.ts), className: 'whitespace-nowrap tabular-nums' },
+            { key: 'what', label: tr('What'), filter: 'text', value: (e) => e.action },
+            { key: 'who', label: tr('Who'), filter: 'text', value: (e) => e.actor, className: 'break-words' },
+            { key: 'target', label: tr('On'), filter: 'text', className: 'break-words' },
+          ]} />
         )}
       </Resource>
     </Panel>

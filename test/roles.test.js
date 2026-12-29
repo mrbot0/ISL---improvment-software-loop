@@ -186,6 +186,7 @@ test('a right opens its own pages and no others, and a key never has one', async
     const p = person({ rights: [right] });
     for (const [r, url] of Object.entries(doors)) assert.equal((await call(p, 'GET', url)).status, r === right ? 200 : 403, `${right} on ${url}`);
     assert.equal((await call(p, 'GET', '/api/admin/overview')).status, 200);
+    assert.equal((await call(p, 'GET', '/api/admin/audit/page?who=nobody&limit=5')).status, right === 'audit.view' ? 200 : 403, `${right} on a page of the record`);
     for (const url of ['/api/admin/databases', '/api/admin/db/tables']) assert.equal((await call(p, 'GET', url)).status, 403, 'the databases are for administrators');
   }
   const none = person();

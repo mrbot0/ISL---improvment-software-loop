@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 
 const { api } = vi.hoisted(() => ({ api: {} }));
@@ -123,7 +123,7 @@ describe('the databases', () => {
     render(<AdminData />);
     await ask('SELECT 1');
     expect(await screen.findByText('500 rows')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toContain('users.pass_hash');
+    expect(screen.getByText(/never shown/).textContent).toContain('users.pass_hash');
     api.dbQuery.mockResolvedValue({ rows, columns: ['n'], count: 500, capped: true, hidden: [] });
     await ask('SELECT 2');
     expect(await screen.findByText('First 500 rows')).toBeTruthy();
@@ -151,12 +151,27 @@ describe('people', () => {
   it('are found by a word, by kind and by state, and the choice stays in the address', async () => {
     render(<AdminUsers me={admin} />);
     await screen.findByRole('button', { name: 'bob@example.com' });
-    fireEvent.change(screen.getByLabelText('Find a person'), { target: { value: 'ANN' } });
+    history.replaceState(null, '', '#/admin?accounts=any%3AANN');
+    cleanup();
+    render(<AdminUsers me={admin} />);
+    await screen.findByRole('button', { name: /^ann@example\.com/ });
     expect(screen.queryByRole('button', { name: 'bob@example.com' })).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('1 of 2 shown');
-    expect(location.hash).toContain('q=ANN');
-    fireEvent.change(screen.getByLabelText('Kind of account'), { target: { value: 'viewer' } });
-    expect(screen.getByText('Nobody like this')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter by Kind of account' }), { target: { value: 'user' } });
+    expect(screen.getByText('Nothing matches these filters')).toBeTruthy();
+    expect(decodeURIComponent(location.hash)).toContain('role:user');
+  });
+
+  it('are suspended together, never oneself, and one that is refused does not stop the others', async () => {
+    api.users.mockResolvedValue([person('ann', { role: 'admin' }), person('bob'), person('cid'), person('dan', { status: 'disabled' })]);
+    api.updateUser = vi.fn(async (id) => { if (id === 'bob') throw new Error('Something went wrong'); });
+    render(<AdminUsers me={admin} />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all the rows shown' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend (2)' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Suspend' }));
+    await waitFor(() => expect(api.updateUser.mock.calls).toEqual([['bob', { status: 'disabled' }], ['cid', { status: 'disabled' }]]));
+    expect(await screen.findByText('4 selected')).toBeTruthy(); // they stay ticked: one is still to be done
   });
 
   it('never lets the last administrator step down, or be suspended', async () => {

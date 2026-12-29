@@ -388,7 +388,7 @@ export const API_SHAPES = {
   databases: { databases: [{ id: 'platform', label: 'Platform', path: '/p.db', exists: true, sizeBytes: 4096 }] },
   dbTables: { tables: [{ name: 'users', rows: 1 }] },
   dbRows: { table: 'users', columns: [{ name: 'id', type: 'INTEGER', pk: true }], rows: [{ id: 'u1' }], total: 1, limit: 50, offset: 0 },
-  audit: [{ id: 1, ts: now, actor: 'op@example.com', action: 'login', target: null, detail: null }],
+  auditPage: { rows: [{ id: 1, ts: now, actor: 'op@example.com', action: 'login', target: null, detail: null }], total: 1, next: null },
   adminDashboardConfig: { hidden: [], labels: {}, defaultView: 'overview' },
   treeAnalyse: { ok: true, clean: false, items: [{ path: 'app.log', stato: '??', categoria: 'artefatto', rischio: 0, azione: 'delete', etichetta: 'Build or tool leftover', bytes: 120 }, { path: 'mylib/new.py', stato: '??', categoria: 'lavoro', rischio: 3, azione: 'save', etichetta: 'Unsaved work', bytes: 0 }], summary: '2 items: 1 build or tool leftover, 1 unsaved work' },
   decisions: {

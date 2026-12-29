@@ -2,7 +2,7 @@ import { CardHead, Empty, Pill } from '../components/ui.jsx';
 import { Sparkline } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
 import { CHECKS, CHECK_STATE, word } from '../components/ship/words.js';
-import { SavedTable } from '../components/Saved.jsx';
+import Table from '../components/table/Table.jsx';
 import PagesToLookAt from '../components/ship/PagesToLookAt.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
@@ -104,24 +104,13 @@ export default function Workbench({ iteration, managers, events, toast }) {
       <section className="card">
         <CardHead title={tr('Run by run')} />
         {recent.length ? (
-          <SavedTable name={tr('Run by run')}>
-            <table className="table min-w-[560px]">
-              <thead>
-                <tr><th scope="col">{tr('Run')}</th><th scope="col">{tr('Start of the app')}</th><th scope="col">{tr('Outcome')}</th><th scope="col" className="num">{tr('Files changed')}</th><th scope="col">{tr('Plan')}</th></tr>
-              </thead>
-              <tbody>
-                {recent.slice(0, 12).map((i) => (
-                  <tr key={i.id}>
-                    <td className="tabular-nums">#{i.id}</td>
-                    <td><Pill tone={i.scores.workbench === 100 ? 'good' : 'bad'}>{i.scores.workbench === 100 ? tr('starts') : `${i.scores.workbench}/100`}</Pill></td>
-                    <td>{tr(String(i.status || '').replace('_', ' '))}</td>
-                    <td className="num">{i.filesChanged}</td>
-                    <td className="max-w-md truncate" title={i.planTitle || undefined}>{i.planTitle || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </SavedTable>
+          <Table id="checked" name={tr('Run by run')} rows={recent} step={12} columns={[
+            { key: 'id', label: tr('Run'), main: true, render: (i) => `#${i.id}`, className: 'tabular-nums' },
+            { key: 'starts', label: tr('Start of the app'), num: true, value: (i) => i.scores.workbench, render: (i) => <Pill tone={i.scores.workbench === 100 ? 'good' : 'bad'}>{i.scores.workbench === 100 ? tr('starts') : `${i.scores.workbench}/100`}</Pill> },
+            { key: 'status', label: tr('Outcome'), filter: 'choice', raw: (i) => i.status, value: (i) => tr(String(i.status || '').replace('_', ' ')) },
+            { key: 'filesChanged', label: tr('Files changed'), num: true },
+            { key: 'planTitle', label: tr('Plan'), filter: 'text', className: 'max-w-md' },
+          ]} />
         ) : <Empty icon="wrench" title={tr('No run has been checked yet')} hint={tr('Before a run may commit, the app is started in a separate copy to see if it works.')} />}
       </section>
     </div>

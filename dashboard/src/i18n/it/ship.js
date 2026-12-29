@@ -692,4 +692,12 @@ export default {
   'Whoever takes the disk, or copies the data folder, reads everything except passwords and tokens. Write a key in ISL_DATABASE_KEY, or put it in the vault, and ISL encrypts them when it starts.': 'Chi porta via il disco, o copia la cartella dei dati, legge tutto tranne password e token. Scrivi una chiave in ISL_DATABASE_KEY, o mettila nel vault, e ISL li cifra quando parte.',
   'These could not be written again, and ISL tries when it starts. The reason is in its log: {files}': 'Questi non si sono potuti riscrivere, e ISL ci riprova quando parte. Il motivo è nel suo registro: {files}',
   'Everything was written again: ISL_DATABASE_KEY_BEFORE can be taken away.': 'È stato riscritto tutto: ISL_DATABASE_KEY_BEFORE si può togliere.',
+  // the lists of the administration
+  'Answer': 'Risposta', 'active': 'attivo', 'End this session?': 'Chiudere questa sessione?', 'End {n} sessions?': 'Chiudere {n} sessioni?',
+  'Some are yours: if this browser is one of them, you will have to sign in again.': 'Alcune sono tue: se questo browser è tra quelle, dovrai entrare di nuovo.',
+  'Those browsers have to sign in again. Nothing of what was saved is lost.': 'Quei browser dovranno entrare di nuovo. Di ciò che è stato salvato non si perde niente.', 'End them': 'Chiudile',
+  'End these sessions': 'Chiudi queste sessioni', 'Browser': 'Browser', 'Since': 'Dal', 'Ends': 'Finisce', 'Suspend 1 person?': 'Sospendere 1 persona?',
+  'Suspend {n} people?': 'Sospendere {n} persone?',
+  'They are signed out at once and cannot get in until somebody gives them access again. What they did stays.': 'Vengono fatte uscire subito e non entrano finché qualcuno non ridà loro l’accesso. Quello che hanno fatto resta.',
+  'They have access again': 'Hanno di nuovo accesso', 'Looks after': 'Si occupa di', 'everything': 'tutto',
 };

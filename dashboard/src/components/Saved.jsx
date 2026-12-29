@@ -1,26 +1,10 @@
-import { useRef } from 'react';
 import Icon from './Icon.jsx';
 import { useToast } from './Toast.jsx';
-import { chartImage, fileName, saveFile, tableRows, toCsv, toPng } from './saving.js';
+import { chartImage, fileName, saveFile, toCsv, toPng } from './saving.js';
 import { t as tr } from '../i18n.js';
 
 const CSV = 'text/csv;charset=utf-8';
 const LINK = 'inline-flex min-w-6 items-center justify-center gap-1 rounded text-note text-slate-500 hover:text-slate-200';
-
-/** A table that can be taken away as a file. `name` is what the file is called. */
-export function SavedTable({ name, className = '', children, ...rest }) {
-  const box = useRef(null);
-  return (
-    <div>
-      <div ref={box} className={`relative overflow-x-auto ${className}`} {...rest}>{children}</div>
-      <div className="mt-1.5 flex justify-end">
-        <button type="button" className={LINK} aria-label={tr('Save "{name}" as CSV', { name })} onClick={() => saveFile(fileName(name, 'csv'), toCsv(tableRows(box.current.querySelector('table'))), CSV)}>
-          <Icon name="download" /> CSV
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** The two ways of taking a chart away: the picture for a slide, the figures for a spreadsheet. */
 export function SaveChart({ chart, colourOf }) {

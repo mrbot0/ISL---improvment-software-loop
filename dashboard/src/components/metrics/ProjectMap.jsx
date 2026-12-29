@@ -5,7 +5,7 @@ import { accentRgb } from '../charts.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import Chips from '../runs/Chips.jsx';
-import { SavedTable } from '../Saved.jsx';
+import Table from '../table/Table.jsx';
 import { ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { Panel, num } from './parts.jsx';
@@ -95,27 +95,17 @@ function Map({ d }) {
       {d.left > 0 && <p className="text-note text-slate-500">{tr('The {n} smallest files are not on the map.', { n: num(d.left) })}</p>}
       <details className="text-body">
         <summary className="cursor-pointer text-slate-400">{tr('The same, as a table')}</summary>
-        <SavedTable name={tr('Map of the project')} className="mt-2 max-h-80 overflow-y-auto">
-          <table className="w-full text-left text-body">
-            <thead><tr className="text-note text-slate-500"><th className="py-1 pr-3 font-medium">{tr('Name')}</th><th className="pr-3 text-right font-medium">{tr('Lines')}</th><th className="text-right font-medium">{tr(HEAD[by])}</th></tr></thead>
-            <tbody className="divide-y divide-ink-800">
-              {entries.map((e) => (
-                <tr key={e.path}>
-                  <td className="break-all py-1 pr-3 font-mono text-slate-300">{e.folder ? <button type="button" className="text-left underline decoration-ink-600 underline-offset-2 hover:text-white" onClick={() => goTo(e.path)}>{e.name}/</button> : e.name}</td>
-                  <td className="pr-3 text-right tabular-nums text-slate-400">{num(e.lines)}</td>
-                  <td className="text-right tabular-nums text-slate-400">{figure(lens.value(e.files))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </SavedTable>
+        <Table id="map-files" name={tr('Map of the project')} className="mt-2" maxHeight="20rem" rows={entries} rowKey={(e) => e.path} columns={[
+          { key: 'name', label: tr('Name'), main: true, className: 'break-all font-mono', render: (e) => (e.folder ? <button type="button" className="text-left underline decoration-ink-600 underline-offset-2 hover:text-white" onClick={() => goTo(e.path)}>{e.name}/</button> : e.name) },
+          { key: 'lines', label: tr('Lines'), num: true, total: 'sum' },
+          { key: 'measure', label: tr(HEAD[by]), num: true, value: (e) => { const v = lens.value(e.files); return v == null ? null : Math.round(v); } },
+        ]} />
       </details>
     </div>
   );
 }
 
 const HEAD = { risk: 'Risk, out of 100', covered: 'Lines covered (%)', tested: 'Code with a test (%)', changes: 'Changes' };
-const figure = (v) => (v == null ? '—' : num(Math.round(v)));
 
 /** Never so strong that the name written on it cannot be read. Nothing known is no colour at all. */
 const shade = (by, part) => (part == null ? 'transparent' : accentRgb(COLOUR[by], 0.06 + 0.42 * Math.sqrt(Math.min(1, Math.max(0, part)))));

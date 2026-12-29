@@ -8,7 +8,7 @@ import { Resource } from '../components/Resource.jsx';
 import { AGENT_META, PageHeader } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Period, { DAY, usePeriod } from '../components/Period.jsx';
-import { SavedTable } from '../components/Saved.jsx';
+import Table from '../components/table/Table.jsx';
 import { t as tr } from '../i18n.js';
 
 const LAST = 40;
@@ -82,37 +82,18 @@ function RunFigures({ s }) {
   );
 }
 
+const shareOf = (a) => (a.applied + a.rejected ? percent(a.applied, a.applied + a.rejected) : null);
+
 function Agents({ agents }) {
   return (
     <Panel title={tr('Proposals of the agents started one by one')}>
-      <SavedTable name={tr('Proposals of the agents started one by one')}>
-        <table className="table min-w-[480px]">
-          <thead>
-            <tr>
-              <th>{tr('Agent')}</th>
-              <th className="num">{tr('Proposals')}</th>
-              <th className="num">{tr('Accepted')}</th>
-              <th className="num">{tr('Refused')}</th>
-              <th className="num">{tr('Accepted, out of those decided')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...agents].sort((a, b) => b.proposals - a.proposals).map((a) => {
-              const decided = a.applied + a.rejected;
-              const share = decided ? percent(a.applied, decided) : null;
-              return (
-                <tr key={a.agentId}>
-                  <td><Icon name={AGENT_META[a.agentId]?.icon} /> {a.agentId}</td>
-                  <td className="num">{num(a.proposals)}</td>
-                  <td className="num">{num(a.applied)}</td>
-                  <td className="num">{num(a.rejected)}</td>
-                  <td className="num"><span className={TONE_TEXT[tone(share, 50, 25)]}>{share == null ? '—' : `${share}%`}</span></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </SavedTable>
+      <Table id="proposers" name={tr('Proposals of the agents started one by one')} rows={agents} rowKey={(a) => a.agentId} columns={[
+        { key: 'agentId', label: tr('Agent'), main: true, filter: 'text', render: (a) => <><Icon name={AGENT_META[a.agentId]?.icon} /> {a.agentId}</> },
+        { key: 'proposals', label: tr('Proposals'), num: true, total: 'sum' },
+        { key: 'applied', label: tr('Accepted'), num: true, total: 'sum' },
+        { key: 'rejected', label: tr('Refused'), num: true, total: 'sum' },
+        { key: 'share', label: tr('Accepted, out of those decided'), num: true, value: shareOf, render: (a) => <span className={TONE_TEXT[tone(shareOf(a), 50, 25)]}>{shareOf(a) == null ? '—' : `${shareOf(a)}%`}</span> },
+      ]} />
     </Panel>
   );
 }

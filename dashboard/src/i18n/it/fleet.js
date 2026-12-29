@@ -129,9 +129,8 @@ export default {
   'It cannot use tools, so an agent cannot work with it.': 'Non sa usare gli strumenti, quindi un agente non può lavorarci.',
   'taken only if you choose it: too small, or too big for this machine': 'usato solo se lo scegli tu: troppo piccolo, o troppo grande per questo computer',
   Change: 'Cambia',
-  'May use': 'Può usare', 'Uses now': 'Usa adesso', 'With any choice': 'Con qualsiasi scelta',
-  'All the ones shown': 'Tutti quelli mostrati',
-  '1 agent chosen': '1 agente scelto', '{n} agents chosen': '{n} agenti scelti',
+  'May use': 'Può usare', 'Uses now': 'Usa adesso',
+
   'Choose their models': 'Scegli i loro modelli',
   'Choose the models of {name}': 'Scegli i modelli di {name}',
   'Models of {name}': 'Modelli di {name}', 'Models of {n} agents': 'Modelli di {n} agenti',

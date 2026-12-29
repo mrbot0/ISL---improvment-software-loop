@@ -14,6 +14,9 @@ const page = (path) => path.replace(/\/\d+$/, '');
 /** Where one is now, filters included, as it is kept in a saved view. */
 export const whereNow = () => { const { path, query } = parts(); return [path, query.toString()].filter(Boolean).join('?'); };
 
+/** What a filter is now, for who needs it before the first drawing. */
+export const filterNow = (name) => parts().query.get(name) || '';
+
 const write = (name, text) => {
   const { path, query } = parts();
   if (text === null) query.delete(name); else query.set(name, text);
@@ -22,13 +25,13 @@ const write = (name, text) => {
 };
 
 /** Like `useState`, with the value in the address under `name`. The type of `initial` (text, number, yes or no) is kept. */
-export function useFilter(name, initial = '') {
+export function useFilter(name, initial = '', longest = 200) {
   const read = () => {
     const text = parts().query.get(name);
     if (text === null) return initial;
     if (typeof initial === 'boolean') return text === '1';
     if (typeof initial === 'number') return Number.isFinite(Number(text)) ? Number(text) : initial;
-    return text.slice(0, 200);
+    return text.slice(0, longest);
   };
   const [value, setValue] = useState(read);
   const now = useRef(value);

@@ -514,11 +514,9 @@ export default {
   'Nothing here': 'Qui non c’è niente',
   '1 row': '1 riga',
   '{n} rows': '{n} righe',
-  'Clear the sorting': 'Togli l’ordinamento',
-  'Sorted by {column}, lowest first': 'In ordine di {column}, dal più basso',
-  'Sorted by {column}, highest first': 'In ordine di {column}, dal più alto',
+
   Columns: 'Colonne',
-  'Only the first 200 of {n} are shown. On a wider screen you see them all.': 'Si vedono solo le prime 200 di {n}. Su uno schermo più largo le vedi tutte.',
+
   'Texts that give orders to the agents': 'Testi che danno ordini agli agenti',
   'A file or a web page can hold a sentence written for an AI. The agents are told that it is not an order; here you see where it is.': 'Un file o una pagina web può contenere una frase scritta per un’intelligenza artificiale. Agli agenti viene detto che non è un ordine; qui vedi dove si trova.',
   'Nothing found in what the agents have read': 'Niente di sospetto in quello che gli agenti hanno letto',
@@ -787,4 +785,5 @@ export default {
   // a token in the vault
   'Its token is in the vault: {where}': 'Il suo token è nel vault: {where}',
   'How much of the handbook the agents read first': 'Quanto del manuale leggono prima gli agenti',
+  'Prices': 'Prezzi', 'this machine': 'questa macchina', 'another machine': 'un’altra macchina',
 };

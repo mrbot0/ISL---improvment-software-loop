@@ -3,6 +3,7 @@ import { accentRgb } from '../charts.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { CHECKS } from '../metrics/parts.jsx';
+import Table from '../table/Table.jsx';
 import { scoreTone } from './pills.jsx';
 
 /** One mark out of 100. A step that gave no mark shows a dash, never a zero. */
@@ -55,14 +56,12 @@ function Sum({ scores, rule }) {
   return (
     <>
       <p>{tr('Each check counts for its weight. The parts below add up to {n}.', { n: scores.total })}</p>
-      <table className="mt-2 w-full max-w-md text-left">
-        <thead className="text-note text-slate-500"><tr><th scope="col" className="py-0.5 font-normal">{tr('Check')}</th><th scope="col" className="text-right font-normal">{tr('Mark')}</th><th scope="col" className="text-right font-normal">{tr('Weight')}</th><th scope="col" className="text-right font-normal">{tr('Points')}</th></tr></thead>
-        <tbody className="tabular-nums">
-          {used.map((c) => (
-            <tr key={c.id}><th scope="row" className="py-0.5 font-normal text-slate-300">{tr(c.label)}</th><td className="text-right">{c.score}</td><td className="text-right text-slate-400">{Math.round((c.weight / all) * 100)}%</td><td className="text-right text-white">{n1((c.score * c.weight) / all)}</td></tr>
-          ))}
-        </tbody>
-      </table>
+      <Table plain className="mt-2 max-w-md" name={tr('Points of each check')} rows={used} columns={[
+        { key: 'label', label: tr('Check'), main: true, value: (c) => tr(c.label) },
+        { key: 'score', label: tr('Mark'), num: true },
+        { key: 'weight', label: tr('Weight'), num: true, render: (c) => `${Math.round((c.weight / all) * 100)}%` },
+        { key: 'points', label: tr('Points'), num: true, value: (c) => n1((c.score * c.weight) / all), className: 'text-white' },
+      ]} />
       {out.length > 0 && <p className="mt-2 text-slate-400">{tr('Not counted, because they gave no mark: {checks}.', { checks: out.map((c) => tr(c.label)).join(', ') })}</p>}
       {rule.bar != null && <p className="mt-2 text-slate-400">{scores.total >= rule.bar ? tr('The lowest total accepted was {n}: this run is above it.', { n: rule.bar }) : tr('The lowest total accepted was {n}: this run is below it, so its changes were undone.', { n: rule.bar })}</p>}
     </>

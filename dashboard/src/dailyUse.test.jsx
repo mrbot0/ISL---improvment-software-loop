@@ -10,9 +10,8 @@ import { connectEvents } from './api.js';
 import { invalidateResource, useLook, useTheme } from './hooks.js';
 import { forgetPrefs, takePrefs } from './prefs.js';
 import { isSilent } from './quiet.js';
-import { chartImage, tableRows, toCsv } from './components/saving.js';
+import { chartImage, toCsv } from './components/saving.js';
 import { accentRgb } from './components/charts.jsx';
-import { SavedTable } from './components/Saved.jsx';
 import { Scores } from './components/runs/ScoreRing.jsx';
 import NoticeChoice, { grouped } from './components/runs/NoticeChoice.jsx';
 import { arranged } from './components/metrics/Arrange.jsx';
@@ -76,17 +75,6 @@ describe('a connection that breaks', () => {
 describe('a file to take away', () => {
   it('is a CSV that a spreadsheet reads as words, never as a formula', () => {
     expect(toCsv([['Name', 'n'], ['=HYPERLINK("x")', 3], ['-12.5', -4], ['a, "b"', null]])).toBe('﻿Name,n\r\n"\'=HYPERLINK(""x"")",3\r\n-12.5,-4\r\n"a, ""b""",\r\n');
-  });
-
-  it('has what the table says, the chosen value of a menu included, and not its buttons', () => {
-    render(
-      <SavedTable name="Models of the agents"><table><thead><tr><th>Agent</th><th>Model</th></tr></thead><tbody><tr>
-        <td>Tests <button type="button">Pin</button></td><td><select defaultValue="b"><option value="a">small</option><option value="b">big</option></select></td>
-      </tr><tr><td><button type="button">Docs</button></td><td><svg /></td></tr></tbody></table></SavedTable>,
-    );
-    expect(tableRows(screen.getByRole('table'))).toEqual([['Agent', 'Model'], ['Tests', 'big'], ['Docs', '']]);
-    fireEvent.click(screen.getByRole('button', { name: 'Save "Models of the agents" as CSV' }));
-    expect(saved[0][0]).toMatch(/^models-of-the-agents-\d{4}-\d\d-\d\d\.csv$/);
   });
 
   it('draws a chart again, with its title and nothing that could be read as a tag', () => {

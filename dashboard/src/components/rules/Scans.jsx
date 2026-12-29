@@ -1,9 +1,9 @@
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
-import DataTable from '../DataTable.jsx';
 import Icon from '../Icon.jsx';
 import { fileName, saveFile } from '../saving.js';
 import { Resource } from '../Resource.jsx';
+import Table from '../table/Table.jsx';
 import { ago, Pill, SeverityPill, Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -119,18 +119,11 @@ function Licences({ toast, canWrite }) {
               {(d.byLicence || []).slice(0, 12).map((l) => <Pill key={l.license} asIs tone={KIND[l.category] || KIND.unknown}>{l.license} × {l.count}</Pill>)}
             </div>
             {d.flagged?.length > 0 && (
-              <DataTable
-                id="licences"
-                name={tr('Licences of the dependencies')}
-                rows={d.flagged}
-                rowKey={(f, i) => `${f.name}@${f.version}:${i}`}
-                maxHeight="42vh"
-                columns={[
-                  { key: 'license', label: tr('Licence'), width: 140 },
-                  { key: 'name', label: tr('Package'), value: (f) => `${f.name}@${f.version}`, render: (f) => <span className="font-mono text-slate-300">{f.name}@{f.version}</span> },
-                  { key: 'why', label: tr('Why'), render: (f) => <span className="text-slate-400">{say(f.why)}</span> },
-                ]}
-              />
+              <Table id="licences" name={tr('Licences of the dependencies')} maxHeight="42vh" rows={d.flagged} rowKey={(f, i) => `${f.name}@${f.version}:${i}`} columns={[
+                { key: 'license', label: tr('Licence') },
+                { key: 'name', label: tr('Package'), main: true, filter: 'text', value: (f) => `${f.name}@${f.version}`, className: 'break-all font-mono' },
+                { key: 'why', label: tr('Why'), filter: 'text', value: (f) => say(f.why) },
+              ]} />
             )}
             {d.flaggedCount > (d.flagged?.length || 0) && <p className="text-note text-slate-500">{tr('Only the first {n} are listed.', { n: d.flagged.length })}</p>}
           </>

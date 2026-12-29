@@ -104,7 +104,7 @@ export default {
   /* inbox */
   'Nothing is waiting for you': 'Non c’è niente che ti aspetta', 'The fleet can go on by itself. New requests show up here as they arrive.': 'La flotta può andare avanti da sola. Le nuove richieste compaiono qui appena arrivano.',
   Open: 'Apri', 'Everything that needs a person, in one place. Sorted by urgency.': 'Tutto quello che richiede una persona, in un posto solo. In ordine di urgenza.',
-  urgent: 'urgente', soon: 'presto', 'when you can': 'quando puoi', '{n} items': '{n} voci', All: 'Tutto',
+  urgent: 'urgente', soon: 'presto', 'when you can': 'quando puoi', All: 'Tutto',
   Review: 'Revisione', Proposal: 'Proposta', Idea: 'Idea', Question: 'Domanda', 'Failed run': 'Esecuzione fallita', Manager: 'Manager', Anomaly: 'Anomalia', Incident: 'Incidente', Unreleased: 'Non rilasciato', Budget: 'Budget',
 
   /* compare */
@@ -238,7 +238,7 @@ export default {
 
   /* system and models */
   'Open sessions': 'Sessioni aperte',
- 
+
   'Without it no agent can work. Start Ollama, or choose another provider in Settings.': 'Senza, nessun agente può lavorare. Avvia Ollama, o scegli un altro fornitore in Impostazioni.',
   aligned: 'allineato',
   'Tools found': 'Strumenti trovati',
@@ -402,4 +402,13 @@ export default {
   'the strongest installed': 'il più capace installato',
   'Handbook': 'Manuale', 'what they know about languages, security and their trade': 'che cosa sanno dei linguaggi, della sicurezza e del loro mestiere',
   'All the projects': 'Tutti i progetti',
+  // the table of every page
+  'Filter by {column}': 'Filtra per {column}', '{column}, from': '{column}, dal', '{column}, to': '{column}, al', 'contains…': 'contiene…', 'Find…': 'Cerca…',
+  'Find in: {name}': 'Cerca in: {name}', 'Clear the filters': 'Togli i filtri', 'Columns and files: {name}': 'Colonne e file: {name}', 'Excel file': 'File Excel', 'CSV file': 'File CSV',
+  'the {n} most recent rows': 'le {n} righe più recenti', 'In groups by': 'A gruppi per', 'No groups': 'Nessun gruppo', 'Order': 'Ordine', 'As it comes': 'Come arriva',
+  'Keep in sight: {column}': 'Tieni in vista: {column}', 'Keep in sight': 'Tieni in vista', 'Move before: {column}': 'Sposta prima: {column}', 'Move after: {column}': 'Sposta dopo: {column}',
+  'Select all the rows shown': 'Seleziona tutte le righe mostrate', 'Width of {column}': 'Larghezza di {column}', 'Total of all': 'Totale di tutto', 'Without: {column}': 'Senza: {column}',
+  'Load more': 'Carica altre', '1 selected': '1 selezionato', '{n} selected': '{n} selezionati', 'What to do with the selected ones': 'Che cosa fare con quelli selezionati',
+  'Nothing was changed': 'Non è cambiato niente', '{n} of {m} did not go through': '{n} su {m} non sono andati a buon fine',
+  'Save as a file': 'Salva come file',
 };

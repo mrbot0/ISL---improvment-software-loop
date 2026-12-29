@@ -4,6 +4,7 @@ import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
+import Table from '../table/Table.jsx';
 import { useToast } from '../Toast.jsx';
 import { ago, Pill } from '../ui.jsx';
 import { useAction } from './useAction.js';
@@ -116,24 +117,11 @@ function Comparison({ metrics: d }) {
   const gap = d.comparison ? Math.abs(d.comparison.changeFailureRateDelta) : 0;
   return (
     <>
-      <table className="mt-3 w-full text-body">
-        <thead>
-          <tr className="text-note text-slate-500">
-            <th scope="col" className="py-1 text-left font-medium">{tr('Typical values')}</th>
-            <th scope="col" className="py-1 text-right font-medium text-info">ISL</th>
-            <th scope="col" className="py-1 text-right font-medium">{tr('People')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([label, a, b]) => (
-            <tr key={label} className="border-t border-ink-800">
-              <th scope="row" className="py-1.5 text-left font-normal text-slate-400">{label}</th>
-              <td className="text-right tabular-nums text-info">{a}</td>
-              <td className="text-right tabular-nums text-slate-300">{b}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <Table plain className="mt-3" name={tr('Typical values')} rows={rows} rowKey={(r) => r[0]} columns={[
+        { key: 'what', label: tr('Typical values'), main: true, value: (r) => r[0] },
+        { key: 'isl', label: 'ISL', num: true, value: (r) => r[1], className: 'text-info' },
+        { key: 'people', label: tr('People'), num: true, value: (r) => r[2] },
+      ]} />
       {d.comparison && (
         <p className={`mt-2 rounded px-2 py-1 text-note ${d.comparison.islIsSafer ? 'bg-good-soft text-good' : 'bg-bad-soft text-bad'}`}>
           {gap === 0

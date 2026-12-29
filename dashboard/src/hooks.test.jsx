@@ -1,6 +1,7 @@
+import { useLayoutEffect, useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { renderHook, waitFor, act } from '@testing-library/react';
-import { useResource, invalidateResource } from './hooks.js';
+import { render, renderHook, waitFor, act } from '@testing-library/react';
+import { useResource, invalidateResource, useWhenChanged } from './hooks.js';
 
 describe('useResource', () => {
   it('fetches, exposes data, and dedups concurrent callers', async () => {
@@ -31,5 +32,23 @@ describe('useResource', () => {
       invalidateResource('k3');
     });
     await waitFor(() => expect(result.current.data).toEqual({ n: 4 }));
+  });
+});
+
+describe('a form over something saved', () => {
+  function Form({ saved }) {
+    const [value, setValue] = useState(saved);
+    useLayoutEffect(() => setValue('just typed'), []); // whoever is quicker than the effects
+    useWhenChanged(saved, () => setValue(saved));
+    return <p>{value}</p>;
+  }
+
+  it('keeps what was typed as soon as it appeared, and follows what is saved later', () => {
+    const { container, rerender } = render(<Form saved="blue" />);
+    expect(container.textContent).toBe('just typed');
+    rerender(<Form saved="blue" />);
+    expect(container.textContent).toBe('just typed');
+    rerender(<Form saved="green" />);
+    expect(container.textContent).toBe('green');
   });
 });

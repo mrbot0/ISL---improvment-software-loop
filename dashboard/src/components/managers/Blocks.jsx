@@ -1,4 +1,5 @@
 import { AreaChart } from '../charts.jsx';
+import Table from '../table/Table.jsx';
 import { t as tr, getLocale } from '../../i18n.js';
 import { say } from '../../serverText.js';
 
@@ -13,7 +14,7 @@ export default function Blocks({ blocks }) {
     <section key={b.title}>
       <h3 className="text-lead font-medium text-slate-200">{say(b.title)}</h3>
       {b.hint && <p className="mt-0.5 text-body text-slate-500">{say(b.hint)}</p>}
-      <div className="mt-2">{b.kind === 'curve' ? <Curve b={b} /> : b.kind === 'table' ? <Table b={b} /> : <Facts b={b} />}</div>
+      <div className="mt-2">{b.kind === 'curve' ? <Curve b={b} /> : b.kind === 'table' ? <Rows b={b} /> : <Facts b={b} />}</div>
     </section>
   ));
 }
@@ -38,15 +39,8 @@ function Curve({ b }) {
 
 const cell = (v) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString(getLocale()) : say(v));
 
-const Table = ({ b }) => (
-  <div tabIndex={0} role="region" aria-label={say(b.title)} className="max-h-72 overflow-auto rounded-lg border border-ink-800">
-    <table className="w-full text-left text-body">
-      <thead className="sticky top-0 bg-ink-900 text-note text-slate-500"><tr>{b.columns.map((c) => <th key={c} scope="col" className="px-2.5 py-1.5 font-normal">{word(c)}</th>)}</tr></thead>
-      <tbody className="divide-y divide-ink-800">
-        {b.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={`px-2.5 py-1.5 ${j ? 'tabular-nums text-slate-400' : 'break-all text-slate-300'}`}>{cell(v)}</td>)}</tr>)}
-      </tbody>
-    </table>
-  </div>
+const Rows = ({ b }) => (
+  <Table plain name={say(b.title)} maxHeight="18rem" rows={b.rows} rowKey={(_, i) => i} columns={b.columns.map((c, j) => ({ key: `c${j}`, label: word(c), main: !j, value: (r) => r[j], render: (r) => cell(r[j]), className: j ? 'tabular-nums' : 'break-all' }))} />
 );
 
 const Facts = ({ b }) => (

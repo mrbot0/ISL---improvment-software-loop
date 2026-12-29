@@ -221,6 +221,18 @@ describe('notifications', () => {
     expect(screen.getByText('unread')).toBeTruthy();
   });
 
+  it('are taken away together, all the equal ones of a group, or kept as unread', async () => {
+    const markNotifications = vi.fn(async () => {});
+    const list = [{ ...one, id: 3, read: true }, { ...one, id: 2, read: true }, { ...one, id: 1, title: 'Another', read: true }];
+    render(<Notifications notifications={{ list, unread: 0 }} actions={{ markNotifications }} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select: A thing' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take away' })); });
+    expect(markNotifications).toHaveBeenLastCalledWith([3, 2], 'away');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all the notifications' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Keep as unread' })); });
+    expect(markNotifications).toHaveBeenLastCalledWith([3, 2, 1], 'unread');
+  });
+
   it('counts "warning" as a warning, and survives a refused "read"', async () => {
     render(<Notifications notifications={{ list: [one], unread: 1 }} actions={{ readNotifications: async () => { throw fail('no', 403); } }} />);
     expect(screen.getByRole('button', { name: /Warnings/ })).toBeTruthy();

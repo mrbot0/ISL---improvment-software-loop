@@ -83,6 +83,16 @@ describe('OnboardingTour', () => {
     expect(await screen.findByText(/Getting ISL working/)).toBeTruthy();
   });
 
+  it('asks nothing that the role of who looks may not see, and does not show them work that is not theirs', async () => {
+    apiMock.projects.mockResolvedValue({ list: [{ id: 'p1' }], access: { capabilities: ['project.read'] } });
+    apiMock.context.mockResolvedValue({ profile: null, questions: [], pending: 0 });
+    const { container } = render(<OnboardingTour />);
+    await waitFor(() => expect(apiMock.projects).toHaveBeenCalled());
+    await new Promise((r) => { setTimeout(r, 20); });
+    expect(container).toBeEmptyDOMElement();
+    for (const asked of ['context', 'knowledge', 'scope']) expect(apiMock[asked]).not.toHaveBeenCalled();
+  });
+
   it('navigates to the view a step needs', async () => {
     const onNavigate = vi.fn();
     apiMock.context.mockResolvedValue({ profile: null, questions: [], pending: 0 });

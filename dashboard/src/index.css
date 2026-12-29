@@ -436,7 +436,7 @@
   .table tbody td {
     @apply border-b border-ink-800/60 px-3 py-2 text-slate-300;
   }
-  .table tbody tr:hover td {
+  .table tbody tr:hover :is(td, th) {
     @apply bg-ink-800/40;
   }
   /* Right-align numbers and give them tabular figures so columns line up. */
@@ -446,9 +446,32 @@
     @apply text-right tabular-nums;
   }
 
+  .table tbody th {
+    @apply border-b border-ink-800/60 px-3 py-2 text-left font-normal text-slate-200;
+  }
+  .table .table-filters td { @apply border-b border-ink-700/70 bg-ink-900 px-2 py-1.5; }
+  .table .table-group th { @apply bg-ink-850 py-1.5; }
+  .table .table-total td { @apply border-b-0 border-t border-ink-700/70 px-3 py-1.5 font-medium text-slate-200; }
+  /* On a phone a row is a card: the name of each column goes beside its value, and nothing has to be scrolled sideways. */
+  @media (max-width: 639px) {
+    .table-cards, .table-cards tbody, .table-cards tfoot, .table-cards tr { @apply block; min-width: 0 !important; }
+    .table-cards thead tr:first-child { @apply sr-only; }
+    .table-cards thead, .table-cards .table-filters { @apply block; }
+    .table-cards tr { @apply relative border-b border-ink-800 px-3 py-2; }
+    /* The box to tick is beside the name, not on a line of its own. */
+    .table-cards tr:has(> .table-tick) { @apply pl-12; }
+    .table-cards tbody td, .table-cards tbody th, .table-cards tfoot td, .table-cards .table-filters td {
+      @apply flex items-baseline gap-3 border-0 bg-transparent px-0 py-0.5 text-left;
+      position: static !important;
+    }
+    .table-cards td.table-tick { position: absolute !important; @apply left-3 top-2 w-auto; }
+    .table-cards td[data-label]::before { content: attr(data-label); @apply w-28 shrink-0 text-note text-slate-500; }
+    .table-cards td:empty, .table-cards .table-total td:not([data-label]):not(:first-child) { @apply hidden; }
+  }
+
   /* Compact mode: the same layout at higher information density, for big screens. */
   :root[data-density='compact'] .card-head { @apply py-1.5; }
-  :root[data-density='compact'] .table tbody td { @apply py-1; }
+  :root[data-density='compact'] .table tbody :is(td, th) { @apply py-1; }
   :root[data-density='compact'] .stat { @apply text-title; }
 
   /* Inline status dot — smaller and calmer than a pill when it's just a state. */
