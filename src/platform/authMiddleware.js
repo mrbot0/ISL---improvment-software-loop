@@ -2,7 +2,15 @@ import { resolveKey } from './keys.js';
 import { hasRight, rightsOf } from './rights.js';
 import { resolveSession } from './users.js';
 
-export const SESSION_COOKIE = 'isl_session';
+const SESSION_COOKIE = 'isl_session';
+/** Over https: a browser takes a name that begins like this only from this very address, never from a neighbour of the same domain. */
+const SAFE_COOKIE = `__Host-${SESSION_COOKIE}`;
+export const SESSION_COOKIES = [SESSION_COOKIE, SAFE_COOKIE];
+/** Over https the plain name could be anybody's of the domain, and would sign a person in as somebody else. */
+const tokenIn = (header, { secure = false } = {}) => { const c = parseCookies(header); return c[SAFE_COOKIE] || (secure ? null : c[SESSION_COOKIE]) || null; };
+
+/** Without the spaces a browser leaves out, and only those: with one more, a name it took for another becomes ours. */
+const bare = (s) => s.replace(/^[ \t]+|[ \t]+$/g, '');
 
 /** Parse a Cookie header into a plain object (no external dependency). */
 export function parseCookies(header = '') {
@@ -10,8 +18,8 @@ export function parseCookies(header = '') {
   for (const part of String(header || '').split(';')) {
     const i = part.indexOf('=');
     if (i < 0) continue;
-    const k = part.slice(0, i).trim();
-    const v = part.slice(i + 1).trim();
+    const k = bare(part.slice(0, i));
+    const v = bare(part.slice(i + 1));
     if (!k) continue;
     // Any other program on localhost shares its cookies with this one. One that is not written like ours is
     // not a session, and it must not stop the request.
@@ -23,7 +31,7 @@ export function parseCookies(header = '') {
 /** @param {{secure?:boolean}} options  over https the cookie is never sent on a connection anybody can read */
 export function setSessionCookie(res, token, maxAgeMs, { secure = false } = {}) {
   const attrs = [
-    `${SESSION_COOKIE}=${token}`,
+    `${secure ? SAFE_COOKIE : SESSION_COOKIE}=${token}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Lax',
@@ -34,13 +42,13 @@ export function setSessionCookie(res, token, maxAgeMs, { secure = false } = {}) 
 }
 
 export function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.setHeader('Set-Cookie', SESSION_COOKIES.map((name) => `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${name === SAFE_COOKIE ? '; Secure' : ''}`));
 }
 
 /** Attach req.user (or null) from the session cookie, or from a key: then `req.key` says what it may do. Never blocks. */
 export function attachUser(req, _res, next) {
-  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-  req.sessionToken = token || null;
+  const token = tokenIn(req.headers.cookie, { secure: req.secure });
+  req.sessionToken = token;
   req.user = token ? resolveSession(token) : null;
   const byKey = req.user ? null : resolveKey(req.headers.authorization, { ip: req.ip });
   req.key = byKey?.key ?? null;
@@ -69,7 +77,7 @@ export const requireRight = (right) => function mayDo(req, res, next) {
 };
 
 /** Resolve the user behind a raw Cookie header — used to gate the WebSocket. */
-export function userFromCookieHeader(header) {
-  const token = parseCookies(header)[SESSION_COOKIE];
+export function userFromCookieHeader(header, { secure = false } = {}) {
+  const token = tokenIn(header, { secure });
   return token ? resolveSession(token) : null;
 }

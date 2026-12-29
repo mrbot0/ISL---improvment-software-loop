@@ -117,6 +117,7 @@ import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
 import { asPerson } from './core/whoAsks.js';
 import { doPart } from './iteration/campaignPart.js';
 import { startCampaigns } from './platform/campaigns.js';
+import { closePreviews } from './workbench/previews.js';
 import { fromTheMainServer, refuseNoTeam, reportToMain, socketToTheirTeam, startTeams, stopTeams, teamsWorking, toTheirTeam } from './platform/teams.js';
 import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
@@ -836,21 +837,23 @@ const httpServer = http.createServer(app);
 httpServer.keepAliveTimeout = 75_000;
 httpServer.headersTimeout = 80_000;
 const wss = new WebSocketServer({ noServer: true });
-/** Where a request that is not one of Express comes from, by the same rule about proxies. */
-const addressOf = (req) => Reflect.get(express.request, 'ip', Object.create(req, { app: { value: app } }));
+/** What Express would say of a request that is not one of its own, by the same rule about proxies: where it comes from, and if it came over https. */
+const asExpress = (req) => Object.create(express.request, { app: { value: app }, headers: { value: req.headers }, socket: { value: req.socket }, connection: { value: req.socket } });
 httpServer.on('upgrade', (req, socket, head) => {
-  if (!/^\/ws(\?|$)/.test(req.url) || !fromTheMainServer(req.headers) || !(TEAM_OF || isLetIn(addressOf(req), { through: throughAStranger(req, trustedProxies()) }))) { socket.destroy(); return; }
-  if (!socketToTheirTeam(req, socket, head)) wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  if (!/^\/ws(\?|$)/.test(req.url) || !fromTheMainServer(req.headers) || !(TEAM_OF || isLetIn(asExpress(req).ip, { through: throughAStranger(req, trustedProxies()) }))) { socket.destroy(); return; }
+  req.overHttps = asExpress(req).secure;
+  if (!socketToTheirTeam(req, socket, head, { secure: req.overHttps })) wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
 /** Who is behind a socket. A session that still has something to do first is told nothing. */
-const liveUser = (cookie) => { const user = userFromCookieHeader(cookie); return heldBack(user) ? null : user; };
+const liveUser = (ws) => { const user = userFromCookieHeader(ws.cookie, { secure: ws.overHttps }); return heldBack(user) ? null : user; };
 
 wss.on('connection', (ws, req) => {
   // Gate the live socket behind the same session cookie the REST API uses.
   ws.cookie = req.headers?.cookie;
+  ws.overHttps = req.overHttps;
   // An error in here would leave the socket open, and the heartbeat below writes to every open one.
-  try { ws.user = sameOrigin(req.headers) ? liveUser(ws.cookie) : null; } catch { ws.user = null; }
+  try { ws.user = sameOrigin(req.headers) ? liveUser(ws) : null; } catch { ws.user = null; }
   if (!ws.user) {
     try {
       ws.close(4401, 'Not authenticated');
@@ -913,7 +916,7 @@ setInterval(() => {
   // can be another one, while the socket stayed open.
   for (const ws of wss.clients) {
     if (!ws.user) continue;
-    try { ws.user = liveUser(ws.cookie); } catch { continue; /* the database is busy: ask at the next round */ }
+    try { ws.user = liveUser(ws); } catch { continue; /* the database is busy: ask at the next round */ }
     if (!ws.user) ws.close(4401, 'Not authenticated');
   }
   let payload;
@@ -994,7 +997,7 @@ function restart(why) {
   stopManagers();
   try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best-effort */ }
   const closed = new Promise((r) => { httpServer.close(r); setTimeout(r, 4000).unref(); });
-  Promise.all([closed, stopTeams()]).finally(() => process.exit(0));
+  Promise.all([closed, stopTeams(), previewsGone()]).finally(() => process.exit(0));
 }
 setInterval(() => {
   const rssMB = Math.round(process.memoryUsage().rss / 1048576);
@@ -1022,6 +1025,9 @@ httpServer.on('error', (err) => {
   console.error(`[server] listen failed: ${err?.message} — exiting for the supervisor to restart`);
   process.exit(1);
 });
+
+/** The copies that are running for somebody to open. Not longer than this: the programs are stopped in any case. */
+function previewsGone() { return new Promise((r) => { closePreviews().then(r, r); setTimeout(r, 5000).unref(); }); }
 
 const whereToListen = TEAM_OF ? [0, '127.0.0.1'] : [serverCfg.port, serverCfg.host];
 httpServer.listen(...whereToListen, () => {
@@ -1080,7 +1086,7 @@ const shutdown = () => {
   controller.stop({ persist: false });
   stopManagers();
   const closed = new Promise((r) => { httpServer.close(r); setTimeout(r, 3000).unref(); });
-  Promise.all([closed, stopTeams()]).finally(() => process.exit(0));
+  Promise.all([closed, stopTeams(), previewsGone()]).finally(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

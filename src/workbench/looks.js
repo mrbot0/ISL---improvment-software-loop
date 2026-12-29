@@ -69,6 +69,8 @@ export function interfacesOf(root) {
   return [...built, ...plain.map((dir) => ({ dir, built: false }))];
 }
 
+/** The folder with the pages of one, once it is built. */
+export const pagesOf = (root, { dir, built }) => path.join(root, dir, built ? OUT : '');
 /** Build one with its own tool, in a folder of its own. */
 export function buildInterface(root, app, { timeoutMs = 240_000 } = {}) {
   return runVerification({ worktree: root, projectDir: app, command: process.execPath, args: [vite(root, app), 'build', '--outDir', OUT, '--emptyOutDir', '--logLevel', 'error'], language: 'javascript', timeoutMs }, run);
@@ -88,17 +90,22 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 /** A page may talk to itself and to nobody else: this is code nobody has read yet. */
 const ALONE = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self'; frame-src 'self'; form-action 'self'; object-src 'none'; webrtc 'block'; sandbox allow-scripts allow-same-origin allow-forms";
 
-async function serve(folder) {
+export const typeOf = (file) => TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+/** The file at an address, only if it is really in the folder: a link in it could lead anywhere. */
+export function filesOf(folder) {
   const home = fs.realpathSync(folder);
-  /** The file at an address, only if it is really in the folder: a link in it could lead anywhere. */
-  const fileAt = (rel) => { try { const f = fs.realpathSync(path.join(home, rel)); return f.startsWith(home + path.sep) && fs.statSync(f).isFile() ? f : null; } catch { return null; } };
+  return (rel) => { try { const f = fs.realpathSync(path.join(home, rel)); return f.startsWith(home + path.sep) && fs.statSync(f).isFile() ? f : null; } catch { return null; } };
+}
+
+async function serve(folder) {
+  const fileAt = filesOf(folder);
   const server = http.createServer((req, res) => {
     res.setHeader('content-security-policy', ALONE);
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
     const file = fileAt(rel) ?? fileAt(path.join(rel, 'index.html')) ?? (path.extname(rel) || /^\/api\//.test(rel) ? null : fileAt('index.html'));
     if (!file) { res.writeHead(/^\/api\//.test(rel) ? 503 : 404).end(); return; }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': typeOf(file) });
     fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
   await new Promise((ok, no) => { server.once('error', no); server.listen(0, '127.0.0.1', ok); });

@@ -438,4 +438,9 @@ export default {
   'Choose what ISL does with the pull request.': 'Scegli che cosa fa ISL con la pull request.',
   'This connection is written in the environment of ISL: add it to the connections of the project to choose.': 'Questo collegamento è scritto nell’ambiente di ISL: per scegliere, aggiungilo ai collegamenti del progetto.',
   'this commit does not join two branches': 'questo commit non unisce due rami',
+  'an attack goes through — {0}': 'un attacco passa: {0}', 'an attack goes through — {0} (quality gate requireGreenBuild = on)': 'un attacco passa: {0} (l’avvio è obbligatorio)',
+  'they are already being tried': 'li sto già provando', 'there is no commit to try yet': 'non c’è ancora un commit da provare',
+  'this commit is not in the project': 'questo commit non è nel progetto', 'this preview is closed already': 'questa anteprima è già chiusa',
+  'There are already {0} previews open: close one first.': 'Ci sono già {0} anteprime aperte: prima chiudine una.',
+  'port {0}, where the previews of the company are, is taken by another program or by another project that ISL has open': 'la porta {0}, dove stanno le anteprime dell’azienda, è presa da un altro programma o da un altro progetto che ISL ha aperto',
 };

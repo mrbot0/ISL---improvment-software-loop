@@ -8,7 +8,7 @@ import { emit } from '../bus.js';
 import { ACTIVE_PROJECT_ID, AGENTS_ROOT, TEAM_KEY, TEAM_OF } from '../config.js';
 import { log } from '../logger.js';
 import { normalPath } from './accessPolicy.js';
-import { audit, getPlatformSetting, setPlatformSetting } from './platformDb.js';
+import { audit, getPlatformSetting, setPlatformSetting, takeLateRows } from './platformDb.js';
 import { getProject, teamsWanted } from './projects.js';
 import { isKept } from './undo.js';
 
@@ -77,6 +77,7 @@ function ended(id, t, why) {
   if (teams.get(id) !== t) return;
   teams.delete(id);
   announce(id);
+  takeLateRows();
   if (closing || t.leaving || !teamsWanted().includes(id)) return;
   const falls = [...t.falls.filter((at) => Date.now() - at < 60_000), Date.now()];
   lg.warn(`the team of ${id} stopped (${why}): it is started again`);
@@ -196,14 +197,14 @@ export function refuseNoTeam(req, res, next) {
 }
 
 /** The live connection of a page of another team. @returns {boolean} whether it was one */
-export function socketToTheirTeam(req, socket, head) {
+export function socketToTheirTeam(req, socket, head, { secure = false } = {}) {
   let id = null;
   try { id = new URL(req.url, 'http://isl').searchParams.get('project'); } catch { /* not an address: refused by who comes next */ }
   if (TEAM_OF || !id || id === ACTIVE_PROJECT_ID) return false;
   const t = teams.get(id);
   if (t?.state !== 'up') { socket.destroy(); return true; } // the page tries again
   const out = net.connect(t.port, '127.0.0.1', () => {
-    const headers = { ...passOn(req, t.key, { ip: req.socket.remoteAddress, protocol: 'http' }), connection: 'Upgrade' };
+    const headers = { ...passOn(req, t.key, { ip: req.socket.remoteAddress, protocol: secure ? 'https' : 'http' }), connection: 'Upgrade' };
     out.write(`GET ${req.url} HTTP/1.1\r\n${Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`);
     if (head.length) out.write(head);
     socket.pipe(out).pipe(socket);

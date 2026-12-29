@@ -52,7 +52,9 @@ const RULES = [
   // What an advice does may need more than this: the route asks for that too.
   [/^\/api\/managers\/advice\/[^/]+$/, 'scope.write'],
   [/^\/api\/schedule\/run-now$/, 'loop.run'],
-  [/^\/api\/flaky\/scan$/, 'loop.run'],
+  [/^\/api\/(flaky\/scan|attacks\/run|previews(\/[^/]+)?)$/, 'loop.run'],
+  [/^\/api\/attacks\/mode$/, 'governance.write'],
+  [/^\/api\/attacks\/work$/, 'backlog.write'],
   [/^\/api\/(scope|goal|kpi|schedule|writing-language|flaky|looks|control\/config)(\/|$)/, 'scope.write'],
 
   [/^\/api\/(context\/findings|compliance\/findings)\//, 'backlog.write'],
@@ -79,7 +81,7 @@ const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|control
  */
 const RECORD_READS = new RegExp('^/api/(' + [
   'projects/active', 'notifications', 'state', 'control(/.*)?',
-  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'copied-code', 'change-budget', 'mutation-check', 'auto-promote', 'review-queue', 'inbox',
+  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'copied-code', 'change-budget', 'mutation-check', 'attacks', 'auto-promote', 'review-queue', 'inbox',
   'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations(/\\d+)?', 'similar-changes', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'debt', 'flaky', 'health-index', 'reliability', 'regression/.*',

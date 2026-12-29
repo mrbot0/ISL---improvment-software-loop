@@ -11,6 +11,7 @@ import CommitPicker from '../components/ship/CommitPicker.jsx';
 import UnlandedWork from '../components/ship/UnlandedWork.jsx';
 import AutoPromote from '../components/ship/AutoPromote.jsx';
 import ChangeRequest, { heldBy } from '../components/ship/ChangeRequest.jsx';
+import { OpenPreviews, Preview } from '../components/ship/Previews.jsx';
 import RequestKeeper from '../components/ship/RequestKeeper.jsx';
 import ReleaseWatch from '../components/ship/ReleaseWatch.jsx';
 import { t as tr } from '../i18n.js';
@@ -98,6 +99,7 @@ export default function Deploy({ deploy, actions }) {
           <button type="button" onClick={verify} disabled={!!busy || !commits.length} className="btn-ghost" title={tr('Runs the tests and starts the app at the commit you chose')}>
             {busy === 'verify' ? <><Spinner /> {tr('Checking…')}</> : <><Icon name="check" /> {tr('Check it first')}</>}
           </button>
+          {commits.length > 0 && <Preview commit={selected || commits[0].sha} />}
           <button type="button" onClick={makePlan} disabled={!!busy || !d.ahead} className="btn-ghost" title={tr('Finds which commits can land without the broken ones. It works on a throwaway copy and changes nothing.')}>
             {busy === 'plan' ? <><Spinner /> {tr('Planning…')}</> : <><Icon name="plan" /> {tr('Skip the broken ones')}</>}
           </button>
@@ -112,6 +114,7 @@ export default function Deploy({ deploy, actions }) {
         {d.risk && d.ahead > 0 && <RiskNote risk={d.risk} ahead={d.ahead} onSelect={pick} />}
       </section>
 
+      <OpenPreviews />
       <RequestKeeper base={base} onChanged={refresh} />
       <ChangeRequest desk={d.changeRequest} commits={commits} at={at} base={base} onChanged={refresh} />
 

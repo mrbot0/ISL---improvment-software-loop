@@ -341,10 +341,52 @@ const auditCanonical = (r) =>
   [r.ts, r.actor ?? '', r.action, r.target ?? '', r.detail ?? ''].join(' ');
 
 const lost = (err, row) => console.error(`[record] a row could not be written: ${row.action ?? row.purpose}: ${err.message}`);
-const auditRows = patientWriter((row) => appendChained(pdb, 'audit', row, { canonical: auditCanonical, seals: 'audit_checkpoints' }), { report: lost });
-const egressRows = patientWriter((row) => appendChained(pdb, 'egress_ledger', row, { canonical: egressCanonical, seals: 'egress_checkpoints' }), { report: lost });
-/** Before leaving, what is still waiting. The database is given a few chances: after this there is nobody left to try again. */
-process.on('exit', () => { for (let tries = 0; tries < 3 && pdb.isOpen !== false && auditRows.flush() + egressRows.flush(); tries++); });
+const addAudit = (row) => appendChained(pdb, 'audit', row, { canonical: auditCanonical, seals: 'audit_checkpoints' });
+const addEgress = (row) => appendChained(pdb, 'egress_ledger', row, { canonical: egressCanonical, seals: 'egress_checkpoints' });
+const auditRows = patientWriter(addAudit, { report: lost });
+const egressRows = patientWriter(addEgress, { report: lost });
+
+/**
+ * Before leaving, what is still waiting. The database has one more chance, and a short one: whoever asked this process to
+ * leave does not wait long. What does not go in is left in a file, and the next process that opens the database writes it.
+ */
+const LEFT = /^record-late-[\w-]+\.json$/;
+process.on('exit', () => {
+  if (auditRows.rest().length + egressRows.rest().length && pdb.isOpen !== false) {
+    try { pdb.exec('PRAGMA busy_timeout = 1000'); auditRows.flush(); egressRows.flush(); } catch { /* it goes in the file */ }
+  }
+  const rows = { audit: auditRows.rest(), egress: egressRows.rest() };
+  if (!rows.audit.length && !rows.egress.length) return;
+  const file = path.join(DATA_DIR, `record-late-${now()}-${process.pid}.json`);
+  try {
+    fs.writeFileSync(`${file}.part`, JSON.stringify(rows), { mode: 0o600, flush: true });
+    fs.renameSync(`${file}.part`, file);
+  } catch (err) { for (const row of [...rows.audit, ...rows.egress]) lost(err, row); }
+});
+
+/** The rows of a process that left before the database had time for them. Nobody else can write meanwhile, so they go in once. */
+export function takeLateRows() {
+  for (const name of fs.readdirSync(DATA_DIR).filter((n) => LEFT.test(n)).sort()) {
+    const file = path.join(DATA_DIR, name);
+    const taken = `${file}.taken`;
+    try { pdb.exec('BEGIN IMMEDIATE'); } catch { return; } // no time now either: they stay where they are
+    try {
+      if (fs.existsSync(file)) { // or another process has just written them
+        const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
+        rows.audit.forEach(addAudit);
+        rows.egress.forEach(addEgress);
+        fs.renameSync(file, taken);
+      }
+      pdb.exec('COMMIT');
+    } catch (err) {
+      try { pdb.exec('ROLLBACK'); } catch { /* it was undone already */ }
+      if (fs.existsSync(taken)) fs.renameSync(taken, file);
+      console.error(`[record] the rows left in ${name} could not be written: ${err.message}`);
+      continue;
+    }
+    fs.rmSync(taken, { force: true });
+  }
+}
 
 /**
  * Record a platform action. Hash-chained, so an operator with database access can still APPEND but
@@ -488,3 +530,5 @@ export function egressSummary() {
     since: row?.since || null,
   };
 }
+
+takeLateRows(); // last: it needs everything above

@@ -10,7 +10,7 @@ import { matchesAny } from '../glob.js';
 import { isCodeLanguage, languageOf } from '../languages.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
-import { verifyLocalExecution } from './workbench.js';
+import { onlyAttacks, verifyLocalExecution } from './workbench.js';
 
 /**
  * The workbench agent.
@@ -81,19 +81,23 @@ async function proposeFix({ checks, failures, sandboxRoot, diffFiles, diff, sign
     .map(([name, c]) => `[${name}] ${c.detail}\n${(c.output || '').slice(-1500)}`)
     .join('\n\n');
 
+  const opened = onlyAttacks(checks); // it starts: what is wrong is what somebody could do to it
   const system =
     'You are the workbench engineer for the project under improvement. Its stack and layout are ' +
     'whatever the boot output and the file contents below show — assume nothing else. ' +
-    'An automated iteration just changed the code and now THE APP ' +
-    'NO LONGER STARTS. Find what the change broke and fix it in ONE file. ' +
-    'You are repairing a regression, not improving anything — make the minimal edit that gets the app ' +
-    'booting again, preserving the intent of the change where you can. ' +
+    'An automated iteration just changed the code and now ' +
+    (opened
+      ? 'THE RUNNING APP LETS AN ATTACK THROUGH that it did not let through before. Find where the change opened it and close it in ONE file. ' +
+        'Make the minimal edit that closes it for every value, not only for the one that was sent, and keep what the change was for. '
+      : 'THE APP NO LONGER STARTS. Find what the change broke and fix it in ONE file. ' +
+        'You are repairing a regression, not improving anything — make the minimal edit that gets the app ' +
+        'booting again, preserving the intent of the change where you can. ') +
     'Return ONLY JSON: {"diagnosis": string, "fixable": boolean, "path": string, "new_content": string, "summary": string}. ' +
     'Never edit package.json, .env, lockfiles or migrations. If the only way to fix it is to revert the ' +
     'whole change, set fixable=false and say so in diagnosis.';
 
   const user = [
-    'BOOT FAILURE:',
+    opened ? 'THE ATTACKS THAT GO THROUGH:' : 'BOOT FAILURE:',
     bootOutput || failures.join('\n'),
     '',
     'THE CHANGE THAT CAUSED IT (diff):',
@@ -101,7 +105,7 @@ async function proposeFix({ checks, failures, sandboxRoot, diffFiles, diff, sign
     '',
     context ? `CURRENT FILE CONTENT:\n${context}` : '',
     '',
-    'Diagnose what broke the boot and return the complete fixed content of the ONE file that needs to change.',
+    `Diagnose what ${opened ? 'let them through' : 'broke the boot'} and return the complete fixed content of the ONE file that needs to change.`,
   ].join('\n');
 
   const { data } = await llmGate.run(() => llmJson({ purpose: 'workbench', system, user, temperature: 0.2, schema: REPAIR, signal }), signal);
@@ -121,7 +125,7 @@ export async function healBoot({ sandboxRoot, iterationId, diff, diffFiles = [],
   for (let attempt = 1; attempt <= MAX_ATTEMPTS && !result.ok; attempt++) {
     if (signal?.aborted) throw new Error('interrupted');
     emit('workbench.healing', { iterationId, attempt, max: MAX_ATTEMPTS });
-    lg.info(`the app does not boot — repair attempt ${attempt}/${MAX_ATTEMPTS}`, { runId: iterationId });
+    lg.info(`${onlyAttacks(result.checks) ? 'an attack goes through' : 'the app does not boot'} — repair attempt ${attempt}/${MAX_ATTEMPTS}`, { runId: iterationId });
 
     let fix;
     try {
