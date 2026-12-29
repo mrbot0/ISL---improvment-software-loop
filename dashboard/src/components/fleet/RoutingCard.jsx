@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../../api.js';
-import { invalidateResource, useResource } from '../../hooks.js';
+import { invalidateResource, useResource, useWhenChanged } from '../../hooks.js';
 import { Resource } from '../Resource.jsx';
 import Switch from './Switch.jsx';
 import { t as tr } from '../../i18n.js';
@@ -31,7 +31,7 @@ function Routing({ config, agents, models, toast }) {
   const saved = JSON.stringify(formOf(config));
   const [form, setForm] = useState(() => JSON.parse(saved));
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setForm(JSON.parse(saved)); }, [saved]);
+  useWhenChanged(saved, () => setForm(JSON.parse(saved)));
   const dirty = JSON.stringify(form) !== saved;
   const nameOf = (id) => agents.find((a) => a.id === id)?.name || id;
   // An agent in the list that is no longer in the project must stay visible, or it could not be removed.

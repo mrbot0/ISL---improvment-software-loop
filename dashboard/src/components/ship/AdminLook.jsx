@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { SURFACES, coloursFor, wear } from '../../companyLook.js';
-import { useResource } from '../../hooks.js';
+import { useResource, useWhenChanged } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
@@ -26,7 +26,7 @@ function Editor({ saved, onSaved }) {
   const [busy, run] = useAction();
   const toast = useToast();
   const file = useRef(null);
-  useEffect(() => { setName(saved.name ?? ''); setColor(saved.color); setLogo(saved.logo); setPlate(saved.plate); }, [saved]);
+  useWhenChanged(JSON.stringify(saved), () => { setName(saved.name ?? ''); setColor(saved.color); setLogo(saved.logo); setPlate(saved.plate); });
   const good = !color || /^#[0-9a-f]{6}$/i.test(color);
 
   const save = async (body, said) => { const now = await run('save', () => api.saveLook(body)); if (now) { toast(said, { type: 'success' }); onSaved(now); } };

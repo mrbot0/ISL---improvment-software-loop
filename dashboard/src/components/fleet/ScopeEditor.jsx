@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useWhenChanged } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import { tradeOf } from './trades.js';
 
@@ -19,7 +20,7 @@ export default function ScopeEditor({ agent, onSave }) {
   const [busy, setBusy] = useState(false);
   // By content, not by object: the agents are read again at every event, and starting over each time
   // threw away what the operator was typing.
-  useEffect(() => { setForm(JSON.parse(saved)); }, [saved]);
+  useWhenChanged(saved, () => setForm(JSON.parse(saved)));
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const dirty = JSON.stringify(form) !== saved;
