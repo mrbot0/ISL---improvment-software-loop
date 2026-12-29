@@ -11,6 +11,7 @@ import { seal, unseal } from '../platform/secretBox.js';
 import { takeOut } from '../platform/undo.js';
 import { git } from '../sandbox/worktree.js';
 import { followRequests, leaveRequests } from '../deploy/changeRequests.js';
+import { forgetRequest } from '../deploy/requestDb.js';
 import { isIn, isOut } from '../deploy/deploymentsDb.js';
 import { followPages } from './companyPages.js';
 import { errorReport } from './errorReport.js';
@@ -54,6 +55,7 @@ registerSchema(() => {
     requests    INTEGER NOT NULL DEFAULT 0, -- open a pull request and follow what is said about it
     push        INTEGER NOT NULL DEFAULT 0, -- send the branch of the agents there
     pushed      TEXT,                      -- the last commit sent: nothing else is ever overwritten
+    keep        TEXT NOT NULL DEFAULT 'look', -- what ISL does by itself with the pull request: look | bring | merge
     ask         INTEGER NOT NULL DEFAULT 0, -- a person reads each report before it becomes work
     least       INTEGER,                   -- how many times in a day an error happens before it counts
     watch       INTEGER NOT NULL DEFAULT 1, -- count the errors after each release
@@ -84,7 +86,7 @@ registerSchema(() => {
 /* ------------------------------- the connections ------------------------------- */
 
 const rowToTracker = (r) => ({
-  id: r.id, kind: r.kind, site: r.site, place: r.place, user: r.person, label: r.label, close: !!r.close, requests: !!r.requests, push: !!r.push, ask: !!r.ask,
+  id: r.id, kind: r.kind, site: r.site, place: r.place, user: r.person, label: r.label, close: !!r.close, requests: !!r.requests, push: !!r.push, ask: !!r.ask, keep: r.keep ?? 'look',
   ...(KINDS[r.kind]?.errors ? { least: r.least ?? LEAST, watch: !!r.watch } : {}), enabled: !!r.enabled, lastAt: r.last_at, lastAnswer: r.last_answer, tokenLost: !!r.token && unseal(r.token) === null,
 });
 export function listTrackers() { try { return db.prepare('SELECT * FROM trackers ORDER BY id').all().map(rowToTracker); } catch { return []; } }
@@ -143,8 +145,9 @@ export async function changeTracker(id, patch = {}) {
   const moved = patch.site !== undefined && String(patch.site).replace(/\/+$/, '') !== r.site;
   const t = await checkedConnection({ ...next, token: patch.token || (moved ? '' : unseal(r.token)) });
   const found = await tried(t);
-  db.prepare('UPDATE trackers SET site = ?, place = ?, person = ?, token = ?, label = ?, close = ?, requests = ?, push = ?, ask = ?, least = ?, watch = ?, pushed = CASE WHEN place = ? AND site = ? THEN pushed END, last_answer = NULL WHERE id = ?')
-    .run(t.site, t.place, t.user, seal(t.token), t.label, +t.close, +t.requests, +t.push, +!!t.ask, t.least, +t.watch, t.place, t.site, r.id);
+  db.prepare("UPDATE trackers SET site = ?, place = ?, person = ?, token = ?, label = ?, close = ?, requests = ?, push = ?, ask = ?, least = ?, watch = ?, pushed = CASE WHEN place = ? AND site = ? THEN pushed END, keep = CASE WHEN place = ? AND site = ? THEN keep ELSE 'look' END, last_answer = NULL WHERE id = ?")
+    .run(t.site, t.place, t.user, seal(t.token), t.label, +t.close, +t.requests, +t.push, +!!t.ask, t.least, +t.watch, t.place, t.site, t.place, t.site, r.id);
+  if (t.place !== r.place || t.site !== r.site) forgetRequest(r.id);
   if (KINDS[t.kind].changes && (t.place !== r.place || t.site !== r.site)) leaveRequests(r.id);
   if (KINDS[t.kind].pages && (t.place !== r.place || t.site !== r.site || t.user !== r.person)) {
     forgetPages(r.id);
@@ -185,6 +188,7 @@ export function changeDesk() {
 /** What counts the errors of the running application, for who looks at a release. `lost`: why one cannot be asked. */
 export const errorSources = () => listTrackers().filter((t) => t.enabled && t.watch).map((t) => { try { return withToken(rowOf(t.id)); } catch (err) { return { ...t, lost: err.message }; } });
 export const notePushed = (id, sha) => db.prepare('UPDATE trackers SET pushed = ? WHERE id = ?').run(sha, id);
+export const noteKeep = (id, keep) => db.prepare('UPDATE trackers SET keep = ? WHERE id = ?').run(keep, id);
 export const noteAnswer = (id, answer) => db.prepare('UPDATE trackers SET last_at = ?, last_answer = ? WHERE id = ?').run(Date.now(), answer, id);
 
 /* ----------------------------- into the backlog ----------------------------- */

@@ -89,7 +89,7 @@ touching code.
 
 ## The agents
 
-Twenty-one specialists, [a team of 87](#the-team-that-comes-with-isl), and the ones you add. They are not
+Twenty-one specialists, [a team of 88](#the-team-that-comes-with-isl), and the ones you add. They are not
 separate processes: they are **the personas the implementer puts on** depending on the task, each with its
 own objective, its own file scope and its own leaning toward strictness.
 
@@ -138,9 +138,9 @@ speaks of it is told what is already known. Searching the web can be switched of
 
 ### The team that comes with ISL
 
-Beside those twenty-one, every project has a team of 87, and no two of them do the same work:
+Beside those twenty-one, every project has a team of 88, and no two of them do the same work:
 
-- **41 were written for ISL**, for work nobody did: payments, search, background jobs, language models, data of one customer
+- **42 were written for ISL**, for work nobody did: payments, search, background jobs, language models, data of one customer
   that must not reach another, and so on. Four of them [look online](#the-four-that-look-online) for all the others. Each one is a file in [`src/agents/ours`](src/agents/ours);
 - **46 come from [Agentic Virtual Team](https://github.com/mrbot0/ClaudeDev)**, an MIT plugin for
   [Claude Code](https://claude.com/claude-code), with their skills. The plugin has 37 more: they did what an agent or a manager of ISL
@@ -154,6 +154,7 @@ There is nothing to bring in: they are there when a project is opened. Each has 
 | **Reviews** | 27 agents | Reads the changes it knows about, before the mark. It cannot write |
 | **Advises** | 23 agents | Reads the plan before anybody starts, when it is about what it knows, and answers the questions of its colleagues |
 | **Looks online** | 4 agents | Answers the questions the others and you leave to them, with the page each answer comes from. It cannot write |
+| **Joins** | 1 agent | Looks after the pull request, and settles the lines changed on both sides |
 
 Where they come into the work:
 
@@ -566,7 +567,8 @@ All of it is off until you set it up, and everything that leaves is written in a
 - **GitHub, GitLab, Azure DevOps, Jira** — reports with your label enter the backlog, and are answered and closed when the
   change is released
 - **GitHub, GitLab, Azure DevOps, Bitbucket** — one pull request for the branch of the agents: a remark on a line becomes a
-  correction
+  correction. ISL can keep it ready, by bringing in what others merged and settling the conflicts, and merge it when the
+  checks passed and nothing is in the way: you choose how much it does by itself
 - **Sentry, Datadog** — errors of the running application that happen often enough become work, with the file they are in.
   After each release their number says whether it went well, and if you want ISL undoes a bad one by itself
 - **ServiceNow** — each release has its change request: ISL opens it, waits for the approval if you want, and closes it with

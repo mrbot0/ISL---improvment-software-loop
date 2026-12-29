@@ -467,6 +467,15 @@ export const api = {
   contractDiff: (base = 'HEAD', head) => get('/api/contract/diff?' + new URLSearchParams(head ? { base, head } : { base })),
   similarChanges: (q) => get('/api/similar-changes?' + new URLSearchParams({ q })), // { query, changes }
 
+  // ── the pull request of the agents ──────────────────────────────────────────
+  request: () => get('/api/deploy/request'),
+  lookAtRequest: () => post('/api/deploy/request/look', {}),
+  openRequest: () => post('/api/deploy/request/open', {}),
+  bringIn: () => post('/api/deploy/request/bring', {}),
+  mergeRequest: () => post('/api/deploy/request/merge', {}),
+  keepRequest: (keep) => post('/api/deploy/request/mode', { keep }), // look | bring | merge
+  joinedDiff: (sha) => get(`/api/deploy/request/joined/${sha}`),
+
   // ── work that never reached the main branch ─────────────────────────────────
   unlanded: (branch) => get('/api/deploy/unlanded' + (branch ? '?' + new URLSearchParams({ branch }) : '')),
   recoveryPatch: (branch) => get('/api/deploy/recovery-patch' + (branch ? '?' + new URLSearchParams({ branch }) : '')),

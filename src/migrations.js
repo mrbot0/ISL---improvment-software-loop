@@ -79,6 +79,7 @@ export const PROJECT_STEPS = [
   ['the errors of production are counted, and a whole release can be taken back', (db) => addColumns(db, {
     trackers: { least: 'INTEGER', watch: 'INTEGER NOT NULL DEFAULT 1' }, deployments: { undoes: 'INTEGER' },
   })],
+  ['ISL can look after the pull request by itself', (db) => addColumns(db, { trackers: { keep: "TEXT NOT NULL DEFAULT 'look'" } })],
 ];
 
 /** The database shared by all the projects: people, sessions, the record. */

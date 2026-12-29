@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-28:** 362 backend modules (~65,000 lines), 49 dashboard views and 210
-components (~36,100 lines), 462 HTTP endpoints, 84 database tables, 21 improvement agents and a team of 87,
+**Scale, as of 2026-12-29:** 368 backend modules (~66,300 lines), 49 dashboard views and 211
+components (~36,300 lines), 469 HTTP endpoints, 86 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -574,7 +574,7 @@ it finds the cause, shows it with a test, corrects it.
 review — is the same for all of them and is not its to change. From then on it gets work, a manager, a model and a record
 like the others, and taking it away can be undone.
 
-**A whole team comes with ISL** (`agents/teamWork.js`): 41 agents written for it (`agents/ours/*.md`) and 46 of the plugin Agentic
+**A whole team comes with ISL** (`agents/teamWork.js`): 42 agents written for it (`agents/ours/*.md`) and 46 of the plugin Agentic
 Virtual Team, with their skills (`agents/team.json`). A project gets it when it is opened (`bringTeam`), once, and again when a
 version of ISL brings a different one: an agent somebody deleted does not come back, and one somebody rewrote keeps their words.
 The list is in the [README](README.md#the-team-that-comes-with-isl). `node tools/team.mjs "<folder of the plugin>"` writes
@@ -587,7 +587,7 @@ somebody brings in its folder, and the page says who replaces them. In a project
 person rewrote stays. What they knew stays too: `TRADE_GUIDES` and `TAKEN_OVER` give their guides to who took over.
 
 *To add one*, write a file in `agents/ours`: the head has its name, one line of description, the manager, the role (`writes`,
-`reviews`, `advises`, `researches`), the theme, and what it is called for: `files` (globs), `words` (of the title, the reason and the paths),
+`reviews`, `advises`, `researches`, `merges`), the theme, and what it is called for: `files` (globs), `words` (of the title, the reason and the paths),
 `code` (strings in the added lines, for who reviews). The body is its instructions. Projects get it when they are opened.
 
 *Where they come into the work.* Their files say what they know. `teamWork.js` says what only ISL can: which manager looks
@@ -645,6 +645,7 @@ run**: agents have no shell here, and they are told to check the same thing by r
 | **writes** | has a tool that edits | One of the agents that get work: the plan can name it, and it proposes when you run it |
 | **reviews** | says it reviews, and cannot write | Reads the changes of the others before they are marked (below) |
 | **researches** | only the four that come with ISL | Answers the questions left at the desk (§33). Sent on its own it has the web, and no tool that writes |
+| **merges** | only the pull request keeper | Chooses between lines changed on both sides when ISL joins the main branch (§33b). Sent on its own it only reads |
 | **advises** | everybody else | Reads a plan it is called for, answers `ask_colleague` from the agents of the same manager, and works when you run it |
 
 Who does not write has no tool that could: they are not offered, and they are not there if the model asks all the same. What
@@ -1737,6 +1738,33 @@ deliver it, see that ISL has something to say and when, not what. ISL sends only
 > reviewers waits too, and on GitLab one by somebody who is not at least a reporter of the project. On Bitbucket Data Center every remark on such a project waits, because whoever approves there becomes
 > a reviewer.
 
+**The pull request, looked after** (`deploy/requestKeeper.js`, *Release → Pull request*). ISL looks at it every ten minutes, and when you ask: its
+checks, whether the branches still fit together, and the other open requests. Of each of those it says which files are in
+common, whether they change the same lines, whether it moves a library to another version, whether its commits are also
+in this one, and whether this one says that it needs it (*depends on #12*).
+
+- **What is new on the main branch is brought in** on a copy. Conflicts with one right answer are settled by rules: the
+  imports of both sides, the newer of two versions of a library, the list of the package manager that goes with the
+  libraries as they are now. For the other ones the *pull request keeper* sees only the lines in question and the messages of
+  the commits; when it is not sure, or what it writes does not compile twice, the lines wait for a person. Then the tests run, and
+  no branch moves if something works less than on the main branch. Whatever a model chose goes to *Review*. Files that may
+  hold secrets never go to a model.
+- **A merge is a release**: the same rules, approvals and change request as one made here. ISL asks the service to merge the commit it looked
+  at, always with a merge commit, and then takes the result here.
+- **Somebody merged it on the site?** It arrives here too, also when many commits became one: the runs stay tied to that
+  one, what is newer is put on top of it, and the old commits stay on a branch set aside.
+- **The main branch of this computer moves only by the rules of a release**, and only for who may make one, whatever is on it:
+  a change somebody rejected here does not come back inside a commit that does not name it. When nobody asked for it,
+  every change of the agents in it also has to be one that may go out alone: otherwise it waits for a click here.
+- **You choose what it does by itself**: only look (as it starts), keep it ready, or keep it ready and merge. To merge alone it
+  wants every commit approved or of little risk, every check passed (or, where there are none, the tests of the project
+  green here), and no earlier request that changes the same lines. Where the company wants a person for every release it never does.
+- It works between one run and the next, never during one. What did not succeed is not tried again until something changes, or three hours pass.
+
+Bitbucket in the cloud cannot be told which commit to merge, so ISL looks right before asking, and does not say whether
+there are conflicts: git says it here. All this was tried against local servers that answer like the five services, not against
+the real ones.
+
 **The change request of each release** (`deploy/changeRequests.js`, *Release*). With ServiceNow connected, ISL opens the request in
 the name of the group you choose, with what goes out, who made each commit, how it was tested and how it comes back; sends
 it to who approves; follows it; and closes it with how the release really went, after it was watched: *successful*,
@@ -2073,6 +2101,9 @@ GET  /api/control/estimate            what a run would take (?improvements= &fea
 POST /api/control/waiting/clear       forget the runs waiting to start again
 GET  /api/admin/slow-requests         the addresses that took more than a second, without what was asked
 GET  /api/contract/diff?base=<ref>    what this change breaks
+GET  /api/deploy/request              the pull request of the agents, as it was at the last look; POST …/look looks now
+POST /api/deploy/request/bring        brings in the main branch there, or what was merged there; …/open opens one
+POST /api/deploy/request/merge        merges it there and here; …/mode { keep: look | bring | merge } — both need the right to release
 POST /api/deploy/promote              release; { upTo, stash, override } — override needs the right to change the rules
 POST /api/dora/:id/undo               take a whole release back, on the main branch   (the right to release)
 POST /api/projects/:id/team           give a project a team of its own; DELETE sends it home

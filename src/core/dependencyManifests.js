@@ -190,6 +190,20 @@ const READERS = [
   [/^mix\.exs$/, 'Hex', mixExs, false],
 ];
 
+/** Whether a file says which libraries a project uses (`manifest`), or was written by a package manager from that one (`lock`). */
+export function listOfLibraries(file) {
+  const name = path.posix.basename(file);
+  if (name === 'go.sum') return 'lock';
+  const r = name === 'go.mod' ? null : READERS.find(([re]) => re.test(name));
+  return name === 'go.mod' || (r && !r[3]) ? 'manifest' : r ? 'lock' : null;
+}
+
+/** What a list of libraries says, as the text it is: name and version as it was written. Nothing, when it cannot be read. */
+export function librariesIn(file, text) {
+  const r = READERS.find(([re]) => re.test(path.posix.basename(file)));
+  try { return r ? r[2](String(text).replace(/^\uFEFF/, ''), { file, files: [file] }).filter((p) => p.name) : []; } catch { return []; }
+}
+
 const TOO_BIG = 30_000_000;
 function textOf(file) {
   if (fs.statSync(file).size > TOO_BIG) throw new Error('too big');

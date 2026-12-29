@@ -136,6 +136,15 @@ export function recoveryDiff({ branch = null, maxBytes = 400_000 } = {}) {
   }
 }
 
+/** Keeps a commit under a dated name. The same day it can happen twice, and the second must not take the place of the first. */
+export function setAside(branch, sha) {
+  const name = `isl-parked/${branch.replace(/[^\w.-]+/g, '-')}-${new Date().toISOString().slice(0, 10)}`;
+  let parked = name;
+  for (let n = 2; branchExists(parked); n++) parked = `${name}-${n}`;
+  git(['branch', parked, sha]);
+  return parked;
+}
+
 /**
  * Move the work branch aside and re-cut it from the base.
  *
@@ -194,14 +203,9 @@ export function parkAndRecut({ force = false, dryRun = false } = {}) {
   const to = revParse(base());
   if (!from) return { ok: false, error: `${w} does not exist` };
 
-  // A dated name, and a counter when the same day is parked twice — overwriting the earlier ref
-  // would lose the very history this is meant to keep reachable.
-  const day = new Date().toISOString().slice(0, 10);
-  let parked = `isl-parked/${w.replace(/[^\w.-]+/g, '-')}-${day}`;
-  for (let n = 2; branchExists(parked) && n < 50; n++) parked = `isl-parked/${w.replace(/[^\w.-]+/g, '-')}-${day}-${n}`;
-
+  let parked;
   try {
-    git(['branch', parked, from]);
+    parked = setAside(w, from);
   } catch (err) {
     return { ok: false, error: `could not park the branch (${err.message}) — nothing was changed` };
   }

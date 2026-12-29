@@ -6,6 +6,7 @@ export const TRADES = {
   reviews: { group: 'They judge', one: 'Judges the changes of others', says: 'Before a change gets its mark, the ones that know what it touches read it and say what is wrong. They write nothing.' },
   advises: { group: 'They advise', one: 'Advises before the work starts', says: 'The ones a plan is about read it before any code is written. The other agents of the same manager can ask them a question, and so can you. They write nothing.' },
   researches: { group: 'They look online', one: 'Looks online for the others', says: 'The other agents leave it a question when they have a doubt, and so can you, from Online research. What it answers always has the page it comes from. It writes nothing.' },
+  merges: { group: 'They join the work', one: 'Looks after the pull request', says: 'It brings into the work of the agents what other people merged, settles the lines changed on both sides, and says what is in the way of a merge. You find it in Release.' },
 };
 export const tradeOf = (agent) => (TRADES[agent.custom?.role] ? agent.custom.role : 'writes');
 

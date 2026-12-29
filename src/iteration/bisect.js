@@ -168,10 +168,10 @@ export function startBisect(opts = {}) {
   return true;
 }
 
-/** The run whose change was taken back did not give anything: every count of what was achieved leaves it out. */
-export function markUndone(sha) {
+/** The run whose change was taken back did not give anything: every count of what was achieved leaves it out. @param {number} [by]  the run, when one commit holds the work of many */
+export function markUndone(sha, by = null) {
   try {
-    const run = Number(/\[ai-iter#(\d+)\]/.exec(git(['log', '-1', '--format=%s', sha]))?.[1]); // a commit moved to another branch has another name, and the same run
+    const run = by ?? Number(/\[ai-iter#(\d+)\]/.exec(git(['log', '-1', '--format=%s', sha]))?.[1]); // a commit moved to another branch has another name, and the same run
     db.prepare('UPDATE iterations SET rolled_back = 1 WHERE commit_sha = ? OR id = ?').run(git(['rev-parse', sha]), run || -1);
   } catch (e) { lg.warn(`the run of ${sha.slice(0, 8)} could not be marked as undone: ${e.message}`); }
 }

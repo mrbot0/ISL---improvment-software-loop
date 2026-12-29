@@ -1,4 +1,4 @@
-import { basic, byIsl, clean, enc, list, said, segments, SIGNED, speaker, toIsl } from './trackerTalk.js';
+import { basic, BLOCKED, byIsl, CHANGES_ASKED, check, clean, enc, list, said, segments, SIGNED, speaker, toIsl } from './trackerTalk.js';
 
 /**
  * The pull requests of Bitbucket, in the cloud and on a server of the company (Data Center): two programs with the same
@@ -7,6 +7,8 @@ import { basic, byIsl, clean, enc, list, said, segments, SIGNED, speaker, toIsl 
  * Bitbucket shows a comment of the page as it is written, so what ISL says is signed with a line people can read.
  */
 const sign = (text) => said(text, SIGNED);
+const colour = (state) => ({ SUCCESSFUL: 'green', INPROGRESS: 'running' }[state] ?? 'red');
+const IS = { MERGED: 'merged', OPEN: 'open' };
 const one = (kind, id, url, by, text, more = {}) => ({ key: `${kind}-${id}`, url, by, text: text.trim(), ...more });
 
 /* ------------------------------- in the cloud ------------------------------- */
@@ -19,6 +21,21 @@ const there = (t) => `/repositories/${t.place}`;
 const cloudShown = (r) => ({ number: r.id, url: r.links?.html?.href });
 
 const cloudRequests = {
+  state: async (t, number) => {
+    const r = await cloud(t, 'GET', `${there(t)}/pullrequests/${number}`);
+    const seen = r.state === 'OPEN' ? await cloud(t, 'GET', `${there(t)}/pullrequests/${number}/statuses?pagelen=100`) : null;
+    return {
+      ...cloudShown(r), title: r.title, text: r.description ?? '', is: IS[r.state] ?? 'closed', draft: !!r.draft, head: r.source?.commit?.hash, conflicts: null, // it does not say it
+      checks: list(seen?.values).map((s) => check(s.name || s.key, colour(s.state), s.url)),
+      mergedAs: r.merge_commit?.hash ?? null, missing: list(r.participants).some((p) => p.state === 'changes_requested') ? CHANGES_ASKED : null,
+    };
+  },
+  others: async (t, { base }) => list((await cloud(t, 'GET', `${there(t)}/pullrequests?state=OPEN&pagelen=50&sort=created_on&q=${enc(`destination.branch.name = "${base}" AND state = "OPEN"`)}`))?.values).filter((r) => r.destination?.branch?.name === base).map((r) => ({
+    ...cloudShown(r), title: r.title, by: r.author?.display_name, branch: r.source?.branch?.name, head: r.source?.commit?.hash, draft: !!r.draft, text: r.description ?? '', here: r.source?.repository?.full_name?.toLowerCase() === t.place.toLowerCase(),
+  })),
+  files: async (t, number) => list((await cloud(t, 'GET', `${there(t)}/pullrequests/${number}/diffstat?pagelen=100`))?.values).flatMap((f) => [...new Set([f.new?.path, f.old?.path])].filter(Boolean)),
+  // It merges what is there, whatever that is: who asks looks right before (`deploy/requestKeeper.js`).
+  merge: (t, number) => cloud(t, 'POST', `${there(t)}/pullrequests/${number}/merge`, { type: 'pullrequest', merge_strategy: 'merge_commit', close_source_branch: false }),
   find: async (t, { head, base }) => {
     const asked = enc(`source.branch.name = "${head}" AND destination.branch.name = "${base}" AND state = "OPEN"`);
     const found = list((await cloud(t, 'GET', `${there(t)}/pullrequests?state=OPEN&pagelen=50&q=${asked}`))?.values)
@@ -59,6 +76,7 @@ export const bitbucket = {
 
 const headers = (t) => ({ authorization: `Bearer ${t.token}` });
 const server = speaker({ api: (site) => `${site}/rest/api/1.0`, headers });
+const builds = speaker({ api: (site) => `${site}/rest/build-status/1.0`, headers });
 const split = (t) => { const [key, slug] = t.place.split('/'); return { key, slug }; };
 const inside = (t) => `/projects/${enc(split(t).key)}/repos/${enc(split(t).slug)}`;
 const ref = (t, branch) => ({ id: `refs/heads/${branch}`, repository: { slug: split(t).slug, project: { key: split(t).key } } });
@@ -66,6 +84,22 @@ const shown = (r) => ({ number: r.id, url: list(r.links?.self)[0]?.href });
 const fileOf = (p) => (typeof p === 'string' ? p : list(p?.components).join('/'));
 
 const serverRequests = {
+  state: async (t, number) => {
+    const r = await server(t, 'GET', `${inside(t)}/pull-requests/${number}`);
+    const open = r.state === 'OPEN';
+    const [may, seen] = open ? await Promise.all([server(t, 'GET', `${inside(t)}/pull-requests/${number}/merge`), builds(t, 'GET', `/commits/${enc(r.fromRef.latestCommit)}?limit=100`)]) : [null, null];
+    return {
+      ...shown(r), title: r.title, text: r.description ?? '', is: IS[r.state] ?? 'closed', draft: !!r.draft, head: r.fromRef?.latestCommit, conflicts: may ? !!may.conflicted : null, version: r.version,
+      checks: list(seen?.values).map((s) => check(s.name || s.key, colour(s.state), s.url)),
+      mergedAs: r.properties?.mergeCommit?.id ?? null, missing: list(r.reviewers).some((p) => p.status === 'NEEDS_WORK') ? CHANGES_ASKED : list(may?.vetoes).length ? BLOCKED : null,
+    };
+  },
+  others: async (t, { base }) => list((await server(t, 'GET', `${inside(t)}/pull-requests?state=OPEN&direction=INCOMING&order=OLDEST&at=${enc(`refs/heads/${base}`)}&limit=50`))?.values).filter((r) => r.toRef?.id === `refs/heads/${base}`).map((r) => ({
+    ...shown(r), title: r.title, by: r.author?.user?.displayName, branch: r.fromRef?.displayId, head: r.fromRef?.latestCommit, draft: !!r.draft, text: r.description ?? '',
+    here: r.fromRef?.repository?.slug === split(t).slug && r.fromRef.repository.project?.key?.toUpperCase() === split(t).key.toUpperCase(),
+  })),
+  files: async (t, number) => list((await server(t, 'GET', `${inside(t)}/pull-requests/${number}/changes?limit=500`))?.values).flatMap((c) => [c.path, c.srcPath].map(fileOf).filter(Boolean)),
+  merge: (t, number, { version }) => server(t, 'POST', `${inside(t)}/pull-requests/${number}/merge?version=${enc(version)}`, {}),
   find: async (t, { head, base }) => {
     const mine = (r) => r.fromRef?.id === `refs/heads/${head}` && r.toRef?.id === `refs/heads/${base}` && r.fromRef.repository?.slug === split(t).slug && r.fromRef.repository?.project?.key?.toUpperCase() === split(t).key.toUpperCase();
     const found = list((await server(t, 'GET', `${inside(t)}/pull-requests?state=OPEN&direction=OUTGOING&at=${enc(`refs/heads/${head}`)}&limit=50`))?.values).find(mine);
