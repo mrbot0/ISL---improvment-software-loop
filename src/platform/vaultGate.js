@@ -27,7 +27,7 @@ export async function throughTheVault(req, res, next) {
     for (const [where, name, reference] of [...named(req.body)]) {
       if (req.user.role !== 'admin') throw no(403, 'Only an administrator says which secret of the vault is used');
       if (!hasVault()) throw no(400, 'No vault is connected to ISL: write the password itself');
-      if (opensIsl(await readReference(reference))) throw no(400, 'This one opens ISL itself: it is not for a connection');
+      if (opensIsl(await readReference(reference), reference)) throw no(400, 'This one opens ISL itself: it is not for a connection');
       where[name] = pointTo(reference);
       audit('vault.used', { actor: req.user.email, target: reference, detail: { path: req.path } });
     }

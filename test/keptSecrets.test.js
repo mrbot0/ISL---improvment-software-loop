@@ -69,7 +69,22 @@ test('a name with a mistake is found at once, and what opens ISL goes nowhere', 
   assert.deepEqual(await add('vault:team/chat#uri'), [400, 'team/chat has no value called uri in the vault']);
   assert.deepEqual(await add('vault:team/../isl'), [400, 'Write where it is in the vault like vault:team/github#token']);
   assert.deepEqual(await add('vault:isl#master'), [400, 'This one opens ISL itself: it is not for a connection']);
+  vault.holds.isl.note = `the key is ${MASTER}, keep it safe`;
+  assert.deepEqual(await add('vault:isl#note'), [400, 'This one opens ISL itself: it is not for a connection'], 'not even inside something else');
+  delete vault.holds.isl.note;
   assert.equal((await add('vault:v1:0000000000000000000000000000000000000000000:team/chat#url'))[0], 400, 'nor as ISL writes it');
+});
+
+test('a secret that becomes the key of ISL after it was chosen is not sent', async () => {
+  const { sign } = vault.holds['team/chat'];
+  vault.holds['team/chat'].sign = MASTER;
+  await ask('POST', '/api/admin/secrets/read');
+  const before = heard.length;
+  const sent = await (await ask('POST', `/api/governance/webhooks/${hook.id}/test`)).json();
+  assert.deepEqual([sent.status, heard.length], ['failed', before]);
+  assert.match(sent.answer, /opens ISL itself/);
+  vault.holds['team/chat'].sign = sign;
+  await ask('POST', '/api/admin/secrets/read');
 });
 
 test('who is not an administrator cannot name a secret, not even one already in use', async () => {
@@ -139,8 +154,11 @@ test('with a new key everything is closed again, and the old one can go', async 
   fs.renameSync(path.join(data, 'secret.key'), path.join(data, 'secret.key.away'));
   assert.deepEqual(await inside(data, key, `${OPEN} ${LOOK}`), { key: { from: 'environment', before: false, file: false }, mail: 'mail password', at: 'vault:team/siem#key' });
 
+  // A key is often changed because somebody else has it: what they close with it is worth nothing here.
+  const theirs = await inside(data, key, `${OPEN} say([seal('chosen by them'), pointTo('vault:isl#master')]);`);
   const next = { ISL_SECRET_KEY: 'the second key of the company', ISL_SECRET_KEY_BEFORE: key.ISL_SECRET_KEY };
   assert.deepEqual(await inside(data, next, `${OPEN} say(closeWithTheNewKey());`), { secrets: 2, missed: [] });
+  assert.deepEqual(await inside(data, next, `${OPEN} say(${JSON.stringify(theirs)}.map((x) => unseal(x) ?? referenceIn(x)));`), [null, null], 'even while the old one is still written down');
   assert.equal((await inside(data, { ISL_SECRET_KEY: next.ISL_SECRET_KEY }, `${OPEN} ${LOOK}`)).mail, 'mail password');
   assert.deepEqual(await inside(data, { ISL_SECRET_KEY: 'a key nobody ever used' }, `${OPEN} ${LOOK}`).then(({ mail, at }) => [mail, at]), [null, null], 'and with another one nothing opens, nor is a place in the vault believed');
 });

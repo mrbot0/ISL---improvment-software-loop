@@ -316,5 +316,15 @@ export async function openEnvironment(env = process.env, { waitMs = 30_000 } = {
 }
 /** @returns {Array<{name: string, reference: string}>} */
 export const environmentInVault = (env = process.env) => String(env[OPENED] ?? '').split(' ').filter(Boolean).map((s) => ({ name: s.slice(0, s.indexOf('=')), reference: s.slice(s.indexOf('=') + 1) }));
-/** Whether this opens ISL itself, however it was written: no form may send it anywhere. */
-export const opensIsl = (value, env = process.env) => environmentInVault(env).some(({ name }) => env[name] === value);
+/**
+ * Whether this opens ISL itself: no form may send it anywhere. By its place, because without a field a secret is all it
+ * holds; and by what it is, because the same one can be written in two places, or inside a longer text.
+ */
+export function opensIsl(value, reference = null, env = process.env) {
+  const asked = reference && parseReference(reference);
+  return environmentInVault(env).some(({ name, reference: theirs }) => {
+    const { path, field } = parseReference(theirs);
+    if (asked && asked.path === path && (!asked.field || !field || asked.field === field)) return true;
+    return env[name] === value || (env[name]?.length >= 8 && value.includes(env[name]));
+  });
+}

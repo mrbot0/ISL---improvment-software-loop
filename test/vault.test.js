@@ -135,8 +135,12 @@ test('the environment is opened before anything reads it, and the code under tes
   await openEnvironment(env, { waitMs: 50 });
   assert.equal(env.ISL_SECRET_KEY, 'a master key of the company');
   assert.deepEqual(environmentInVault(env), [{ name: 'ISL_SECRET_KEY', reference: 'vault:isl#master' }, { name: 'SHOP_NAME', reference: 'vault:isl#db' }]);
-  assert.equal(opensIsl('a master key of the company', env), true);
-  assert.equal(opensIsl('something else', env), false);
+  assert.equal(opensIsl('a master key of the company', null, env), true);
+  assert.equal(opensIsl('{"master":"a master key of the company"}', null, env), true, 'nor what holds it');
+  assert.equal(opensIsl('something else', null, env), false);
+  assert.equal(opensIsl('whatever it is now', 'vault:isl', env), true, 'nor its place, whatever is there now');
+  assert.equal(opensIsl('whatever it is now', 'vault:isl#master', env), true);
+  assert.equal(opensIsl('another value of the same secret', 'vault:isl#mail', env), false);
   const seen = projectEnv({}, env);
   assert.equal(seen.PATH, '/bin');
   for (const name of ['ISL_SECRET_KEY', 'SHOP_NAME', 'VAULT_TOKEN', 'VAULT_ADDR', 'ISL_FROM_VAULT', 'IDENTITY_HEADER']) assert.ok(!(name in seen), name);

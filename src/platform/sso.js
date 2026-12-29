@@ -124,10 +124,11 @@ export const forgetTheService = () => known.clear();
 /* ------------------------------------ going there ------------------------------ */
 
 const random = () => crypto.randomBytes(32).toString('base64url');
-const box = (what) => seal(JSON.stringify({ ...what, at: Date.now() }));
+const FOR = 'on the way to the company'; // a secret that is kept somewhere is not one of these, though the same key closes both
+const box = (what) => seal(JSON.stringify({ ...what, at: Date.now() }), FOR);
 function unbox(text, lasts) {
   let it = null;
-  try { it = JSON.parse(unseal(text)); } catch { /* not ours, or another key */ }
+  try { it = JSON.parse(unseal(text, FOR)); } catch { /* not ours, or another key */ }
   return it && Date.now() - it.at < lasts ? it : null;
 }
 
