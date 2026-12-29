@@ -48,6 +48,7 @@ test('a logo is a picture, and is served as one', async () => {
   for (const [logo, why] of [
     [picture('text/html', '<svg>'), /PNG, JPEG, WebP or SVG/], [picture('constructor', 'x'), /PNG, JPEG, WebP or SVG/], ['https://example.test/logo.png', /PNG, JPEG, WebP or SVG/], [7, /PNG, JPEG, WebP or SVG/],
     [picture('image/png', '<svg></svg>'), /not the picture it says/], [picture('image/svg+xml', '<html><svg></svg></html>'), /not the picture it says/],
+    [picture('image/svg+xml', '<!---->'.repeat(40_000)), /not the picture it says/], [picture('image/svg+xml', '<!-- never closed <svg>'), /not the picture it says/],
     [picture('image/jpeg', Buffer.alloc(310 * 1024, 0xff)), /too heavy/],
   ]) { const [status, said] = await put({ logo }); assert.equal(status, 400); assert.match(said.error, why); }
   for (const color of ['red', '#12', '#12345g', '#fff;}', 7]) assert.equal((await put({ color }))[0], 400);

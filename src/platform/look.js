@@ -12,12 +12,22 @@ const KEY = 'company.look';
 const HEAVIEST = 300 * 1024;
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
 
+/** What may come before the drawing is stepped over one piece at a time, so a file made of nothing else takes no longer than its length. */
+function isDrawing(text) {
+  for (let rest = text.replace(/^\uFEFF/, '').trimStart(); ;) {
+    const end = rest.startsWith('<!--') ? '-->' : /^<(?:\?xml|!doctype)/i.test(rest) ? '>' : null;
+    if (!end) return /^<svg[\s>]/i.test(rest);
+    const at = rest.indexOf(end);
+    if (at < 0) return false;
+    rest = rest.slice(at + end.length).trimStart();
+  }
+}
 /** What a picture is, by how it begins and not by what it says it is. */
 const KINDS = {
   'image/png': (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
   'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
   'image/webp': (b) => b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP',
-  'image/svg+xml': (b) => /^\uFEFF?\s*(?:<\?xml[^>]*\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>]/i.test(b.toString('utf8')),
+  'image/svg+xml': (b) => isDrawing(b.toString('utf8', 0, 20_000)),
 };
 
 const kept = () => getPlatformSetting(KEY, null) || {};
