@@ -7,7 +7,16 @@ import path from 'node:path';
  * The handbook marks what needs a newer version. An agent that does not know the one of the project writes code that is
  * right today and does not start there. So the project's own word is read, and given together with the pages.
  */
-const VALUE = /^[\w.+\-^~<>=*|, ]{1,40}$/; // it goes in front of a model: a number, not a sentence
+/*
+ * What is found goes in front of a model, and anybody who can write a file of the project can write there: so it is a
+ * number with its comparison, or one of the few words that stand for a version. Anything else is left out, whole.
+ */
+const NUMBER = String.raw`(?:~>|~=|[<>=!]=|===|[\^~<>=])?\s?v?\d{1,4}(?:[._]\d{1,5}){0,3}(?:[._][x*])?(?:-?(?:alpha|beta|preview|rc|dev)[.\d]{0,20})?`;
+const WORD = String.raw`latest|stable|preview|nightly(?:-\d{4}-\d\d-\d\d)?|lts(?:/(?:\*|gallium|hydrogen|iron|jod|krypton))?|es(?:next|\d{1,4})|net(?:standard|coreapp)?\d{1,3}(?:\.\d)?(?:-(?:windows|android|ios|macos|maccatalyst)[\d.]{0,12})?`;
+const VALUE = new RegExp(String.raw`^(?:${NUMBER}|${WORD})(?:(?:\s?(?:,|\|\|?)\s?|\s-\s|\s)(?:${NUMBER}|${WORD})){0,4}$`, 'i');
+const LONGEST = 60;
+/** The kind of file, never its path: the name of a folder is written by others too. */
+const kindOf = (name) => /\.(?:cs|fs|vb)proj$/.exec(name)?.[0] ?? (name.startsWith('tsconfig') ? 'tsconfig.json' : name);
 const pick = (text, re) => re.exec(text)?.[1]?.trim();
 const json = (text) => { try { return JSON.parse(text); } catch { return {}; } };
 
@@ -53,8 +62,8 @@ export function declaredVersions(root, files) {
       if (!re.test(name)) continue;
       for (const [language, what, value] of read(text)) {
         const version = typeof value === 'string' ? value.trim() : '';
-        if (!VALUE.test(version) || !/\d|latest|stable|nightly|lts|esnext/i.test(version)) continue;
-        if (!out.some((o) => o.language === language && o.what === what && o.version === version)) out.push({ language, what, version, file: f });
+        if (version.length > LONGEST || !VALUE.test(version)) continue;
+        if (!out.some((o) => o.language === language && o.what === what && o.version === version)) out.push({ language, what, version, file: kindOf(name) });
       }
     }
   }
