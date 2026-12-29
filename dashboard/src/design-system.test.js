@@ -71,6 +71,12 @@ describe('the few names of the look', () => {
     expect(using(/\brounded-(?!lg|xl|full|none|[lrtb]-(?:none|lg)\b)[\w[\]]+/g)).toEqual([]);
   });
 
+  it('has one table', () => {
+    // These four are not lists of rows: a matrix, a heat map, two texts side by side, a source with its line numbers.
+    const own = ['Table.jsx', 'AdminRoles.jsx', 'CompetenceHeatmap.jsx', 'Compare.jsx', 'SchemaPanel.jsx'];
+    expect(using(/<table\b/g, (f) => !own.includes(path.basename(f)))).toEqual([]);
+  });
+
   it('keeps two widths of page', () => {
     expect(using(/mx-auto max-w-\w+ space-y-\d/g)).toEqual([]);
   });

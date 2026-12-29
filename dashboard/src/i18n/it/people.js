@@ -27,8 +27,8 @@ export default {
 
   // Admin: the list, one person
   'people, roles, menu, databases, sessions': 'persone, ruoli, menu, database, sessioni',
-  'Find a person': 'Cerca una persona', 'Kind of account': 'Tipo di account', 'Every kind': 'Tutti i tipi', 'Looks after something': 'Si occupa di qualcosa', 'Any status': 'Qualsiasi stato',
-  'looks after: {what}': 'si occupa di: {what}', 'Nobody like this': 'Nessuno così', 'Change the words or the filters.': 'Cambia le parole o i filtri.', 'Also looks after': 'Si occupa anche di',
+  'Kind of account': 'Tipo di account', 'Every kind': 'Tutti i tipi',
+  'Also looks after': 'Si occupa anche di',
   'All the people': 'Tutte le persone', 'last signed in {time}': 'ultimo accesso {time}', 'never signed in': 'mai entrata', 'second factor on': 'secondo fattore attivo', 'no second factor': 'senza secondo fattore',
   'This person may do more than you: only an administrator can change this account.': 'Questa persona può fare più di te: solo un amministratore può modificare questo account.',
   'Where they are signed in': 'Dove è collegata', 'Sign out everywhere': 'Scollega ovunque', 'Signed out there': 'Scollegata da lì', 'Nowhere now.': 'Da nessuna parte, ora.', 'What they did last': 'Le ultime cose che ha fatto',

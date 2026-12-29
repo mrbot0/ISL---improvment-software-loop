@@ -5,6 +5,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
+import Table from '../components/table/Table.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import { getLocale, t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
@@ -148,24 +149,15 @@ function SlowRequests() {
       <Fact label={tr('Answers given since it started')} value={data.answered.toLocaleString(getLocale())} />
       <Fact label={tr('Longest time without answering anybody')} value={seconds(data.longestStallMs)} />
       {data.routes.length > 0 && (
-        <div className="overflow-x-auto pt-2">
-          <table className="w-full text-left text-body">
-            <caption className="pb-1 text-left text-note text-slate-500">{tr('The last 100 answers that took more than a second. What was asked is not kept, only where.')}</caption>
-            <thead className="text-slate-500">
-              <tr>{[tr('Address'), tr('Times'), tr('On average'), tr('Slowest')].map((h, i) => <th key={h} scope="col" className={`py-1 pr-4 font-normal ${i ? 'text-right' : ''}`}>{h}</th>)}</tr>
-            </thead>
-            <tbody>
-              {data.routes.map((r) => (
-                <tr key={`${r.method} ${r.route}`} className="border-t border-ink-700/60 text-slate-300">
-                  <td className="py-1 pr-4 font-mono text-note">{r.method} {r.route}</td>
-                  <td className="py-1 pr-4 text-right tabular-nums">{r.times}</td>
-                  <td className="py-1 pr-4 text-right tabular-nums">{seconds(r.averageMs)}</td>
-                  <td className="py-1 pr-4 text-right tabular-nums">{seconds(r.slowestMs)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <p className="pb-1 pt-2 text-note text-slate-500">{tr('The last 100 answers that took more than a second. What was asked is not kept, only where.')}</p>
+          <Table plain name={tr('Speed of the server')} rows={data.routes} rowKey={(r) => `${r.method} ${r.route}`} columns={[
+            { key: 'address', label: tr('Address'), main: true, value: (r) => `${r.method} ${r.route}`, className: 'break-all font-mono text-note' },
+            { key: 'times', label: tr('Times'), num: true },
+            { key: 'averageMs', label: tr('On average'), num: true, render: (r) => seconds(r.averageMs) },
+            { key: 'slowestMs', label: tr('Slowest'), num: true, render: (r) => seconds(r.slowestMs) },
+          ]} />
+        </>
       )}
     </Block>
   );

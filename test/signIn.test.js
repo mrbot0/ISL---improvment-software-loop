@@ -97,9 +97,10 @@ async function withSecondFactor(more) {
   const p = person(more);
   const { cookie } = await login(p);
   const { body: { secret: key } } = await call('POST', '/api/auth/second-factor/start', { password: p.password }, { cookie });
-  const on = await call('POST', '/api/auth/second-factor/on', { code: codeAt(key, stepNow()) }, { cookie });
+  const code = codeAt(key, stepNow());
+  const on = await call('POST', '/api/auth/second-factor/on', { code }, { cookie });
   assert.equal(on.status, 200);
-  return { ...p, cookie, key, codes: on.body.codes };
+  return { ...p, cookie, key, turnedOnWith: code, codes: on.body.codes };
 }
 
 test('with the second factor the password is not enough, and a code is good once', async () => {
@@ -107,7 +108,7 @@ test('with the second factor the password is not enough, and a code is good once
   const first = await login(p);
   assert.deepEqual([first.status, first.body.needsCode, first.cookie], [401, true, undefined]);
   assert.equal((await login({ ...p, password: 'not this one', code: codeAt(p.key, stepNow()) })).body.needsCode, undefined, 'a wrong password says nothing about the code');
-  assert.equal((await login({ ...p, code: codeAt(p.key, stepNow()) })).status, 401, 'the code that turned it on was used');
+  assert.equal((await login({ ...p, code: p.turnedOnWith })).status, 401, 'the code that turned it on was used'); // not the one of now: thirty seconds may have passed
   const next = codeAt(p.key, stepNow() + 1);
   assert.equal((await login({ ...p, code: next })).status, 200);
   assert.equal((await login({ ...p, code: next })).status, 401);

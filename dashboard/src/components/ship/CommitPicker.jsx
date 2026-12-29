@@ -1,4 +1,3 @@
-import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 import { RISK, word } from './words.js';
 import { Pill } from '../ui.jsx';

@@ -45,7 +45,7 @@ const patch = send('PATCH');
 const del = send('DELETE');
 
 /** The query of a page of a list, with only what was asked for. */
-const page = (of) => {
+const page = (of = {}) => {
   const q = new URLSearchParams(Object.entries(of).filter(([, v]) => v)).toString();
   return q && `?${q}`;
 };
@@ -144,6 +144,7 @@ export const api = {
   preferences: () => get('/api/preferences'),
   savePreferences: (body) => put('/api/preferences', body),
   readNotifications: () => post('/api/notifications/read'),
+  markNotifications: (ids, mark) => post('/api/notifications/mark', { ids, mark }), // 'away', 'unread', or null to take the mark away
   pushDevices: () => get('/api/notifications/devices'),
   addPushDevice: (body) => post('/api/notifications/devices', body),
   changePushDevice: (id, body) => put(`/api/notifications/devices/${id}`, body),
@@ -297,7 +298,7 @@ export const api = {
   changeForwarding: (id, body) => put(`/api/admin/forwarding/${id}`, body),
   removeForwarding: (id) => del(`/api/admin/forwarding/${id}`),
   tryForwarding: (id) => post(`/api/admin/forwarding/${id}/try`),
-  audit: (limit = 200) => get('/api/admin/audit?' + new URLSearchParams({ limit })),
+  auditPage: (of) => get('/api/admin/audit/page' + page(of)), // { rows, total, next }
   adminSessions: () => get('/api/admin/sessions'),
   revokeUserSessions: (id) => post(`/api/admin/users/${id}/revoke-sessions`),
   adminSystem: () => get('/api/admin/system'),
@@ -522,11 +523,11 @@ export const api = {
   // Data egress: which models ISL may talk to, and the tamper-evident record of what it sent.
   egress: () => get('/api/governance/egress'),
   setEgress: (body) => post('/api/governance/egress', body),
-  egressLedger: (limit = 100) => get(`/api/governance/egress/ledger?limit=${limit}`),
+  egressLedger: (of) => get('/api/governance/egress/ledger' + page(of)), // { entries, total, next, chain, checkpoints }
   egressPreview: (text) => post('/api/governance/egress/preview', { text }),
   sealEgress: (note) => post('/api/governance/egress/seal', { note }),
   // Audit trail + compliance evidence packs.
-  auditTrail: (limit = 100) => get(`/api/governance/audit?limit=${limit}`),
+  auditTrail: (of) => get('/api/governance/audit' + page(of)), // { entries, total, next, chain }
   evidenceList: () => get('/api/governance/evidence'),
   evidencePack: (id) => get(`/api/governance/evidence/${id}`),
   evidenceHtmlUrl: (id) => `/api/governance/evidence/${id}?format=html`,

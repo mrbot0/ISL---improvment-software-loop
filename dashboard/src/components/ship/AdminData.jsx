@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
+import Table from '../table/Table.jsx';
 import { CardHead, Empty, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
@@ -81,7 +82,7 @@ function Tables({ db }) {
           ? (
             <>
               {answer.hidden?.length > 0 && <p role="status" className="text-note text-warn">{tr('Passwords, keys and session tokens are never shown. Left empty here: {names}.', { names: answer.hidden.join(', ') })}</p>}
-              <Grid title={answer.capped ? tr('First {n} rows', { n: answer.count }) : answer.count === 1 ? tr('1 row') : tr('{n} rows', { n: answer.count })} columns={answer.columns} rows={answer.rows} />
+              <Grid title={answer.capped ? tr('First {n} rows', { n: answer.count }) : tr('Answer')} columns={answer.columns} rows={answer.rows} />
             </>
           )
           : table
@@ -99,7 +100,7 @@ function Rows({ db, table }) {
     <Resource {...res} isEmpty={(d) => !d?.columns}>
       {(d) => (
         <>
-          <Grid title={`${table} · ${d.total === 1 ? tr('1 row') : tr('{n} rows', { n: d.total })}`} columns={d.columns.map((c) => c.name)} hidden={d.columns.filter((c) => c.hidden).map((c) => c.name)} rows={d.rows} />
+          <Grid plain title={`${table} · ${d.total === 1 ? tr('1 row') : tr('{n} rows', { n: d.total })}`} columns={d.columns.map((c) => c.name)} hidden={d.columns.filter((c) => c.hidden).map((c) => c.name)} rows={d.rows} />
           {d.total > PAGE && (
             <div className="flex items-center justify-end gap-2 text-note text-slate-500">
               <span>{tr('{from} to {to} of {n}', { from: offset + 1, to: Math.min(offset + PAGE, d.total), n: d.total })}</span>
@@ -114,22 +115,13 @@ function Rows({ db, table }) {
 }
 
 /** `hidden`: columns whose value the server never sends. It says only whether there is one. */
-function Grid({ title, columns, hidden = [], rows }) {
+function Grid({ title, columns, hidden = [], rows, plain = false }) {
   const text = (r, c) => (r[c] != null && hidden.includes(c) ? tr('hidden') : show(r[c]));
   return (
     <div className="card overflow-hidden">
       <CardHead title={title} />
       {rows.length === 0 ? <Empty title={tr('No rows')} /> : (
-        <div className="max-h-[55vh] overflow-auto" tabIndex={0} role="region" aria-label={title}>
-          <table className="table">
-            <thead><tr>{columns.map((c) => <th key={c} scope="col" className="whitespace-nowrap">{c}</th>)}</tr></thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>{columns.map((c) => <td key={c} className="max-w-[320px] truncate font-mono text-note" title={text(r, c)}>{text(r, c)}</td>)}</tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table key={columns.join()} plain={plain} keep={false} id="query" name={title} maxHeight="55vh" rows={rows} rowKey={(_, i) => i} columns={columns.map((c, i) => ({ key: `c${i}`, label: c, value: (r) => (typeof r[c] === 'number' ? r[c] : text(r, c)), render: (r) => <span className="block max-w-[320px] truncate font-mono text-note" title={text(r, c)}>{text(r, c)}</span> }))} />
       )}
     </div>
   );

@@ -7,7 +7,7 @@ import { Panel, TONE_PILL, TONE_TEXT, num, tone, when } from '../components/metr
 import { LETTER, cash, hours, time } from '../components/metrics/worth.js';
 import Period, { usePeriod } from '../components/Period.jsx';
 import { Resource } from '../components/Resource.jsx';
-import { SavedTable } from '../components/Saved.jsx';
+import Table from '../components/table/Table.jsx';
 import { useAction, useDraft } from '../components/rules/hooks.js';
 import { Field, SaveButton } from '../components/rules/parts.jsx';
 import { PageHeader } from '../components/ui.jsx';
@@ -76,31 +76,17 @@ const Key = ({ accent, children }) => <span className="inline-flex items-center 
 function ByProject({ d }) {
   return (
     <Panel title={tr('Project by project')}>
-      <SavedTable name={tr('Economic return')}>
-        <table className="table min-w-[760px]">
-          <thead>
-            <tr>
-              <th scope="col">{tr('Project')}</th>
-              {['Changes kept', 'Undone', 'Hours saved', 'Worth', 'Cost', 'For each change', 'Health', 'Debt'].map((h) => <th key={h} scope="col" className="text-right">{tr(h)}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {d.projects.map((p) => (
-              <tr key={p.id} className="tabular-nums [&>td]:text-right">
-                <th scope="row" className="!text-left font-medium text-slate-200">{p.name}</th>
-                <td>{num(p.landed)}</td>
-                <td>{num(p.undone)}</td>
-                <td>{hours(p.hours)}</td>
-                <td>{cash(p.value, d.currency)}</td>
-                <td>{cash(p.cost, d.currency)}{p.unpriced > 0 && <span title={tr('Some calls went to models without a price')}> +?</span>}</td>
-                <td>{p.costPerChange == null ? '—' : cash(p.costPerChange, d.currency)}</td>
-                <td><Moved now={p.health} before={p.healthBefore} /></td>
-                <td>{p.debt ? <Owed debt={p.debt} currency={d.currency} /> : <span className="text-slate-500">{tr('not counted yet')}</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </SavedTable>
+      <Table id="returns" name={tr('Economic return')} rows={d.projects} columns={[
+        { key: 'name', label: tr('Project'), main: true, filter: 'text' },
+        { key: 'landed', label: tr('Changes kept'), num: true, total: 'sum' },
+        { key: 'undone', label: tr('Undone'), num: true, total: 'sum' },
+        { key: 'hours', label: tr('Hours saved'), num: true, total: 'sum', render: (p) => hours(p.hours), format: hours },
+        { key: 'value', label: tr('Worth'), num: true, total: 'sum', render: (p) => cash(p.value, d.currency), format: (n) => cash(n, d.currency) },
+        { key: 'cost', label: tr('Cost'), num: true, total: 'sum', render: (p) => <>{cash(p.cost, d.currency)}{p.unpriced > 0 && <span title={tr('Some calls went to models without a price')}> +?</span>}</>, format: (n) => cash(n, d.currency) },
+        { key: 'costPerChange', label: tr('For each change'), num: true, render: (p) => (p.costPerChange == null ? '—' : cash(p.costPerChange, d.currency)) },
+        { key: 'health', label: tr('Health'), num: true, render: (p) => <Moved now={p.health} before={p.healthBefore} /> },
+        { key: 'debt', label: tr('Debt'), num: true, value: (p) => p.debt?.minutes ?? null, render: (p) => (p.debt ? <Owed debt={p.debt} currency={d.currency} /> : <span className="text-slate-500">{tr('not counted yet')}</span>) },
+      ]} />
     </Panel>
   );
 }

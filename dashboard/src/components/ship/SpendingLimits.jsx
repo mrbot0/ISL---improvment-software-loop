@@ -11,6 +11,7 @@ import { useDraft } from '../rules/hooks.js';
 import { count, money } from '../rules/amounts.js';
 import { Field, Note, Panel, SaveButton } from '../rules/parts.jsx';
 import Chips from '../runs/Chips.jsx';
+import Table from '../table/Table.jsx';
 import { useAction } from './useAction.js';
 
 const OF = { person: 'Person', group: 'Group', project: 'Project' };
@@ -102,12 +103,12 @@ function WhoUsed({ data }) {
         <Chips label={tr('Period')} value={period} onChange={setPeriod} options={[{ id: 'day', label: tr('Today') }, { id: 'month', label: tr('This month') }]} />
       </div>
       {!rows.length ? <p className="text-body text-slate-500">{tr('Nothing was used yet.')}</p> : (
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead><tr><th scope="col">{tr('Who')}</th><th scope="col" className="num">{tr('Calls')}</th><th scope="col" className="num">{tr('Tokens')}</th>{data.anyPrice && <th scope="col" className="num">{tr('Cost')}</th>}</tr></thead>
-            <tbody>{rows.map((r) => <tr key={r.person ?? '-'}><td>{nameOf(r)}</td><td className="num">{count(r.calls)}</td><td className="num">{count(r.tokens)}</td>{data.anyPrice && <td className="num">{r.unpriced >= r.calls ? '—' : money(r.cost, data.currency)}</td>}</tr>)}</tbody>
-          </table>
-        </div>
+        <Table id="used" name={tr('Who used what')} rows={rows} rowKey={(r) => r.person ?? '-'} columns={[
+          { key: 'who', label: tr('Who'), main: true, value: nameOf },
+          { key: 'calls', label: tr('Calls'), num: true, total: 'sum' },
+          { key: 'tokens', label: tr('Tokens'), num: true, total: 'sum' },
+          data.anyPrice && { key: 'cost', label: tr('Cost'), num: true, total: 'sum', value: (r) => (r.unpriced >= r.calls ? null : r.cost), render: (r) => (r.unpriced >= r.calls ? '—' : money(r.cost, data.currency)), format: (n) => money(n, data.currency) },
+        ]} />
       )}
     </div>
   );

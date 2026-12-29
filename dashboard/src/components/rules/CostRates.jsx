@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import { Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { useAction } from './hooks.js';
+import Table from '../table/Table.jsx';
 import { Field } from './parts.jsx';
 
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF'];
@@ -38,21 +39,12 @@ export default function CostRates({ rates, used, toast, onSaved, onClose }) {
         <select className="input w-28" value={currency} onChange={(e) => setCurrency(e.target.value)}>{[...new Set([...CURRENCIES, currency])].map((c) => <option key={c} value={c}>{c}</option>)}</select>
       </Field>
       {rows.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead><tr><th scope="col">{tr('Model')}</th><th scope="col">{tr('Text sent, per million')}</th><th scope="col">{tr('Text received, per million')}</th></tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.model}>
-                  <td className="break-all">{r.model}</td>
-                  {[['in', 'Price of the text sent to {model}'], ['out', 'Price of the text received from {model}']].map(([k, label]) => (
-                    <td key={k}><input type="number" min="0" step="any" className="input w-28" aria-label={tr(label, { model: r.model })} value={r[k]} onChange={(e) => set(r.model, { [k]: e.target.value })} /></td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table plain name={tr('Prices')} rows={rows} rowKey={(r) => r.model} columns={[
+          { key: 'model', label: tr('Model'), main: true, className: 'break-all' },
+          ...[['in', 'Text sent, per million', 'Price of the text sent to {model}'], ['out', 'Text received, per million', 'Price of the text received from {model}']].map(([k, head, label]) => ({
+            key: k, label: tr(head), render: (r) => <input type="number" min="0" step="any" className="input w-28" aria-label={tr(label, { model: r.model })} value={r[k]} onChange={(e) => set(r.model, { [k]: e.target.value })} />,
+          })),
+        ]} />
       )}
       <div className="flex flex-wrap items-end gap-2">
         <Field label={tr('Another model')} className="min-w-0 flex-1 basis-44"><input className="input" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} /></Field>

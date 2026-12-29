@@ -103,7 +103,7 @@ describe('the agents', () => {
 
 describe('which models an agent may use', () => {
   const page = () => render(<Models toast={toast} agents={VIEW_PROPS.agents} />);
-  const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getByRole('rowheader').querySelector('.font-medium').textContent);
+  const names = () => screen.getAllByRole('rowheader').map((h) => h.querySelector('.font-medium').textContent);
 
   it('says for each what it may use, what it uses now and why', async () => {
     const { container } = page();
@@ -116,9 +116,9 @@ describe('which models an agent may use', () => {
 
   it('chooses for many together, and only among models an agent can work with', async () => {
     page();
-    fireEvent.click(await screen.findByRole('checkbox', { name: /^docs/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /^security/ }));
-    expect(screen.getByText('2 agents chosen')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select: docs' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select: security' }));
+    expect(screen.getByText('2 selected')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Choose their models' }));
     const box = screen.getByRole('dialog', { name: 'Models of 2 agents' });
     // They do not have the same choice now, so none is shown as theirs.
@@ -131,9 +131,9 @@ describe('which models an agent may use', () => {
     expect(within(box).getByText(/leaves this machine/)).toBeTruthy();
     expect(await axe(box, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
     fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.chooseModels).toHaveBeenCalledWith({ agents: ['docs', 'security'], way: 'among', models: ['qwen3.6', 'big:480b-cloud'] }));
+    await waitFor(() => expect(api.chooseModels).toHaveBeenCalledWith({ agents: ['security', 'docs'], way: 'among', models: ['qwen3.6', 'big:480b-cloud'] }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.queryByText('2 agents chosen')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull());
   });
 
   it('keeps the choice open when the server refuses it', async () => {
@@ -149,12 +149,14 @@ describe('which models an agent may use', () => {
   });
 
   it('finds the agents that have a choice of yours', async () => {
+    history.replaceState(null, '', '#/models?agents=way%3Aamong');
     page();
     await screen.findByRole('rowheader', { name: /^docs/ });
-    fireEvent.change(screen.getByRole('combobox', { name: 'May use' }), { target: { value: 'among' } });
+    expect(screen.getByRole('combobox', { name: 'Filter by May use' })).toHaveValue('among');
     expect(names()).toEqual(['docs']);
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nobody' } });
+    fireEvent.change(screen.getAllByRole('searchbox')[0], { target: { value: 'nobody' } });
     expect(screen.getByText('No agent like this')).toBeTruthy();
+    history.replaceState(null, '', '#/models');
   });
 });
 

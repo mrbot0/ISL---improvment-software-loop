@@ -22,18 +22,6 @@ export function toCsv(rows) {
   return `﻿${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }
 
-/** What a table on the page says. A button counts only where there is nothing else to read, as in a name one can press. */
-export function tableRows(table) {
-  const read = (el, buttons) => [...el.childNodes].map((n) => {
-    if (n.nodeType === 3) return n.textContent;
-    if (n.nodeName === 'SELECT') return n.selectedOptions[0]?.textContent || '';
-    if (n.nodeName === 'INPUT') return n.type === 'checkbox' ? '' : n.value;
-    return n.nodeName === 'svg' || (n.nodeName === 'BUTTON' && !buttons) ? '' : read(n, buttons);
-  }).join(' ');
-  const words = (td) => (read(td, false).trim() || read(td, true)).replace(/\s+/g, ' ').trim();
-  return [...table.querySelectorAll('tr')].map((tr) => [...tr.children].map(words)).filter((r) => r.some(Boolean));
-}
-
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** The colours of the page are names; an image needs what they are worth now. */

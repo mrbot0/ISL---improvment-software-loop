@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import { invalidateResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import { takePrefs, usePref } from '../../prefs.js';
+import Dialog from '../Dialog.jsx';
 import { useAction, useDraft, useRights } from '../rules/hooks.js';
 import { Check, Field, Panel, SaveButton, State } from '../rules/parts.jsx';
 import { Spinner } from '../ui.jsx';
@@ -56,6 +57,39 @@ export function GivenTo({ item, duty, user, toast }) {
         </form>
       )}
     </div>
+  );
+}
+
+/** The same for many changes at once: only who can decide all of them is in the list. */
+export function GiveTogether({ items, duty, user, onClose, onGive }) {
+  const [to, setTo] = useState('');
+  const [hours, setHours] = useState(duty?.hours ?? 48);
+  const [busy, setBusy] = useState(false);
+  const able = (duty?.people || []).filter((p) => items.every((i) => i.couldDecide?.includes(p.id)));
+  const nameOf = (p) => (p.id === user?.id ? tr('{name} (you)', { name: p.name }) : p.away ? tr('{name} (away now)', { name: p.name }) : p.name);
+  return (
+    <Dialog wide title={items.length === 1 ? tr('Give 1 change to somebody') : tr('Give {n} changes to somebody', { n: items.length })} onClose={onClose}>
+      {!able.length ? (
+        <>
+          <p className="mt-2 text-body text-slate-400">{tr('Nobody can decide all of these. Select fewer: who started a change cannot decide it.')}</p>
+          <div className="mt-4 flex justify-end"><button type="button" className="btn-ghost" onClick={onClose}>{tr('Close')}</button></div>
+        </>
+      ) : (
+        <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); setBusy(true); onGive({ to, hours: Number(hours) }, able.find((p) => p.id === to).name); }}>
+          <Field label={tr('Who decides')}>
+            <select data-autofocus className="input" value={to} onChange={(e) => setTo(e.target.value)}>
+              <option value="" disabled>{tr('Choose')}</option>
+              {able.map((p) => <option key={p.id} value={p.id}>{nameOf(p)}</option>)}
+            </select>
+          </Field>
+          <Field label={tr('Time to decide')}><select className="input" value={hours} onChange={(e) => setHours(e.target.value)}><Times value={duty?.hours} /></select></Field>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
+            <button type="submit" className="btn-primary" disabled={busy || !to}>{busy && <Spinner />}{tr('Give it')}</button>
+          </div>
+        </form>
+      )}
+    </Dialog>
   );
 }
 

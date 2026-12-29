@@ -9,13 +9,26 @@ import { getUserPrefs } from './platformDb.js';
  *
  * Reading is always "up to here", so one number for each person is enough. `notifications.read` stays, and means
  * that somebody has read it: the clean-up may delete those.
+ *
+ * On top of that number a person can put some aside, or keep them as not read. Both are only theirs.
  */
 registerSchema(() => db.exec(`
 CREATE TABLE IF NOT EXISTS notification_reads (
   user_id TEXT PRIMARY KEY,
   up_to   INTEGER NOT NULL,
   ts      INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notification_marks (
+  user_id   TEXT NOT NULL,
+  notice_id INTEGER NOT NULL,
+  mark      TEXT NOT NULL,         -- 'away': out of this person's list; 'unread': to come back to
+  PRIMARY KEY (user_id, notice_id)
 );`));
+
+const MARKS = ['away', 'unread'];
+/** The notices of one person: `me` goes in twice. */
+const MINE = "(for_user IS NULL OR for_user = ?) AND id NOT IN (SELECT notice_id FROM notification_marks WHERE user_id = ? AND mark = 'away')";
+const fail = (message) => Object.assign(new Error(message), { status: 400 });
 
 /** Who has no mark of their own yet starts from what was already read by somebody. */
 const readUpTo = (userId) => db.prepare('SELECT up_to FROM notification_reads WHERE user_id = ?').get(String(userId ?? ''))?.up_to
@@ -28,11 +41,12 @@ export function noticesFor(user, limit = 30) {
   const upTo = readUpTo(user?.id);
   const muted = mutedBy(user?.id);
   const me = String(user?.id ?? '');
-  const list = db.prepare('SELECT * FROM notifications WHERE (for_user IS NULL OR for_user = ?) ORDER BY id DESC LIMIT ?').all(me, limit).map((r) => ({
-    id: r.id, ts: r.ts, kind: r.kind, severity: r.severity, title: r.title, body: r.body, link: r.link, read: r.id <= upTo, ...(r.for_user ? { onlyYou: true } : {}),
+  const kept = new Set(db.prepare("SELECT notice_id FROM notification_marks WHERE user_id = ? AND mark = 'unread'").all(me).map((r) => r.notice_id));
+  const list = db.prepare(`SELECT * FROM notifications WHERE ${MINE} ORDER BY id DESC LIMIT ?`).all(me, me, limit).map((r) => ({
+    id: r.id, ts: r.ts, kind: r.kind, severity: r.severity, title: r.title, body: r.body, link: r.link, read: r.id <= upTo && !kept.has(r.id), ...(kept.has(r.id) ? { kept: true } : {}), ...(r.for_user ? { onlyYou: true } : {}),
   }));
-  const unread = db.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE id > ? AND (for_user IS NULL OR for_user = ?)${muted.length ? ` AND kind NOT IN (${muted.map(() => '?').join(', ')})` : ''}`)
-    .get(upTo, me, ...muted).n;
+  const unread = db.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE (id > ? OR id IN (SELECT notice_id FROM notification_marks WHERE user_id = ? AND mark = 'unread')) AND ${MINE}${muted.length ? ` AND kind NOT IN (${muted.map(() => '?').join(', ')})` : ''}`)
+    .get(upTo, me, me, me, ...muted).n;
   return { list, unread };
 }
 
@@ -46,6 +60,26 @@ export function readNotices(user) {
   const me = String(user?.id ?? '');
   db.prepare('UPDATE notifications SET read = 1 WHERE read = 0 AND id <= ? AND (for_user IS NULL OR for_user = ?)').run(id, me);
   return db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE id > ? AND id <= ? AND (for_user IS NULL OR for_user = ?)').get(before, id, me).n;
+}
+
+/**
+ * Puts some notices aside for one person, keeps them as not read, or takes the mark away again.
+ * @param {number[]} ids
+ * @param {'away'|'unread'|null} mark
+ * @returns how many of them were theirs to mark
+ */
+export function markNotices(user, ids, mark) {
+  if (mark !== null && !MARKS.includes(mark)) throw fail('A notification can be put aside, kept as unread, or put back');
+  const wanted = [...new Set(Array.isArray(ids) ? ids : [])].filter(Number.isSafeInteger).slice(0, 500);
+  if (!wanted.length) throw fail('Say which notifications');
+  const me = String(user?.id ?? '');
+  const theirs = db.prepare(`SELECT id FROM notifications WHERE (for_user IS NULL OR for_user = ?) AND id IN (${wanted.map(() => '?').join(', ')})`).all(me, ...wanted);
+  const put = db.prepare('INSERT INTO notification_marks (user_id, notice_id, mark) VALUES (?, ?, ?) ON CONFLICT(user_id, notice_id) DO UPDATE SET mark = excluded.mark');
+  const drop = db.prepare('DELETE FROM notification_marks WHERE user_id = ? AND notice_id = ?');
+  for (const { id } of theirs) { if (mark) put.run(me, id, mark); else drop.run(me, id); }
+  // The clean-up deletes old notices: their marks would stay for ever.
+  db.prepare('DELETE FROM notification_marks WHERE notice_id NOT IN (SELECT id FROM notifications)').run();
+  return theirs.length;
 }
 
 const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));

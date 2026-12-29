@@ -4,6 +4,7 @@ import { DATA_DIR, PLATFORM_DB_PATH, TEAM_OF } from '../config.js';
 import { PLATFORM_STEPS, migrate } from '../migrations.js';
 import { openDatabase } from '../sqlite.js';
 import { closeDatabases } from './closeDatabases.js';
+import { logPage } from './logPages.js';
 import { applyPendingRestore } from './restore.js';
 import { appendChained, patientWriter, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
 
@@ -280,6 +281,15 @@ export function setPlatformSetting(key, value) {
 const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(x)))].slice(0, 60) : []);
 const day = (v) => (typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? v : null);
 const hour = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+const COLUMN = /^[a-z][\w.-]{0,40}$/i;
+const columnsIn = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && COLUMN.test(x)))].slice(0, 60) : undefined);
+/** Only what is there and has the right shape: what is left out means "as the page has it". */
+const tableOf = (t) => Object.fromEntries(Object.entries({
+  sort: COLUMN.test(t.sort?.key ?? '') && ['asc', 'desc'].includes(t.sort.dir) ? { key: t.sort.key, dir: t.sort.dir } : undefined,
+  group: typeof t.group === 'string' && COLUMN.test(t.group) ? t.group : undefined,
+  order: columnsIn(t.order), hidden: columnsIn(t.hidden), pinned: columnsIn(t.pinned),
+  widths: t.widths && typeof t.widths === 'object' ? Object.fromEntries(Object.entries(t.widths).filter(([k, w]) => COLUMN.test(k) && Number.isFinite(w) && w >= 40 && w <= 2000).slice(0, 60)) : undefined,
+}).filter(([, x]) => x !== undefined));
 const PREF_SCHEMA = {
   theme: (v) => (['dark', 'light', 'system'].includes(v) ? v : null),
   contrast: (v) => (['normal', 'high'].includes(v) ? v : null),
@@ -297,6 +307,9 @@ const PREF_SCHEMA = {
     .slice(0, 30).map((x) => ({ name: x.name.trim().slice(0, 60), to: x.to })) : null),
   // Which panels the first page shows, and in which order.
   home: (v) => (v && typeof v === 'object' ? { order: ids(v.order), hidden: ids(v.hidden) } : null),
+  // How each table is arranged: order of the rows, columns hidden, moved, widened or kept in sight, groups.
+  tables: (v) => (v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).filter(([k, t]) => COLUMN.test(k) && t && typeof t === 'object').slice(-80).map(([k, t]) => [k, tableOf(t)])) : null),
   period: (v) => ([7, 30, 90].includes(v) ? v : null),
   foldLines: (v) => (typeof v === 'boolean' ? v : null), // in the editor
   // When this person last looked at each project, to tell them what has changed since.
@@ -414,6 +427,8 @@ export function audit(action, { actor = 'system', target = null, detail = null }
 export function listAudit(limit = 100) {
   return pdb.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(limit);
 }
+/** A page of the same, with the filters of whoever is looking for something. */
+export const auditPage = (asked) => logPage({ ...asked, db: pdb, table: 'audit', filters: { when: ['ts', 'time'], who: ['actor', 'text'], what: ['action', 'text'], target: ['target', 'text'] } });
 
 /**
  * Is the platform audit trail intact? The rows written before there was a chain are reported apart
@@ -499,17 +514,13 @@ export function leftThisMachine({ days = 14, projectId = null } = {}) {
   };
 }
 
-export function listEgress({ limit = 100, decision = null, destination = null } = {}) {
-  const where = [];
-  const args = [];
-  if (decision) { where.push('decision = ?'); args.push(decision); }
-  if (destination) { where.push('destination = ?'); args.push(destination); }
-  const sql = `SELECT id, ts, project_id, purpose, provider, model, host, destination, decision,
-                      reason, bytes, parts, redactions, masked, tripwires, payload_sha
-               FROM egress_ledger ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-               ORDER BY id DESC LIMIT ?`;
-  return pdb.prepare(sql).all(...args, limit).map((r) => ({ ...r, tripwires: P(r.tripwires, []) }));
+const EGRESS_ROW = 'id, ts, project_id, purpose, provider, model, host, destination, decision, reason, bytes, parts, redactions, masked, tripwires, payload_sha';
+const EGRESS_FILTERS = { when: ['ts', 'time'], decision: ['decision', 'choice'], destination: ['destination', 'choice'], purpose: ['purpose', 'text'], host: ['host', 'text'], model: ['model', 'text'] };
+export function egressPage(asked) {
+  const page = logPage({ ...asked, db: pdb, table: 'egress_ledger', select: EGRESS_ROW, filters: EGRESS_FILTERS });
+  return { ...page, rows: page.rows.map((r) => ({ ...r, tripwires: P(r.tripwires, []) })) };
 }
+export const listEgress = ({ limit = 100, ...query } = {}) => egressPage({ limit, query }).rows;
 
 /** Aggregate view for the dashboard: volume and denials, split by destination. */
 export function egressSummary() {

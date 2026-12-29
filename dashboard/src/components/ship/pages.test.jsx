@@ -33,7 +33,7 @@ const SHAPES = {
   look: API_SHAPES.look,
   adminDashboardConfig: { hidden: [], labels: {}, defaultView: 'overview' },
   adminSessions: [{ userId: 1, email: 'op@example.com', role: 'admin', createdAt: now, expiresAt: now + 86_400_000, ip: '127.0.0.1', agent: 'Browser' }],
-  audit: [{ id: 1, ts: now, actor: 'op@example.com', action: 'login', target: null, detail: null }],
+  auditPage: { rows: [{ id: 1, ts: now, actor: 'op@example.com', action: 'login', target: null, detail: null }], total: 1, next: null },
   adminSystem: { version: '2.0.0', node: 'v24.0.0', uptimeSec: 4000, memoryMB: 180, activeSessions: 1, users: 1, projects: 1, bestPractices: 200, activeProject: 'Shop', ollama: { model: 'm', chatModel: 'c', host: 'http://localhost' } },
   runtime: {
     target: 'main', state: 'up', autoHeal: false, docker: { installed: true, running: true }, healAttempts: 1, lastError: null, logs: [{ ts: now, line: 'ready', level: 'info' }],

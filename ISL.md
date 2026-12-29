@@ -2142,10 +2142,26 @@ a rule.
 compiles what it finds in the **source**: a constructed `bg-${hue}-${step}` would render the whole
 heatmap colourless while every value looked correct in the DOM.
 
-**`DataTable`** — virtualised (only the visible slice is in the DOM), sortable, column-configurable
-with the choice persisted per table id, degrading to stacked cards below `sm`. Applied where the
-shape is *actually* tabular: backlog and memory rows carry a title, description and hover actions, so
-collapsing them into 28px rows would lose information and they stayed rich lists.
+**`table/Table`** — the one table of every page, so what is learned on one list works on all of them. A
+real `<table>`: on a phone each row becomes a card with the name of the column beside each value.
+
+- **Finding.** A search over the whole row and one filter for each column (words, a choice, numbers such
+  as `>10` or `5-20`, dates), which work together and are kept in the address: a filtered list can be
+  sent as a link.
+- **Arranging.** Order, groups with totals, columns hidden, moved, widened or kept in sight. It belongs to
+  the person (`tables` in the preferences) and follows them on every computer.
+- **Many rows together.** Tick some and one action goes to all those it makes sense for. What the server
+  refuses for one does not stop the others, and is named at the end (`together.js`).
+- **Taking it away.** Excel and CSV, with the rows, the columns and the order one sees. `xlsx.js` writes the
+  file by itself: no library.
+- **Long lists.** A hundred rows are drawn at a time. The records of the company are read one page at a
+  time from the server, which filters them (`usePages.js`, and `src/platform/logPages.js` on the other
+  side): all of the record can be searched, not only its last lines.
+
+`plain` leaves only the table, for a few fixed lines. Four grids that are not lists of rows (the matrix of
+the roles, the heat map, a comparison side by side, a source with its line numbers) draw their own
+`<table>`, and a test says so. Backlog and memory entries carry a title, a description and actions, so they
+stayed rich lists.
 
 **`ScheduleGrid`** — see §31. Membership is recomputed client-side with the same rule the server
 uses, so what is painted is what will fire.
@@ -2419,7 +2435,10 @@ POST /api/governance/copied/scan      search the whole project for code copied f
 GET|POST /api/admin/forwarding        where the record is sent; /:id to change or remove one, /:id/try to try it   (settings and control)
 POST /api/governance/policy/simulate  what a draft policy would have changed
 POST /api/governance/eval/compare     is this configuration safe to promote?
-GET  /api/governance/egress/ledger    what left, and to whom
+GET  /api/governance/egress/ledger    what left, and to whom, one page at a time (?before= &limit= and a filter for each column)
+GET  /api/governance/audit            the same for the record of who did what, with the state of its chain
+GET  /api/admin/audit/page            the same record for who looks after it, in every project   (audit)
+POST /api/notifications/mark          { ids, mark: away | unread | null }: only for the person who asks
 POST /api/agents/plugins/look          who is in the folder of a plugin, before anything comes in   (admin)
 POST /api/agents/plugins               bring all of them in, or up to date                         (admin)
 DELETE /api/agents/plugins/:name       take them all away, with a way back                         (admin)
@@ -2431,7 +2450,7 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**87 tables.** Platform (`platform.db`):
+**88 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
@@ -2448,7 +2467,7 @@ Per project (`agents.db`):
 `signal_outcomes` · `boot_times` · `best_practices` · `compliance_runs` · `compliance_findings` · `compliance_files` · `deploy_plans` · `terraform_findings` · `webhooks` ·
 `review_queue` · `work_queue` · `leadership` · `flaky_tests` · `model_attempts` ·
 `model_assignment_log` · `deployments` · `deployment_commits` · `agent_prompts` ·
-`conversations` · `conversation_messages` · `chat_threads` · `notification_reads` ·
+`conversations` · `conversation_messages` · `chat_threads` · `notification_reads` · `notification_marks` ·
 `manager_decisions` · `looks` · `trackers` · `outside_items` ·
 `outside_pages` · `change_requests` · `deliveries` · `attestations` ·
 `skills` · `skill_choices` · `skill_openings` · `handbook_use` · `research_notes` ·

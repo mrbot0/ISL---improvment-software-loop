@@ -23,7 +23,7 @@ import { chosenLanguage, readersLanguage, setWritingLanguage, WRITING_LANGUAGES 
 import { listConversations, readConversation, reapConversations } from './core/transcript.js';
 import { bus, emit } from './bus.js';
 import { boot, keepEvent, lastSeq, missedSince } from './platform/recentEvents.js';
-import { noticesFor, readNotices } from './platform/notices.js';
+import { markNotices, noticesFor, readNotices } from './platform/notices.js';
 import {
   computeMetrics,
   countPlansByCriticality,
@@ -662,6 +662,7 @@ app.post('/api/kpi', wrap((req, res) => ok(res, setKpi(req.body ?? {}))));
 /* ----------------------------- notifications ------------------------------ */
 
 app.post('/api/notifications/read', wrap((req, res) => ok(res, { marked: readNotices(req.user) })));
+app.post('/api/notifications/mark', wrap((req, res) => ok(res, { marked: markNotices(req.user, req.body?.ids, req.body?.mark ?? null) })));
 
 /* ---------------------------- user preferences ---------------------------- */
 

@@ -9,8 +9,8 @@ import { masker } from '../../core/mask.js';
 import { licenceInventory } from '../../core/licences.js';
 import { copiedInProject } from '../../iteration/copiedCode.js';
 import { egressPolicy, setEgressPolicy, EGRESS_MODES, redactText, classifyHost } from '../../core/egress.js';
-import { listEgress, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
-  listAudit, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
+import { egressPage, egressSummary, verifyEgressChain, sealEgressSegment, listEgressCheckpoints,
+  auditPage, verifyAuditChain, sealAuditSegment, audit } from '../platformDb.js';
 import { evidenceable, buildEvidencePack, renderEvidenceHtml, verifyEvidencePack } from '../../core/evidencePack.js';
 import { CAPABILITY_GROUPS } from '../capabilities.js';
 import { accessOf, can, giveRole, listGroupRoles, listProjectRoles, listRoles, projectIsClosed, takeRole } from '../rbac.js';
@@ -35,7 +35,7 @@ import { gone } from '../undo.js';
 import { dismissInjection, listInjections } from '../../core/untrusted.js';
 import { remoteByDefault } from '../../core/modelPlace.js';
 import { sealToFile } from '../archive.js';
-import { listLimit, sinceDays } from '../limits.js';
+import { listLimit, pageAsked, sinceDays } from '../limits.js';
 import { requireRight } from '../authMiddleware.js';
 
 /** A denominator that fails must not take the whole cost report with it. */
@@ -56,6 +56,9 @@ function sealUpTo({ upToId = null } = {}) {
   if (upToId === null || (Number.isInteger(upToId) && upToId > 0)) return upToId;
   throw Object.assign(new Error('upToId must be a positive number or null'), { status: 400 });
 }
+
+/** Whether nobody has touched the record. It reads it all, so it is said with the first page and not with each one. */
+const stateOf = (req, verify) => (req.query.before ? {} : { chain: verify() });
 
 const actorOf = (req) => req.user?.email || req.user?.id || 'system';
 
@@ -199,15 +202,8 @@ export function mountGovernanceRoutes(app, { wrap }) {
   }));
 
   app.get('/api/governance/egress/ledger', wrap((req, res) => {
-    res.json({
-      entries: listEgress({
-        limit: listLimit(req.query?.limit, 100),
-        decision: req.query?.decision || null,
-        destination: req.query?.destination || null,
-      }),
-      chain: verifyEgressChain(),
-      checkpoints: listEgressCheckpoints(10),
-    });
+    const { rows, total, next } = egressPage(pageAsked(req.query));
+    res.json({ entries: rows, total, next, ...stateOf(req, verifyEgressChain), checkpoints: listEgressCheckpoints(10) });
   }));
 
   // Retention: seal the chain up to a point and archive it. The alternative — a ledger that can
@@ -233,10 +229,8 @@ export function mountGovernanceRoutes(app, { wrap }) {
   // The platform audit trail, with the state of its hash chain. Rows written before chaining was
   // introduced are reported separately rather than counted as verified.
   app.get('/api/governance/audit', wrap((req, res) => {
-    res.json({
-      entries: listAudit(listLimit(req.query?.limit, 100)),
-      chain: verifyAuditChain(),
-    });
+    const { rows, total, next } = auditPage(pageAsked(req.query));
+    res.json({ entries: rows, total, next, ...stateOf(req, verifyAuditChain) });
   }));
 
   app.post('/api/governance/audit/seal', wrap((req, res) => {

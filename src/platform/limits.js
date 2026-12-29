@@ -13,6 +13,9 @@ export function sinceDays(value, most = 365) {
   return Number.isFinite(days) && days > 0 ? Date.now() - Math.min(days, most) * 86_400_000 : null;
 }
 
+/** What a request asks of a list that comes in pages: from where, how many, and with which filters. */
+export const pageAsked = (query = {}) => ({ before: listBefore(query.before), limit: listLimit(query.limit, 100, 1000), query });
+
 /** The row a page starts below, for the rows older than the ones already shown. Nothing usable: from the newest. */
 export function listBefore(value) {
   const n = Math.floor(Number(value));

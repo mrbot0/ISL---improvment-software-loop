@@ -4,9 +4,9 @@ import { invalidateResource, useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { say } from '../../serverText.js';
-import { Panel, TONE_TEXT, num, took, tone } from '../metrics/parts.jsx';
+import { Panel, TONE_TEXT, took, tone } from '../metrics/parts.jsx';
 import { Resource } from '../Resource.jsx';
-import { SavedTable } from '../Saved.jsx';
+import Table from '../table/Table.jsx';
 import { ago } from '../ui.jsx';
 
 const AT_ONCE = 4;
@@ -56,37 +56,17 @@ function Board({ d, toast }) {
         </form>
       )}
       {d.board.length > 0 && (
-        <SavedTable name={tr('The same exercises for every model')}>
-          <table className="w-full min-w-[720px] text-left text-body">
-            <thead>
-              <tr className="align-bottom text-note text-slate-500">
-                <th className="py-1.5 pr-3 font-medium">{tr('Model')}</th>
-                <th className="pr-3 text-right font-medium">{tr('Average mark')}</th>
-                {d.exercises.map((e) => <th key={e.id} className="pr-3 text-right font-medium">{say(e.title)}</th>)}
-                <th className="pr-3 text-right font-medium">{tr('Time')}</th>
-                <th className="text-right font-medium">{tr('Tokens')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-800 tabular-nums text-slate-400">
-              {d.board.map((b) => (
-                <tr key={b.model}>
-                  <th scope="row" className="py-2 pr-3 font-normal"><span className="break-all font-mono text-slate-200">{b.model}</span><span className="block text-note text-slate-500">{ago(b.at)}{!b.installed && ` · ${tr('not here any more')}`}</span></th>
-                  <td className="pr-3 text-right"><span className={TONE_TEXT[tone(b.average)]}>{b.average ?? '—'}</span>{b.before != null && b.before !== b.average && <span className="block text-note text-slate-500">{tr('it was {n}', { n: b.before })}</span>}</td>
-                  {d.exercises.map((e) => <Mark key={e.id} m={b.marks.find((x) => x.task === e.id)} />)}
-                  <td className="pr-3 text-right">{took(b.ms)}</td>
-                  <td className="text-right">{num(b.tokens)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </SavedTable>
+        <Table id="bench" name={tr('The same exercises for every model')} rows={d.board} rowKey={(b) => b.model} columns={[
+          { key: 'model', label: tr('Model'), main: true, filter: 'text', render: (b) => <><span className="break-all font-mono">{b.model}</span><span className="block text-note text-slate-500">{ago(b.at)}{!b.installed && ` · ${tr('not here any more')}`}</span></> },
+          { key: 'average', label: tr('Average mark'), num: true, render: (b) => <><span className={TONE_TEXT[tone(b.average)]}>{b.average ?? '—'}</span>{b.before != null && b.before !== b.average && <span className="block text-note text-slate-500">{tr('it was {n}', { n: b.before })}</span>}</> },
+          ...d.exercises.map((e) => ({ key: e.id, label: say(e.title), num: true, value: (b) => markOf(b, e)?.mark, render: (b) => <Mark m={markOf(b, e)} /> })),
+          { key: 'ms', label: tr('Time'), num: true, render: (b) => took(b.ms) },
+          { key: 'tokens', label: tr('Tokens'), num: true },
+        ]} />
       )}
     </div>
   );
 }
 
-const Mark = ({ m }) => (
-  <td className="pr-3 text-right">
-    {!m ? '—' : <><span className={TONE_TEXT[tone(m.mark)]}>{m.mark ?? tr('not judged')}</span>{m.note && <span className="block text-note text-slate-500">{say(m.note)}</span>}</>}
-  </td>
-);
+const markOf = (b, e) => b.marks.find((x) => x.task === e.id);
+const Mark = ({ m }) => (!m ? '—' : <><span className={TONE_TEXT[tone(m.mark)]}>{m.mark ?? tr('not judged')}</span>{m.note && <span className="block text-note text-slate-500">{say(m.note)}</span>}</>);

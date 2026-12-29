@@ -4,10 +4,10 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { BarChart, Kpi } from '../components/charts.jsx';
 import { Panel, compact, num, took } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
-import { AGENT_META, PageHeader, ago } from '../components/ui.jsx';
+import { AGENT_META, PageHeader, When } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Period, { lastDays, usePeriod } from '../components/Period.jsx';
-import { SavedTable } from '../components/Saved.jsx';
+import Table from '../components/table/Table.jsx';
 import { getLocale, t as tr } from '../i18n.js';
 
 /** What a call to a model was made for. The name is the one the server records with the call. */
@@ -86,35 +86,14 @@ function Usage({ d, days }) {
 function AgentRuns({ runs }) {
   return (
     <Panel title={tr('Agents started one by one')}>
-      <SavedTable name={tr('Agents started one by one')}>
-        <table className="table min-w-[560px]">
-          <thead>
-            <tr>
-              <th>{tr('Agent')}</th>
-              <th>{tr('Outcome')}</th>
-              <th className="num">{tr('Steps')}</th>
-              <th className="num">{tr('Tokens')}</th>
-              <th className="num">{tr('Duration')}</th>
-              <th className="num">{tr('When')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {runs.map((r) => {
-              const [label, colour] = RUN_STATE[r.status] || [r.status, 'text-slate-400'];
-              return (
-                <tr key={r.id}>
-                  <td><Icon name={AGENT_META[r.agentId]?.icon} /> {r.agentId}</td>
-                  <td><span className={colour}>{tr(label)}</span></td>
-                  <td className="num">{num(r.steps)}</td>
-                  <td className="num">{compact((r.tokensIn || 0) + (r.tokensOut || 0))}</td>
-                  <td className="num">{r.durationMs ? took(r.durationMs) : '—'}</td>
-                  <td className="num"><span className="text-slate-500">{ago(r.startedAt)}</span></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </SavedTable>
+      <Table id="agent-runs" name={tr('Agents started one by one')} rows={runs} step={20} columns={[
+        { key: 'agentId', label: tr('Agent'), main: true, render: (r) => <><Icon name={AGENT_META[r.agentId]?.icon} /> {r.agentId}</> },
+        { key: 'status', label: tr('Outcome'), filter: 'choice', raw: (r) => r.status, value: (r) => tr(RUN_STATE[r.status]?.[0] ?? r.status), render: (r) => <span className={RUN_STATE[r.status]?.[1] ?? 'text-slate-400'}>{tr(RUN_STATE[r.status]?.[0] ?? r.status)}</span> },
+        { key: 'steps', label: tr('Steps'), num: true, total: 'sum' },
+        { key: 'tokens', label: tr('Tokens'), num: true, total: 'sum', value: (r) => (r.tokensIn || 0) + (r.tokensOut || 0), render: (r) => compact((r.tokensIn || 0) + (r.tokensOut || 0)), format: compact },
+        { key: 'durationMs', label: tr('Duration'), num: true, render: (r) => (r.durationMs ? took(r.durationMs) : '—') },
+        { key: 'when', label: tr('When'), num: true, filter: 'date', value: (r) => new Date(r.startedAt), render: (r) => <When ts={r.startedAt} /> },
+      ]} />
     </Panel>
   );
 }

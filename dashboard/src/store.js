@@ -186,6 +186,7 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
     settings: (body) => act(() => api.controlConfig(body)),
     setKpi: (body) => act(() => api.setKpi(body)),
     readNotifications: () => act(api.readNotifications),
+    markNotifications: (ids, mark) => act(() => api.markNotifications(ids, mark)),
     promote: (upTo, opts) => act(() => api.promote(upTo, opts)),
   };
 

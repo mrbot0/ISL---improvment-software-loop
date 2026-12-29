@@ -197,7 +197,7 @@ test('what a start that was cut short left in clear text goes away at the next o
   assert.equal(fs.readdirSync(dir, { recursive: true }).some((n) => /\.db\.(part|wipe)/.test(n)), false);
 });
 
-test('the copy for the other machines follows an encrypted database while it is written, and only what changed travels', async () => {
+test('the copy for the other machines follows an encrypted database while it is written, and only what changed travels', async (t) => {
   withKeys(KEY);
   const [from, to] = [folder('from'), folder('to')];
   const pieces = new Map(); let copies = []; let sent = 0;
@@ -211,11 +211,14 @@ test('the copy for the other machines follows an encrypted database while it is 
   // Somebody else writes all the time, and SQLite moves what is in the journal into the file every few pages.
   const writer = spawn(process.execPath, ['--input-type=module', '-e', `import { openDatabase } from './src/sqlite.js'; const d = openDatabase(process.env.TEST_FILE); d.exec('PRAGMA wal_autocheckpoint = 20; CREATE TABLE t (x TEXT); CREATE TABLE a (n INTEGER); CREATE TABLE b (n INTEGER); CREATE TABLE big (b BLOB)');
     for (let i = 0; i < 100; i++) d.prepare('INSERT INTO big VALUES (randomblob(30000))').run();
-    let n = 0; const go = setInterval(() => { for (let i = 0; i < 5; i++) { n++; d.exec('BEGIN IMMEDIATE'); d.prepare('INSERT INTO a VALUES (?)').run(n); d.prepare('UPDATE big SET b = randomblob(30000) WHERE rowid = ?').run(n % 10 + 1); d.prepare('INSERT INTO b VALUES (?)').run(n); d.exec('COMMIT'); } }, 2); console.log('writing');
+    let n = 0; const go = setInterval(() => { for (let i = 0; i < 5; i++) { n++; d.exec('BEGIN IMMEDIATE'); d.prepare('INSERT INTO a VALUES (?)').run(n); d.prepare('UPDATE big SET b = randomblob(30000) WHERE rowid = ?').run(n % 10 + 1); d.prepare('INSERT INTO b VALUES (?)').run(n); d.exec('COMMIT'); } if (n === 5) console.log('writing'); }, 2);
     process.stdin.once('data', () => { clearInterval(go); d.prepare("INSERT INTO t VALUES ('the last')").run(); d.close(); console.log(n); });`], { env: { ...process.env, TEST_FILE: path.join(from, 'platform.db') }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const over = new Promise((r) => { writer.once('exit', r); });
+  t.after(async () => { writer.kill(); await over; }); // a check that fails must not leave it writing for ever
   const said = () => new Promise((r) => { writer.stdout.once('data', (t) => r(String(t).trim())); });
   await said();
   const c = copier({ dir: from, box, isl: 'a', schema, folder: 'f', databases: markOf(databaseKey()) });
+  t.after(() => c.close());
   let version = 0; let before = 0; let first = 0;
   const look = async () => {
     here.clear();
@@ -238,7 +241,7 @@ test('the copy for the other machines follows an encrypted database while it is 
   }
   assert.ok(before > 0);
   const total = said(); writer.stdin.end('stop');
-  const n = Number(await total); await new Promise((r) => { if (writer.exitCode === null) writer.once('exit', r); else r(); });
+  const n = Number(await total); await over;
   c.close();
   ({ version } = await c.take(store, { id: 'm', epoch: 1, version, everything: true }));
   assert.equal(await look(), n);

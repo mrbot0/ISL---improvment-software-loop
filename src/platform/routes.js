@@ -16,14 +16,14 @@ import { makeProject } from './projectMaking.js';
 import { KINDS } from './projectQuestions.js';
 import { emptyOrNew, historyOf } from './projectStart.js';
 import { listTeams, shownBy, startTeam, stopTeam, teamsWorking } from './teams.js';
-import { listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
+import { auditPage, listAudit, getPlatformSetting, setPlatformSetting, audit } from './platformDb.js';
 import { slowRequests } from './slowRequests.js';
 import { listDatabases, listTables, readTable, runQuery } from './dbExplorer.js';
 import { requireAuth, requireAdmin, requireRight } from './authMiddleware.js';
 import { hasRight } from './rights.js';
 import { languageWords, listLanguages, removeLanguage, saveLanguage, stopTranslating, translateLanguage } from './languages.js';
 import { gone } from './undo.js';
-import { listLimit } from './limits.js';
+import { listLimit, pageAsked } from './limits.js';
 import { mountAuthRoutes } from './routes/authRoutes.js';
 import { mountDataRoutes } from './routes/dataRoutes.js';
 import { mountDeviceRoutes } from './routes/deviceRoutes.js';
@@ -284,6 +284,8 @@ export function mountPlatformRoutes(app, ctx = {}) {
     requireRight('audit.view'),
     wrap((req, res) => res.json(listAudit(listLimit(req.query.limit, 200, 1000)))),
   );
+  /** The same a page at a time: `{ rows, total, next }`, and `before=<next>` for what comes after. */
+  app.get('/api/admin/audit/page', requireRight('audit.view'), wrap((req, res) => res.json(auditPage(pageAsked(req.query)))));
 
   app.get('/api/admin/sessions', requireRight('audit.view'), wrap((_req, res) => res.json(listSessions())));
 
