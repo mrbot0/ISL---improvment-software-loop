@@ -1,0 +1,22 @@
+{
+  "name": "ISL",
+  "about": "Vedi le modifiche che ti aspettano in ISL, leggile affiancate, approvale o rifiutale e chiedine di nuove senza lasciare l’editor.",
+  "setting.tellMe": "Avvisami quando una modifica viene affidata a me.",
+  "view.reviews": "Da decidere",
+  "view.runs": "Esecuzioni",
+  "welcome": "Qui trovi le modifiche che aspettano la tua decisione.\n[Collega ISL](command:isl.connect)\nSi apre il browser, e lì dici di sì.",
+  "nothing": "Nessuna modifica aspetta una decisione.",
+  "command.connect": "Collega",
+  "command.disconnect": "Scollega",
+  "command.refresh": "Aggiorna",
+  "command.chooseProject": "Scegli il progetto",
+  "command.openChange": "Leggi la modifica",
+  "command.openFile": "Leggi il file",
+  "command.approve": "Approva",
+  "command.reject": "Rifiuta",
+  "command.openInIsl": "Apri in ISL",
+  "command.askForChange": "Chiedi a ISL di cambiare questo",
+  "command.sendError": "Fai trovare a ISL la causa di questo errore",
+  "command.comment": "Scrivi",
+  "command.removeComment": "Togli"
+}

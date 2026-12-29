@@ -11,7 +11,7 @@ const BROWSERS = [[/Edg\//, 'Edge'], [/OPR\//, 'Opera'], [/Firefox\//, 'Firefox'
 const SYSTEMS = [[/iPhone|iPad/, 'iOS'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS/, 'macOS'], [/Linux/, 'Linux']];
 const found = (list, agent) => list.find(([re]) => re.test(agent))?.[1];
 /** A browser says forty words about itself, and people know it by two. */
-export const browserName = (agent) => [found(BROWSERS, agent || ''), found(SYSTEMS, agent || '')].filter(Boolean).join(', ') || agent || tr('Unknown browser');
+export const browserName = (agent) => (agent?.startsWith('Visual Studio Code') ? agent : [found(BROWSERS, agent || ''), found(SYSTEMS, agent || '')].filter(Boolean).join(', ') || agent || tr('Unknown browser'));
 
 /** Where an account is signed in, with the way to sign out of one place only. `onEnd` is missing where one may only look. */
 export const SessionList = ({ sessions, busy, onEnd }) => (

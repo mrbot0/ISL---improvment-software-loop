@@ -1,0 +1,87 @@
+{
+  "name": "isl",
+  "displayName": "%name%",
+  "description": "%about%",
+  "version": "1.0.0",
+  "publisher": "isl",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "l10n": "./l10n",
+  "extensionKind": ["ui", "workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true }, "virtualWorkspaces": true },
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "configuration": {
+      "title": "ISL",
+      "properties": {
+        "isl.tellMe": { "type": "boolean", "default": true, "scope": "application", "description": "%setting.tellMe%" }
+      }
+    },
+    "viewsContainers": { "activitybar": [{ "id": "isl", "title": "ISL", "icon": "media/isl.svg" }] },
+    "views": {
+      "isl": [
+        { "id": "isl.reviews", "name": "%view.reviews%" },
+        { "id": "isl.runs", "name": "%view.runs%", "when": "isl.connected" }
+      ]
+    },
+    "viewsWelcome": [
+      { "view": "isl.reviews", "contents": "%welcome%", "when": "!isl.connected" },
+      { "view": "isl.reviews", "contents": "%nothing%", "when": "isl.connected && isl.ready" }
+    ],
+    "commands": [
+      { "command": "isl.connect", "category": "ISL", "title": "%command.connect%" },
+      { "command": "isl.disconnect", "category": "ISL", "title": "%command.disconnect%" },
+      { "command": "isl.refresh", "category": "ISL", "title": "%command.refresh%", "icon": "$(refresh)" },
+      { "command": "isl.chooseProject", "category": "ISL", "title": "%command.chooseProject%", "icon": "$(folder-library)" },
+      { "command": "isl.openChange", "category": "ISL", "title": "%command.openChange%", "icon": "$(diff-multiple)" },
+      { "command": "isl.openFile", "category": "ISL", "title": "%command.openFile%" },
+      { "command": "isl.approve", "category": "ISL", "title": "%command.approve%", "icon": "$(check)" },
+      { "command": "isl.reject", "category": "ISL", "title": "%command.reject%", "icon": "$(close)" },
+      { "command": "isl.openInIsl", "category": "ISL", "title": "%command.openInIsl%", "icon": "$(link-external)" },
+      { "command": "isl.askForChange", "category": "ISL", "title": "%command.askForChange%" },
+      { "command": "isl.sendError", "category": "ISL", "title": "%command.sendError%" },
+      { "command": "isl.comment", "title": "%command.comment%" },
+      { "command": "isl.removeComment", "title": "%command.removeComment%", "icon": "$(trash)" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "isl.disconnect", "when": "isl.connected" },
+        { "command": "isl.refresh", "when": "isl.connected" },
+        { "command": "isl.chooseProject", "when": "isl.connected" },
+        { "command": "isl.askForChange", "when": "isl.connected && editorIsOpen" },
+        { "command": "isl.sendError", "when": "isl.connected" },
+        { "command": "isl.openChange", "when": "false" },
+        { "command": "isl.openFile", "when": "false" },
+        { "command": "isl.approve", "when": "false" },
+        { "command": "isl.reject", "when": "false" },
+        { "command": "isl.openInIsl", "when": "false" },
+        { "command": "isl.comment", "when": "false" },
+        { "command": "isl.removeComment", "when": "false" }
+      ],
+      "view/title": [
+        { "command": "isl.refresh", "when": "view == isl.reviews && isl.connected", "group": "navigation@2" },
+        { "command": "isl.chooseProject", "when": "view == isl.reviews && isl.connected", "group": "navigation@1" },
+        { "command": "isl.disconnect", "when": "view == isl.reviews && isl.connected", "group": "z" }
+      ],
+      "view/item/context": [
+        { "command": "isl.openChange", "when": "view == isl.reviews && viewItem =~ /^change/", "group": "inline@1" },
+        { "command": "isl.approve", "when": "view == isl.reviews && viewItem == change.decide", "group": "inline@2" },
+        { "command": "isl.reject", "when": "view == isl.reviews && viewItem == change.decide", "group": "inline@3" },
+        { "command": "isl.openInIsl", "when": "viewItem =~ /^(change|run)/", "group": "z" }
+      ],
+      "editor/title": [
+        { "command": "isl.approve", "when": "isl.reading", "group": "navigation@-2" },
+        { "command": "isl.reject", "when": "isl.reading", "group": "navigation@-1" }
+      ],
+      "editor/context": [
+        { "command": "isl.askForChange", "when": "isl.connected && resourceScheme != isl-change", "group": "z_isl@1" },
+        { "command": "isl.sendError", "when": "isl.connected && editorHasSelection && resourceScheme != isl-change", "group": "z_isl@2" }
+      ],
+      "comments/commentThread/context": [{ "command": "isl.comment", "group": "inline", "when": "commentController == isl" }],
+      "comments/comment/title": [{ "command": "isl.removeComment", "group": "inline", "when": "commentController == isl" }]
+    }
+  }
+}

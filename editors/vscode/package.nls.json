@@ -1,0 +1,22 @@
+{
+  "name": "ISL",
+  "about": "See the changes that wait for you in ISL, read them side by side, approve or reject them, and ask for new ones without leaving the editor.",
+  "setting.tellMe": "Say it when a change is given to me.",
+  "view.reviews": "To decide",
+  "view.runs": "Runs",
+  "welcome": "Here are the changes that wait for your decision.\n[Connect to ISL](command:isl.connect)\nYour browser opens, and there you say yes.",
+  "nothing": "No change is waiting for a decision.",
+  "command.connect": "Connect",
+  "command.disconnect": "Disconnect",
+  "command.refresh": "Refresh",
+  "command.chooseProject": "Choose the Project",
+  "command.openChange": "Read the Change",
+  "command.openFile": "Read the File",
+  "command.approve": "Approve",
+  "command.reject": "Reject",
+  "command.openInIsl": "Open in ISL",
+  "command.askForChange": "Ask ISL to Change This",
+  "command.sendError": "Have ISL Find the Cause of This Error",
+  "command.comment": "Write",
+  "command.removeComment": "Remove"
+}

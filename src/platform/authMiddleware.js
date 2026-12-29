@@ -1,3 +1,4 @@
+import { resolveEditor } from './editors.js';
 import { resolveKey } from './keys.js';
 import { hasRight, rightsOf } from './rights.js';
 import { resolveSession } from './users.js';
@@ -45,12 +46,12 @@ export function clearSessionCookie(res) {
   res.setHeader('Set-Cookie', SESSION_COOKIES.map((name) => `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${name === SAFE_COOKIE ? '; Secure' : ''}`));
 }
 
-/** Attach req.user (or null) from the session cookie, or from a key: then `req.key` says what it may do. Never blocks. */
+/** Attach req.user (or null) from the session cookie, or from a key or an editor: then `req.key` says what it may do. Never blocks. */
 export function attachUser(req, _res, next) {
   const token = tokenIn(req.headers.cookie, { secure: req.secure });
   req.sessionToken = token;
   req.user = token ? resolveSession(token) : null;
-  const byKey = req.user ? null : resolveKey(req.headers.authorization, { ip: req.ip });
+  const byKey = req.user ? null : resolveKey(req.headers.authorization, { ip: req.ip }) ?? resolveEditor(req.headers.authorization);
   req.key = byKey?.key ?? null;
   if (byKey) req.user = byKey.user;
   next();

@@ -41,6 +41,6 @@ export function backWhereOneWas() {
   try {
     const hash = sessionStorage.getItem(BACK);
     sessionStorage.removeItem(BACK);
-    if (hash?.startsWith('#/') && !location.hash) location.hash = hash;
+    if (/^#(\/|connect-editor\.)/.test(hash) && !location.hash) location.hash = hash;
   } catch { /* the first page */ }
 }

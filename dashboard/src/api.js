@@ -207,6 +207,7 @@ export const api = {
   // Keys for scripts. The new one is in the answer, and nowhere else.
   keys: () => get('/api/auth/keys'),
   makeKey: (body) => post('/api/auth/keys', body),
+  connectEditor: (body) => post('/api/auth/editor', body), // { challenge, name } → the code that connects it
   removeKey: (id) => del(`/api/auth/keys/${id}`),
   startSecondFactor: (password) => post('/api/auth/second-factor/start', { password }),
   turnOnSecondFactor: (code) => post('/api/auth/second-factor/on', { code }),

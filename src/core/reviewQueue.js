@@ -275,6 +275,8 @@ export function listReviewQueue({ status = null, limit = 100 } = {}) {
   return rows.map(rowToItem);
 }
 
+export const reviewById = (id) => { const r = db.prepare('SELECT * FROM review_queue WHERE id = ?').get(id); return r ? rowToItem(r) : null; };
+
 /**
  * Approve or reject a pending item.
  *
@@ -299,7 +301,7 @@ export const decidesAlone = (email) => !listUsers().some((u) => u.status === 'ac
 export const approvedAlone = (from, to) => db.prepare("SELECT authored_by, decided_by FROM review_queue WHERE status = 'approved' AND authored_by IS NOT NULL AND decided_at BETWEEN ? AND ?").all(from, to)
   .filter((r) => String(r.decided_by).split(',').some((by) => same(by, r.authored_by))).length;
 
-export function decideReview(id, verdict, by = 'operator', { note = '' } = {}) {
+export function decideReview(id, verdict, by = 'operator', { note = '', from = null } = {}) {
   const pending = db.prepare("SELECT * FROM review_queue WHERE id = ? AND status = 'pending'").get(id);
   if (!pending) return null;
 
@@ -335,7 +337,7 @@ export function decideReview(id, verdict, by = 'operator', { note = '' } = {}) {
     given.push({ by: String(by).slice(0, 80), at: Date.now() });
     db.prepare('UPDATE review_queue SET approvals_json = ? WHERE id = ?').run(JSON.stringify(given), id);
     if (given.length < required) {
-      audit('review.approval_given', { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, given: given.length, required } });
+      audit('review.approval_given', { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, given: given.length, required, ...(from ? { from } : {}) } });
       return read();
     }
     // Everybody who approved: the history and the evidence of a change read this one field.
@@ -349,7 +351,7 @@ export function decideReview(id, verdict, by = 'operator', { note = '' } = {}) {
     .run(status, Date.now(), decidedBy, why || null, id).changes;
   if (!changed) return null;
 
-  audit(`review.${status}`, { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, risk: pending.risk, ...(alone ? { alone: true } : {}), ...(why ? { note: why } : {}) } });
+  audit(`review.${status}`, { actor: String(by), target: String(id), detail: { commit: pending.commit_sha, risk: pending.risk, ...(alone ? { alone: true } : {}), ...(from ? { from } : {}), ...(why ? { note: why } : {}) } });
   const item = read();
 
   // REJECTION-DRIVEN LEARNING: a human "no" is the strongest signal ISL gets. Turn it into a

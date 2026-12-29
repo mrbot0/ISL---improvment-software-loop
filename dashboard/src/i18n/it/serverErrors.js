@@ -447,4 +447,10 @@ export default {
   'The logo is too heavy: 300 KB at most': 'Il logo pesa troppo: al massimo 300 KB', 'This file is not the picture it says it is': 'Questo file non è l’immagine che dice di essere',
   'The name is too long: 40 characters at most': 'Il nome è troppo lungo: al massimo 40 caratteri', 'There is no logo': 'Non c’è un logo',
   'A colour is written like #1a73e8': 'Un colore si scrive come #1a73e8',
+  // the editor
+  'this cannot be done from an editor: open ISL': 'da un editor non si può fare: apri ISL',
+  'This is not the request of an editor. Start again from there.': 'Questa non è la richiesta di un editor. Ricomincia da lì.',
+  'Too many editors are being connected at the same time. Try again in a moment.': 'Si stanno collegando troppi editor insieme. Riprova tra poco.',
+  'The connection was not finished in time. Start again from the editor.': 'Il collegamento non è stato completato in tempo. Ricomincia dall’editor.',
+  'The commit of this change is not in the project any more.': 'Il commit di questa modifica non è più nel progetto.', 'This file is not in the change.': 'Questo file non è nella modifica.',
 };

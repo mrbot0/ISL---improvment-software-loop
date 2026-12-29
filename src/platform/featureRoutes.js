@@ -584,7 +584,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
       return res.status(403).json({ error: 'your role in this project cannot decide reviews', role: roleFor(ACTIVE_PROJECT_ID, req.user) });
     }
     try {
-      const item = decideReview(Number(req.params.id), verdict, by, { note: req.body?.note });
+      const item = decideReview(Number(req.params.id), verdict, by, { note: req.body?.note, from: req.key?.scope === 'editor' ? 'editor' : null });
       if (!item) return res.status(404).json({ error: 'not found or already decided' });
       emit('review.decided', { reviewId: item.id, status: item.status });
       res.json(item);

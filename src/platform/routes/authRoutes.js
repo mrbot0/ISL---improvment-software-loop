@@ -2,6 +2,7 @@ import { ACTIVE_PROJECT_ID, authCfg } from '../../config.js';
 import { audit } from '../platformDb.js';
 import { rightsOf } from '../rights.js';
 import { KEY_SCOPES, listKeys, makeKey, removeKey } from '../keys.js';
+import { allowEditor, connectEditor, leaveEditor } from '../editors.js';
 import { clearSessionCookie, requireAuth, setSessionCookie } from '../authMiddleware.js';
 import {
   hasToEnrol, renewRecoveryCodes, secondFactorOf, startSecondFactor, turnOffSecondFactor, turnOnSecondFactor,
@@ -29,6 +30,7 @@ export function mountAuthRoutes(app, { wrap }) {
 
   app.post('/api/auth/logout', wrap((req, res) => {
     destroySession(req.sessionToken);
+    leaveEditor(req.headers.authorization);
     clearSessionCookie(res);
     res.json({ ok: true });
   }));
@@ -74,6 +76,13 @@ export function mountAuthRoutes(app, { wrap }) {
     res.json(makeKey(req.user, { name, scope, days, projectId: onlyThisProject ? ACTIVE_PROJECT_ID : null }));
   }));
   app.delete('/api/auth/keys/:id', requireAuth, wrap((req, res) => res.json(removeKey(req.user, req.params.id))));
+
+  /* ------------------------------- an editor ------------------------------- */
+
+  // From the browser, by who is signed in: the code that connects the editor that asked.
+  app.post('/api/auth/editor', requireAuth, wrap((req, res) => res.json(allowEditor(req.user, req.key ? null : req.sessionToken, req.body ?? {}))));
+  // From the editor, with that code. It is the only thing it can do before it is connected.
+  app.post('/api/auth/editor/token', wrap((req, res) => res.json(connectEditor(req.body ?? {}, { ip: req.ip }))));
 
   /* ----------------------------- second factor ----------------------------- */
 
