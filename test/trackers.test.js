@@ -9,6 +9,9 @@ import { addTracker, changeTracker, listTrackers, lookAt, outsideItems, removeTr
 import { MARK } from '../src/connect/trackerKinds.js';
 import { publishPullRequest } from '../src/deploy/prPublisher.js';
 import { listEgress, pdb } from '../src/platform/platformDb.js';
+import { pointTo } from '../src/platform/secretBox.js';
+import { readReference, refresh } from '../src/core/vault.js';
+import { fakeVault } from './helpers/fakeVault.js';
 
 /** Reports of GitHub, GitLab and Jira, and what is said about a pull request, against servers that answer like them. */
 const w = outside('trackers');
@@ -207,4 +210,44 @@ test('the changes go to one pull request, the remarks on it become work, and eac
   assert.match((await publishPullRequest(change)).error, /commits that ISL did not send/);
   assert.match(listTrackers()[0].lastAnswer, /commits that ISL did not send/);
   assert.ok(!pdb.prepare("SELECT * FROM egress_ledger WHERE purpose = 'push'").all().some((r) => JSON.stringify(r).includes(TOKEN)));
+});
+
+test('a token that is in the vault stays there: here is only where it is', async () => {
+  w.fresh();
+  const vault = await fakeVault({ 'team/github': { token: TOKEN, old: 'refused' } });
+  Object.assign(process.env, { ISL_VAULT: 'hashicorp', VAULT_ADDR: vault.address, VAULT_TOKEN: 'written-token' });
+  const kept = () => db.prepare('SELECT token FROM trackers').get().token;
+  try {
+    answers[`GET ${GH}/issues`] = [];
+    await readReference('vault:team/github#token');
+    const t = await github({ token: pointTo('vault:team/github#token') });
+    assert.deepEqual([t.inVault, t.tokenLost], ['vault:team/github#token', false]);
+    assert.match(kept(), /^vault:v1:[\w-]{43}:team\/github#token$/);
+    await lookAt(t.id);
+    assert.equal(seen.at(-1).headers.authorization, `Bearer ${TOKEN}`);
+
+    await changeTracker(t.id, { label: 'bug' });
+    assert.match(kept(), /^vault:v1:/, 'the rest can change without writing it again');
+    await assert.rejects(changeTracker(t.id, { site: `http://localhost:${w.host.split(':')[1]}` }), 'and it goes nowhere else');
+    assert.match(kept(), /^vault:v1:/);
+
+    // As after a restart, with a vault that starts later than ISL.
+    await refresh([]);
+    vault.off = true;
+    assert.throws(() => lookAt(t.id), { later: true });
+    await new Promise((done) => { setTimeout(done, 100); });
+    assert.equal(listTrackers()[0].tokenLost, false, 'nobody is told to write it again');
+    assert.throws(() => lookAt(t.id), /cannot answer now/);
+    vault.off = false;
+    await refresh(['vault:team/github#token']);
+    assert.deepEqual(await lookAt(t.id), { taken: 0, answered: 0 });
+
+    db.prepare('UPDATE trackers SET token = ?').run(kept().replace('#token', '#old'));
+    assert.equal(listTrackers()[0].inVault, null, 'who writes in the database cannot choose another secret');
+    assert.throws(() => lookAt(t.id), /Write it again/);
+  } finally {
+    for (const k of ['ISL_VAULT', 'VAULT_ADDR', 'VAULT_TOKEN']) delete process.env[k];
+    await refresh([]);
+    await vault.close();
+  }
 });

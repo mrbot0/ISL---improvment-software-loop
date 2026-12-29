@@ -70,7 +70,7 @@ export async function makeProject(user, body = {}) {
 
   const project = createProject({
     name, codePath, baseBranch: branch || (git && 'main'), color, createdBy: user.email, kind,
-    brief: said && { ...said, ...(t?.token ? { remote: { ...t, token: seal(t.token) } } : {}) },
+    brief: said && { ...said, ...(t?.token ? { remote: { ...t, token: t.kept ?? seal(t.token), kept: undefined } } : {}) },
     description: String(body.description ?? '').trim() || String(said?.answers.what ?? '').split('\n')[0].slice(0, 200),
   });
   if (user.role !== 'admin') grantRole(project.id, user.id, 'owner', 'system'); // whoever starts it looks after it

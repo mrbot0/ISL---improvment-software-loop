@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-29:** 381 backend modules (~67,700 lines), 49 dashboard views and 216
-components (~36,900 lines), 484 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
+**Scale, as of 2026-12-29:** 385 backend modules (~68,300 lines), 49 dashboard views and 218
+components (~37,100 lines), 487 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -1385,7 +1385,8 @@ that draws one.
 person's other devices; suspending an account signs out all of them. A live connection asks for its session again every
 few seconds, so it ends with the session instead of outliving it. The address of a webhook is often a secret in itself:
 only who may change the rules reads all of it. In the database that address, its key and the second factors are
-encrypted (AES-256-GCM) with `ISL_SECRET_KEY`, or with a key ISL makes for itself in `secret.key`.
+encrypted (AES-256-GCM) with `ISL_SECRET_KEY`, or with a key ISL makes for itself in `secret.key`. Both the key and the
+secrets can stay in the vault of the company instead: see *In a company*, below.
 
 **Segregation of duties is separate from capabilities.** `review.decide` says you may approve
 changes; it never says you may approve *this* one. Authorship is compared inside `decideReview` — not
@@ -1433,6 +1434,40 @@ network list below is in use, the addresses the directory calls from have to be 
 computer it runs on always gets in. Behind a proxy it needs `ISL_TRUST_PROXY`, or everybody would have the address of the
 proxy. Passwords can be asked to be longer, with different kinds of characters, not one of the last ones, changed every so
 many days. The ones everybody tries first are refused anyway.
+
+**Passwords and keys in the vault of the company** (`core/vault.js`). A company has one place for its secrets, that says who
+may read each one and changes them now and then. ISL reads from HashiCorp Vault (and OpenBao), Azure Key Vault and AWS
+Secrets Manager: which one is `ISL_VAULT`, and how to get in is under §38. Where a secret is asked for, write its place:
+
+```
+vault:team/github#token        the value `token` of the secret `team/github`
+vault:github-token             a secret that holds one value
+```
+
+- **In the environment**: any variable of `.env`, `ISL_SECRET_KEY` first of all, so that the key that opens the databases is
+  written nowhere on this machine. These are read when ISL starts; if the vault is silent ISL waits half a minute, stops, and
+  the supervisor starts it again.
+- **In the forms**: the token of a connection, the address and the signing key of the messages, the password of the mail
+  server, the client secret of the sign-in, the key of a system that receives the record. Only an administrator can: ISL
+  reads there what the person who writes cannot, and whoever may choose where a message goes would only have to name a
+  secret to receive it. It is read before it is saved, so a wrong name is found at once.
+- What is kept is the place, signed with the key of ISL (`platform/secretBox.js`): whoever writes in a database cannot make
+  it read something else. What was read stays in memory and is read again every five minutes, so a password changed there is
+  changed here. While the vault is silent the last value still works, and a message that could not be sent waits; when the
+  vault says no, it stops at once.
+- What opens ISL itself is refused in a form, and the code of the projects never receives a value that came from the vault
+  nor the way into it, unless its name is in `ISL_PROJECT_ENV`. Where the way in is the identity of the machine, any
+  program on it can ask for that identity: let the code under test run only in containers there (§8.1).
+
+**Changing the key of the databases.** Write the new one in `ISL_SECRET_KEY` and leave the old one where it is: the file
+`secret.key`, or `ISL_SECRET_KEY_BEFORE`. At the next start every secret in every database is closed again with the new one
+(`platform/keptSecrets.js`), once, and it is written in the record. After that the old key only opens the backups made
+before: keep it with them. *Admin → Passwords and keys* says where the key is, whether the vault answers, and where each
+secret is, never which.
+
+> **Tried only with pretend vaults**, that answer as the documentation of each says (`test/vault.test.js`); the signature of
+> the requests to AWS is checked against the example AWS publishes. The Key Management Service of a cloud is not used: ISL
+> reads its key, it does not have it used elsewhere.
 
 **Personal data** (`platform/personalData.js`). Each person downloads what ISL has about them from their own menu; an
 administrator does it for them, and can erase somebody: the account goes, and their name becomes one that says nothing, the
@@ -2116,6 +2151,9 @@ Environment (`.env`), all optional:
 | `ISL_HOST` | all addresses | Which network address answers; `127.0.0.1` keeps ISL on this machine |
 | `ISL_TRUST_PROXY` | — | Behind a reverse proxy: how many there are, or their addresses |
 | `ISL_SECRET_KEY` | — | Encrypts the secrets in the databases. Empty: a key ISL makes, in `secret.key` in the data folder |
+| `ISL_SECRET_KEY_BEFORE` | — | The key of before, when it changes: it only opens, until everything is closed with the new one |
+| `ISL_VAULT` | — | The vault of the company: `hashicorp`, `azure` or `aws` (below) |
+| `ISL_VAULT_ADDRESS` | — | Its address, always https: `https://vault.example.com:8200`, `https://name.vault.azure.net`; with AWS only for a private endpoint |
 | `SESSION_TTL_HOURS` | `168` | Session lifetime |
 | `DEFAULT_PROJECT_PATH` | — | Folder for the first seeded project — the codebase ISL starts from. No portable default: set it on a fresh install. |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Local model host |
@@ -2146,22 +2184,31 @@ Environment (`.env`), all optional:
 | `ISL_DASHBOARD_DIST` | `dashboard/dist` | Another folder with the built dashboard |
 | `ISL_DATA_DIR` | `.data` | Where the databases live. Tests get a temporary one by themselves |
 
+**Getting into the vault.** Where the machine has an identity of its own nothing has to be written down; the names are the
+ones each vault already uses.
+
+| Vault | How ISL gets in, the first that is there |
+|---|---|
+| `hashicorp` | `VAULT_TOKEN_FILE` (an agent keeps it fresh) · `VAULT_TOKEN` · `VAULT_ROLE_ID` with `VAULT_SECRET_ID` or `VAULT_SECRET_ID_FILE` · `VAULT_K8S_ROLE` with the account of the pod. Also `VAULT_NAMESPACE`, `ISL_VAULT_MOUNT` (`secret`: both versions of the KV store) and `ISL_VAULT_LOGIN` when the way in was mounted under another name |
+| `azure` | `AZURE_FEDERATED_TOKEN_FILE` · `AZURE_CLIENT_SECRET`, both with `AZURE_TENANT_ID` and `AZURE_CLIENT_ID` · the identity of the machine |
+| `aws` | `AWS_ACCESS_KEY_ID` with `AWS_SECRET_ACCESS_KEY` · `AWS_WEB_IDENTITY_TOKEN_FILE` with `AWS_ROLE_ARN` · the role of the container · the role of the machine. Always `AWS_REGION` |
+
 Runtime settings — quality gates, protected paths, egress policy, budgets, policy document, scope,
 schedule, models — live in the database and are edited from the dashboard, not from env.
 
 ## 39. API reference
 
-462 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+487 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 63 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, copied code, signature, statements, report on the controls, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
-| `admin` | 69 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, menu, system, slow requests |
+| `admin` | 71 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, menu, system, slow requests |
 | `models` | 20 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
-| `deploy` | 15 | plan, promote, the change request, drift |
+| `deploy` | 22 | plan, promote, the change request, drift |
 | `control` | 12 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
-| `auth` · `projects` | 21 · 20 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
+| `auth` · `projects` | 23 · 20 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` · `dora` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages · the releases, how they went, undo one |
 | `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |
@@ -2215,6 +2262,8 @@ POST /api/admin/roles                 { name, description, capabilities }: a rol
 PUT  /api/projects/:id/closed         { closed }: only who has a role in it sees the project
 POST /api/auth/confirm                { password }: it is still you, for a quarter of an hour
 GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (who manages the projects)
+GET  /api/admin/secrets               where the key and every secret are, never what they are; POST …/read reads the vault again   (admin)
+GET  /api/vault                       whether who asks may write a place in the vault instead of a password
 GET|PUT /api/admin/project-folders    { folders }: where who is not an administrator can add projects (administrators)
 GET  /api/files/search?q=             the project's files by name
 POST /api/managers/:name/enabled      turn a manager on or off
@@ -2280,7 +2329,8 @@ damaged.
 **Backups.** Once a day, and whenever you ask (*Administration → Backups*), every database is copied whole into
 `backups/` in the data folder, with a fingerprint for each file. Going back to one checks the fingerprints, saves
 what there is now, and swaps all the files or none while ISL starts. Sessions are not copied, and neither is
-`secret.key`: without it the encrypted secrets in a backup cannot be read, so keep a copy of the key elsewhere.
+`secret.key`: without it the encrypted secrets in a backup cannot be read, so keep a copy of the key elsewhere. What is in
+the vault of the company is not in a backup either: only its place is.
 
 **Retention.** After the backup, and only if it succeeded, what is too old goes away: the diff and the answers of the
 runs that changed nothing (a year), diaries such as errors, read notifications and messages between managers (a
@@ -2326,6 +2376,7 @@ src/
                  egress · evalHarness · evidencePack · reviewQueue · trust
                  decisionNetwork · crossProject · improvementWindows · governance
                  models · failure · semaphore · offLimits (what no agent or page may open)
+                 vault (the one of the company)
                  outbound (every call to an address somebody typed) · untrusted (texts from outside)
                  lockfiles · conversation · transcript · handover · calibration · language · similar
                  machine (free disk, memory and load) · fileMemo (what was worked out from a file, until it changes)
@@ -2355,6 +2406,7 @@ src/
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
                  projectsOverview · apiDescription · prometheus · look · routes/{openRoutes,trackerRoutes,deviceRoutes,lookRoutes}
                  editors · changeFiles · vscodeExtension · zip · routes/editorRoutes
+                 keptSecrets (all of them, and what is done when the key changes) · vaultGate · routes/secretRoutes
                  campaigns · campaignsDb · economics · routes/{campaignRoutes,portfolioRoutes}
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary · companyWords
@@ -2410,6 +2462,8 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | Nobody can sign in | `npm run account -- list`, then `invite <email>` for a new code, or `reset-2fa <email>` for a lost phone. |
 | "Too many attempts" | Somebody typed a wrong password too many times. Wait what it says, or restart ISL. |
 | Webhook "leads inside this network" | It is refused on purpose. An administrator can allow that computer in Policy → Other tools. |
+| ISL does not start: "… is in the vault, and ISL cannot read it" | A variable of `.env` is in the vault, and the reason is after the colon. ISL goes on trying; to start without the vault, write the value itself in its place. |
+| A secret "closed with a key that is lost" | The key it was closed with is not here any more. Put it in `ISL_SECRET_KEY_BEFORE` and start again, or write the secret again. |
 | Webhook address "cannot be read" | `ISL_SECRET_KEY` or `secret.key` changed. Put the old one back, or add the webhook again. |
 | GitHub says a commit is "Unverified" | ISL signs the commits and GitHub does not know its key. Add the public key *For git* (Policy → Record) as a signing key of the account that pushes, or turn the signature off. |
 | The record does not reach a system | *Admin → Send the record* says what it answered. "Self-signed certificate" means that ISL does not know who made it: start it with `NODE_EXTRA_CA_CERTS`. |

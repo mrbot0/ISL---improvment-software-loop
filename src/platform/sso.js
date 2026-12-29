@@ -4,7 +4,7 @@ import { request } from '../core/outbound.js';
 import { followTheDirectory, groupsCalled } from './groups.js';
 import { BadToken, headerOf, keyFor, readToken } from './jwt.js';
 import { audit, getPlatformSetting, pdb, setPlatformSetting } from './platformDb.js';
-import { seal, unseal } from './secretBox.js';
+import { isLost, openSecret, referenceIn, seal, unseal } from './secretBox.js';
 import { createUser, destroyUserSessions, getUser, getUserByEmail, letIn } from './users.js';
 
 /**
@@ -36,7 +36,7 @@ const settings = () => ({ ...NONE, ...getPlatformSetting(KEY, {}) });
 /** What everybody may know before they sign in. */
 export const ssoOffer = () => { const s = settings(); return s.on ? { name: s.name, only: s.only } : null; };
 export const passwordsAreForAdministrators = () => { const s = settings(); return s.on && s.only; };
-export const ssoSettings = () => { const { secret, ...rest } = settings(); return { ...rest, hasSecret: !!secret, callback: rest.address ? rest.address + CALLBACK : null }; };
+export const ssoSettings = () => { const { secret, ...rest } = settings(); return { ...rest, hasSecret: !!secret, secretInVault: referenceIn(secret), callback: rest.address ? rest.address + CALLBACK : null }; };
 
 /* --------------------------------- setting it up ------------------------------- */
 
@@ -157,8 +157,8 @@ export const startsFrom = () => settings().address;
 
 /** Some services want the secret in the header, some in the form: the first is what the standard says when nothing is. */
 async function exchange(doc, s, code, verifier) {
-  const secret = unseal(s.secret);
-  if (!secret) throw fail('The client secret cannot be read on this computer: write it again', 500);
+  if (isLost(s.secret)) throw fail('The client secret cannot be read on this computer: write it again', 500);
+  const secret = openSecret(s.secret);
   const form = { grant_type: 'authorization_code', code, redirect_uri: s.address + CALLBACK, code_verifier: verifier };
   const ways = doc.token_endpoint_auth_methods_supported ?? ['client_secret_basic'];
   const send = (inForm) => request('POST', doc.token_endpoint, {

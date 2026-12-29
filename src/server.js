@@ -1,5 +1,7 @@
 import { enforceAccess, eventFor, heldBack, overrideOf, rejectForeignOrigin, rejectOtherProject, requireFreshPassword, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import { can } from './platform/rbac.js';
+import { throughTheVault } from './platform/vaultGate.js';
+import { closeWithTheNewKey, startVault } from './platform/keptSecrets.js';
 import { listBefore, listLimit } from './platform/limits.js';
 import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
 import { isLetIn, onlyOurNetworks, throughAStranger } from './platform/network.js';
@@ -150,6 +152,7 @@ app.use(enforceAccess);
 app.use(requireFreshPassword);
 app.use(rejectOtherProject);
 app.use(refuseNoTeam);
+app.use(throughTheVault);
 
 // Managers are created at boot (below); this holder lets the project-switch route
 // re-prime them without a forward reference.
@@ -942,6 +945,8 @@ const firstSignIn = TEAM_OF ? null : seedAdmin();
 seedBestPractices();
 const activated = bootActiveProject();
 const { seeded, repaired } = activated.seed;
+if (!TEAM_OF) closeWithTheNewKey();
+await startVault();
 const reaped = reapStaleRuns();
 reapConversations();
 const reapedIters = reapStaleIterations();

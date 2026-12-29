@@ -7,7 +7,7 @@ import { log } from '../logger.js';
 import { askEverybody, deskClosed } from '../research/desk.js';
 import { audit, pdb } from './platformDb.js';
 import { KINDS } from './projectQuestions.js';
-import { unseal } from './secretBox.js';
+import { isLost } from './secretBox.js';
 
 /**
  * WHAT A PROJECT HAS TO BECOME, ASKED WHEN IT IS ADDED.
@@ -84,9 +84,8 @@ const toLookFor = (kind, a) => cut(flat((kind === 'existing' ? [
 /** The repository online the project was added with: from now on it is one of its connections, like any other. */
 function connect(remote, project) {
   if (!remote || listTrackers().some((t) => t.kind === remote.kind && t.site === remote.site && t.place === remote.place)) return;
-  const token = unseal(remote.token);
-  if (!token) { log.warn('project', `the token of ${remote.place} cannot be read: connect it again from the rules`); return; }
-  const t = keepTracker({ ...remote, token });
+  if (isLost(remote.token)) { log.warn('project', `the token of ${remote.place} cannot be read: connect it again from the rules`); return; }
+  const t = keepTracker({ ...remote, kept: remote.token });
   audit('tracker.added', { actor: project.createdBy || 'system', target: String(t.id), detail: { kind: t.kind, place: t.place, requests: t.requests, push: t.push } });
 }
 

@@ -3,6 +3,7 @@ import { getLocale, t as tr } from '../../i18n.js';
 import { ago } from '../ui.jsx';
 import { useDraft } from './hooks.js';
 import { Field, SaveButton } from './parts.jsx';
+import VaultHint, { keptHint } from '../VaultHint.jsx';
 
 const INSIDE_EXAMPLE = 'chat.local, 192.168.1.20:8065';
 
@@ -48,10 +49,11 @@ export function MailServer({ mail, busy, onSave }) {
         <div className="flex flex-wrap gap-3">
           <Field label={tr('Sent from')} className="min-w-0 flex-1 basis-48"><input {...text('from', { type: 'email', placeholder: 'isl@example.com' })} /></Field>
           <Field label={tr('User')} className="min-w-0 flex-1 basis-40"><input {...text('user', { autoComplete: 'off' })} /></Field>
-          <Field label={tr('Password')} className="min-w-0 flex-1 basis-40" hint={mail.hasPassword ? tr('There is one. If the server, the port or the user changes, write it again.') : null}>
+          <Field label={tr('Password')} className="min-w-0 flex-1 basis-40" hint={mail.passwordInVault ? keptHint(true, mail.passwordInVault) : mail.hasPassword ? tr('There is one. If the server, the port or the user changes, write it again.') : null}>
             <input type="password" autoComplete="new-password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
         </div>
+        <VaultHint />
         <SaveButton busy={busy} dirty={dirty || !!password} />
       </form>
     </details>

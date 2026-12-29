@@ -4,6 +4,7 @@ import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
+import VaultHint from '../VaultHint.jsx';
 import { Empty, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -87,6 +88,7 @@ function Connection({ tracker: t, busy, canWrite, onLook, onEdit, onRemove, onSw
           {t.lastAnswer && <span className="text-amber-300"> · {say(t.lastAnswer)}</span>}
         </div>
         {t.tokenLost && <div className="text-amber-300">{tr('Its token cannot be read: the key that encrypts it has changed. Write it again.')}</div>}
+        {t.inVault && <div className="text-[11px] text-slate-500">{tr('Its token is in the vault: {where}', { where: t.inVault })}</div>}
       </div>
       {canWrite && (
         <div className="flex gap-1">
@@ -140,6 +142,7 @@ function TrackerForm({ tracker = null, busy, onSave, onCancel }) {
         {is.person && <Field label={tr(is.person)} className="min-w-0 flex-1 basis-56"><input {...text('user')} /></Field>}
         <Field label={tr('Token')} hint={tracker ? tr('Leave it empty to keep the one there is.') : tr(is.token)} className="min-w-0 flex-1 basis-72"><input {...text('token', { type: 'password', autoComplete: 'new-password', required: !tracker })} /></Field>
       </div>
+      <VaultHint />
       {is.pages && <Note tone="warn"><p>{tr('ISL keeps a copy of every page this account can read there, and whoever may open this project can find them. Passwords and keys are taken out. A page that speaks to the agents waits for a person.')}</p></Note>}
       <div className="space-y-2">
         {is.changes && <Check label={tr('Nothing is released before the change request is approved')} hint={tr('Nor out of the hours it was approved for. Who may release can go ahead all the same: it is written in the record, and in ServiceNow as an emergency.')} checked={asks} onChange={(ask) => set({ ask })} />}

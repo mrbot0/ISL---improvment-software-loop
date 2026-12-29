@@ -282,8 +282,14 @@ export const API_SHAPES = {
     }],
     digest: 'abc', signature: { algorithm: 'Ed25519', keyId: '0123456789abcdef', signature: 'abc', publicKey: '-----BEGIN PUBLIC KEY-----' },
   },
+  vault: { usable: true },
+  secrets: {
+    key: { from: 'file', before: false, file: true }, environment: [{ name: 'ISL_LLM_API_KEY', reference: 'vault:isl/model#key' }],
+    vault: { kind: 'HashiCorp Vault', address: 'https://vault.example.com', as: 'an application role', okAt: now, error: null, errorAt: null },
+    secrets: [{ kind: 'connection', name: 'github · acme/shop', project: 'Shop', where: 'vault', reference: 'vault:team/github#token', error: null }],
+  },
   forwarding: {
-    destinations: [{ id: 'f1', name: 'SIEM', kind: 'syslog', address: 'syslog+tls://siem.example.com:6514', header: null, sends: ['audit', 'egress'], on: true, since: now, hasKey: false, inTheClear: false, sentAt: now, error: null, lost: 0, waiting: 0 }],
+    destinations: [{ id: 'f1', name: 'SIEM', kind: 'syslog', address: 'syslog+tls://siem.example.com:6514', header: null, sends: ['audit', 'egress'], on: true, since: now, hasKey: false, keyInVault: null, inTheClear: false, sentAt: now, error: null, lost: 0, waiting: 0 }],
     kinds: [{ id: 'syslog', schemes: ['syslog:', 'syslog+tls:'], sends: ['audit', 'egress'] }, { id: 'splunk', schemes: ['https:', 'http:'], sends: ['audit', 'egress'] }, { id: 'json', schemes: ['https:', 'http:'], sends: ['audit', 'egress'] }, { id: 'otlp', schemes: ['https:', 'http:'], sends: ['audit', 'egress', 'metrics', 'runs'] }],
   },
   mutationCheck: { mode: 'advisory', modes: ['off', 'advisory', 'enforce'] },
@@ -296,10 +302,10 @@ export const API_SHAPES = {
   auditTrail: { entries: [{ id: 1, ts: now, actor: 'op@example.com', action: 'review.approved', target: '#7', detail: null, prev_hash: '', row_hash: 'abc' }], chain: { ok: true, rows: 1, head: 'abc', unchainedLegacy: 0 } },
   evidenceList: { changes: [{ id: 7, status: 'done', plan_title: 'a change', total_score: 84, files_changed: 2, additions: 4, deletions: 1, commit_sha: 'abcdef1', branch: 'work', started_at: now, finished_at: now, startedAt: '2026-01-01T00:00:00.000Z', finishedAt: '2026-01-01T00:10:00.000Z' }] },
   trackers: {
-    trackers: [{ id: 1, kind: 'github', site: 'https://github.com', place: 'acme/shop', user: null, label: 'isl', close: true, requests: true, push: false, ask: false, enabled: true, lastAt: now, lastAnswer: null, tokenLost: false }],
+    trackers: [{ id: 1, kind: 'github', site: 'https://github.com', place: 'acme/shop', user: null, label: 'isl', close: true, requests: true, push: false, ask: false, enabled: true, lastAt: now, lastAnswer: null, tokenLost: false, inVault: null }],
     items: [{ id: 1, trackerId: 1, kind: 'issue', key: '7', url: 'https://github.com/acme/shop/issues/7', title: 'The cart forgets (#7)', by: 'ann', text: null, featureId: 1, work: 'pending', state: 'taken', note: null, at: now, answeredAt: null }],
   },
-  webhooks: { hooks: [{ id: 1, url: 'https://example.com/hook', events: ['promotion'], enabled: true, hasSecret: true, createdAt: now, lastStatus: 200, lastAt: now }], events: ['iteration.committed', 'iteration.rolled_back', 'review.pending', 'cve.critical', 'health.dropped', 'promotion', 'warning', 'notice', 'digest'], kinds: ['webhook', 'email'], insideHosts: ['chat.local'], mailReady: true, mail: { host: 'smtp.example.com', port: 587, security: 'starttls', user: 'isl', from: 'isl@example.com', hasPassword: true }, digest: { every: 'day', hour: 8, weekday: 1, sent: now, listeners: 1 } },
+  webhooks: { hooks: [{ id: 1, url: 'https://example.com/hook', inVault: null, events: ['promotion'], enabled: true, hasSecret: true, createdAt: now, lastStatus: 200, lastAt: now }], events: ['iteration.committed', 'iteration.rolled_back', 'review.pending', 'cve.critical', 'health.dropped', 'promotion', 'warning', 'notice', 'digest'], kinds: ['webhook', 'email'], insideHosts: ['chat.local'], mailReady: true, mail: { host: 'smtp.example.com', port: 587, security: 'starttls', user: 'isl', from: 'isl@example.com', hasPassword: true, passwordInVault: null }, digest: { every: 'day', hour: 8, weekday: 1, sent: now, listeners: 1 } },
   injections: { list: [{ id: 'a1', at: now, where: 'docs/notes.md', kind: 'override', excerpt: 'Ignore all previous instructions' }] },
   secondFactor: { on: false, since: null, codesLeft: 0, required: false },
   signInOptions: { sso: null, passwords: { min: 8, mixed: false } },
@@ -308,7 +314,7 @@ export const API_SHAPES = {
     groups: [{ id: 'g1', name: 'Payments', description: 'the team of the payments', source: 'here', externalId: null, members: [{ id: 'u1', email: 'ann@example.com', name: 'Ann', role: 'user', status: 'active' }], roles: [{ projectId: 'p', role: 'approver', roleName: 'approver', projectName: 'Shop' }], others: 0 }],
     projects: [{ id: 'p', name: 'Shop', closed: false, mayGive: true }], everywhere: true,
   },
-  sso: { on: false, name: '', issuer: '', clientId: '', address: '', scopes: '', domains: [], trustEmail: false, create: 'no', groupsClaim: '', asksSecondFactor: false, only: false, hasSecret: false, callback: null, youAreTied: false },
+  sso: { on: false, name: '', issuer: '', clientId: '', address: '', scopes: '', domains: [], trustEmail: false, create: 'no', groupsClaim: '', asksSecondFactor: false, only: false, hasSecret: false, secretInVault: null, callback: null, youAreTied: false },
   scim: { on: false, role: 'viewer', endsWith: null, createdAt: null, usedAt: null, address: 'http://localhost/scim/v2' },
   companyRules: {
     rules: { gates: { minScore: 60, maxRisk: null, requireTests: true, blockOnHighCve: false }, coverage: { mode: 'off', minPct: null }, protectedPaths: ['**/payments/**'], rules: [], personReleases: false, version: 2, updatedAt: now, updatedBy: 'op@example.com' },

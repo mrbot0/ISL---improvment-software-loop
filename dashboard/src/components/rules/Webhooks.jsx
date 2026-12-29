@@ -64,8 +64,8 @@ function Address({ hook: h, busy, canWrite, onTest, onEdit, onRemove, onHistory,
     <div className="flex flex-wrap items-start gap-3 text-[12px]">
       <div className="min-w-0 flex-1 basis-56">
         {h.name && <div className="text-slate-200">{h.name}</div>}
-        {h.url
-          ? <div className="break-all font-mono text-slate-300">{h.url}</div>
+        {h.url || h.inVault
+          ? <div className="break-all font-mono text-slate-300">{h.url || h.inVault}</div>
           : <div className="text-amber-300">{tr('This address cannot be read: the key that encrypts it has changed. Remove it and add it again.')}</div>}
         <div className="text-[11px] text-slate-500">{h.events.map(nameOf).join(' · ')}</div>
         <div className="text-[11px] text-slate-500">
@@ -79,7 +79,7 @@ function Address({ hook: h, busy, canWrite, onTest, onEdit, onRemove, onHistory,
         {canWrite && button('play', tr('Try {name}', { name }), onTest)}
         {canWrite && button('power', off ? tr('Switch on {name}', { name }) : tr('Switch off {name}', { name }), onSwitch, { 'aria-pressed': !off })}
         {canWrite && button('edit', tr('Correct {name}', { name }), onEdit)}
-        {canWrite && button('trash', tr('Remove {name}', { name: h.url || h.id }), onRemove)}
+        {canWrite && button('trash', tr('Remove {name}', { name: h.url || h.inVault || h.id }), onRemove)}
       </div>
     </div>
   );

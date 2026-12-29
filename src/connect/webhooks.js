@@ -5,7 +5,7 @@ import { db, registerSchema, whichDb } from '../db.js';
 import { getIteration, notifyOnce } from '../db_iteration.js';
 import { log } from '../logger.js';
 import { getProject } from '../platform/projects.js';
-import { seal, unseal } from '../platform/secretBox.js';
+import { isInVault, isLost, openSecret, referenceIn, seal, unseal } from '../platform/secretBox.js';
 import { takeOut } from '../platform/undo.js';
 import { LOST_KEY, placeOf, send, shortAddress } from './channels.js';
 import { sayIn } from './say.js';
@@ -64,7 +64,7 @@ const bad = (message, status = 400) => Object.assign(new Error(message), { statu
 /* ------------------------------ the addresses ------------------------------- */
 
 const rowToHook = (r) => ({
-  id: r.id, kind: r.kind, name: r.name, url: unseal(r.url), events: parse(r.events, []), enabled: !!r.enabled, settings: parse(r.settings, {}),
+  id: r.id, kind: r.kind, name: r.name, url: unseal(r.url), inVault: referenceIn(r.url), events: parse(r.events, []), enabled: !!r.enabled, settings: parse(r.settings, {}),
   hasSecret: !!r.secret, createdAt: r.created_at, lastStatus: r.last_status, lastAt: r.last_at,
 });
 export function listWebhooks() {
@@ -74,18 +74,24 @@ export function listWebhooks() {
 export function webhooksFor({ writer = false } = {}) {
   const waiting = new Map(db.prepare("SELECT webhook_id AS id, COUNT(*) AS n FROM deliveries WHERE status = 'waiting' GROUP BY webhook_id").all().map((r) => [r.id, r.n]));
   // The key of a bot is never shown again, whoever asks.
-  return listWebhooks().map((h) => ({ ...h, url: writer && h.kind !== 'telegram' ? h.url : shortAddress(h.kind, h.url), waiting: waiting.get(h.id) || 0 }));
+  return listWebhooks().map((h) => ({ ...h, url: h.inVault ? null : writer && h.kind !== 'telegram' ? h.url : shortAddress(h.kind, h.url), waiting: waiting.get(h.id) || 0 }));
 }
 
 const chosen = (events) => { const list = (Array.isArray(events) ? events : []).filter((e) => WEBHOOK_EVENTS.includes(e)); return list.length ? list : [...USUAL]; };
 const language = (l) => (/^[a-z]{2}$/.test(l || '') ? l : 'en');
 const named = (name) => String(name || '').trim().slice(0, 60) || null;
 
+/** The address, and how it is kept: an address that is in the vault stays there. The key of a bot is only a part of one. */
+function placeAt(kind, where) {
+  if (isInVault(where.token)) throw bad('For Telegram write the key of the bot itself');
+  return isInVault(where.url) ? { ...placeOf(kind, { ...where, url: openSecret(where.url) }), kept: where.url } : placeOf(kind, where);
+}
+
 export async function addWebhook({ kind = 'webhook', name = '', events = [], secret = '', language: spoken, ...where } = {}) {
-  const { url, settings } = placeOf(kind, where);
+  const { url, settings, kept } = placeAt(kind, where);
   if (kind !== 'email') await mayCall(url);
   const info = db.prepare('INSERT INTO webhooks (kind, name, url, events, secret, settings, enabled, created_at) VALUES (?,?,?,?,?,?,1,?)')
-    .run(kind, named(name), seal(url), JSON.stringify(chosen(events)), kind === 'webhook' && secret ? seal(String(secret)) : null, JSON.stringify({ ...settings, language: language(spoken) }), Date.now());
+    .run(kind, named(name), kept ?? seal(url), JSON.stringify(chosen(events)), kind === 'webhook' && secret ? seal(String(secret)) : null, JSON.stringify({ ...settings, language: language(spoken) }), Date.now());
   return { id: Number(info.lastInsertRowid) };
 }
 
@@ -96,9 +102,9 @@ export async function changeWebhook(id, patch = {}) {
   const next = { ...r };
   let settings = parse(r.settings, {});
   if (['url', 'token', 'to'].some((k) => patch[k])) {
-    const place = placeOf(r.kind, { chat: settings.chat, ...patch });
+    const place = placeAt(r.kind, { chat: settings.chat, ...patch });
     if (r.kind !== 'email') await mayCall(place.url);
-    next.url = seal(place.url);
+    next.url = place.kept ?? seal(place.url);
     settings = { ...settings, ...place.settings };
   }
   if (patch.language !== undefined) settings.language = language(patch.language);
@@ -173,9 +179,9 @@ async function attempt(id, now = Date.now()) {
   let status = 'sent';
   let next = null;
   try {
-    const secret = d.secret ? unseal(d.secret) : null;
-    if (d.secret && secret === null) throw Object.assign(new Error(LOST_KEY), { http: 400 }); // one that has to be signed never leaves without its signature
-    answer = await send({ kind: d.kind, url: unseal(d.url), settings: parse(d.settings, {}), secret, projectId: ACTIVE_PROJECT_ID }, parse(d.message, {}));
+    if (isLost(d.secret)) throw Object.assign(new Error(LOST_KEY), { http: 400 }); // one that has to be signed never leaves without its signature
+    const secret = d.secret ? openSecret(d.secret) : null;
+    answer = await send({ kind: d.kind, url: isInVault(d.url) ? openSecret(d.url) : unseal(d.url), settings: parse(d.settings, {}), secret, projectId: ACTIVE_PROJECT_ID }, parse(d.message, {}));
   } catch (e) {
     answer = cut(e.message, 160);
     // "This address does not exist" will not change in an hour. "Too many", "not now" and no answer at all may.

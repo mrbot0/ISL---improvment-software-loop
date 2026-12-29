@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from '../config.js';
+import { environmentInVault, troubleOf, valueOf } from '../core/vault.js';
 
 /**
  * WHAT IS SECRET AND HAS TO BE READ AGAIN.
@@ -10,46 +11,114 @@ import { DATA_DIR } from '../config.js';
  * of an authenticator app has to come back as it was: those are encrypted (AES-256-GCM), and the key is not in
  * the database. Whoever gets a copy of a database, or of a backup, does not get the secrets in it.
  *
- * The key is ISL_SECRET_KEY, or a file next to the databases that ISL writes the first time it needs one.
+ * The key is ISL_SECRET_KEY, or a file next to the databases that ISL writes the first time it needs one. When it
+ * changes, the one before (ISL_SECRET_KEY_BEFORE, or that file) still opens what it closed, and `keptSecrets.js`
+ * closes everything again with the new one.
+ *
+ * What the company keeps in its own vault is not here at all: only where it is there, signed with the same key, so that
+ * nobody who can write in a database can make ISL read something else.
  */
 
 const MARK = 'sealed:v1:';
+const POINT = 'vault:v1:';
 const KEY_FILE = path.join(DATA_DIR, 'secret.key');
 
-let cached = null;
-function key() {
-  if (cached) return cached;
-  const given = (process.env.ISL_SECRET_KEY || '').trim();
-  if (given) {
-    if (given.length < 16) throw new Error('ISL_SECRET_KEY is too short: use at least 16 characters');
-    return (cached = crypto.createHash('sha256').update(given).digest());
-  }
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  // Two copies of ISL may start together: only one of them writes the file, and both read it.
-  try { fs.writeFileSync(KEY_FILE, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }); } catch (err) { if (err.code !== 'EEXIST') throw err; }
+const written = (name) => {
+  const given = (process.env[name] || '').trim();
+  if (given && given.length < 16) throw new Error(`${name} is too short: use at least 16 characters`);
+  return given ? crypto.createHash('sha256').update(given).digest() : null;
+};
+function inFile({ make }) {
+  if (make) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    // Two copies of ISL may start together: only one of them writes the file, and both read it.
+    try { fs.writeFileSync(KEY_FILE, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }); } catch (err) { if (err.code !== 'EEXIST') throw err; }
+  } else if (!fs.existsSync(KEY_FILE)) return null;
   const bytes = Buffer.from(fs.readFileSync(KEY_FILE, 'utf8').trim(), 'hex');
   if (bytes.length !== 32) throw new Error(`${KEY_FILE} is not a key ISL wrote`);
-  return (cached = bytes);
+  return bytes;
 }
 
-export const isSealed = (text) => String(text ?? '').startsWith(MARK);
-
-export function seal(text) {
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', key(), iv);
-  const body = Buffer.concat([c.update(String(text), 'utf8'), c.final()]);
-  return MARK + Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url');
+let cached = null;
+/** The one that closes, first, and the ones that only open what they closed before. */
+function keys() {
+  if (cached) return cached;
+  const given = written('ISL_SECRET_KEY');
+  cached = [given ?? inFile({ make: true }), written('ISL_SECRET_KEY_BEFORE'), given && inFile({ make: false })].filter(Boolean);
+  return cached;
 }
+/** For the page, and for who changes the key. Never the key. */
+export const aboutTheKey = () => ({
+  from: !(process.env.ISL_SECRET_KEY || '').trim() ? 'file' : environmentInVault().some((x) => x.name === 'ISL_SECRET_KEY') ? 'vault' : 'environment',
+  before: keys().length > 1, file: fs.existsSync(KEY_FILE),
+});
 
-/** The text again, or null when this key does not open it (another machine, or the key was lost). */
-export function unseal(sealed) {
-  if (!isSealed(sealed)) return null;
+export const isSealed = (text) => String(text ?? '').startsWith(MARK) || isInVault(text);
+
+function open(sealed, key) {
   try {
     const raw = Buffer.from(sealed.slice(MARK.length), 'base64url');
-    const d = crypto.createDecipheriv('aes-256-gcm', key(), raw.subarray(0, 12), { authTagLength: 16 });
+    const d = crypto.createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12), { authTagLength: 16 });
     d.setAuthTag(raw.subarray(12, 28));
     return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8');
   } catch {
     return null;
   }
+}
+
+/** @param {string} text  a secret; or where it is in the vault, as `pointTo` wrote it, which is kept as it is */
+export function seal(text) {
+  if (isInVault(text)) {
+    if (!referenceIn(text)) throw Object.assign(new Error('This is not a place in the vault that ISL wrote'), { status: 400 });
+    return text;
+  }
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', keys()[0], iv);
+  const body = Buffer.concat([c.update(String(text), 'utf8'), c.final()]);
+  return MARK + Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url');
+}
+
+/** The text again, or null: this key does not open it (another machine, or the key was lost), or the vault has not given it. */
+export function unseal(sealed) {
+  const reference = referenceIn(sealed);
+  if (reference) return valueOf(reference);
+  if (isInVault(sealed) || !isSealed(sealed)) return null;
+  for (const key of keys()) { const text = open(sealed, key); if (text !== null) return text; }
+  return null;
+}
+
+/* ------------------------------ what is in the vault ------------------------------ */
+
+const proof = (reference, key) => crypto.createHmac('sha256', key).update(`in the vault\0${reference}`).digest('base64url');
+export const isInVault = (text) => String(text ?? '').startsWith(POINT);
+/** What is kept instead of the secret. Only for who may choose it: see vaultGate.js. */
+export const pointTo = (reference) => `${POINT}${proof(reference, keys()[0])}:${reference.slice('vault:'.length)}`;
+/** `vault:team/github#token`, or null when ISL did not write this. */
+export function referenceIn(kept) {
+  const [, said, where] = /^vault:v1:([\w-]{43}):(.+)$/s.exec(String(kept ?? '')) ?? [];
+  if (!where) return null;
+  const reference = `vault:${where}`;
+  return keys().some((k) => crypto.timingSafeEqual(Buffer.from(proof(reference, k)), Buffer.from(said))) ? reference : null;
+}
+/** Whether it will never open again: the vault may answer in a moment, a lost key does not come back. */
+export const isLost = (kept) => !!kept && !referenceIn(kept) && unseal(kept) === null;
+
+/** @throws saying why it cannot be read. `later`: it is worth asking again */
+export function openSecret(kept) {
+  const text = unseal(kept);
+  if (text !== null) return text;
+  const reference = referenceIn(kept);
+  if (!reference) throw new Error('it was encrypted with another key: write it again');
+  throw Object.assign(new Error(troubleOf(reference) ?? 'The vault has not answered yet: try again in a moment'), { later: true, status: 503 });
+}
+
+/* -------------------------------- another key -------------------------------- */
+
+/** Closed again with the key of now, wherever in this text there is something closed with one of before. The same text when there is nothing to do. */
+export function withTheNewKey(text) {
+  return String(text).replace(/sealed:v1:[\w-]+/g, (sealed) => {
+    if (open(sealed, keys()[0]) !== null) return sealed;
+    const plain = unseal(sealed);
+    return plain === null ? sealed : seal(plain);
+  }).replace(/vault:v1:[\w-]{43}:[\w./#-]+/g, (kept) => { const reference = referenceIn(kept); return reference ? pointTo(reference) : kept; });
 }

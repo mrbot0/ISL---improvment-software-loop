@@ -7,6 +7,7 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import OnceOnly from '../OnceOnly.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
+import VaultHint, { keptHint } from '../VaultHint.jsx';
 import { Spinner, ago } from '../ui.jsx';
 import { useDraft } from '../rules/hooks.js';
 import { Check, Field, Note, Panel, State } from '../rules/parts.jsx';
@@ -61,7 +62,7 @@ function Mine({ tied }) {
 const CREATE = [['no', 'Nobody: an administrator invites them first'], ['viewer', 'Whoever has an address of the company, as view only'], ['user', 'Whoever has an address of the company, as a user']];
 
 function SignInForm({ saved, onSaved }) {
-  const { hasSecret, callback, domains, youAreTied, ...rest } = saved;
+  const { hasSecret, secretInVault, callback, domains, youAreTied, ...rest } = saved;
   const { value: v, dirty, set } = useDraft({ ...rest, address: rest.address || location.origin, domains: domains.join(', '), secret: '' });
   const [busy, run] = useAction();
   const toast = useToast();
@@ -79,7 +80,7 @@ function SignInForm({ saved, onSaved }) {
         <Field label={tr('Address of the sign-in service')} hint={tr('It is called issuer. For Entra ID: https://login.microsoftonline.com/<tenant>/v2.0')}><input type="url" {...text('issuer')} placeholder="https://login.example.com" /></Field>
         <Field label={tr('What to write on the button')} hint={tr('For example the name of the company.')}><input {...text('name')} maxLength={60} /></Field>
         <Field label={tr('Client ID')}><input {...text('clientId')} autoComplete="off" spellCheck={false} /></Field>
-        <Field label={tr('Client secret')} hint={hasSecret ? tr('There is one, and it is not shown. Write here only to replace it.') : tr('Kept encrypted, and never shown again.')}><input type="password" {...text('secret')} autoComplete="off" /></Field>
+        <Field label={tr('Client secret')} hint={keptHint(hasSecret, secretInVault)}><input type="password" {...text('secret')} autoComplete="off" /></Field>
         <Field label={tr('Address people open ISL with')} hint={tr('Write this one in the service, as the address to send people back to: {address}', { address: `${v.address.replace(/\/$/, '')}/api/auth/sso/callback` })}><input type="url" {...text('address')} /></Field>
         <Field label={tr('Domains of the company')} hint={tr('Only these addresses get in, when somebody signs in here for the first time.')}><input {...text('domains')} placeholder="example.com" /></Field>
         <Field label={tr('Who gets an account by signing in')}>
@@ -88,6 +89,7 @@ function SignInForm({ saved, onSaved }) {
         <Field label={tr('Where it says the groups (optional)')} hint={tr('Usually “groups”. Then the groups tied to a name of the company follow it at each sign-in.')}><input {...text('groupsClaim')} /></Field>
         <Field label={tr('Other things to ask for (optional)')} hint={tr('Extra scopes, when the service wants one to say the groups.')}><input {...text('scopes')} /></Field>
       </div>
+      <VaultHint />
       <div className="space-y-2.5">
         <Check label={tr('Its addresses can be trusted')} hint={tr('For a service that does not say whether an address was checked, such as Entra ID. Only when nobody can choose their own address there.')} {...tick('trustEmail')} />
         <Check label={tr('The second factor is asked there')} hint={tr('Then ISL does not ask for its own from who comes in that way.')} {...tick('asksSecondFactor')} />

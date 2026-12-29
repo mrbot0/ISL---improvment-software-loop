@@ -784,4 +784,6 @@ export default {
   'A run is stopped only by something serious that was not there before it. It adds a minute or two to each run.': 'Un ciclo si ferma solo per qualcosa di grave che prima non c’era. Aggiunge un minuto o due a ogni ciclo.',
   'Try the requests that write too': 'Prova anche le richieste che scrivono',
   'Without this, only the addresses that read are tried. The ones that delete are never tried.': 'Senza, si provano solo gli indirizzi che leggono. Quelli che cancellano non si provano mai.',
+  // a token in the vault
+  'Its token is in the vault: {where}': 'Il suo token è nel vault: {where}',
 };

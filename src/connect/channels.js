@@ -3,7 +3,7 @@ import { post } from '../core/outbound.js';
 import { redactText } from '../core/egress.js';
 import { appendEgress, audit, getPlatformSetting, setPlatformSetting } from '../platform/platformDb.js';
 import { nameOfHere } from '../platform/look.js';
-import { seal, unseal } from '../platform/secretBox.js';
+import { openSecret, referenceIn, seal } from '../platform/secretBox.js';
 import { isAddress, sendMail } from './smtp.js';
 
 /**
@@ -69,7 +69,7 @@ export function shortAddress(kind, url) {
 const MAIL = 'mail.server';
 export function mailServer() {
   const { password, ...m } = getPlatformSetting(MAIL, null) || {};
-  return { host: '', port: 587, security: 'starttls', user: '', from: '', ...m, hasPassword: !!password };
+  return { host: '', port: 587, security: 'starttls', user: '', from: '', ...m, hasPassword: !!password, passwordInVault: referenceIn(password) };
 }
 export function setMailServer(patch = {}, actor = 'system') {
   const { password: kept, ...before } = getPlatformSetting(MAIL, null) || {};
@@ -89,7 +89,7 @@ export function setMailServer(patch = {}, actor = 'system') {
   audit('mail.server_changed', { actor, detail: { ...next, password: password ? 'set' : 'none' } });
   return mailServer();
 }
-const mailWith = () => { const m = getPlatformSetting(MAIL, null) || {}; return { ...m, password: m.password ? unseal(m.password) ?? '' : '' }; };
+const mailWith = () => { const m = getPlatformSetting(MAIL, null) || {}; return { ...m, password: m.password ? openSecret(m.password) : '' }; };
 
 /* ----------------------------------- sending -------------------------------- */
 
