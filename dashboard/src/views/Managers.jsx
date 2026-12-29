@@ -15,7 +15,7 @@ import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
 export const KIND = { request: 'question', answer: 'answer', withdrawn: 'question withdrawn', unanswered: 'no answer', decision: 'decision', alert: 'warning', report: 'report', error: 'error', risk: 'risk', insight: 'insight', blocker: 'blocker' };
-const TONE = { warn: 'text-amber-300', error: 'text-rose-300', critical: 'text-rose-300' };
+const TONE = { warn: 'text-warn', error: 'text-bad', critical: 'text-bad' };
 
 /** Those who supervise the agents: what each one decided, for whom, and what it wants from a person. */
 export default function Managers({ managers, isAdmin = true }) {
@@ -37,7 +37,7 @@ export default function Managers({ managers, isAdmin = true }) {
     try {
       if (!enabled) {
         const { stops } = await api.manager(name);
-        const message = <span className="block space-y-1.5">{stops.map((s) => <span key={s} className="block">{say(s)}</span>)}</span>;
+        const message = <span className="block space-y-2">{stops.map((s) => <span key={s} className="block">{say(s)}</span>)}</span>;
         if (!await confirm({ title: tr('Without {name}', { name }), message, confirmLabel: tr('Switch it off') })) return;
       }
       const now = await api.setManagerEnabled(name, enabled);
@@ -54,9 +54,9 @@ export default function Managers({ managers, isAdmin = true }) {
   const ordered = [...briefs].sort((a, b) => alert(b) - alert(a));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Managers')} subtitle={tr('Each one watches a part of the work and guides its agents. They do not write code.')}>
-        {waiting > 0 && <span className="text-[12px] text-amber-300">{waiting === 1 ? tr('1 needs attention') : tr('{n} need attention', { n: waiting })}</span>}
+        {waiting > 0 && <span className="text-body text-warn">{waiting === 1 ? tr('1 needs attention') : tr('{n} need attention', { n: waiting })}</span>}
         <button type="button" className="btn-ghost" onClick={() => setOpen('rules')}><Icon name="sliders" /> {tr('Their rules')}</button>
       </PageHeader>
 
@@ -71,13 +71,13 @@ export default function Managers({ managers, isAdmin = true }) {
 
       <section className="card">
         <div className="border-b border-ink-800 px-4 py-3">
-          <h3 className="text-[13px] font-medium text-slate-200">{tr('What they tell each other')}</h3>
+          <h3 className="text-lead font-medium text-slate-200">{tr('What they tell each other')}</h3>
         </div>
         {messages.length ? (
           <ul className="max-h-96 divide-y divide-ink-800 overflow-y-auto">
             {messages.map((m) => (
-              <li key={m.id} className="px-4 py-2.5 text-[12px] leading-relaxed">
-                <span className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-slate-500">
+              <li key={m.id} className="px-4 py-2.5 text-body leading-relaxed">
+                <span className="flex flex-wrap items-baseline gap-x-2 text-note text-slate-500">
                   <span className="text-slate-300">{m.from} → {m.to === 'broadcast' ? tr('everyone') : m.to}</span>
                   <span className={TONE[m.severity] || ''}>{tr(KIND[m.kind] || m.kind)}</span>
                   <span>{ago(m.ts)}</span>

@@ -41,7 +41,7 @@ export default function PushChoice() {
   const turnOn = async () => { if (!await turnOnPush(devices.data.key)) throw new Error('The browser was not given the permission.'); };
 
   return (
-    <details className="card text-[12px]">
+    <details className="card text-body">
       <summary className="cursor-pointer px-4 py-2.5 text-slate-300">
         {tr('With the page closed')}
         <span className="ml-2 text-slate-500">{mine ? tr('on, in this browser') : list.length ? (list.length === 1 ? tr('on, on another device') : tr('on, on {n} other devices', { n: list.length })) : tr('off')}</span>
@@ -62,7 +62,7 @@ export default function PushChoice() {
                     <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
                       <div className="min-w-0 flex-1 basis-40">
                         <div className="text-slate-200">{d.name}{d === mine && <span className="ml-2 text-slate-500">{tr('this browser')}</span>}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-note text-slate-500">
                           {d.lastAt ? (d.lastAnswer === 'sent' ? tr('last message {when}', { when: ago(d.lastAt) }) : tr('the last message did not arrive: {why}', { why: say(d.lastAnswer) })) : tr('no message yet')}
                         </div>
                       </div>
@@ -76,7 +76,7 @@ export default function PushChoice() {
                   ))}
                 </ul>
               )}
-              <p className="text-[11px] text-slate-500">{tr('The kinds you left out and the hours of silence count here too.')}</p>
+              <p className="text-note text-slate-500">{tr('The kinds you left out and the hours of silence count here too.')}</p>
             </>
           )}
         </Resource>

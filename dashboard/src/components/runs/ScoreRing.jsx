@@ -17,9 +17,9 @@ export function ScoreRing({ score, size = 52, label, open, onOpen, panel }) {
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--ink-800))" strokeWidth="4" />
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={colour} strokeWidth="4" strokeLinecap="round" strokeDasharray={`${around * ((score ?? 0) / 100)} ${around}`} />
         </svg>
-        <span className="absolute text-xs font-bold" style={{ color: colour }}>{score ?? '—'}</span>
+        <span className="absolute text-body font-bold" style={{ color: colour }}>{score ?? '—'}</span>
       </span>
-      <span className="text-[11px] text-slate-500">{label}</span>
+      <span className="text-note text-slate-500">{label}</span>
     </button>
   );
 }
@@ -36,7 +36,7 @@ export function Scores({ scores, rule, phases }) {
         {CHECKS.map((c) => ring(c.id, tr(c.label)))}
       </div>
       {open && (
-        <div id={panel} className="mt-2 rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-[12px] leading-relaxed text-slate-300">
+        <div id={panel} className="mt-2 rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-body leading-relaxed text-slate-300">
           {open === 'total' ? <Sum scores={scores} rule={rule} /> : <Check id={open} scores={scores} rule={rule} phase={phases?.find((p) => p.phase === open)} />}
         </div>
       )}
@@ -56,7 +56,7 @@ function Sum({ scores, rule }) {
     <>
       <p>{tr('Each check counts for its weight. The parts below add up to {n}.', { n: scores.total })}</p>
       <table className="mt-2 w-full max-w-md text-left">
-        <thead className="text-[11px] text-slate-500"><tr><th scope="col" className="py-0.5 font-normal">{tr('Check')}</th><th scope="col" className="text-right font-normal">{tr('Mark')}</th><th scope="col" className="text-right font-normal">{tr('Weight')}</th><th scope="col" className="text-right font-normal">{tr('Points')}</th></tr></thead>
+        <thead className="text-note text-slate-500"><tr><th scope="col" className="py-0.5 font-normal">{tr('Check')}</th><th scope="col" className="text-right font-normal">{tr('Mark')}</th><th scope="col" className="text-right font-normal">{tr('Weight')}</th><th scope="col" className="text-right font-normal">{tr('Points')}</th></tr></thead>
         <tbody className="tabular-nums">
           {used.map((c) => (
             <tr key={c.id}><th scope="row" className="py-0.5 font-normal text-slate-300">{tr(c.label)}</th><td className="text-right">{c.score}</td><td className="text-right text-slate-400">{Math.round((c.weight / all) * 100)}%</td><td className="text-right text-white">{n1((c.score * c.weight) / all)}</td></tr>

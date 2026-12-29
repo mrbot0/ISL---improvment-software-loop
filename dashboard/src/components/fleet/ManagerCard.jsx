@@ -100,23 +100,23 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
   const opens = requests.some((r) => r.action?.do === 'open'); // that advice has its own way there
 
   return (
-    <article className={`card flex flex-col gap-3 p-4 ${alert ? 'border-amber-900/50' : ''}`}>
+    <article className={`card flex flex-col gap-3 p-4 ${alert ? 'border-warn' : ''}`}>
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ background: accentRgb(brief.accent, 0.12), color: accentRgb(brief.accent) }}><Icon name={brief.icon || 'managers'} /></span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h3 className="text-[13px] font-medium text-slate-200">{brief.name}</h3>
-            <span className={`text-[11px] ${status.cls}`}>{tr(status.label)}</span>
+            <h3 className="text-lead font-medium text-slate-200">{brief.name}</h3>
+            <span className={`text-note ${status.cls}`}>{tr(status.label)}</span>
           </div>
-          <p className="text-[12px] text-slate-500">{about ? tr(about.text) : brief.role}</p>
+          <p className="text-body text-slate-500">{about ? tr(about.text) : brief.role}</p>
         </div>
         <span title={onSwitch ? undefined : tr('Only an administrator can turn a manager on or off')}>
           <Switch checked={on} disabled={busy || !onSwitch} onChange={onSwitch} label={tr('{name} is on', { name: brief.name })} />
         </span>
       </div>
 
-      {on ? brief.headline && <p className="text-[12px] leading-relaxed text-slate-300">{say(brief.headline)}</p>
-        : <p className="text-[12px] leading-relaxed text-slate-500">{tr('It does not watch, answer or decide anything until it is turned on again.')}</p>}
+      {on ? brief.headline && <p className="text-body leading-relaxed text-slate-300">{say(brief.headline)}</p>
+        : <p className="text-body leading-relaxed text-slate-500">{tr('It does not watch, answer or decide anything until it is turned on again.')}</p>}
 
       <Row label={!decision || decision.decided ? tr('Decided last') : tr('Said last')}>
         {decision ? (
@@ -138,7 +138,7 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {agents.map((id) => {
               const model = models.find((m) => m.agent === id)?.model;
-              return <li key={id}>{nameOf(id)}{model && <span className="ml-1.5 font-mono text-[11px] text-slate-500">{model}</span>}</li>;
+              return <li key={id}>{nameOf(id)}{model && <span className="ml-1.5 font-mono text-note text-slate-500">{model}</span>}</li>;
             })}
           </ul>
         ) : <span className="text-slate-500">{tr('None of its own: it watches the whole fleet')}</span>}
@@ -147,7 +147,7 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
       <Row label={tr('Needs from you')}>
         {requests.length ? (
           <ul className="space-y-3">{requests.map((r) => <li key={r.what}><Advice advice={r} urgent={alert} /></li>)}</ul>
-        ) : <span className={alert ? 'text-amber-300' : 'text-slate-500'}>{alert ? tr('Read what it reports above, then decide') : on ? tr('Nothing, it can go on by itself') : tr('Nothing while it is off')}</span>}
+        ) : <span className={alert ? 'text-warn' : 'text-slate-500'}>{alert ? tr('Read what it reports above, then decide') : on ? tr('Nothing, it can go on by itself') : tr('Nothing while it is off')}</span>}
         {(alert || requests.length > 0) && page && !opens && (
           <a href={`#/${page}`} className="btn-ghost mt-2 inline-flex" aria-label={`${tr('Open the page')}: ${brief.name}`}>{tr('Open the page')} <Icon name="chevron-right" /></a>
         )}
@@ -159,7 +159,7 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
             {questions.map((q) => (
               <li key={`${q.to}:${q.question}`}>
                 {q.to}: {say(q.question)}
-                <span className={`block ${q.status === 'unanswered' ? 'text-amber-300' : 'text-slate-500'}`}>
+                <span className={`block ${q.status === 'unanswered' ? 'text-warn' : 'text-slate-500'}`}>
                   {q.status === 'unanswered' ? (q.answer ? tr('Not answered: {why}', { why: say(q.answer) }) : tr('Not answered')) : tr('Waiting for the answer, asked {time}', { time: ago(q.at) })}
                 </span>
               </li>
@@ -172,7 +172,7 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
       {onOpen && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink-800 pt-3">
           <button type="button" className="btn-ghost" onClick={onOpen} aria-label={`${tr('See why')}: ${brief.name}`}><Icon name="search" /> {tr('See why')}</button>
-          {record?.followed > 0 && <span className="text-[11px] text-slate-500">{tr('Advice you followed that was enough: {n} of {of}', { n: record.solved, of: record.followed })}</span>}
+          {record?.followed > 0 && <span className="text-note text-slate-500">{tr('Advice you followed that was enough: {n} of {of}', { n: record.solved, of: record.followed })}</span>}
         </div>
       )}
     </article>
@@ -180,7 +180,7 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
 }
 
 const Row = ({ label, children }) => (
-  <div className="grid gap-x-3 gap-y-0.5 border-t border-ink-800 pt-3 text-[12px] leading-relaxed sm:grid-cols-[7rem_minmax(0,1fr)]">
+  <div className="grid gap-x-3 gap-y-1 border-t border-ink-800 pt-3 text-body leading-relaxed sm:grid-cols-[7rem_minmax(0,1fr)]">
     <span className="text-slate-500">{label}</span>
     <div className="min-w-0 break-words text-slate-300">{children}</div>
   </div>
@@ -191,9 +191,9 @@ function Figures({ stats }) {
   if (!entries.length) return null;
   const show = (k, v) => (typeof v === 'boolean' ? (v ? tr('yes') : tr('no')) : k === 'lastRunAt' || k === 'lastReleaseAt' ? ago(v) : typeof v === 'number' ? v.toLocaleString() : v);
   return (
-    <details className="mt-auto border-t border-ink-800 pt-3 text-[12px]">
+    <details className="mt-auto border-t border-ink-800 pt-3 text-body">
       <summary className="cursor-pointer text-slate-500">{tr('Its figures')}</summary>
-      <dl className="mt-2 grid gap-x-5 gap-y-1 sm:grid-cols-2">
+      <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
         {entries.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-3">
             <dt className="text-slate-500">{FIGURES[k] ? tr(FIGURES[k]) : k.replace(/([A-Z])/g, ' $1').toLowerCase()}</dt>

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import tailwind from '../tailwind.config.js';
 
 /**
  * THE DESIGN SYSTEM, PINNED.
@@ -15,19 +16,19 @@ import { fileURLToPath } from 'node:url';
  */
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 const css = fs.readFileSync(path.join(SRC, 'index.css'), 'utf8');
+const theme = tailwind.theme.extend;
+/** Where a pattern is still used, as "File.jsx: what". */
+const using = (pattern, which = () => true) => sourceFiles.filter(which).flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(pattern)].map((m) => `${path.basename(f)}: ${m[0].trim().slice(0, 140)}`));
 const sourceFiles = ['views', 'components']
   .flatMap((dir) => fs.readdirSync(path.join(SRC, dir), { recursive: true }).map((f) => path.join(SRC, dir, f)))
   .filter((f) => f.endsWith('.jsx') && !f.includes('.test.'));
 
 describe('typography', () => {
-  it('has no text below the 10px readability floor', () => {
-    // 32 occurrences of 8–9px text existed. At that size the anti-aliasing does more work than the
-    // glyphs, and on a 1440p monitor it is genuinely unreadable rather than merely dense.
-    const offenders = sourceFiles.flatMap((f) => {
-      const hits = (fs.readFileSync(f, 'utf8').match(/text-\[[0-9]px\]/g) || []);
-      return hits.map((h) => `${path.basename(f)}: ${h}`);
-    });
-    expect(offenders).toEqual([]);
+  it('has no text below the 12px readability floor', () => {
+    // Half of the words of the console were at 11px, and the labels at 10. The floor is the smallest size of the scale.
+    const sizes = Object.values(theme.fontSize).map((s) => Number(s.replace('rem', '')) * 16);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
+    expect(css.match(/font-size: (\d+)px/g) || [], 'a size in pixels does not follow the one chosen in the browser').toEqual([]);
   });
 
   it('keeps the type scale to a small set of sizes', () => {
@@ -35,11 +36,43 @@ describe('typography', () => {
     //
     // Logo.jsx is deliberately exempt: a wordmark is a logotype, sized optically against the mark it
     // sits beside, and dragging it onto the text scale would be the tail wagging the dog.
-    const sizes = new Set();
-    for (const f of sourceFiles.filter((f) => !f.endsWith('Logo.jsx'))) {
-      for (const m of fs.readFileSync(f, 'utf8').matchAll(/text-\[(\d+)px\]/g)) sizes.add(Number(m[1]));
-    }
-    expect([...sizes].sort((a, b) => a - b).length, `sizes in use: ${[...sizes].sort((a, b) => a - b)}`).toBeLessThanOrEqual(6);
+    expect(Object.keys(theme.fontSize)).toEqual(['note', 'body', 'lead', 'head', 'title', 'figure', 'display']);
+    expect(using(/\btext-(\[\d+(px|rem)\]|xs|sm|base|lg|[2-9]?xl)(?![\w-])/g, (f) => !f.endsWith('Logo.jsx'))).toEqual([]);
+  });
+
+  it('writes no label in capitals', () => {
+    // Capitals take longer to read and shout. A letter in a square, as the initial of a project, is not a label.
+    expect(using(/[^\n]*\buppercase\b[^\n]*/g, (f) => !f.endsWith('Logo.jsx')).filter((l) => !/first-letter:uppercase|place-items-center|font-mono/.test(l))).toEqual([]);
+    expect(css).not.toMatch(/text-transform|[^-:]\buppercase\b/);
+  });
+});
+
+/**
+ * THE FEW NAMES. There were 101 shades of status colours, nine distances, seven corners and four widths of page:
+ * nobody chose them, they piled up. Each of these is a small set, and what is not in it does not get in.
+ */
+describe('the few names of the look', () => {
+  it('says a state only with the five meanings', () => {
+    const hues = 'red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+    expect(using(new RegExp(`\\b(text|bg|border|ring|accent|outline|fill|stroke|from|to|via)-(${hues})-\\d+`, 'g'))).toEqual([]);
+  });
+
+  it('uses the red of the brand only for the brand and the main action', () => {
+    // An active tab, a ticked box and an error in the same red: none of the three can be told at a glance.
+    const allowed = ['Logo.jsx', 'AdminLook.jsx', 'Sidebar.jsx', 'Bubble.jsx', 'Chat.jsx'];
+    expect(using(/\b(text|bg|border|accent|ring)-brand\b[\w/-]*/g, (f) => !allowed.includes(path.basename(f)))).toEqual([]);
+  });
+
+  it('keeps five distances', () => {
+    expect(using(/(?<![\w-])(space-[xy]|gap|gap-x|gap-y)-(?!(?:0|1|2|3|4|6)(?![\d.]))[\d.]+/g)).toEqual([]);
+  });
+
+  it('keeps three corners, and the full circle', () => {
+    expect(using(/\brounded-(?!lg|xl|full|none|[lrtb]-(?:none|lg)\b)[\w[\]]+/g)).toEqual([]);
+  });
+
+  it('keeps two widths of page', () => {
+    expect(using(/mx-auto max-w-\w+ space-y-\d/g)).toEqual([]);
   });
 });
 
@@ -90,7 +123,7 @@ describe('keyboard focus', () => {
     // `outline-none` (Tailwind) compiles to `outline: 2px solid transparent`. Combined with a ring
     // utility that is later removed or restyled, it is how focus indicators disappear silently.
     expect(rule).not.toMatch(/outline:[^;]*transparent/);
-    expect(rule).toMatch(/outline:\s*2px solid rgb\(var\(--brand-light\)\)/);
+    expect(rule).toMatch(/outline:\s*2px solid rgb\(var\(--focus\)\)/);
   });
 
   it('keeps the focus indicator theme-agnostic', () => {
@@ -173,18 +206,30 @@ describe('contrast', () => {
 
   for (const [name, t] of Object.entries(THEMES)) {
     it(`${name}: status colours can be read, on the page and on their own panel`, () => {
-      const weak = Object.keys(t).filter((k) => k.startsWith('tint-')).flatMap((k) => {
-        const wash = t[k.replace('tint', 'wash')] || t['ink-800'];
-        const fill = t[k.replace('tint', 'fill')];
-        return [t['ink-900'], t['ink-950'], over(wash, 0.25, t['ink-900']), ...(fill ? [over(fill, 0.15, t['ink-900'])] : [])].map((s) => [k, ratio(t[k], s)]);
-      }).filter(([, r]) => r < 4.5).map(([k, r]) => `${k}: ${r.toFixed(2)}`);
+      const surfaces = ['ink-950', 'ink-900', 'ink-850', 'ink-800'];
+      const weak = ['good', 'warn', 'bad', 'info'].flatMap((k) => [
+        ...surfaces.map((s) => [`${k} on ${s}`, ratio(t[`${k}-word`], t[s])]),
+        ...surfaces.map((s) => [`${k} on its panel over ${s}`, ratio(t[`${k}-word`], over(t[k], 0.13, t[s]))]),
+        // The heat map writes in the strongest grey on the shades of a colour.
+        ...[0.28, 0.5].map((alpha) => [`a figure on ${k} at ${alpha}`, ratio(t['slate-200'], over(t[k], alpha, t['ink-900']))]),
+      ]).concat([1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => surfaces.map((s) => [`cat-${n} on ${s}`, ratio(t[`cat-${n}`], t[s])])))
+        .filter(([, r]) => r < 4.5).map(([k, r]) => `${k}: ${r.toFixed(2)}`);
       expect(weak).toEqual([]);
+    });
+
+    it(`${name}: a bar, a dot and the ring of the keyboard can be seen`, () => {
+      const weak = ['good', 'warn', 'bad', 'info', 'focus', 'pick'].map((k) => [k, ratio(t[k], t['ink-900'])]).filter(([, r]) => r < (t.least > 4.5 ? 3 : 2.4)).map(([k, r]) => `${k}: ${r.toFixed(2)}`);
+      expect(weak).toEqual([]);
+    });
+
+    it(`${name}: an error is not the red of the brand`, () => {
+      expect(Math.hypot(...t.bad.map((v, i) => v - t.brand[i]))).toBeGreaterThan(45);
     });
   }
 
   it('for who does not tell green from red, well and broken differ in light and dark too', () => {
     for (const [name, t] of Object.entries(THEMES).filter(([n]) => n.includes('colourblind'))) {
-      const [well, broken] = [t['fill-emerald'], t['fill-rose']];
+      const [well, broken] = [t.good, t.bad];
       expect(Math.abs((well[2] - well[0]) - (broken[2] - broken[0])), `${name}: blue against orange`).toBeGreaterThan(150);
     }
   });

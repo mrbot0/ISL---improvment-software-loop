@@ -6,10 +6,10 @@ const ToastCtx = createContext(() => {});
 export const useToast = () => useContext(ToastCtx);
 
 const STYLE = {
-  success: { icon: 'check', ring: 'border-emerald-700/60', dot: 'text-emerald-400' },
-  error: { icon: 'x', ring: 'border-rose-700/60', dot: 'text-rose-400' },
-  warn: { icon: 'alert', ring: 'border-amber-700/60', dot: 'text-amber-400' },
-  info: { icon: 'info', ring: 'border-ink-600', dot: 'text-sky-400' },
+  success: { icon: 'check', ring: 'border-good', dot: 'text-good' },
+  error: { icon: 'x', ring: 'border-bad', dot: 'text-bad' },
+  warn: { icon: 'alert', ring: 'border-warn', dot: 'text-warn' },
+  info: { icon: 'info', ring: 'border-ink-600', dot: 'text-info' },
 };
 
 let seq = 0;
@@ -69,13 +69,13 @@ function Toast({ toast: t, onClose, push }) {
       onBlur={() => setHeld(false)}
       className={`pointer-events-auto animate-slideIn rounded-xl border ${s.ring} bg-ink-900/95 px-3.5 py-2.5 shadow-2xl backdrop-blur`}
     >
-      <div className="flex items-start gap-2.5">
-        <span className={`mt-0.5 text-sm font-bold ${s.dot}`}><Icon name={s.icon} /></span>
+      <div className="flex items-start gap-3">
+        <span className={`mt-0.5 text-lead font-bold ${s.dot}`}><Icon name={s.icon} /></span>
         <div className="min-w-0 flex-1">
-          {t.title && <div className="text-[12px] font-semibold text-white">{t.title}</div>}
-          <div className="break-words text-[12px] text-slate-400">{t.message}</div>
+          {t.title && <div className="text-body font-semibold text-white">{t.title}</div>}
+          <div className="break-words text-body text-slate-400">{t.message}</div>
         </div>
-        {t.undo && <button type="button" onClick={undo} className="btn-ghost -my-1 shrink-0 text-sky-300"><Icon name="undo" /> {tr('Undo')}</button>}
+        {t.undo && <button type="button" onClick={undo} className="btn-ghost -my-1 shrink-0 text-info"><Icon name="undo" /> {tr('Undo')}</button>}
         <button type="button" onClick={onClose} className="text-slate-500 hover:text-slate-300" aria-label={tr('Close')}>
           <Icon name="x" />
         </button>

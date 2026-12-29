@@ -14,11 +14,11 @@ export default function HandbookPage({ page, section, nameOf, onClose }) {
   return (
     <Overlay side wide label={page.title} onClose={onClose}>
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
-        <span className="mt-0.5 text-sky-300"><Icon name={page.shelf === 'security' ? 'shield' : 'book'} size="1.25rem" /></span>
-        <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-slate-400">
-          <h2 className="break-words text-[13px] font-semibold text-white">{page.title}</h2>
+        <span className="mt-0.5 text-info"><Icon name={page.shelf === 'security' ? 'shield' : 'book'} size="1.25rem" /></span>
+        <div className="min-w-0 flex-1 text-body leading-relaxed text-slate-400">
+          <h2 className="break-words text-lead font-semibold text-white">{page.title}</h2>
           <p>{page.about}</p>
-          <p className="mt-1 text-[11px] text-slate-500">{howUsed(page.used, nameOf)}</p>
+          <p className="mt-1 text-note text-slate-500">{howUsed(page.used, nameOf)}</p>
         </div>
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
@@ -34,12 +34,12 @@ function Text({ d, section }) {
   useEffect(() => { at.current?.scrollIntoView?.({ block: 'start' }); }, [section]);
   const about = [d.versions && tr('Versions: {versions}', { versions: d.versions }), d.checked && tr('Checked in {when}', { when: d.checked }), d.cwe.length > 0 && `CWE ${d.cwe.join(', ')}`, d.owasp.length > 0 && `OWASP ${d.owasp.join(', ')}`].filter(Boolean);
   return (
-    <div className="space-y-5 text-[12px] leading-relaxed text-slate-400" lang="en">
-      {about.length > 0 && <p className="text-[11px] text-slate-500">{about.join(' · ')}</p>}
+    <div className="space-y-6 text-body leading-relaxed text-slate-400" lang="en">
+      {about.length > 0 && <p className="text-note text-slate-500">{about.join(' · ')}</p>}
       {d.intro && <PageText text={d.intro} />}
       {d.sections.map((s) => (
-        <section key={s.id} ref={s.id === section ? at : null} className="scroll-mt-4 space-y-2.5">
-          <h3 className="text-[13px] font-medium text-slate-200">{s.title}</h3>
+        <section key={s.id} ref={s.id === section ? at : null} className="scroll-mt-4 space-y-3">
+          <h3 className="text-lead font-medium text-slate-200">{s.title}</h3>
           <PageText text={s.text} />
         </section>
       ))}

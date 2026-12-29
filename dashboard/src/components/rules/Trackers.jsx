@@ -78,17 +78,17 @@ function Connection({ tracker: t, busy, canWrite, onLook, onEdit, onRemove, onSw
   ].filter(Boolean);
   const button = (icon, label, onClick, more = {}) => <button type="button" className="btn-ghost" disabled={busy} onClick={onClick} aria-label={label} title={label} {...more}><Icon name={icon} /></button>;
   return (
-    <div className="flex flex-wrap items-start gap-3 text-[12px]">
+    <div className="flex flex-wrap items-start gap-3 text-body">
       <div className="min-w-0 flex-1 basis-56">
         <div className="break-all text-slate-200">{name}</div>
-        <div className="text-[11px] text-slate-500">{does.join(' · ')}</div>
-        <div className="text-[11px] text-slate-500">
-          {!t.enabled && <span className="text-amber-300">{tr('switched off')} · </span>}
+        <div className="text-note text-slate-500">{does.join(' · ')}</div>
+        <div className="text-note text-slate-500">
+          {!t.enabled && <span className="text-warn">{tr('switched off')} · </span>}
           {t.lastAt ? tr('looked at {when}', { when: ago(t.lastAt) }) : tr('not looked at yet')}
-          {t.lastAnswer && <span className="text-amber-300"> · {say(t.lastAnswer)}</span>}
+          {t.lastAnswer && <span className="text-warn"> · {say(t.lastAnswer)}</span>}
         </div>
-        {t.tokenLost && <div className="text-amber-300">{tr('Its token cannot be read: the key that encrypts it has changed. Write it again.')}</div>}
-        {t.inVault && <div className="text-[11px] text-slate-500">{tr('Its token is in the vault: {where}', { where: t.inVault })}</div>}
+        {t.tokenLost && <div className="text-warn">{tr('Its token cannot be read: the key that encrypts it has changed. Write it again.')}</div>}
+        {t.inVault && <div className="text-note text-slate-500">{tr('Its token is in the vault: {where}', { where: t.inVault })}</div>}
       </div>
       {canWrite && (
         <div className="flex gap-1">
@@ -186,7 +186,7 @@ function Items({ items, busy, canWrite, onTake }) {
             {held.map((i) => (
               <li key={i.id}>
                 <Where item={i} />
-                {i.note && <p className="text-amber-300">{say(i.note)}</p>}
+                {i.note && <p className="text-warn">{say(i.note)}</p>}
                 {i.text && <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-slate-400" tabIndex={0} role="region" aria-label={tr('Text of {name}', { name: i.title })}>{i.text}</p>}
                 {canWrite && <button type="button" className="btn-ghost" disabled={busy} onClick={() => onTake(i)}>{tr('It is fine: add it to the backlog')}</button>}
               </li>
@@ -196,12 +196,12 @@ function Items({ items, busy, canWrite, onTake }) {
       )}
       {others.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-[12px] text-slate-400">{others.length === 1 ? tr('1 taken from outside') : tr('{n} taken from outside', { n: others.length })}</summary>
+          <summary className="cursor-pointer text-body text-slate-400">{others.length === 1 ? tr('1 taken from outside') : tr('{n} taken from outside', { n: others.length })}</summary>
           <ul className="mt-2 divide-y divide-ink-800">
             {others.map((i) => (
-              <li key={i.id} className="py-1.5 text-[12px]">
+              <li key={i.id} className="py-1.5 text-body">
                 <Where item={i} />
-                <div className="text-[11px] text-slate-500">{stateOf(i)}{i.note && ` · ${say(i.note)}`}</div>
+                <div className="text-note text-slate-500">{stateOf(i)}{i.note && ` · ${say(i.note)}`}</div>
               </li>
             ))}
           </ul>

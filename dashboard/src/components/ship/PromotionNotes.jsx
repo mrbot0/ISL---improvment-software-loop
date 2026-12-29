@@ -7,19 +7,19 @@ import { say } from '../../serverText.js';
 import { RISK, word } from './words.js';
 
 const TONES = {
-  good: 'border-emerald-900/50 bg-emerald-950/30 text-emerald-300',
-  warn: 'border-amber-900/50 bg-amber-950/30 text-amber-300',
-  bad: 'border-rose-900/50 bg-rose-950/30 text-rose-300',
-  info: 'border-sky-900/50 bg-sky-950/25 text-sky-200',
+  good: 'border-good bg-good-soft text-good',
+  warn: 'border-warn bg-warn-soft text-warn',
+  bad: 'border-bad bg-bad-soft text-bad',
+  info: 'border-info bg-info-soft text-info',
 };
 
 /** A coloured note under the promotion buttons. */
 export const Note = ({ tone, role, children }) => (
-  <div role={role} className={`mt-3 rounded-lg border px-3 py-2 text-[12px] ${TONES[tone]}`}>{children}</div>
+  <div role={role} className={`mt-3 rounded-lg border px-3 py-2 text-body ${TONES[tone]}`}>{children}</div>
 );
 
 export const FileList = ({ files }) => (
-  <ul className="mt-1.5 max-h-40 space-y-0.5 overflow-auto break-all font-mono text-[11px]">
+  <ul className="mt-1.5 max-h-40 space-y-1 overflow-auto break-all font-mono text-note">
     {files.map((f) => <li key={f}>{f}</li>)}
   </ul>
 );
@@ -42,7 +42,7 @@ export function BlockedNote({ deploy: d, base, busy, confirm, onPromote }) {
       {files.length > 0 && (
         <>
           <FileList files={files} />
-          <p className="mt-1.5 text-[11px] text-amber-300">
+          <p className="mt-1.5 text-note text-warn">
             {others > 0
               ? (others === 1 ? tr('The other file you edited is not in the way.') : tr('The other {n} files you edited are not in the way.', { n: others }))
               : tr('The commits you selected would overwrite these files.')}
@@ -73,8 +73,8 @@ export function RulesNote({ holds, stash, base, busy, confirm, onRelease }) {
   return (
     <Note tone="warn">
       <p>{tr('The rules of this project hold back what is waiting:')}</p>
-      <ul className="mt-1.5 list-disc space-y-0.5 break-words pl-4">{holds.map((h) => <li key={h}>{say(h)}</li>)}</ul>
-      <p className="mt-1.5 text-[11px] text-amber-300">{tr('You can release an older commit that no rule touches, or go ahead with an explicit confirmation.')}</p>
+      <ul className="mt-1.5 list-disc space-y-1 break-words pl-4">{holds.map((h) => <li key={h}>{say(h)}</li>)}</ul>
+      <p className="mt-1.5 text-note text-warn">{tr('You can release an older commit that no rule touches, or go ahead with an explicit confirmation.')}</p>
       <button type="button" className="btn-ghost mt-2" disabled={!!busy} onClick={release}><Icon name="shield" /> {tr('Release anyway')}</button>
     </Note>
   );
@@ -117,17 +117,17 @@ export function RiskNote({ risk, ahead, onSelect }) {
           )}
         </div>
         {warnings.length > 0 && (
-          <p className="mt-1 text-[11px]">
+          <p className="mt-1 text-note">
             {tr('Read these before you promote:')} {warnings.map(([code, w]) => `${RISK[code] ? word(RISK, code) : w.label} (${w.n})`).join(', ')}
           </p>
         )}
-        {(stop || !warnings.length) && <p className="mt-1 text-[11px]">
+        {(stop || !warnings.length) && <p className="mt-1 text-note">
           {stop ? tr('A promotion takes every commit up to the one you choose, so nothing after {sha} can go without it.', { sha: stop.sha }) : tr('Every commit passed the checks recorded for it.')}
         </p>}
         {stop && (
           <div className="mt-1.5 border-t border-white/10 pt-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <code className="font-mono text-[11px]">{stop.sha}</code>
+              <code className="font-mono text-note">{stop.sha}</code>
               <span className="min-w-0 flex-1 truncate" title={stop.subject}>{stop.subject}</span>
               {stop.fixable && (
                 <button type="button" className="btn-ghost" disabled={fixing} onClick={repair} title={tr('Starts this commit in a throwaway copy and looks for a repair. Your branches do not change.')}>
@@ -135,10 +135,10 @@ export function RiskNote({ risk, ahead, onSelect }) {
                 </button>
               )}
             </div>
-            <ul className="mt-1 space-y-0.5 text-[11px]">
+            <ul className="mt-1 space-y-1 text-note">
               {stop.risks.filter((r) => r.blocks).map((r) => <li key={r.code}><strong>{RISK[r.code] ? word(RISK, r.code) : r.label}</strong>: {say(r.detail || r.why)}</li>)}
             </ul>
-            {!stop.fixable && <p className="mt-1 text-[11px]">{tr('ISL cannot repair this one for you.')}</p>}
+            {!stop.fixable && <p className="mt-1 text-note">{tr('ISL cannot repair this one for you.')}</p>}
           </div>
         )}
       </Note>
@@ -158,9 +158,9 @@ export function VerifyResult({ result: r }) {
     <Note tone={r.nothingChecked ? 'warn' : r.ok ? 'good' : 'bad'} role="status">
       <p className="font-medium">{say(r.error || r.summary)}</p>
       {/* "There are no tests" and "every test passed" are different claims. */}
-      {r.suitesRun === 0 && !r.error && !r.nothingChecked && <p className="mt-0.5 text-[11px]">{tr('This project has no tests ISL can run, so only the start of the app was checked.')}</p>}
+      {r.suitesRun === 0 && !r.error && !r.nothingChecked && <p className="mt-0.5 text-note">{tr('This project has no tests ISL can run, so only the start of the app was checked.')}</p>}
       {(r.suites || []).filter((s) => s.ok === false).map((s) => (
-        <pre key={`${s.dir}-${s.id}`} className="mt-1 max-h-40 overflow-auto rounded border border-ink-800 bg-ink-950/60 p-1.5 text-[10px]">{s.output}</pre>
+        <pre key={`${s.dir}-${s.id}`} className="mt-1 max-h-40 overflow-auto rounded border border-ink-800 bg-ink-950/60 p-1.5 text-note">{s.output}</pre>
       ))}
     </Note>
   );
@@ -178,12 +178,12 @@ export function PromoteResult({ result: r }) {
   return (
     <Note tone="good" role="status">
       <p>{r.promoted === 1 ? tr('1 commit promoted. {base} is now at {sha}.', { base: r.branch, sha: r.to }) : tr('{n} commits promoted. {base} is now at {sha}.', { n: r.promoted, base: r.branch, sha: r.to })}</p>
-      {s?.restored && <p className="mt-0.5 text-[11px]">{n === 1 ? tr('Your edited file was set aside and is back.') : tr('Your {n} edited files were set aside and are back.', { n })}</p>}
+      {s?.restored && <p className="mt-0.5 text-note">{n === 1 ? tr('Your edited file was set aside and is back.') : tr('Your {n} edited files were set aside and are back.', { n })}</p>}
       {s && !s.restored && (
-        <div className="mt-1.5 text-amber-300">
+        <div className="mt-1.5 text-warn">
           <p>{tr('Your edits clash with what was promoted. Both versions are already marked in these files: choose what to keep, then delete the copy that was set aside.')}</p>
           <FileList files={s.conflictedFiles?.length ? s.conflictedFiles : s.files || []} />
-          <code className="mt-1.5 block font-mono text-[11px]">git stash drop</code>
+          <code className="mt-1.5 block font-mono text-note">git stash drop</code>
         </div>
       )}
     </Note>

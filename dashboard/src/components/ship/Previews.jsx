@@ -59,29 +59,29 @@ function Running({ mayClose }) {
   };
   return (
     <section className="card p-4 sm:p-5" aria-label={tr('Previews')}>
-      <h2 className="text-sm font-semibold text-white">{tr('Previews')}</h2>
-      <p className="mt-0.5 text-[12px] text-slate-500">{tr('Each one is the application with one change, running in a copy of its own. It closes by itself half an hour after the last visit.')}</p>
+      <h2 className="text-lead font-semibold text-white">{tr('Previews')}</h2>
+      <p className="mt-0.5 text-body text-slate-500">{tr('Each one is the application with one change, running in a copy of its own. It closes by itself half an hour after the last visit.')}</p>
       {!d.outside && !HERE.test(window.location.hostname) && <div className="mt-3"><Note tone="warn">{tr('These links open only on the computer where ISL runs. The guide says how to give them an address for the others (ISL_PREVIEW_ADDRESS).')}</Note></div>}
       <ul className="mt-2 divide-y divide-ink-800">
         {d.previews.map((p) => (
-          <li key={p.id} className="py-2.5 text-[12px]">
+          <li key={p.id} className="py-2.5 text-body">
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1 basis-56">
                 <p className="break-words text-slate-200">{p.title}</p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-note text-slate-500">
                   <code className="font-mono">{p.commit.slice(0, 8)}</code> · {p.by} · {ago(p.openedAt)}{p.parts.length > 0 && <> · {p.parts.map((x) => tr(PART[x])).join(', ')}</>}
                 </p>
               </div>
-              {p.state === 'starting' && <span role="status" className="flex items-center gap-1.5 text-slate-400"><Spinner /> {tr('Getting it ready…')}</span>}
+              {p.state === 'starting' && <span role="status" className="flex items-center gap-2 text-slate-400"><Spinner /> {tr('Getting it ready…')}</span>}
               {p.state === 'open' && <OpenIt url={p.url} className="btn-primary">{tr('Open')}</OpenIt>}
               {mayClose && <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => close(p.id)}>{busy === p.id ? <Spinner /> : <Icon name="x" />} {p.state === 'failed' ? tr('Take it away') : tr('Close the preview')}</button>}
             </div>
-            {p.why && <p role="alert" className="mt-1 break-words text-rose-300">{say(p.why)}</p>}
-            {p.note && <p className="mt-1 break-words text-amber-300">{p.parts.includes('server') ? say(p.note) : tr('Only the interface is running: {reason}', { reason: say(p.note) })}</p>}
+            {p.why && <p role="alert" className="mt-1 break-words text-bad">{say(p.why)}</p>}
+            {p.note && <p className="mt-1 break-words text-warn">{p.parts.includes('server') ? say(p.note) : tr('Only the interface is running: {reason}', { reason: say(p.note) })}</p>}
             {p.output && (
               <details className="mt-1 text-slate-400">
                 <summary className="cursor-pointer">{tr('What it wrote')}</summary>
-                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-ink-950/60 p-2 font-mono text-[11px]">{p.output}</pre>
+                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-ink-950/60 p-2 font-mono text-note">{p.output}</pre>
               </details>
             )}
           </li>

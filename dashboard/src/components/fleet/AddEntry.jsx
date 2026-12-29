@@ -8,9 +8,9 @@ import { t as tr } from '../../i18n.js';
 export default function AddEntry({ areas, onAdd, onDone, onClose, toast }) {
   const [kind, setKind] = useState('words');
   return (
-    <section className="card space-y-3 p-4 text-[12px] text-slate-400" aria-label={tr('Add an entry')}>
+    <section className="card space-y-3 p-4 text-body text-slate-400" aria-label={tr('Add an entry')}>
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="text-[13px] font-medium text-slate-200">{tr('Add an entry')}</h3>
+        <h3 className="text-lead font-medium text-slate-200">{tr('Add an entry')}</h3>
         <Chips label={tr('What it starts from')} value={kind} onChange={setKind} options={[{ id: 'words', label: tr('Something to do') }, { id: 'error', label: tr('An error that happened') }, { id: 'upgrade', label: tr('A new version of a library') }]} />
       </div>
       {kind === 'words' && <InWords areas={areas} onAdd={onAdd} onClose={onClose} />}

@@ -57,11 +57,11 @@ export default function ModelChoice({ rows, models, trades = [], toast, onSaved 
           <ul className="max-h-72 divide-y divide-ink-800 overflow-y-auto">
             {listed.map((m) => (
               <li key={m.id}>
-                <label className={`flex items-start gap-2.5 px-3 py-2 text-[12px] ${m.pickable === false ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-ink-800/40'}`}>
-                  <input type={one ? 'radio' : 'checkbox'} name="model" className="mt-0.5 accent-brand" checked={has(picked, m.id)} disabled={m.pickable === false} onChange={() => press(m.id)} />
+                <label className={`flex items-start gap-3 px-3 py-2 text-body ${m.pickable === false ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-ink-800/40'}`}>
+                  <input type={one ? 'radio' : 'checkbox'} name="model" className="mt-0.5 accent-pick" checked={has(picked, m.id)} disabled={m.pickable === false} onChange={() => press(m.id)} />
                   <span className="min-w-0 flex-1">
                     <span className={`block break-all font-mono ${m.pickable === false ? 'text-slate-500' : 'text-slate-200'}`}>{m.id}</span>
-                    <span className={`text-[11px] ${m.gone ? 'text-amber-300' : 'text-slate-500'}`}>{about(m)}</span>
+                    <span className={`text-note ${m.gone ? 'text-warn' : 'text-slate-500'}`}>{about(m)}</span>
                   </span>
                 </label>
               </li>

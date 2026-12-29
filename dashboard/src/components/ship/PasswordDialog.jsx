@@ -37,7 +37,7 @@ export default function PasswordDialog({ title, message, username, askCurrent = 
   };
 
   const field = (name, label, autoComplete, focus) => (
-    <div className="mt-3 text-[12px] text-slate-400">
+    <div className="mt-3 text-body text-slate-400">
       <label htmlFor={`${id}-${name}`}>{label}</label>
       <input
         id={`${id}-${name}`}
@@ -50,7 +50,7 @@ export default function PasswordDialog({ title, message, username, askCurrent = 
         aria-describedby={errors[name] ? `${id}-${name}-error` : undefined}
         data-autofocus={focus || undefined}
       />
-      {errors[name] && <p id={`${id}-${name}-error`} role="alert" className="mt-1 text-[11px] text-rose-400">{errors[name]}</p>}
+      {errors[name] && <p id={`${id}-${name}-error`} role="alert" className="mt-1 text-note text-bad">{errors[name]}</p>}
     </div>
   );
 
@@ -58,13 +58,13 @@ export default function PasswordDialog({ title, message, username, askCurrent = 
   return createPortal(
     <div ref={trap} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={onClose} className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm">
       <form noValidate onSubmit={send} onClick={(e) => e.stopPropagation()} className="card w-full max-w-sm p-4" style={{ boxShadow: 'var(--elev-3)' }}>
-        <h2 className="text-[14px] font-semibold text-white">{title}</h2>
-        {message && <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">{message}</p>}
+        <h2 className="text-lead font-semibold text-white">{title}</h2>
+        {message && <p className="mt-1.5 text-body leading-relaxed text-slate-400">{message}</p>}
         <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
         {askCurrent && field('current', tr('Current password'), 'current-password', true)}
         {field('next', tr('New password'), 'new-password', !askCurrent)}
         {field('repeat', tr('New password, again'), 'new-password')}
-        {errors.form && <p role="alert" className="mt-3 text-[11px] text-rose-400">{errors.form}</p>}
+        {errors.form && <p role="alert" className="mt-3 text-note text-bad">{errors.form}</p>}
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
           <button type="submit" className="btn-primary" disabled={busy}>{busy && <Spinner />} {confirmLabel}</button>

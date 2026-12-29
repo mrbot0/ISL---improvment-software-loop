@@ -5,7 +5,7 @@ import { useResource } from '../../hooks.js';
 import { RIGHTS } from '../../rights.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { Empty, Spinner, ago } from '../ui.jsx';
+import { ago, Empty, Pill, Spinner } from '../ui.jsx';
 import Dialog from '../Dialog.jsx';
 import OnceOnly from '../OnceOnly.jsx';
 import { Check } from '../rules/parts.jsx';
@@ -37,7 +37,7 @@ export default function AdminUsers({ me, onChanged }) {
       {invited && (
         <Dialog stay title={tr('Invitation for {email}', { email: invited.email })} message={tr('Give this code to {email}. With it, and only once, they choose the password of the account. It is not shown again: if it is lost, make a new one.', { email: invited.email })} onClose={() => setInvited(null)}>
           <OnceOnly label={tr('Invitation code')} lines={[invited.inviteCode]} />
-          <p className="mt-2 text-[11px] text-slate-500">{tr('It is good until {date}.', { date: new Date(invited.invitedUntil).toLocaleDateString(getLocale(), { dateStyle: 'medium' }) })}</p>
+          <p className="mt-2 text-note text-slate-500">{tr('It is good until {date}.', { date: new Date(invited.invitedUntil).toLocaleDateString(getLocale(), { dateStyle: 'medium' }) })}</p>
           <div className="mt-4 flex justify-end"><button type="button" className="btn-primary" onClick={() => setInvited(null)}>{tr('Close')}</button></div>
         </Dialog>
       )}
@@ -53,14 +53,14 @@ export default function AdminUsers({ me, onChanged }) {
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2 text-[12px]" role="search">
-            <input type="search" className="input w-56 py-1 text-[12px]" aria-label={tr('Find a person')} placeholder={tr('Find a person')} value={text} onChange={(e) => setText(e.target.value)} />
-            <select className="input w-auto py-1 text-[12px]" aria-label={tr('Kind of account')} value={kind} onChange={(e) => setKind(e.target.value)}>
+          <div className="flex flex-wrap items-center gap-2 text-body" role="search">
+            <input type="search" className="input w-56 py-1 text-body" aria-label={tr('Find a person')} placeholder={tr('Find a person')} value={text} onChange={(e) => setText(e.target.value)} />
+            <select className="input w-auto py-1 text-body" aria-label={tr('Kind of account')} value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="">{tr('Every kind')}</option>
               {Object.keys(ROLE).map((r) => <option key={r} value={r}>{word(ROLE, r)}</option>)}
               <option value="rights">{tr('Looks after something')}</option>
             </select>
-            <select className="input w-auto py-1 text-[12px]" aria-label={tr('Status')} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select className="input w-auto py-1 text-body" aria-label={tr('Status')} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">{tr('Any status')}</option>
               {Object.keys(USER_STATUS).map((s) => <option key={s} value={s}>{word(USER_STATUS, s)}</option>)}
             </select>
@@ -90,19 +90,19 @@ export default function AdminUsers({ me, onChanged }) {
                       <tr key={u.id}>
                         <td>
                           <button type="button" className="text-left font-medium text-slate-200 hover:underline" onClick={() => setOpen(u.id)}>{u.name || u.email}</button>
-                          {u.id === me?.id && <span className="ml-1 text-[11px] text-slate-500">({tr('you')})</span>}
-                          {u.name && <div className="text-[11px] text-slate-500">{u.email}</div>}
+                          {u.id === me?.id && <span className="ml-1 text-note text-slate-500">({tr('you')})</span>}
+                          {u.name && <div className="text-note text-slate-500">{u.email}</div>}
                         </td>
                         <td>
                           {word(ROLE, u.role)}
-                          {u.role !== 'admin' && u.rights?.length > 0 && <div className="text-[11px] text-slate-500">{tr('looks after: {what}', { what: u.rights.map((r) => tr(RIGHTS[r]?.[0] ?? r)).join(', ') })}</div>}
+                          {u.role !== 'admin' && u.rights?.length > 0 && <div className="text-note text-slate-500">{tr('looks after: {what}', { what: u.rights.map((r) => tr(RIGHTS[r]?.[0] ?? r)).join(', ') })}</div>}
                         </td>
                         <td>
-                          <span className={`pill ${(USER_STATUS[u.status] || USER_STATUS.disabled).pill}`}>{word(USER_STATUS, u.status)}</span>
-                          {u.secondFactor && <span className="mt-0.5 flex items-center gap-1 text-[11px] text-emerald-300"><Icon name="shield" /> {tr('second factor')}</span>}
-                          {u.status === 'pending' && !(u.invitedUntil > Date.now()) && <span className="block text-[11px] text-amber-300">{tr('the code is no longer good')}</span>}
+                          <Pill tone={(USER_STATUS[u.status] || USER_STATUS.disabled).tone}>{word(USER_STATUS, u.status)}</Pill>
+                          {u.secondFactor && <span className="mt-0.5 flex items-center gap-1 text-note text-good"><Icon name="shield" /> {tr('second factor')}</span>}
+                          {u.status === 'pending' && !(u.invitedUntil > Date.now()) && <span className="block text-note text-warn">{tr('the code is no longer good')}</span>}
                         </td>
-                        <td className="text-[11px] text-slate-500">{u.lastLogin ? ago(u.lastLogin) : '—'}</td>
+                        <td className="text-note text-slate-500">{u.lastLogin ? ago(u.lastLogin) : '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -130,9 +130,9 @@ function WhoNeedsIt({ readOnly, onChanged }) {
     onChanged();
   };
   return (
-    <label className="flex flex-wrap items-center gap-2 text-[12px] text-slate-400">
+    <label className="flex flex-wrap items-center gap-2 text-body text-slate-400">
       {tr('Second factor')}
-      <select className="input w-auto py-1 text-[12px]" value={res.data.secondFactor} disabled={readOnly || !!busy} onChange={save}>
+      <select className="input w-auto py-1 text-body" value={res.data.secondFactor} disabled={readOnly || !!busy} onChange={save}>
         {WHO.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}
       </select>
     </label>
@@ -152,25 +152,25 @@ function Invite({ me, onDone }) {
   };
   return (
     <form onSubmit={send} className="card p-4">
-      <div className="grid gap-3 text-[12px] text-slate-400 sm:grid-cols-3">
+      <div className="grid gap-3 text-body text-slate-400 sm:grid-cols-3">
         <label className="block">{tr('Email')}<input type="email" className="input mt-1" value={values.email} onChange={set('email')} autoComplete="off" /></label>
         <label className="block">{tr('Name (optional)')}<input className="input mt-1" value={values.name} onChange={set('name')} autoComplete="off" /></label>
         <label className="block">{tr('Kind of account')}
           <select className="input mt-1" value={values.role} onChange={set('role')}>
             {Object.keys(ROLE).filter((r) => admin || r !== 'admin').map((r) => <option key={r} value={r}>{word(ROLE, r)}</option>)}
           </select>
-          <span className="mt-1 block text-[11px] leading-relaxed text-slate-500">{tr(WHAT_KIND[values.role])}</span>
+          <span className="mt-1 block text-note leading-relaxed text-slate-500">{tr(WHAT_KIND[values.role])}</span>
         </label>
       </div>
       {values.role !== 'admin' && (
         <fieldset className="mt-3">
-          <legend className="mb-2 text-[12px] text-slate-400">{tr('Also looks after')}</legend>
-          <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+          <legend className="mb-2 text-body text-slate-400">{tr('Also looks after')}</legend>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
             {mine.map((r) => <Check key={r} label={tr(RIGHTS[r][0])} checked={values.rights.includes(r)} onChange={(on) => setValues((v) => ({ ...v, rights: on ? [...v.rights, r] : v.rights.filter((x) => x !== r) }))} />)}
           </div>
         </fieldset>
       )}
-      <p className="mt-3 text-[11px] text-slate-500">{tr('ISL sends no email. It gives you a code to pass on: with it this person chooses the password.')}</p>
+      <p className="mt-3 text-note text-slate-500">{tr('ISL sends no email. It gives you a code to pass on: with it this person chooses the password.')}</p>
       <div className="mt-3 flex justify-end">
         <button type="submit" disabled={!!busy || !values.email.trim()} className="btn-primary">{busy && <Spinner />} {tr('Invite')}</button>
       </div>

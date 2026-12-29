@@ -41,11 +41,11 @@ export function Resource({
   // reading that stopped being live ten minutes ago.
   if (error) {
     return (
-      <div role="alert" className="rounded-lg border border-rose-900/50 bg-rose-950/20 px-3 py-2.5 text-[11px] text-rose-300">
+      <div role="alert" className="rounded-lg border border-bad bg-bad-soft px-3 py-2.5 text-note text-bad">
         <div className="font-medium">{tr('resource.failed')}</div>
-        <div className="mt-0.5 text-rose-300">{String(error.message || error)}</div>
+        <div className="mt-0.5 text-bad">{String(error.message || error)}</div>
         {refetch && (
-          <button onClick={refetch} className="btn-ghost mt-1.5 text-[10px]">
+          <button onClick={refetch} className="btn-ghost mt-1.5 text-note">
             {tr('resource.retry')}
           </button>
         )}

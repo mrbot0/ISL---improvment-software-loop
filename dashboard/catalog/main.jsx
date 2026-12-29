@@ -32,15 +32,15 @@ function Catalogue() {
   if (one) return <main data-state={`${id}/${name}`} className={one.over ? 'min-h-[30rem] p-4' : 'p-4'}><State piece={one} name={name} /></main>;
   const other = themeOf() === 'dark' ? 'light' : 'dark';
   return (
-    <main className="mx-auto max-w-5xl space-y-10 p-6">
-      <h1 className="page-title">Catalogue of the components <a className="ml-2 text-[12px] font-normal text-sky-300 underline" href={`?theme=${other}`}>in the {other} theme</a></h1>
+    <main className="mx-auto max-w-5xl space-y-6 p-6">
+      <h1 className="page-title">Catalogue of the components <a className="ml-2 text-body font-normal text-info underline" href={`?theme=${other}`}>in the {other} theme</a></h1>
       {PIECES.map((p) => (
         <section key={p.id} aria-labelledby={p.id}>
-          <h2 id={p.id} className="page-title">{p.title} <code className="ml-2 font-mono text-[11px] font-normal text-slate-500">{p.from}</code></h2>
-          <div className="mt-3 space-y-5">
+          <h2 id={p.id} className="page-title">{p.title} <code className="ml-2 font-mono text-note font-normal text-slate-500">{p.from}</code></h2>
+          <div className="mt-3 space-y-6">
             {Object.keys(p.states).map((s) => (
               <div key={s}>
-                <p className="mb-1.5 text-[11px] text-slate-400"><a className="hover:underline" href={`#${p.id}/${encodeURIComponent(s)}`}>{s}</a></p>
+                <p className="mb-1.5 text-note text-slate-400"><a className="hover:underline" href={`#${p.id}/${encodeURIComponent(s)}`}>{s}</a></p>
                 {p.over ? <iframe title={`${p.title}: ${s}`} src={`?theme=${themeOf()}#${p.id}/${encodeURIComponent(s)}`} className="h-96 w-full rounded-lg border border-ink-800" /> : <State piece={p} name={s} />}
               </div>
             ))}

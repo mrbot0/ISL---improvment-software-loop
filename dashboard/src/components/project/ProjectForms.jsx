@@ -95,7 +95,7 @@ export function EditProject({ project, isActive, root, onReopen, onClose, toast 
           <FolderField label={tr('Code folder')} value={codePath} onChange={setCodePath} folder={folder} root={root} />
           {newFolder && (
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-              <p className="min-w-0 flex-1 basis-60 text-[12px] text-amber-300"><Icon name="alert" /> {tr('A new folder means a new analysis from scratch.')}</p>
+              <p className="min-w-0 flex-1 basis-60 text-body text-warn"><Icon name="alert" /> {tr('A new folder means a new analysis from scratch.')}</p>
               <button type="button" disabled={!!busy || folder.refused} onClick={changeFolder} className="btn-danger">{busy === 'folder' && <Spinner />} {tr('Change the folder')}</button>
             </div>
           )}

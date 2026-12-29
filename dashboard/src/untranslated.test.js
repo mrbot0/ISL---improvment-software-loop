@@ -54,6 +54,7 @@ function textsOf(file) {
     if (n.type === 'CallExpression') {
       const name = n.callee.name || n.callee.property?.name;
       if (name === 'tr' || name === 't') literals(n.arguments[0]);
+      if (name === 'counted') n.arguments.forEach(literals); // one or many: both sentences are handed over, and translated inside
       if (name === 'toast') shown(n.arguments[0]);
       if (name === 'confirm' || name === 'toast') for (const a of n.arguments) if (a.type === 'ObjectExpression') for (const p of a.properties) if (SHOWN.has(p.key?.name)) shown(p.value);
     }

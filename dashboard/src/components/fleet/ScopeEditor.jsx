@@ -39,15 +39,15 @@ export default function ScopeEditor({ agent, onSave }) {
   return (
     <form onSubmit={save} className="space-y-3">
       <Field label={tr('Objective')}>
-        <textarea rows={3} value={form.objective} onChange={set('objective')} className="input resize-y text-[12px]" />
+        <textarea rows={3} value={form.objective} onChange={set('objective')} className="input resize-y text-body" />
       </Field>
       {writes && (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={tr('Files it may touch')} hint={tr('One pattern per line, for example src/**')}>
-            <textarea rows={3} value={form.include} onChange={set('include')} className="input resize-y font-mono text-[11px]" spellCheck={false} />
+            <textarea rows={3} value={form.include} onChange={set('include')} className="input resize-y font-mono text-note" spellCheck={false} />
           </Field>
           <Field label={tr('Files it must leave alone')} hint={tr('One pattern per line. They win over the others.')}>
-            <textarea rows={3} value={form.exclude} onChange={set('exclude')} className="input resize-y font-mono text-[11px]" spellCheck={false} />
+            <textarea rows={3} value={form.exclude} onChange={set('exclude')} className="input resize-y font-mono text-note" spellCheck={false} />
           </Field>
         </div>
       )}
@@ -68,8 +68,8 @@ export default function ScopeEditor({ agent, onSave }) {
 
 const Field = ({ label, hint, children }) => (
   <label className="block">
-    <span className="mb-1 block text-[12px] text-slate-400">{label}</span>
+    <span className="mb-1 block text-body text-slate-400">{label}</span>
     {children}
-    {hint && <span className="mt-1 block text-[11px] text-slate-500">{hint}</span>}
+    {hint && <span className="mt-1 block text-note text-slate-500">{hint}</span>}
   </label>
 );

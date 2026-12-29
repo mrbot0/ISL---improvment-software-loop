@@ -25,7 +25,7 @@ export default function AdminCompany() {
 }
 
 /** Not being connected is a choice, not a problem. */
-const Connected = ({ data }) => (!data ? null : data.on ? <State ok>{tr('connected')}</State> : <span className="text-[12px] text-slate-500">{tr('not connected')}</span>);
+const Connected = ({ data }) => (!data ? null : data.on ? <State ok>{tr('connected')}</State> : <span className="text-body text-slate-500">{tr('not connected')}</span>);
 
 const lines = (text) => text.split(/[\s,;]+/).filter(Boolean);
 
@@ -51,8 +51,8 @@ function Mine({ tied }) {
   return (
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ink-800 pt-4">
       <div className="min-w-0 flex-1 basis-64">
-        <h4 className="text-[13px] font-medium text-slate-200">{tr('Your own account')}</h4>
-        <p className="text-[12px] text-slate-500">{tied ? tr('It is connected: you can sign in with the company too.') : tr('The address is not enough for an administrator: each one connects their own from here.')}</p>
+        <h4 className="text-lead font-medium text-slate-200">{tr('Your own account')}</h4>
+        <p className="text-body text-slate-500">{tied ? tr('It is connected: you can sign in with the company too.') : tr('The address is not enough for an administrator: each one connects their own from here.')}</p>
       </div>
       {!tied && <button type="button" className="btn-ghost" disabled={!!busy} onClick={connect}>{busy && <Spinner />} {tr('Connect my account')}</button>}
     </div>
@@ -90,7 +90,7 @@ function SignInForm({ saved, onSaved }) {
         <Field label={tr('Other things to ask for (optional)')} hint={tr('Extra scopes, when the service wants one to say the groups.')}><input {...text('scopes')} /></Field>
       </div>
       <VaultHint />
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <Check label={tr('Its addresses can be trusted')} hint={tr('For a service that does not say whether an address was checked, such as Entra ID. Only when nobody can choose their own address there.')} {...tick('trustEmail')} />
         <Check label={tr('The second factor is asked there')} hint={tr('Then ISL does not ask for its own from who comes in that way.')} {...tick('asksSecondFactor')} />
         <Check label={tr('Only administrators can use a password')} hint={tr('Everybody else signs in with the company. Administrators keep a way in for the day it does not work.')} {...tick('only')} />
@@ -131,7 +131,7 @@ function Directory() {
       {confirmUI}
       <Resource {...res} rows={3}>
         {(d) => (
-          <div className="space-y-3 text-[12px]">
+          <div className="space-y-3 text-body">
             {made && (
               <Note tone="good">
                 <p>{tr('Write this key in the directory now: it is not shown again.')}</p>
@@ -140,8 +140,8 @@ function Directory() {
             )}
             {d.on && (
               <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-                <div><dt className="text-[11px] text-slate-500">{tr('Address to give it')}</dt><dd className="select-all break-all font-mono text-slate-300">{d.address}</dd></div>
-                <div><dt className="text-[11px] text-slate-500">{tr('Its key')}</dt><dd className="text-slate-300">…{d.endsWith} · {d.usedAt ? tr('last used {when}', { when: ago(d.usedAt) }) : tr('never used')} · {tr('made on {date}', { date: new Date(d.createdAt).toLocaleDateString(getLocale()) })}</dd></div>
+                <div><dt className="text-note text-slate-500">{tr('Address to give it')}</dt><dd className="select-all break-all font-mono text-slate-300">{d.address}</dd></div>
+                <div><dt className="text-note text-slate-500">{tr('Its key')}</dt><dd className="text-slate-300">…{d.endsWith} · {d.usedAt ? tr('last used {when}', { when: ago(d.usedAt) }) : tr('never used')} · {tr('made on {date}', { date: new Date(d.createdAt).toLocaleDateString(getLocale()) })}</dd></div>
               </dl>
             )}
             <div className="flex flex-wrap items-end justify-between gap-3">

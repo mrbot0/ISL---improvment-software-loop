@@ -39,13 +39,13 @@ export default function ImportPlugin({ start = '', onClose, onDone, toast }) {
   return (
     <Overlay side wide label={tr('Agents of a plugin')} onClose={onClose}>
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
-        <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-slate-400">
-          <h2 className="text-[13px] font-semibold text-white">{tr('Agents of a plugin')}</h2>
+        <div className="min-w-0 flex-1 text-body leading-relaxed text-slate-400">
+          <h2 className="text-lead font-semibold text-white">{tr('Agents of a plugin')}</h2>
           <p className="mt-1">{tr('The team of a Claude Code plugin comes to work on this project. The folder is only read: nothing in it is changed, and none of its programs is run.')}</p>
         </div>
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-[12px] text-slate-400">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-body text-slate-400">
         <form onSubmit={(e) => { e.preventDefault(); look(folder.trim()); }}>
           <label className="block">
             {tr('Folder of the plugin, or one that contains it')}
@@ -59,7 +59,7 @@ export default function ImportPlugin({ start = '', onClose, onDone, toast }) {
           {browsing && <FolderBrowser start={folder.trim()} onPick={(where) => { change(where); setBrowsing(false); look(where); }} />}
         </form>
         <div role="status" className="space-y-4 empty:hidden">
-          {error && <p className="text-rose-300"><Icon name="alert" /> {tr(error)}</p>}
+          {error && <p className="text-bad"><Icon name="alert" /> {tr(error)}</p>}
           {found && <Inside found={found} count={count} onOther={(root) => { change(root); look(root); }} />}
         </div>
       </div>
@@ -80,10 +80,10 @@ function Inside({ found, count, onOther }) {
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="text-[13px] font-medium text-slate-200">{plugin.title}</h3>
+        <h3 className="text-lead font-medium text-slate-200">{plugin.title}</h3>
         {plugin.version && <span>{tr('version {n}', { n: plugin.version })}</span>}
         <span>{tr('{n} agents', { n: agents.length })}</span>
-        {known > 0 && <span className="text-sky-300">{count('changed') || count('yours') || count('new')
+        {known > 0 && <span className="text-info">{count('changed') || count('yours') || count('new')
           ? tr('{added} new, {updated} to update, {same} already here', { added: count('new'), updated: count('changed') + count('yours'), same: count('same') })
           : tr('They are all here, as the plugin has them')}</span>}
       </div>
@@ -102,7 +102,7 @@ function Inside({ found, count, onOther }) {
       {doneHere.length > 0 && (
         <details className="rounded-lg border border-ink-800 px-3 py-2">
           <summary className="cursor-pointer">{tr('{n} are not brought in: somebody here already does their work', { n: doneHere.length })}</summary>
-          <ul className="mt-2 grid gap-x-4 gap-y-0.5 text-[11px] sm:grid-cols-2">{doneHere.map((d) => <li key={d.name}><span className="text-slate-400">{d.name}</span> → {d.by}</li>)}</ul>
+          <ul className="mt-2 grid gap-x-4 gap-y-1 text-note sm:grid-cols-2">{doneHere.map((d) => <li key={d.name}><span className="text-slate-400">{d.name}</span> → {d.by}</li>)}</ul>
         </details>
       )}
       {count('yours') > 0 && <Note tone="warn"><p>{tr('Some were rewritten here: your words stay in use, and those of the plugin are added to their versions.')}</p></Note>}
@@ -123,8 +123,8 @@ function Group({ trade, agents }) {
         {agents.map((a) => (
           <li key={a.file} className="px-3 py-1.5">
             <span className="text-slate-300">{a.called}</span>
-            {a.state !== 'new' && <span className="ml-2 text-[11px] text-sky-300">{tr(STATE[a.state])}</span>}
-            <span className="line-clamp-2 text-[11px] leading-relaxed text-slate-500">{a.description}</span>
+            {a.state !== 'new' && <span className="ml-2 text-note text-info">{tr(STATE[a.state])}</span>}
+            <span className="line-clamp-2 text-note leading-relaxed text-slate-500">{a.description}</span>
           </li>
         ))}
       </ul>

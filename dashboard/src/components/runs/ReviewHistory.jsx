@@ -32,18 +32,18 @@ export default function ReviewHistory({ stats = {} }) {
             return (
               <ul className="divide-y divide-ink-800">
                 {items.map((i) => (
-                  <li key={i.id} className="space-y-0.5 px-3 py-2.5">
+                  <li key={i.id} className="space-y-1 px-3 py-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Tag of={REVIEW_STATUS} is={i.status} />
                       <Tag of={RISK} is={i.risk} />
-                      <span className="ml-auto text-[11px] text-slate-500">
+                      <span className="ml-auto text-note text-slate-500">
                         {i.decidedBy && i.status !== 'auto' ? tr('{who}, {when}', { who: i.decidedBy, when: ago(i.decidedAt) }) : ago(i.decidedAt || i.createdAt)}
                       </span>
                     </div>
-                    <p className="text-[12px] font-medium text-slate-200">{i.title}</p>
-                    <p className="text-[11px] text-slate-500">{[i.agent, nFiles(i.filesChanged ?? 0), `+${i.additions ?? 0}/−${i.deletions ?? 0}`].filter(Boolean).join(' · ')} {i.commitSha && <code className="font-mono">{i.commitSha.slice(0, 8)}</code>}</p>
-                    <p className="text-[11px] text-slate-400">{reasonsOf(i).map((r) => r.text).join(' ')}</p>
-                    {i.note && <p className="break-words text-[11px] text-slate-300">{tr('Rejected because: {why}', { why: i.note })}</p>}
+                    <p className="text-body font-medium text-slate-200">{i.title}</p>
+                    <p className="text-note text-slate-500">{[i.agent, nFiles(i.filesChanged ?? 0), `+${i.additions ?? 0}/−${i.deletions ?? 0}`].filter(Boolean).join(' · ')} {i.commitSha && <code className="font-mono">{i.commitSha.slice(0, 8)}</code>}</p>
+                    <p className="text-note text-slate-400">{reasonsOf(i).map((r) => r.text).join(' ')}</p>
+                    {i.note && <p className="break-words text-note text-slate-300">{tr('Rejected because: {why}', { why: i.note })}</p>}
                   </li>
                 ))}
               </ul>

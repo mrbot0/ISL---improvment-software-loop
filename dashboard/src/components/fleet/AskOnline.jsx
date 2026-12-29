@@ -18,7 +18,7 @@ export default function AskOnline({ researchers, start = null, busy, onAsk, onCl
     if (taken) onClose();
   };
   return (
-    <form onSubmit={send} className="card space-y-3 p-4 text-[12px] text-slate-400" aria-label={tr('Ask a question')}>
+    <form onSubmit={send} className="card space-y-3 p-4 text-body text-slate-400" aria-label={tr('Ask a question')}>
       <label className="block">
         {tr('What do you want to know?')}
         <textarea autoFocus required rows={2} minLength={10} maxLength={1200} className="input mt-1 resize-y" value={form.question} onChange={(e) => set('question')(e.target.value)} placeholder={tr('For example: which libraries write PDF invoices, and which are still maintained?')} />

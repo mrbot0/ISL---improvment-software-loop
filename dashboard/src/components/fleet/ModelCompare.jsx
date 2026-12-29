@@ -44,14 +44,14 @@ function Tasks({ d }) {
   const top = { quality: best(models, quality, Math.max), ms: best(models, (m) => m.msPerCall, Math.min), cost: best(models, (m) => m.costPerCall, Math.min) };
   const money = (v) => new Intl.NumberFormat(getLocale(), { style: 'currency', currency: d.currency || 'EUR', maximumSignificantDigits: 3 }).format(v);
   const genres = models.flatMap((m) => m.genres.map((g) => ({ ...g, model: m.model }))).sort((a, b) => a.genre.localeCompare(b.genre) || (b.rate ?? 0) - (a.rate ?? 0));
-  const Best = () => <span className="ml-1 text-[11px] text-emerald-300">{tr('best')}</span>;
+  const Best = () => <span className="ml-1 text-note text-good">{tr('best')}</span>;
   return (
     <div className="space-y-3">
       <Chips label={tr('Kind of work')} value={task.purpose} onChange={setChosen} options={d.tasks.map((x) => ({ id: x.purpose, label: WORK[x.purpose] ? tr(WORK[x.purpose]) : say(x.purpose), count: num(x.calls) }))} />
       <SavedTable name={tr('Models side by side')}>
-        <table className="w-full min-w-[620px] text-left text-[12px]">
+        <table className="w-full min-w-[620px] text-left text-body">
           <thead>
-            <tr className="text-[11px] text-slate-500">
+            <tr className="text-note text-slate-500">
               <th className="py-1.5 pr-3 font-medium">{tr('Model')}</th>
               <th className="pr-3 text-right font-medium">{tr('Changes kept')}</th>
               <th className="pr-3 text-right font-medium">{tr('Time for an answer')}</th>
@@ -72,22 +72,22 @@ function Tasks({ d }) {
                 <td className="pr-3 text-right">{m.msPerCall == null ? '—' : <>{took(m.msPerCall)}{m.msPerCall === top.ms && <Best />}</>}</td>
                 <td className="pr-3 text-right">{m.tokensPerSecond == null ? '—' : num(m.tokensPerSecond)}</td>
                 <td className="pr-3 text-right">{m.costPerCall == null ? '—' : <>{money(m.costPerCall)}{m.costPerCall === top.cost && <Best />}</>}</td>
-                <td className="text-right">{m.failed ? <span className="text-amber-300">{num(m.failed)}</span> : 0}</td>
+                <td className="text-right">{m.failed ? <span className="text-warn">{num(m.failed)}</span> : 0}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </SavedTable>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-note text-slate-500">
         {models.some((m) => m.quality) ? tr('A change is kept when it passes the checks and enters the code. A model takes the blame only for its own mistakes, not for a run that ended for other reasons.') : tr('For this kind of work nobody judges the result afterwards: only times and costs are known.')}
         {models.every((m) => m.costPerCall == null) && ` ${tr('The cost appears when you give the models a price, in Governance.')}`}
       </p>
       {genres.length > 0 && (
-        <details className="text-[12px]">
+        <details className="text-body">
           <summary className="cursor-pointer text-slate-400">{tr('Kind by kind')}</summary>
           <SavedTable name={tr('Kind by kind')} className="mt-2">
-            <table className="w-full text-left text-[12px]">
-              <thead><tr className="text-[11px] text-slate-500"><th className="py-1 pr-3 font-medium">{tr('Kind of work')}</th><th className="pr-3 font-medium">{tr('Model')}</th><th className="text-right font-medium">{tr('Changes kept')}</th></tr></thead>
+            <table className="w-full text-left text-body">
+              <thead><tr className="text-note text-slate-500"><th className="py-1 pr-3 font-medium">{tr('Kind of work')}</th><th className="pr-3 font-medium">{tr('Model')}</th><th className="text-right font-medium">{tr('Changes kept')}</th></tr></thead>
               <tbody className="divide-y divide-ink-800 text-slate-400">
                 {genres.map((g) => <tr key={`${g.genre} ${g.model}`}><td className="break-all py-1 pr-3">{kindName(g.genre)}</td><td className="break-all pr-3 font-mono text-slate-300">{g.model}</td><td className="text-right tabular-nums">{tr('{n} of {of}', { n: g.landed, of: g.decided })}</td></tr>)}
               </tbody>

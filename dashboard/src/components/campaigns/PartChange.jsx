@@ -31,8 +31,8 @@ export default function PartChange({ campaign, part, toast, onClose }) {
             {review && (
               <div>
                 <Tag of={RISK} is={review.risk} />
-                <ul className="mt-1.5 space-y-1 text-[12px] text-slate-300">{reasonsOf({ reasons: review.reasons }).map((r, i) => <li key={i}>{r.text}{r.detail && <span className="block break-words text-[11px] text-slate-500">{say(r.detail)}</span>}</li>)}</ul>
-                {review.status === 'rejected' && <p className="mt-1.5 text-[12px] text-rose-300">{review.note ? tr('Refused by {name}: {why}', { name: review.decidedBy, why: review.note }) : tr('Refused by {name}', { name: review.decidedBy })}</p>}
+                <ul className="mt-1.5 space-y-1 text-body text-slate-300">{reasonsOf({ reasons: review.reasons }).map((r, i) => <li key={i}>{r.text}{r.detail && <span className="block break-words text-note text-slate-500">{say(r.detail)}</span>}</li>)}</ul>
+                {review.status === 'rejected' && <p className="mt-1.5 text-body text-bad">{review.note ? tr('Refused by {name}: {why}', { name: review.decidedBy, why: review.note }) : tr('Refused by {name}', { name: review.decidedBy })}</p>}
               </div>
             )}
             <div className="h-[50vh] min-h-0 overflow-hidden rounded-lg border border-ink-800"><DiffViewer diff={diff} showBlast={false} /></div>

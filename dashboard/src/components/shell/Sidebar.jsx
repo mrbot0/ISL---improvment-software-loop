@@ -39,7 +39,7 @@ export default function Sidebar({ groups, page, badges, onGo, open, onClose, col
             onClick={onSearch}
             aria-label={tr('Search or run…')}
             title={narrow ? tr('Search or run…') : undefined}
-            className={`flex w-full items-center gap-2 rounded-lg border border-ink-800 text-[12px] text-slate-500 transition-colors hover:border-ink-700 hover:bg-ink-900 hover:text-slate-300 ${narrow ? 'justify-center py-2' : 'px-2.5 py-1.5'}`}
+            className={`flex w-full items-center gap-2 rounded-lg border border-ink-800 text-body text-slate-500 transition-colors hover:border-ink-700 hover:bg-ink-900 hover:text-slate-300 ${narrow ? 'justify-center py-2' : 'px-2.5 py-1.5'}`}
           >
             <Icon name="search" />
             {!narrow && <><span className="flex-1 text-left">{tr('Search or run…')}</span><kbd>Ctrl K</kbd></>}
@@ -49,8 +49,8 @@ export default function Sidebar({ groups, page, badges, onGo, open, onClose, col
         <nav ref={list} aria-label={tr('Main menu')} className={`flex-1 overflow-y-auto overflow-x-hidden pb-2 ${narrow ? 'px-2' : 'px-3'}`}>
           {groups.map((group, gi) => (
             <div key={group.title} className={narrow ? (gi ? 'mt-1.5 border-t border-ink-800 pt-1.5' : '') : 'mb-3'}>
-              {!narrow && <h2 className="px-2 pb-1 text-[11px] font-medium text-slate-500">{tr(group.title)}</h2>}
-              <ul className="space-y-0.5">
+              {!narrow && <h2 className="px-2 pb-1 text-note font-medium text-slate-500">{tr(group.title)}</h2>}
+              <ul className="space-y-1">
                 {group.items.map((n) => {
                   const on = page === n.id;
                   const badge = badges[n.id];
@@ -63,12 +63,12 @@ export default function Sidebar({ groups, page, badges, onGo, open, onClose, col
                         aria-current={on ? 'page' : undefined}
                         aria-label={narrow ? label : undefined}
                         title={narrow ? label : undefined}
-                        className={`relative flex w-full items-center gap-2.5 rounded-lg text-[13px] transition-colors ${narrow ? 'justify-center py-2' : 'px-2 py-1.5'} ${
+                        className={`relative flex w-full items-center gap-3 rounded-lg text-lead transition-colors ${narrow ? 'justify-center py-2' : 'px-2 py-1.5'} ${
                           on ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'
                         }`}
                       >
                         {on && <span className={`absolute inset-y-1.5 w-0.5 rounded-full bg-brand ${narrow ? '-left-2' : '-left-3'}`} aria-hidden="true" />}
-                        <span className={on ? 'text-brand-light' : 'text-slate-500'}><Icon name={n.icon} /></span>
+                        <span className={on ? 'text-white' : 'text-slate-500'}><Icon name={n.icon} /></span>
                         {!narrow && <span className="flex-1 truncate text-left">{label}</span>}
                         {badge && <Count {...badge} className={narrow ? 'absolute right-0.5 top-0.5' : ''} />}
                       </button>
@@ -87,7 +87,7 @@ export default function Sidebar({ groups, page, badges, onGo, open, onClose, col
             aria-expanded={chatOpen}
             aria-label={tr('Alfred, your assistant')}
             title={tr('Alfred, your assistant')}
-            className={`flex w-full items-center gap-2.5 rounded-lg text-[13px] transition-colors ${narrow ? 'justify-center py-2' : 'px-2 py-1.5'} ${chatOpen ? 'bg-brand/15 text-brand-light' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}
+            className={`flex w-full items-center gap-3 rounded-lg text-lead transition-colors ${narrow ? 'justify-center py-2' : 'px-2 py-1.5'} ${chatOpen ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}
           >
             <Icon name="chat" />{!narrow && 'Alfred'}
           </button>}

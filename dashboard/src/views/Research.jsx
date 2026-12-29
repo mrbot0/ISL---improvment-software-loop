@@ -6,20 +6,18 @@ import AskOnline from '../components/fleet/AskOnline.jsx';
 import Switch from '../components/fleet/Switch.jsx';
 import { metaOf } from '../components/fleet/trades.js';
 import Icon from '../components/Icon.jsx';
-import { TONE_PILL } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { useAction, useRights } from '../components/rules/hooks.js';
-import { CardHead, Empty, PageHeader, Spinner, ago } from '../components/ui.jsx';
+import { ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
 const STATE = {
-  waiting: ['slate', 'waits its turn'], working: ['sky', 'being looked for'], done: ['emerald', 'answered'],
-  nothing: ['amber', 'not found'], failed: ['rose', 'did not succeed'], stopped: ['slate', 'stopped'],
+  waiting: ['slate', 'waits its turn'], working: ['info', 'being looked for'], done: ['good', 'answered'],
+  nothing: ['warn', 'not found'], failed: ['bad', 'did not succeed'], stopped: ['slate', 'stopped'],
 };
 const DOING = { waiting: 'waits its turn', searching: 'searching', reading: 'reading the pages', answering: 'writing the answer' };
 const GOING = ['waiting', 'working'];
-const TONES = { ...TONE_PILL, sky: 'bg-sky-500/15 text-sky-300' };
 
 /** The agents that look online: what each one is doing, a question for them, and what they found with its pages. */
 export default function Research({ agents = [], toast, onNavigate }) {
@@ -42,7 +40,7 @@ export default function Research({ agents = [], toast, onNavigate }) {
   ).then((a) => { invalidateResource('backlog'); return a; });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Online research')} subtitle={tr('Four agents look online for the others and for you: what they answer always has the pages it comes from.')}>
         {d && !d.closed && mayAsk && !asking && <button type="button" className="btn-primary" onClick={() => setAsking({})}><Icon name="search" /> {tr('Ask a question')}</button>}
       </PageHeader>
@@ -50,7 +48,7 @@ export default function Research({ agents = [], toast, onNavigate }) {
         {(desk) => (
           <>
             {desk.closed && (
-              <p role="status" className="card border-amber-900/50 px-4 py-3 text-[12px] text-amber-300">
+              <p role="status" className="card border-warn px-4 py-3 text-body text-warn">
                 {tr('Nobody can look online: {why}.', { why: say(desk.closed) })}{' '}
                 <button type="button" className="underline underline-offset-2" onClick={() => onNavigate?.(desk.researchers.some((r) => r.enabled) ? 'governance' : 'fleet')}>{desk.researchers.some((r) => r.enabled) ? tr('Open the rules') : tr('Open the agents')}</button>
               </p>
@@ -58,7 +56,7 @@ export default function Research({ agents = [], toast, onNavigate }) {
             {asking && <AskOnline key={asking.id ?? 'new'} researchers={desk.researchers} start={asking.id ? asking : null} busy={busy} onAsk={ask} onClose={() => setAsking(null)} />}
             <ul className="grid gap-3 sm:grid-cols-2" aria-label={tr('Who looks online')}>{desk.researchers.map((r) => <Researcher key={r.id} r={r} meta={metaOf(agents.find((a) => a.id === r.id) ?? r)} />)}</ul>
             {can('agents.write') && (
-              <div className="flex items-start gap-3 text-[12px] leading-relaxed text-slate-400">
+              <div className="flex items-start gap-3 text-body leading-relaxed text-slate-400">
                 <Switch checked={desk.agentsMayAsk} disabled={busy} label={tr('The other agents can ask them')} onChange={(on) => change(() => api.setResearchDesk({ agentsMayAsk: on }), tr('Saved'))} />
                 <span>{tr('The other agents can ask them')}. <span className="text-slate-500">{tr('When one has a doubt while it plans or writes, it leaves the question to one of these that is free, and waits for the answer.')}</span></span>
               </div>
@@ -89,14 +87,14 @@ export default function Research({ agents = [], toast, onNavigate }) {
 
 function Researcher({ r, meta }) {
   return (
-    <li className={`card flex items-start gap-3 p-4 ${r.now ? 'border-sky-800/60' : ''}`}>
+    <li className={`card flex items-start gap-3 p-4 ${r.now ? 'border-info' : ''}`}>
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-ink-800 ${meta.tint}`}><Icon name={meta.icon} /></span>
-      <div className="min-w-0 flex-1 text-[12px] leading-relaxed">
-        <h2 className="text-[13px] font-medium text-slate-200">{r.name}</h2>
+      <div className="min-w-0 flex-1 text-body leading-relaxed">
+        <h2 className="text-lead font-medium text-slate-200">{r.name}</h2>
         <p className="text-slate-500">{say(r.description)}</p>
         {r.now ? (
-          <p className="mt-1.5 text-slate-300"><span className="mr-1.5 inline-flex items-center gap-1.5 text-sky-300"><Spinner /> {tr(DOING[r.now.doing] ?? DOING.searching)}</span><span className="break-words">{r.now.question}</span></p>
-        ) : <p className="mt-1.5 text-[11px] text-slate-500">{!r.enabled ? tr('switched off') : r.called?.times ? tr('free · questions answered {n}', { n: r.called.times }) : tr('free')}</p>}
+          <p className="mt-1.5 text-slate-300"><span className="mr-1.5 inline-flex items-center gap-2 text-info"><Spinner /> {tr(DOING[r.now.doing] ?? DOING.searching)}</span><span className="break-words">{r.now.question}</span></p>
+        ) : <p className="mt-1.5 text-note text-slate-500">{!r.enabled ? tr('switched off') : r.called?.times ? tr('free · questions answered {n}', { n: r.called.times }) : tr('free')}</p>}
       </div>
     </li>
   );
@@ -109,29 +107,29 @@ function Note({ n, who, by, first, busy, onStop, onDelete, onAgain, onBacklog })
   const going = GOING.includes(n.state);
   const more = n.findings.length > 0 || n.open.some((o) => o !== n.question) || n.pages.length > 0;
   return (
-    <li className="space-y-2 px-4 py-3 text-[12px] leading-relaxed">
+    <li className="space-y-2 px-4 py-3 text-body leading-relaxed">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1 basis-60">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-            <span className={`pill ${TONES[tone]}`}>{tr(word)}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-note text-slate-500">
+            <Pill tone={tone}>{tr(word)}</Pill>
             {who && <span>{who.name}</span>}
             <span>{n.iterationId ? tr('asked by {name} in run {id}', { name: by, id: n.iterationId }) : tr('asked by {name}', { name: by })}</span>
             <span>{ago(n.doneAt ?? n.askedAt)}</span>
             {n.depth === 'deep' && <span>{tr('A thorough study')}</span>}
             {n.used > 0 && <span>{n.used === 1 ? tr('used again once') : tr('used again {n} times', { n: n.used })}</span>}
           </div>
-          <h3 className="mt-1 break-words text-[13px] font-medium text-slate-200">{n.question}</h3>
+          <h3 className="mt-1 break-words text-lead font-medium text-slate-200">{n.question}</h3>
           {n.answer && <p className="mt-1 whitespace-pre-wrap break-words text-slate-300">{n.answer}</p>}
-          {n.note && <p className="mt-1 break-words text-amber-300">{say(n.note)}</p>}
+          {n.note && <p className="mt-1 break-words text-warn">{say(n.note)}</p>}
         </div>
-        <div className="flex shrink-0 flex-wrap gap-1.5">
+        <div className="flex shrink-0 flex-wrap gap-2">
           {going && onStop && <button type="button" disabled={busy} className="btn-ghost" onClick={onStop} aria-label={tr('Stop looking for: {title}', { title: n.question })}>{tr('Stop')}</button>}
           {n.state === 'done' && onBacklog && <button type="button" disabled={busy} className="btn-ghost" onClick={onBacklog} aria-label={tr('Add to the backlog: {title}', { title: n.question })}><Icon name="plus" /> {tr('Backlog')}</button>}
           {!going && onAgain && <button type="button" className="btn-ghost" onClick={onAgain} aria-label={tr('Ask again: {title}', { title: n.question })} title={tr('Ask again')}><Icon name="refresh" /></button>}
           {!going && onDelete && <button type="button" disabled={busy} className="btn-ghost" onClick={onDelete} aria-label={tr('Delete: {title}', { title: n.question })} title={tr('Delete')}><Icon name="trash" /></button>}
         </div>
       </div>
-      {more && <button type="button" className="text-[12px] text-sky-300 underline-offset-2 hover:underline" aria-expanded={open} aria-label={`${tr('Where it comes from')}: ${n.question}`} onClick={() => setOpen(!open)}>{tr('Where it comes from')}</button>}
+      {more && <button type="button" className="text-body text-info underline-offset-2 hover:underline" aria-expanded={open} aria-label={`${tr('Where it comes from')}: ${n.question}`} onClick={() => setOpen(!open)}>{tr('Where it comes from')}</button>}
       {more && open && <Proof n={n} />}
     </li>
   );
@@ -144,7 +142,7 @@ function Proof({ n }) {
   return (
     <div className="space-y-3 border-l-2 border-ink-700 pl-3">
       {n.findings.length > 0 && (
-        <ul className="space-y-2.5">
+        <ul className="space-y-3">
           {n.findings.map((f) => (
             <li key={`${f.url}${f.quote}`}>
               <p className="break-words text-slate-300">{f.says}</p>

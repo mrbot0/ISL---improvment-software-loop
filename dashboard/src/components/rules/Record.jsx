@@ -63,7 +63,7 @@ function Trail({ toast, canWrite }) {
     >
       {confirmUI}
       {kept && <Kept seal={kept} />}
-      {chain?.unchainedLegacy > 0 && <p className="text-[11px] text-slate-500">{tr('{n} older entries were written before this protection existed: nothing can be said about them.', { n: chain.unchainedLegacy })}</p>}
+      {chain?.unchainedLegacy > 0 && <p className="text-note text-slate-500">{tr('{n} older entries were written before this protection existed: nothing can be said about them.', { n: chain.unchainedLegacy })}</p>}
       <Resource {...res} isEmpty={(d) => !d?.entries?.length} emptyIcon="report" emptyTitle={tr('Nothing recorded yet')}>
         {(d) => (
           <div className="max-h-80 overflow-auto">
@@ -115,8 +115,8 @@ function Evidence({ toast }) {
                 <li key={c.id} className="py-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="min-w-0 flex-1 basis-48">
-                      <div className="break-words text-[12px] text-slate-200">{title}</div>
-                      <div className="flex flex-wrap gap-2 text-[11px] text-slate-500"><span>#{c.id}</span><span className="font-mono">{(c.commit_sha || '').slice(0, 7)}</span><Churn additions={c.additions ?? 0} deletions={c.deletions ?? 0} /></div>
+                      <div className="break-words text-body text-slate-200">{title}</div>
+                      <div className="flex flex-wrap gap-2 text-note text-slate-500"><span>#{c.id}</span><span className="font-mono">{(c.commit_sha || '').slice(0, 7)}</span><Churn additions={c.additions ?? 0} deletions={c.deletions ?? 0} /></div>
                     </div>
                     <button type="button" className="btn-ghost" disabled={busy} aria-expanded={isOpen} aria-label={isOpen ? tr('Close: {title}', { title }) : tr('Show the evidence: {title}', { title })} onClick={() => open(c.id)}>{isOpen ? tr('Close') : tr('Show')}</button>
                     <a className="btn-ghost" href={api.evidenceHtmlUrl(c.id)} target="_blank" rel="noreferrer" aria-label={tr('Download as a page: {title}', { title })}><Icon name="download" /> HTML</a>
@@ -136,17 +136,17 @@ function Pack({ pack }) {
   const phases = pack.verification?.phases || [];
   const { auditChain, egressChain } = pack.integrity || {};
   return (
-    <dl className="mt-2 grid gap-x-4 gap-y-1.5 rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-[12px] text-slate-300 sm:grid-cols-[10rem_1fr]">
+    <dl className="mt-2 grid gap-x-4 gap-y-2 rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-body text-slate-300 sm:grid-cols-[10rem_1fr]">
       <dt className="text-slate-500">{tr('Approved by')}</dt>
       <dd>{pack.approval?.decidedBy
         ? `${pack.approval.decidedBy} · ${pack.approval.status}`
-        : <span className="text-amber-300">{pack.approval?.status === 'pending' ? tr('Nobody yet: the change is waiting for a person.') : tr('Nobody: the change was applied by itself.')}</span>}</dd>
+        : <span className="text-warn">{pack.approval?.status === 'pending' ? tr('Nobody yet: the change is waiting for a person.') : tr('Nobody: the change was applied by itself.')}</span>}</dd>
       <dt className="text-slate-500">{tr('Checks passed')}</dt>
       <dd>{tr('{n} of {m}', { n: phases.filter((p) => p.status === 'ok').length, m: phases.length })} · {tr('score {n}', { n: pack.verification?.scores?.total ?? '—' })}</dd>
       <dt className="text-slate-500">{tr('The record behind it')}</dt>
-      <dd className="flex flex-wrap gap-x-4 gap-y-1"><span className="flex gap-1.5">{tr('actions')} <ChainState chain={auditChain} /></span><span className="flex gap-1.5">{tr('model calls')} <ChainState chain={egressChain} /></span></dd>
+      <dd className="flex flex-wrap gap-x-4 gap-y-1"><span className="flex gap-2">{tr('actions')} <ChainState chain={auditChain} /></span><span className="flex gap-2">{tr('model calls')} <ChainState chain={egressChain} /></span></dd>
       <dt className="text-slate-500">{tr('Fingerprint')}</dt>
-      <dd className="break-all font-mono text-[11px] text-slate-400">{pack.digest}</dd>
+      <dd className="break-all font-mono text-note text-slate-400">{pack.digest}</dd>
       <dd className="sm:col-start-2"><button type="button" className="btn-ghost" onClick={() => download(pack)}><Icon name="download" /> {tr('Download the file to verify')}</button></dd>
     </dl>
   );
@@ -180,7 +180,7 @@ function Verify() {
     <Panel title={tr('Verify a file')} subtitle={tr('Somebody gave you the evidence of a change, a report on the controls or a signed statement? Check that nobody edited it after ISL wrote it.')}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); check(text); }}>
         <Field label={tr('Choose the JSON file')}>
-          <input type="file" accept="application/json,.json" className="block w-full text-[12px] text-slate-400" onChange={upload} />
+          <input type="file" accept="application/json,.json" className="block w-full text-body text-slate-400" onChange={upload} />
         </Field>
         <Field label={tr('or paste its contents')}>
           <textarea className="input font-mono" rows={4} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); setAnswer(null); }} />
@@ -198,7 +198,7 @@ function Verify() {
         <Note tone="good" role="status">
           <p className="font-medium">{tr('Valid: the contents match their fingerprint.')}</p>
           <SignatureNote answer={answer} />
-          <p className="break-all font-mono text-[11px]">{answer.digest}</p>
+          <p className="break-all font-mono text-note">{answer.digest}</p>
         </Note>
       ) : (
         <Note tone="bad" role="alert">

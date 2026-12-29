@@ -23,13 +23,13 @@ export default function Review({ toast, user }) {
   const data = res.data;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Review queue')} subtitle={tr('Small changes from agents you can trust go ahead on their own. The others wait here, and the loop keeps working meanwhile.')} />
       {!data ? <Resource {...res} rows={5} emptyTitle={tr('No change is waiting for you')} /> : (
         <>
           <Stale {...res} />
           {data.autonomy?.mode === 'stabilize' && (
-            <p role="status" className="flex items-start gap-2 rounded-lg border border-amber-900/50 bg-amber-950/30 px-3 py-2 text-[12px] text-amber-300">
+            <p role="status" className="flex items-start gap-2 rounded-lg border border-warn bg-warn-soft px-3 py-2 text-body text-warn">
               <Icon name="shield" className="mt-0.5" />
               <span>{data.autonomy.health != null && data.autonomy.peak != null
                 ? tr('The health of the code fell from {peak} to {health}. Until it recovers, every change waits for a person.', { peak: data.autonomy.peak, health: data.autonomy.health })
@@ -44,7 +44,7 @@ export default function Review({ toast, user }) {
             options={[{ id: 'waiting', label: tr('Waiting'), count: data.stats?.pending }, { id: 'history', label: tr('Decided') }, ...(data.duty ? [{ id: 'duty', label: tr('Who decides') }] : []), { id: 'limits', label: tr('Trust and limits') }]}
           />
           {tab === 'waiting' && data.stats?.pending > (data.items?.length ?? 0) && (
-            <p className="text-[12px] text-slate-500">{tr('{n} changes are waiting: here are the {m} most recent.', { n: data.stats.pending, m: data.items?.length ?? 0 })}</p>
+            <p className="text-body text-slate-500">{tr('{n} changes are waiting: here are the {m} most recent.', { n: data.stats.pending, m: data.items?.length ?? 0 })}</p>
           )}
           {/* Hidden, not removed: coming back finds the same change open, with what the server said about it. */}
           <div hidden={tab !== 'waiting'}><ReviewInbox items={data.items} duty={data.duty} user={user} toast={toast} /></div>

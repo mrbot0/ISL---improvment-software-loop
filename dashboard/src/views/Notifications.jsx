@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { pageOf } from '../pages.js';
-import { Empty, PageHeader, ago } from '../components/ui.jsx';
+import { ago, Empty, PageHeader, Pill } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Chips from '../components/runs/Chips.jsx';
 import PushChoice from '../components/runs/PushChoice.jsx';
@@ -13,10 +13,10 @@ import { say } from '../serverText.js';
 export { targetOf };
 
 const SEVERITY = {
-  critical: { label: 'Critical', dot: 'bg-rose-500', text: 'text-rose-200' },
-  error: { label: 'Errors', dot: 'bg-rose-400', text: 'text-rose-300' },
-  warn: { label: 'Warnings', dot: 'bg-amber-400', text: 'text-amber-300' },
-  info: { label: 'Information', dot: 'bg-sky-400', text: 'text-slate-200' },
+  critical: { label: 'Critical', dot: 'bg-bad', text: 'text-bad' },
+  error: { label: 'Errors', dot: 'bg-bad', text: 'text-bad' },
+  warn: { label: 'Warnings', dot: 'bg-warn', text: 'text-warn' },
+  info: { label: 'Information', dot: 'bg-info', text: 'text-slate-200' },
 };
 // One place in the server writes "warning" instead of "warn".
 const severityOf = (n) => (n.severity === 'warning' ? 'warn' : SEVERITY[n.severity] ? n.severity : 'info');
@@ -52,7 +52,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
   const shown = grouped(list.filter((n) => (severity === 'all' || severityOf(n) === severity) && (kind === 'all' || n.kind === kind) && (!onlyUnread || isNew(n))));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="page-narrow">
       <PageHeader title={tr('Notifications')} subtitle={tr('what happened while you were away')} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Chips
@@ -68,8 +68,8 @@ export default function Notifications({ notifications, actions, onNavigate }) {
               {kinds.map((k) => <option key={k} value={k}>{KIND[k] ? tr(KIND[k].label) : k}</option>)}
             </select>
           )}
-          <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-400">
-            <input type="checkbox" checked={onlyUnread} onChange={(e) => setOnlyUnread(e.target.checked)} className="accent-brand" /> {tr('Only unread')}
+          <label className="flex cursor-pointer items-center gap-2 text-body text-slate-400">
+            <input type="checkbox" checked={onlyUnread} onChange={(e) => setOnlyUnread(e.target.checked)} className="accent-pick" /> {tr('Only unread')}
           </label>
         </div>
       </div>
@@ -95,15 +95,15 @@ export default function Notifications({ notifications, actions, onNavigate }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-slate-500"><Icon name={KIND[n.kind]?.icon || 'dot'} /></span>
-                      <span className={`min-w-0 flex-1 basis-48 break-words text-[13px] font-medium ${s.text}`}>{say(n.title)}</span>
-                      {n.count > 1 && <span className="pill bg-ink-800 text-slate-300" title={tr('The first one: {when}', { when: ago(n.first) })}>×{n.count}<span className="sr-only"> {tr('{n} equal notifications', { n: n.count })}</span></span>}
-                      {quiet.kinds?.includes(n.kind) && <span className="pill bg-slate-500/15 text-slate-400">{tr('left out')}</span>}
-                      {isNew(n) && <span className="pill bg-sky-500/15 text-sky-300">{tr('unread')}</span>}
-                      <span className="shrink-0 text-[11px] text-slate-500">{ago(n.ts)}</span>
+                      <span className={`min-w-0 flex-1 basis-48 break-words text-lead font-medium ${s.text}`}>{say(n.title)}</span>
+                      {n.count > 1 && <Pill tone="quiet" title={tr('The first one: {when}', { when: ago(n.first) })}>×{n.count}<span className="sr-only"> {tr('{n} equal notifications', { n: n.count })}</span></Pill>}
+                      {quiet.kinds?.includes(n.kind) && <Pill tone="quiet">{tr('left out')}</Pill>}
+                      {isNew(n) && <Pill tone="info">{tr('unread')}</Pill>}
+                      <span className="shrink-0 text-note text-slate-500">{ago(n.ts)}</span>
                     </div>
-                    {n.body && <p className="mt-0.5 break-words text-[12px] text-slate-400">{say(n.body)}</p>}
+                    {n.body && <p className="mt-0.5 break-words text-body text-slate-400">{say(n.body)}</p>}
                     {target && onNavigate && (
-                      <button type="button" onClick={() => onNavigate(target)} className="mt-1 text-[12px] text-sky-300 hover:underline">{goTo(target)}</button>
+                      <button type="button" onClick={() => onNavigate(target)} className="mt-1 text-body text-info hover:underline">{goTo(target)}</button>
                     )}
                   </div>
                 </li>

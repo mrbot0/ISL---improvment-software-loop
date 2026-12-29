@@ -23,7 +23,7 @@ export default function Glossary() {
       <CardHead title={tr('Words of the project')} level={3}>
         {mayWrite && !draft && <button type="button" className="btn-ghost" onClick={() => setDraft({ term: '', definition: '' })}><Icon name="plus" /> {tr('Add a word')}</button>}
       </CardHead>
-      <div className="space-y-3 p-4 text-[12px]">
+      <div className="space-y-3 p-4 text-body">
         {draft && (
           <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => { e.preventDefault(); after(await act(() => api.defineTerm(draft.term, draft.definition), tr('Saved'))); }}>
             <label className="text-slate-400">{tr('Word')}<input autoFocus={!draft.term} className="input mt-1 w-40" maxLength={60} value={draft.term} onChange={(e) => setDraft({ ...draft, term: e.target.value })} /></label>
@@ -37,14 +37,14 @@ export default function Glossary() {
             <>
               {!d.words.length && <p className="text-slate-500">{tr('No word is explained yet. The agents have to guess what the names of this project mean.')}</p>}
               {d.words.length > 0 && (
-                <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+                <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                   {d.words.map((w) => (
                     <div key={w.term} className="group flex items-start gap-2">
                       <div className="min-w-0 flex-1"><dt className="inline font-medium text-slate-300">{w.term}</dt> <dd className="inline text-slate-500">{w.definition}</dd></div>
                       {mayWrite && (
                         <span className="flex shrink-0 gap-1">
                           <button type="button" className="text-slate-500 hover:text-slate-200" aria-label={tr('Change “{word}”', { word: w.term })} onClick={() => setDraft({ term: w.term, definition: w.definition })}><Icon name="edit" /></button>
-                          <button type="button" className="text-slate-500 hover:text-rose-300" disabled={busy} aria-label={tr('Remove “{word}”', { word: w.term })} onClick={async () => after(await act(() => api.forgetTerm(w.term)))}><Icon name="x" /></button>
+                          <button type="button" className="text-slate-500 hover:text-bad" disabled={busy} aria-label={tr('Remove “{word}”', { word: w.term })} onClick={async () => after(await act(() => api.forgetTerm(w.term)))}><Icon name="x" /></button>
                         </span>
                       )}
                     </div>

@@ -20,7 +20,7 @@ export default function SavedViews({ title }) {
   return (
     <Menu trigger={<Icon name="pin" />} label={tr('Saved views')} className="btn-ghost h-8 px-2" panelClass="w-72" align="right">
       {(close) => (
-        <div className="p-2 text-[12px]">
+        <div className="p-2 text-body">
           {!views.length && <p className="px-2 py-1.5 text-slate-500">{tr('A page with the filters you use every day, under a name of yours.')}</p>}
           <ul>
             {views.map((v) => (

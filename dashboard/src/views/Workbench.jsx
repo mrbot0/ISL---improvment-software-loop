@@ -1,4 +1,4 @@
-import { CardHead, Empty } from '../components/ui.jsx';
+import { CardHead, Empty, Pill } from '../components/ui.jsx';
 import { Sparkline } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
 import { CHECKS, CHECK_STATE, word } from '../components/ship/words.js';
@@ -8,8 +8,8 @@ import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
 const TONES = {
-  alert: 'border-rose-900/50 bg-rose-950/30 text-rose-200',
-  acting: 'border-amber-900/50 bg-amber-950/30 text-amber-200',
+  alert: 'border-bad bg-bad-soft text-bad',
+  acting: 'border-warn bg-warn-soft text-warn',
 };
 
 
@@ -36,33 +36,33 @@ export default function Workbench({ iteration, managers, events, toast }) {
   return (
     <div className="flex h-full flex-col gap-3 overflow-auto">
       <section className="card p-4">
-        <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 basis-52">
-            <h2 className="text-[12px] text-slate-500">{tr('Does the app start?')}</h2>
-            <p className={`mt-1 text-lg font-semibold ${starts === true ? 'text-emerald-300' : starts === false ? 'text-rose-300' : 'text-slate-400'}`}>
+            <h2 className="text-body text-slate-500">{tr('Does the app start?')}</h2>
+            <p className={`mt-1 text-title font-semibold ${starts === true ? 'text-good' : starts === false ? 'text-bad' : 'text-slate-400'}`}>
               {starts === true ? tr('Yes, at the last run') : starts === false ? tr('No, at the last run') : stats.lastBootChecked === false ? tr('Nothing was checked') : tr('Not checked yet')}
             </p>
           </div>
           <Figure label={tr('Last score')} value={stats.lastBootScore ?? '—'} />
           <Figure label={tr('Average score')} value={stats.avgBootScore ?? '—'} />
-          <Figure label={tr('Times it did not start')} value={stats.bootFailures ?? 0} tone={stats.bootFailures ? 'text-rose-300' : undefined} />
-          <Figure label={tr('Repaired by the agent')} value={stats.autoHealed ?? 0} tone={stats.autoHealed ? 'text-amber-300' : undefined} />
+          <Figure label={tr('Times it did not start')} value={stats.bootFailures ?? 0} tone={stats.bootFailures ? 'text-bad' : undefined} />
+          <Figure label={tr('Repaired by the agent')} value={stats.autoHealed ?? 0} tone={stats.autoHealed ? 'text-warn' : undefined} />
           {trend.length > 2 && (
             <div>
-              <div className="mb-1 text-[11px] text-slate-500">{tr('Over the last runs')}</div>
+              <div className="mb-1 text-note text-slate-500">{tr('Over the last runs')}</div>
               <Sparkline data={trend} width={140} height={30} />
             </div>
           )}
         </div>
-        {brief?.headline && <p className={`mt-3 rounded-lg border px-3 py-2 text-[12px] ${TONES[brief.status] || 'border-ink-700 bg-ink-800/40 text-slate-300'}`}>{say(brief.headline)}</p>}
+        {brief?.headline && <p className={`mt-3 rounded-lg border px-3 py-2 text-body ${TONES[brief.status] || 'border-ink-700 bg-ink-800/40 text-slate-300'}`}>{say(brief.headline)}</p>}
         {(brief?.recommendations || []).map((r) => (
-          <p key={r} className="mt-1.5 flex gap-2 px-1 text-[11px] text-slate-400"><span className="text-brand-light"><Icon name="chevron-right" /></span> {say(r)}</p>
+          <p key={r} className="mt-1.5 flex gap-2 px-1 text-note text-slate-400"><span className="text-slate-500"><Icon name="chevron-right" /></span> {say(r)}</p>
         ))}
       </section>
 
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="card">
-          <CardHead title={tr('What is checked')}><span className="text-[11px] text-slate-500">{tr('at every run, before it lands')}</span></CardHead>
+          <CardHead title={tr('What is checked')}><span className="text-note text-slate-500">{tr('at every run, before it lands')}</span></CardHead>
           <ul className="space-y-2 p-3">
             {Object.entries(CHECKS).map(([key, meta]) => {
               const c = checks[key];
@@ -70,12 +70,12 @@ export default function Workbench({ iteration, managers, events, toast }) {
               return (
                 <li key={key} className="rounded-lg border border-ink-700/60 bg-ink-800/30 px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-[11rem] flex-1 text-[12px] text-slate-300">{word(CHECKS, key)}</span>
-                    {counts(key) && <span className="text-[11px] text-slate-500">{tr('counts for {n}%', { n: Math.round((100 * meta.weight) / total) })}</span>}
-                    <span className={`pill ${CHECK_STATE[state].pill}`}>{word(CHECK_STATE, state)}</span>
+                    <span className="min-w-[11rem] flex-1 text-body text-slate-300">{word(CHECKS, key)}</span>
+                    {counts(key) && <span className="text-note text-slate-500">{tr('counts for {n}%', { n: Math.round((100 * meta.weight) / total) })}</span>}
+                    <Pill tone={CHECK_STATE[state].tone}>{word(CHECK_STATE, state)}</Pill>
                   </div>
-                  {c?.detail && <p className="mt-1 text-[11px] text-slate-500">{say(c.detail)}</p>}
-                  {c?.output && !c.ok && <pre className="mt-1.5 max-h-32 overflow-auto rounded bg-ink-950/70 p-2 font-mono text-[10px] leading-relaxed text-rose-300">{c.output.slice(-800)}</pre>}
+                  {c?.detail && <p className="mt-1 text-note text-slate-500">{say(c.detail)}</p>}
+                  {c?.output && !c.ok && <pre className="mt-1.5 max-h-32 overflow-auto rounded bg-ink-950/70 p-2 font-mono text-note leading-relaxed text-bad">{c.output.slice(-800)}</pre>}
                 </li>
               );
             })}
@@ -86,11 +86,11 @@ export default function Workbench({ iteration, managers, events, toast }) {
           <CardHead title={tr('What the agent repaired')} />
           <div className="p-3">
             {fixes.length ? (
-              <ul className="space-y-1.5">
+              <ul className="space-y-2">
                 {fixes.map((f, i) => (
-                  <li key={`${f.path}-${f.ts ?? i}`} className="rounded-lg border border-amber-900/40 bg-amber-950/20 px-3 py-2">
-                    <code className="break-all font-mono text-[11px] text-slate-300">{f.path}</code>
-                    {f.summary && <p className="mt-1 text-[11px] text-slate-400">{say(f.summary)}</p>}
+                  <li key={`${f.path}-${f.ts ?? i}`} className="rounded-lg border border-warn bg-warn-soft px-3 py-2">
+                    <code className="break-all font-mono text-note text-slate-300">{f.path}</code>
+                    {f.summary && <p className="mt-1 text-note text-slate-400">{say(f.summary)}</p>}
                   </li>
                 ))}
               </ul>
@@ -113,7 +113,7 @@ export default function Workbench({ iteration, managers, events, toast }) {
                 {recent.slice(0, 12).map((i) => (
                   <tr key={i.id}>
                     <td className="tabular-nums">#{i.id}</td>
-                    <td><span className={`pill ${i.scores.workbench === 100 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>{i.scores.workbench === 100 ? tr('starts') : `${i.scores.workbench}/100`}</span></td>
+                    <td><Pill tone={i.scores.workbench === 100 ? 'good' : 'bad'}>{i.scores.workbench === 100 ? tr('starts') : `${i.scores.workbench}/100`}</Pill></td>
                     <td>{tr(String(i.status || '').replace('_', ' '))}</td>
                     <td className="num">{i.filesChanged}</td>
                     <td className="max-w-md truncate" title={i.planTitle || undefined}>{i.planTitle || '—'}</td>
@@ -130,7 +130,7 @@ export default function Workbench({ iteration, managers, events, toast }) {
 
 const Figure = ({ label, value, tone = 'text-slate-200' }) => (
   <div>
-    <div className="text-[11px] text-slate-500">{label}</div>
+    <div className="text-note text-slate-500">{label}</div>
     <div className={`stat mt-1 ${tone}`}>{value}</div>
   </div>
 );

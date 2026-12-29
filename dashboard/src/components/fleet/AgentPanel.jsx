@@ -37,8 +37,8 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
         <span className={`mt-0.5 ${meta.tint}`}><Icon name={meta.icon} size="1.25rem" /></span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[13px] font-semibold text-white">{agent.name}</h2>
-          {row && <p className="text-[12px] text-slate-500">{tr('Looked after by {manager}', { manager: row.manager })}</p>}
+          <h2 className="text-lead font-semibold text-white">{agent.name}</h2>
+          {row && <p className="text-body text-slate-500">{tr('Looked after by {manager}', { manager: row.manager })}</p>}
         </div>
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
@@ -51,11 +51,11 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
       ) : (
       <div className="min-h-0 flex-1 divide-y divide-ink-800 overflow-y-auto">
         <section className="space-y-3 px-5 py-4">
-          <p className="text-[12px] leading-relaxed text-slate-300">{say(agent.description)}</p>
-          {trade !== 'writes' && <p className="text-[12px] leading-relaxed text-slate-400"><span className="text-indigo-300">{tr(TRADES[trade].one)}.</span> {tr(TRADES[trade].says)}</p>}
+          <p className="text-body leading-relaxed text-slate-300">{say(agent.description)}</p>
+          {trade !== 'writes' && <p className="text-body leading-relaxed text-slate-400"><span className="text-cat-1">{tr(TRADES[trade].one)}.</span> {tr(TRADES[trade].says)}</p>}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="btn-primary" onClick={() => onRun()} disabled={isRunning || isQueued || !agent.enabled}><Icon name="play" /> {tr('Run now')}</button>
-            <span className="flex items-center gap-2 text-[12px] text-slate-400">
+            <span className="flex items-center gap-2 text-body text-slate-400">
               <Switch checked={agent.enabled} onChange={(enabled) => onUpdate({ enabled })} label={tr('Takes part in the work')} />
               {agent.enabled ? tr('Takes part in the work') : tr('Does not take part in the work')}
             </span>
@@ -97,9 +97,9 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
         )}
 
         <Part title={tr('Last runs')}>
-          {isRunning && thought && <p className="border-l-2 border-emerald-700/60 pl-2 text-[12px] italic leading-relaxed text-slate-400">{thought}</p>}
+          {isRunning && thought && <p className="border-l-2 border-good pl-2 text-body italic leading-relaxed text-slate-400">{thought}</p>}
           {!runs.length && <Quiet>{tr('No recent run of its own. Its work inside the improvement cycle is counted above.')}</Quiet>}
-          <ul className="space-y-2.5">{runs.slice(0, 6).map((r) => <RunLine key={r.id} run={r} onRead={() => setReading(r.id)} />)}</ul>
+          <ul className="space-y-3">{runs.slice(0, 6).map((r) => <RunLine key={r.id} run={r} onRead={() => setReading(r.id)} />)}</ul>
         </Part>
 
         <Part title={tr('Skills it can open')}>
@@ -119,8 +119,8 @@ export default function AgentPanel({ agent, isRunning, isQueued, thought, runs, 
             {agent.custom?.plugin?.ours && <Quiet>{tr('It was written for ISL, and comes with it.')}</Quiet>}
             {from && <Quiet>{from.version ? tr('It comes from {name}, version {n}.', { name: from.title, n: from.version }) : tr('It comes from {name}.', { name: from.title })}</Quiet>}
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-ghost text-rose-300" onClick={onRemove}><Icon name="trash" /> {tr('Delete it')}</button>
-              {from && onRemoveAll && <button type="button" className="btn-ghost text-rose-300" onClick={() => onRemoveAll(from)}><Icon name="trash" /> {tr('Delete all the agents of {name}', { name: from.title })}</button>}
+              <button type="button" className="btn-ghost text-bad" onClick={onRemove}><Icon name="trash" /> {tr('Delete it')}</button>
+              {from && onRemoveAll && <button type="button" className="btn-ghost text-bad" onClick={() => onRemoveAll(from)}><Icon name="trash" /> {tr('Delete all the agents of {name}', { name: from.title })}</button>}
             </div>
           </Part>
         )}
@@ -140,9 +140,9 @@ function OneOff({ agent, disabled, onRun }) {
       }}
     >
       <label className="block">
-        <span className="mb-1 block text-[12px] text-slate-400">{tr('Ask it for one thing, just this once')}</span>
+        <span className="mb-1 block text-body text-slate-400">{tr('Ask it for one thing, just this once')}</span>
         <span className="flex gap-2">
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('For example: look only at the sign-in form')} className="input py-1.5 text-[12px]" />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('For example: look only at the sign-in form')} className="input py-1.5 text-body" />
           <button type="submit" className="btn-ghost shrink-0" disabled={disabled || !text.trim()} aria-label={tr('Run {name} with this request', { name: agent.name })}>{tr('Send')}</button>
         </span>
       </label>
@@ -153,14 +153,14 @@ function OneOff({ agent, disabled, onRun }) {
 function ModelPart({ row, models, trade, toast }) {
   return (
     <>
-      <p className="text-[12px] leading-relaxed text-slate-400">
+      <p className="text-body leading-relaxed text-slate-400">
         <span className="break-all font-mono text-slate-200">{row.model}</span> · <span className="text-slate-300">{decidedBy(row)}</span> · {whyModel(row)}
       </p>
-      {row.unavailable && <p className="text-[12px] text-amber-300">{tr('None of the models it may use is installed now: the work it gets fails.')}</p>}
-      {row.pinUnavailable && <p className="text-[12px] text-amber-300">{tr('{pinned} is not installed any more: using {model}', { pinned: row.pinned, model: row.model })}</p>}
+      {row.unavailable && <p className="text-body text-warn">{tr('None of the models it may use is installed now: the work it gets fails.')}</p>}
+      {row.pinUnavailable && <p className="text-body text-warn">{tr('{pinned} is not installed any more: using {model}', { pinned: row.pinned, model: row.model })}</p>}
       <ModelChoice rows={[row]} models={models} trades={[trade]} toast={toast} />
       {row.record.some((r) => r.decided) && (
-        <ul className="space-y-1.5" aria-label={tr('Results by model')}>
+        <ul className="space-y-2" aria-label={tr('Results by model')}>
           {row.record.filter((r) => r.decided).map((r) => <Bar key={r.model} label={r.model} mono landed={r.landed} total={r.decided} />)}
         </ul>
       )}
@@ -174,13 +174,13 @@ function Results({ agent, network, stats }) {
   return (
     <>
       {all?.attempts ? (
-        <ul className="space-y-1.5">
+        <ul className="space-y-2">
           <Bar label={tr('Everywhere')} landed={all.landed} total={all.attempts} />
           {areas.map((c) => <Bar key={c.area} label={c.area} landed={c.landed} total={c.attempts} />)}
         </ul>
       ) : <Quiet>{tr('It has not worked on any change yet.')}</Quiet>}
       {stats?.proposals > 0 && (
-        <p className="text-[12px] text-slate-500">{tr('Proposals written on its own: {n}. Applied {applied}, rejected {rejected}, to review {pending}.', { n: stats.proposals, applied: stats.applied, rejected: stats.rejected, pending: stats.pending })}</p>
+        <p className="text-body text-slate-500">{tr('Proposals written on its own: {n}. Applied {applied}, rejected {rejected}, to review {pending}.', { n: stats.proposals, applied: stats.applied, rejected: stats.rejected, pending: stats.pending })}</p>
       )}
     </>
   );
@@ -189,10 +189,10 @@ function Results({ agent, network, stats }) {
 function Bar({ label, landed, total, mono }) {
   const rate = landed / total;
   // Under three attempts the share says nothing, so it gets no colour.
-  const tone = total < 3 ? 'bg-slate-600' : rate >= 0.6 ? 'bg-emerald-500' : rate >= 0.35 ? 'bg-amber-500' : 'bg-rose-500';
+  const tone = total < 3 ? 'bg-slate-600' : rate >= 0.6 ? 'bg-good' : rate >= 0.35 ? 'bg-warn' : 'bg-bad';
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_5rem_7.5rem] items-center gap-3 text-[12px]">
-      <span className={`truncate text-slate-300 ${mono ? 'font-mono text-[11px]' : ''}`}>{label}</span>
+    <li className="grid grid-cols-[minmax(0,1fr)_5rem_7.5rem] items-center gap-3 text-body">
+      <span className={`truncate text-slate-300 ${mono ? 'font-mono text-note' : ''}`}>{label}</span>
       <span className="h-1.5 overflow-hidden rounded-full bg-ink-800" aria-hidden="true"><span className={`block h-full ${tone}`} style={{ width: `${Math.round(rate * 100)}%` }} /></span>
       <span className="text-right tabular-nums text-slate-400">{tr('{n} of {m} landed', { n: landed, m: total })}</span>
     </li>
@@ -200,20 +200,20 @@ function Bar({ label, landed, total, mono }) {
 }
 
 const RunLine = ({ run, onRead }) => (
-  <li className="text-[12px] leading-relaxed">
+  <li className="text-body leading-relaxed">
     <span className="flex flex-wrap items-baseline gap-x-2 text-slate-500">
-      <span className={run.status === 'error' ? 'text-rose-300' : 'text-slate-300'}>{tr(RUN_STATUS[run.status] || run.status)}</span>
+      <span className={run.status === 'error' ? 'text-bad' : 'text-slate-300'}>{tr(RUN_STATUS[run.status] || run.status)}</span>
       <span>{ago(run.startedAt)}</span>
-      <button type="button" className="text-sky-300 underline-offset-2 hover:underline" onClick={onRead} aria-label={tr('Read how run {id} went', { id: run.id })}>{tr('Read how it went')}</button>
+      <button type="button" className="text-info underline-offset-2 hover:underline" onClick={onRead} aria-label={tr('Read how run {id} went', { id: run.id })}>{tr('Read how it went')}</button>
     </span>
     {(run.error || run.summary) && <span className="line-clamp-3 break-words text-slate-400">{say(run.error || run.summary)}</span>}
   </li>
 );
 
-const Quiet = ({ children }) => <p className="text-[12px] leading-relaxed text-slate-500">{children}</p>;
+const Quiet = ({ children }) => <p className="text-body leading-relaxed text-slate-500">{children}</p>;
 const Part = ({ title, children }) => (
-  <section className="space-y-2.5 px-5 py-4">
-    <h3 className="text-[12px] font-medium text-slate-200">{title}</h3>
+  <section className="space-y-3 px-5 py-4">
+    <h3 className="text-body font-medium text-slate-200">{title}</h3>
     {children}
   </section>
 );

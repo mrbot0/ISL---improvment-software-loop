@@ -38,7 +38,7 @@ export default function OnlineRepository({ value: v, onChange, copied, fresh }) 
             {fresh && <Check label={tr('Make the repository if it is not there yet')} hint={tr('Private. The token has to be allowed to make one, and to use it afterwards: one limited to chosen repositories is not.')} checked={v.make} onChange={(make) => set({ make })} />}
             {(!copied || v.token.trim()) && <Check label={tr('Send the changes there, with a pull request')} hint={tr('On the branch of the agents. What the reviewers write on it becomes a correction.')} checked={v.requests} onChange={(requests) => set({ requests })} />}
           </div>
-          <p className="max-w-2xl text-[11px] leading-relaxed text-slate-500">
+          <p className="max-w-2xl text-note leading-relaxed text-slate-500">
             {copied ? tr('Without a token ISL only copies it: it sends nothing back.') : tr('If the repository is still empty, ISL sends it the base branch. The token is kept encrypted.')}
           </p>
         </>

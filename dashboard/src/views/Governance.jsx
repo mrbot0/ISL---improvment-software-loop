@@ -51,7 +51,7 @@ export default function Governance({ toast, user }) {
   const canWrite = can(WRITES[current] || 'governance.write');
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Policy')} subtitle={tr('What a change must pass, who decides, and what may leave this machine.')} />
       {cost?.state?.hardBreached && current !== 'cost' && (
         <Note tone="bad" role="alert">
@@ -60,9 +60,9 @@ export default function Governance({ toast, user }) {
         </Note>
       )}
       {!canWrite && current !== 'roles' && <Note>{tr('You can read these rules but not change them: your role in this project is “{role}”.', { role: roleName(role, called) })}</Note>}
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('Section')}>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Section')}>
         {mine.map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={current === id} onClick={() => setCurrent(id)} className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${current === id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{tr(label)}</button>
+          <button key={id} type="button" aria-pressed={current === id} onClick={() => setCurrent(id)} className={`rounded-lg px-2.5 py-1 text-body transition-colors ${current === id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{tr(label)}</button>
         ))}
       </div>
       <div className="space-y-3">{render({ toast, canWrite, can, mayConfigure: hasRight(user, 'platform.settings') })}</div>

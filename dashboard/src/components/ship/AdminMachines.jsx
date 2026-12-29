@@ -35,14 +35,14 @@ export default function AdminMachines() {
             action={<button type="button" className="btn-ghost" disabled={!!busy || !!to || !d.machines.some((m) => m.ready)} onClick={pass}>{busy && <Spinner />} {tr('Let another one go on')}</button>}
           >
             {to && <Note tone="good" role="status">{tr('ISL goes on on {name}. This page comes back by itself when the address leads there.', { name: to.join(', ') })}</Note>}
-            {!d.machines.length && <p className="text-[12px] text-slate-500">{tr('ISL has just started here: who else there is will be known in a moment.')}</p>}
+            {!d.machines.length && <p className="text-body text-slate-500">{tr('ISL has just started here: who else there is will be known in a moment.')}</p>}
             {d.machines.length === 1 && <Note tone="warn">{tr('There is no other machine: if this one stops, nobody goes on.')}</Note>}
             <ul className="divide-y divide-ink-800">
               {d.machines.map((m, i) => (
-                <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-[12px]">
+                <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-body">
                   <span className="min-w-0 flex-1 basis-40 break-words text-slate-200">{m.name} <span className="text-slate-500">· ISL {m.version}</span></span>
                   <Now m={m} />
-                  {m.trouble && <p className="basis-full text-amber-300">{say(m.trouble)}</p>}
+                  {m.trouble && <p className="basis-full text-warn">{say(m.trouble)}</p>}
                 </li>
               ))}
             </ul>
@@ -66,10 +66,10 @@ function Now({ m }) {
 }
 
 function Copy({ copy }) {
-  if (!copy) return <p className="text-[12px] text-slate-500">{tr('The first one is being made.')}</p>;
+  if (!copy) return <p className="text-body text-slate-500">{tr('The first one is being made.')}</p>;
   return (
     <>
-      <p className="text-[13px] text-slate-200">{tr('Up to date {when}.', { when: ago(copy.at) })}</p>
+      <p className="text-lead text-slate-200">{tr('Up to date {when}.', { when: ago(copy.at) })}</p>
       {copy.late > 0 && <Note>{tr('{n} big databases change all the time, and are copied more seldom: they may be a few minutes behind.', { n: copy.late })}</Note>}
       {copy.error && <Note tone="warn" role="status">{tr('The last time it could not be made: {why}. If it goes on, ISL stops here, because another machine may start.', { why: say(copy.error) })}</Note>}
     </>
@@ -78,6 +78,6 @@ function Copy({ copy }) {
 
 const Alone = () => (
   <Panel title={tr('Machines that take turns')} subtitle={tr('ISL is on this machine only: if it stops, nobody goes on.')}>
-    <p className="max-w-2xl text-[12px] leading-relaxed text-slate-400">{tr('With a PostgreSQL database two or more machines can take turns: one works, and another goes on when it stops. It is chosen in the environment of ISL, with ISL_POSTGRES: how to do it is in ISL.md, under several machines.')}</p>
+    <p className="max-w-2xl text-body leading-relaxed text-slate-400">{tr('With a PostgreSQL database two or more machines can take turns: one works, and another goes on when it stops. It is chosen in the environment of ISL, with ISL_POSTGRES: how to do it is in ISL.md, under several machines.')}</p>
   </Panel>
 );

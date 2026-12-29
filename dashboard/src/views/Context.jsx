@@ -74,7 +74,7 @@ export default function Context({ toast, events }) {
 
   return (
     <>
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="page">
         <PageHeader title={tr('Context')} subtitle={tr('What ISL has understood of the project, and what it needs to ask you.')}>
           {action('ingest', 'refresh', tr('Read the documents again'))}
           {action('verify', 'check', tr('Check the documents'))}
@@ -82,8 +82,8 @@ export default function Context({ toast, events }) {
         </PageHeader>
 
         <div role="status" className="empty:hidden">
-          {job && <p className="rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-[12px] text-slate-300"><Spinner className="mr-1 inline" /> {tr(JOB_TEXT[job.kind])}</p>}
-          {cut && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-300">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</p>}
+          {job && <p className="rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-body text-slate-300"><Spinner className="mr-1 inline" /> {tr(JOB_TEXT[job.kind])}</p>}
+          {cut && <p className="rounded-lg border border-warn bg-warn-soft px-3 py-2 text-body text-warn">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</p>}
         </div>
 
         <Resource {...res} data={context} rows={6}>

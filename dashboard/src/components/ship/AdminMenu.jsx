@@ -59,7 +59,7 @@ function Editor({ saved, onSaved }) {
   return (
     <div className="space-y-3">
       <div className="card flex flex-wrap items-end gap-3 p-4">
-        <label className="block min-w-0 flex-1 text-[12px] text-slate-400">
+        <label className="block min-w-0 flex-1 text-body text-slate-400">
           {tr('The dashboard opens on')}
           <select value={start} onChange={(e) => setHome(e.target.value)} className="input mt-1 max-w-xs">
             {doors.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
@@ -67,7 +67,7 @@ function Editor({ saved, onSaved }) {
         </label>
         <button type="button" disabled={!!busy} onClick={save} className="btn-primary">{busy && <Spinner />} {tr('Save')}</button>
       </div>
-      <p className="text-[12px] text-slate-500">{tr('Untick what people do not need, or give it another name. It changes for everyone. It hides a page, it does not protect it: for that there are roles.')}</p>
+      <p className="text-body text-slate-500">{tr('Untick what people do not need, or give it another name. It changes for everyone. It hides a page, it does not protect it: for that there are roles.')}</p>
 
       {catalog.map((g) => (
         <section key={g.title} className="card">
@@ -76,7 +76,7 @@ function Editor({ saved, onSaved }) {
             {g.items.map((p) => {
               const on = p.tabs.filter(visible).length;
               return (
-                <li key={p.id} className="px-3 py-2.5 text-[12px]">
+                <li key={p.id} className="px-3 py-2.5 text-body">
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="flex min-h-[1.5rem] min-w-0 flex-1 items-center gap-2 text-slate-200">
                       <input type="checkbox" checked={on > 0} disabled={p.tabs.some((t) => UNHIDEABLE.has(t.id))} onChange={(e) => show(p.tabs, e.target.checked)} />
@@ -84,7 +84,7 @@ function Editor({ saved, onSaved }) {
                       {tr(p.label)}
                     </label>
                     <input
-                      className="input w-44 py-1 text-[12px]"
+                      className="input w-44 py-1 text-body"
                       aria-label={tr('Another name for {page}', { page: tr(p.label) })}
                       placeholder={tr('Another name')}
                       value={labels[p.id] || ''}
@@ -94,7 +94,7 @@ function Editor({ saved, onSaved }) {
                   {p.tabs.length > 1 && (
                     <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 pl-6">
                       {p.tabs.map((t) => (
-                        <label key={t.id} className="flex min-h-[1.5rem] items-center gap-1.5 text-[11px] text-slate-400" title={UNHIDEABLE.has(t.id) ? tr('Always visible') : undefined}>
+                        <label key={t.id} className="flex min-h-[1.5rem] items-center gap-2 text-note text-slate-400" title={UNHIDEABLE.has(t.id) ? tr('Always visible') : undefined}>
                           <input type="checkbox" checked={visible(t)} disabled={UNHIDEABLE.has(t.id)} onChange={(e) => show([t], e.target.checked)} />
                           {tr(t.label)}
                         </label>

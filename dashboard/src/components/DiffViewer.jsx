@@ -61,7 +61,7 @@ function useBlastRadius(paths, enabled) {
   return blast;
 }
 
-const RISK_CLASS = { high: 'text-rose-300', medium: 'text-amber-300', low: 'text-slate-500' };
+const RISK_CLASS = { high: 'text-bad', medium: 'text-warn', low: 'text-slate-500' };
 
 /** What a file touches, as one sentence for the pointer and for a screen reader. */
 const reach = (b) => [
@@ -90,7 +90,7 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
   const paths = useMemo(() => files.map((f) => f.path), [files]);
   const blast = useBlastRadius(paths, showBlast);
 
-  if (!diff?.trim()) return <div className="grid h-full place-items-center p-4 text-[12px] text-slate-500">{tr('No diff to show')}</div>;
+  if (!diff?.trim()) return <div className="grid h-full place-items-center p-4 text-body text-slate-500">{tr('No diff to show')}</div>;
 
   const copy = async () => {
     try {
@@ -121,10 +121,10 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-1.5 text-[11px] text-slate-500">
+      <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-1.5 text-note text-slate-500">
         <span>{nFiles(files.length)}</span>
-        <span className="font-mono text-emerald-400">+{totals.add}</span>
-        <span className="font-mono text-rose-400">−{totals.del}</span>
+        <span className="font-mono text-good">+{totals.add}</span>
+        <span className="font-mono text-bad">−{totals.del}</span>
         <div className="flex-1" />
         {comments && (
           <button type="button" onClick={() => setWriting(writing && !writing.line ? null : {})} aria-expanded={!!writing && !writing.line} className={toggle}>
@@ -154,7 +154,7 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
                 type="button"
                 onClick={() => setCollapsed((c) => ({ ...c, [fi]: open }))}
                 aria-expanded={open}
-                className="sticky top-0 z-10 flex w-full items-center gap-2 bg-ink-900/95 px-3 py-1.5 text-left text-[11px] backdrop-blur hover:bg-ink-800"
+                className="sticky top-0 z-10 flex w-full items-center gap-2 bg-ink-900/95 px-3 py-1.5 text-left text-note backdrop-blur hover:bg-ink-800"
               >
                 <span className="text-slate-500"><Icon name={open ? 'chevron-down' : 'chevron-right'} /></span>
                 <code className="min-w-0 flex-1 truncate font-mono text-slate-300" title={f.path}>{f.path}</code>
@@ -163,26 +163,26 @@ export default function DiffViewer({ diff, maxLinesPerFile = 500, showBlast = tr
                     <Icon name="impact" label={reach(b)} /> {b.dependentCount} {b.sensitive && <Icon name="alert" />}
                   </span>
                 )}
-                <span className="font-mono text-emerald-400">+{f.add}</span>
-                <span className="font-mono text-rose-400">−{f.del}</span>
+                <span className="font-mono text-good">+{f.add}</span>
+                <span className="font-mono text-bad">−{f.del}</span>
               </button>
 
               {open && b?.dependents?.length > 0 && (
-                <div className="flex flex-wrap gap-x-2 border-b border-ink-800/40 bg-ink-950/40 px-3 py-1 text-[11px] text-slate-500">
+                <div className="flex flex-wrap gap-x-2 border-b border-ink-800/40 bg-ink-950/40 px-3 py-1 text-note text-slate-500">
                   <span>{tr('It must keep working:')}</span>
                   {b.dependents.slice(0, CALLERS).map((d) => <code key={d} className="font-mono text-slate-400" title={d}>{d.split('/').pop()}</code>)}
                   {b.dependents.length > CALLERS && <span>{tr('and {n} more', { n: b.dependents.length - CALLERS })}</span>}
-                  {b.testCount === 0 && <span className="text-amber-300">{tr('no test covers it')}</span>}
+                  {b.testCount === 0 && <span className="text-warn">{tr('no test covers it')}</span>}
                 </div>
               )}
 
               {open && !split && (
-                <pre className="w-max min-w-full px-3 pb-2 font-mono text-[11px] leading-relaxed">
+                <pre className="w-max min-w-full px-3 pb-2 font-mono text-note leading-relaxed">
                   {lines.map((l, i) => <Fragment key={i}>{draw(f, l)}{under(f, l)}</Fragment>)}
                 </pre>
               )}
               {open && split && (
-                <pre className="px-3 pb-2 font-mono text-[11px] leading-relaxed">
+                <pre className="px-3 pb-2 font-mono text-note leading-relaxed">
                   {sideBySide(lines).map((r, i) => (r.whole ? <Fragment key={i}>{draw(f, r.whole)}</Fragment> : (
                     <Fragment key={i}>
                       <div className="grid grid-cols-2 gap-x-4">

@@ -565,4 +565,7 @@ export default {
   'In use: none. {model} is not installed.': 'In uso: nessuno. {model} non è installato.',
   'In use: {model}, because {missing} is not installed.': 'In uso: {model}, perché {missing} non è installato.',
   'In use: {model}, the strongest one installed.': 'In uso: {model}, il più capace fra quelli installati.',
+  '1 warning': '1 avviso', '{n} warnings': '{n} avvisi',
+  '1 run was undone': '1 esecuzione annullata', '{n} runs were undone': '{n} esecuzioni annullate', '1 run ended early': '1 esecuzione finita prima del tempo',
+  '{n} runs ended early': '{n} esecuzioni finite prima del tempo', '1 new entry in the backlog': '1 voce nuova nel backlog', '{n} new entries in the backlog': '{n} voci nuove nel backlog',
 };

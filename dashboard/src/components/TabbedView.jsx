@@ -76,19 +76,18 @@ export default function TabbedView({ tabs, active, onTabChange, label }) {
               // standard pattern and the reason the keydown handler above exists.
               tabIndex={on ? 0 : -1}
               onClick={() => select(t.id)}
-              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[12px] transition-colors ${
-                on ? 'border-brand font-medium text-white' : 'border-transparent text-slate-400 hover:border-ink-600 hover:text-slate-200'
+              className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-body transition-colors ${
+                on ? 'border-pick font-medium text-white' : 'border-transparent text-slate-400 hover:border-ink-600 hover:text-slate-200'
               }`}
               title={t.hint || undefined}
             >
-              {t.icon && <span className={on ? 'text-brand-light' : 'text-slate-500'}><Icon name={t.icon} /></span>}
+              {t.icon && <span className={on ? 'text-white' : 'text-slate-500'}><Icon name={t.icon} /></span>}
               {t.label}
               {t.badge && <Count {...t.badge} />}
             </button>
           );
         })}
       </div>
-        {tab?.hint && <p className="hidden min-w-0 flex-1 truncate text-right text-[11px] text-slate-500 xl:block">{tab.hint}</p>}
       </div>
 
       <div

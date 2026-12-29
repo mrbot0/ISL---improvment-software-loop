@@ -4,7 +4,7 @@ import DataTable from '../DataTable.jsx';
 import Icon from '../Icon.jsx';
 import { fileName, saveFile } from '../saving.js';
 import { Resource } from '../Resource.jsx';
-import { SeverityPill, Spinner, ago } from '../ui.jsx';
+import { ago, Pill, SeverityPill, Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
@@ -40,16 +40,16 @@ function Secrets({ toast, canWrite }) {
           <>
             <Note tone={d.total ? 'warn' : 'good'} role="status">
               {!d.total ? tr('No secrets found in {n} files.', { n: d.scanned }) : d.total === 1 ? tr('1 possible secret in {n} files. Replace it, then take it out of the code.', { n: d.scanned }) : tr('{count} possible secrets in {n} files. Replace them, then take them out of the code.', { count: d.total, n: d.scanned })}
-              {d.scannedAt && <span className="ml-2 text-[11px] text-slate-500">{ago(d.scannedAt)}</span>}
+              {d.scannedAt && <span className="ml-2 text-note text-slate-500">{ago(d.scannedAt)}</span>}
             </Note>
             {d.findings?.length > 0 && (
               <ul className="max-h-96 divide-y divide-ink-800 overflow-y-auto">
                 {d.findings.map((f) => (
-                  <li key={`${f.file}:${f.line}:${f.kind}`} className="flex items-start gap-3 py-2 text-[12px]">
+                  <li key={`${f.file}:${f.line}:${f.kind}`} className="flex items-start gap-3 py-2 text-body">
                     <SeverityPill severity={f.severity} />
                     <div className="min-w-0 flex-1">
                       <div className="break-all font-mono text-slate-300">{f.file}:{f.line}</div>
-                      <div className="break-words text-[11px] text-slate-500">{f.kind} · {f.excerpt}</div>
+                      <div className="break-words text-note text-slate-500">{f.kind} · {f.excerpt}</div>
                     </div>
                   </li>
                 ))}
@@ -75,10 +75,10 @@ function Copied({ toast, canWrite }) {
           <>
             <Note tone={d.total ? 'warn' : 'good'} role="status">
               {tr('Pieces found: {found}. Files of the project: {n}, libraries read: {packages}.', { found: d.total, n: d.searched, packages: d.packages })}
-              {d.scannedAt && <span className="ml-2 text-[11px] text-slate-500">{ago(d.scannedAt)}</span>}
+              {d.scannedAt && <span className="ml-2 text-note text-slate-500">{ago(d.scannedAt)}</span>}
             </Note>
-            {!d.packages && <p className="text-[12px] text-amber-300">{tr('No library is installed here with its code, so there was nothing to compare with.')}</p>}
-            {d.cut && <p className="text-[12px] text-amber-300">{tr('The libraries are too many for one search: some were not read.')}</p>}
+            {!d.packages && <p className="text-body text-warn">{tr('No library is installed here with its code, so there was nothing to compare with.')}</p>}
+            {d.cut && <p className="text-body text-warn">{tr('The libraries are too many for one search: some were not read.')}</p>}
             {d.found.length > 0 && <CopiedList found={d.found} />}
           </>
         )}
@@ -87,7 +87,7 @@ function Copied({ toast, canWrite }) {
   );
 }
 
-const KIND = { permissive: 'bg-emerald-500/15 text-emerald-300', copyleft: 'bg-rose-500/15 text-rose-300', unknown: 'bg-amber-500/15 text-amber-300' };
+const KIND = { permissive: 'good', copyleft: 'bad', unknown: 'warn' };
 
 function Licences({ toast, canWrite }) {
   const res = useResource('governance-licences', () => api.licences());
@@ -112,11 +112,11 @@ function Licences({ toast, canWrite }) {
           <>
             <Note tone={d.flaggedCount ? 'warn' : 'good'} role="status">
               {!d.flaggedCount ? tr('{n} packages, none to review.', { n: packages }) : d.flaggedCount === 1 ? tr('{n} packages, 1 to review.', { n: packages }) : tr('{n} packages, {count} to review.', { n: packages, count: d.flaggedCount })}
-              {d.scannedAt && <span className="ml-2 text-[11px] text-slate-500">{ago(d.scannedAt)}</span>}
+              {d.scannedAt && <span className="ml-2 text-note text-slate-500">{ago(d.scannedAt)}</span>}
             </Note>
-            {d.unread > 0 && <p className="text-[12px] text-amber-300">{d.unread === 1 ? tr('1 is not installed on this computer: nobody has read its licence.') : tr('{n} are not installed on this computer: nobody has read their licence.', { n: d.unread })}</p>}
-            <div className="flex flex-wrap gap-1.5">
-              {(d.byLicence || []).slice(0, 12).map((l) => <span key={l.license} className={`pill normal-case ${KIND[l.category] || KIND.unknown}`}>{l.license} × {l.count}</span>)}
+            {d.unread > 0 && <p className="text-body text-warn">{d.unread === 1 ? tr('1 is not installed on this computer: nobody has read its licence.') : tr('{n} are not installed on this computer: nobody has read their licence.', { n: d.unread })}</p>}
+            <div className="flex flex-wrap gap-2">
+              {(d.byLicence || []).slice(0, 12).map((l) => <Pill key={l.license} asIs tone={KIND[l.category] || KIND.unknown}>{l.license} × {l.count}</Pill>)}
             </div>
             {d.flagged?.length > 0 && (
               <DataTable
@@ -132,7 +132,7 @@ function Licences({ toast, canWrite }) {
                 ]}
               />
             )}
-            {d.flaggedCount > (d.flagged?.length || 0) && <p className="text-[11px] text-slate-500">{tr('Only the first {n} are listed.', { n: d.flagged.length })}</p>}
+            {d.flaggedCount > (d.flagged?.length || 0) && <p className="text-note text-slate-500">{tr('Only the first {n} are listed.', { n: d.flagged.length })}</p>}
           </>
         ))}
       </Resource>

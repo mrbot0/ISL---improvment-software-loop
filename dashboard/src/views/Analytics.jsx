@@ -46,10 +46,10 @@ export default function Analytics({ metrics }) {
   const res = useResource('iterations', () => api.iterations(500), { interval: SAFETY_NET_MS });
   const agents = (metrics?.byAgent || []).filter((a) => a.proposals > 0);
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Run analytics')} subtitle={tr('How many runs keep their changes, how they score, and what holds them back.')}><Period /></PageHeader>
       <Resource {...res} rows={4} isEmpty={(d) => !Array.isArray(d) || !d.some((i) => i.status !== 'running')} emptyIcon="chart" emptyTitle={tr('No run has finished yet')} emptyHint={tr('After the first runs you will see here how many keep their changes, how they score and how long they take.')}>
-        {(d) => { const s = summarise(inside(d, days)); return s.done.length ? <RunFigures s={s} /> : <p className="card p-4 text-[12px] text-slate-400">{tr('No run in this period. Choose a longer one.')}</p>; }}
+        {(d) => { const s = summarise(inside(d, days)); return s.done.length ? <RunFigures s={s} /> : <p className="card p-4 text-body text-slate-400">{tr('No run in this period. Choose a longer one.')}</p>; }}
       </Resource>
       {agents.length > 0 && <Agents agents={agents} />}
     </div>
@@ -62,13 +62,13 @@ function RunFigures({ s }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={tr('Runs that kept their changes')} value={`${percent(s.kept, s.done.length)}%`} sub={tr('{n} of {m}', { n: num(s.kept), m: num(s.done.length) })} accent="emerald" icon="check" />
+        <Kpi label={tr('Runs that kept their changes')} value={`${percent(s.kept, s.done.length)}%`} sub={tr('{n} of {m}', { n: num(s.kept), m: num(s.done.length) })} accent="good" icon="check" />
         <Kpi label={tr('Average score')} value={s.mean ?? '—'} sub={s.mean == null ? tr('no run has a score yet') : tr('out of 100')} accent={tone(s.mean)} icon="target" />
         <Kpi label={tr('Typical duration')} value={s.time == null ? '—' : took(s.time)} sub={tr('half of the runs take less')} accent="slate" icon="clock" />
         <Kpi label={tr('Weakest check')} value={weakest ? tr(weakest.label) : '—'} sub={weakest ? tr('{n} out of 100 on average', { n: weakest.value }) : null} accent={weakest ? tone(weakest.value) : 'slate'} icon="alert" />
       </div>
       <Panel title={tr('Score, run by run')} note={last > 1 ? tr('the last {n} runs', { n: last }) : null}>
-        <AreaChart data={s.scored.map((i) => ({ id: i.id, score: i.scores.total }))} series={[{ key: 'score', accent: 'sky', label: tr('Score') }]} max={100} height={130} label={tr('Score, run by run')} ends={last ? [`#${s.scored[0].id}`, `#${s.scored.at(-1).id}`] : null} />
+        <AreaChart data={s.scored.map((i) => ({ id: i.id, score: i.scores.total }))} series={[{ key: 'score', accent: 'info', label: tr('Score') }]} max={100} height={130} label={tr('Score, run by run')} ends={last ? [`#${s.scored[0].id}`, `#${s.scored.at(-1).id}`] : null} />
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={tr('How the runs ended')}>

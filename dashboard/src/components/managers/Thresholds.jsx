@@ -30,21 +30,21 @@ function Threshold({ t, onSaved }) {
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (changed) save(value); }} className="rounded-lg border border-ink-800 p-3">
-      <label className="block text-[12px] text-slate-300">
+      <label className="block text-body text-slate-300">
         {say(t.text)}
         <span className="mt-1.5 flex items-center gap-2">
           <input type="number" step="any" min={t.min} max={t.max} disabled={!can('governance.write')} className="input w-24 py-1.5 tabular-nums" value={text} onChange={(e) => { setDraft(e.target.value); setTried(null); }} />
           <span className="text-slate-500">{tr(t.unit)}</span>
         </span>
       </label>
-      {!valid && <p role="alert" className="mt-1 text-[12px] text-amber-300">{tr('A number from {min} to {max}', { min: t.min, max: t.max })}</p>}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {!valid && <p role="alert" className="mt-1 text-body text-warn">{tr('A number from {min} to {max}', { min: t.min, max: t.max })}</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {changed && <button type="button" className="btn-ghost" disabled={busy} onClick={async () => setTried(await act(() => api.tryThreshold(t.key, value)) ?? null)}>{tr('Try it on the past')}</button>}
         {changed && <button type="submit" className="btn-primary" disabled={busy}>{tr('Save')}</button>}
         {!changed && t.value !== t.usual && can('governance.write') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => save(null)}>{tr('Back to {value}', { value: t.usual })}</button>}
       </div>
       {tried && (
-        <p role="status" className="mt-2 text-[12px] text-slate-400">
+        <p role="status" className="mt-2 text-body text-slate-400">
           {tr('In the last {n} days it would have raised its voice {then}. With {value} it did {now}.', { n: tried.days, then: count(tried.then.times), value: tried.now.value, now: count(tried.now.times) })}
           {tried.then.last && ` ${tr('The last time: {time}.', { time: ago(tried.then.last) })}`}
         </p>

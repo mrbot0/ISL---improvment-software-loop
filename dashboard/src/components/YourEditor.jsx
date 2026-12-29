@@ -21,7 +21,7 @@ export default function YourEditor({ onClose }) {
   };
   return (
     <Dialog wide title={tr('Your editor')} message={tr('From Visual Studio Code you can read the changes that wait for you, approve or reject them, and ask for new ones.')} onClose={onClose}>
-      <ol className="mt-3 list-decimal space-y-2 pl-5 text-[12px] leading-relaxed text-slate-300">
+      <ol className="mt-3 list-decimal space-y-2 pl-5 text-body leading-relaxed text-slate-300">
         <li>
           {tr('Download the extension.')}{' '}
           <a className="btn-ghost ml-1 inline-flex" href="/api/editor/vscode.vsix" download data-autofocus><Icon name="download" /> {tr('Download')}</a>
@@ -31,7 +31,7 @@ export default function YourEditor({ onClose }) {
       </ol>
       {editors.length > 0 && (
         <section className="mt-4">
-          <h3 className="text-[11px] text-slate-500">{tr('Connected now')}</h3>
+          <h3 className="text-note text-slate-500">{tr('Connected now')}</h3>
           <div className="max-h-56 overflow-y-auto"><SessionList sessions={editors} busy={busy} onEnd={end} /></div>
         </section>
       )}

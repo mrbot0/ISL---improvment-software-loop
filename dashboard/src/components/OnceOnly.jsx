@@ -12,7 +12,7 @@ export default function OnceOnly({ label, lines }) {
   };
   return (
     <div className="mt-3 rounded-lg border border-ink-700 bg-ink-950/60 p-3">
-      <ul aria-label={label} className={`select-all font-mono text-[13px] text-slate-200 ${lines.length > 1 ? 'grid grid-cols-2 gap-x-4 gap-y-1' : 'break-all text-center text-[15px]'}`}>
+      <ul aria-label={label} className={`select-all font-mono text-lead text-slate-200 ${lines.length > 1 ? 'grid grid-cols-2 gap-x-4 gap-y-1' : 'break-all text-center text-head'}`}>
         {lines.map((l) => <li key={l}>{l}</li>)}
       </ul>
       {!!navigator.clipboard && (

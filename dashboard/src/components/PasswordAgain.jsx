@@ -80,7 +80,7 @@ function ThroughTheCompany({ user, onDone, onCancel }) {
   return (
     <div className="mt-3 space-y-3">
       <button type="button" className="btn-primary w-full justify-center" data-autofocus onClick={again}>{tr('Sign in again with {name}', { name: user.company })}</button>
-      {waiting && <p role="status" className="flex items-center gap-2 text-[12px] text-slate-400"><Spinner /> {tr('Waiting for you in the other window…')}</p>}
+      {waiting && <p role="status" className="flex items-center gap-2 text-body text-slate-400"><Spinner /> {tr('Waiting for you in the other window…')}</p>}
       {blocked && <Note tone="warn" role="alert">{tr('The browser did not let the window open: allow it for this page and try again.')}</Note>}
       {user.secondFactor && (
         <form onSubmit={send('code')} className="space-y-3 border-t border-ink-800 pt-3">

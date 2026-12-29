@@ -16,7 +16,7 @@ export default function LanguageChoice({ value, onChange }) {
   return (
     <label className="flex items-center gap-2 px-2 py-1">
       <span className="flex-1 text-slate-400">{tr('Language')}</span>
-      <select className="input w-40 py-1 text-[12px]" value={value} onChange={(e) => onChange(e.target.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+      <select className="input w-40 py-1 text-body" value={value} onChange={(e) => onChange(e.target.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
     </label>
   );
 }

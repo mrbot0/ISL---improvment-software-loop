@@ -26,7 +26,7 @@ function Ask({ fields, label, tone = 'btn-primary', onSend, onCancel, children }
     <form onSubmit={send} className="mt-3 space-y-3">
       {children}
       {fields.map(({ name, label: text, ...input }, i) => (
-        <div key={name} className="text-[12px] text-slate-400">
+        <div key={name} className="text-body text-slate-400">
           <label htmlFor={`${id}-${name}`}>{text}</label>
           <input
             id={`${id}-${name}`} className="input mt-1" required value={values[name] || ''} data-autofocus={i === 0 || undefined}
@@ -35,7 +35,7 @@ function Ask({ fields, label, tone = 'btn-primary', onSend, onCancel, children }
           />
         </div>
       ))}
-      {error && <p id={`${id}-error`} role="alert" className="text-[11px] text-rose-400">{error}</p>}
+      {error && <p id={`${id}-error`} role="alert" className="text-note text-bad">{error}</p>}
       <div className="flex justify-end gap-2">
         {onCancel && <button type="button" className="btn-ghost" onClick={onCancel}>{tr('Cancel')}</button>}
         <button type="submit" className={tone} disabled={busy}>{busy && <Spinner />} {label}</button>
@@ -67,7 +67,7 @@ function TurnOn({ askPassword, onDone, onCancel, onCodes }) {
   if (codes) {
     return (
       <>
-        <p className="mt-3 text-[12px] leading-relaxed text-slate-300">{tr('It is on. Keep these codes somewhere that is not your phone: each one opens your account once, if you lose it. They are not shown again.')}</p>
+        <p className="mt-3 text-body leading-relaxed text-slate-300">{tr('It is on. Keep these codes somewhere that is not your phone: each one opens your account once, if you lose it. They are not shown again.')}</p>
         <OnceOnly label={tr('Recovery codes')} lines={codes} />
         <div className="mt-4 flex justify-end"><button type="button" className="btn-primary" onClick={onDone}>{tr('I have saved them')}</button></div>
       </>
@@ -76,15 +76,15 @@ function TurnOn({ askPassword, onDone, onCancel, onCodes }) {
   if (!started) {
     return (
       <Ask key="begin" fields={askPassword ? [PASSWORD()] : []} label={tr('Begin')} onCancel={onCancel} onSend={async ({ password }) => setStarted(await api.startSecondFactor(password))}>
-        <p className="text-[12px] leading-relaxed text-slate-400">{tr('After the password, ISL will also ask for a code that changes every 30 seconds. An authenticator app on your phone shows it, also without a network.')}</p>
+        <p className="text-body leading-relaxed text-slate-400">{tr('After the password, ISL will also ask for a code that changes every 30 seconds. An authenticator app on your phone shows it, also without a network.')}</p>
       </Ask>
     );
   }
   return (
     <Ask key="prove" fields={[CODE()]} label={tr('Turn it on')} onCancel={onCancel} onSend={async ({ code }) => { setCodes((await api.turnOnSecondFactor(code)).codes); onCodes?.(); }}>
-      <p className="text-[12px] leading-relaxed text-slate-400">{tr('Scan this with the app, or type the key by hand. Then write the code it shows.')}</p>
+      <p className="text-body leading-relaxed text-slate-400">{tr('Scan this with the app, or type the key by hand. Then write the code it shows.')}</p>
       <Square address={started.address} />
-      <p className="select-all break-all text-center font-mono text-[12px] text-slate-300" aria-label={tr('Key to type by hand')}>{started.secret.replace(/(.{4})(?!$)/g, '$1 ')}</p>
+      <p className="select-all break-all text-center font-mono text-body text-slate-300" aria-label={tr('Key to type by hand')}>{started.secret.replace(/(.{4})(?!$)/g, '$1 ')}</p>
     </Ask>
   );
 }
@@ -102,7 +102,7 @@ export function SecondFactorDialog({ onClose, onChanged, throughCompany = false 
     <Dialog stay={once || !!codes} title={tr('Second factor')} onClose={onClose}>
       {codes ? (
         <>
-          <p className="mt-3 text-[12px] leading-relaxed text-slate-300">{tr('These replace the old ones, which no longer work. They are not shown again.')}</p>
+          <p className="mt-3 text-body leading-relaxed text-slate-300">{tr('These replace the old ones, which no longer work. They are not shown again.')}</p>
           <OnceOnly label={tr('Recovery codes')} lines={codes} />
           <div className="mt-4 flex justify-end"><button type="button" className="btn-primary" onClick={onClose}>{tr('I have saved them')}</button></div>
         </>
@@ -114,15 +114,15 @@ export function SecondFactorDialog({ onClose, onChanged, throughCompany = false 
             if (doing === 'off') {
               return (
                 <Ask key="off" fields={both} label={tr('Turn it off')} tone="btn-danger" onCancel={() => setDoing(null)} onSend={async ({ password, code }) => { await api.turnOffSecondFactor(password, code); changed(tr('The second factor is off')); }}>
-                  <p className="text-[12px] leading-relaxed text-slate-400">{tr('Then the password alone opens your account.')}</p>
+                  <p className="text-body leading-relaxed text-slate-400">{tr('Then the password alone opens your account.')}</p>
                 </Ask>
               );
             }
             return (
               <>
-                <p className="mt-3 text-[12px] leading-relaxed text-slate-300">{tr('It is on: signing in also asks for the code of your app.')}</p>
-                <p className={`mt-1 text-[12px] ${d.codesLeft < 3 ? 'text-amber-300' : 'text-slate-500'}`}>{tr('Recovery codes left: {n}', { n: d.codesLeft })}</p>
-                {d.required && <p className="mt-1 text-[12px] text-slate-500">{tr('An administrator requires it, so it cannot be turned off.')}</p>}
+                <p className="mt-3 text-body leading-relaxed text-slate-300">{tr('It is on: signing in also asks for the code of your app.')}</p>
+                <p className={`mt-1 text-body ${d.codesLeft < 3 ? 'text-warn' : 'text-slate-500'}`}>{tr('Recovery codes left: {n}', { n: d.codesLeft })}</p>
+                {d.required && <p className="mt-1 text-body text-slate-500">{tr('An administrator requires it, so it cannot be turned off.')}</p>}
                 <div className="mt-4 flex flex-wrap justify-end gap-2">
                   {!d.required && <button type="button" className="btn-danger" onClick={() => setDoing('off')}>{tr('Turn it off')}</button>}
                   <button type="button" className="btn-ghost" onClick={() => setDoing('codes')}>{tr('New recovery codes')}</button>
@@ -144,11 +144,11 @@ export function MustEnrol({ user, onDone, onLogout }) {
       <div className="w-full max-w-sm">
         <div className="mb-6 flex justify-center"><Logo size={34} subtitle={tr('Improvement Software Loop')} /></div>
         <div className="card p-6">
-          <h1 className="text-lg font-semibold text-white">{tr('One more step')}</h1>
-          <p className="mt-1 text-[12px] leading-relaxed text-slate-400">{tr('An administrator asks everybody with your role to protect the account with a second factor.')}</p>
+          <h1 className="text-title font-semibold text-white">{tr('One more step')}</h1>
+          <p className="mt-1 text-body leading-relaxed text-slate-400">{tr('An administrator asks everybody with your role to protect the account with a second factor.')}</p>
           <TurnOn onDone={onDone} />
         </div>
-        <p className="mt-3 text-center text-[11px] text-slate-500">{user.email} · <button type="button" className="underline hover:text-slate-300" onClick={onLogout}>{tr('Sign out')}</button></p>
+        <p className="mt-3 text-center text-note text-slate-500">{user.email} · <button type="button" className="underline hover:text-slate-300" onClick={onLogout}>{tr('Sign out')}</button></p>
       </div>
     </main>
   );

@@ -5,8 +5,8 @@ import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { Spinner } from '../ui.jsx';
-import { Panel, TONE_PILL, num, tone, took, when } from './parts.jsx';
+import { Pill, Spinner } from '../ui.jsx';
+import { Panel, num, tone, took, when } from './parts.jsx';
 
 const WATCH_MS = 5000;
 /** When the last attempt ended, whether it worked or not. This is how a new result is told from an old one. */
@@ -73,7 +73,7 @@ export default function Coverage({ toast }) {
 
       <div role="status">
         {watching ? (
-          <p className="mb-3 flex items-start gap-2 text-[12px] text-sky-300">
+          <p className="mb-3 flex items-start gap-2 text-body text-info">
             <Spinner className="mt-0.5 shrink-0" />
             <span>
               {run.current.since ? tr('The tests of the project have been running for {time}.', { time: took(Date.now() - run.current.since) }) : tr('The tests of the project are running.')}{' '}
@@ -81,7 +81,7 @@ export default function Coverage({ toast }) {
             </span>
           </p>
         ) : last?.available === false ? (
-          <div className="mb-3 space-y-1 text-[12px] text-amber-300">
+          <div className="mb-3 space-y-1 text-body text-warn">
             <p>{tr('The last attempt could not measure anything: {why}', { why: say(last.reason) })}</p>
             {last.blockers?.slice(1).map((b) => <p key={`${b.dir}-${b.runner}`} className="text-slate-400">{say(b.reason)}. {b.install && <code className="font-mono">{b.install}</code>}</p>)}
           </div>
@@ -100,16 +100,16 @@ function Gaps({ d, stale }) {
   const gaps = d.gaps || [];
   return (
     <div className="space-y-3">
-      <div className="space-y-1 text-[12px] leading-relaxed text-slate-400">
+      <div className="space-y-1 text-body leading-relaxed text-slate-400">
         {m?.totals ? (
           <>
-            <p className="text-[13px] text-slate-200">{tr('The tests run {n}% of the lines, in {files} files.', { n: num(m.totals.pct), files: num(m.totals.files) })}</p>
+            <p className="text-lead text-slate-200">{tr('The tests run {n}% of the lines, in {files} files.', { n: num(m.totals.pct), files: num(m.totals.files) })}</p>
             <p>
               {tr('Measured on {when}, at commit {commit}.', { when: when(m.measuredAt), commit: String(m.commit || '').slice(0, 7) })}
               {m.dirty && <> {m.uncommittedFiles === 1 ? tr('It includes 1 file not committed yet.') : tr('It includes {n} files not committed yet.', { n: num(m.uncommittedFiles) })}</>}
               {stale && !m.dirty && <> {tr('The code has changed since then.')}</>}
             </p>
-            {m.suiteGreen === false && <p className="text-amber-300">{tr('Some tests failed while measuring, so the real figure is at least this one.')}</p>}
+            {m.suiteGreen === false && <p className="text-warn">{tr('Some tests failed while measuring, so the real figure is at least this one.')}</p>}
           </>
         ) : (
           <p>{tr('Never measured. For now ISL only knows which files a test mentions: run a measurement for the real figures.')}</p>
@@ -119,22 +119,22 @@ function Gaps({ d, stale }) {
 
       {gaps.length ? (
         <>
-          <h4 className="text-[12px] font-medium text-slate-300">{tr('Important files to cover first')}</h4>
+          <h4 className="text-body font-medium text-slate-300">{tr('Important files to cover first')}</h4>
           <ul className="max-h-[45vh] divide-y divide-ink-800 overflow-y-auto">
             {gaps.map((g) => (
-              <li key={g.file} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[12px]">
+              <li key={g.file} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-body">
                 <span className="min-w-0 flex-1 basis-48 break-all font-mono text-slate-300">{g.file}</span>
-                {g.sensitive && <span className={`pill ${TONE_PILL.rose}`}>{tr('sensitive')}</span>}
-                {g.dependents > 0 && <span className="text-[11px] text-slate-500">{g.dependents === 1 ? tr('used by 1 file') : tr('used by {n} files', { n: num(g.dependents) })}</span>}
+                {g.sensitive && <Pill tone="bad">{tr('sensitive')}</Pill>}
+                {g.dependents > 0 && <span className="text-note text-slate-500">{g.dependents === 1 ? tr('used by 1 file') : tr('used by {n} files', { n: num(g.dependents) })}</span>}
                 {/* Never measured is not the same as measured at zero. */}
                 {g.linePct != null
-                  ? <span className={`pill ${TONE_PILL[tone(g.linePct, 50, 20)]}`}>{tr('{n}% of the lines', { n: num(g.linePct) })}</span>
-                  : <span className={`pill ${TONE_PILL.slate}`}>{tr('no test')}</span>}
+                  ? <Pill tone={tone(g.linePct, 50, 20)}>{tr('{n}% of the lines', { n: num(g.linePct) })}</Pill>
+                  : <Pill>{tr('no test')}</Pill>}
               </li>
             ))}
           </ul>
         </>
-      ) : <p className="flex items-center gap-2 text-[12px] text-emerald-300"><Icon name="check" /> {tr('Every important file is covered.')}</p>}
+      ) : <p className="flex items-center gap-2 text-body text-good"><Icon name="check" /> {tr('Every important file is covered.')}</p>}
     </div>
   );
 }

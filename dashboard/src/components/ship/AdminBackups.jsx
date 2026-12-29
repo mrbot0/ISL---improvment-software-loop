@@ -65,11 +65,11 @@ function Copies({ d, refetch, mayRestore }) {
       {d.list.length > 0 && (
         <ul className="divide-y divide-ink-800">
           {d.list.map((b) => (
-            <li key={b.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[12px]">
+            <li key={b.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-body">
               <span className="min-w-0 flex-1 basis-56">
                 <span className="font-medium text-slate-200">{when(b.at)}</span>
-                <span className="block text-[11px] text-slate-500">
-                  {b.broken ? <span className="text-rose-300">{tr('not complete, it cannot be used')}</span> : [word(BACKUP_KIND, b.kind), size(b.bytes), b.files.length === 1 ? tr('1 database') : tr('{n} databases', { n: b.files.length }), b.by !== 'system' && b.by].filter(Boolean).join(' · ')}
+                <span className="block text-note text-slate-500">
+                  {b.broken ? <span className="text-bad">{tr('not complete, it cannot be used')}</span> : [word(BACKUP_KIND, b.kind), size(b.bytes), b.files.length === 1 ? tr('1 database') : tr('{n} databases', { n: b.files.length }), b.by !== 'system' && b.by].filter(Boolean).join(' · ')}
                 </span>
               </span>
               {mayRestore && <button type="button" className="btn-ghost" disabled={!!busy || b.broken || restarting} onClick={() => restore(b)} aria-label={tr('Go back to {date}', { date: when(b.at) })}>{busy === b.name && <Spinner />} {tr('Go back to it')}</button>}
@@ -78,7 +78,7 @@ function Copies({ d, refetch, mayRestore }) {
           ))}
         </ul>
       )}
-      <p className="text-[11px] leading-relaxed text-slate-500">{tr('The key that opens the encrypted secrets is not in the backup: keep a copy of the file secret.key, or of ISL_SECRET_KEY, somewhere else.')}</p>
+      <p className="text-note leading-relaxed text-slate-500">{tr('The key that opens the encrypted secrets is not in the backup: keep a copy of the file secret.key, or of ISL_SECRET_KEY, somewhere else.')}</p>
     </Panel>
   );
 }
@@ -130,7 +130,7 @@ function Keeping({ d, refetch }) {
       <form onSubmit={save} className="space-y-3">
         {PERIODS.map(([key, label, hint]) => (
           <div key={key} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-            <label htmlFor={`keep-${key}`} className="min-w-0 flex-1 basis-64 text-[12px] text-slate-300">{tr(label)}<span className="block text-[11px] leading-relaxed text-slate-500">{tr(hint)}</span></label>
+            <label htmlFor={`keep-${key}`} className="min-w-0 flex-1 basis-64 text-body text-slate-300">{tr(label)}<span className="block text-note leading-relaxed text-slate-500">{tr(hint)}</span></label>
             <select id={`keep-${key}`} className="input w-auto" value={form.value[key]} onChange={(e) => form.set({ [key]: Number(e.target.value) })}>
               {DAYS.map(([n, text]) => <option key={n} value={n}>{tr(text)}</option>)}
               {!DAYS.some(([n]) => n === form.value[key]) && <option value={form.value[key]}>{tr('{n} days', { n: form.value[key] })}</option>}
@@ -142,19 +142,19 @@ function Keeping({ d, refetch }) {
           <SaveButton busy={busy === 'save'} dirty={form.dirty} />
         </div>
       </form>
-      <dl className="space-y-1 border-t border-ink-800 pt-3 text-[12px]">
+      <dl className="space-y-1 border-t border-ink-800 pt-3 text-body">
         {[...databases].sort((a, b) => b.bytes - a.bytes).map((x) => (
           <div key={x.id} className="flex items-center gap-3">
             <dt className="w-40 truncate text-slate-400" title={x.name}>{x.id === 'platform' ? tr('People and records') : x.name}</dt>
             <dd className="flex flex-1 items-center gap-3">
-              <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded bg-ink-800"><span className="block h-full rounded bg-brand" style={{ width: `${total ? Math.max(1, (x.bytes / total) * 100) : 0}%` }} /></span>
+              <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded bg-ink-800"><span className="block h-full rounded bg-cat-1" style={{ width: `${total ? Math.max(1, (x.bytes / total) * 100) : 0}%` }} /></span>
               <span className="w-20 text-right tabular-nums text-slate-300">{size(x.bytes)}</span>
             </dd>
           </div>
         ))}
         <div className="flex items-center justify-between gap-3 pt-1 text-slate-500"><dt>{tr('Backups')}</dt><dd className="tabular-nums">{size(backups)}</dd></div>
       </dl>
-      {last && <p className="text-[11px] text-slate-500">{tr('Last cleaning: {when}, {n} rows', { when: ago(last.at), n: last.rows })}{last.problems?.length ? ` · ${last.problems.join(' · ')}` : ''}</p>}
+      {last && <p className="text-note text-slate-500">{tr('Last cleaning: {when}, {n} rows', { when: ago(last.at), n: last.rows })}{last.problems?.length ? ` · ${last.problems.join(' · ')}` : ''}</p>}
     </Panel>
   );
 }

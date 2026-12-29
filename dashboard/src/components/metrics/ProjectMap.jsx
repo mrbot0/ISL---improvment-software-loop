@@ -12,7 +12,7 @@ import { Panel, num } from './parts.jsx';
 import { LENSES, entriesAt, largest, squarify } from './treemap.js';
 
 const WIDE = 160, TALL = 100; // the shape of the drawing, not its size
-const COLOUR = { risk: 'rose', covered: 'emerald', tested: 'emerald', changes: 'sky' };
+const COLOUR = { risk: 'bad', covered: 'good', tested: 'good', changes: 'info' };
 
 /** The whole project as boxes: as large as the code in them, and as strong in colour as what is being looked for. */
 export default function ProjectMap() {
@@ -49,13 +49,13 @@ function Map({ d }) {
           { id: 'covered', label: tr('Tests') },
           { id: 'changes', label: tr('Recent changes') },
         ]} />
-        <span className="flex items-center gap-1.5 text-[11px] text-slate-500" aria-hidden="true">
+        <span className="flex items-center gap-2 text-note text-slate-500" aria-hidden="true">
           {tr('less')}
-          {[0, 0.33, 0.66, 1].map((x) => <span key={x} className="h-3 w-5 rounded-sm border border-ink-700" style={{ background: shade(by, x) }} />)}
+          {[0, 0.33, 0.66, 1].map((x) => <span key={x} className="h-3 w-5 rounded border border-ink-700" style={{ background: shade(by, x) }} />)}
           {tr('more')}
         </span>
       </div>
-      <nav aria-label={tr('Folder')} className="flex flex-wrap items-center gap-1 text-[12px]">
+      <nav aria-label={tr('Folder')} className="flex flex-wrap items-center gap-1 text-body">
         <button type="button" className="rounded px-1 text-slate-400 hover:text-slate-200" onClick={() => goTo('')} aria-current={dir ? undefined : 'location'}>{tr('The whole project')}</button>
         {steps.map((s) => (
           <span key={s.path} className="flex items-center gap-1">
@@ -79,11 +79,11 @@ function Map({ d }) {
                 aria-label={`${name}: ${facts}`}
                 aria-pressed={b.path !== null && !b.folder ? chosen === b.path : undefined}
                 onClick={() => (b.folder ? goTo(b.path) : setChosen(chosen === b.path ? null : b.path))}
-                className={`flex h-full w-full flex-col items-start overflow-hidden rounded-sm border p-1 text-left leading-tight hover:border-slate-400 ${chosen === b.path && b.path ? 'border-slate-200' : 'border-ink-700'}`}
+                className={`flex h-full w-full flex-col items-start overflow-hidden rounded border p-1 text-left leading-tight hover:border-slate-400 ${chosen === b.path && b.path ? 'border-slate-200' : 'border-ink-700'}`}
                 style={{ background: shade(by, b.value == null ? null : b.value / full) }}
               >
-                {roomy && <span className="w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[11px] text-slate-100">{name}{b.folder && '/'}</span>}
-                {roomy && b.h > 14 && <span className="text-[11px] text-slate-200">{said(b.value)}</span>}
+                {roomy && <span className="w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-note text-slate-100">{name}{b.folder && '/'}</span>}
+                {roomy && b.h > 14 && <span className="text-note text-slate-200">{said(b.value)}</span>}
               </button>
             </li>
           );
@@ -91,13 +91,13 @@ function Map({ d }) {
       </ul>
 
       {file && <FileFacts f={file} d={d} />}
-      {by === 'tested' && <p className="text-[11px] text-slate-500">{tr('Nobody has measured the tests yet: the colour says only whether a file has one. Measure them here below.')}</p>}
-      {d.left > 0 && <p className="text-[11px] text-slate-500">{tr('The {n} smallest files are not on the map.', { n: num(d.left) })}</p>}
-      <details className="text-[12px]">
+      {by === 'tested' && <p className="text-note text-slate-500">{tr('Nobody has measured the tests yet: the colour says only whether a file has one. Measure them here below.')}</p>}
+      {d.left > 0 && <p className="text-note text-slate-500">{tr('The {n} smallest files are not on the map.', { n: num(d.left) })}</p>}
+      <details className="text-body">
         <summary className="cursor-pointer text-slate-400">{tr('The same, as a table')}</summary>
         <SavedTable name={tr('Map of the project')} className="mt-2 max-h-80 overflow-y-auto">
-          <table className="w-full text-left text-[12px]">
-            <thead><tr className="text-[11px] text-slate-500"><th className="py-1 pr-3 font-medium">{tr('Name')}</th><th className="pr-3 text-right font-medium">{tr('Lines')}</th><th className="text-right font-medium">{tr(HEAD[by])}</th></tr></thead>
+          <table className="w-full text-left text-body">
+            <thead><tr className="text-note text-slate-500"><th className="py-1 pr-3 font-medium">{tr('Name')}</th><th className="pr-3 text-right font-medium">{tr('Lines')}</th><th className="text-right font-medium">{tr(HEAD[by])}</th></tr></thead>
             <tbody className="divide-y divide-ink-800">
               {entries.map((e) => (
                 <tr key={e.path}>
@@ -137,16 +137,16 @@ function FileFacts({ f, d }) {
     says('changes', f.changes, d.days) + (f.changedAt ? ` (${tr('last {time}', { time: ago(f.changedAt) })})` : ''),
   ];
   return (
-    <section aria-label={f.file} className="rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-[12px]">
-      <h4 className="flex items-start gap-1.5 break-all font-mono text-slate-200"><Icon name="file" />{f.file}</h4>
+    <section aria-label={f.file} className="rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-body">
+      <h4 className="flex items-start gap-2 break-all font-mono text-slate-200"><Icon name="file" />{f.file}</h4>
       <p className="mt-1 text-slate-400">{facts.join(' · ')}</p>
       <Resource {...res} rows={1} isEmpty={() => false}>
         {(b) => (b.dependentCount
           ? (
             <details className="mt-1.5">
               <summary className="cursor-pointer text-slate-400">{b.dependentCount === 1 ? tr('A mistake here reaches 1 file') : tr('A mistake here reaches {n} files', { n: num(b.dependentCount) })}</summary>
-              <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto break-all font-mono text-[11px] text-slate-400">{b.dependents.map((x) => <li key={x}>{x}</li>)}</ul>
-              {b.dependentCount > b.dependents.length && <p className="text-[11px] text-slate-500">{tr('and {n} more', { n: num(b.dependentCount - b.dependents.length) })}</p>}
+              <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto break-all font-mono text-note text-slate-400">{b.dependents.map((x) => <li key={x}>{x}</li>)}</ul>
+              {b.dependentCount > b.dependents.length && <p className="text-note text-slate-500">{tr('and {n} more', { n: num(b.dependentCount - b.dependents.length) })}</p>}
             </details>
           )
           : <p className="mt-1.5 text-slate-500">{tr('No other file uses it.')}</p>)}

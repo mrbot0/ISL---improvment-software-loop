@@ -16,7 +16,7 @@ export default function BacklogClaims({ backlog, toast, onChanged }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { refetch(); }, [backlog, refetch]);
 
-  if (error) return <p role="alert" className="text-[12px] text-amber-300">{tr('Could not check for entries left behind by an interrupted run: {why}', { why: error.message })}</p>;
+  if (error) return <p role="alert" className="text-body text-warn">{tr('Could not check for entries left behind by an interrupted run: {why}', { why: error.message })}</p>;
   // While a run is working its reservations are real, and the server refuses to touch them.
   if (!data?.total || data.running) return null;
 
@@ -36,9 +36,9 @@ export default function BacklogClaims({ backlog, toast, onChanged }) {
   };
 
   return (
-    <section className="card flex flex-wrap items-center gap-3 border-amber-900/50 px-4 py-3 text-[12px]">
+    <section className="card flex flex-wrap items-center gap-3 border-warn px-4 py-3 text-body">
       <div className="min-w-0 flex-1 basis-72">
-        <h3 className="text-[13px] font-medium text-amber-300">{data.total === 1 ? tr('1 entry is stuck') : tr('{n} entries are stuck', { n: data.total })}</h3>
+        <h3 className="text-lead font-medium text-warn">{data.total === 1 ? tr('1 entry is stuck') : tr('{n} entries are stuck', { n: data.total })}</h3>
         <p className="mt-0.5 leading-relaxed text-slate-400">
           {tr('A run was interrupted while working on them, so no agent can pick them any more.')}{' '}
           {left === 1 ? tr('Only 1 other is free to be picked.') : tr('{n} others are free to be picked.', { n: left })}

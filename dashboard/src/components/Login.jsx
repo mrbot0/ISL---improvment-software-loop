@@ -55,7 +55,7 @@ export default function Login({ onLogin, onEntered }) {
     </label>
   );
   const TITLE = { password: tr('Sign in'), code: tr('Second factor'), half: tr('Second factor'), invitation: tr('Your first time here') };
-  const other = 'text-[12px] text-slate-400 underline hover:text-slate-200';
+  const other = 'text-body text-slate-400 underline hover:text-slate-200';
   const { sso, passwords } = options;
   const company = step === 'password' && sso;
   const asksPassword = !company || !sso.only || withPassword;
@@ -68,34 +68,34 @@ export default function Login({ onLogin, onEntered }) {
         </div>
 
         <form onSubmit={submit} className="card space-y-4 p-6">
-          <h1 className="text-lg font-semibold text-white">{TITLE[step]}</h1>
+          <h1 className="text-title font-semibold text-white">{TITLE[step]}</h1>
 
           {company && (
             <>
               <button type="button" className={`${asksPassword && sso.only ? 'btn-ghost' : 'btn-primary'} w-full justify-center py-2`} onClick={() => goToTheCompany()}>{tr('Sign in with {name}', { name: sso.name })}</button>
-              {asksPassword && <p className="flex items-center gap-3 text-[11px] text-slate-500 before:h-px before:flex-1 before:bg-ink-800 after:h-px after:flex-1 after:bg-ink-800">{tr('or with a password')}</p>}
+              {asksPassword && <p className="flex items-center gap-3 text-note text-slate-500 before:h-px before:flex-1 before:bg-ink-800 after:h-px after:flex-1 after:bg-ink-800">{tr('or with a password')}</p>}
             </>
           )}
 
           {(step === 'code' || step === 'half') && (
             <>
-              <p className="text-[12px] leading-relaxed text-slate-400">{tr('Write the code your authenticator app shows for ISL. Without the phone, use one of your recovery codes.')}</p>
+              <p className="text-body leading-relaxed text-slate-400">{tr('Write the code your authenticator app shows for ISL. Without the phone, use one of your recovery codes.')}</p>
               {field('code', tr('Code'), { autoFocus: true, inputMode: 'text', autoComplete: 'one-time-code', placeholder: '000000', maxLength: 12 })}
             </>
           )}
           {(step === 'password' || step === 'invitation') && asksPassword && (
             <>
-              {step === 'invitation' && <p className="text-[12px] leading-relaxed text-slate-400">{tr('Whoever invited you gave you a code. For the first administrator, ISL writes it where it was started.')}</p>}
+              {step === 'invitation' && <p className="text-body leading-relaxed text-slate-400">{tr('Whoever invited you gave you a code. For the first administrator, ISL writes it where it was started.')}</p>}
               {field('email', tr('Email'), { type: 'email', autoComplete: 'username', placeholder: tr('name@example.com'), autoFocus: true })}
               {step === 'invitation' && field('inviteCode', tr('Invitation code'), { autoComplete: 'off', spellCheck: false, placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX', maxLength: 40 })}
               {field('password', step === 'invitation' ? tr('Choose a password') : tr('Password'), { type: 'password', autoComplete: step === 'invitation' ? 'new-password' : 'current-password', ...(step === 'invitation' ? { minLength: passwords.min, placeholder: tr('at least {n} characters', { n: passwords.min }) } : {}) })}
-              {step === 'invitation' && passwords.mixed && <p className="text-[11px] text-slate-500">{tr('With small letters, capital letters and numbers')}</p>}
+              {step === 'invitation' && passwords.mixed && <p className="text-note text-slate-500">{tr('With small letters, capital letters and numbers')}</p>}
               {step === 'invitation' && field('repeat', tr('The password again'), { type: 'password', autoComplete: 'new-password' })}
             </>
           )}
 
           {error && (
-            <div role="alert" className="rounded-lg border border-rose-900/60 bg-rose-950/40 px-3 py-2 text-[12px] text-rose-300">{error}</div>
+            <div role="alert" className="rounded-lg border border-bad bg-bad-soft px-3 py-2 text-body text-bad">{error}</div>
           )}
 
           {asksPassword && (

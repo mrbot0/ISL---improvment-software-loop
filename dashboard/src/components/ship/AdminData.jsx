@@ -18,7 +18,7 @@ export default function AdminData() {
     <Resource {...res} isEmpty={(d) => !d?.databases?.length} emptyIcon="database" emptyTitle={tr('No databases')}>
       {(d) => (
         <div className="space-y-3">
-          <label className="flex flex-wrap items-center gap-2 text-[12px] text-slate-400">
+          <label className="flex flex-wrap items-center gap-2 text-body text-slate-400">
             {tr('Database')}
             <select value={db} onChange={(e) => setDb(e.target.value)} className="input w-auto max-w-full">
               {d.databases.map((x) => (
@@ -56,9 +56,9 @@ function Tables({ db }) {
             <ul className="divide-y divide-ink-800">
               {d.tables.map((t) => (
                 <li key={t.name}>
-                  <button type="button" aria-pressed={table === t.name} onClick={() => { setTable(t.name); setAnswer(null); }} className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[12px] hover:bg-ink-900 ${table === t.name ? 'bg-ink-800 text-white' : 'text-slate-300'}`}>
+                  <button type="button" aria-pressed={table === t.name} onClick={() => { setTable(t.name); setAnswer(null); }} className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-body hover:bg-ink-900 ${table === t.name ? 'bg-ink-800 text-white' : 'text-slate-300'}`}>
                     <span className="truncate font-mono">{t.name}</span>
-                    <span className="text-[11px] tabular-nums text-slate-500">{t.rows}</span>
+                    <span className="text-note tabular-nums text-slate-500">{t.rows}</span>
                   </button>
                 </li>
               ))}
@@ -69,9 +69,9 @@ function Tables({ db }) {
 
       <div className="min-w-0 space-y-3">
         <form onSubmit={ask} className="card p-3">
-          <label className="block text-[12px] text-slate-400">
+          <label className="block text-body text-slate-400">
             {tr('Ask in SQL (read only)')}
-            <textarea value={sql} onChange={(e) => setSql(e.target.value)} rows={2} spellCheck={false} placeholder={example} className="input mt-1 font-mono text-[11px]" />
+            <textarea value={sql} onChange={(e) => setSql(e.target.value)} rows={2} spellCheck={false} placeholder={example} className="input mt-1 font-mono text-note" />
           </label>
           <div className="mt-2 flex justify-end">
             <button type="submit" disabled={!!busy || !sql.trim()} className="btn-primary">{busy ? <Spinner /> : <Icon name="play" />} {tr('Run the query')}</button>
@@ -80,7 +80,7 @@ function Tables({ db }) {
         {answer
           ? (
             <>
-              {answer.hidden?.length > 0 && <p role="status" className="text-[11px] text-amber-300">{tr('Passwords, keys and session tokens are never shown. Left empty here: {names}.', { names: answer.hidden.join(', ') })}</p>}
+              {answer.hidden?.length > 0 && <p role="status" className="text-note text-warn">{tr('Passwords, keys and session tokens are never shown. Left empty here: {names}.', { names: answer.hidden.join(', ') })}</p>}
               <Grid title={answer.capped ? tr('First {n} rows', { n: answer.count }) : answer.count === 1 ? tr('1 row') : tr('{n} rows', { n: answer.count })} columns={answer.columns} rows={answer.rows} />
             </>
           )
@@ -101,7 +101,7 @@ function Rows({ db, table }) {
         <>
           <Grid title={`${table} · ${d.total === 1 ? tr('1 row') : tr('{n} rows', { n: d.total })}`} columns={d.columns.map((c) => c.name)} hidden={d.columns.filter((c) => c.hidden).map((c) => c.name)} rows={d.rows} />
           {d.total > PAGE && (
-            <div className="flex items-center justify-end gap-2 text-[11px] text-slate-500">
+            <div className="flex items-center justify-end gap-2 text-note text-slate-500">
               <span>{tr('{from} to {to} of {n}', { from: offset + 1, to: Math.min(offset + PAGE, d.total), n: d.total })}</span>
               <button type="button" className="btn-ghost" disabled={!offset} onClick={() => setOffset(offset - PAGE)}>{tr('Previous')}</button>
               <button type="button" className="btn-ghost" disabled={offset + PAGE >= d.total} onClick={() => setOffset(offset + PAGE)}>{tr('Next')}</button>
@@ -125,7 +125,7 @@ function Grid({ title, columns, hidden = [], rows }) {
             <thead><tr>{columns.map((c) => <th key={c} scope="col" className="whitespace-nowrap">{c}</th>)}</tr></thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={i}>{columns.map((c) => <td key={c} className="max-w-[320px] truncate font-mono text-[11px]" title={text(r, c)}>{text(r, c)}</td>)}</tr>
+                <tr key={i}>{columns.map((c) => <td key={c} className="max-w-[320px] truncate font-mono text-note" title={text(r, c)}>{text(r, c)}</td>)}</tr>
               ))}
             </tbody>
           </table>

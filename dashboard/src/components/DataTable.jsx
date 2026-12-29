@@ -104,7 +104,7 @@ export default function DataTable({
 
   return (
     <div className="flex min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-1 text-[10px] text-slate-600">
+      <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-1 text-note text-slate-600">
         <span>{total === 1 ? tr('1 row') : tr('{n} rows', { n: total.toLocaleString(getLocale()) })}</span>
         {sort && (
           <button type="button" onClick={() => setSort(null)} className="hover:text-slate-400" title={tr('Clear the sorting')}>
@@ -117,7 +117,7 @@ export default function DataTable({
       </div>
 
       {showCols && (
-        <div className="flex flex-wrap gap-x-3 gap-y-1 border-b border-ink-800 bg-ink-950/50 px-3 py-2 text-[11px]">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 border-b border-ink-800 bg-ink-950/50 px-3 py-2 text-note">
           {columns.map((c) => (
             <label key={c.key} className="flex cursor-pointer items-center gap-1 text-slate-400">
               <input
@@ -133,7 +133,7 @@ export default function DataTable({
 
       {/* ── table, sm and up ────────────────────────────────────────────────── */}
       <div className="hidden sm:block">
-        <div className="flex border-b border-ink-800 bg-ink-900/60 px-3 py-1 text-[10px] uppercase tracking-wide text-slate-500">
+        <div className="flex border-b border-ink-800 bg-ink-900/60 px-3 py-1 text-note font-medium text-slate-500">
           {visibleCols.map((c) => (
             <button
               type="button"
@@ -157,7 +157,7 @@ export default function DataTable({
                   key={rowKey(row, first + i)}
                   {...opens(row)}
                   style={{ height: ROW_H }}
-                  className={`flex items-center border-b border-ink-800/50 px-3 text-[12px] ${onRowClick ? 'cursor-pointer hover:bg-ink-800/50' : ''}`}
+                  className={`flex items-center border-b border-ink-800/50 px-3 text-body ${onRowClick ? 'cursor-pointer hover:bg-ink-800/50' : ''}`}
                 >
                   {visibleCols.map((c) => (
                     <div
@@ -181,11 +181,11 @@ export default function DataTable({
           <div
             key={rowKey(row, i)}
             {...opens(row)}
-            className={`px-3 py-2 text-[12px] ${onRowClick ? 'cursor-pointer active:bg-ink-800/50' : ''}`}
+            className={`px-3 py-2 text-body ${onRowClick ? 'cursor-pointer active:bg-ink-800/50' : ''}`}
           >
             {visibleCols.map((c) => (
               <div key={c.key} className="flex gap-2">
-                <span className="w-20 shrink-0 text-[10px] uppercase text-slate-600">{c.label}</span>
+                <span className="w-24 shrink-0 text-note text-slate-600">{c.label}</span>
                 <span className="min-w-0 flex-1 truncate">{c.render ? c.render(row) : String(c.value ? c.value(row) : row[c.key] ?? '')}</span>
               </div>
             ))}
@@ -194,7 +194,7 @@ export default function DataTable({
         {/* The card list is not virtualised: a phone showing thousands of stacked cards is a
             scrolling problem no windowing fixes, so it is capped and says so. */}
         {sorted.length > 200 && (
-          <div className="px-3 py-2 text-[11px] text-slate-600">
+          <div className="px-3 py-2 text-note text-slate-600">
             {tr('Only the first 200 of {n} are shown. On a wider screen you see them all.', { n: sorted.length.toLocaleString(getLocale()) })}
           </div>
         )}

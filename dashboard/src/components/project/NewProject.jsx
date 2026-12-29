@@ -58,7 +58,7 @@ export default function NewProject({ root, onClose, onCreated, toast }) {
 
   return (
     <form onSubmit={create} className="card space-y-4 p-4">
-      <h3 className="text-[13px] font-medium text-slate-200">{tr('New project')}</h3>
+      <h3 className="text-lead font-medium text-slate-200">{tr('New project')}</h3>
       <Choices
         legend={tr('What kind of project it is')} value={v.kind} onChange={(kind) => set({ kind })}
         options={[
@@ -94,7 +94,7 @@ export default function NewProject({ root, onClose, onCreated, toast }) {
             {(d) => (
               <fieldset className="space-y-3 border-t border-ink-800 pt-4">
                 <legend className="sr-only">{tr('What the agents have to know')}</legend>
-                <p className="max-w-2xl text-[12px] leading-relaxed text-slate-400">{tr('Every agent reads what you write here before it plans, writes or judges. Only the first answer is needed; what you leave empty, they decide or ask.')}</p>
+                <p className="max-w-2xl text-body leading-relaxed text-slate-400">{tr('Every agent reads what you write here before it plans, writes or judges. Only the first answer is needed; what you leave empty, they decide or ask.')}</p>
                 {d[v.kind].map((q) => <Question key={q.id} q={q} value={v.answers[q.id] ?? ''} onChange={(text) => answer(q.id, text)} />)}
                 <Check label={tr('Have the four online researchers look into it first')} hint={tr('They look for what similar software does and what is recommended today. What you wrote above is what they start from: leave names and secrets out of it.')} checked={v.look} onChange={(look) => set({ look })} />
               </fieldset>
@@ -103,7 +103,7 @@ export default function NewProject({ root, onClose, onCreated, toast }) {
         </>
       )}
       {problem && <Note tone="bad" role="alert"><p>{say(problem)}</p></Note>}
-      {busy && v.remote.kind && <p role="status" className="text-right text-[12px] text-slate-400">{copied ? tr('ISL is copying the repository: a big one takes some minutes.') : tr('ISL is speaking with the repository.')}</p>}
+      {busy && v.remote.kind && <p role="status" className="text-right text-body text-slate-400">{copied ? tr('ISL is copying the repository: a big one takes some minutes.') : tr('ISL is speaking with the repository.')}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => { forgetNewProject(); onClose(); }} className="btn-ghost">{tr('Cancel')}</button>
         <button type="submit" disabled={busy || !v.kind || !v.name.trim() || !v.codePath.trim() || folder.refused} className="btn-primary">{busy && <Spinner />} {tr('Add the project')}</button>

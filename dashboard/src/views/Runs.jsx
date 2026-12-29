@@ -43,7 +43,7 @@ export default function Runs({ toast }) {
     }
   };
 
-  if (!data) return <div className="mx-auto max-w-4xl"><Resource {...res} rows={4} emptyTitle={tr('No runs yet')} /></div>;
+  if (!data) return <div className="page-narrow"><Resource {...res} rows={4} emptyTitle={tr('No runs yet')} /></div>;
 
   // Changing the filter leaves the previous answer here until the new one arrives.
   const runs = (data.runs || []).filter((r) => !filter || r.status === filter);
@@ -63,10 +63,10 @@ export default function Runs({ toast }) {
   const clearAll = () => act(() => api.dismissAllRuns(), total === 1 ? tr('1 run is off the list') : tr('{n} runs are off the list', { n: total }));
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="page-narrow">
       {confirmUI}
       <PageHeader title={tr('Runs that ended badly')} subtitle={total > 0 ? nRuns(total) : undefined}>
-        {data.busy && <span className="flex items-center gap-1.5 text-[12px] text-sky-300"><Spinner /> {tr('A run is going')}</span>}
+        {data.busy && <span className="flex items-center gap-2 text-body text-info"><Spinner /> {tr('A run is going')}</span>}
         {total > 0 && <button type="button" disabled={busy} onClick={clearAll} className="btn-ghost">{tr('Clear the list')}</button>}
         {restartable.length > 1 && (
           <button type="button" disabled={blocked} onClick={restartAll} className="btn-primary"><Icon name="restart" /> {tr('Restart these {n}', { n: restartable.length })}</button>

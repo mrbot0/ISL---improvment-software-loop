@@ -47,7 +47,7 @@ function Files({ project, proposals, onOpenProposal, toast }) {
       <PageHeader title={tr('Explorer')} subtitle={tr('The files of the project: what changed, what the agents wrote, and everything else.')}>
         <span role="group" aria-label={tr('Which files')} className="flex rounded-lg border border-ink-700 p-0.5">
           {[['main', tr('On this machine')], ['work', tr('From the agents')]].map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={gitRef === id} onClick={() => setGitRef(id)} className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${gitRef === id ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
+            <button key={id} type="button" aria-pressed={gitRef === id} onClick={() => setGitRef(id)} className={`rounded px-2.5 py-1 text-body transition-colors ${gitRef === id ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
           ))}
         </span>
       </PageHeader>
@@ -57,7 +57,7 @@ function Files({ project, proposals, onOpenProposal, toast }) {
           <CardHead title={tr('Files')} level={3}>
             {open && <button type="button" className="btn-ghost" onClick={() => setOpen(null)}>{tr('What changed')}</button>}
           </CardHead>
-          <p className="border-b border-ink-800 px-3 py-1.5 text-[11px] text-slate-500">
+          <p className="border-b border-ink-800 px-3 py-1.5 text-note text-slate-500">
             {gitRef === 'main' ? tr('You can open and change them.') : tr('The branch {name}, only to read.', { name: status.data?.workBranch || tr('of the agents') })}
           </p>
           <FileSearch gitRef={gitRef} selected={open?.path} unsaved={mark} onSelect={(path) => openFile(path)}>
@@ -97,8 +97,8 @@ function Files({ project, proposals, onOpenProposal, toast }) {
 const FileRow = ({ path, note, tone = 'text-slate-500', onClick }) => (
   <button type="button" onClick={onClick} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink-800">
     <span className="text-slate-500"><Icon name="file" /></span>
-    <span className="min-w-0 flex-1 break-all font-mono text-[11px] text-slate-300">{path}</span>
-    {note && <span className={`shrink-0 text-[11px] ${tone}`}>{note}</span>}
+    <span className="min-w-0 flex-1 break-all font-mono text-note text-slate-300">{path}</span>
+    {note && <span className={`shrink-0 text-note ${tone}`}>{note}</span>}
     <span className="text-slate-500"><Icon name="chevron-right" /></span>
   </button>
 );
@@ -107,14 +107,14 @@ function Changed({ status, modified, onOpen, onSeeWork }) {
   const { branch, workAhead } = status.data || {};
   return (
     <section className="card">
-      <CardHead title={tr('Changed and not committed')} level={3}>{branch && <code className="font-mono text-[11px] text-slate-500">{branch}</code>}</CardHead>
+      <CardHead title={tr('Changed and not committed')} level={3}>{branch && <code className="font-mono text-note text-slate-500">{branch}</code>}</CardHead>
       <div className="p-1.5">
         <Resource {...status} isEmpty={(d) => !d?.modified?.length} emptyIcon="check" emptyTitle={tr('Nothing is waiting for a commit')} emptyHint={tr('Files you or a tool change show up here, with the difference.')}>
-          {() => <ul>{modified.map((f) => <li key={f.path}><FileRow path={f.path} note={tr(changeOf(f.code))} tone={changeOf(f.code) === 'deleted' ? 'text-rose-300' : 'text-amber-300'} onClick={() => onOpen(f.path)} /></li>)}</ul>}
+          {() => <ul>{modified.map((f) => <li key={f.path}><FileRow path={f.path} note={tr(changeOf(f.code))} tone={changeOf(f.code) === 'deleted' ? 'text-bad' : 'text-warn'} onClick={() => onOpen(f.path)} /></li>)}</ul>}
         </Resource>
       </div>
       {workAhead > 0 && (
-        <p className="flex flex-wrap items-center gap-2 border-t border-ink-800 px-3 py-2 text-[12px] text-slate-400">
+        <p className="flex flex-wrap items-center gap-2 border-t border-ink-800 px-3 py-2 text-body text-slate-400">
           <span className="min-w-0 flex-1 basis-40">{workAhead === 1 ? tr('The agents have 1 commit you have not released.') : tr('The agents have {n} commits you have not released.', { n: workAhead })}</span>
           <button type="button" className="btn-ghost" onClick={onSeeWork}>{tr('See their files')}</button>
         </p>
@@ -135,8 +135,8 @@ function Drafted({ proposals, onOpen }) {
               <button type="button" onClick={() => onOpen(p.id)} className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink-800">
                 <span className="mt-px text-slate-500"><Icon name="proposal" /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-[12px] text-slate-300">{p.title}</span>
-                  {p.paths?.[0] && <span className="block break-all font-mono text-[11px] text-slate-500">{p.paths[0]}</span>}
+                  <span className="block break-words text-body text-slate-300">{p.title}</span>
+                  {p.paths?.[0] && <span className="block break-all font-mono text-note text-slate-500">{p.paths[0]}</span>}
                 </span>
                 <span className="text-slate-500"><Icon name="chevron-right" /></span>
               </button>

@@ -16,7 +16,7 @@ export default function Sureness({ agentId }) {
   const s = useSureness(agentId);
   if (!s) return null;
   return (
-    <p className={`text-[12px] leading-relaxed ${s.gap >= 15 ? 'text-amber-300' : 'text-slate-400'}`}>
+    <p className={`text-body leading-relaxed ${s.gap >= 15 ? 'text-warn' : 'text-slate-400'}`}>
       {tr('It says it is {said}% sure on average, and {happened}% of its last {n} proposals were accepted.', { said: s.said, happened: s.happened, n: s.decided })} {verdict(s.gap)}
     </p>
   );

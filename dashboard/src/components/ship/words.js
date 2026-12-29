@@ -7,10 +7,10 @@ import { t as tr } from '../../i18n.js';
 
 /** How the watch over a release ended. */
 export const RELEASE = {
-  watching: { label: 'being watched', pill: 'bg-sky-500/15 text-sky-300' },
-  clean: { label: 'no problems', pill: 'bg-emerald-500/15 text-emerald-300' },
-  breached: { label: 'went wrong', pill: 'bg-rose-500/15 text-rose-300' },
-  unobserved: { label: 'not checked', pill: 'bg-amber-500/15 text-amber-300' },
+  watching: { label: 'being watched', tone: 'info' },
+  clean: { label: 'no problems', tone: 'good' },
+  breached: { label: 'went wrong', tone: 'bad' },
+  unobserved: { label: 'not checked', tone: 'warn' },
 };
 
 /** What ISL recorded about a commit before it is released. */
@@ -29,18 +29,18 @@ export const CHECKS = {
   attacks: { label: 'No new attack goes through', weight: 25 },
 };
 export const CHECK_STATE = {
-  ok: { label: 'works', pill: 'bg-emerald-500/15 text-emerald-300' },
-  fail: { label: 'does not work', pill: 'bg-rose-500/15 text-rose-300' },
-  skipped: { label: 'nothing to check', pill: 'bg-ink-700 text-slate-400' },
-  unknown: { label: 'not checked yet', pill: 'bg-ink-700 text-slate-400' },
+  ok: { label: 'works', tone: 'good' },
+  fail: { label: 'does not work', tone: 'bad' },
+  skipped: { label: 'nothing to check', tone: 'bg-ink-700 text-slate-400' },
+  unknown: { label: 'not checked yet', tone: 'bg-ink-700 text-slate-400' },
 };
 
 export const RUNTIME_STATE = {
   stopped: { label: 'app stopped', accent: 'slate' },
-  starting: { label: 'app starting', accent: 'sky' },
-  up: { label: 'app running', accent: 'emerald' },
-  healing: { label: 'being repaired', accent: 'amber' },
-  error: { label: 'app in error', accent: 'rose' },
+  starting: { label: 'app starting', accent: 'info' },
+  up: { label: 'app running', accent: 'good' },
+  healing: { label: 'being repaired', accent: 'warn' },
+  error: { label: 'app in error', accent: 'bad' },
 };
 
 export const CONTAINER_STATE = { running: 'up and running', exited: 'exited', restarting: 'restarting', paused: 'paused', created: 'created', dead: 'dead' };
@@ -58,9 +58,9 @@ export const WHAT_KIND = { admin: 'Does everything, in every project.', user: 'R
 /** Why a backup was made. */
 export const BACKUP_KIND = { auto: 'automatic', manual: 'made by hand', restore: 'made before going back to another' };
 export const USER_STATUS = {
-  active: { label: 'Active', pill: 'bg-emerald-500/15 text-emerald-300' },
-  pending: { label: 'Invited', pill: 'bg-amber-500/15 text-amber-300' },
-  disabled: { label: 'Suspended', pill: 'bg-rose-500/15 text-rose-300' },
+  active: { label: 'Active', tone: 'good' },
+  pending: { label: 'Invited', tone: 'warn' },
+  disabled: { label: 'Suspended', tone: 'bad' },
 };
 
 /** The word for a code, or the code itself when the server sends one this page does not know. */

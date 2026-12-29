@@ -38,7 +38,7 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
   const online = wsStatus === 'online';
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Status')} subtitle={tr('What ISL runs on, and whether it is all there.')} />
       <Resource {...res} rows={5}>
         {(h) => {
@@ -53,27 +53,27 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
                   <Fact label={tr('Memory in use')} value={server && `${server.memoryMB} MB`} />
                   <Fact label="Node" value={server?.node} />
                   <Fact label={tr('Open sessions')} value={server?.activeSessions} />
-                  {!seesServer && <p className="text-[11px] text-slate-500">{tr('The details of the server are for who looks after ISL.')}</p>}
+                  {!seesServer && <p className="text-note text-slate-500">{tr('The details of the server are for who looks after ISL.')}</p>}
                 </Block>
 
                 <Block title={tr('Model server')} icon="model" ok={h.ollama?.ok} state={h.ollama?.ok ? tr('reachable') : tr('unreachable')} action={<button type="button" className="btn-ghost" onClick={() => onNavigate('model-shelf')}>{tr('Models')}</button>}>
                   <Fact label={tr('Model')} value={h.ollama?.model} />
-                  {h.ollama?.error && <p className="text-[12px] text-rose-300">{h.ollama.error}</p>}
-                  {!h.ollama?.ok && <p className="text-[12px] text-slate-400">{tr('Without it no agent can work. Start Ollama, or choose another provider in Settings.')}</p>}
+                  {h.ollama?.error && <p className="text-body text-bad">{h.ollama.error}</p>}
+                  {!h.ollama?.ok && <p className="text-body text-slate-400">{tr('Without it no agent can work. Start Ollama, or choose another provider in Settings.')}</p>}
                 </Block>
 
                 <Block title={tr('Code baseline')} icon="branch" ok={baseOk} state={baseOk ? tr('aligned') : tr('Needs attention')}>
                   <Fact label={tr('Improving branch')} value={base?.baseBranch} />
                   <Fact label={tr('Checked out')} value={base?.checkedOut} />
                   <Fact label={tr('Commit')} value={h.repo?.head} />
-                  {base?.warning && <p className="text-[12px] text-rose-300">{say(base.warning)}</p>}
+                  {base?.warning && <p className="text-body text-bad">{say(base.warning)}</p>}
                 </Block>
 
                 <Block title={tr('Tools found')} icon="wrench" ok={tools ? tools.detected.length > 0 : undefined} state={tools ? tools.detected.length === 1 ? tr('1 folder') : tr('{n} folders', { n: tools.detected.length }) : '…'}>
                   {tools?.detected.slice(0, 8).map((d) => (
                     <Fact key={d.dir} label={d.dir === '.' ? tr('project root') : d.dir} value={[d.test?.id, d.build?.id, d.lint?.id].filter(Boolean).join(' · ')} />
                   ))}
-                  {tools && !tools.detected.length && <p className="text-[12px] text-slate-400">{tr('No test, build or lint command was recognised: changes can only be judged by reading them.')}</p>}
+                  {tools && !tools.detected.length && <p className="text-body text-slate-400">{tr('No test, build or lint command was recognised: changes can only be judged by reading them.')}</p>}
                 </Block>
               </div>
               <Isolation status={h.isolation} toast={toast} />
@@ -122,7 +122,7 @@ function Isolation({ status, toast }) {
       state={status.isolated ? tr('always in a container') : status.partial ? tr('partly in a container') : tr('on this machine')}
     >
       {confirmUI}
-      <p className="text-[12px] leading-relaxed text-slate-400">{say(status.detail)}</p>
+      <p className="text-body leading-relaxed text-slate-400">{say(status.detail)}</p>
       <Fact label={tr('Container engine')} value={status.engineAvailable ? status.runtime : tr('not running')} />
       <form className="flex flex-wrap items-end gap-2 pt-1" onSubmit={(e) => { e.preventDefault(); save({ image: image.trim() }, tr('Saved')); }}>
         <label className="min-w-0 flex-1 basis-64">
@@ -134,7 +134,7 @@ function Isolation({ status, toast }) {
           <Icon name={status.required ? 'lock' : 'unlock'} /> {status.required ? tr('Only isolated runs: on') : tr('Only isolated runs: off')}
         </button>
       </form>
-      <p className="text-[11px] text-slate-500">{tr('The image must already be on this machine, with the dependencies of the project inside. ISL never downloads one by itself.')}</p>
+      <p className="text-note text-slate-500">{tr('The image must already be on this machine, with the dependencies of the project inside. ISL never downloads one by itself.')}</p>
     </Block>
   );
 }
@@ -149,15 +149,15 @@ function SlowRequests() {
       <Fact label={tr('Longest time without answering anybody')} value={seconds(data.longestStallMs)} />
       {data.routes.length > 0 && (
         <div className="overflow-x-auto pt-2">
-          <table className="w-full text-left text-[12px]">
-            <caption className="pb-1 text-left text-[11px] text-slate-500">{tr('The last 100 answers that took more than a second. What was asked is not kept, only where.')}</caption>
+          <table className="w-full text-left text-body">
+            <caption className="pb-1 text-left text-note text-slate-500">{tr('The last 100 answers that took more than a second. What was asked is not kept, only where.')}</caption>
             <thead className="text-slate-500">
               <tr>{[tr('Address'), tr('Times'), tr('On average'), tr('Slowest')].map((h, i) => <th key={h} scope="col" className={`py-1 pr-4 font-normal ${i ? 'text-right' : ''}`}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {data.routes.map((r) => (
                 <tr key={`${r.method} ${r.route}`} className="border-t border-ink-700/60 text-slate-300">
-                  <td className="py-1 pr-4 font-mono text-[11px]">{r.method} {r.route}</td>
+                  <td className="py-1 pr-4 font-mono text-note">{r.method} {r.route}</td>
                   <td className="py-1 pr-4 text-right tabular-nums">{r.times}</td>
                   <td className="py-1 pr-4 text-right tabular-nums">{seconds(r.averageMs)}</td>
                   <td className="py-1 pr-4 text-right tabular-nums">{seconds(r.slowestMs)}</td>
@@ -176,19 +176,19 @@ const Block = ({ title, icon, ok, state, action, children }) => (
   <section className="card p-4">
     <div className="mb-3 flex items-center gap-2">
       <span className="text-slate-500"><Icon name={icon} /></span>
-      <h3 className="text-[13px] font-medium text-slate-200">{title}</h3>
-      <span className={`flex items-center gap-1 text-[12px] ${ok === undefined ? 'text-slate-400' : ok ? 'text-emerald-300' : 'text-amber-300'}`}>
+      <h3 className="text-lead font-medium text-slate-200">{title}</h3>
+      <span className={`flex items-center gap-1 text-body ${ok === undefined ? 'text-slate-400' : ok ? 'text-good' : 'text-warn'}`}>
         {ok !== undefined && <Icon name={ok ? 'check' : 'alert'} />}{state}
       </span>
       <div className="flex-1" />
       {action}
     </div>
-    <div className="space-y-1.5">{children}</div>
+    <div className="space-y-2">{children}</div>
   </section>
 );
 
 const Fact = ({ label, value }) => (value == null || value === '' ? null : (
-  <div className="flex items-baseline justify-between gap-4 text-[12px]">
+  <div className="flex items-baseline justify-between gap-4 text-body">
     <span className="min-w-0 truncate text-slate-500">{label}</span>
     <span className="min-w-0 truncate text-right tabular-nums text-slate-300" title={String(value)}>{value}</span>
   </div>

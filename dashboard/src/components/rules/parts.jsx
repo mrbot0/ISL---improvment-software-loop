@@ -8,10 +8,10 @@ export const Panel = ({ title, subtitle, state, action, children }) => (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
       <div className="min-w-0 flex-1 basis-60">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[13px] font-medium text-slate-200">{title}</h3>
+          <h3 className="card-title">{title}</h3>
           {state}
         </div>
-        {subtitle && <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-slate-500">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 max-w-2xl text-body leading-relaxed text-slate-500">{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -20,14 +20,14 @@ export const Panel = ({ title, subtitle, state, action, children }) => (
 );
 
 const TONES = {
-  warn: ['alert', 'border-amber-900/50 bg-amber-950/30 text-amber-300'],
-  bad: ['alert', 'border-rose-900/50 bg-rose-950/20 text-rose-300'],
-  good: ['check', 'border-emerald-800/50 bg-emerald-500/10 text-emerald-300'],
+  warn: ['alert', 'border-warn bg-warn-soft text-warn'],
+  bad: ['alert', 'border-bad bg-bad-soft text-bad'],
+  good: ['check', 'border-good bg-good-soft text-good'],
   info: ['info', 'border-ink-700 bg-ink-950/40 text-slate-400'],
 };
 
 export const Note = ({ tone = 'info', children, ...rest }) => (
-  <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-[12px] leading-relaxed ${TONES[tone][1]}`} {...rest}>
+  <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-body leading-relaxed ${TONES[tone][1]}`} {...rest}>
     <span className="mt-px"><Icon name={TONES[tone][0]} /></span>
     <div className="min-w-0 flex-1 space-y-1">{children}</div>
   </div>
@@ -42,7 +42,7 @@ export const Kept = ({ seal }) => (
 );
 
 export const State = ({ ok, children }) => (
-  <span className={`flex items-center gap-1 text-[12px] ${ok ? 'text-emerald-300' : 'text-amber-300'}`}>
+  <span className={`flex items-center gap-1 text-body ${ok ? 'text-good' : 'text-warn'}`}>
     <Icon name={ok ? 'check' : 'alert'} />{children}
   </span>
 );
@@ -54,11 +54,11 @@ export function Choices({ legend, value, options, onChange, disabled }) {
     <fieldset disabled={disabled} className="space-y-2">
       <legend className="sr-only">{legend}</legend>
       {options.map((o) => (
-        <label key={o.value} className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 ${o.value === value ? 'border-brand/50 bg-ink-800/40' : 'border-ink-800'} ${disabled ? '' : 'cursor-pointer'}`}>
-          <input type="radio" name={name} className="mt-0.5 accent-brand" checked={o.value === value} onChange={() => onChange(o.value)} />
+        <label key={o.value} className={`flex items-start gap-3 rounded-lg border px-3 py-2 ${o.value === value ? 'border-ink-500 bg-ink-800/60' : 'border-ink-800'} ${disabled ? '' : 'cursor-pointer'}`}>
+          <input type="radio" name={name} className="mt-0.5 accent-pick" checked={o.value === value} onChange={() => onChange(o.value)} />
           <span className="min-w-0">
-            <span className="block text-[12px] text-slate-200">{o.label}</span>
-            {o.hint && <span className="block text-[11px] leading-relaxed text-slate-500">{o.hint}</span>}
+            <span className="block text-body text-slate-200">{o.label}</span>
+            {o.hint && <span className="block text-note leading-relaxed text-slate-500">{o.hint}</span>}
           </span>
         </label>
       ))}
@@ -67,20 +67,20 @@ export function Choices({ legend, value, options, onChange, disabled }) {
 }
 
 export const Check = ({ label, hint, checked, onChange, disabled }) => (
-  <label className={`flex items-start gap-2.5 text-[12px] ${disabled ? '' : 'cursor-pointer'}`}>
-    <input type="checkbox" className="mt-0.5 accent-brand" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+  <label className={`flex items-start gap-3 text-body ${disabled ? '' : 'cursor-pointer'}`}>
+    <input type="checkbox" className="mt-0.5 accent-pick" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     <span className="min-w-0">
       <span className="block text-slate-300">{label}</span>
-      {hint && <span className="block text-[11px] leading-relaxed text-slate-500">{hint}</span>}
+      {hint && <span className="block text-note leading-relaxed text-slate-500">{hint}</span>}
     </span>
   </label>
 );
 
 export const Field = ({ label, hint, className = '', children }) => (
   <label className={`block min-w-0 ${className}`}>
-    <span className="mb-1 block text-[11px] font-medium text-slate-400">{label}</span>
+    <span className="mb-1 block text-note font-medium text-slate-400">{label}</span>
     {children}
-    {hint && <span className="mt-1 block text-[11px] leading-relaxed text-slate-500">{hint}</span>}
+    {hint && <span className="mt-1 block text-note leading-relaxed text-slate-500">{hint}</span>}
   </label>
 );
 

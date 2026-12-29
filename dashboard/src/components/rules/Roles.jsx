@@ -7,7 +7,7 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import RoleUntil, { untilWords } from '../RoleUntil.jsx';
-import { Empty, ago } from '../ui.jsx';
+import { ago, Empty, Pill } from '../ui.jsx';
 import { useAction } from './hooks.js';
 import { Field, Note, Panel } from './parts.jsx';
 
@@ -45,7 +45,7 @@ function Doors({ closed, projectId, canGrant, toast, onChanged }) {
       subtitle={closed
         ? tr('Closed: only the people below and the administrators. For the others it is not even in the list.')
         : tr('Open: everybody has the usual role of their kind of account. Users run the fleet, viewers only look.')}
-      state={closed ? <span className="pill bg-ink-800 text-slate-300"><Icon name="lock" /> {tr('closed')}</span> : null}
+      state={closed ? <Pill icon="lock">{tr('closed')}</Pill> : null}
       action={canGrant && <button type="button" className="btn-ghost" disabled={busy} onClick={change}><Icon name={closed ? 'unlock' : 'lock'} /> {closed ? tr('Open it to everybody') : tr('Close it')}</button>}
     />
   );
@@ -80,13 +80,13 @@ function People({ data, canGrant, toast, onChanged }) {
             <li key={g.userId} className="py-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-0 flex-1 basis-40">
-                  <div className="truncate text-[12px] text-slate-200">{personName(g)}</div>
-                  <div className="truncate text-[11px] text-slate-500">
+                  <div className="truncate text-body text-slate-200">{personName(g)}</div>
+                  <div className="truncate text-note text-slate-500">
                     {tr('given by {who}, {when}', { who: g.grantedBy || '—', when: ago(g.grantedAt) })}
-                    {g.until && <> · {g.ended ? <span className="text-amber-300">{tr('ended {when}', { when: ago(g.until) })}</span> : untilWords(g.until)}</>}
+                    {g.until && <> · {g.ended ? <span className="text-warn">{tr('ended {when}', { when: ago(g.until) })}</span> : untilWords(g.until)}</>}
                   </div>
                 </div>
-                <span className={`text-[12px] ${g.ended ? 'text-slate-500 line-through' : 'text-slate-300'}`}>{called(g.role)}</span>
+                <span className={`text-body ${g.ended ? 'text-slate-500 line-through' : 'text-slate-300'}`}>{called(g.role)}</span>
                 {canGrant && (
                   <>
                     <button type="button" className="btn-ghost" disabled={busy} aria-expanded={editing === g.userId} onClick={() => setEditing(editing === g.userId ? null : g.userId)} aria-label={tr('Change the role of {who}', { who: personName(g) })}>{tr('Change')}</button>
@@ -113,10 +113,10 @@ const GroupsHere = ({ data }) => (
   <Panel title={tr('Groups in this project')} subtitle={tr('Everybody in the group has the role, unless they were given one of their own. Groups are changed in Admin.')}>
     <ul className="divide-y divide-ink-800">
       {data.groupRoles.map((g) => (
-        <li key={`${g.id}|${g.everywhere}`} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">
+        <li key={`${g.id}|${g.everywhere}`} className="flex flex-wrap items-center gap-2 py-2 text-body">
           <span className="min-w-0 flex-1 basis-40">
             <span className="block truncate text-slate-200">{g.name}</span>
-            <span className="block text-[11px] text-slate-500">{g.people === 1 ? tr('1 person') : tr('{n} people', { n: g.people })}{g.everywhere && ` · ${tr('in every project that is not closed')}`}</span>
+            <span className="block text-note text-slate-500">{g.people === 1 ? tr('1 person') : tr('{n} people', { n: g.people })}{g.everywhere && ` · ${tr('in every project that is not closed')}`}</span>
           </span>
           <span className="text-slate-300">{roleName(g.role, data.names?.[g.role])}</span>
         </li>
@@ -128,7 +128,7 @@ const GroupsHere = ({ data }) => (
 function Give({ people: all, roles, grants, busy, onGive }) {
   const [who, setWho] = useState('');
   const people = all.filter((u) => !grants.some((g) => g.userId === u.id));
-  if (!people.length) return <p className="text-[12px] text-slate-500">{tr('There is nobody else to give a role to. New people are invited in Admin.')}</p>;
+  if (!people.length) return <p className="text-body text-slate-500">{tr('There is nobody else to give a role to. New people are invited in Admin.')}</p>;
   const chosen = people.some((u) => u.id === who) ? who : '';
   return (
     <div className="border-t border-ink-800 pt-3">
@@ -150,23 +150,23 @@ function WhatTheyDo({ data }) {
   const has = data.capabilities[shown] || [];
   return (
     <Panel title={tr('What each role can do')} subtitle={tr('A company can make its own roles, in Admin, Roles.')}>
-      <div role="group" aria-label={tr('Roles')} className="flex flex-wrap gap-1.5">
+      <div role="group" aria-label={tr('Roles')} className="flex flex-wrap gap-2">
         {data.roles.map((r) => (
-          <button key={r} type="button" aria-pressed={r === shown} onClick={() => setShown(r)} className={`rounded-lg border px-2.5 py-1 text-[12px] ${r === shown ? 'border-brand/50 bg-ink-800 text-white' : 'border-ink-800 text-slate-400 hover:text-slate-200'}`}>
-            {roleName(r, data.names?.[r])}{r === data.you?.role && <span className="ml-1.5 text-[11px] text-slate-500">({tr('yours')})</span>}
+          <button key={r} type="button" aria-pressed={r === shown} onClick={() => setShown(r)} className={`rounded-lg border px-2.5 py-1 text-body ${r === shown ? 'border-ink-500 bg-ink-800 text-white' : 'border-ink-800 text-slate-400 hover:text-slate-200'}`}>
+            {roleName(r, data.names?.[r])}{r === data.you?.role && <span className="ml-1.5 text-note text-slate-500">({tr('yours')})</span>}
           </button>
         ))}
       </div>
       <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
         {Object.entries(data.groups || {}).map(([group, list]) => (
           <div key={group}>
-            <h4 className="text-[12px] font-medium text-slate-200">{tr(GROUPS[group] ?? group)}</h4>
-            <ul className="mt-1 space-y-1 text-[12px]">
+            <h4 className="text-body font-medium text-slate-200">{tr(GROUPS[group] ?? group)}</h4>
+            <ul className="mt-1 space-y-1 text-body">
               {list.map((c) => {
                 const yes = has.includes(c);
                 return (
-                  <li key={c} className={`flex items-start gap-1.5 ${yes ? 'text-slate-300' : 'text-slate-500'}`}>
-                    <span className={`mt-0.5 ${yes ? 'text-emerald-300' : ''}`}><Icon name={yes ? 'check' : 'minus'} label={yes ? tr('yes') : tr('no')} /></span>
+                  <li key={c} className={`flex items-start gap-2 ${yes ? 'text-slate-300' : 'text-slate-500'}`}>
+                    <span className={`mt-0.5 ${yes ? 'text-good' : ''}`}><Icon name={yes ? 'check' : 'minus'} label={yes ? tr('yes') : tr('no')} /></span>
                     {tr(CAPABILITIES[c] ?? c)}
                   </li>
                 );

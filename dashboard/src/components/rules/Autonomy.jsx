@@ -27,12 +27,12 @@ export default function Autonomy({ toast, canWrite = true }) {
           const below = Math.abs(d.drop);
           return (
             <>
-              <p className="text-[12px] leading-relaxed text-slate-300">
+              <p className="text-body leading-relaxed text-slate-300">
                 {slowed
                   ? tr('Every change waits for a person and nothing is released by itself, until the health recovers.')
                   : tr('Agents that earned trust can apply their changes without waiting for you.')}
               </p>
-              <p className="text-[12px] leading-relaxed text-slate-500">
+              <p className="text-body leading-relaxed text-slate-500">
                 {d.health == null
                   ? tr('The health of the code has not been measured yet, so this brake cannot act.')
                   : !below

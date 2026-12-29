@@ -11,8 +11,8 @@ function Progress({ p }) {
   const unit = p.unit === '%' ? '%' : '';
   return (
     <div className="mt-1.5 max-w-md">
-      <div role="progressbar" aria-label={tr('Objective')} aria-valuenow={p.pct} aria-valuemin={0} aria-valuemax={100} className="h-1.5 overflow-hidden rounded-full bg-ink-800"><div className={`h-full rounded-full ${p.reached ? 'bg-emerald-400' : 'bg-brand'}`} style={{ width: `${p.pct}%` }} /></div>
-      <p className="mt-1 text-[11px] text-slate-500">
+      <div role="progressbar" aria-label={tr('Objective')} aria-valuenow={p.pct} aria-valuemin={0} aria-valuemax={100} className="h-1.5 overflow-hidden rounded-full bg-ink-800"><div className={`h-full rounded-full ${p.reached ? 'bg-good' : 'bg-good'}`} style={{ width: `${p.pct}%` }} /></div>
+      <p className="mt-1 text-note text-slate-500">
         {tr(MEASURE[p.measure])}: {p.now == null ? tr('never measured so far') : p.reached ? tr('reached, it is at {now}', { now: `${p.now}${unit}` }) : tr('from {start} to {target}, now {now}', { start: `${p.start ?? '—'}${unit}`, target: `${p.target}${unit}`, now: `${p.now}${unit}` })}
       </p>
     </div>
@@ -39,13 +39,13 @@ export default function BacklogGoal({ areas, toast }) {
     }
   };
 
-  if (error) return <p role="alert" className="text-[12px] text-amber-300">{tr('The objective could not be read: {why}', { why: error.message })}</p>;
+  if (error) return <p role="alert" className="text-body text-warn">{tr('The objective could not be read: {why}', { why: error.message })}</p>;
   if (!draft) {
     return (
       <section className="card flex flex-wrap items-center gap-3 px-4 py-3">
-        <span className={goal?.text ? 'text-brand-light' : 'text-slate-500'}><Icon name="target" /></span>
-        <div className="min-w-0 flex-1 basis-60 text-[12px]">
-          <h3 className="text-[13px] font-medium text-slate-200">{tr('Objective')}</h3>
+        <span className={goal?.text ? 'text-white' : 'text-slate-500'}><Icon name="target" /></span>
+        <div className="min-w-0 flex-1 basis-60 text-body">
+          <h3 className="text-lead font-medium text-slate-200">{tr('Objective')}</h3>
           <p className={`break-words ${goal?.text ? 'text-slate-300' : 'text-slate-500'}`}>
             {goal?.text || tr('None. The agents follow the priorities below.')}
             {goal?.text && goal.area && <span className="text-slate-500"> · {goal.area}</span>}
@@ -62,13 +62,13 @@ export default function BacklogGoal({ areas, toast }) {
   const choices = [...new Set([...(goal?.areas ?? areas), draft.area].filter(Boolean))];
   return (
     <form className="card space-y-3 px-4 py-3" onSubmit={(e) => { e.preventDefault(); save(draft.text); }}>
-      <label className="block text-[12px] text-slate-400">
+      <label className="block text-body text-slate-400">
         {tr('What should the next runs achieve?')}
         <input autoFocus className="input mt-1" maxLength={400} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder={tr('For example: make the pages open faster')} />
       </label>
       <div className="flex flex-wrap items-end gap-2">
         {choices.length > 0 && (
-          <label className="text-[12px] text-slate-400">
+          <label className="text-body text-slate-400">
             {tr('Mostly in')}
             <select className="input mt-1 w-auto py-1.5" value={draft.area} onChange={(e) => setDraft({ ...draft, area: e.target.value })}>
               <option value="">{tr('the whole project')}</option>
@@ -77,7 +77,7 @@ export default function BacklogGoal({ areas, toast }) {
           </label>
         )}
         {goal?.measures?.length > 0 && (
-          <label className="text-[12px] text-slate-400">
+          <label className="text-body text-slate-400">
             {tr('Measured by')}
             <select className="input mt-1 w-auto py-1.5" value={draft.measure} onChange={(e) => setDraft({ ...draft, measure: e.target.value })}>
               <option value="">{tr('nothing')}</option>
@@ -86,9 +86,9 @@ export default function BacklogGoal({ areas, toast }) {
           </label>
         )}
         {measure && (
-          <label className="text-[12px] text-slate-400">
+          <label className="text-body text-slate-400">
             {tr('To reach')}
-            <span className="mt-1 flex items-center gap-1.5"><input required type="number" step="any" min="0" className="input w-24 py-1.5 tabular-nums" value={draft.target} onChange={(e) => setDraft({ ...draft, target: e.target.value })} /> {measure.now == null ? tr('never measured so far') : tr('now {now}', { now: `${measure.now}${measure.unit === '%' ? '%' : ''}` })}</span>
+            <span className="mt-1 flex items-center gap-2"><input required type="number" step="any" min="0" className="input w-24 py-1.5 tabular-nums" value={draft.target} onChange={(e) => setDraft({ ...draft, target: e.target.value })} /> {measure.now == null ? tr('never measured so far') : tr('now {now}', { now: `${measure.now}${measure.unit === '%' ? '%' : ''}` })}</span>
           </label>
         )}
         <div className="flex-1" />

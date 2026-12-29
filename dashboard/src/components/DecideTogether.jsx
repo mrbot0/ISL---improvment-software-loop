@@ -45,7 +45,7 @@ export default function DecideTogether({ chosen, onDone }) {
 
   if (!chosen.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 bg-ink-800/40 px-3 py-2 text-[12px] text-slate-300" role="group" aria-label={tr('The chosen proposals')}>
+    <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 bg-ink-800/40 px-3 py-2 text-body text-slate-300" role="group" aria-label={tr('The chosen proposals')}>
       {confirmUI}
       <span role="status" className="min-w-0 flex-1">
         {busy ? <><Spinner /> {tr('{done} of {n} decided', { done: busy.done, n: busy.of })}</> : chosen.length === 1 ? tr('1 chosen') : tr('{n} chosen', { n: chosen.length })}

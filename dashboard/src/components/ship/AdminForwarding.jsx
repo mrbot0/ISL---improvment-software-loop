@@ -42,7 +42,7 @@ export default function AdminForwarding() {
         {(d) => (
           <>
             {open && !open.id && <Form start={open} kinds={d.kinds} onSaved={saved} onClose={() => setOpen(null)} />}
-            {!open && !d.destinations.length && <p className="text-[12px] text-slate-500">{tr('The record stays only here, where it was written.')}</p>}
+            {!open && !d.destinations.length && <p className="text-body text-slate-500">{tr('The record stays only here, where it was written.')}</p>}
             <ul className="space-y-3">
               {d.destinations.map((x) => (open?.id === x.id
                 ? <li key={x.id}><Form start={{ ...x, header: x.header ?? '', key: '' }} kinds={d.kinds} onSaved={saved} onClose={() => setOpen(null)} /></li>
@@ -74,11 +74,11 @@ function Destination({ of: x, onEdit, onChanged }) {
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1 basis-56">
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="break-words text-[13px] text-slate-200">{x.name}</h4>
-            {!x.on ? <span className="text-[12px] text-slate-500">{tr('off')}</span> : x.error ? <State>{tr('it does not arrive')}</State> : x.sentAt ? <State ok>{tr('last sent {when}', { when: ago(x.sentAt) })}</State> : <span className="text-[12px] text-slate-500">{tr('nothing sent yet')}</span>}
+            <h4 className="break-words text-lead text-slate-200">{x.name}</h4>
+            {!x.on ? <span className="text-body text-slate-500">{tr('off')}</span> : x.error ? <State>{tr('it does not arrive')}</State> : x.sentAt ? <State ok>{tr('last sent {when}', { when: ago(x.sentAt) })}</State> : <span className="text-body text-slate-500">{tr('nothing sent yet')}</span>}
           </div>
-          <p className="break-all font-mono text-[11px] text-slate-500">{x.address}</p>
-          <p className="text-[12px] text-slate-400">{x.sends.map((s) => tr(SENDS[s][0])).join(' · ')}</p>
+          <p className="break-all font-mono text-note text-slate-500">{x.address}</p>
+          <p className="text-body text-slate-400">{x.sends.map((s) => tr(SENDS[s][0])).join(' · ')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-ghost" disabled={!!busy} onClick={attempt} aria-label={tr('Try {name}', { name: x.name })}>{busy === 'try' && <Spinner />} {tr('Try it')}</button>
@@ -125,7 +125,7 @@ function Form({ start, kinds, onSaved, onClose }) {
       </div>
       {v.kind !== 'syslog' && <VaultHint />}
       <fieldset className="space-y-2">
-        <legend className="mb-1 text-[11px] font-medium text-slate-400">{tr('What to send')}</legend>
+        <legend className="mb-1 text-note font-medium text-slate-400">{tr('What to send')}</legend>
         {can.map((s) => <Check key={s} label={tr(SENDS[s][0])} hint={tr(SENDS[s][1])} checked={sends.includes(s)} onChange={(on) => set({ sends: on ? [...sends, s] : sends.filter((x) => x !== s) })} />)}
       </fieldset>
       {!v.id && <Check label={tr('Also what is already written')} hint={tr('Otherwise it starts from now. What was sealed in a file is not sent.')} checked={v.fromTheStart} onChange={(fromTheStart) => set({ fromTheStart })} />}

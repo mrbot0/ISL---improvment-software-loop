@@ -90,11 +90,11 @@ describe('a file to take away', () => {
   });
 
   it('draws a chart again, with its title and nothing that could be read as a tag', () => {
-    const { svg } = chartImage({ kind: 'bars', title: '<b>Tokens', rows: [{ label: 'a & b', value: 5, accent: 'sky' }] }, accentRgb);
+    const { svg } = chartImage({ kind: 'bars', title: '<b>Tokens', rows: [{ label: 'a & b', value: 5, accent: 'info' }] }, accentRgb);
     const read = new DOMParser().parseFromString(svg, 'image/svg+xml');
     expect(read.querySelector('parsererror')).toBeNull();
     expect([...read.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['<b>Tokens', 'a & b', '5']);
-    expect(chartImage({ kind: 'lines', title: 'x', rows: [{ s: 1 }, { s: 3 }], series: [{ key: 's', accent: 'emerald' }] }, accentRgb).svg).not.toContain('NaN');
+    expect(chartImage({ kind: 'lines', title: 'x', rows: [{ s: 1 }, { s: 3 }], series: [{ key: 's', accent: 'good' }] }, accentRgb).svg).not.toContain('NaN');
   });
 });
 

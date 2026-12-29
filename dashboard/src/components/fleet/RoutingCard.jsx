@@ -62,38 +62,38 @@ function Routing({ config, agents, models, toast }) {
     <section className="card p-4">
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <h3 className="text-[13px] font-medium text-slate-200">{tr('Small tasks on smaller models')}</h3>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('A simple change does not need the largest model: a smaller one is faster. Planning, review and security always keep the usual model.')}</p>
+          <h3 className="text-lead font-medium text-slate-200">{tr('Small tasks on smaller models')}</h3>
+          <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr('A simple change does not need the largest model: a smaller one is faster. Planning, review and security always keep the usual model.')}</p>
         </div>
         <Switch checked={config.enabled} disabled={busy || !config.readable} label={tr('Small tasks on smaller models')} onChange={(enabled) => send({ enabled }, enabled ? tr('Simple tasks can now use a smaller model') : tr('Every task now uses the usual model'))} />
       </div>
 
-      {!config.readable && <p role="alert" className="mt-3 text-[12px] text-amber-300">{tr('These settings could not be read, so every task uses the usual model.')} {say(config.reason)}</p>}
-      {config.from === 'env' && <p className="mt-3 text-[12px] text-slate-400">{tr('On or off is decided by ISL_MODEL_ROUTING, a variable of the server. The switch here takes over from it.')}</p>}
-      {config.enabled && models.length > 0 && usable.length < 2 && <p className="mt-3 text-[12px] text-slate-400">{tr('Only one suitable model is installed, so for now there is no smaller one to use.')}</p>}
+      {!config.readable && <p role="alert" className="mt-3 text-body text-warn">{tr('These settings could not be read, so every task uses the usual model.')} {say(config.reason)}</p>}
+      {config.from === 'env' && <p className="mt-3 text-body text-slate-400">{tr('On or off is decided by ISL_MODEL_ROUTING, a variable of the server. The switch here takes over from it.')}</p>}
+      {config.enabled && models.length > 0 && usable.length < 2 && <p className="mt-3 text-body text-slate-400">{tr('Only one suitable model is installed, so for now there is no smaller one to use.')}</p>}
 
-      <details className="mt-3 text-[12px]">
+      <details className="mt-3 text-body">
         <summary className="cursor-pointer text-slate-400">{tr('When a task counts as simple')}</summary>
         <form onSubmit={save} className="mt-3 space-y-4">
           <p className="text-slate-500">{tr('All of these must be true. If one is not, the task keeps the usual model.')}</p>
-          <div className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
+          <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             {LIMITS.map((l) => (
               <label key={l.key} className="flex items-center justify-between gap-3 text-slate-300">
                 {tr(l.label)}
-                <input type="number" min={l.min} max={l.max} step={l.step || 1} required value={form[l.key]} onChange={(e) => setForm((f) => ({ ...f, [l.key]: e.target.value }))} className="input w-24 shrink-0 py-1 text-right text-[12px] tabular-nums" />
+                <input type="number" min={l.min} max={l.max} step={l.step || 1} required value={form[l.key]} onChange={(e) => setForm((f) => ({ ...f, [l.key]: e.target.value }))} className="input w-24 shrink-0 py-1 text-right text-body tabular-nums" />
               </label>
             ))}
           </div>
           <fieldset>
             <legend className="mb-1.5 text-slate-300">{tr('Only for the tasks of these agents')}</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
               {choices.map((id) => (
                 <label key={id} className="flex items-center gap-2 text-slate-400">
-                  <input type="checkbox" className="h-3.5 w-3.5 accent-brand" checked={form.agents.includes(id)} onChange={() => toggleAgent(id)} /> {nameOf(id)}
+                  <input type="checkbox" className="h-3.5 w-3.5 accent-pick" checked={form.agents.includes(id)} onChange={() => toggleAgent(id)} /> {nameOf(id)}
                 </label>
               ))}
             </div>
-            {!form.agents.length && <p className="mt-1.5 text-amber-300">{tr('With no agent chosen, no task ever uses a smaller model.')}</p>}
+            {!form.agents.length && <p className="mt-1.5 text-warn">{tr('With no agent chosen, no task ever uses a smaller model.')}</p>}
           </fieldset>
           <div className="flex flex-wrap gap-2">
             <button type="submit" className="btn-primary" disabled={busy || !dirty}>{tr('Save')}</button>

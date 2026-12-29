@@ -62,7 +62,7 @@ function Editor({ data, toast, canWrite, onSaved }) {
       <div className="flex flex-wrap items-center gap-3">
         {canWrite && <SaveButton busy={busy} dirty={dirty} disabled={!complete || !tried} onClick={save} />}
         {canWrite && dirty && <button type="button" className="btn-ghost" onClick={() => setDraft(toDraft(policy))}>{tr('Undo the edits')}</button>}
-        {policy.updatedAt && <span className="text-[11px] text-slate-500">{tr('Version {n}, saved by {who}, {when}', { n: policy.version, who: policy.updatedBy || '—', when: ago(policy.updatedAt) })}</span>}
+        {policy.updatedAt && <span className="text-note text-slate-500">{tr('Version {n}, saved by {who}, {when}', { n: policy.version, who: policy.updatedBy || '—', when: ago(policy.updatedAt) })}</span>}
       </div>
     </>
   );

@@ -14,12 +14,12 @@ export default function BacklogHotspots({ functions }) {
   return (
     <section className="card">
       <div className="px-4 py-3">
-        <h3 className="text-[13px] font-medium text-slate-200">{tr('Code worth improving')}</h3>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('Measured on the code itself. The agents pick from here too: the most complicated and most used parts come first.')}</p>
+        <h3 className="text-lead font-medium text-slate-200">{tr('Code worth improving')}</h3>
+        <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr('Measured on the code itself. The agents pick from here too: the most complicated and most used parts come first.')}</p>
       </div>
       {!top.length ? <Empty>{tr('The code has not been measured yet. The first run does it.')}</Empty> : (
         <SavedTable name={tr('Code worth improving')}>
-          <table className="w-full min-w-[34rem] text-[12px]">
+          <table className="w-full min-w-[34rem] text-body">
             <thead className="border-y border-ink-800 text-left text-slate-500">
               <tr>
                 <th scope="col" className="px-4 py-2 font-normal">{tr('Name')}</th>
@@ -34,7 +34,7 @@ export default function BacklogHotspots({ functions }) {
               {shown.map((f) => (
                 <tr key={f.id} className="border-b border-ink-800/60 last:border-0">
                   <th scope="row" className="px-4 py-2 text-left font-mono font-normal text-slate-200">{f.name}</th>
-                  <td className="max-w-[16rem] truncate px-2 py-2 font-mono text-[11px] text-slate-500" title={f.path}>{f.path}</td>
+                  <td className="max-w-[16rem] truncate px-2 py-2 font-mono text-note text-slate-500" title={f.path}>{f.path}</td>
                   <td className="px-2 py-2 text-slate-400">{STATUS[f.status] ? tr(STATUS[f.status]) : f.status}</td>
                   <td className="px-2 py-2 text-right tabular-nums text-slate-400">{f.complexity}</td>
                   <td className="px-2 py-2 text-right tabular-nums text-slate-400">{f.fanIn ?? '—'}</td>

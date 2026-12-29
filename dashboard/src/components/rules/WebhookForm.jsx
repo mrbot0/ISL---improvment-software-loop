@@ -89,8 +89,8 @@ export default function WebhookForm({ hook = null, events, mailReady, busy, onSa
       </div>
       {!['telegram', 'email'].includes(kind) && <VaultHint />}
       <fieldset>
-        <legend className="mb-1 text-[11px] font-medium text-slate-400">{kind === 'webhook' ? tr('Call it when') : tr('Write when')}</legend>
-        <div className="grid gap-1.5 sm:grid-cols-2">
+        <legend className="mb-1 text-note font-medium text-slate-400">{kind === 'webhook' ? tr('Call it when') : tr('Write when')}</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
           {events.map((e) => (
             <Check key={e} label={nameOf(e)} hint={HINTS[e] && tr(HINTS[e])} checked={chosen.includes(e)} onChange={(on) => setChosen(on ? [...chosen, e] : chosen.filter((x) => x !== e))} />
           ))}

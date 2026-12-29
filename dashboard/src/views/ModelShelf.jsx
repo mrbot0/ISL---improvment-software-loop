@@ -15,7 +15,7 @@ export default function ModelShelf({ toast, events, agents }) {
   const workers = (data?.agents || []).map((a) => ({ id: a.agent, name: agents?.find((x) => x.id === a.agent)?.name || a.agent }));
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Models on this machine')} subtitle={tr('The ones you can choose from, how they compare, and how to get another.')} />
       <ModelLibrary toast={toast} events={events} />
       <ModelCompare />

@@ -29,7 +29,7 @@ export default function Overview({ orchestrator, iteration, activeRun, events, c
     { id: 'languages', title: 'What the project is made of', body: <Languages codeStats={codeStats} onNavigate={onNavigate} /> },
   ], home);
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="page">
       <OnboardingTour onNavigate={onNavigate} />
       {arranging && <Arrange panels={panels} onChange={setHome} onReset={() => setHome({ order: [], hidden: [] })} onClose={() => setArranging(false)} />}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -50,7 +50,7 @@ function Languages({ codeStats, onNavigate }) {
       {langs.length
         ? <Donut label={tr('What the project is made of')} segments={rest >= 1 ? [...shown, { label: tr('Others'), value: Math.round(rest), accent: 'slate' }] : shown} unit="%" centerValue={langs.length} centerLabel={langs.length === 1 ? tr('language') : tr('languages')} />
         : (
-          <div className="space-y-3 text-[12px] leading-relaxed text-slate-400">
+          <div className="space-y-3 text-body leading-relaxed text-slate-400">
             <p>{codeStats ? tr('No source code was found in this project.') : tr('ISL has not read this project yet. When it has, you will see here which languages it is written in.')}</p>
             <button type="button" className="btn-ghost" onClick={() => onNavigate?.('context')}>{tr('Go to the context')}</button>
           </div>

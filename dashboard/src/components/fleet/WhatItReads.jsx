@@ -47,9 +47,9 @@ function Pieces({ agent }) {
         return (
           <>
             {ways.length > 1 && (
-              <div role="group" aria-label={tr('When')} className="flex w-fit rounded-lg border border-ink-700 p-0.5 text-[12px]">
+              <div role="group" aria-label={tr('When')} className="flex w-fit rounded-lg border border-ink-700 p-0.5 text-body">
                 {ways.map(([id, label]) => (
-                  <button key={id} type="button" aria-pressed={shown === id} onClick={() => setWay(id)} className={`rounded-md px-2.5 py-1 ${shown === id ? 'bg-ink-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{tr(label)}</button>
+                  <button key={id} type="button" aria-pressed={shown === id} onClick={() => setWay(id)} className={`rounded px-2.5 py-1 ${shown === id ? 'bg-ink-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}`}>{tr(label)}</button>
                 ))}
               </div>
             )}
@@ -57,16 +57,16 @@ function Pieces({ agent }) {
               {list.map((p) => (
                 <li key={p.id}>
                   <details>
-                    <summary className="cursor-pointer px-3 py-2 text-[12px] text-slate-200">
+                    <summary className="cursor-pointer px-3 py-2 text-body text-slate-200">
                       {PIECES[p.id] ? tr(PIECES[p.id][0]) : p.id}
-                      <span className="ml-2 text-[11px] text-slate-500">{PIECES[p.id] && tr(PIECES[p.id][1])}</span>
+                      <span className="ml-2 text-note text-slate-500">{PIECES[p.id] && tr(PIECES[p.id][1])}</span>
                     </summary>
-                    <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-ink-800 px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-400">{p.text.trim()}</pre>
+                    <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-ink-800 px-3 py-2 font-mono text-note leading-relaxed text-slate-400">{p.text.trim()}</pre>
                   </details>
                 </li>
               ))}
             </ul>
-            <p className="text-[11px] leading-relaxed text-slate-500">
+            <p className="text-note leading-relaxed text-slate-500">
               {shown === 'research' ? tr('To these ISL adds the question, what it is for, and the pages it found.') : shown === 'advice' ? tr('To these ISL adds the tasks of the plan, before the second reader sees them.') : shown === 'review' ? tr('To these ISL adds the lines that changed, in the files it was called for.') : shown === 'task' ? tr('To these ISL adds what belongs to the run: the task, the files to change, what the other agents are doing.') : tr('To these ISL adds the objective, and what you asked for if you asked for something.')}
             </p>
           </>

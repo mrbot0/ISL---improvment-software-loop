@@ -30,12 +30,12 @@ export function GivenTo({ item, duty, user, toast }) {
     invalidateResource('review:*');
   };
   return (
-    <div className="space-y-2 text-[12px]">
+    <div className="space-y-2 text-body">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-300">
         <span>
           {!item.assignedTo ? tr('Given to nobody: whoever can decide may take it.')
             : mine ? tr('It was given to you.') : tr('It was given to {name}.', { name: item.assignedName || tr('somebody who is no longer here') })}
-          {item.assignedTo && item.dueAt && <> <span className={item.dueAt <= Date.now() ? 'text-rose-300' : 'text-slate-500'}>{tr('To decide: {when}', { when: dueWords(item.dueAt) })}</span></>}
+          {item.assignedTo && item.dueAt && <> <span className={item.dueAt <= Date.now() ? 'text-bad' : 'text-slate-500'}>{tr('To decide: {when}', { when: dueWords(item.dueAt) })}</span></>}
         </span>
         {!open && !item.assignedTo && able.some((p) => p.id === user?.id) && <button type="button" className="btn-ghost" disabled={busy} onClick={() => give({ to: user.id })}>{busy && <Spinner />} {tr('Take it')}</button>}
         {able.length > 0 && <button type="button" className="btn-ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? tr('Cancel') : item.assignedTo ? tr('Hand it over') : tr('Give it to somebody')}</button>}
@@ -118,8 +118,8 @@ export function Away({ people, user, toast }) {
             </select>
           </Field>
         </div>
-        {half && <p role="alert" className="text-[12px] text-amber-300">{tr('Write both the first and the last day.')}</p>}
-        {backwards && <p role="alert" className="text-[12px] text-amber-300">{tr('The last day comes before the first.')}</p>}
+        {half && <p role="alert" className="text-body text-warn">{tr('Write both the first and the last day.')}</p>}
+        {backwards && <p role="alert" className="text-body text-warn">{tr('The last day comes before the first.')}</p>}
         <div className="flex flex-wrap gap-2">
           <SaveButton busy={busy} dirty={form.dirty} disabled={half || backwards} />
           {saved?.from && <button type="button" className="btn-ghost" disabled={busy} onClick={() => store(saved.substitute ? { from: null, until: null, substitute: saved.substitute } : null)}>{tr('I am back')}</button>}

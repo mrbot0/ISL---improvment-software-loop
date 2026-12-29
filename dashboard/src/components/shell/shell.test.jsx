@@ -85,6 +85,16 @@ describe('the pipeline control', () => {
   });
 });
 
+describe('Topbar', () => {
+  const bar = (title) => <Topbar title={title} icon="runs" project="Flower shop" access={null} wsStatus="online" repo={{}} onNavigate={noop} pipeline={{ control: {}, actions: {}, guard: noop }} />;
+
+  it('says the project and the page, with one heading for the page', () => {
+    render(bar('Runs'));
+    expect(screen.getByRole('link', { name: 'Flower shop' }).getAttribute('href')).toBe('#/projects');
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Runs']);
+  });
+});
+
 describe('Menu', () => {
   const open = () => {
     render(<Menu label="More" trigger="…">{(close) => <><MenuItem label="One" onClick={close} /><MenuItem label="Two" /></>}</Menu>);

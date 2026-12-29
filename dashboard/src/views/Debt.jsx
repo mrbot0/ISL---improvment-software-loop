@@ -32,7 +32,7 @@ const day = (ts) => when(ts, { dateStyle: 'medium' });
 export default function Debt({ toast }) {
   const res = useResource('debt', api.debt, { interval: SAFETY_NET_MS });
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Technical debt')} subtitle={tr('How long it would take to put right what the checks have found, and where it is worth starting.')} />
       <Resource {...res} rows={5} isEmpty={(d) => !d?.lines} emptyIcon="health" emptyTitle={tr('There is no code to look at')} emptyHint={tr('Open a project with some code in it.')}>
         {(d) => <Owed d={d} toast={toast} />}
@@ -53,21 +53,21 @@ function Owed({ d, toast }) {
         <Kpi label={tr('Lines of code')} value={num(d.lines)} sub={tr('tests not counted')} icon="book" />
       </div>
       {d.unknown.length > 0 && (
-        <ul className="space-y-1 text-[12px] text-amber-300">{d.unknown.map((k) => <li key={k}>{tr(MISSING[k])}</li>)}</ul>
+        <ul className="space-y-1 text-body text-warn">{d.unknown.map((k) => <li key={k}>{tr(MISSING[k])}</li>)}</ul>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={tr('What it is made of')}>
-          <BarChart label={tr('What it is made of')} format={time} rows={Object.entries(d.kinds).sort((a, b) => b[1] - a[1]).map(([k, m]) => ({ label: tr(KINDS[k][0]), value: m, accent: 'amber' }))} />
+          <BarChart label={tr('What it is made of')} format={time} rows={Object.entries(d.kinds).sort((a, b) => b[1] - a[1]).map(([k, m]) => ({ label: tr(KINDS[k][0]), value: m, accent: 'warn' }))} />
         </Panel>
         <Panel title={tr('How it moved')}>
           {trend.length > 1
-            ? <AreaChart label={tr('Hours of technical debt over time')} data={trend} series={[{ key: 'hours', accent: 'amber', label: tr('Hours') }]} ends={[day(trend[0].ts), day(trend.at(-1).ts)]} />
-            : <p className="text-[12px] text-slate-500">{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</p>}
+            ? <AreaChart label={tr('Hours of technical debt over time')} data={trend} series={[{ key: 'hours', accent: 'warn', label: tr('Hours') }]} ends={[day(trend[0].ts), day(trend.at(-1).ts)]} />
+            : <p className="text-body text-slate-500">{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</p>}
         </Panel>
       </div>
       <Panel title={tr('Part by part')} note={tr('the heaviest first')}>
         {d.areas.length === 0
-          ? <p className="text-[12px] text-slate-400">{tr('Nothing to put right was found.')}</p>
+          ? <p className="text-body text-slate-400">{tr('Nothing to put right was found.')}</p>
           : <ul className="divide-y divide-ink-800">{d.areas.map((a, i) => <Area key={a.area} a={a} currency={d.currency} first={i === 0} toast={toast} />)}</ul>}
       </Panel>
       <Rule d={d} />
@@ -86,19 +86,19 @@ function Area({ a, currency, first, toast }) {
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <details open={first}>
-        <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-          {a.letter && <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${TONE_PILL[LETTER[a.letter][0]]}`} title={tr(LETTER[a.letter][1])}>{a.letter}</span>}
+        <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-lead">
+          {a.letter && <span className={`rounded px-1.5 py-0.5 text-note font-semibold ${TONE_PILL[LETTER[a.letter][0]]}`} title={tr(LETTER[a.letter][1])}>{a.letter}</span>}
           <span className="min-w-0 flex-1 truncate font-medium text-slate-200">{a.area === 'project' ? tr('The whole project') : a.area}</span>
           <span className="tabular-nums text-slate-300">{time(a.minutes)}</span>
           <span className="w-24 text-right tabular-nums text-slate-500">{cash(a.money, currency)}</span>
         </summary>
         <div className="mt-2 space-y-3 pl-1">
-          <p className="text-[12px] text-slate-400">{Object.entries(a.kinds).sort((x, y) => y[1] - x[1]).map(([k, m]) => `${tr(KINDS[k][0])}: ${time(m)}`).join(' · ')}</p>
+          <p className="text-body text-slate-400">{Object.entries(a.kinds).sort((x, y) => y[1] - x[1]).map(([k, m]) => `${tr(KINDS[k][0])}: ${time(m)}`).join(' · ')}</p>
           {a.files.length > 0 && (
             <>
               <ul className="space-y-2">
                 {a.files.map((f) => (
-                  <li key={f.file} className="text-[12px]">
+                  <li key={f.file} className="text-body">
                     <div className="flex gap-3"><span className="min-w-0 flex-1 break-all font-mono text-slate-300">{f.file}</span><span className="tabular-nums text-slate-400">{time(f.minutes)}</span></div>
                     <div className="text-slate-500">{f.why.map((w) => tr(KINDS[w.kind][1], { name: w.name, n: num(w.n) })).join(' · ')}</div>
                   </li>
@@ -117,8 +117,8 @@ function Area({ a, currency, first, toast }) {
 function Rule({ d }) {
   const r = d.rule;
   return (
-    <details className="card p-4 text-[12px] text-slate-400">
-      <summary className="cursor-pointer text-[13px] font-medium text-slate-200">{tr('How the time is worked out')}</summary>
+    <details className="card p-4 text-body text-slate-400">
+      <summary className="cursor-pointer text-lead font-medium text-slate-200">{tr('How the time is worked out')}</summary>
       <p className="mt-2 leading-relaxed">{tr('Each thing the checks found has a time, always the same, so two parts and two months can be compared. It is a convention and not a promise about how long the work will take.')}</p>
       <ul className="mt-2 list-disc space-y-1 pl-5">
         <li>{tr('A function with more than {over} branches: {base} minutes, and {each} for each branch more', r.tangled)}</li>

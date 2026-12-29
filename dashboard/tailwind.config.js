@@ -4,26 +4,26 @@
  * `bg-ink-900`, `text-slate-300/60` etc. becomes theme-aware for free. The
  * channel values live in index.css under :root and :root[data-theme="light"].
  */
-import palette from 'tailwindcss/colors';
-
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 
 /**
- * The status colours keep Tailwind's own values on the dark theme. On the light one a pale yellow or
- * green word is invisible, and a near-black red panel is mud: there `--tint-*` (words) and `--wash-*`
- * (panels and borders) take their place. Same class names, so no view has to know which theme is on.
+ * THE FEW NAMES OF THE LOOK. Views use these and nothing else (`design-system.test.js` checks it):
+ *   - what a colour means: `text-good`, `bg-good` (a bar, a dot), `bg-good-soft` (a panel), `border-good`; the same for
+ *     `warn`, `bad` and `info`. `-mid` and `-strong` are only for a map whose shade is a quantity. `cat-1` to `cat-8` tell things apart without judging them;
+ *   - sizes: note, body, lead, head, title, figure, display. In rem, so they follow the size chosen in the browser;
+ *   - corners: `rounded` for what is small, `rounded-lg` for controls, `rounded-xl` for panels.
  */
-const HUES = ['emerald', 'amber', 'rose', 'sky', 'violet', 'teal', 'orange', 'indigo', 'cyan', 'fuchsia'];
-const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
-const themed = (role, shades) => Object.fromEntries(HUES.map((h) => [
-  h, Object.fromEntries(shades.map((s) => [s, `rgb(var(--${role}-${h}, ${channels(palette[h][s])}) / <alpha-value>)`])),
-]));
+const MEANINGS = ['good', 'warn', 'bad', 'info'];
+const each = (make) => Object.fromEntries(MEANINGS.flatMap(make));
 
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}', ...(process.argv.includes('catalog') ? ['./catalog/*.jsx'] : [])],
   theme: {
     extend: {
+      fontSize: {
+        note: '0.75rem', body: '0.8125rem', lead: '0.875rem', head: '1rem', title: '1.25rem', figure: '1.5rem', display: '1.875rem',
+      },
       fontFamily: {
         // Only what the computer already has: the page asks nobody for a font, and works without a network.
         display: ['"Bahnschrift Condensed"', 'Bahnschrift', '"Avenir Next Condensed"', '"Roboto Condensed"', '"Arial Narrow"', 'system-ui', 'sans-serif'],
@@ -39,6 +39,8 @@ export default {
           muted: v('brand-muted'),
         },
         cream: v('cream'),
+        pick: v('pick'),
+        ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`cat-${n}`, v(`cat-${n}`)])),
         ink: {
           950: v('ink-950'),
           900: v('ink-900'),
@@ -62,18 +64,20 @@ export default {
         // Words on the brand colour, white unless the company has a pale one. `white` follows the theme, so on the light one it is dark.
         onbrand: v('onbrand'),
       },
-      textColor: { ...themed('tint', [200, 300, 400, 500]), brand: { light: v('brand-text') } },
-      // `--fill-*` is set only by the palette for who does not tell green from red.
-      backgroundColor: Object.fromEntries(HUES.map((h) => [h, { ...themed('wash', [900, 950])[h], ...themed('fill', [400, 500, 600])[h] }])),
-      borderColor: themed('wash', [800, 900]),
+      textColor: { ...each((m) => [[m, v(`${m}-word`)]]), brand: { light: v('brand-text') } },
+      backgroundColor: each((m) => [[m, v(m)], [`${m}-soft`, `rgb(var(--${m}) / 0.13)`], [`${m}-mid`, `rgb(var(--${m}) / 0.28)`], [`${m}-strong`, `rgb(var(--${m}) / 0.5)`]]),
+      borderColor: { ...each((m) => [[m, `rgb(var(--${m}) / 0.45)`]]), pick: v('pick') },
+      accentColor: { ...each((m) => [[m, v(m)]]), pick: v('pick') },
+      ringColor: each((m) => [[m, v(m)]]),
+      outlineColor: each((m) => [[m, v(m)]]),
       boxShadow: {
         lift: '0 10px 30px -12px rgb(var(--shadow) / 0.45)',
         glow: '0 0 0 1px rgb(var(--brand) / 0.35), 0 8px 24px -8px rgb(var(--brand) / 0.4)',
       },
       keyframes: {
         pulseRing: {
-          '0%': { boxShadow: '0 0 0 0 rgba(52,211,153,0.5)' },
-          '100%': { boxShadow: '0 0 0 10px rgba(52,211,153,0)' },
+          '0%': { boxShadow: '0 0 0 0 rgb(var(--good) / 0.5)' },
+          '100%': { boxShadow: '0 0 0 10px rgb(var(--good) / 0)' },
         },
         slideIn: {
           '0%': { transform: 'translateX(110%)', opacity: '0' },

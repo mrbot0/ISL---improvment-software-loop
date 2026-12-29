@@ -111,31 +111,31 @@ export default function OnboardingTour({ onNavigate }) {
   const doneCount = STEPS.filter((s) => state.done.has(s.id)).length;
 
   return (
-    <div className="mb-3 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
+    <div className="mb-3 rounded-lg border border-info bg-info-soft p-3">
       <div className="flex items-center gap-2">
-        <span className="text-[13px] font-medium text-sky-200">{tr('Getting ISL working')}</span>
-        <span className="text-[11px] text-slate-500">{tr('{n} of {m} done', { n: doneCount, m: STEPS.length })}</span>
+        <span className="text-lead font-medium text-info">{tr('Getting ISL working')}</span>
+        <span className="text-note text-slate-500">{tr('{n} of {m} done', { n: doneCount, m: STEPS.length })}</span>
         <div className="flex-1" />
-        <button onClick={dismiss} className="text-[11px] text-slate-500 hover:text-slate-300" title={tr('Do not show this again')}>{tr('Dismiss')}</button>
+        <button onClick={dismiss} className="text-note text-slate-500 hover:text-slate-300" title={tr('Do not show this again')}>{tr('Dismiss')}</button>
       </div>
-      <p className="mt-1 text-[11px] text-slate-400">
+      <p className="mt-1 text-note text-slate-400">
         {tr('These build on each other: skipping one does not break ISL, it makes it work on a codebase it does not understand.')}
       </p>
-      <ol className="mt-2 space-y-1.5">
+      <ol className="mt-2 space-y-2">
         {STEPS.map((s) => {
           const done = state.done.has(s.id);
           return (
-            <li key={s.id} className="flex items-start gap-2 text-[12px]">
-              <span className={`mt-0.5 shrink-0 ${done ? 'text-emerald-400' : 'text-slate-600'}`}>{done ? <Icon name="check" /> : <Icon name="circle" />}</span>
+            <li key={s.id} className="flex items-start gap-2 text-body">
+              <span className={`mt-0.5 shrink-0 ${done ? 'text-good' : 'text-slate-600'}`}>{done ? <Icon name="check" /> : <Icon name="circle" />}</span>
               <div className="min-w-0 flex-1">
                 <button
                   onClick={() => onNavigate?.(s.view)}
                   className={`text-left ${done ? 'text-slate-500 line-through decoration-slate-700' : 'text-slate-200 hover:text-white'}`}
                 >
                   {tr(s.title)}
-                  {s.optional && <span className="ml-1 text-[10px] text-slate-600">{tr('optional')}</span>}
+                  {s.optional && <span className="ml-1 text-note text-slate-600">{tr('optional')}</span>}
                 </button>
-                {!done && <p className="text-[11px] text-slate-500">{tr(s.body)}</p>}
+                {!done && <p className="text-note text-slate-500">{tr(s.body)}</p>}
               </div>
             </li>
           );

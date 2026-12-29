@@ -43,7 +43,7 @@ export default function TeamRules({ codeStats, toast }) {
             action={canWrite && !adding && <button type="button" className="btn-primary" onClick={() => setAdding(true)}><Icon name="plus" /> {tr('Add a team rule')}</button>}
           >
             {adding && <AddRule languages={languagesOf(d.byLanguage, codeStats)} initial={language} toast={toast} onClose={() => setAdding(false)} onAdded={() => { setAdding(false); refresh(); }} />}
-            <label className="flex items-center gap-2 text-[12px] text-slate-400">
+            <label className="flex items-center gap-2 text-body text-slate-400">
               {tr('Programming language')}
               <select className="input w-56" value={language} onChange={(e) => setLanguage(e.target.value)}>
                 <option value="">{tr('All languages')}</option>
@@ -54,14 +54,14 @@ export default function TeamRules({ codeStats, toast }) {
               {[...mine, ...d.list.filter((p) => !isTeamRule(p))].map((p) => (
                 <li key={p.id} className="flex items-start gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                    <div className="flex flex-wrap items-center gap-2 text-note text-slate-500">
                       <SeverityPill severity={p.severity} />
                       <span>{p.language}</span><span>{categoryName(p.category)}</span>
-                      {isTeamRule(p) && <span className="text-brand-light">{tr('rule of your team')}</span>}
+                      {isTeamRule(p) && <span className="text-slate-300">{tr('rule of your team')}</span>}
                     </div>
-                    <div className="mt-1 break-words text-[12px] font-medium text-slate-200">{p.title}</div>
-                    <p className="break-words text-[12px] leading-relaxed text-slate-400">{p.rule}</p>
-                    {p.rationale && <p className="mt-0.5 break-words text-[11px] leading-relaxed text-slate-500">{p.rationale}</p>}
+                    <div className="mt-1 break-words text-body font-medium text-slate-200">{p.title}</div>
+                    <p className="break-words text-body leading-relaxed text-slate-400">{p.rule}</p>
+                    {p.rationale && <p className="mt-0.5 break-words text-note leading-relaxed text-slate-500">{p.rationale}</p>}
                   </div>
                   {canWrite && isTeamRule(p) && <button type="button" className="btn-ghost" disabled={busy} onClick={() => remove(p)} aria-label={tr('Remove the rule {name}', { name: p.title })}><Icon name="trash" /></button>}
                 </li>
@@ -105,7 +105,7 @@ function AddRule({ languages, initial, toast, onClose, onAdded }) {
       <Field label={tr('Title')}><input className="input" {...field('title')} /></Field>
       <Field label={tr('What the code must do, or must not do')}><textarea className="input" rows={2} {...field('rule')} /></Field>
       <Field label={tr('Why (optional)')}><input className="input" {...field('rationale')} /></Field>
-      {taken && <p role="alert" className="text-[12px] text-amber-300">{tr('There is already a rule with this title for this language. Choose another title.')}</p>}
+      {taken && <p role="alert" className="text-body text-warn">{tr('There is already a rule with this title for this language. Choose another title.')}</p>}
       <div className="flex gap-2">
         <button type="submit" className="btn-primary" disabled={busy || !form.title.trim() || !form.rule.trim()}>{busy && <Spinner />}{tr('Add')}</button>
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>

@@ -56,7 +56,7 @@ export function DraftForm({ draft, onSave, onDirty, saved: savedText, extra, chi
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" className="btn-primary" disabled={!draft.dirty || busy}>{tr('Save')}</button>
         {draft.dirty && <button type="button" className="btn-ghost" disabled={busy} onClick={draft.reset}>{tr('Discard')}</button>}
-        <span role="status" className="text-[12px] text-amber-300">{draft.dirty ? tr('Changes not saved yet') : ''}</span>
+        <span role="status" className="text-body text-warn">{draft.dirty ? tr('Changes not saved yet') : ''}</span>
         {extra && <><div className="flex-1" />{extra}</>}
       </div>
     </form>
@@ -68,9 +68,9 @@ export function Field({ label, hint, children }) {
   const id = useId();
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-[12px] font-medium text-slate-300">{label}</label>
+      <label htmlFor={id} className="mb-1 block text-body font-medium text-slate-300">{label}</label>
       {children({ id, 'aria-describedby': hint ? `${id}-hint` : undefined })}
-      {hint && <p id={`${id}-hint`} className="mt-1 text-[11px] leading-relaxed text-slate-500">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="mt-1 text-note leading-relaxed text-slate-500">{hint}</p>}
     </div>
   );
 }

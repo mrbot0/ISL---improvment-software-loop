@@ -42,13 +42,13 @@ export default function ImportSkills({ onClose, onDone, toast }) {
   return (
     <Overlay side wide label={tr('Skills from a folder')} onClose={onClose}>
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
-        <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-slate-400">
-          <h2 className="text-[13px] font-semibold text-white">{tr('Skills from a folder')}</h2>
+        <div className="min-w-0 flex-1 text-body leading-relaxed text-slate-400">
+          <h2 className="text-lead font-semibold text-white">{tr('Skills from a folder')}</h2>
           <p className="mt-1">{tr('Each skill is a folder with a file “SKILL.md”, as Claude Code and others write them. The folder is only read: nothing in it is changed, and none of its programs is run.')}</p>
         </div>
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-[12px] text-slate-400">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-body text-slate-400">
         <form onSubmit={(e) => { e.preventDefault(); look(folder.trim()); }}>
           <label className="block">
             {tr('Folder of the skills, or one that contains them')}
@@ -61,18 +61,18 @@ export default function ImportSkills({ onClose, onDone, toast }) {
           {browsing && <FolderBrowser start={folder.trim()} onPick={(where) => { change(where); setBrowsing(false); look(where); }} />}
         </form>
         <div role="status" className="space-y-4 empty:hidden">
-          {error && <p className="text-rose-300"><Icon name="alert" /> {tr(error)}</p>}
+          {error && <p className="text-bad"><Icon name="alert" /> {tr(error)}</p>}
           {found && (
             <ul className="divide-y divide-ink-800 rounded-lg border border-ink-800" aria-label={tr('Skills in the folder')}>
               {found.map((s) => (
                 <li key={s.name}>
                   <label className="flex items-start gap-3 px-3 py-2">
-                    <input type="checkbox" className="mt-0.5 accent-brand" checked={chosen.has(s.name)} disabled={!CAN.includes(s.state)} onChange={() => toggle(s.name)} />
+                    <input type="checkbox" className="mt-0.5 accent-pick" checked={chosen.has(s.name)} disabled={!CAN.includes(s.state)} onChange={() => toggle(s.name)} />
                     <span className="min-w-0 flex-1">
-                      <span className="text-slate-200">{s.title}</span> <span className="text-[11px] text-sky-300">{tr(STATE[s.state])}</span>
+                      <span className="text-slate-200">{s.title}</span> <span className="text-note text-info">{tr(STATE[s.state])}</span>
                       <span className="line-clamp-2 leading-relaxed text-slate-500">{s.about}</span>
-                      {s.pages.length > 0 && <span className="block text-[11px] text-slate-500">{tr('with its pages: {names}', { names: s.pages.join(', ') })}</span>}
-                      {s.strange.map((x) => <span key={x.kind} className="mt-1 block break-words text-amber-300"><Icon name="alert" /> {tr('A sentence in it looks written to give orders to an agent: “{text}”', { text: x.excerpt })}</span>)}
+                      {s.pages.length > 0 && <span className="block text-note text-slate-500">{tr('with its pages: {names}', { names: s.pages.join(', ') })}</span>}
+                      {s.strange.map((x) => <span key={x.kind} className="mt-1 block break-words text-warn"><Icon name="alert" /> {tr('A sentence in it looks written to give orders to an agent: “{text}”', { text: x.excerpt })}</span>)}
                     </span>
                   </label>
                 </li>

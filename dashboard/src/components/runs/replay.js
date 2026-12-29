@@ -26,7 +26,7 @@ export function eventsFrom(it) {
 const begins = (e) => e.type === 'iteration.phase' && e.status === 'running';
 /** As in the list of what is happening, and the steps also when they begin, and when they end with nothing to say. */
 function told(e) {
-  if (begins(e)) return { icon: 'play', tint: 'sky', text: tr('{step}: it begins', { step: phaseLabel(e.phase) }), sub: phaseWhat(e.phase) };
+  if (begins(e)) return { icon: 'play', tint: 'info', text: tr('{step}: it begins', { step: phaseLabel(e.phase) }), sub: phaseWhat(e.phase) };
   return stage(e) ?? (e.type === 'iteration.phase' ? { icon: 'check', tint: 'slate', text: tr('{step}: done', { step: phaseLabel(e.phase) }) } : null);
 }
 

@@ -133,8 +133,8 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
 
   return (
     <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-3 pt-[12vh] backdrop-blur-sm" onClick={onClose} ref={trapRef} role="dialog" aria-modal="true" aria-label={tr('Search or run…')} tabIndex={-1}>
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-ink-700 bg-ink-900" style={{ boxShadow: 'var(--elev-3)' }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2.5 border-b border-ink-800 px-4 text-slate-500">
+      <div className="w-full max-w-xl overflow-hidden rounded-xl border border-ink-700 bg-ink-900" style={{ boxShadow: 'var(--elev-3)' }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-3 border-b border-ink-800 px-4 text-slate-500">
           <Icon name="search" />
           <input
             data-autofocus
@@ -147,7 +147,7 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
             onChange={(e) => { setQ(e.target.value); setActive(0); }}
             onKeyDown={onKeyDown}
             placeholder={tr('Go to a page, run an action, or search the codebase…')}
-            className="w-full bg-transparent py-3.5 text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none"
+            className="w-full bg-transparent py-3.5 text-lead text-slate-200 placeholder:text-slate-500 focus:outline-none"
           />
         </div>
         <ul ref={listRef} id={`${id}-list`} role="listbox" aria-label={tr('Results')} className="max-h-[50vh] overflow-auto p-1.5">
@@ -160,16 +160,16 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
               data-active={i === at ? '' : undefined}
               onMouseMove={() => i !== at && setActive(i)}
               onClick={() => choose(it)}
-              className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] ${i === at ? 'bg-ink-800 text-white' : 'text-slate-300'}`}
+              className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-lead ${i === at ? 'bg-ink-800 text-white' : 'text-slate-300'}`}
             >
               <span className="text-slate-500" title={tr(KIND[it.kind].label)}><Icon name={it.icon || KIND[it.kind].icon} /></span>
               <span className="min-w-0 flex-1 truncate">{it.label}</span>
-              {it.hint && <span className="max-w-[45%] truncate text-[11px] text-slate-500">{it.hint}</span>}
+              {it.hint && <span className="max-w-[45%] truncate text-note text-slate-500">{it.hint}</span>}
             </li>
           ))}
         </ul>
-        {!items.length && <p className="px-4 pb-6 pt-4 text-center text-[12px] text-slate-500">{searching ? tr('Searching the codebase…') : tr('Nothing matches')}</p>}
-        <div className="flex items-center gap-3 border-t border-ink-800 px-4 py-2 text-[11px] text-slate-500" role="status">
+        {!items.length && <p className="px-4 pb-6 pt-4 text-center text-body text-slate-500">{searching ? tr('Searching the codebase…') : tr('Nothing matches')}</p>}
+        <div className="flex items-center gap-3 border-t border-ink-800 px-4 py-2 text-note text-slate-500" role="status">
           <span><kbd>↑↓</kbd> {tr('move')}</span>
           <span><kbd>↵</kbd> {tr('open')}</span>
           <span><kbd>Esc</kbd> {tr('close')}</span>

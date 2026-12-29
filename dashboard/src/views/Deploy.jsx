@@ -77,16 +77,16 @@ export default function Deploy({ deploy, actions }) {
   const verify = () => during('verify', async () => { setVerified(null); setVerified(await api.verifyCommit(selected || commits[0].sha)); });
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="page-narrow">
       {confirmUI}
       <PipelineStages deploy={d} base={base} />
 
       <section className="card p-4 sm:p-5">
-        <h2 className="text-sm font-semibold text-white">
+        <h2 className="text-lead font-semibold text-white">
           {!(d.ahead > 0) ? tr('{base} is up to date', { base }) : d.ahead === 1 ? tr('1 commit is ready to promote') : tr('{n} of {m} commits selected', { n: included, m: d.ahead })}
         </h2>
         {d.contentDiff && d.ahead > 0 && (
-          <p className={`mt-1 text-[12px] ${d.contentDiff.identical ? 'text-amber-400' : 'text-slate-400'}`}>
+          <p className={`mt-1 text-body ${d.contentDiff.identical ? 'text-warn' : 'text-slate-400'}`}>
             {d.contentDiff.identical
               ? tr('The files are already the same on both branches: these commits bring nothing new to {base}.', { base })
               : d.contentDiff.files === 1 ? tr('Only 1 file really differs from {base}.', { base }) : tr('{n} files really differ from {base}.', { n: d.contentDiff.files, base })}
@@ -105,7 +105,7 @@ export default function Deploy({ deploy, actions }) {
           </button>
         </div>
 
-        {error && <p role="alert" className="mt-3 text-[12px] text-rose-400">{error}</p>}
+        {error && <p role="alert" className="mt-3 text-body text-bad">{error}</p>}
         {result && <PromoteResult result={result} />}
         {d.blockedReason && d.ahead > 0 && <BlockedNote deploy={d} base={base} busy={busy} confirm={confirm} onPromote={() => promote({ stash: true })} />}
         {holds.length > 0 && d.ahead > 0 && <RulesNote holds={holds} stash={!!d.blockingFiles?.length} base={base} busy={busy} confirm={confirm} onRelease={promote} />}

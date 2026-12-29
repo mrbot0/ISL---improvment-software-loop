@@ -28,9 +28,9 @@ export default function ReleaseNotes({ toast }) {
   return (
     <section className="card">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] font-medium text-slate-200 hover:text-white">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left text-lead font-medium text-slate-200 hover:text-white">
           <Icon name={open ? 'chevron-down' : 'chevron-right'} /> {tr('Release notes')}
-          <span className="text-[11px] font-normal text-slate-500">{nChanges(notes.count)}</span>
+          <span className="text-note font-normal text-slate-500">{nChanges(notes.count)}</span>
         </button>
         <button type="button" onClick={copy} className="btn-ghost"><Icon name="clipboard" /> {tr('Copy as Markdown')}</button>
       </div>
@@ -38,11 +38,11 @@ export default function ReleaseNotes({ toast }) {
         <div className="max-h-[50vh] space-y-3 overflow-y-auto border-t border-ink-800 px-3 py-3">
           {notes.groups.map((g) => (
             <div key={g.theme}>
-              <h3 className="text-[12px] font-medium text-slate-200">{g.theme} <span className="font-normal text-slate-500">{g.count}</span></h3>
-              <ul className="mt-1 space-y-0.5">
+              <h3 className="text-body font-medium text-slate-200">{g.theme} <span className="font-normal text-slate-500">{g.count}</span></h3>
+              <ul className="mt-1 space-y-1">
                 {g.items.map((it) => (
-                  <li key={it.id} className="flex items-baseline gap-2 text-[12px] text-slate-400">
-                    <code className="font-mono text-[11px] text-slate-500">{it.sha}</code>
+                  <li key={it.id} className="flex items-baseline gap-2 text-body text-slate-400">
+                    <code className="font-mono text-note text-slate-500">{it.sha}</code>
                     <span className="min-w-0 flex-1">{it.title}</span>
                     <Score value={it.score} />
                   </li>

@@ -29,11 +29,11 @@ export default function ProblemRun({ run, busy, onRestart, onClear }) {
         <div className="min-w-0 flex-1 basis-64">
           <div className="flex items-center gap-2">
             <RunStatus status={run.status} />
-            <span className="font-mono text-[11px] text-slate-500">#{run.id}</span>
+            <span className="font-mono text-note text-slate-500">#{run.id}</span>
           </div>
-          <h3 className="mt-1 text-[13px] font-medium text-slate-200">{run.planTitle || title || tr('Run without a plan')}</h3>
-          {title && run.planTitle && <p className={`text-[12px] ${failureOf(f).tint}`}>{title}</p>}
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+          <h3 className="mt-1 text-lead font-medium text-slate-200">{run.planTitle || title || tr('Run without a plan')}</h3>
+          {title && run.planTitle && <p className={`text-body ${failureOf(f).tint}`}>{title}</p>}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-note text-slate-500">
             <span>{facts.join(' · ')}</span>
             <GatePills gates={run.gates} />
           </div>
@@ -49,14 +49,14 @@ export default function ProblemRun({ run, busy, onRestart, onClear }) {
       </div>
 
       {(why || f?.remedy) && (
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-2 text-[12px] text-slate-400 hover:text-slate-200">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-2 text-body text-slate-400 hover:text-slate-200">
           <Icon name={open ? 'chevron-down' : 'chevron-right'} /> {tr('Why it failed, and what a restart does')}
         </button>
       )}
       {open && (
-        <dl className="mt-2 space-y-2 rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-[12px]">
-          {why && <div><dt className="text-[11px] text-slate-500">{tr('Why')}</dt><dd className="break-words text-slate-300">{why}</dd></div>}
-          {f?.remedy && <div><dt className="text-[11px] text-slate-500">{tr('What a restart does')}</dt><dd className="break-words text-slate-300">{failureText(f.remedy)}</dd></div>}
+        <dl className="mt-2 space-y-2 rounded-lg border border-ink-800 bg-ink-950/40 p-3 text-body">
+          {why && <div><dt className="text-note text-slate-500">{tr('Why')}</dt><dd className="break-words text-slate-300">{why}</dd></div>}
+          {f?.remedy && <div><dt className="text-note text-slate-500">{tr('What a restart does')}</dt><dd className="break-words text-slate-300">{failureText(f.remedy)}</dd></div>}
         </dl>
       )}
     </li>

@@ -10,15 +10,10 @@ import { getLocale, t as tr } from '../i18n.js';
  * Every chart is an image with a sentence: who cannot see it hears the real figures, not "chart".
  */
 
-// On the light theme figures and lines take the darker colour that words use there.
+// Lines and figures take the colour that words use: it can be read on both themes.
 const ACCENT = {
-  emerald: 'var(--tint-emerald, 52 211 153)',
-  amber: 'var(--tint-amber, 251 191 36)',
-  rose: 'var(--tint-rose, 251 113 133)',
-  sky: 'var(--tint-sky, 56 189 248)',
-  violet: 'var(--tint-violet, 167 139 250)',
-  teal: 'var(--tint-teal, 45 212 191)',
-  slate: 'var(--slate-500)',
+  good: 'var(--good-word)', warn: 'var(--warn-word)', bad: 'var(--bad-word)', info: 'var(--info-word)', slate: 'var(--slate-500)',
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`cat-${n}`, `var(--cat-${n})`])),
 };
 /** A status colour by name, for the places a class cannot reach (SVG, computed styles). */
 export const accentRgb = (name, alpha = 1) => `rgb(${ACCENT[name] ?? ACCENT.slate} / ${alpha})`;
@@ -26,7 +21,7 @@ export const accentRgb = (name, alpha = 1) => `rgb(${ACCENT[name] ?? ACCENT.slat
 const figure = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const shown = (v) => figure(v).toLocaleString(getLocale(), { maximumFractionDigits: 1 });
 const sentences = (...parts) => parts.filter(Boolean).join('. ');
-const NoData = ({ className = '', style }) => <div className={`grid place-items-center py-4 text-[12px] text-slate-500 ${className}`} style={style}>{tr('No data yet')}</div>;
+const NoData = ({ className = '', style }) => <div className={`grid place-items-center py-4 text-body text-slate-500 ${className}`} style={style}>{tr('No data yet')}</div>;
 
 /** One series, as a sentence. A single reading has no trend to describe. */
 function describe(name, values) {
@@ -61,7 +56,7 @@ export function AreaChart({ data, series = [], height = 120, label, ends, max, m
         {[0, 0.5, 1].map((f) => (
           <line key={f} x1={pad.left} x2={w - pad.right} y1={pad.top + ih * f} y2={pad.top + ih * f} stroke="rgb(var(--ink-700))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
         ))}
-        {marks.map((i) => <line key={i} data-mark x1={x(i)} x2={x(i)} y1={pad.top} y2={floor} stroke={accentRgb('amber')} strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />)}
+        {marks.map((i) => <line key={i} data-mark x1={x(i)} x2={x(i)} y1={pad.top} y2={floor} stroke={accentRgb('warn')} strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />)}
         {series.map((s) => {
           const colour = accentRgb(s.accent);
           const pts = data.map((d, i) => `${x(i)},${y(d[s.key])}`);
@@ -75,7 +70,7 @@ export function AreaChart({ data, series = [], height = 120, label, ends, max, m
           );
         })}
       </svg>
-      {ends && <div className="mt-1 flex justify-between gap-2 text-[11px] text-slate-500"><span>{ends[0]}</span>{data.length > 1 && <span>{ends[1]}</span>}</div>}
+      {ends && <div className="mt-1 flex justify-between gap-2 text-note text-slate-500"><span>{ends[0]}</span>{data.length > 1 && <span>{ends[1]}</span>}</div>}
       {saved && <SaveChart colourOf={accentRgb} chart={{ kind: 'lines', title: label, rows: data, series, max, ends }} />}
     </div>
   );
@@ -90,7 +85,7 @@ export function BarChart({ rows = [], label, max, format = shown, className = ''
     <div className={className}>
     <div role="img" aria-label={sentences(label, ...rows.map(said))} className="space-y-2">
       {rows.map((r) => (
-        <div key={r.label} className="flex items-center gap-2 text-[12px]">
+        <div key={r.label} className="flex items-center gap-2 text-body">
           <span className="w-28 shrink-0 truncate text-slate-400 sm:w-40" title={r.label}>{r.label}</span>
           <div className="relative h-4 min-w-0 flex-1 overflow-hidden rounded bg-ink-800">
             <div
@@ -146,15 +141,15 @@ export function Donut({ segments = [], size = 132, thickness = 16, label, center
           })}
         </svg>
         <div className="absolute text-center">
-          <div className="text-lg font-semibold tabular-nums text-white">{centerValue ?? shown(total)}</div>
-          {centerLabel && <div className="text-[11px] text-slate-500">{centerLabel}</div>}
+          <div className="text-title font-semibold tabular-nums text-white">{centerValue ?? shown(total)}</div>
+          {centerLabel && <div className="text-note text-slate-500">{centerLabel}</div>}
         </div>
       </div>
       {/* The same figures as the sentence above, for who can see them. */}
-      <ul aria-hidden="true" className="min-w-[9rem] flex-1 space-y-1.5 text-[12px]">
+      <ul aria-hidden="true" className="min-w-[9rem] flex-1 space-y-2 text-body">
         {parts.map((s) => (
           <li key={s.label} className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: accentRgb(s.accent) }} />
+            <span className="h-2.5 w-2.5 shrink-0 rounded" style={{ background: accentRgb(s.accent) }} />
             <span className="min-w-0 flex-1 truncate text-slate-400">{s.label}</span>
             <span className="tabular-nums text-slate-300">{shown(s.value)}{unit}</span>
           </li>
@@ -184,14 +179,14 @@ export function Kpi({ label, value, sub, accent = 'slate', icon, spark }) {
   return (
     <div className="card min-w-0 p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-slate-400">{label}</span>
-        {icon && <span className="text-sm text-slate-500"><Icon name={icon} /></span>}
+        <span className="text-note text-slate-400">{label}</span>
+        {icon && <span className="text-lead text-slate-500"><Icon name={icon} /></span>}
       </div>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <div className="truncate text-2xl font-semibold tabular-nums text-white" style={accent === 'slate' ? undefined : { color: accentRgb(accent) }}>{value}</div>
+        <div className="truncate text-figure font-semibold tabular-nums text-white" style={accent === 'slate' ? undefined : { color: accentRgb(accent) }}>{value}</div>
         {spark?.length > 1 && <Sparkline data={spark} accent={accent} label={label} />}
       </div>
-      {sub && <div className="mt-0.5 text-[11px] text-slate-500">{sub}</div>}
+      {sub && <div className="mt-0.5 text-note text-slate-500">{sub}</div>}
     </div>
   );
 }

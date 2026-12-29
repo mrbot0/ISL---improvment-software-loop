@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react';
 import { useFocusTrap } from '../useFocusTrap.js';
 import { useResource } from '../hooks.js';
 import { api } from '../api.js';
-import { AGENT_META, Churn, Spinner, ago } from './ui.jsx';
+import { AGENT_META, ago, Churn, Pill, Spinner } from './ui.jsx';
 import DiffViewer from './DiffViewer.jsx';
 import { asEntry, asInstructions, useLineComments } from './lineComments.js';
-import { accentRgb } from './charts.jsx';
 import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
 import { PROPOSAL_STATUS, SEVERITY, Tag } from './runs/pills.jsx';
@@ -13,7 +12,7 @@ import Sureness from './fleet/Sureness.jsx';
 import { t as tr } from '../i18n.js';
 
 const OPEN = ['verifying', 'verified', 'failed'];
-const confidenceTone = (c) => (c >= 70 ? 'emerald' : c >= 40 ? 'amber' : 'rose');
+const confidenceTone = (c) => (c >= 70 ? 'good' : c >= 40 ? 'warn' : 'bad');
 
 /** One proposal, over the page. A new one starts from scratch: a note written for the last must not travel with it. */
 export default function ProposalDetail({ id, onClose, onChanged }) {
@@ -63,27 +62,27 @@ function Proposal({ id, onChanged }) {
     <>
       <div className="border-b border-ink-800 px-5 pb-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-base"><Icon name={AGENT_META[p.agentId]?.icon || 'agents'} label={p.agentId} /></span>
-          <span className="font-mono text-[11px] text-slate-500">#{p.id}</span>
+          <span className="text-head"><Icon name={AGENT_META[p.agentId]?.icon || 'agents'} label={p.agentId} /></span>
+          <span className="font-mono text-note text-slate-500">#{p.id}</span>
           <Tag of={PROPOSAL_STATUS} is={p.status} />
           <Tag of={SEVERITY} is={p.severity} />
           {p.confidence != null && (
-            <span className="pill" style={{ background: accentRgb(confidenceTone(p.confidence), 0.13), color: accentRgb(confidenceTone(p.confidence)) }} title={tr('How sure the agent is of its own work')}>
+            <Pill tone={confidenceTone(p.confidence)} title={tr('How sure the agent is of its own work')}>
               {tr('{n}% sure', { n: p.confidence })}
-            </span>
+            </Pill>
           )}
-          <span className="ml-auto flex items-center gap-2 text-[11px] text-slate-500">{!isIdea && <Churn additions={p.additions ?? 0} deletions={p.deletions ?? 0} />} {ago(p.createdAt)}</span>
+          <span className="ml-auto flex items-center gap-2 text-note text-slate-500">{!isIdea && <Churn additions={p.additions ?? 0} deletions={p.deletions ?? 0} />} {ago(p.createdAt)}</span>
         </div>
-        <h2 className="mt-2 text-base font-semibold text-white">{p.title}</h2>
-        <p className="mt-1 text-[12px] leading-relaxed text-slate-400">{p.rationale}</p>
+        <h2 className="mt-2 text-head font-semibold text-white">{p.title}</h2>
+        <p className="mt-1 text-body leading-relaxed text-slate-400">{p.rationale}</p>
         {!isIdea && !decided && <div className="mt-1"><Sureness agentId={p.agentId} /></div>}
         {p.paths?.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {p.paths.map((f) => <code key={f} className="break-all rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">{f}</code>)}
+          <div className="mt-2 flex flex-wrap gap-2">
+            {p.paths.map((f) => <code key={f} className="break-all rounded bg-ink-800 px-1.5 py-0.5 font-mono text-note text-slate-400">{f}</code>)}
           </div>
         )}
         {p.appliedRef && (
-          <p className="mt-2 text-[12px] text-emerald-300">
+          <p className="mt-2 text-body text-good">
             {p.appliedRef === 'working-tree' ? tr('Written straight into your working copy') : <>{tr('Landed on')} <code className="font-mono">{p.appliedRef}</code></>}
           </p>
         )}
@@ -93,25 +92,25 @@ function Proposal({ id, onChanged }) {
 
       <div className="min-h-0 flex-1 overflow-auto bg-ink-950/60">
         {isIdea ? (
-          <p className="mx-auto max-w-md p-6 text-center text-[12px] leading-relaxed text-slate-400">
+          <p className="mx-auto max-w-md p-6 text-center text-body leading-relaxed text-slate-400">
             {tr('This is an idea found online, not code yet. It is in the backlog, and the fleet will work on it when the loop runs.')}
           </p>
         ) : <DiffViewer diff={p.diff} comments={decided ? null : comments} />}
       </div>
 
       <div className="space-y-2 border-t border-ink-800 bg-ink-900/70 px-5 py-3">
-        {error && <p role="alert" className="text-[12px] text-rose-300">{error}</p>}
+        {error && <p role="alert" className="text-body text-bad">{error}</p>}
         {p.status === 'failed' && (
-          <p className="rounded-lg border border-amber-900/50 bg-amber-950/30 px-2.5 py-1.5 text-[12px] text-amber-300">{tr('The checks failed. If you approve it, the code lands anyway.')}</p>
+          <p className="rounded-lg border border-warn bg-warn-soft px-2.5 py-1.5 text-body text-warn">{tr('The checks failed. If you approve it, the code lands anyway.')}</p>
         )}
         {!decided && comments.list.length > 0 && (
-          <p role="status" className="text-[12px] text-sky-300">
+          <p role="status" className="text-body text-info">
             {comments.list.length === 1 ? tr('1 comment on the lines.') : tr('{n} comments on the lines.', { n: comments.list.length })} {tr('If you reject the change, the agent reads them as the reason. If you approve it, they become an entry of the backlog.')}
           </p>
         )}
         {isIdea ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[12px] text-slate-500">{tr('If it is of no use, take it off the list.')}</span>
+            <span className="text-body text-slate-500">{tr('If it is of no use, take it off the list.')}</span>
             <button type="button" className="btn-danger" disabled={!!busy} data-review="reject" onClick={() => act('reject', () => api.reject(p.id, 'dismissed research idea'))}>{busy === 'reject' && <Spinner />} {tr('Discard the idea')}</button>
           </div>
         ) : decided ? (
@@ -137,30 +136,30 @@ const Recheck = ({ busy, onClick }) => (
 
 const CHECK = {
   skipped: { icon: 'minus', tint: 'text-slate-500', label: 'skipped' },
-  ok: { icon: 'check', tint: 'text-emerald-400', label: 'passed' },
-  failed: { icon: 'x', tint: 'text-rose-400', label: 'did not pass' },
+  ok: { icon: 'check', tint: 'text-good', label: 'passed' },
+  failed: { icon: 'x', tint: 'text-bad', label: 'did not pass' },
 };
 
 function Checks({ result }) {
   return (
     <section className="border-b border-ink-800 bg-ink-900/40 px-5 py-3">
-      <h3 className={`text-[12px] font-medium ${result.skipped ? 'text-slate-400' : result.ok ? 'text-emerald-300' : 'text-rose-300'}`}>
+      <h3 className={`text-body font-medium ${result.skipped ? 'text-slate-400' : result.ok ? 'text-good' : 'text-bad'}`}>
         {result.skipped ? tr('No automatic check covers these files') : result.ok ? tr('The checks passed') : tr('The checks failed')}
       </h3>
       {result.checks?.length > 0 && (
-        <div className="mt-2 space-y-1.5">
+        <div className="mt-2 space-y-2">
           {result.checks.map((c) => {
             const look = CHECK[c.skipped ? 'skipped' : c.ok ? 'ok' : 'failed'];
             return (
               <details key={c.name} className="group">
-                <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-[12px]">
+                <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-body">
                   <span className={look.tint}><Icon name={look.icon} label={tr(look.label)} /></span>
                   <code className="font-mono text-slate-300">{c.name}</code>
                   {!c.skipped && c.ms != null && <span className="tabular-nums text-slate-500">{c.ms < 1000 ? `${c.ms} ms` : `${(c.ms / 1000).toFixed(1)} s`}</span>}
-                  {!c.ok && !c.skipped && c.exitCode != null && <span className="text-rose-300">{tr('exit code {code}', { code: c.exitCode })}</span>}
+                  {!c.ok && !c.skipped && c.exitCode != null && <span className="text-bad">{tr('exit code {code}', { code: c.exitCode })}</span>}
                   <span className="text-slate-500 group-open:hidden">{tr('show the output')}</span>
                 </summary>
-                <pre className="mt-1.5 max-h-56 overflow-auto rounded-lg bg-ink-950 p-2.5 font-mono text-[11px] leading-relaxed text-slate-400">{c.output || tr('no output')}</pre>
+                <pre className="mt-1.5 max-h-56 overflow-auto rounded-lg bg-ink-950 p-2.5 font-mono text-note leading-relaxed text-slate-400">{c.output || tr('no output')}</pre>
               </details>
             );
           })}

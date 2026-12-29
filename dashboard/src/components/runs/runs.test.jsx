@@ -167,7 +167,7 @@ describe('one run', () => {
 describe('what the checks found', () => {
   it('does not paint a failed check green: the detail keeps the verdict one level down', () => {
     render(<GateRecord gates={{}} detail={{ coverage: { applicable: true, pct: 12, executable: 25, floor: 50, mode: 'enforce', verdict: { pass: false, reason: 'only 12% is tested' } } }} />);
-    expect(screen.getByText('12% of 25 new lines').className).toContain('rose');
+    expect(screen.getByText('12% of 25 new lines').className).toContain('bad');
     expect(screen.getByText('only 12% is tested')).toBeTruthy();
   });
 

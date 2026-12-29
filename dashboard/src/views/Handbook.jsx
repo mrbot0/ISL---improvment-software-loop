@@ -33,7 +33,7 @@ export default function Handbook({ toast }) {
   const choose = (inFront) => act(() => api.setHandbook({ inFront }), tr('Saved')).then((a) => { if (a) invalidateResource('handbook'); });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Handbook')} subtitle={tr('What the agents know about languages, security and their trade. The parts that fit the work go in front of them when they start; the rest they can open while they work. It is written in English, the language the models read best.')} />
       <Resource {...res} rows={8}>
         {(d) => {
@@ -43,11 +43,11 @@ export default function Handbook({ toast }) {
           const page = open && d.pages.find((p) => p.id === open.page);
           return (
             <>
-              <div className="flex flex-wrap items-center gap-3 text-[12px]">
-                <div role="search"><input type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={tr('Look in the handbook')} placeholder={tr('Look in the handbook')} className="input w-64 py-1 text-[12px]" /></div>
+              <div className="flex flex-wrap items-center gap-3 text-body">
+                <div role="search"><input type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={tr('Look in the handbook')} placeholder={tr('Look in the handbook')} className="input w-64 py-1 text-body" /></div>
                 <label className="flex flex-wrap items-center gap-2 text-slate-400 sm:ml-auto">
                   {tr('What they read before they start')}
-                  <select className="input w-auto py-1 text-[12px]" value={d.inFront} disabled={busy || !can('agents.write')} onChange={(e) => choose(e.target.value)} title={tr('More of it leaves less room for the code, on a model that reads little at once.')}>
+                  <select className="input w-auto py-1 text-body" value={d.inFront} disabled={busy || !can('agents.write')} onChange={(e) => choose(e.target.value)} title={tr('More of it leaves less room for the code, on a model that reads little at once.')}>
                     {d.amounts.map((a) => <option key={a} value={a}>{tr(AMOUNTS[a])}</option>)}
                   </select>
                 </label>
@@ -78,15 +78,15 @@ function Shelf({ title, pages, nameOf, onOpen }) {
   if (!pages.length) return null;
   return (
     <section className="card" aria-label={title}>
-      <h2 className="border-b border-ink-800 px-4 py-2.5 text-[12px] font-medium text-slate-300">{title} <span className="tabular-nums text-slate-500">({pages.length})</span></h2>
+      <h2 className="border-b border-ink-800 px-4 py-2.5 text-body font-medium text-slate-300">{title} <span className="tabular-nums text-slate-500">({pages.length})</span></h2>
       <ul className="grid sm:grid-cols-2">
         {pages.map((p) => (
-          <li key={p.id} className="relative flex items-start gap-3 border-b border-ink-800/60 px-4 py-3 text-[12px] leading-relaxed hover:bg-ink-800/30">
-            <span className="mt-0.5 text-sky-300"><Icon name={p.shelf === 'security' ? 'shield' : 'book'} /></span>
+          <li key={p.id} className="relative flex items-start gap-3 border-b border-ink-800/60 px-4 py-3 text-body leading-relaxed hover:bg-ink-800/30">
+            <span className="mt-0.5 text-info"><Icon name={p.shelf === 'security' ? 'shield' : 'book'} /></span>
             <div className="min-w-0 flex-1">
-              <h3 className="text-[13px] font-medium"><button type="button" className="text-left text-slate-200 after:absolute after:inset-0 after:content-['']" onClick={() => onOpen({ page: p.id })}>{p.title}</button></h3>
+              <h3 className="text-lead font-medium"><button type="button" className="text-left text-slate-200 after:absolute after:inset-0 after:content-['']" onClick={() => onOpen({ page: p.id })}>{p.title}</button></h3>
               <p className="break-words text-slate-400" lang="en">{p.about}</p>
-              {p.used && <p className="mt-0.5 text-[11px] text-slate-500">{howUsed(p.used, nameOf)}</p>}
+              {p.used && <p className="mt-0.5 text-note text-slate-500">{howUsed(p.used, nameOf)}</p>}
             </div>
           </li>
         ))}
@@ -104,7 +104,7 @@ function Found({ words, onOpen }) {
         <section className="card" aria-label={tr('Found')}>
           <ul className="divide-y divide-ink-800">
             {d.found.map((f) => (
-              <li key={`${f.page}/${f.section}`} className="relative px-4 py-2.5 text-[12px] hover:bg-ink-800/30">
+              <li key={`${f.page}/${f.section}`} className="relative px-4 py-2.5 text-body hover:bg-ink-800/30">
                 <button type="button" className="text-left text-slate-200 after:absolute after:inset-0 after:content-['']" onClick={() => onOpen({ page: f.page, section: f.section })}>{f.pageTitle}: <span className="text-slate-400">{f.title}</span></button>
               </li>
             ))}

@@ -33,7 +33,7 @@ export default function CostRates({ rates, used, toast, onSaved, onClose }) {
 
   return (
     <form className="space-y-3 border-t border-ink-800 pt-3" onSubmit={save}>
-      <p className="text-[12px] leading-relaxed text-slate-400">{tr('Write what your provider asks for one million tokens. Use 0 for a model that is free, and leave the field empty when you do not know.')}</p>
+      <p className="text-body leading-relaxed text-slate-400">{tr('Write what your provider asks for one million tokens. Use 0 for a model that is free, and leave the field empty when you do not know.')}</p>
       <Field label={tr('Currency')}>
         <select className="input w-28" value={currency} onChange={(e) => setCurrency(e.target.value)}>{[...new Set([...CURRENCIES, currency])].map((c) => <option key={c} value={c}>{c}</option>)}</select>
       </Field>

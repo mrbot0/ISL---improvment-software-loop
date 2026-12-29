@@ -34,13 +34,13 @@ export default function Advice({ advice: a, urgent = false }) {
   };
 
   return (
-    <div className="space-y-1.5">
-      <p className={urgent ? 'text-amber-300' : 'text-slate-300'}>
+    <div className="space-y-2">
+      <p className={urgent ? 'text-warn' : 'text-slate-300'}>
         {say(a.what ?? a.text)}
         {a.since && Date.now() - a.since > 86_400_000 && <span className="text-slate-500"> · {tr('first said {time}', { time: ago(a.since) })}</span>}
       </p>
-      {does === 'agent_objective' && a.action.added && <p className="whitespace-pre-line rounded-lg border border-ink-800 bg-ink-950/40 p-2 text-[11px] text-slate-400">{a.action.added}</p>}
-      <div className="flex flex-wrap gap-1.5">
+      {does === 'agent_objective' && a.action.added && <p className="whitespace-pre-line rounded-lg border border-ink-800 bg-ink-950/40 p-2 text-note text-slate-400">{a.action.added}</p>}
+      <div className="flex flex-wrap gap-2">
         {does === 'open' && <a href={`#/${a.action.page}`} className="btn-ghost">{tr('Open the page')} <Icon name="chevron-right" /></a>}
         {a.id && can('scope.write') && !answering && (
           <>
@@ -56,12 +56,12 @@ export default function Advice({ advice: a, urgent = false }) {
       {answering && (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); decide(answering === 'close' ? { decision: 'close', reason } : { decision: 'postpone', days }); }}>
           {answering === 'close' ? (
-            <label className="min-w-0 flex-1 basis-48 text-[12px] text-slate-400">
+            <label className="min-w-0 flex-1 basis-48 text-body text-slate-400">
               {tr('Why not? The manager remembers it')}
               <input autoFocus className="input mt-1" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
             </label>
           ) : (
-            <label className="text-[12px] text-slate-400">
+            <label className="text-body text-slate-400">
               {tr('Say it again in')}
               <select autoFocus className="input mt-1 w-auto py-1.5" value={days} onChange={(e) => setDays(Number(e.target.value))}>
                 {DAYS.map((d) => <option key={d} value={d}>{d === 1 ? tr('1 day') : tr('{n} days', { n: d })}</option>)}

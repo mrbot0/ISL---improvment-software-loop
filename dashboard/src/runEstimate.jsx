@@ -16,7 +16,7 @@ export function estimateLine(e) {
 }
 
 /** What the next run will probably take. Asked for only where it is shown. */
-export function RunEstimate({ className = 'text-[11px] text-slate-500' }) {
+export function RunEstimate({ className = 'text-note text-slate-500' }) {
   const { data } = useResource('run-estimate', () => api.runEstimate(), { interval: SAFETY_NET_MS });
   const line = estimateLine(data);
   return line ? <span className={className} title={tr('From the last {n} runs of this project', { n: data.basedOn })}>{tr('One run: {what}', { what: line })}</span> : null;

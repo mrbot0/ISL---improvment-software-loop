@@ -12,11 +12,11 @@ export default function ProjectSwitcher({ projects = [], active, atWork = [], on
   return (
     <Menu
       label={`${tr('Switch project')}: ${active?.name ?? tr('No project')}`}
-      className={`flex w-full items-center gap-2 rounded-lg border border-ink-700 bg-ink-900/60 text-[12px] text-slate-200 transition-colors hover:border-ink-600 hover:bg-ink-800 ${collapsed ? 'justify-center px-0 py-2' : 'px-2.5 py-2'}`}
+      className={`flex w-full items-center gap-2 rounded-lg border border-ink-700 bg-ink-900/60 text-body text-slate-200 transition-colors hover:border-ink-600 hover:bg-ink-800 ${collapsed ? 'justify-center px-0 py-2' : 'px-2.5 py-2'}`}
       panelClass="w-72"
       trigger={(
         <>
-          <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-brand/20 text-[10px] font-bold uppercase text-brand-light">{(active?.name || '?')[0]}</span>
+          <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-ink-700 text-note font-bold uppercase text-white">{(active?.name || '?')[0]}</span>
           {!collapsed && (
             <>
               <span className="min-w-0 flex-1 truncate text-left font-medium">{active?.name ?? tr('No project')}</span>
@@ -42,12 +42,12 @@ export default function ProjectSwitcher({ projects = [], active, atWork = [], on
                   onClick={() => { close(); onSwitch(p.id); }}
                   className={`flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left ${isActive ? 'bg-ink-800 text-white' : 'text-slate-300 hover:bg-ink-800'}`}
                 >
-                  <span className={`mt-0.5 ${isActive ? 'text-brand-light' : 'text-transparent'}`}><Icon name="check" /></span>
+                  <span className={`mt-0.5 ${isActive ? 'text-white' : 'text-transparent'}`}><Icon name="check" /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2"><span className="truncate font-medium">{p.name}</span>{atWork.length > 1 && atWork.includes(p.id) && <span className="shrink-0 text-[11px] text-sky-300">{tr('has a team')}</span>}</span>
-                    <span className="block truncate text-[11px] text-slate-500" title={p.codePath}>{p.codePath}</span>
+                    <span className="flex items-baseline gap-2"><span className="truncate font-medium">{p.name}</span>{atWork.length > 1 && atWork.includes(p.id) && <span className="shrink-0 text-note text-info">{tr('has a team')}</span>}</span>
+                    <span className="block truncate text-note text-slate-500" title={p.codePath}>{p.codePath}</span>
                   </span>
-                  <span className={`mt-0.5 ${p.contextReady ? 'text-emerald-400' : 'text-amber-400'}`} title={state}><Icon name={p.contextReady ? 'dot' : 'circle'} label={state} /></span>
+                  <span className={`mt-0.5 ${p.contextReady ? 'text-good' : 'text-warn'}`} title={state}><Icon name={p.contextReady ? 'dot' : 'circle'} label={state} /></span>
                 </button>
               );
             })}

@@ -22,12 +22,12 @@ export default function FirstRun({ project, activeId, events, onSwitch, onNaviga
   return (
     <section className="card p-4" aria-label={tr('Get {name} going', { name: project.name })}>
       <div className="flex items-start gap-3">
-        <h3 className="min-w-0 flex-1 text-[13px] font-medium text-slate-200">{tr('Get {name} going', { name: project.name })}</h3>
+        <h3 className="min-w-0 flex-1 text-lead font-medium text-slate-200">{tr('Get {name} going', { name: project.name })}</h3>
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Do the rest later')}</button>
       </div>
-      <ol className="my-4 flex flex-wrap gap-x-6 gap-y-2 text-[12px]">
+      <ol className="my-4 flex flex-wrap gap-x-6 gap-y-2 text-body">
         {STEPS.map((name, i) => (
-          <li key={name} aria-current={i === step ? 'step' : undefined} className={`flex items-center gap-2 ${i === step ? 'text-slate-100' : i < step ? 'text-emerald-300' : 'text-slate-500'}`}>
+          <li key={name} aria-current={i === step ? 'step' : undefined} className={`flex items-center gap-2 ${i === step ? 'text-slate-100' : i < step ? 'text-good' : 'text-slate-500'}`}>
             {i < step ? <Icon name="check" /> : <span className="tabular-nums">{i + 1}.</span>} {tr(name)}
           </li>
         ))}
@@ -40,7 +40,7 @@ export default function FirstRun({ project, activeId, events, onSwitch, onNaviga
   );
 }
 
-const Line = ({ children }) => <p className="max-w-2xl text-[12px] leading-relaxed text-slate-400">{children}</p>;
+const Line = ({ children }) => <p className="max-w-2xl text-body leading-relaxed text-slate-400">{children}</p>;
 
 /** One button that does something and says when it could not. */
 function useDoing(toast) {
@@ -68,7 +68,7 @@ function LookingOnline({ onNavigate }) {
   const { closed, notes } = res.data;
   const left = notes.filter((n) => ['waiting', 'working'].includes(n.state)).length;
   return (
-    <p role="status" className="max-w-2xl text-[12px] leading-relaxed text-slate-300">
+    <p role="status" className="max-w-2xl text-body leading-relaxed text-slate-300">
       {closed ? tr('Nobody can look online: {why}.', { why: say(closed) })
         : left ? tr('The researchers are looking online: {n} answers still to come. The first run plans better when they are there.', { n: left })
           : tr('The researchers have finished: the agents read what they found.')}{' '}
@@ -91,7 +91,7 @@ function Read({ project, events, toast, onNext, onNavigate }) {
           {project.look && <LookingOnline onNavigate={onNavigate} />}
           {!c.profile && !job && <Line>{nothingYet ? tr('There is nothing to read yet: this is what the agents know. ISL reads the project when there is some code.') : tr('ISL reads the documents and the code, writes down what the project is, and asks what it cannot find out alone. It can take a few minutes.')}</Line>}
           <div role="status" className="empty:hidden">{job && <Line><Spinner className="mr-1 inline" /> {tr('ISL is reading the project. It can take a few minutes: this page fills in by itself.')}</Line>}</div>
-          {c.profile && <p className="max-w-2xl text-[13px] leading-relaxed text-slate-200">{c.profile.summary}</p>}
+          {c.profile && <p className="max-w-2xl text-lead leading-relaxed text-slate-200">{c.profile.summary}</p>}
           {(c.profile || nothingYet) && !job && <ContextQuestions questions={c.questions || []} answers={answers} onSaved={res.refetch} toast={toast} />}
           <div className="flex flex-wrap gap-2">
             {!c.profile && !nothingYet && <button type="button" className="btn-primary" disabled={asking || !!job} onClick={() => act(async () => setJob((await startJob('build', c, events)).job))}>{(asking || job) && <Spinner />} {tr('Read the project')}</button>}
@@ -124,8 +124,8 @@ function Focus({ toast, onNext, onNavigate }) {
           <fieldset className="flex flex-wrap gap-2">
             <legend className="sr-only">{tr('What to work on')}</legend>
             {Object.entries(themes).map(([id, theme]) => (
-              <label key={id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] ${picked.includes(id) ? 'border-sky-500/50 text-slate-100' : 'border-ink-700 text-slate-400'}`}>
-                <input type="checkbox" className="accent-brand" checked={picked.includes(id)} onChange={(e) => setPicked(e.target.checked ? [...picked, id] : picked.filter((p) => p !== id))} /> {tr(theme.label)}
+              <label key={id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-body ${picked.includes(id) ? 'border-info text-slate-100' : 'border-ink-700 text-slate-400'}`}>
+                <input type="checkbox" className="accent-pick" checked={picked.includes(id)} onChange={(e) => setPicked(e.target.checked ? [...picked, id] : picked.filter((p) => p !== id))} /> {tr(theme.label)}
               </label>
             ))}
           </fieldset>
@@ -145,7 +145,7 @@ function Start({ toast, onNavigate, onClose }) {
   return (
     <div className="space-y-3">
       <Line>{tr('A run chooses what to improve, writes the changes, tests them and shows them to you. It works on a branch of its own: your branch is not touched, and risky changes wait for you.')}</Line>
-      <RunEstimate className="block text-[12px] text-slate-500" />
+      <RunEstimate className="block text-body text-slate-500" />
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary" disabled={busy} onClick={() => go(api.controlRun, tr('The first run has started'))}>{busy && <Spinner />} {tr('Do one run')}</button>
         <button type="button" className="btn-ghost" disabled={busy} onClick={() => go(api.controlStart, tr('ISL now works on its own'))}>{tr('Start and go on by itself')}</button>

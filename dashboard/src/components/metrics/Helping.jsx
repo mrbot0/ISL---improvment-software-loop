@@ -12,10 +12,10 @@ export default function Helping({ onNavigate }) {
     <Panel title={tr('Is it helping?')} level={2} onOpen={() => onNavigate?.('insight')} openLabel={tr('Open')}>
       <Resource {...res} rows={2} isEmpty={(d) => !d?.counts}>
         {(d) => (
-          <div className="space-y-1.5 text-[12px] leading-relaxed text-slate-400">
+          <div className="space-y-2 text-body leading-relaxed text-slate-400">
             {d.counts.total === 0 ? <p>{tr('No run in the last 7 days. After the first ones you will read here what changed in the code.')}</p> : (
               <>
-                <p className="text-[13px] font-medium text-slate-200">
+                <p className="text-lead font-medium text-slate-200">
                   {d.counts.committed === 0 ? tr('No change landed in the last 7 days.') : d.counts.committed === 1 ? tr('1 change landed in the last 7 days.') : tr('{n} changes landed in the last 7 days.', { n: num(d.counts.committed) })}
                 </p>
                 <p>

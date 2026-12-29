@@ -59,14 +59,14 @@ export default function FileEditor({ path, gitRef, changed, view, onView, draft,
   });
 
   const choice = (id, label) => (
-    <button type="button" aria-pressed={(comparing ? 'change' : 'file') === id} onClick={() => onView(id)} className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${(comparing ? 'change' : 'file') === id ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
+    <button type="button" aria-pressed={(comparing ? 'change' : 'file') === id} onClick={() => onView(id)} className={`rounded px-2.5 py-1 text-body transition-colors ${(comparing ? 'change' : 'file') === id ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
   );
 
   return (
     <section className="card flex h-[70vh] min-h-0 flex-col lg:h-auto" aria-label={path}>
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <h3 className="min-w-0 flex-1 basis-40 truncate font-mono text-[12px] text-slate-300" title={path}>{path}</h3>
-        {unsaved && <span className="text-[11px] text-amber-300">{tr('not saved')}</span>}
+        <h3 className="min-w-0 flex-1 basis-40 truncate font-mono text-body text-slate-300" title={path}>{path}</h3>
+        {unsaved && <span className="text-note text-warn">{tr('not saved')}</span>}
         {changed && <span role="group" aria-label={tr('What to show')} className="flex rounded-lg border border-ink-700 p-0.5">{choice('change', tr('What changed'))}{choice('file', tr('The file'))}</span>}
         {editable && !comparing && <button type="button" onClick={save} disabled={saving || !unsaved} title={tr('Save (Ctrl+S)')} className="btn-primary">{saving && <Spinner />} {tr('Save')}</button>}
       </div>
@@ -76,7 +76,7 @@ export default function FileEditor({ path, gitRef, changed, view, onView, draft,
             {(f) => (
               <>
                 {moved && (
-                  <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-900/50 bg-amber-950/30 px-3 py-2 text-[12px] text-amber-300">
+                  <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-warn bg-warn-soft px-3 py-2 text-body text-warn">
                     <span className="min-w-0 flex-1 basis-60">{tr('This file changed on the disk while you were editing it. If you save, your text replaces the new one.')}</span>
                     <button type="button" className="btn-ghost" onClick={() => onDraft(() => null)}>{tr('Drop my text')}</button>
                   </div>
@@ -100,7 +100,7 @@ export default function FileEditor({ path, gitRef, changed, view, onView, draft,
 function Note({ file: f, gitRef }) {
   if (f.exists && !f.note && gitRef === 'main') return null;
   const text = f.note ? tr(f.note) : !f.exists ? tr('This file is not here any more.') : tr('This is what the agents committed. You can read it here, not change it.');
-  return <p className="px-1 text-[12px] text-slate-400"><Icon name="info" /> {text}</p>;
+  return <p className="px-1 text-body text-slate-400"><Icon name="info" /> {text}</p>;
 }
 
 function FileChange({ path }) {

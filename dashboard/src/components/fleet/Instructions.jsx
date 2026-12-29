@@ -39,11 +39,11 @@ export default function Instructions({ agent, onUpdate, toast }) {
             ) : (
               <form onSubmit={save} className="space-y-2">
                 <label className="block">
-                  <span className="mb-1 block text-[12px] text-slate-400">{tr('Instructions of {name}', { name: agent.name })}</span>
-                  <textarea rows={12} value={text} onChange={(e) => setText(e.target.value)} className="input resize-y font-mono text-[11px] leading-relaxed" spellCheck={false} />
+                  <span className="mb-1 block text-body text-slate-400">{tr('Instructions of {name}', { name: agent.name })}</span>
+                  <textarea rows={12} value={text} onChange={(e) => setText(e.target.value)} className="input resize-y font-mono text-note leading-relaxed" spellCheck={false} />
                 </label>
-                <p className="text-[11px] text-slate-500">{tr('The rules every agent follows, and the names of its tools, are added by ISL. The version in use now stays in the list.')}</p>
-                {!trial && <p className="text-[11px] text-slate-500">{tr('To know whether they are better, try them on half of the runs: the ones with more accepted proposals stay.')}</p>}
+                <p className="text-note text-slate-500">{tr('The rules every agent follows, and the names of its tools, are added by ISL. The version in use now stays in the list.')}</p>
+                {!trial && <p className="text-note text-slate-500">{tr('To know whether they are better, try them on half of the runs: the ones with more accepted proposals stay.')}</p>}
                 <div className="flex flex-wrap gap-2">
                   <button type="submit" className="btn-primary" disabled={busy || !text.trim() || text === active.systemPrompt}>{tr('Save')}</button>
                   {!trial && <button type="button" className="btn-ghost" disabled={busy || !text.trim() || text === active.systemPrompt} onClick={tryIt}>{tr('Try them on half of the runs')}</button>}
@@ -53,19 +53,19 @@ export default function Instructions({ agent, onUpdate, toast }) {
             )}
             <ul className="space-y-2">
               {versions.map((v) => (
-                <li key={v.version} className="rounded-lg border border-ink-800 px-3 py-2 text-[12px]">
+                <li key={v.version} className="rounded-lg border border-ink-800 px-3 py-2 text-body">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <span className="text-slate-200">{tr('Version {n}', { n: v.version })}</span>
-                    {v.active && <span className="text-emerald-300">{tr('in use')}</span>}
-                    {trial?.after.version === v.version && <span className="text-sky-300">{tr('being tried')}</span>}
+                    {v.active && <span className="text-good">{tr('in use')}</span>}
+                    {trial?.after.version === v.version && <span className="text-info">{tr('being tried')}</span>}
                     <span className="text-slate-500">{v.by === 'isl' ? tr('comes with ISL') : v.from ? tr('from {name}', { name: v.from }) : tr('written here')} · {ago(v.createdAt)}</span>
-                    <span className="ml-auto flex gap-1.5">
+                    <span className="ml-auto flex gap-2">
                       <button type="button" className="btn-ghost" aria-expanded={read === v.version} onClick={() => setRead((r) => (r === v.version ? null : v.version))} aria-label={tr('Read version {n}', { n: v.version })}>{tr('Read')}</button>
                       {!v.active && <button type="button" className="btn-ghost" disabled={busy} onClick={() => restore(v)} aria-label={tr('Use version {n}', { n: v.version })}>{tr('Use this version')}</button>}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-500">{v.runs ? tr('Runs: {runs}. Proposals accepted: {accepted}, refused: {rejected}.', { runs: v.runs, accepted: v.accepted, rejected: v.rejected }) : tr('No run has used it yet.')}</p>
-                  {read === v.version && <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-ink-800 pt-2 font-mono text-[11px] leading-relaxed text-slate-400">{v.systemPrompt}{v.objective ? `\n\n${tr('Objective')}: ${v.objective}` : ''}</pre>}
+                  <p className="mt-0.5 text-note text-slate-500">{v.runs ? tr('Runs: {runs}. Proposals accepted: {accepted}, refused: {rejected}.', { runs: v.runs, accepted: v.accepted, rejected: v.rejected }) : tr('No run has used it yet.')}</p>
+                  {read === v.version && <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-ink-800 pt-2 font-mono text-note leading-relaxed text-slate-400">{v.systemPrompt}{v.objective ? `\n\n${tr('Objective')}: ${v.objective}` : ''}</pre>}
                 </li>
               ))}
             </ul>
@@ -85,10 +85,10 @@ function Trial({ trial, busy, onEnd }) {
     </div>
   );
   return (
-    <section className="space-y-2 rounded-lg border border-sky-500/30 px-3 py-2 text-[12px]" aria-label={tr('Instructions being tried')}>
+    <section className="space-y-2 rounded-lg border border-info px-3 py-2 text-body" aria-label={tr('Instructions being tried')}>
       <p className="text-slate-300">{tr('New instructions are being tried since {when}: half of the runs follow them.', { when: ago(trial.since) })}</p>
       <dl className="flex flex-wrap gap-3">{side(tr('New ones'), trial.after)}{side(tr('Those in use'), trial.before)}</dl>
-      <p className="text-[11px] text-slate-500">{tr('With {n} decisions on each side, the ones with more accepted proposals stay by themselves.', { n: trial.needed })}</p>
+      <p className="text-note text-slate-500">{tr('With {n} decisions on each side, the ones with more accepted proposals stay by themselves.', { n: trial.needed })}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-ghost" disabled={busy} onClick={() => onEnd('new')}>{tr('Keep the new ones')}</button>
         <button type="button" className="btn-ghost" disabled={busy} onClick={() => onEnd('old')}>{tr('Go back to the old ones')}</button>

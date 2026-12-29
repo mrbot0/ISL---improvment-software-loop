@@ -14,9 +14,9 @@ const MIN_ATTEMPTS = 3;
 
 /** Spelled out one by one: Tailwind only ships the classes it finds written in the source. */
 const SHADE = {
-  emerald: ['bg-emerald-500/20', 'bg-emerald-500/40', 'bg-emerald-500/70'],
-  amber: ['bg-amber-500/20', 'bg-amber-500/40', 'bg-amber-500/70'],
-  rose: ['bg-rose-500/20', 'bg-rose-500/40', 'bg-rose-500/70'],
+  good: ['bg-good-soft', 'bg-good-mid', 'bg-good-strong'],
+  warn: ['bg-warn-soft', 'bg-warn-mid', 'bg-warn-strong'],
+  bad: ['bg-bad-soft', 'bg-bad-mid', 'bg-bad-strong'],
 };
 
 /** Colour by land rate; intensity by how much evidence stands behind it. */
@@ -29,12 +29,12 @@ function cellStyle(cell) {
     };
   }
   const r = cell.landRate ?? 0;
-  const hue = r >= 0.6 ? 'emerald' : r >= 0.35 ? 'amber' : 'rose';
+  const hue = r >= 0.6 ? 'good' : r >= 0.35 ? 'warn' : 'bad';
   // 3 attempts → faint, 12+ → full. Evidence, not rate, drives how loudly a cell speaks.
   const strength = Math.min(1, cell.attempts / 12);
   const idx = strength > 0.66 ? 2 : strength > 0.33 ? 1 : 0;
   return {
-    className: `${SHADE[hue][idx]} text-slate-100`,
+    className: `${SHADE[hue][idx]} text-slate-200`,
     title: tr('{n} of {m} landed', { n: cell.landed, m: cell.attempts }),
   };
 }
@@ -61,7 +61,7 @@ export default function CompetenceHeatmap({ network, nameOf = (id) => id }) {
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] table-fixed border-separate border-spacing-0.5 text-[11px]">
+        <table className="w-full min-w-[520px] table-fixed border-separate border-spacing-0.5 text-note">
           <thead>
             <tr>
               <th scope="col" className="w-28 text-left font-normal text-slate-500">{tr('Agent')}</th>
@@ -90,7 +90,7 @@ export default function CompetenceHeatmap({ network, nameOf = (id) => id }) {
                         aria-label={said}
                         onClick={() => setPicked(isPicked ? null : { agent: row.agent, area })}
                         title={said}
-                        className={`h-6 w-full rounded-sm text-[10px] ${st.className} ${isPicked ? 'ring-1 ring-sky-400' : ''}`}
+                        className={`h-6 w-full rounded text-note ${st.className} ${isPicked ? 'ring-1 ring-info' : ''}`}
                       >
                         {c?.attempts ? (c.attempts < MIN_ATTEMPTS ? '·' : `${Math.round((c.landRate ?? 0) * 100)}`) : ''}
                       </button>
@@ -106,21 +106,21 @@ export default function CompetenceHeatmap({ network, nameOf = (id) => id }) {
         </table>
       </div>
 
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
-        <span><span className="mr-1 inline-block h-2 w-3 rounded-sm bg-emerald-500/70" />{tr('60% or more')}</span>
-        <span><span className="mr-1 inline-block h-2 w-3 rounded-sm bg-amber-500/70" />{tr('35 to 60%')}</span>
-        <span><span className="mr-1 inline-block h-2 w-3 rounded-sm bg-rose-500/70" />{tr('less than 35%')}</span>
-        <span><span className="mr-1 inline-block h-2 w-3 rounded-sm bg-slate-600/20" />{tr('fewer than {n} attempts, not judged', { n: MIN_ATTEMPTS })}</span>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-note text-slate-500">
+        <span><span className="mr-1 inline-block h-2 w-3 rounded bg-good" />{tr('60% or more')}</span>
+        <span><span className="mr-1 inline-block h-2 w-3 rounded bg-warn" />{tr('35 to 60%')}</span>
+        <span><span className="mr-1 inline-block h-2 w-3 rounded bg-bad" />{tr('less than 35%')}</span>
+        <span><span className="mr-1 inline-block h-2 w-3 rounded bg-slate-600/20" />{tr('fewer than {n} attempts, not judged', { n: MIN_ATTEMPTS })}</span>
         <span>{tr('The fainter the colour, the fewer the attempts.')}</span>
       </div>
 
       {picked && (
-        <div role="status" className="rounded-lg border border-ink-800 bg-ink-950/50 px-3 py-2 text-[12px]">
+        <div role="status" className="rounded-lg border border-ink-800 bg-ink-950/50 px-3 py-2 text-body">
           <p className="text-slate-300">{nameOf(picked.agent)} · {picked.area}</p>
           {cell?.attempts ? (
             <>
               <p className="mt-1 text-slate-400">{cell.attempts === 1 ? tr('{landed} landed / {failed} failed over 1 attempt', { landed: cell.landed, failed: cell.failed }) : tr('{landed} landed / {failed} failed over {n} attempts', { landed: cell.landed, failed: cell.failed, n: cell.attempts })}</p>
-              {cell.attempts < MIN_ATTEMPTS && <p className="text-amber-300">{tr('Too few attempts to draw a conclusion.')}</p>}
+              {cell.attempts < MIN_ATTEMPTS && <p className="text-warn">{tr('Too few attempts to draw a conclusion.')}</p>}
             </>
           ) : <p className="mt-1 text-slate-500">{tr('This agent has never attempted work in this area.')}</p>}
         </div>

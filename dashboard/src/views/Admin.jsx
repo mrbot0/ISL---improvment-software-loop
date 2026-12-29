@@ -49,7 +49,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
   const n = overview.data?.users;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Administration')} subtitle={tr('People, projects, data and the menu everybody sees.')} />
 
       {n && (
@@ -63,7 +63,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
 
       <div role="group" aria-label={tr('Sections')} className="flex gap-1 overflow-x-auto border-b border-ink-800 pb-2 sm:flex-wrap sm:overflow-visible">
         {mine.map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-[12px] ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-body ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>
             {tr(label)}
           </button>
         ))}
@@ -92,7 +92,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
 
 const Stat = ({ label, value, warn }) => (
   <div className="card p-3">
-    <dt className="text-[11px] text-slate-500">{label}</dt>
-    <dd className={`stat mt-1 ${warn ? 'text-amber-400' : 'text-white'}`}>{value}</dd>
+    <dt className="text-note text-slate-500">{label}</dt>
+    <dd className={`stat mt-1 ${warn ? 'text-warn' : 'text-white'}`}>{value}</dd>
   </div>
 );

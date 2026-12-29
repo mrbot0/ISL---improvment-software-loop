@@ -301,6 +301,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         <Topbar
           title={title}
           icon={page?.icon}
+          project={projects.active?.name}
           access={projects.access}
           wsStatus={wsStatus}
           repo={repo}
@@ -310,12 +311,12 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         />
 
         {wsStatus !== 'online' && (
-          <div role="status" className="flex items-center gap-2 border-b border-amber-900/50 bg-amber-950/30 px-5 py-1.5 text-[12px] text-amber-300">
+          <div role="status" className="flex items-center gap-2 border-b border-warn bg-warn-soft px-5 py-1.5 text-body text-warn">
             <Spinner /> {tr('Connection lost. Reconnecting…')}
           </div>
         )}
         {error && (
-          <div role="alert" className="flex items-center gap-2 border-b border-rose-900/60 bg-rose-950/40 px-5 py-1.5 text-[12px] text-rose-300">
+          <div role="alert" className="flex items-center gap-2 border-b border-bad bg-bad-soft px-5 py-1.5 text-body text-bad">
             {error}
             <button type="button" onClick={actions.refetch} className="underline hover:text-white">{tr('Retry')}</button>
           </div>
@@ -331,7 +332,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
               panel has its own boundary inside TabbedView, so a crash is still contained. */}
           <ErrorBoundary key={pageId}>
             {hidden || !page ? (
-              <div className="p-8 text-center text-[13px] text-slate-500">
+              <div className="p-8 text-center text-lead text-slate-500">
                 <p>{!pageOf(tabId) ? tr('There is no page at this address.') : tabId === 'admin' ? tr('This page is for who looks after ISL.') : !can(pageOf(tabId).tabs.find((t) => t.id === tabId)?.needs ?? 'project.read') ? tr('Your role in this project does not open this page.') : tr('This page is hidden by your administrator.')}</p>
                 {pages[0] && <button type="button" className="btn-ghost mt-3" onClick={() => go(pages[0].id)}>{tr('Go to {page}', { page: tr(pages[0].label) })}</button>}
               </div>
