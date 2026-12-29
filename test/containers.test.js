@@ -48,7 +48,7 @@ test('it is built, it starts, and the second machine goes on when the first one 
   fs.writeFileSync(path.join(home, 'env'), [`PORT=${port}`, `ISL_SECRET_KEY=${key}`, `ISL_DATABASE_KEY=${databases}`, `POSTGRES_PASSWORD=${password}`, 'ADMIN_EMAIL=admin@example.test', `ISL_PROJECTS=${path.join(home, 'projects')}`,
     'DEFAULT_PROJECT_PATH=/projects/shop', 'DEFAULT_PROJECT_NAME=Shop', 'ISL_MACHINE=first'].join('\n'));
 
-  await compose('up', '-d', '--build', '--wait');
+  await compose('up', '-d', '--build', '--wait').catch(async (err) => { throw new Error(`${err.message.slice(-2000)}\n${await compose('logs', '--tail', '60', 'isl').catch(() => '')}`); });
   assert.ok(await ready(port, 90), await compose('logs', 'isl'));
 
   // What is in the image: the program, and nothing of whoever built it.

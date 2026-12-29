@@ -2571,7 +2571,7 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | ISL stops and starts again on another machine, with nobody asking | PostgreSQL did not answer for twenty seconds. The log of that moment says it; a longer `ISL_TURN_S`, the same everywhere, waits more. |
 | A secret "closed with a key that is lost" | The key it was closed with is not here any more. Put it in `ISL_SECRET_KEY_BEFORE` and start again, or write the secret again. |
 | "is encrypted with another key", or "ISL_DATABASE_KEY is not written" | The databases were encrypted with a key that is not in `.env` any more. Put it back: nothing else opens them. |
-| "An encrypted database needs the package …" | It is optional, so an installation without it goes on. Run `npm install` in the folder of ISL. |
+| "An encrypted database needs the package …" | It is optional, so an installation without it goes on. Run `npm install` in the folder of ISL, with the file `.npmrc` that comes with it: without that, npm tries to compile it and leaves it out where there is no compiler. |
 | Webhook address "cannot be read" | `ISL_SECRET_KEY` or `secret.key` changed. Put the old one back, or add the webhook again. |
 | GitHub says a commit is "Unverified" | ISL signs the commits and GitHub does not know its key. Add the public key *For git* (Policy → Record) as a signing key of the account that pushes, or turn the signature off. |
 | The record does not reach a system | *Admin → Send the record* says what it answered. "Self-signed certificate" means that ISL does not know who made it: start it with `NODE_EXTRA_CA_CERTS`. |
