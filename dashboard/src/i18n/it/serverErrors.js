@@ -474,4 +474,5 @@ export default {
   'it was encrypted with another key: write it again': 'è stato cifrato con un’altra chiave: scrivilo di nuovo',
   '{0} is too short: use at least 16 characters': '{0} è troppo corta: servono almeno 16 caratteri',
   '{0} does not answer ({1})': '{0} non risponde ({1})', '{0} is in the vault, and ISL cannot read it: {1}': '{0} è nel vault, e ISL non riesce a leggerlo: {1}',
+  '{0} cannot be read: {1}': '{0} non si può leggere: {1}',
 };
