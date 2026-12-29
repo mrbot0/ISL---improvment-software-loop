@@ -19,8 +19,8 @@ const OpenIt = ({ url, className = 'btn-ghost', children }) => (
 
 /** Next to a change: start it and open it. The same change has one preview, whoever asked for it. */
 export function Preview({ commit }) {
-  const { can } = useRights();
-  return can('code.read') ? <Start commit={commit} /> : null;
+  const { known } = useRights();
+  return known('code.read') ? <Start commit={commit} /> : null;
 }
 
 function Start({ commit }) {
@@ -44,8 +44,8 @@ function Start({ commit }) {
 
 /** The changes that are running now. Nothing to show, nothing on the page. */
 export function OpenPreviews() {
-  const { can } = useRights();
-  return can('code.read') ? <Running mayClose={can('loop.run')} /> : null;
+  const { can, known } = useRights();
+  return known('code.read') ? <Running mayClose={can('loop.run')} /> : null;
 }
 
 function Running({ mayClose }) {

@@ -24,7 +24,7 @@ export default function Security({ toast }) {
     () => api.managers().then((j) => (j?.briefs || []).find((m) => m.name === 'Risk') || { gateFindings: [], gateVetoes: 0, stats: {} }),
     { interval: SAFETY_NET_MS },
   );
-  const { can } = useRights();
+  const { known } = useRights();
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <PageHeader title={tr('Security')} subtitle={tr('Every change is checked before it is saved. A dangerous one is refused, whatever its score.')} />
@@ -63,7 +63,7 @@ export default function Security({ toast }) {
           );
         }}
       </Resource>
-      {can('code.read') && <Injections toast={toast} />}
+      {known('code.read') && <Injections toast={toast} />}
       <TrialAttacks toast={toast} />
       <Dependencies toast={toast} />
     </div>
