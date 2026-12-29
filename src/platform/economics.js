@@ -21,31 +21,37 @@ const two = (n) => Math.round(n * 100) / 100;
 /** The hours a person would have needed for one change. */
 export const hoursOf = (additions, f) => Math.min(f.mostHours, f.minutesPerChange / 60 + (additions || 0) / f.linesPerHour);
 
-/** Days for a short period, weeks for a long one: enough points to see a line, few enough to read them. */
-function stretches(days, now) {
-  const step = days <= 14 ? DAY : 7 * DAY;
-  const n = Math.ceil((days * DAY) / step);
-  return Array.from({ length: n }, (_, i) => ({ from: now - (n - i) * step, to: now - (n - i - 1) * step }));
+/**
+ * Days for a short period, about a week for a long one: enough points to see a line, few enough to read them. All of the
+ * same length: a last week of two days would look like a fall.
+ */
+function stretches({ since, until }) {
+  const days = (until - since) / DAY;
+  const n = Math.max(1, Math.round(days <= 14 ? days : days / 7));
+  const step = (until - since) / n;
+  return Array.from({ length: n }, (_, i) => ({ from: since + i * step, to: since + (i + 1) * step }));
 }
 
 const spendOf = (() => {
-  const read = pdb.prepare(`SELECT project_id, provider, model, ts, prompt_tokens, eval_tokens, ms FROM model_usage WHERE ts >= ? AND project_id = ?`);
-  return (projectId, since, rates, machineHourly) => read.all(since, projectId).map((u) => {
+  const read = pdb.prepare(`SELECT project_id, provider, model, ts, prompt_tokens, eval_tokens, ms FROM model_usage WHERE ts >= ? AND ts < ? AND project_id = ?`);
+  return (projectId, since, until, rates, machineHourly) => read.all(since, until, projectId).map((u) => {
     const priced = costOf(u, rates);
     const own = u.provider === 'ollama' && !remoteHostOf(u.model);
     return { ts: u.ts, cost: (priced ?? 0) + (own ? (u.ms / 3_600_000) * machineHourly : 0), unpriced: priced === null && !own };
   });
 })();
 
-function readProject(db, { since, spans, f, rates, projectId }) {
+/** The figures of a period and, for the comparison, those of as much time before it. */
+function readProject(db, { since, until, spans, f, rates, projectId }) {
+  const from = since - (until - since);
   const all = (sql, ...args) => { try { return db.prepare(sql).all(...args); } catch { return []; } }; // a project not opened since the last update may miss a table
-  const changes = all(`SELECT additions, rolled_back AS undone, COALESCE(finished_at, started_at) AS ts FROM iterations WHERE ${LANDED} AND COALESCE(finished_at, started_at) >= ?`, since);
-  const runs = all('SELECT COUNT(*) AS n FROM iterations WHERE started_at >= ? AND status != ?', since, 'running')[0]?.n ?? 0;
-  const reviews = all("SELECT decided_at AS ts FROM review_queue WHERE status IN ('approved', 'rejected') AND decided_at >= ?", since);
-  const health = all('SELECT ts, score FROM health_snapshots ORDER BY id');
-  const debt = all('SELECT ts, minutes, lines FROM debt_snapshots ORDER BY id DESC LIMIT 1')[0];
+  const changes = all(`SELECT additions, rolled_back AS undone, COALESCE(finished_at, started_at) AS ts FROM iterations WHERE ${LANDED} AND COALESCE(finished_at, started_at) >= ? AND COALESCE(finished_at, started_at) < ?`, from, until);
+  const runs = all('SELECT COUNT(*) AS n FROM iterations WHERE started_at >= ? AND started_at < ? AND status != ?', since, until, 'running')[0]?.n ?? 0;
+  const reviews = all("SELECT decided_at AS ts FROM review_queue WHERE status IN ('approved', 'rejected') AND decided_at >= ? AND decided_at < ?", from, until);
+  const health = all('SELECT ts, score FROM health_snapshots WHERE ts <= ? ORDER BY id', until);
+  const debt = all('SELECT ts, minutes, lines FROM debt_snapshots WHERE ts <= ? ORDER BY id DESC LIMIT 1', until)[0];
   const debtBefore = all('SELECT minutes FROM debt_snapshots WHERE ts <= ? ORDER BY id DESC LIMIT 1', since)[0];
-  const spend = spendOf(projectId, since, rates, f.machineHourly);
+  const spend = spendOf(projectId, from, until, rates, f.machineHourly);
   const scoreAt = (t) => health.findLast((h) => h.ts <= t)?.score ?? null;
 
   const between = (list, s) => list.filter((x) => x.ts >= s.from && x.ts < s.to);
@@ -55,11 +61,12 @@ function readProject(db, { since, spans, f, rates, projectId }) {
     const reviewed = (r.length * f.reviewMinutes) / 60;
     return { landed: kept.length, undone: c.length - kept.length, saved, reviewed, hours: saved - reviewed, value: (saved - reviewed) * f.hourly, cost: s.reduce((n, x) => n + x.cost, 0) };
   };
+  const during = (s) => count(between(changes, s), between(reviews, s), between(spend, s));
   return {
-    ...count(changes, reviews, spend), runs, unpriced: spend.filter((s) => s.unpriced).length,
+    ...during({ from: since, to: until }), before: during({ from, to: since }), runs, unpriced: spend.filter((s) => s.unpriced && s.ts >= since).length,
     health: health.at(-1)?.score ?? null, healthBefore: scoreAt(since),
     debt: debt ? { minutes: debt.minutes, before: debtBefore?.minutes ?? null, money: Math.round((debt.minutes / 60) * f.hourly), letter: letterOf(debt.minutes, debt.lines, f.minutesPerLine), at: debt.ts } : null,
-    spans: spans.map((s) => ({ ...count(between(changes, s), between(reviews, s), between(spend, s)), health: scoreAt(s.to) })),
+    spans: spans.map((s) => ({ ...during(s), health: scoreAt(s.to) })),
   };
 }
 
@@ -75,28 +82,27 @@ const shown = (o) => ({
   undoneShare: share(o.undone, o.landed + o.undone),
 });
 
-/** @param {object} user only the projects they may look at  @param {{days?: number}} o */
-export function portfolio(user, { days = 30, now = Date.now() } = {}) {
+/** @param {object} user only the projects they may look at  @param {{ since: number, until: number }} during */
+export function portfolio(user, { since, until }) {
   const f = companyFigures();
   const rates = getRates();
-  const span = Math.min(365, Math.max(1, Math.floor(Number(days)) || 30));
-  const spans = stretches(span, now);
-  const since = now - span * DAY;
+  const spans = stretches({ since, until });
   const unread = [];
   const projects = listProjects().filter((p) => can(p.id, user, 'project.read')).flatMap((p) => {
     const db = openReadOnly(p.id);
     if (!db) { unread.push({ id: p.id, name: p.name }); return []; }
-    try { return [{ id: p.id, name: p.name, color: p.color ?? null, ...readProject(db, { since, spans, f, rates, projectId: p.id }) }]; } finally { db.close(); }
+    try { return [{ id: p.id, name: p.name, color: p.color ?? null, ...readProject(db, { since, until, spans, f, rates, projectId: p.id }) }]; } finally { db.close(); }
   });
   const owed = projects.filter((p) => p.debt);
   return {
-    days: span, currency: f.currency, figures: f, unread,
+    since, until, currency: f.currency, figures: f, unread,
+    before: shown(summed(projects.map((p) => p.before))),
     totals: {
       ...shown(summed(projects)), runs: projects.reduce((n, p) => n + p.runs, 0), unpriced: projects.reduce((n, p) => n + p.unpriced, 0),
       health: average(projects.map((p) => p.health)),
       debt: owed.length ? { minutes: owed.reduce((n, p) => n + p.debt.minutes, 0), money: owed.reduce((n, p) => n + p.debt.money, 0), projects: owed.length } : null,
     },
     over: spans.map((s, i) => ({ from: Math.round(s.from), to: Math.round(s.to), ...shown(summed(projects.map((p) => p.spans[i]))), health: average(projects.map((p) => p.spans[i].health)) })),
-    projects: projects.map(({ spans: own, ...p }) => ({ ...shown(p), over: own.map((s) => ({ landed: s.landed, health: s.health })) })).sort((a, b) => b.value - a.value),
+    projects: projects.map(({ spans: own, before: _before, ...p }) => ({ ...shown(p), over: own.map((s) => ({ landed: s.landed, health: s.health })) })).sort((a, b) => b.value - a.value),
   };
 }

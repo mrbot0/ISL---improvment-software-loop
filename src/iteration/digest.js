@@ -2,6 +2,7 @@ import { listIterations } from '../db_iteration.js';
 import { healthReport } from './healthIndex.js';
 import { getLastDependencyScan } from '../deploy/depScan.js';
 import { db, getAllManagerBriefs } from '../db.js';
+import { upToNow } from '../platform/limits.js';
 
 /**
  * DIGEST REPORTS (ISL_IMPROVE "New high-value functions", P1).
@@ -16,10 +17,7 @@ import { db, getAllManagerBriefs } from '../db.js';
 
 const HOUR = 3_600_000;
 
-function windowIterations(since) {
-  // Look back over plenty of rows, then keep those that finished (or at least started) in-window.
-  return listIterations(400).filter((i) => (i.finishedAt || i.startedAt || 0) >= since);
-}
+const windowIterations = (since, until) => listIterations(2000, undefined, { since, until });
 
 function bucket(iters) {
   const is = (i, ...s) => s.includes(i.status);
@@ -46,8 +44,8 @@ function sum(iters, key) {
 }
 
 /** Compose the digest for a window (default 24h). Deterministic; never throws on missing data. */
-export function buildDigest({ hours = 24, since = Date.now() - hours * HOUR } = {}) {
-  const iters = windowIterations(since);
+export function buildDigest({ until = upToNow(), hours = 24, since = until - hours * HOUR, before = false } = {}) {
+  const iters = windowIterations(since, until);
   const b = bucket(iters);
   const finished = iters.filter((i) => i.status !== 'running');
 
@@ -74,7 +72,7 @@ export function buildDigest({ hours = 24, since = Date.now() - hours * HOUR } = 
 
   let health = null;
   try {
-    const h = healthReport({ since, limit: 500 });
+    const h = healthReport({ since, until, limit: 500 });
     health = { score: h.score, delta: h.delta, testRatio: h.components?.testRatio ?? null };
   } catch { /* no snapshots */ }
 
@@ -90,7 +88,8 @@ export function buildDigest({ hours = 24, since = Date.now() - hours * HOUR } = 
 
   return {
     generatedAt: Date.now(),
-    window: { hours, since },
+    window: { hours, since, until },
+    ...(before && { before: inShort(since - (until - since), since) }),
     counts: {
       total: iters.length,
       committed: b.committed.length,
@@ -108,6 +107,19 @@ export function buildDigest({ hours = 24, since = Date.now() - hours * HOUR } = 
     dependencies,
     gate,
     headline: headline({ counts: { committed: b.committed.length }, totals, landRate, health, hours, dependencies, gate }),
+  };
+}
+
+/** The same figures for the stretch of time before, to say whether they went up or down. */
+function inShort(since, until) {
+  const iters = windowIterations(since, until);
+  const b = bucket(iters);
+  const finished = iters.filter((i) => i.status !== 'running');
+  const scores = b.committed.map((i) => i.scores?.total).filter((n) => n != null);
+  return {
+    total: iters.length, committed: b.committed.length, blocked: b.blocked.length, early: b.interrupted.length + b.errored.length,
+    landRate: finished.length ? Math.round((b.committed.length / finished.length) * 100) : null,
+    avgScore: scores.length ? Math.round(scores.reduce((x, y) => x + y, 0) / scores.length) : null,
   };
 }
 

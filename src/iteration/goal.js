@@ -34,6 +34,9 @@ export function goalProgress(goal = getSetting('projectGoal', null)) {
   return { measure: goal.measure, unit, start, target, now: at, reached, pct: reached ? 100 : way ? Math.min(99, Math.max(0, Math.round((done / way) * 100))) : 0 };
 }
 
+/** The health to reach, when that is what the objective of the project is measured by. */
+export const healthGoal = (goal = getSetting('projectGoal', null)) => (goal?.measure === 'health' ? goal.target : null);
+
 export const goalAnswer = (goal = getSetting('projectGoal', null)) => ({
   ...(goal || { text: '', area: '' }), areas: projectAreas(), progress: goalProgress(goal),
   measures: Object.entries(MEASURES).map(([key, m]) => ({ key, unit: m.unit, less: m.less, now: now(key) })),

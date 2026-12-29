@@ -79,6 +79,27 @@ describe('one run', () => {
     api.contractDiff = vi.fn(async () => ({ ok: true, diff: { breaking: [{ kind: 'route-removed', subject: 'GET /x' }], behavioural: [], additive: [], worst: 'breaking' } }));
   });
 
+  it('shows the runs of one day, for who comes from a point of a chart, and all of them again', async () => {
+    location.hash = '#/iterations?on=2026-12-03';
+    view();
+    const [start, end] = [new Date(2026, 11, 3).getTime(), new Date(2026, 11, 4).getTime()];
+    await waitFor(() => expect(api.iterations).toHaveBeenCalledWith(250, undefined, { from: start, to: end }));
+    expect(await screen.findByText(/^Ended on /)).toBeTruthy();
+    api.iterations.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all the days' }));
+    await waitFor(() => expect(api.iterations).toHaveBeenCalledWith(250, undefined, null));
+    expect(location.hash).toBe('#/iterations');
+    expect(screen.queryByText(/^Ended on /)).toBeNull();
+  });
+
+  it('says that nothing ended that day, instead of asking for a first run', async () => {
+    location.hash = '#/iterations?on=2026-12-03';
+    api.iterations = vi.fn(async () => []);
+    view();
+    expect(await screen.findByText('No run ended that day')).toBeTruthy();
+    location.hash = '';
+  });
+
   it('says whether this was tried before and how it went, and opens that run', async () => {
     view();
     const section = (await screen.findByRole('heading', { name: 'Similar past changes' })).closest('section');

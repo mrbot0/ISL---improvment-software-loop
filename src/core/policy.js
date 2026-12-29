@@ -1,6 +1,7 @@
 import { getSetting, setSetting } from '../db.js';
 import { covers } from './governance.js';
 import { companyRules } from './companyRules.js';
+import { ACTIVE_PROJECT_ID } from '../config.js';
 import { audit } from '../platform/platformDb.js';
 
 const MAX_APPROVALS = 10;
@@ -126,7 +127,7 @@ export function setPolicy(doc, actor = 'system') {
     updatedBy: actor,
   };
   setSetting(KEY, next);
-  audit('policy.updated', { actor, detail: { version: next.version, rules: next.rules.length, enabled: !!next.enabled } });
+  audit('policy.updated', { actor, target: ACTIVE_PROJECT_ID, detail: { version: next.version, rules: next.rules.length, enabled: !!next.enabled } });
   return next;
 }
 

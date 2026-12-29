@@ -1,5 +1,5 @@
 import {
-  ownQualityGates, setQualityGates,
+  ownQualityGates, scoreBar, setQualityGates,
   getProtectedPaths, setProtectedPaths, protectedPathsSaved, protectedViolations,
   scanRepoSecrets,
 } from '../../core/governance.js';
@@ -17,7 +17,7 @@ import { accessOf, can, giveRole, listGroupRoles, listProjectRoles, listRoles, p
 import { hasRight } from '../rights.js';
 import { getUser, listUsers } from '../users.js';
 import { getPolicy, setPolicy, validatePolicy, simulate, OUTCOMES, CONDITIONS } from '../../core/policy.js';
-import { budgetState, costOf, setBudget, getRates, setRates, usageBreakdown, efficiency } from '../../core/costMeter.js';
+import { budgetState, costOf, setBudget, getRates, setRates, usageBreakdown, usageDuring, efficiency } from '../../core/costMeter.js';
 import { buildGoldenSet, getGoldenSet, scoreConfig, compareConfigs } from '../../core/evalHarness.js';
 import { getChangeBudget } from '../../iteration/changeBudget.js';
 import { healthReport } from '../../iteration/healthIndex.js';
@@ -26,6 +26,7 @@ import { projectAreas } from '../../context/contextAgent.js';
 import { loopAgents } from '../../agents/specialists.js';
 import { ACTIVE_PROJECT_ID, llm, ollama } from '../../config.js';
 import { db } from '../../db.js';
+import { getKpi } from '../../db_iteration.js';
 import { emit } from '../../bus.js';
 import { insideHosts, setInsideHosts } from '../../core/outbound.js';
 import { KINDS, mailServer, setMailServer } from '../../connect/channels.js';
@@ -35,7 +36,7 @@ import { gone } from '../undo.js';
 import { dismissInjection, listInjections } from '../../core/untrusted.js';
 import { remoteByDefault } from '../../core/modelPlace.js';
 import { sealToFile } from '../archive.js';
-import { listLimit, pageAsked, sinceDays } from '../limits.js';
+import { listLimit, pageAsked, periodAsked, periodBefore, upToNow } from '../limits.js';
 import { requireRight } from '../authMiddleware.js';
 
 /** A denominator that fails must not take the whole cost report with it. */
@@ -46,7 +47,7 @@ const landedSince = (since) =>
 
 /** How much the health score moved since then: from the last snapshot before it, or the first one after. */
 function healthMoveSince(since) {
-  const from = db.prepare('SELECT score FROM health_snapshots WHERE ts < ? ORDER BY id DESC LIMIT 1').get(since)
+  const from = db.prepare('SELECT score FROM health_snapshots WHERE ts < ? ORDER BY ts DESC, id DESC LIMIT 1').get(since)
     || db.prepare('SELECT score FROM health_snapshots WHERE ts >= ? ORDER BY id LIMIT 1').get(since);
   return from ? healthReport({ limit: 1 }).score - from.score : 0;
 }
@@ -88,10 +89,10 @@ export function announceRuleChanges(req, res, next) {
 
 export function mountGovernanceRoutes(app, { wrap }) {
   // Quality gates — the organisation's bar for a change, independent of any model's opinion.
-  app.get('/api/governance/gates', wrap((_req, res) => res.json({ ...ownQualityGates(), company: companyRules().gates })));
+  app.get('/api/governance/gates', wrap((_req, res) => res.json({ ...ownQualityGates(), company: companyRules().gates, bar: scoreBar(getKpi().rollback_threshold ?? 60).min }))); // `bar`: the score a run must reach, whoever asks for it
   app.post('/api/governance/gates', wrap((req, res) => {
     const gates = setQualityGates(req.body || {});
-    audit('governance.gates_changed', { actor: actorOf(req), detail: gates });
+    audit('governance.gates_changed', { actor: actorOf(req), target: ACTIVE_PROJECT_ID, detail: gates });
     res.json({ ...gates, company: companyRules().gates });
   }));
 
@@ -102,7 +103,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
     const { paths } = req.body || {};
     if (paths !== null && !Array.isArray(paths)) return res.status(400).json({ error: 'paths must be a list, or null to go back to the built-in one' });
     const now = { paths: setProtectedPaths(paths), saved: protectedPathsSaved() };
-    audit('governance.protected_paths_changed', { actor: actorOf(req), detail: now });
+    audit('governance.protected_paths_changed', { actor: actorOf(req), target: ACTIVE_PROJECT_ID, detail: now });
     res.json({ ...now, company: companyRules().protectedPaths });
   }));
   app.post('/api/governance/protected/check', wrap((req, res) => {
@@ -305,19 +306,21 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.get('/api/governance/cost', wrap((req, res) => {
     const state = budgetState();
     // The limits count from the start of the day or of the month; the charts can look further back.
-    const since = sinceDays(req.query?.days);
+    const during = periodAsked(req.query) ?? { since: state.since, until: upToNow() };
     // The two numbers a sponsor asks for. Tokens, changes and health all count from the start of the period.
     const landed = safeCount(() => landedSince(state.since));
     const health = safeCount(() => healthMoveSince(state.since));
     res.json({
       state,
+      used: usageDuring(during),
+      before: usageDuring(periodBefore(during)),
       // The limits the company set for whoever asks, with their groups, and for this project.
       limits: { yours: limitsOf(req.user?.id).map((l) => withUse(l, costOf)), project: limitsIn(ACTIVE_PROJECT_ID).map((l) => withUse(l, costOf)) },
       rates: getRates(),
       mayChangeRates: mayChangeRates(req),
       breakdown: {
-        byPurpose: usageBreakdown({ groupBy: 'purpose', since }),
-        byModel: usageBreakdown({ groupBy: 'model', since }),
+        byPurpose: usageBreakdown({ groupBy: 'purpose', ...during }),
+        byModel: usageBreakdown({ groupBy: 'model', ...during }),
       },
       efficiency: efficiency({ landedChanges: landed, healthDelta: health }),
     });

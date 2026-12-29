@@ -5,7 +5,8 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { getLocale, t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { Panel, TONE_TEXT, num, took, tone } from '../metrics/parts.jsx';
-import Period, { usePeriod } from '../Period.jsx';
+import Period from '../Period.jsx';
+import { usePeriod } from '../period.js';
 import { Resource } from '../Resource.jsx';
 import Chips from '../runs/Chips.jsx';
 import Table from '../table/Table.jsx';
@@ -24,8 +25,8 @@ const best = (models, value, wins) => {
 
 /** The models on the same kind of work: how much of it is kept, how long it takes, what it costs. */
 export default function ModelCompare() {
-  const [days] = usePeriod();
-  const res = useResource(`models-compare:${days}`, () => api.compareModels(days), { interval: SAFETY_NET_MS, keep: true });
+  const [period] = usePeriod();
+  const res = useResource(`models-compare:${period.key}`, () => api.compareModels(period.query), { interval: SAFETY_NET_MS, keep: true });
   return (
     <Panel title={tr('Models side by side')} note={tr('on the same kind of work, in this project')}>
       <div className="mb-3"><Period /></div>

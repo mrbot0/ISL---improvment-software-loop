@@ -282,6 +282,7 @@ const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 
 const day = (v) => (typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? v : null);
 const hour = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
 const COLUMN = /^[a-z][\w.-]{0,40}$/i;
+const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const columnsIn = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && COLUMN.test(x)))].slice(0, 60) : undefined);
 /** Only what is there and has the right shape: what is left out means "as the page has it". */
 const tableOf = (t) => Object.fromEntries(Object.entries({
@@ -310,7 +311,8 @@ const PREF_SCHEMA = {
   // How each table is arranged: order of the rows, columns hidden, moved, widened or kept in sight, groups.
   tables: (v) => (v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter(([k, t]) => COLUMN.test(k) && t && typeof t === 'object').slice(-80).map(([k, t]) => [k, tableOf(t)])) : null),
-  period: (v) => ([7, 30, 90].includes(v) ? v : null),
+  // The last so many days, or two dates that somebody chose.
+  period: (v) => ([7, 30, 90].includes(v) ? v : DATE.test(v?.from) && DATE.test(v?.to) && v.from <= v.to ? { from: v.from, to: v.to } : null),
   foldLines: (v) => (typeof v === 'boolean' ? v : null), // in the editor
   // When this person last looked at each project, to tell them what has changed since.
   seen: (v) => (v && typeof v === 'object' && !Array.isArray(v)

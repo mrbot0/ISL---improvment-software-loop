@@ -1,4 +1,5 @@
 import { getLocale } from '../i18n.js';
+import { known, stretchesOf } from './charts/scale.js';
 
 /** A file made here, offered to the browser as a download. */
 export function saveFile(name, content, type = 'text/plain;charset=utf-8') {
@@ -33,10 +34,10 @@ function resolver() {
 
 /**
  * The image of a chart, drawn again from its figures: a picture of the page would have its fonts cut and no title.
- * @param {{ kind: 'lines'|'bars', title: string, rows: object[], series?: object[], max?: number, ends?: string[] }} chart
+ * @param {{ kind: 'lines'|'bars', title: string, rows: object[], series?: object[], max?: number, ticks?: number[], places?: number[], names?: object[], goal?: object, format?: Function }} chart
  * @returns {{ svg: string, width: number, height: number }}
  */
-export function chartImage({ kind, title, rows, series = [], max, ends }, colourOf) {
+export function chartImage({ kind, title, rows, series = [], max, ticks = [], places = [], names = [], goal, format }, colourOf) {
   const colours = resolver();
   try {
     const [paper, ink, soft, line] = ['--ink-900', '--content-strong', '--slate-400', '--ink-700'].map((v) => colours.of(`rgb(var(${v}))`));
@@ -48,12 +49,18 @@ export function chartImage({ kind, title, rows, series = [], max, ends }, colour
     let height;
     if (kind === 'lines') {
       height = 460;
-      const top = max ?? Math.max(1, ...rows.flatMap((r) => series.map((s) => Number(r[s.key]) || 0)));
-      const x = (i) => 60 + (rows.length < 2 ? 435 : (i / (rows.length - 1)) * 870);
-      const y = (v) => 380 - (Math.min(top, Math.max(0, Number(v) || 0)) / top) * 300;
-      body += [0, 0.5, 1].map((f) => `<line x1="60" x2="930" y1="${y(top * f)}" y2="${y(top * f)}" stroke="${line}"/>${text(52, y(top * f) + 5, show(top * f), { anchor: 'end', size: 12 })}`).join('');
-      body += series.map((s) => `<polyline fill="none" stroke="${paint(s.accent)}" stroke-width="2.5" points="${rows.map((r, i) => `${x(i)},${y(r[s.key])}`).join(' ')}"/>`).join('');
-      if (ends) body += text(60, 406, ends[0], { size: 12 }) + (rows.length > 1 ? text(930, 406, ends[1], { size: 12, anchor: 'end' }) : '');
+      const left = 24 + 8 * Math.max(...ticks.map((v) => format(v).length));
+      const x = (i) => left + places[i] * (930 - left);
+      const y = (v) => 380 - (Math.min(max, Math.max(0, v)) / max) * 300;
+      body += ticks.map((v) => `<line x1="${left}" x2="930" y1="${y(v)}" y2="${y(v)}" stroke="${line}"/>${text(left - 8, y(v) + 4, format(v), { anchor: 'end', size: 12 })}`).join('');
+      if (goal) body += `<line x1="${left}" x2="930" y1="${y(goal.value)}" y2="${y(goal.value)}" stroke="${ink}" stroke-dasharray="6 4"/>${text(930, y(goal.value) - 6, `${goal.label}: ${format(goal.value)}`, { anchor: 'end', size: 12, fill: ink })}`;
+      body += series.flatMap((s) => {
+        const values = rows.map((r) => known(r[s.key]));
+        return stretchesOf(values).map((part) => (part.length > 1
+          ? `<polyline fill="none" stroke="${paint(s.accent)}" stroke-width="2.5" points="${part.map((i) => `${x(i)},${y(values[i])}`).join(' ')}"/>`
+          : `<circle cx="${x(part[0])}" cy="${y(values[part[0]])}" r="4" fill="${paint(s.accent)}"/>`));
+      }).join('');
+      body += names.map((n) => text(x(n.i), 402, n.text, { size: 12, anchor: rows.length < 2 ? 'middle' : n.i === 0 ? 'start' : n.last ? 'end' : 'middle' })).join('');
       body += series.map((s, i) => `<rect x="${60 + i * 220}" y="426" width="12" height="12" fill="${paint(s.accent)}"/>${text(78 + i * 220, 437, s.label || s.key, { size: 13 })}`).join('');
     } else {
       height = 80 + rows.length * 34;

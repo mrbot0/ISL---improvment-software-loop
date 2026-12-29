@@ -3,9 +3,10 @@ import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { AreaChart, Kpi } from '../components/charts.jsx';
-import { Panel, TONE_PILL, TONE_TEXT, num, tone, when } from '../components/metrics/parts.jsx';
+import { Panel, TONE_PILL, TONE_TEXT, num, tone } from '../components/metrics/parts.jsx';
 import { LETTER, cash, hours, time } from '../components/metrics/worth.js';
-import Period, { usePeriod } from '../components/Period.jsx';
+import Period from '../components/Period.jsx';
+import { stretch, usePeriod } from '../components/period.js';
 import { Resource } from '../components/Resource.jsx';
 import Table from '../components/table/Table.jsx';
 import { useAction, useDraft } from '../components/rules/hooks.js';
@@ -13,7 +14,6 @@ import { Field, SaveButton } from '../components/rules/parts.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 
-const day = (ts) => when(ts, { day: 'numeric', month: 'short' });
 
 /**
  * What ISL gave back, in every project the person may see, and what it cost.
@@ -22,11 +22,11 @@ const day = (ts) => when(ts, { day: 'numeric', month: 'short' });
  * looks after ISL can put the figures of the company in the place of the usual ones.
  */
 export default function Returns({ toast }) {
-  const [days] = usePeriod();
-  const res = useResource(`economics:${days}`, () => api.economics(days), { interval: SAFETY_NET_MS, keep: true });
+  const [period] = usePeriod();
+  const res = useResource(`economics:${period.key}`, () => api.economics(period.query), { interval: SAFETY_NET_MS, keep: true });
   return (
     <div className="page">
-      <PageHeader title={tr('Economic return')} subtitle={tr('What the changes ISL kept would have cost by hand, and what they cost instead, in every project you can see.')}><Period /></PageHeader>
+      <PageHeader title={tr('Economic return')} subtitle={tr('What the changes ISL kept would have cost by hand, and what they cost instead, in every project you can see.')}><Period compared /></PageHeader>
       <Resource {...res} rows={5} isEmpty={(d) => !d?.projects?.length} emptyIcon="chart" emptyTitle={tr('No project has worked yet')} emptyHint={tr('Open a project and start a run: the figures appear here.')}>
         {(d) => (
           <>
@@ -43,35 +43,34 @@ export default function Returns({ toast }) {
 function InAll({ d }) {
   const s = d.totals;
   const line = d.over.map((o) => ({ ...o, value: Math.max(0, o.value) }));
-  const scored = d.over.filter((o) => o.health != null);
-  const ends = [day(d.over[0].from), day(d.over.at(-1).to)];
+  const measured = d.over.filter((o) => o.health != null).length;
+  const was = d.before;
+  const money = (v) => cash(v, d.currency);
+  const at = (o) => stretch(o.from, o.to);
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={tr('Hours saved, estimated')} value={hours(s.hours)} sub={s.landed === 1 ? tr('1 change kept') : tr('{n} changes kept', { n: num(s.landed) })} accent={s.hours > 0 ? 'good' : 'slate'} icon="clock" />
-        <Kpi label={tr('What they are worth')} value={cash(s.value, d.currency)} sub={tr('at {money} an hour', { money: cash(d.figures.hourly, d.currency) })} icon="chart" />
-        <Kpi label={tr('What they cost')} value={cash(s.cost, d.currency)} sub={s.costPerChange == null ? tr('no change was kept') : tr('{money} for each change', { money: cash(s.costPerChange, d.currency) })} icon="cost" />
-        <Kpi label={tr('Changes undone later')} value={s.undoneShare == null ? '—' : `${s.undoneShare}%`} sub={tr('{n} of {m}', { n: num(s.undone), m: num(s.undone + s.landed) })} accent={s.undoneShare > 10 ? 'warn' : 'slate'} icon="undo" />
+        <Kpi label={tr('Hours saved, estimated')} value={hours(s.hours)} sub={s.landed === 1 ? tr('1 change kept') : tr('{n} changes kept', { n: num(s.landed) })} accent={s.hours > 0 ? 'good' : 'slate'} icon="clock" change={{ now: s.hours, before: was.hours, better: 'up', format: hours }} />
+        <Kpi label={tr('What they are worth')} value={cash(s.value, d.currency)} sub={tr('at {money} an hour', { money: cash(d.figures.hourly, d.currency) })} icon="chart" change={{ now: s.value, before: was.value, better: 'up', format: money }} />
+        <Kpi label={tr('What they cost')} value={cash(s.cost, d.currency)} sub={s.costPerChange == null ? tr('no change was kept') : tr('{money} for each change', { money: cash(s.costPerChange, d.currency) })} icon="cost" change={{ now: s.cost, before: was.cost, format: money }} />
+        <Kpi label={tr('Changes undone later')} value={s.undoneShare == null ? '—' : `${s.undoneShare}%`} sub={tr('{n} of {m}', { n: num(s.undone), m: num(s.undone + s.landed) })} accent={s.undoneShare > 10 ? 'warn' : 'slate'} icon="undo" change={{ now: s.undoneShare, before: was.undoneShare, better: 'down', points: true, format: (v) => `${num(v)}%` }} />
       </div>
       {s.back != null && s.back > 0 && <p className="text-body text-slate-400">{tr('For each {one} spent on the models, work worth {back} came back.', { one: cash(1, d.currency), back: cash(s.back, d.currency) })}</p>}
       {s.unpriced > 0 && <p className="text-body text-warn">{s.unpriced === 1 ? tr('1 call went to a paid model without a price: its cost is missing here.') : tr('{n} calls went to paid models without a price: their cost is missing here.', { n: num(s.unpriced) })} <a className="underline" href="#/governance">{tr('Set the prices')}</a></p>}
       {d.unread.length > 0 && <p className="text-body text-slate-500">{tr('Never opened, so not counted: {names}', { names: d.unread.map((p) => p.name).join(', ') })}</p>}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={tr('Worth and cost over time')}>
-          <AreaChart label={tr('Worth and cost over time')} data={line} series={[{ key: 'value', accent: 'good', label: tr('Worth') }, { key: 'cost', accent: 'warn', label: tr('Cost') }]} ends={ends} />
-          <p className="mt-2 flex gap-4 text-note text-slate-400"><Key accent="bg-good">{tr('Worth')}</Key><Key accent="bg-warn">{tr('Cost')}</Key></p>
+          <AreaChart label={tr('Worth and cost over time')} data={line} series={[{ key: 'value', accent: 'good', label: tr('Worth') }, { key: 'cost', accent: 'warn', label: tr('Cost') }]} at={at} format={money} />
         </Panel>
         <Panel title={tr('Quality over time')} note={tr('average of the projects')}>
-          {scored.length > 1
-            ? <AreaChart label={tr('Codebase health')} data={scored} series={[{ key: 'health', accent: tone(scored.at(-1).health), label: tr('Health') }]} max={100} ends={[day(scored[0].to), day(scored.at(-1).to)]} />
+          {measured > 1
+            ? <AreaChart label={tr('Codebase health')} data={d.over} series={[{ key: 'health', accent: 'info', label: tr('Health') }]} max={100} at={at} />
             : <p className="text-body text-slate-500">{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</p>}
         </Panel>
       </div>
     </>
   );
 }
-
-const Key = ({ accent, children }) => <span className="inline-flex items-center gap-2"><span className={`h-2 w-2 rounded ${accent}`} aria-hidden="true" />{children}</span>;
 
 function ByProject({ d }) {
   return (

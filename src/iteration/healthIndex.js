@@ -89,19 +89,22 @@ export function recordHealthSnapshot({ commitSha = null } = {}) {
 }
 
 /** Current health + the recent trend (for the dashboard). */
-export function healthReport({ limit = 60, since = 0 } = {}) {
+export function healthReport({ limit = 60, since = 0, until = null } = {}) {
   const current = computeHealth();
-  let trend = [];
-  try {
-    trend = db
-      .prepare('SELECT ts, score, commit_sha FROM health_snapshots WHERE ts >= ? ORDER BY id DESC LIMIT ?')
-      .all(since, limit)
-      .reverse()
-      .map((r) => ({ ts: r.ts, score: r.score, commitSha: r.commit_sha }));
-  } catch {
-    /* no snapshots yet */
-  }
+  const trend = healthTrend({ since, until, limit });
   const first = trend[0]?.score;
-  const delta = first != null ? current.score - first : null;
-  return { ...current, trend, delta };
+  // A stretch of time that ended is measured at its end; one that goes on, on the code as it is now.
+  const end = until && Date.now() - until > 60_000 ? trend.at(-1)?.score ?? null : current.score;
+  const delta = first != null ? end - first : null;
+  return { ...current, trend, delta, end };
+}
+
+/** The score as it was measured, oldest first. */
+export function healthTrend({ since = 0, until = null, limit = 500 } = {}) {
+  try {
+    return db.prepare('SELECT ts, score, commit_sha FROM health_snapshots WHERE ts >= ? AND ts <= ? ORDER BY ts DESC, id DESC LIMIT ?')
+      .all(since, until ?? Number.MAX_SAFE_INTEGER, limit).reverse().map((r) => ({ ts: r.ts, score: r.score, commitSha: r.commit_sha }));
+  } catch {
+    return []; // no snapshots yet
+  }
 }

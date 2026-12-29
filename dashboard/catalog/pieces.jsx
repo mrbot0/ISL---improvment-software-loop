@@ -15,7 +15,7 @@ import { GatePills, GateRecord } from '../src/components/GateRecord.jsx';
 import { Logo, LogoMark } from '../src/components/Logo.jsx';
 import { Resource } from '../src/components/Resource.jsx';
 import { ToastProvider, useToast } from '../src/components/Toast.jsx';
-import { AreaChart, BarChart, Donut, Kpi, Sparkline } from '../src/components/charts.jsx';
+import { AreaChart, BarChart, Change, Donut, Kpi, Sparkline } from '../src/components/charts.jsx';
 import Overlay from '../src/components/fleet/Overlay.jsx';
 import Switch from '../src/components/fleet/Switch.jsx';
 import { Panel as MetricPanel } from '../src/components/metrics/parts.jsx';
@@ -170,11 +170,12 @@ export const PIECES = [
     older: () => <><Older onMore={none} /><Older loading onMore={none} /></>,
   } },
   { id: 'charts', title: 'Charts', from: 'src/components/charts.jsx', states: {
-    lines: () => <AreaChart data={HISTORY} series={[{ key: 'score', accent: 'info', label: 'Score' }]} max={100} label="Score, run by run" ends={['#1', '#24']} />,
+    lines: () => <AreaChart data={HISTORY} series={[{ key: 'score', accent: 'info', label: 'Score' }]} max={100} label="Score, run by run" at={(_, i) => `#${i + 1}`} goal={{ value: 60, label: 'Lowest to be kept' }} />,
     'no figures': () => <AreaChart data={[]} series={[]} label="Score" />,
     bars: () => <BarChart label="Average of each check" max={100} rows={[{ label: 'Review', value: 77, accent: 'info' }, { label: 'Security', value: 90, accent: 'good' }, { label: 'Tests', value: 42, accent: 'bad' }]} />,
     donut: () => <Donut label="How the runs ended" centerValue="26" centerLabel="runs" segments={[{ label: 'committed', value: 19, accent: 'good' }, { label: 'rolled back', value: 4, accent: 'warn' }, { label: 'error', value: 3, accent: 'bad' }]} />,
     figure: () => <div className="grid max-w-md grid-cols-2 gap-3"><Kpi label="Runs that kept their changes" value="73%" sub="19 of 26" accent="good" icon="check" /><Kpi label="Average score" value="—" /></div>,
+    'against before': () => row(<Change now={78} before={71} better="up" points />, <Change now={42} before={30} better="down" />, <Change now={9} before={9} />, <Change now={1200} before={900} />),
     'small line': () => <Sparkline label="Score" data={HISTORY.map((h) => h.score)} accent="good" />,
     panel: () => <MetricPanel title="Health over time" note="the last 30 days" onOpen={none} openLabel="Codebase health"><p className="text-body">What the panel holds.</p></MetricPanel>,
   } },

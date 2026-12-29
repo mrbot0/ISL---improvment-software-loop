@@ -34,7 +34,7 @@ export default function ManagerDetail({ name, onClose }) {
                 <p className="mt-1 text-slate-500">{tr(FREEDOM[d.freedom].text)}</p>
               </div>
               {d.enabled && <Questions name={name} questions={d.questions} />}
-              <Blocks blocks={d.blocks} />
+              <Blocks nameOf={nameOf} blocks={d.blocks} />
               {d.thresholds.length > 0 && <Part title={tr('When it raises its voice')}><Thresholds thresholds={d.thresholds} onSaved={res.refetch} /></Part>}
               <Part title={tr('What became of its advice')}>
                 {d.advice.length ? (

@@ -1,5 +1,6 @@
 import { db, registerSchema } from '../db.js';
 import { topicOf } from './advice.js';
+import { upToNow } from '../platform/limits.js';
 
 /**
  * WHAT A MANAGER SAID BEFORE.
@@ -61,9 +62,9 @@ export function noteDecision(manager, what, now = Date.now()) {
 }
 
 /** What it did and which models it chose, newest first. The models have a diary of their own, which also says why. */
-export function decisionsOf(manager, { since = 0, limit = 60 } = {}) {
-  const did = db.prepare('SELECT ts, what, times FROM manager_decisions WHERE manager = ? AND ts >= ? ORDER BY ts DESC LIMIT ?').all(manager, since, limit).map((r) => ({ ...r }));
-  const models = db.prepare('SELECT ts, agent, model, reason FROM model_assignment_log WHERE decided_by = ? AND ts >= ? ORDER BY id DESC LIMIT ?').all(manager, since, limit).map((r) => ({ ...r }));
+export function decisionsOf(manager, { since = 0, until = Number.MAX_SAFE_INTEGER, limit = 60 } = {}) {
+  const did = db.prepare('SELECT ts, what, times FROM manager_decisions WHERE manager = ? AND ts >= ? AND ts < ? ORDER BY ts DESC LIMIT ?').all(manager, since, until, limit).map((r) => ({ ...r }));
+  const models = db.prepare('SELECT ts, agent, model, reason FROM model_assignment_log WHERE decided_by = ? AND ts >= ? AND ts < ? ORDER BY id DESC LIMIT ?').all(manager, since, until, limit).map((r) => ({ ...r }));
   return [...did, ...models].sort((a, b) => b.ts - a.ts).slice(0, limit);
 }
 
@@ -71,21 +72,20 @@ export function decisionsOf(manager, { since = 0, limit = 60 } = {}) {
  * How each manager has been over a period: the spans of time in each state, and how much it did.
  * A state lasts until the manager says another one, so a time in which ISL was off counts as the last one.
  */
-export function managersOverTime(names, { days = 30, now = Date.now() } = {}) {
-  const start = now - days * DAY;
+export function managersOverTime(names, { days = 30, until = upToNow(), since = until - days * DAY } = {}) {
   const before = db.prepare('SELECT ts, status FROM manager_history WHERE manager = ? AND ts < ? ORDER BY id DESC LIMIT 1');
-  const during = db.prepare('SELECT ts, status FROM manager_history WHERE manager = ? AND ts >= ? ORDER BY id');
+  const during = db.prepare('SELECT ts, status FROM manager_history WHERE manager = ? AND ts >= ? AND ts < ? ORDER BY id');
   return names.map((manager) => {
-    const rows = [before.get(manager, start), ...during.all(manager, start)].filter(Boolean);
+    const rows = [before.get(manager, since), ...during.all(manager, since, until)].filter(Boolean);
     const spans = [];
     for (const r of rows) {
-      const from = Math.max(start, r.ts);
+      const from = Math.max(since, r.ts);
       if (spans.at(-1)?.status === r.status) continue;
       if (spans.length) spans.at(-1).to = from;
-      spans.push({ from, to: now, status: r.status });
+      spans.push({ from, to: until, status: r.status });
     }
-    const known = spans.length ? now - spans[0].from : 0;
+    const known = spans.length ? until - spans[0].from : 0;
     const alert = spans.filter((s) => s.status === 'alert').reduce((n, s) => n + s.to - s.from, 0);
-    return { manager, spans, alertShare: known ? Math.round((alert / known) * 100) : null, decisions: decisionsOf(manager, { since: start, limit: 1000 }).length };
+    return { manager, spans, alertShare: known ? Math.round((alert / known) * 100) : null, decisions: decisionsOf(manager, { since, until, limit: 1000 }).length };
   });
 }

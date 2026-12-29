@@ -138,10 +138,10 @@ export function setBudget(patch = {}, actor = 'system') {
   return next;
 }
 
-/** Raw usage rows since a timestamp, for the active project. */
-const rowsSince = (since) =>
-  pdb.prepare('SELECT * FROM model_usage WHERE ts >= ? AND (project_id IS ? OR ? IS NULL) ORDER BY id DESC')
-    .all(since, ACTIVE_PROJECT_ID ?? null, ACTIVE_PROJECT_ID ?? null);
+/** Raw usage rows of a stretch of time, for the active project. */
+const rowsSince = (since, until = Number.MAX_SAFE_INTEGER) =>
+  pdb.prepare('SELECT * FROM model_usage WHERE ts >= ? AND ts < ? AND (project_id IS ? OR ? IS NULL) ORDER BY id DESC')
+    .all(since, until, ACTIVE_PROJECT_ID ?? null, ACTIVE_PROJECT_ID ?? null);
 
 /**
  * What has been consumed this period, and whether a budget threshold is breached.
@@ -268,10 +268,30 @@ export function usageOverTime(since, stepMs) {
 
 /* --------------------------------- showback -------------------------------- */
 
+const DAY = 86_400_000;
+/**
+ * What was used in a stretch of time, whole and day by day. A day nobody worked is a zero, because that is what it used;
+ * the cost of a day is null when none of its calls has a price, because that is not known.
+ */
+export function usageDuring({ since, until }) {
+  const rates = getRates();
+  const days = Array.from({ length: Math.ceil((until - since) / DAY) }, (_, i) => ({ t: since + i * DAY, tokens: 0, cost: 0, calls: 0, unpriced: 0 }));
+  const all = { calls: 0, tokens: 0, ms: 0, cost: 0, unpriced: 0 };
+  for (const r of rowsSince(since, until)) {
+    const day = days[Math.floor((r.ts - since) / DAY)];
+    const tokens = (r.prompt_tokens || 0) + (r.eval_tokens || 0);
+    const cost = costOf(r, rates);
+    all.ms += r.ms || 0;
+    for (const x of [all, day]) { x.calls++; x.tokens += tokens; x.cost += cost ?? 0; x.unpriced += cost == null ? 1 : 0; }
+  }
+  const priced = (x) => (x.calls && x.unpriced === x.calls ? null : Math.round(x.cost * 100) / 100);
+  return { since, until, ...all, cost: priced(all), byDay: days.map((d) => ({ t: d.t, tokens: d.tokens, cost: priced(d) })) };
+}
+
 /** Usage split by a dimension, newest period first — what a chargeback report is built from. */
-export function usageBreakdown({ period = null, since = null, groupBy = 'purpose', limit = 20 } = {}) {
+export function usageBreakdown({ period = null, since = null, until, groupBy = 'purpose', limit = 20 } = {}) {
   const p = period || getBudget().period;
-  const rows = rowsSince(since ?? periodStart(p));
+  const rows = rowsSince(since ?? periodStart(p), until);
   const rates = getRates();
   const col = { purpose: 'purpose', model: 'model', provider: 'provider' }[groupBy] || 'purpose';
 

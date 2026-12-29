@@ -7,7 +7,7 @@ import { Panel, num } from './parts.jsx';
 
 /** Third question: is it helping? What stayed in the code in a week, in words. */
 export default function Helping({ onNavigate }) {
-  const res = useResource('digest:168', () => api.digest(168), { interval: SAFETY_NET_MS });
+  const res = useResource('digest:168', () => api.digest({ hours: 168 }), { interval: SAFETY_NET_MS });
   return (
     <Panel title={tr('Is it helping?')} level={2} onOpen={() => onNavigate?.('insight')} openLabel={tr('Open')}>
       <Resource {...res} rows={2} isEmpty={(d) => !d?.counts}>

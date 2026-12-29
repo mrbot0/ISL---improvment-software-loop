@@ -3,8 +3,11 @@ import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { AreaChart, BarChart, Kpi } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
+import { openRunsOf, useMoments } from '../components/charts/moments.js';
 import { Panel, TONE_PILL, num, when } from '../components/metrics/parts.jsx';
 import { LETTER, cash, time } from '../components/metrics/worth.js';
+import Period from '../components/Period.jsx';
+import { usePeriod } from '../components/period.js';
 import { Resource } from '../components/Resource.jsx';
 import { useAction } from '../components/rules/hooks.js';
 import { PageHeader } from '../components/ui.jsx';
@@ -29,24 +32,26 @@ const day = (ts) => when(ts, { dateStyle: 'medium' });
 
 /** What it would take to put right what is already known to be wrong, in hours and money, part by part. */
 export default function Debt({ toast }) {
-  const res = useResource('debt', api.debt, { interval: SAFETY_NET_MS });
+  const [period] = usePeriod();
+  const res = useResource(`debt:${period.key}`, () => api.debt(period.query), { interval: SAFETY_NET_MS, keep: true });
   return (
     <div className="page">
-      <PageHeader title={tr('Technical debt')} subtitle={tr('How long it would take to put right what the checks have found, and where it is worth starting.')} />
+      <PageHeader title={tr('Technical debt')} subtitle={tr('How long it would take to put right what the checks have found, and where it is worth starting.')}><Period /></PageHeader>
       <Resource {...res} rows={5} isEmpty={(d) => !d?.lines} emptyIcon="health" emptyTitle={tr('There is no code to look at')} emptyHint={tr('Open a project with some code in it.')}>
-        {(d) => <Owed d={d} toast={toast} />}
+        {(d) => <Owed d={d} period={period} toast={toast} />}
       </Resource>
     </div>
   );
 }
 
-function Owed({ d, toast }) {
+function Owed({ d, period, toast }) {
+  const moments = useMoments(period);
   const [accent, share] = LETTER[d.letter] ?? ['slate', ''];
   const trend = d.trend.map((t) => ({ ...t, hours: t.minutes / 60 }));
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={tr('Time to put it right')} value={time(d.minutes)} icon="clock" />
+        <Kpi label={tr('Time to put it right')} value={time(d.minutes)} icon="clock" change={trend.length > 1 ? { now: d.minutes, before: trend[0].minutes, better: 'down', format: time } : null} />
         <Kpi label={tr('In money')} value={cash(d.money, d.currency)} sub={tr('at {money} an hour', { money: cash(d.hourly, d.currency) })} icon="cost" />
         <Kpi label={tr('Compared with the code')} value={d.letter ?? '—'} sub={share ? tr(share) : tr('too little was measured to say')} accent={accent} icon="health" />
         <Kpi label={tr('Lines of code')} value={num(d.lines)} sub={tr('tests not counted')} icon="book" />
@@ -60,7 +65,7 @@ function Owed({ d, toast }) {
         </Panel>
         <Panel title={tr('How it moved')}>
           {trend.length > 1
-            ? <AreaChart label={tr('Hours of technical debt over time')} data={trend} series={[{ key: 'hours', accent: 'warn', label: tr('Hours') }]} ends={[day(trend[0].ts), day(trend.at(-1).ts)]} />
+            ? <AreaChart label={tr('Hours of technical debt over time')} data={trend} series={[{ key: 'hours', accent: 'info', label: tr('Hours') }]} at={(x) => day(x.ts)} span={{ from: period.from, to: period.end }} marks={moments} onPoint={openRunsOf} pointHint={tr('Press to see the runs of that day')} />
             : <p className="text-body text-slate-500">{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</p>}
         </Panel>
       </div>

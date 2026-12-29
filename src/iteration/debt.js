@@ -45,7 +45,7 @@ const steps = (value, { over, base, each, every = 1 }) => (value > over ? base +
 const LETTERS = [[0.05, 'A'], [0.1, 'B'], [0.2, 'C'], [0.5, 'D']];
 export const letterOf = (minutes, lines, perLine) => (lines > 0 && perLine > 0 ? LETTERS.find(([most]) => minutes / (lines * perLine) <= most)?.[1] ?? 'E' : null);
 
-const rows = (sql) => { try { return db.prepare(sql).all(); } catch { return []; } };
+const rows = (sql, ...args) => { try { return db.prepare(sql).all(...args); } catch { return []; } };
 
 /** Every thing that is owed, with where it is and how long it takes. */
 function whatIsOwed(files) {
@@ -80,8 +80,11 @@ function whatIsOwed(files) {
 
 const add = (sums, key, n) => { sums[key] = (sums[key] ?? 0) + n; };
 
-/** @returns the debt of the open project: in all, by kind and by area, with the files it is in */
-export function technicalDebt() {
+/**
+ * The debt of the open project: in all, by kind and by area, with the files it is in.
+ * @param {{ since?: number, until?: number }} during  how far back its line goes: what is owed is always counted now
+ */
+export function technicalDebt({ since = 0, until = Number.MAX_SAFE_INTEGER } = {}) {
   const { hourly, minutesPerLine, currency, chosen } = companyFigures();
   const files = scanFiles().filter((f) => !f.isTest);
   const { items, unknown } = whatIsOwed(files);
@@ -118,7 +121,7 @@ export function technicalDebt() {
       ...a, money: money(a.minutes), letter: graded(a.minutes, a.lines),
       files: heaviest([...a.files.values()].map((f) => ({ ...f, why: heaviest(f.why).slice(0, 6) }))).slice(0, 8),
     }))),
-    trend: rows('SELECT ts, minutes, lines FROM debt_snapshots ORDER BY id DESC LIMIT 200').reverse(),
+    trend: rows('SELECT ts, minutes, lines FROM debt_snapshots WHERE ts >= ? AND ts <= ? ORDER BY ts DESC, id DESC LIMIT 500', since, until).reverse(),
   };
 }
 

@@ -2000,7 +2000,8 @@ which hours they do not want to be disturbed; the ones that say the same thing a
 
 **ISL can be installed as an app** from the browser (account menu), and can notify you with the page closed (§33b).
 
-**Tables and charts can be saved**, as CSV and as a picture. One period, chosen once, applies to all the charts.
+**Tables and charts can be saved**, as CSV and as a picture. One period, chosen once, applies to all the charts: the last 7, 30 or
+90 days, or two dates; the figures beside them say how they moved since as much time before.
 
 **From Visual Studio Code** (`editors/vscode`). Whoever works in the editor does not come to these pages to approve a change: the list
 of what waits is there, with the files side by side, and the reason of a no can be written next to the line it is about. If the
@@ -2162,6 +2163,22 @@ real `<table>`: on a phone each row becomes a card with the name of the column b
 the roles, the heat map, a comparison side by side, a source with its line numbers) draw their own
 `<table>`, and a test says so. Backlog and memory entries carry a title, a description and actions, so they
 stayed rich lists.
+
+**`charts/Lines`** — the one line chart of every page (`AreaChart`), drawn by hand: no library.
+
+- **Reading it.** Round numbers stand beside it and dates below. The exact figure of a point is under the
+  pointer, under a finger and under the arrows of the keyboard, and *Numbers* shows the same in a table. A day
+  nobody measured is a hole in the line, not a zero.
+- **Comparing it.** The period before is drawn thinner behind it. A dashed line is something to reach, or not to
+  go over: the health the objective asks for, the lowest score a run is kept with, the tokens allowed in a day.
+- **Explaining it.** `GET /api/timeline` says what changed meanwhile: releases, releases that were undone, the
+  models and the instructions of the agents, the rules. Each stands on the line at its moment and is written
+  below in words. Who did it is not said: that is in the audit record, which not everybody may read.
+- **Going further.** A press on a point opens the runs of that day (`#/iterations?on=2026-12-03`).
+
+A page asks for two moments, `?from=&to=`, because a day begins at the midnight of who looks and the server
+cannot know when that is (`periodAsked` in `src/platform/limits.js`; `?days=` is still understood). The
+arithmetic is apart from the drawing, in `charts/scale.js`.
 
 **`ScheduleGrid`** — see §31. Membership is recomputed client-side with the same rule the server
 uses, so what is painted is what will fire.
@@ -2437,6 +2454,7 @@ POST /api/governance/policy/simulate  what a draft policy would have changed
 POST /api/governance/eval/compare     is this configuration safe to promote?
 GET  /api/governance/egress/ledger    what left, and to whom, one page at a time (?before= &limit= and a filter for each column)
 GET  /api/governance/audit            the same for the record of who did what, with the state of its chain
+GET  /api/timeline                    what changed in the open project in a period: releases, models, instructions, rules (?from= &to=, or ?days=)
 GET  /api/admin/audit/page            the same record for who looks after it, in every project   (audit)
 POST /api/notifications/mark          { ids, mark: away | unread | null }: only for the person who asks
 POST /api/agents/plugins/look          who is in the folder of a plugin, before anything comes in   (admin)
@@ -2565,7 +2583,7 @@ src/
                  editors · changeFiles · vscodeExtension · zip · routes/editorRoutes
                  keptSecrets (all of them, and what is done when the key changes) · closeDatabases (encrypting them at the start) · vaultGate · routes/secretRoutes
                  machines (what ISL knows of the others) · routes/machineRoutes
-                 campaigns · campaignsDb · economics · routes/{campaignRoutes,portfolioRoutes}
+                 campaigns · campaignsDb · economics · timeline · logPages · routes/{campaignRoutes,portfolioRoutes}
   keep/          several machines: keeper (the program that keeps the turn and starts the server) · store · postgres · copy ·
                  blocks · decide (whose data are the good ones) · waiting (what a machine answers meanwhile) · onlyInTurn
   context/       contextManager · contextAgent · contextDb · codeScan · extract

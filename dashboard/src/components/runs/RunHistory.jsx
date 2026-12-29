@@ -7,7 +7,7 @@ import { RunStatus, Score } from './pills.jsx';
 import { nFeatures, nFiles, nImprovements } from './words.js';
 
 /** The list of runs, with its filters. The filter lives in the page, because opening a run from elsewhere may have to clear it. */
-export default function RunHistory({ runs, shown, filter, onFilter, selected, onSelect, after }) {
+export default function RunHistory({ runs, shown, day, loading, onAnyDay, filter, onFilter, selected, onSelect, after }) {
   return (
     <section className="card flex min-h-[18rem] flex-1 flex-col">
       <div className="space-y-2 border-b border-ink-800 p-3">
@@ -15,6 +15,7 @@ export default function RunHistory({ runs, shown, filter, onFilter, selected, on
           <h2 className="text-lead font-medium text-slate-200">{tr('History')}</h2>
           <span className="ml-auto text-note tabular-nums text-slate-500">{shown.length === runs.length ? runs.length : tr('{n} of {m}', { n: shown.length, m: runs.length })}</span>
         </div>
+        {day && <p className="flex items-center gap-2 text-body text-slate-300"><Icon name="calendar" /> {tr('Ended on {date}', { date: day })}<button type="button" className="btn-ghost ml-auto" onClick={onAnyDay}>{tr('Show all the days')}</button></p>}
         <input
           type="search"
           value={filter.query}
@@ -31,7 +32,9 @@ export default function RunHistory({ runs, shown, filter, onFilter, selected, on
         />
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {!runs.length ? (
+        {!runs.length && day ? (
+          <Empty icon="calendar" title={loading ? tr('Loading…') : tr('No run ended that day')} />
+        ) : !runs.length ? (
           <Empty icon="refresh" title={tr('No runs yet')} hint={tr('Start the pipeline, or run it once: the run shows up here with its plan, its scores and its changes.')} />
         ) : !shown.length ? (
           <Empty icon="search" title={tr('No run matches')} hint={tr('Change the filter or the search to see the others.')} />

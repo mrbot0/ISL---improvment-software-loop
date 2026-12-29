@@ -6,6 +6,7 @@ import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { notifyOnce } from '../db_iteration.js';
 import { remember } from '../memory/memoryDb.js';
+import { upToNow } from '../platform/limits.js';
 import { audit } from '../platform/platformDb.js';
 import { attestRelease } from '../core/attestation.js';
 import { countErrors, listAnomalies } from '../reliability/reliabilityDb.js';
@@ -467,13 +468,13 @@ const hours = (ms) => (ms == null ? null : Math.round((ms / 3_600_000) * 10) / 1
 /**
  * The four DORA metrics, computed separately for ISL-authored and human-authored change.
  *
- * @param {{days?:number}} opts
+ * @param {{ days?: number, since?: number, until?: number }} opts
  */
-export function doraMetrics({ days = 30 } = {}) {
-  const since = now() - days * 86_400_000;
+export function doraMetrics({ days: asked = 30, until = upToNow(), since = until - asked * 86_400_000 } = {}) {
+  const days = Math.max(1, Math.round((until - since) / 86_400_000));
   let deps = [];
   try {
-    deps = db.prepare('SELECT * FROM deployments WHERE ts >= ? AND undoes IS NULL ORDER BY ts').all(since); // what takes a release back is not one more release
+    deps = db.prepare('SELECT * FROM deployments WHERE ts >= ? AND ts <= ? AND undoes IS NULL ORDER BY ts').all(since, until); // what takes a release back is not one more release
   } catch {
     return { windowDays: days, deployments: 0, unavailable: 'no deployments have been recorded yet' };
   }

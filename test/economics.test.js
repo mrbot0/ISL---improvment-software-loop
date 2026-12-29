@@ -19,6 +19,7 @@ const { recordHealthSnapshot } = await import('../src/iteration/healthIndex.js')
 
 const DAY = 86_400_000;
 const now = Date.now();
+const during = (days) => ({ since: now - days * DAY, until: now });
 const code = tempDir('economics-code');
 fs.mkdirSync(path.join(code, 'shop'));
 fs.mkdirSync(path.join(code, 'lib'));
@@ -52,7 +53,7 @@ test('what a project gave back is worked out from the figures of the company, an
   spent(shop.id, 'openai-compatible', 'no-price', 10_000);
   spent(shop.id, 'ollama', 'llama3', 10_000, 3_600_000);
 
-  const all = portfolio(boss, { days: 30, now });
+  const all = portfolio(boss, during(30));
   const s = all.projects.find((p) => p.id === shop.id);
   // 80 lines: 1 h + 2 h. 4000 lines: never more than 8. Half an hour went in the review a person made.
   assert.deepEqual([s.landed, s.undone, s.saved, s.reviewed, s.hours, s.value], [2, 1, 11, 0.5, 10.5, 1050]);
@@ -65,11 +66,11 @@ test('what a project gave back is worked out from the figures of the company, an
   assert.equal(all.figures.chosen, true);
 
   closeProject(shop.id, boss, true);
-  assert.deepEqual(portfolio(guest, { days: 7, now }).projects.map((p) => p.id), [till.id], 'a closed project is not even named');
+  assert.deepEqual(portfolio(guest, during(7)).projects.map((p) => p.id), [till.id], 'a closed project is not even named');
   grantRole(shop.id, guest.id, 'viewer', 'boss');
-  assert.equal(portfolio(guest, { days: 7, now }).projects.length, 2);
+  assert.equal(portfolio(guest, during(7)).projects.length, 2);
   createProject({ name: 'Never opened', codePath: code });
-  assert.deepEqual(portfolio(boss, { days: 7, now }).unread.map((p) => p.name), ['Never opened']);
+  assert.deepEqual(portfolio(boss, during(7)).unread.map((p) => p.name), ['Never opened']);
 });
 
 test('a figure that makes no sense is refused, and so is one nobody knows', () => {
