@@ -284,7 +284,7 @@ export const API_SHAPES = {
   },
   vault: { usable: true },
   secrets: {
-    key: { from: 'file', before: false, file: true }, environment: [{ name: 'ISL_LLM_API_KEY', reference: 'vault:isl/model#key' }],
+    key: { from: 'file', before: false, over: false, file: true }, environment: [{ name: 'ISL_LLM_API_KEY', reference: 'vault:isl/model#key' }],
     vault: { kind: 'HashiCorp Vault', address: 'https://vault.example.com', as: 'an application role', okAt: now, error: null, errorAt: null },
     secrets: [{ kind: 'connection', name: 'github · acme/shop', project: 'Shop', where: 'vault', reference: 'vault:team/github#token', error: null }],
   },

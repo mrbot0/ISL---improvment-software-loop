@@ -7,7 +7,7 @@ import { openDatabase } from '../sqlite.js';
 import { environmentInVault, refresh, troubleOf, vaultStatus } from '../core/vault.js';
 import { audit, getPlatformSetting, pdb } from './platformDb.js';
 import { listProjects } from './projects.js';
-import { aboutTheKey, isInVault, isLost, referenceIn, withTheNewKey } from './secretBox.js';
+import { aboutTheKey, doneWithTheKeysBefore, isInVault, isLost, referenceIn, useTheKeysBeforeAgain, withTheNewKey } from './secretBox.js';
 
 /**
  * EVERY SECRET ISL KEEPS: where it is, and what is done to all of them together.
@@ -97,12 +97,18 @@ function closeAgain(at, places) {
   return done;
 }
 
-/** When the key is another one, everything the old one closed is closed again with the new one, in every database. Doing it twice changes nothing. */
-export function closeWithTheNewKey() {
+/**
+ * When the key is another one, everything the old one closed is closed again with the new one, in every database. Once:
+ * after that the old key is worth nothing, wherever it is still written.
+ * @param {{putBack?: boolean}} o  a backup has just been put back, and it can be from the time of the old key
+ */
+export function closeWithTheNewKey({ putBack = false } = {}) {
+  if (putBack) useTheKeysBeforeAgain();
   if (!aboutTheKey().before) return null;
   let secrets = closeAgain(pdb, PLACES.platform);
   const missed = inEachProject((at) => { secrets += closeAgain(at, PLACES.project); });
   if (secrets) audit('secrets.key_changed', { detail: { secrets, ...(missed.length ? { missed } : {}) } });
+  if (!missed.length) doneWithTheKeysBefore(); // one that did not open is tried again at the next start
   if (!missed.length) lg.info(`${secrets ? `${secrets} secrets are closed with the new key` : 'every secret is closed with the new key'}: ${aboutTheKey().file ? 'secret.key in the data folder' : 'ISL_SECRET_KEY_BEFORE'} is only needed for the backups made before`);
   return { secrets, missed };
 }

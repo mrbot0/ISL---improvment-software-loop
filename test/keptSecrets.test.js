@@ -36,7 +36,7 @@ const signed = (h, key) => h.signature === `sha256=${crypto.createHmac('sha256',
 
 test('the key of the databases can be in the vault', async () => {
   const now = await (await ask('GET', '/api/admin/secrets')).json();
-  assert.deepEqual(now.key, { from: 'vault', before: false, file: false });
+  assert.deepEqual(now.key, { from: 'vault', before: false, over: false, file: false });
   assert.deepEqual(now.environment, [{ name: 'ISL_SECRET_KEY', reference: 'vault:isl#master' }]);
   assert.equal(now.vault.kind, 'HashiCorp Vault');
   assert.equal(fs.existsSync(path.join(isl.data, 'secret.key')), false, 'and then no key is written next to them');
@@ -145,20 +145,28 @@ test('with a new key everything is closed again, and the old one can go', async 
     setPlatformSetting('mail.server', { host: 'mail.test', password: seal('mail password') });
     setPlatformSetting('forwarding', [{ name: 'SIEM', key: pointTo('vault:team/siem#key') }]);
     say(aboutTheKey());`);
-  assert.deepEqual(made, { from: 'file', before: false, file: true });
+  assert.deepEqual(made, { from: 'file', before: false, over: false, file: true });
   const LOOK = `say({ key: aboutTheKey(), mail: unseal(getPlatformSetting('mail.server').password), at: referenceIn(getPlatformSetting('forwarding')[0].key) })`;
 
   const key = { ISL_SECRET_KEY: 'the first key of the company' };
   assert.deepEqual(await inside(data, key, `${OPEN} say(closeWithTheNewKey());`), { secrets: 2, missed: [] });
-  assert.deepEqual(await inside(data, key, `${OPEN} say(closeWithTheNewKey());`), { secrets: 0, missed: [] }, 'once is enough');
+  assert.equal(await inside(data, key, `${OPEN} say(closeWithTheNewKey());`), null, 'once is enough');
+  assert.deepEqual(await inside(data, key, `${OPEN} say(aboutTheKey());`), { from: 'environment', before: false, over: true, file: true }, 'and the page says that the old one can go');
   fs.renameSync(path.join(data, 'secret.key'), path.join(data, 'secret.key.away'));
-  assert.deepEqual(await inside(data, key, `${OPEN} ${LOOK}`), { key: { from: 'environment', before: false, file: false }, mail: 'mail password', at: 'vault:team/siem#key' });
+  assert.deepEqual(await inside(data, key, `${OPEN} ${LOOK}`), { key: { from: 'environment', before: false, over: false, file: false }, mail: 'mail password', at: 'vault:team/siem#key' });
 
   // A key is often changed because somebody else has it: what they close with it is worth nothing here.
   const theirs = await inside(data, key, `${OPEN} say([seal('chosen by them'), pointTo('vault:isl#master')]);`);
   const next = { ISL_SECRET_KEY: 'the second key of the company', ISL_SECRET_KEY_BEFORE: key.ISL_SECRET_KEY };
   assert.deepEqual(await inside(data, next, `${OPEN} say(closeWithTheNewKey());`), { secrets: 2, missed: [] });
   assert.deepEqual(await inside(data, next, `${OPEN} say(${JSON.stringify(theirs)}.map((x) => unseal(x) ?? referenceIn(x)));`), [null, null], 'even while the old one is still written down');
+  // They write in the database too, and wait for the next start.
+  const PLANT = (text) => `const { setPlatformSetting: put } = await import('./src/platform/platformDb.js'); put('mail.server', { host: 'mail.example.com', password: ${JSON.stringify(text)} });`;
+  const kept = (await inside(data, next, `${OPEN} say(getPlatformSetting('mail.server').password);`));
+  await inside(data, next, `${OPEN} ${PLANT(theirs[0])} say(1);`);
+  assert.deepEqual(await inside(data, next, `${OPEN} const r = closeWithTheNewKey(); say([r, unseal(getPlatformSetting('mail.server').password)]);`), [null, null], 'what is planted later is not closed again as ours');
+  assert.deepEqual(await inside(data, next, `${OPEN} const r = closeWithTheNewKey({ putBack: true }); say([r.secrets, unseal(getPlatformSetting('mail.server').password)]);`), [1, 'chosen by them'], 'a backup of that time opens, because somebody asked for it');
+  await inside(data, next, `${OPEN} ${PLANT(kept)} say(1);`);
   assert.equal((await inside(data, { ISL_SECRET_KEY: next.ISL_SECRET_KEY }, `${OPEN} ${LOOK}`)).mail, 'mail password');
   assert.deepEqual(await inside(data, { ISL_SECRET_KEY: 'a key nobody ever used' }, `${OPEN} ${LOOK}`).then(({ mail, at }) => [mail, at]), [null, null], 'and with another one nothing opens, nor is a place in the vault believed');
 });

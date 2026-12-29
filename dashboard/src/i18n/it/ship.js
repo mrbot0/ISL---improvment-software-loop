@@ -667,4 +667,5 @@ export default {
   'Something could not be read: it is written next to it': 'Qualcosa non si è potuto leggere: è scritto lì accanto', 'The vault gave everything': 'Il vault ha dato tutto',
   'It is in the vault, at {where}. Write here only to change it.': 'È nel vault, in {where}. Scrivi qui solo per cambiarlo.',
   'It can stay in the vault of the company: write where it is there, like {example}, instead of the secret.': 'Può restare nel vault dell’azienda: al posto del segreto scrivi dove si trova, per esempio {example}.',
+  'A project could not be opened, and its secrets are still closed with the old key: leave it where it is. ISL tries again when it starts.': 'Un progetto non si è potuto aprire e i suoi segreti sono ancora chiusi con la chiave vecchia: lasciala dov’è. ISL riprova quando si avvia.',
 };

@@ -1461,10 +1461,11 @@ vault:github-token             a secret that holds one value
 
 **Changing the key of the databases.** Write the new one in `ISL_SECRET_KEY` and leave the old one where it is: the file
 `secret.key`, or `ISL_SECRET_KEY_BEFORE`. At the next start every secret in every database is closed again with the new one
-(`platform/keptSecrets.js`), once, and it is written in the record. The old key is used for that and nothing else: a key is
-often changed because somebody else has it, and what they close with it is not believed. After that it is only needed for
-the backups made before: keep it with them, and take it away from here. *Admin → Passwords and keys* says where the key is, whether the vault answers, and where each
-secret is, never which.
+(`platform/keptSecrets.js`), once, and it is written in the record. The old key is used for that, once, and nothing else: a
+key is often changed because somebody else has it, and what they close with it is not believed. A backup that is put back
+from that time is opened with it once more, when it is still there. After that it is only needed for the
+backups made before: keep it with them, and take it away from here. *Admin → Passwords and keys* says where the key is,
+whether the vault answers, and where each secret is, never which.
 
 > **Tried only with pretend vaults**, that answer as the documentation of each says (`test/vault.test.js`); the signature of
 > the requests to AWS is checked against the example AWS publishes. The Key Management Service of a cloud is not used: ISL

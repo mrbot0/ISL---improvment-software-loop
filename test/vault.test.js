@@ -141,6 +141,10 @@ test('the environment is opened before anything reads it, and the code under tes
   assert.equal(opensIsl('whatever it is now', 'vault:isl', env), true, 'nor its place, whatever is there now');
   assert.equal(opensIsl('whatever it is now', 'vault:isl#master', env), true);
   assert.equal(opensIsl('another value of the same secret', 'vault:isl#mail', env), false);
+  assert.equal(opensIsl('whatever it is now', 'vault:ISL#Master', env), true, 'Azure does not tell capital letters');
+  const spaces = { ...env, ISL_SECRET_KEY: `${env.ISL_SECRET_KEY}\n` };
+  assert.equal(opensIsl('a master key of the company', null, spaces), true, 'the space around it is not part of the key');
+  assert.equal(opensIsl(' a master key of the company ', null, env), true);
   const seen = projectEnv({}, env);
   assert.equal(seen.PATH, '/bin');
   for (const name of ['ISL_SECRET_KEY', 'SHOP_NAME', 'VAULT_TOKEN', 'VAULT_ADDR', 'ISL_FROM_VAULT', 'IDENTITY_HEADER']) assert.ok(!(name in seen), name);

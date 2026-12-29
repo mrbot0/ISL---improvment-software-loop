@@ -321,10 +321,14 @@ export const environmentInVault = (env = process.env) => String(env[OPENED] ?? '
  * holds; and by what it is, because the same one can be written in two places, or inside a longer text.
  */
 export function opensIsl(value, reference = null, env = process.env) {
+  // Azure does not tell `ISL-key` from `isl-key`, and who uses the key does not see the spaces around it.
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
   const asked = reference && parseReference(reference);
+  const text = String(value).trim();
   return environmentInVault(env).some(({ name, reference: theirs }) => {
     const { path, field } = parseReference(theirs);
-    if (asked && asked.path === path && (!asked.field || !field || asked.field === field)) return true;
-    return env[name] === value || (env[name]?.length >= 8 && value.includes(env[name]));
+    if (asked && same(asked.path, path) && (!asked.field || !field || same(asked.field, field))) return true;
+    const own = String(env[name] ?? '').trim();
+    return !!own && (text === own || (own.length >= 8 && text.includes(own)));
   });
 }

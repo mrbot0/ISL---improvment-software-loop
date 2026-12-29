@@ -13,7 +13,8 @@ import { environmentInVault, opensIsl, troubleOf, valueOf } from '../core/vault.
  *
  * The key is ISL_SECRET_KEY, or a file next to the databases that ISL writes the first time it needs one. When it
  * changes, the one before (ISL_SECRET_KEY_BEFORE, or that file) is used once, by `keptSecrets.js`, to close everything
- * again with the new one. Nothing else believes it: a key is often changed because somebody else has it.
+ * again with the new one. Nothing else believes it, and from then on not even he does: a key is often changed because
+ * somebody else has it, and what they write in a database later must not be closed again as if it were ours.
  *
  * What the company keeps in its own vault is not here at all: only where it is there, signed with the same key, so that
  * nobody who can write in a database can make ISL read something else.
@@ -22,6 +23,8 @@ import { environmentInVault, opensIsl, troubleOf, valueOf } from '../core/vault.
 const MARK = 'sealed:v1:';
 const POINT = 'vault:v1:';
 const KEY_FILE = path.join(DATA_DIR, 'secret.key');
+/** Which keys have done all they had to, signed with the one of now. Not in a database: who can write there could take it away. */
+const DONE_FILE = path.join(DATA_DIR, 'secret.changed');
 
 const written = (name) => {
   const given = (process.env[name] || '').trim();
@@ -39,18 +42,36 @@ function inFile({ make }) {
   return bytes;
 }
 
+const done = (old, key) => crypto.createHmac('sha256', key).update('done with\0').update(old).digest('hex');
+function doneWith() {
+  try { return fs.readFileSync(DONE_FILE, 'utf8').split('\n').filter(Boolean); } catch (err) { if (err.code === 'ENOENT') return []; throw err; }
+}
+
 let cached = null;
-/** `now` closes and opens; `before` only opens what has to be closed again. */
+/** `now` closes and opens; `before` only opens what has to be closed again, until that is done. */
 function keys() {
   if (cached) return cached;
   const given = written('ISL_SECRET_KEY');
-  cached = { now: given ?? inFile({ make: true }), before: [written('ISL_SECRET_KEY_BEFORE'), given && inFile({ make: false })].filter(Boolean) };
+  const now = given ?? inFile({ make: true });
+  const old = [written('ISL_SECRET_KEY_BEFORE'), given && inFile({ make: false })].filter((k) => k && !k.equals(now));
+  const over = old.length ? doneWith() : [];
+  cached = { now, old, before: old.filter((k) => !over.includes(done(k, now))) };
   return cached;
+}
+/** A backup that was put back is closed with the key of its time: somebody asked for it, so that key is needed once more. */
+export function useTheKeysBeforeAgain() { cached = { ...keys(), before: keys().old }; }
+/** Everything is closed with the key of now. */
+export function doneWithTheKeysBefore() {
+  const { now, old, before } = keys();
+  if (!before.length) return;
+  fs.writeFileSync(`${DONE_FILE}.part`, `${old.map((k) => done(k, now)).join('\n')}\n`, { mode: 0o600, flush: true });
+  fs.renameSync(`${DONE_FILE}.part`, DONE_FILE);
+  cached = { ...keys(), before: [] };
 }
 /** For the page, and for who changes the key. Never the key. */
 export const aboutTheKey = () => ({
   from: !(process.env.ISL_SECRET_KEY || '').trim() ? 'file' : environmentInVault().some((x) => x.name === 'ISL_SECRET_KEY') ? 'vault' : 'environment',
-  before: keys().before.length > 0, file: fs.existsSync(KEY_FILE),
+  before: keys().before.length > 0, over: keys().old.length > 0 && !keys().before.length, file: fs.existsSync(KEY_FILE),
 });
 
 export const isSealed = (text) => String(text ?? '').startsWith(MARK) || isInVault(text);

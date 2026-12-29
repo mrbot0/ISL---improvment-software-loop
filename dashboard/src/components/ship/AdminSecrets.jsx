@@ -37,7 +37,8 @@ export default function AdminSecrets() {
           <Panel title={tr('The key that closes the secrets')} subtitle={tr('Passwords and tokens are encrypted in the databases, and copies of them hold only what is closed.')}>
             <p className="text-[13px] text-slate-200">{tr(KEY[d.key.from][0])}</p>
             <p className="text-[12px] leading-relaxed text-slate-400">{tr(KEY[d.key.from][1])}</p>
-            {d.key.before && <Note tone="info">{d.key.file ? tr('The secrets are closed with the new key. The file secret.key in the data folder only opens the backups made before: keep it with them, and take it away from here.') : tr('The secrets are closed with the new key. ISL_SECRET_KEY_BEFORE only opens the backups made before.')}</Note>}
+            {d.key.before && <Note tone="warn">{tr('A project could not be opened, and its secrets are still closed with the old key: leave it where it is. ISL tries again when it starts.')}</Note>}
+            {d.key.over && <Note tone="info">{d.key.file ? tr('The secrets are closed with the new key. The file secret.key in the data folder only opens the backups made before: keep it with them, and take it away from here.') : tr('The secrets are closed with the new key. ISL_SECRET_KEY_BEFORE only opens the backups made before.')}</Note>}
           </Panel>
 
           <Panel
