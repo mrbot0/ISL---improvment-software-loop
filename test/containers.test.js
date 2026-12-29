@@ -58,7 +58,9 @@ test('it is built, it starts, and the second machine goes on when the first one 
 
   const base = `http://127.0.0.1:${port}`;
   assert.match(await (await fetch(base)).text(), /<div id="root"/, 'the pages are there');
-  const code = /code\s+([A-Z0-9-]{10,})/.exec(await compose('logs', 'isl'))[1];
+  const log = await compose('logs', 'isl');
+  const code = /admin@example\.test\s+([A-Z0-9-]{10,})/.exec(log)?.[1];
+  assert.ok(code, `the code for the first sign-in is in the log:\n${log}`);
   const admin = { email: 'admin@example.test', password: word() };
   const enter = async (at, body) => {
     const r = await fetch(`${at}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', origin: at }, body: JSON.stringify(body) });

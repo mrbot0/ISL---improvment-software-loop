@@ -10,7 +10,7 @@ const kept = !TEAM_OF && process.env.ISL_KEPT && process.send ? JSON.parse(proce
 let told = null;
 
 export const machinesNow = () => {
-  if (!kept) return { kept: false, machines: [], copy: null };
+  if (!kept) return { kept: false, name: null, machines: [], copy: null };
   const { me, list = [], copy = null } = told ?? {};
   // Fifty copies are a few minutes of work: whoever is further behind is still receiving the data.
   const ready = (m) => !m.trouble && m.seenMs < 30_000 && m.has !== null && !!copy && copy.version - m.has < 50;
