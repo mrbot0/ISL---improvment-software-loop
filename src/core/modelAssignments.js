@@ -1,14 +1,15 @@
 import os from 'node:os';
 import { SPECIALISTS, everyAgent, specialist } from '../agents/specialists.js';
 import { db, getSetting, inOneWrite, registerSchema, setSetting } from '../db.js';
-import { chosenModelFor, modelFor } from '../config.js';
-import { approver, isApproved } from './modelCatalogue.js';
+import { chosenModelFor, knowWhatIsThere, modelFor } from '../config.js';
+import { isApproved } from './modelCatalogue.js';
 import { placeOf } from './modelPlace.js';
 import { emit } from '../bus.js';
 import { log } from '../logger.js';
-import { detectModels, getDetected } from './models.js';
+import { detectModels, getDetected, inForce } from './models.js';
 import { agentModelStats, recordModelAttempt } from './modelOutcomes.js';
 import { routeDecision } from './modelRouting.js';
+import { LIMITS, norm, same, strongest, usable as usableOf } from './usableModels.js';
 
 /**
  * WHICH MODEL EACH AGENT WORKS WITH, AND WHICH MANAGER DECIDED IT.
@@ -20,7 +21,7 @@ import { routeDecision } from './modelRouting.js';
  * Who wins, in order:
  *   1. the operator's pin: always that one;
  *   2. the manager's assignment, among the models the operator lets this agent use (all of them, until somebody says which);
- *   3. the model configured for the phase;
+ *   3. the model configured for the phase or, when it is not installed, the strongest there is;
  *   … and, unless the operator pinned it, a trivially mechanical task may still go one size down
  *   (`modelRouting.js`), measured against whatever the first three produced.
  * A choice that is no longer installed is skipped, never an error: `modelForAgent()` cannot throw. A list of models is
@@ -83,20 +84,17 @@ export function setManagerOf(patch = {}, managers = Object.keys(OWNERS)) {
 const PROSE_AGENTS = new Set(['docs']);
 
 export const RULES = Object.freeze({
-  minParamsB: 4, //        below this, local models stop emitting reliable tool calls
+  ...LIMITS,
   failMinTrials: 4, //     attributable tasks before a model may be called failing
   failRate: 0.5, //        …and how often it must have failed
   provenMinTrials: 8, //   attributable tasks before another model may be called better
   provenBy: 0.15, //       …and by how much
   sameSize: 0.85, //       a "same size" specialist has at least this share of the parameters
-  maxMemoryShare: 0.7, //  a model bigger than this share of the machine's memory will not run well
   staleMs: 5 * 60_000, //  how old "available right now" may be before it is asked again
 });
 
 const RIVAL_SIZE = 0.6; // much smaller than this, and the second attempt is only a cost
 const CODER = /cod(e|er|estral|ing)|devstral|starcoder/i;
-const norm = (id) => String(id || '').trim().toLowerCase().replace(/:latest$/, '');
-const same = (a, b) => norm(a) === norm(b);
 const byId = (list, id) => list.find((m) => same(m.id, id)) ?? null;
 const size = (m) => (m?.paramsB ? `${m.paramsB}B` : 'size unknown');
 
@@ -120,27 +118,8 @@ registerSchema(() => {
 
 /* ------------------------------ availability ------------------------------ */
 
-/**
- * Models an agent could use: installed, able to chat, able to call tools, big enough, and that fit.
- *
- * A model that runs REMOTELY is never offered, whatever its size: Ollama lists cloud models next to
- * the local ones, and choosing one sends the project's source to somebody else's computer. That is
- * the operator's decision, not a manager's — so `chosen`, the ids the operator named explicitly
- * (the configured model, a pin), is exempt from that rule and from the size limits. The egress policy
- * still has the last word when the call is made.
- */
-export function usableModels(detected = getDetected(), { memoryBytes = os.totalmem(), chosen = [] } = {}) {
-  const limitGB = (memoryBytes / 1e9) * RULES.maxMemoryShare;
-  const approved = approver();
-  return (detected?.models ?? []).filter((m) =>
-    m && m.chat !== false && !m.embedding &&
-    approved(placeOf(m.id).name) && // whoever chose it
-    m.tools !== false && //  unknown is allowed; a declared "no" is not
-    (chosen.some((id) => same(id, m.id)) || (
-      !m.remote &&
-      (m.paramsB == null || m.paramsB >= RULES.minParamsB) &&
-      (m.sizeGB == null || m.sizeGB <= limitGB))));
-}
+/** Models an agent could use. What makes one of them usable is in `usableModels.js`. */
+export const usableModels = (detected = getDetected(), limits) => usableOf(detected?.models, limits);
 
 let refreshing = null;
 /** Keep "available right now" true without making anybody wait for the network. */
@@ -226,7 +205,7 @@ const read = () => {
 const write = (s) => setSetting(KEY, s);
 
 const among = (list, id) => list.some((x) => same(x, id));
-const strongest = (models) => [...models].sort((a, b) => (b.paramsB ?? 0) - (a.paramsB ?? 0) || Number(!!b.loaded) - Number(!!a.loaded))[0] ?? null;
+knowWhatIsThere({ isForAgents: (id) => { const { pins, allowed } = read(); return among([...Object.values(pins), ...Object.values(allowed).flat()], id); } });
 /** Who judges or advises writes nothing: it works with the model of the review, not with one chosen from how its changes went. */
 const onlyReads = (agentId) => (specialist(agentId)?.role ?? 'writes') !== 'writes';
 /** What this agent can use right now. A model somebody named for it is a choice of theirs, like a pin: wherever it runs. */
@@ -271,10 +250,12 @@ export function reviewAssignments(manager, { memoryBytes = os.totalmem() } = {})
   let dirty = false;
   for (const agent of mine) {
     const previous = state.agents[agent]?.model ?? null;
+    // Taken only because the configured one was missing: that is looked at again each time, and is not a choice that stays.
+    const stoodIn = state.agents[agent]?.kind === 'fallback';
     const its = modelsOf(agent, state, { memoryBytes, chosen: [configured] });
     if (onlyReads(agent) || (state.allowed[agent]?.length && !its.length)) continue; // nothing to choose for it
     const baselineId = startOf(agent, state, configured, its);
-    const d = decide({ agentId: agent, models: its, baselineId, currentId: previous, stats: agentModelStats(agent), fits });
+    const d = decide({ agentId: agent, models: its, baselineId, currentId: stoodIn ? null : previous, stats: agentModelStats(agent), fits });
     decisions.push({ agent, ...d });
     if (d.kind === 'kept' || !d.model) continue;
     // The configured model is stored as "no assignment": if the operator changes it tomorrow, agents
@@ -350,9 +331,17 @@ export function setAutoAssign(on) {
 
 /* -------------------------------- resolution ------------------------------ */
 
+/** The model of the phase, and whether it is the one somebody chose or one that takes its place. */
+function ofThePhase(agentId, role, model) {
+  const { from, missing } = inForce(role);
+  if (missing && missing !== model) return { model, source: 'fallback', by: managerOf(agentId), reason: `${missing} is not installed: ${model} works in its place` };
+  if (from === 'installed') return { model, source: 'installed', by: null, reason: 'the strongest model installed: nobody chose another' };
+  return { model, source: 'phase', by: null, reason: `configured for the ${role} phase` };
+}
+
 /**
  * The model `agentId` should use for `task`, with the reason. Never throws, never waits.
- * @returns {{model:string, source:'pinned'|'manager'|'allowed'|'phase'|'routing'|'fallback', by:string|null, reason:string, unavailable?:true}}
+ * @returns {{model:string, source:'pinned'|'manager'|'allowed'|'phase'|'installed'|'routing'|'fallback', by:string|null, reason:string, unavailable?:true}}
  */
 export function modelForAgent(agentId, task = null, { role = 'implement' } = {}) {
   let configured = '';
@@ -374,7 +363,7 @@ export function modelForAgent(agentId, task = null, { role = 'implement' } = {})
       ? { model: a.model, source: 'manager', by: a.by, reason: a.reason }
       : may.length && !among(may, configured)
         ? { model: startOf(agentId, state, configured, models), source: 'allowed', by: 'operator', reason: 'the strongest of the models it may use' }
-        : { model: configured, source: 'phase', by: null, reason: `configured for the ${role} phase` };
+        : ofThePhase(agentId, role, configured);
     if (!usable(chosen.model)) {
       const d = decide({ agentId, models, baselineId: configured });
       return { model: d.model ?? configured, source: 'fallback', by: managerOf(agentId), reason: d.reason };
@@ -398,7 +387,7 @@ export function modelForAgent(agentId, task = null, { role = 'implement' } = {})
 export function reviewerFor(role, writers = []) {
   const configured = modelFor(role);
   const wrote = (id) => writers.some((w) => same(w, id));
-  if (chosenModelFor(role) || !wrote(configured) || placeOf(configured).remote) return { model: configured, sameAsWriter: wrote(configured) };
+  if (same(chosenModelFor(role), configured) || !wrote(configured) || placeOf(configured).remote) return { model: configured, sameAsWriter: wrote(configured) };
   try {
     refreshIfStale();
     const models = usableModels(undefined, { chosen: [configured] });

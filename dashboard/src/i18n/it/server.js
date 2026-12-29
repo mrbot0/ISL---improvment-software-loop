@@ -1070,4 +1070,6 @@ export default {
   'the role of its container': 'il ruolo del suo container', 'the role of the machine': 'il ruolo della macchina',
   'The databases of ISL and their backups are encrypted with a key of the company': 'I database di ISL e i loro backup sono cifrati con una chiave dell’azienda',
   'Databases that could not be encrypted yet: {0}': 'Database che non si sono ancora potuti cifrare: {0}',
+  '{model} is not installed: {other} works in its place': '{model} non è installato: al suo posto lavora {other}',
+  '{model} is not installed: the code is searched by words': '{model} non è installato: il codice si cerca per parole',
 };

@@ -75,6 +75,17 @@ describe('Settings', () => {
     expect(shares.reduce((a, b) => a + b, 0)).toBe(100);
   });
 
+  it('says which model really works: the one in the place of what is not installed, and the strongest when nobody chose', async () => {
+    const before = MODELS.effective;
+    MODELS.effective = { default: { model: 'big:27b', from: 'installed' }, chat: { model: 'big:27b', from: 'setting', missing: 'gone:36b' }, embed: { model: '', from: 'default', missing: 'words:1b' }, roles: {} };
+    try {
+      render(page({}, actions));
+      expect(await screen.findByText(/In use: big:27b, the strongest one installed/)).toBeTruthy();
+      expect(screen.getByText(/In use: big:27b, because gone:36b is not installed/)).toBeTruthy();
+      expect(screen.getByText(/In use: none\. words:1b is not installed/)).toBeTruthy();
+    } finally { MODELS.effective = before; }
+  });
+
   it('changes the model of one step without touching the others', async () => {
     setModelConfig.mockResolvedValue({});
     render(page({}, actions));

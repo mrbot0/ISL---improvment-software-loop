@@ -614,7 +614,7 @@ says so. *Only isolated runs* refuses the second case. Details and limits: [ISL.
 
 ```bash
 npm run setup              # the packages of the server and of the dashboard
-cp .env.example .env       # then set DEFAULT_PROJECT_PATH, ADMIN_EMAIL and OLLAMA_MODEL
+cp .env.example .env       # then set DEFAULT_PROJECT_PATH and ADMIN_EMAIL
 npm run doctor             # is everything it needs there? It tries, it does not guess
 npm run dashboard:build
 npm run serve              # the same as: node supervisor.mjs
@@ -677,7 +677,8 @@ The keys live in `.env.example`, with comments. The ones that matter most:
   other people have to reach it.
 - **`ISL_PREVIEW_ADDRESS`** — the address of the changes you open with *See it running*, for who is not at this computer. Without
   it, their links work only here.
-- **`OLLAMA_MODEL`** — the model used until a manager or you choose another one for an agent.
+- **`OLLAMA_MODEL`** — the model used until a manager or you choose another one for an agent. Without it, the strongest one
+  installed; and when the one you name is not installed, the strongest one works in its place, and ISL says so.
 - **`ISL_LLM_PROVIDER=openai`**, with `ISL_LLM_BASE_URL` and `ISL_LLM_API_KEY` — an OpenAI-compatible service instead of
   Ollama. The code of your project then leaves your computer, within the limits of the egress rules.
 - **`WORK_BRANCH`** — where the work that passes is committed. `agents/auto-improve` if you say nothing.

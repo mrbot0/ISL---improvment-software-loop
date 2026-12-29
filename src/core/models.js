@@ -5,7 +5,8 @@ import { idFor, placeOf, remoteByDefault } from './modelPlace.js';
 import { approver, isApproved, mustBeApproved } from './modelCatalogue.js';
 import { emit } from '../bus.js';
 import { getSetting, setSetting } from '../db.js';
-import { ollama, llm, setModelOverrides, ROLE_KEYS } from '../config.js';
+import { ollama, llm, knowWhatIsThere, setModelOverrides, SUGGESTED_MODEL, writtenModel, ROLE_KEYS } from '../config.js';
+import { bestOf, same } from './usableModels.js';
 import { log } from '../logger.js';
 
 /**
@@ -22,7 +23,8 @@ import { log } from '../logger.js';
  *   - `applyModelConfig()` pushes the saved choice into `config.js`'s live bindings, so a change
  *     takes effect on the NEXT llm call — no restart.
  *
- * Precedence is explicit and shown in the UI: saved setting → environment variable → default.
+ * Precedence is explicit and shown in the UI: saved setting → environment variable → default. The one that wins must
+ * also be installed: when it is not, the strongest that is takes its place until it comes back (`inForce`).
  */
 
 const lg = log.for('models');
@@ -181,7 +183,51 @@ export async function detectModels() {
   if (ollamaRes.ok) noteRemoteModels(ollamaRes.models.map((m) => ({ ...m, id: placeOf(m.id).name })));
   emit('models.detected', { chat: _cache.chatModels.length, embed: _cache.embedModels.length });
   lg.info(`detected ${models.length} model(s) — ${_cache.chatModels.length} chat, ${_cache.embedModels.length} embedding`);
+  sayWhoStandsIn();
   return _cache;
+}
+
+/* ------------------------------ what is there ------------------------------ */
+
+/**
+ * Is this model installed? `null` when nobody can say: Ollama has not been asked or does not answer, or the model is
+ * somebody else's. Silence is not absence, and a model that runs elsewhere is a choice nothing here takes the place of.
+ */
+function installed(id) {
+  const { remote, name } = placeOf(id);
+  if (!id || remote || remoteHostOf(name) || !_cache?.providers.ollama.ok) return null;
+  return _cache.models.some((m) => m.provider === 'ollama' && same(placeOf(m.id).name, name));
+}
+
+let _best = null;
+/** The model to ask when this one is written: itself or, when it is not installed, the strongest there is on this computer. */
+function standIn(id) {
+  if (installed(id) !== false) return id;
+  _best = bestOf(_cache.models, { last: _best })?.id ?? null;
+  return _best ?? id;
+}
+knowWhatIsThere({ standIn, look: detectModels });
+
+/**
+ * The model that works for a use now, and why it is that one.
+ * @returns {{model:string, from:'setting'|'env'|'default'|'installed', missing:string|null}} `installed`: nobody chose, and it
+ *   is the strongest there is. `missing`: the one that was chosen and is not there; with nothing in its place, `model`
+ *   is the same one, or '' for the search by meaning, which goes by words.
+ */
+export function inForce(use) {
+  const { model, from } = writtenModel(use);
+  if (installed(model) !== false) return { model, from, missing: null };
+  if (use === 'embed') return { model: '', from, missing: model };
+  const now = standIn(model);
+  return model === SUGGESTED_MODEL && now !== model && from === 'default' ? { model: now, from: 'installed', missing: null } : { model: now, from, missing: model };
+}
+
+let _said = '';
+/** In the log, once for each change: a model that is not there is a thing to put right, and nothing stops because of it. */
+function sayWhoStandsIn() {
+  const out = [...new Set(['default', 'chat', ...ROLE_KEYS].map(inForce).filter((m) => m.missing && m.missing !== m.model).map((m) => `${m.missing} is not installed: ${m.model} works in its place`))];
+  if (out.join() !== _said) for (const line of out) lg.warn(line);
+  _said = out.join();
 }
 
 /* ------------------------------- selection -------------------------------- */
@@ -246,25 +292,11 @@ export function applyModelConfig() {
  * can show the precedence instead of a bare name.
  */
 export function effectiveModels() {
-  const c = getModelConfig();
-  const envRole = {
-    implement: process.env.ISL_MODEL_IMPLEMENT,
-    review: process.env.ISL_MODEL_REVIEW,
-    security: process.env.ISL_MODEL_SECURITY,
-    plan: process.env.ISL_MODEL_PLAN,
-    research: process.env.ISL_MODEL_RESEARCH,
-  };
-  const baseDefault = c.default || process.env.OLLAMA_MODEL || ollama.model;
-  const pick = (setting, env, fallback) =>
-    setting ? { model: setting, from: 'setting' } : env ? { model: env, from: 'env' } : { model: fallback, from: 'default' };
-
-  const roles = {};
-  for (const r of ROLE_KEYS) roles[r] = pick(c.roles[r], envRole[r], baseDefault);
   return {
-    default: pick(c.default, process.env.OLLAMA_MODEL, ollama.model),
-    chat: pick(c.chat, process.env.OLLAMA_CHAT_MODEL, baseDefault),
-    embed: pick(c.embed, process.env.OLLAMA_EMBED_MODEL, ollama.embedModel || ''),
-    roles,
+    default: inForce('default'),
+    chat: inForce('chat'),
+    embed: inForce('embed'),
+    roles: Object.fromEntries(ROLE_KEYS.map((r) => [r, inForce(r)])),
     provider: remoteByDefault() ? llm.provider : 'ollama',
   };
 }

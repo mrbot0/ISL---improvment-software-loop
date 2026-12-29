@@ -147,8 +147,10 @@ test('each model reads what it was made for, more only if it fits, and never los
 test('who judges a change reads all of it: in smaller parts for a small model, or it gives no mark', async () => {
   const { judgeDiff, partFor } = await import('../src/iteration/verdict.js');
   const { setModelConfig, resetModelConfig } = await import('../src/core/models.js');
-  setModelConfig({ roles: { review: 'little:3b' } });
+  ollama.tags = [HERE, { ...HERE, name: 'little:3b', details: { parameter_size: '3B' } }];
   ollama.info['little:3b'] = { model_info: { 'x.context_length': 4096 } };
+  await detectModels();
+  setModelConfig({ roles: { review: 'little:3b' } });
   try {
     reset();
     ollama.answer = says('{"score": 88, "reason": "fine"}');
@@ -162,7 +164,7 @@ test('who judges a change reads all of it: in smaller parts for a small model, o
     assert.ok(!/left out/.test(read));
     assert.ok(ollama.asked.every((r) => r.truncate === false));
     assert.equal((await judgeDiff({ role: 'review', system: 'x'.repeat(12_000), diff })).score, null, 'no room for the change next to the question');
-  } finally { resetModelConfig(); }
+  } finally { resetModelConfig(); ollama.tags = [HERE]; await detectModels(); }
   const long = (n) => [{ role: 'user', content: 'x'.repeat(n) }];
   await assert.rejects(chat({ messages: long(90_000), model: 'small:3b', whole: true, purpose: 'test' }), { name: 'DoesNotFit' });
   // The other service: it says how much it reads, or it is found out from what it says it has read.

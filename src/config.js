@@ -86,10 +86,14 @@ export const PLATFORM_DB_PATH = path.join(DATA_DIR, 'platform.db');
 export const projectDataDir = (projectId) => path.join(DATA_DIR, 'projects', String(projectId));
 export const projectDbPath = (projectId) => path.join(projectDataDir(projectId), 'agents.db');
 
+/** The model ISL suggests to who has none. What is used is what is there: see `standInFor`. */
+export const SUGGESTED_MODEL = 'qwen3.6:latest';
+
 export const ollama = {
   host: (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/$/, ''),
-  model: process.env.OLLAMA_MODEL || 'qwen3.6:latest',
-  chatModel: process.env.OLLAMA_CHAT_MODEL || process.env.OLLAMA_MODEL || 'qwen3.6:latest',
+  /** The model of who has none of their own, and the one of the assistant: the ones that answer now. */
+  get model() { return standInFor(writtenModel('default').model); },
+  get chatModel() { return standInFor(writtenModel('chat').model); },
   keepAlive: process.env.OLLAMA_KEEP_ALIVE || '30m',
   numCtx: int(process.env.OLLAMA_NUM_CTX, 32768),
   // Embedding model for the knowledge index's vector retrieval. Empty string disables vectors
@@ -123,15 +127,40 @@ export const ROLE_KEYS = Object.keys(ROLE_MODELS);
 let _modelOverrides = { default: '', chat: '', embed: '', roles: {} };
 export function setModelOverrides(o = {}) {
   _modelOverrides = { default: o.default || '', chat: o.chat || '', embed: o.embed || '', roles: o.roles || {} };
-  // Keep the ollama object in sync so every existing reader (chat, embeddings) picks the change up.
-  ollama.model = _modelOverrides.default || process.env.OLLAMA_MODEL || 'qwen3.6:latest';
-  ollama.chatModel = _modelOverrides.chat || _modelOverrides.default || process.env.OLLAMA_CHAT_MODEL || process.env.OLLAMA_MODEL || 'qwen3.6:latest';
-  ollama.embedModel = _modelOverrides.embed !== '' ? _modelOverrides.embed : (process.env.OLLAMA_EMBED_MODEL ?? 'nomic-embed-text');
+  ollama.embedModel = writtenModel('embed').model;
 }
+
+/**
+ * The model written for a use (`default`, `chat`, `embed` or one of `ROLE_KEYS`) and who wrote it: `setting`, `env`, or
+ * `default` when it is the one everybody has. Written, not there: whether it is installed is another question.
+ */
+export function writtenModel(use) {
+  const first = (...from) => { const [model, who] = from.find(([m]) => m); return { model, from: who }; };
+  const { default: base, chat, embed, roles } = _modelOverrides;
+  const usual = [[base, 'setting'], [process.env.OLLAMA_MODEL, 'env'], [SUGGESTED_MODEL, 'default']];
+  if (use === 'default') return first(...usual);
+  if (use === 'embed') return embed ? { model: embed, from: 'setting' } : process.env.OLLAMA_EMBED_MODEL != null ? { model: process.env.OLLAMA_EMBED_MODEL, from: 'env' } : { model: 'nomic-embed-text', from: 'default' };
+  const everybodys = usual.map(([m]) => [m, 'default']);
+  if (use === 'chat') return first([chat, 'setting'], everybodys[0], [process.env.OLLAMA_CHAT_MODEL, 'env'], ...everybodys.slice(1));
+  return first([roles?.[use], 'setting'], [ROLE_MODELS[use], 'env'], ...everybodys);
+}
+
+/*
+ * A name written here, in the environment or in the Settings says what somebody wanted, not what this computer has.
+ * Only the agents that write used to notice: the assistant, the plan, the research and the reviews went on asking for a
+ * model that was not there, and failed. Now the name is looked at in one place, on the way out, and what is written
+ * stays written: the day that model is installed, it is used. `core/models.js` knows what is there.
+ */
+const _there = { standIn: (id) => id, look: async () => {}, isForAgents: () => false };
+export const knowWhatIsThere = (who) => { Object.assign(_there, who); };
+export const standInFor = (id) => _there.standIn(id);
+export const lookAgain = () => _there.look();
+/** Only a model of the Settings has somebody in its place. One that a person named for an agent says also what must not be used. */
+export const mayBeReplaced = (id) => ['default', 'chat', ...ROLE_KEYS].some((use) => writtenModel(use).model === id) && !_there.isForAgents(id);
 
 /** The model named for this role, by the operator or in the environment, or '' when nobody chose one. */
 export const chosenModelFor = (role) => _modelOverrides.roles?.[role] || ROLE_MODELS[role] || '';
-export const modelFor = (role) => _modelOverrides.roles?.[role] || ROLE_MODELS[role] || ollama.model;
+export const modelFor = (role) => standInFor(writtenModel(role).model);
 
 /**
  * LLM PROVIDER abstraction (ISL_IMPROVE §2). Default is local Ollama. Set
