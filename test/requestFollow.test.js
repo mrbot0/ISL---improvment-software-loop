@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { by, mergeThere, ok, on, read, start, tip, w, WORK } from './helpers/onlineRequest.js';
+import { by, colleague, mergeThere, ok, on, read, start, tip, w, WORK } from './helpers/onlineRequest.js';
 
 const { db } = await import('../src/db.js');
 const { addFeature } = await import('../src/db_iteration.js');
@@ -70,8 +70,13 @@ test('one commit that says nothing of the agents, merged before ISL saw the requ
   assert.equal(tip('main'), before);
   // The agents started again from the main branch: what was sent is what is judged.
   git(['branch', '-f', WORK, 'main']);
-  assert.match((await K.bringIn({ by, mayRelease: true })).note, /^it changes files the agents changed too/);
+  for (let i = 0; i < 3; i++) assert.match((await K.bringIn({ by, mayRelease: true })).note, /^it changes files the agents changed too/, `asking again (${i}) does not make it go`);
   assert.equal(tip('main'), before);
+  // A person takes it by hand, and says so: from then on it is not in the way of anything.
+  git(['merge', '-q', '--ff-only', 'refs/isl/there/main']);
+  ok(await K.bringIn({ by, mayRelease: true }));
+  colleague({ 'cart.js': 'export const changed = 1;\n' });
+  assert.equal(ok(await K.bringIn({ by, mayRelease: true })).note, null);
 });
 
 test('with nobody asking, what a person merged there arrives only when it could have gone out alone', async () => {

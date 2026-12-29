@@ -121,8 +121,28 @@ export async function bringThere(t, branches, { repo, ...more }) {
   return { all, here: new Map((await copied()).map(([ref, sha]) => [ref.slice(THERE.length), sha]).filter(([b]) => wanted.includes(b))) };
 }
 
+/**
+ * What was sent and did not come back in the main branch yet, each kept by name: git would throw away the work of a branch
+ * that started again, and who judges what arrives has to know it.
+ */
+const SENT = 'refs/isl/sent/';
+const sentRefs = async (repo, ...which) => (await gitAsync(['for-each-ref', '--format=%(objectname)', ...which, SENT], repo)).split('\n').map((l) => l.trim()).filter(Boolean);
+export const sentTips = (repo) => sentRefs(repo);
+/** What is already in this commit, or with `but` everything except that. */
+export async function forgetSent(repo, { into = null, but = null }) {
+  for (const sha of await sentRefs(repo, ...(into ? [`--merged=${into}`] : []), ...(but ? [`--no-merged=${but}`] : []))) await gitAsync(['update-ref', '-d', `${SENT}${sha}`], repo);
+}
+async function keepSent(repo, sha) {
+  await forgetSent(repo, { into: sha }); // the new one holds the ones before it
+  await gitAsync(['update-ref', `${SENT}${sha}`, sha], repo);
+}
+
 /** @param {string|null} was  the commit ISL sent the last time: only that one is written over */
-export const sendCommit = (t, sha, branch, { was = null, ...more }) => remote(
+export const sendCommit = async (t, sha, branch, { was = null, ...more }) => {
+  await keepSent(more.repo, sha); // before: a line that drops does not say whether it arrived
+  return pushCommit(t, sha, branch, { was, ...more });
+};
+const pushCommit = (t, sha, branch, { was, ...more }) => remote(
   t, (url) => ['push', '--porcelain', ...(was ? [`--force-with-lease=refs/heads/${branch}:${was}`] : []), url, `${sha}:refs/heads/${branch}`],
   { sends: sha, otherwise: 'the branch could not be sent: check what the token may do', ...more },
 );

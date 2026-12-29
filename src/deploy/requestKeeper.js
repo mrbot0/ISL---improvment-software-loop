@@ -1,6 +1,6 @@
 import { emit, bus, pulse } from '../bus.js';
 import { AGENT_IDENTITY, BASE_BRANCH, REPO_ROOT, WORK_BRANCH } from '../config.js';
-import { bringThere, sendCommit, THERE } from '../connect/remoteGit.js';
+import { bringThere, forgetSent, sendCommit, sentTips, THERE } from '../connect/remoteGit.js';
 import { noteKeep, notePushed, requestsTo } from '../connect/trackers.js';
 import { KINDS } from '../connect/trackerKinds.js';
 import { noteCalled } from '../agents/plugins.js';
@@ -67,6 +67,11 @@ const isIn = (repo, a, b) => gitAsync(['merge-base', '--is-ancestor', a, b], rep
 const howMany = async (repo, range) => Number(await gitAsync(['rev-list', '--count', range, '--'], repo));
 /** Nothing, when the two never had anything in common. */
 const changedIn = (repo, base, tip) => gitAsync(['diff', '--name-only', '--no-renames', '-z', `${base}...${tip}`, '--'], repo).then((out) => out.split('\0').filter(Boolean), () => []);
+/** The same for who has to decide on it: with nothing in common everything is different, and what git cannot read is an error. */
+async function filesSince(repo, base, tip) {
+  const from = await gitAsync(['merge-base', base, tip], repo).then((s) => s.trim(), (err) => { if (err.status === 1) return base; throw err; });
+  return (await gitAsync(['diff', '--name-only', '--no-renames', '-z', from, tip, '--'], repo)).split('\0').filter(Boolean);
+}
 /** The files two commits change in two ways, or null when nobody can tell. Nothing is written in the project. */
 const clashOf = (repo, a, b) => gitAsync(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', a, b], repo)
   .then(() => [], (err) => (err.status === 1 ? [...new Set(err.stdout.split('\0').slice(1).filter(Boolean))] : null));
@@ -104,7 +109,7 @@ async function look(t, w) {
   const number = found?.number ?? (known?.number && !known.followed ? known.number : null);
   const r = number ? await requests.state(t, number) : null;
   const listed = (await requests.others(t, { base: w.base })).filter((o) => o.number !== number && !(o.here && o.branch === w.work));
-  const { all, here: copied } = await bringThere(t, [w.base, ...listed.filter((o) => o.here && o.branch).slice(0, MOST_OTHERS).map((o) => o.branch)], { repo: w.repo });
+  const { all, here: copied } = await bringThere(t, [w.base, w.work, ...listed.filter((o) => o.here && o.branch).slice(0, MOST_OTHERS).map((o) => o.branch)], { repo: w.repo });
   still(w);
   const theirs = copied.get(w.base) ?? null, work = revParse(`refs/heads/${w.work}`) || null;
   const s = {
@@ -168,10 +173,28 @@ export function against(s) {
  * Somebody merged it on the site, and nobody asked for it to arrive here: then every change of the agents in it has to be
  * one that may go out alone, as in a merge. @returns {string|null} why a person has to say so
  */
-function needsSomeone(w, tip) {
+async function needsSomeone(w, theirs, tips, made = null) {
   if (companyRules().personReleases) return 'the company wants a person to make every release';
-  const commits = commitsBetween(revParse(w.base), tip).filter((c) => c.byIsl);
+  const arrives = commitsBetween(revParse(w.base), theirs);
+  if (!arrives.length) return UNREAD;
+  // On the main branch people have commits of their own. On the branch of the agents every one has to be judged.
+  const commits = arrives.filter((c) => c.byIsl && c.sha !== made);
+  for (const tip of tips) {
+    const own = commitsBetween(await beforeIt(w, theirs, tip, made), tip);
+    if (!own.length && !(await isIn(w.repo, tip, w.base))) return UNREAD;
+    commits.push(...own);
+  }
+  still(w);
   return askingGitOnce(() => { for (const c of commits) { const v = judge(c); if (!v.ok) return `${short(c.sha)}: ${v.reason}`; } return null; });
+}
+const UNREAD = 'what changed there could not be read';
+/** The main branch as it was before `tip` went into it: from there to `tip` there is only the work of the agents. */
+async function beforeIt(w, theirs, tip, made) {
+  if (made) return revParse(`${made}^`);
+  if (!(await isIn(w.repo, tip, theirs))) return theirs;
+  const main = (await gitAsync(['rev-list', '--first-parent', '--reverse', `${w.base}..${theirs}`, '--'], w.repo)).split('\n').filter(Boolean);
+  for (const c of main) if (await isIn(w.repo, tip, c)) return revParse(`${c}^`);
+  return revParse(w.base);
 }
 
 /** What more it takes to merge it without a person. */
@@ -285,26 +308,29 @@ function take(w, s, { sha, solved }, by) {
  * So it always takes the right to release and the rules of a release, and where the same files changed on both sides what
  * the agents have not released yet is judged too: as it is now, as it is there and as it was sent, which can be three things.
  */
-async function followBase(w, theirs, sent, { by, alone, mayRelease }) {
-  if (await isIn(w.repo, theirs, w.base)) return null;
+async function followBase(w, theirs, onTheirs, { by, alone, mayRelease }) {
+  if (await isIn(w.repo, theirs, w.base)) {
+    await forgetSent(w.repo, { but: onTheirs }); // everything there is has been taken, and only what is on the branch there can still come
+    return null;
+  }
   if (!(await isIn(w.repo, w.base, theirs))) return `${w.base} here has commits that are not there`;
   if (!mayRelease) return 'moving it takes the right to release';
-  const there = await changedIn(w.repo, w.base, theirs);
+  const there = await filesSince(w.repo, w.base, theirs);
   const tips = [];
-  for (const sha of new Set([w.work, ...sent].map((r) => r && revParse(`${r}^{commit}`)).filter(Boolean))) {
-    if ((await changedIn(w.repo, w.base, sha)).some((f) => there.includes(f))) tips.push(sha);
+  for (const sha of new Set([w.work, onTheirs, ...await sentTips(w.repo)].filter(Boolean).map((r) => revParse(`${r}^{commit}`)))) {
+    if (!sha) return UNREAD;
+    if ((await filesSince(w.repo, w.base, sha)).some((f) => there.includes(f))) tips.push(sha);
   }
   still(w);
   if (currentBranch() !== w.base) return `${w.base} is not the branch you have open`;
   const commits = commitsBetween(revParse(w.base), theirs);
-  if (!commits.length) return 'what changed there could not be read';
-  const why = (tip) => whyNotRelease(tip, { by }) ?? (alone ? needsSomeone(w, tip) : null);
-  const hold = why(theirs);
+  if (!commits.length) return UNREAD;
+  const hold = whyNotRelease(theirs, { by });
   if (hold) return hold;
-  for (const tip of tips) {
-    const unsaid = why(tip);
-    if (unsaid) return `it changes files the agents changed too, and their work cannot go out: ${unsaid}`;
-  }
+  let unsaid = null;
+  for (const tip of tips) unsaid ??= whyNotRelease(tip, { by });
+  if (alone) unsaid ??= await needsSomeone(w, theirs, tips);
+  if (unsaid) return `it changes files the agents changed too, and their work cannot go out: ${unsaid}`;
   if (commits.some((c) => c.byIsl)) {
     try { promoteToMain(theirs, { from: `${THERE}${w.base}`, by }); return null; } catch (err) { return err.message; }
   }
@@ -323,7 +349,7 @@ async function send(t, w, sha, branches) {
 
 async function bring(t, w, { by, alone, mayRelease, signal }) {
   const s = await look(t, w);
-  const main = () => followBase(w, s.theirs, [s.branches.get(w.work), t.pushed], { by, alone, mayRelease });
+  const main = () => followBase(w, s.theirs, s.there, { by, alone, mayRelease }).catch((err) => err.message); // it stays where it is
   if (!s.theirs || !s.work) return no(`there is no ${s.theirs ? w.work : w.base} branch ${s.theirs ? 'here' : 'there'} yet`);
   if (s.request?.is === 'merged' && !requestRow(t.id).followed) {
     // Asked again here: it can have been merged there after the page was read.
@@ -425,7 +451,7 @@ async function follow(t, w, s, { by, alone, signal }) {
 
   const isOut = await isIn(w.repo, s.theirs, w.base); // somebody pulled it by hand
   const mine = await isIn(w.repo, head, s.work);
-  const holds = isOut ? null : whyNotRelease(s.theirs, { by }) ?? (whole ? null : whyNotRelease(head, { by })) ?? (alone ? needsSomeone(w, head) : null); // in one commit nobody can tell the runs apart: they are judged where they were made
+  const holds = isOut ? null : whyNotRelease(s.theirs, { by }) ?? (whole ? null : whyNotRelease(head, { by })) ?? (alone ? await needsSomeone(w, s.theirs, [head], whole ? null : made) : null); // in one commit nobody can tell the runs apart: they are judged where they were made
   if (holds) return notHere(holds);
 
   let next = null, carries = null;
@@ -455,6 +481,7 @@ async function follow(t, w, s, { by, alone, signal }) {
     moveBranch(w.work, next, s.work);
   }
   keepFollowed(t.id);
+  await forgetSent(w.repo, { into: head });
   audit('request.followed', { actor: by ?? 'isl', target: String(r.number), detail: { main: short(s.theirs), oneCommit: !whole, aside } });
   return { ok: true, sha: short(s.theirs), number: r.number, aside };
 }
