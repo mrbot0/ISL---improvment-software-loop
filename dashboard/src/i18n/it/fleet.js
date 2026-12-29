@@ -866,4 +866,6 @@ export default {
   'Skills it can open': 'Skill che può aprire', 'Skills given to it': 'Skill che gli hai dato', 'Given from the page of the skills.': 'Date dalla pagina delle skill.',
   'off for everybody': 'spenta per tutti', 'Page': 'Pagina',
   'Delete the skill': 'Elimina la skill', 'a new one': 'nuova', 'changed here': 'modificata qui', 'The ones changed here keep your words.': 'Quelle modificate qui tengono le tue parole.',
+  'They join the work': 'Uniscono il lavoro', 'Looks after the pull request': 'Si occupa della pull request',
+  'It brings into the work of the agents what other people merged, settles the lines changed on both sides, and says what is in the way of a merge. You find it in Release.': 'Porta nel lavoro degli agenti ciò che altre persone hanno fuso, sistema le righe cambiate da entrambe le parti e dice che cosa blocca una fusione. Lo trovi in Rilascio.',
 };

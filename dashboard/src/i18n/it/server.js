@@ -1060,4 +1060,7 @@ export default {
   'The habits of the team, the style, what the law asks.': 'Le abitudini della squadra, lo stile, quello che chiede la legge.',
   'The first version of {0}': 'La prima versione di {0}', 'Lay the foundations of {0}': 'Getta le basi di {0}',
   'Make {0} do the main thing it is for': 'Fai in modo che {0} faccia la cosa principale per cui esiste',
+  // the pull request of the agents
+  'Pull request {number} needs a person': 'La pull request {number} ha bisogno di una persona', 'The pull request needs a person': 'La pull request ha bisogno di una persona',
+  'Looks after the pull request: joins what is new on the main branch, settles the conflicts and says what is in the way.': 'Si occupa della pull request: unisce le novità del ramo principale, sistema i conflitti e dice che cosa la blocca.',
 };

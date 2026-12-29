@@ -153,6 +153,7 @@ export const API_SHAPES = {
     bakeWindowMinutes: 30, autoRevert: 'off',
     recent: [{ id: 1, ts: now, to: 'abc1234', branch: 'main', commits: 2, islCommits: 1, humanCommits: 1, agents: ['implementer'], bakeStatus: 'clean', bakeUntil: now, breachReason: null, revertedSha: null, resolvedAt: null, undoes: null, evidence: { sources: ['errors'] } }],
   },
+  request: { connected: null },
   autoPromote: { enabled: false, ahead: 2, promotable: 1, upTo: 'abc1234', upToShort: 'abc1234', blockedBy: null, autonomy: { mode: 'normal', health: 72 }, commits: [{ sha: 'abc1234', shortSha: 'abc1234', title: '[ai-iter#3] Improve x', ok: true, reason: 'approved' }] },
 
   impact: { scanned: 40, top: [{ file: 'src/a.js', score: 72, action: 'add tests', dependents: 12, tested: false, routes: 2, sensitive: false, lines: 200, reasons: ['12 importers', 'no tests'] }] },

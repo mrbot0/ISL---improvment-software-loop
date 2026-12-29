@@ -154,8 +154,11 @@ export function commitsBetween(fromSha, toSha) {
  *
  * Called from `promoteToMain` AFTER the fast-forward succeeds — a promotion git refused is not a
  * deployment and must never enter the metrics.
+ *
+ * `carries`: the changes that are out under another name, where the service made one commit of many. Each stays tied to its
+ * run by the commit that holds it now.
  */
-export function recordDeployment({ from, to, branch = cfg.baseBranch, count = 0 } = {}) {
+export function recordDeployment({ from, to, branch = cfg.baseBranch, count = 0, carries = null } = {}) {
   try {
     const commits = commitsBetween(from, to);
     const isl = commits.filter((c) => c.byIsl).length;
@@ -177,7 +180,8 @@ export function recordDeployment({ from, to, branch = cfg.baseBranch, count = 0 
       `INSERT INTO deployment_commits (deployment_id, sha, authored_at, author, title, by_isl, agents_json, iteration_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    for (const c of commits) {
+    const inside = (carries?.commits ?? []).filter((c) => c.iterationId && !commits.some((x) => x.iterationId === c.iterationId)).map((c) => ({ ...c, sha: carries.sha }));
+    for (const c of [...commits, ...inside]) {
       ins.run(id, c.sha, c.authoredAt, c.author || null, c.title, c.byIsl ? 1 : 0, JSON.stringify(c.agents || []), c.iterationId);
     }
 

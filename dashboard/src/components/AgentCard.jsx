@@ -38,7 +38,7 @@ export default function AgentCard({ agent, isRunning, isQueued, liveThought, mod
       <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px]">
         <Fact label={tr('Model')} value={model} mono />
         <Fact label={tr('Changes')} value={record?.attempts ? tr('{n} of {m} landed', { n: record.landed, m: record.attempts }) : null} />
-        <Fact label={trade === 'advises' ? tr('Plans read') : trade === 'researches' ? tr('Questions answered') : tr('Changes read')} value={called || null} />
+        <Fact label={trade === 'advises' ? tr('Plans read') : trade === 'researches' ? tr('Questions answered') : trade === 'merges' ? tr('Pull requests moved') : tr('Changes read')} value={called || null} />
         <Fact label={tr('Last run')} value={lastRun ? ago(lastRun.startedAt) : null} />
       </dl>
 

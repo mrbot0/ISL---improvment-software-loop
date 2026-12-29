@@ -8,6 +8,7 @@ import { deployStatus, promoteToMain, vulnerabilityHold, togetherHold } from '..
 import { companyRules } from '../core/companyRules.js';
 import { log } from '../logger.js';
 import { heldByRequest } from './changeRequests.js';
+import { broughtIn } from './requestDb.js';
 
 /**
  * TRUST-GATED AUTO-PROMOTION (ISL_IMPROVE "Next wave", P2).
@@ -58,9 +59,10 @@ function commitsAhead() {
 }
 
 /** Decide whether one commit may auto-promote. @returns {{ok:boolean, reason:string}} */
-function judge({ sha, title }) {
+export function judge({ sha, title }) {
   let r = null;
   try { r = reviewRowOf(sha, title); } catch { /* no queue yet */ }
+  if (!r && broughtIn(sha)) return { ok: true, reason: 'it joins what was new on the main branch, and no model decided anything in it' };
   if (!r) return { ok: false, reason: 'nobody has judged how risky it is' };
   if (r.status === 'rejected') return { ok: false, reason: 'a human rejected this change' };
   if (r.status === 'pending') return { ok: false, reason: 'still awaiting human review' };

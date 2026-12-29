@@ -29,6 +29,7 @@ beforeEach(() => {
     parkBranch: vi.fn(async (o) => (o.dryRun
       ? { ok: true, dryRun: true, wouldPark: 'agents/auto-improve', commits: 2, unlanded: FILES, blocked: false, summary: '' }
       : { ok: true, parked: 'agents/auto-improve-2026-02-03', restartedFrom: 'trunk', commits: 2 })),
+    request: vi.fn().mockResolvedValue({ connected: null }),
     autoPromote: vi.fn().mockResolvedValue({ enabled: false, ahead: 0, promotable: 0, commits: [], autonomy: null }),
     dora: vi.fn().mockResolvedValue(dora),
     setDoraBakeWindow: vi.fn().mockResolvedValue({ minutes: 120 }),

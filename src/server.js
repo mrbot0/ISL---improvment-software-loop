@@ -122,6 +122,7 @@ import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from '.
 import { getCodeStats } from './context/codeScan.js';
 import { gone, keepForUndo } from './platform/undo.js';
 import { askBeforeRelease } from './deploy/changeRequests.js';
+import { wireRequests } from './deploy/requestKeeper.js';
 import { seedBestPractices } from './bestpractices/bestPracticesDb.js';
 
 const app = express();
@@ -1070,6 +1071,7 @@ function atWork() {
   }
   reportToMain({ port: httpServer.address().port, working: () => controller.state().running, leave: (forGood) => { if (forGood) { controller.stop(); controller.cancel(); } shutdown(); }, answer: doPart });
   startCampaigns();
+  if (!process.env.ISL_TEAM_QUIET) wireRequests();
 }
 
 const shutdown = () => {

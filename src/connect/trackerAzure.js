@@ -70,7 +70,7 @@ const requests = {
       conflicts: r.mergeStatus === 'conflicts' ? true : r.mergeStatus === 'succeeded' ? false : null,
       checks: [...policies.filter((p) => p.build), ...[...last.values()].map((s) => check(s.context?.name, COLOURS[s.state] ?? 'red', s.targetUrl))].map(({ name, is, url }) => ({ name, is, url })),
       // -5: waits for who wrote it. -10: no.
-      missing: list(r.reviewers).some((p) => p.vote < 0) ? CHANGES_ASKED : policies.some((p) => !p.build && p.is !== 'green') ? BLOCKED : null,
+      mergedAs: r.status === 'completed' ? r.lastMergeCommit?.commitId ?? null : null, missing: list(r.reviewers).some((p) => p.vote < 0) ? CHANGES_ASKED : policies.some((p) => !p.build && p.is !== 'green') ? BLOCKED : null,
     };
   },
   others: async (t, { base }) => list((await talk(t, 'GET', `${parts(t).git}/pullrequests?searchCriteria.status=active&searchCriteria.targetRefName=${enc(ref(base))}&$top=50&${V}`))?.value).map((r) => ({

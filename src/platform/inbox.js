@@ -7,6 +7,7 @@ import { budgetState } from '../core/costMeter.js';
 import { listQuestions } from '../context/contextDb.js';
 import { listAnomalies } from '../reliability/reliabilityDb.js';
 import { listDeployments } from '../deploy/dora.js';
+import { requestNeeds } from '../deploy/requestKeeper.js';
 import { unlandedWork } from '../iteration/parkWork.js';
 import { getDetected, modelsInUse } from '../core/models.js';
 import { refreshIfStale, withoutModel } from '../core/modelAssignments.js';
@@ -100,6 +101,11 @@ const SOURCES = {
       id: `anomaly:${latest.kind}`, kind: 'anomaly', level: ['critical', 'error'].includes(latest.severity) ? 'soon' : 'whenever',
       title: latest.message, detail: count > 1 ? `seen ${count} times` : null, at: latest.ts, to: 'reliability',
     }));
+  },
+
+  request: () => {
+    const r = requestNeeds();
+    return r ? [{ id: `request:${r.number}`, kind: 'release', level: 'soon', ...say('Pull request {number} needs a person', { number: r.number }), detail: r.why, at: r.at, to: 'deploy' }] : [];
   },
 
   unreleased: () => {

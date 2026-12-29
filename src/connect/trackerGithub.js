@@ -67,7 +67,7 @@ const githubRequests = {
     return {
       number: r.number, url: r.html_url, title: r.title, text: r.body ?? '', is: r.merged ? 'merged' : open ? 'open' : 'closed', draft: !!r.draft, head: r.head.sha,
       conflicts: r.mergeable === null ? null : r.mergeable === false, checks,
-      missing: wantsChanges(reviews) ? CHANGES_ASKED : r.mergeable_state === 'blocked' ? BLOCKED : null,
+      mergedAs: r.merged ? r.merge_commit_sha : null, missing: wantsChanges(reviews) ? CHANGES_ASKED : r.mergeable_state === 'blocked' ? BLOCKED : null,
     };
   },
   others: async (t, { base }) => list(await github(t, 'GET', `/repos/${t.place}/pulls?state=open&base=${enc(base)}&per_page=50&sort=created&direction=asc`)).map((r) => ({

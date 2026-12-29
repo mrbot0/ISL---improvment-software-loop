@@ -20,7 +20,7 @@ import { lookupAllowed } from './depScan.js';
  *
  * `ours` is the work of the agents, `theirs` what is new on the other side.
  */
-const SIZE = 67; // of the marks git writes around a conflict: no file has a line of its own like these
+const SIZE = 67; // of the marks git writes around a conflict, or more when the file has lines like these of its own
 const MOST_FILES = 30, MOST_PLACES = 60, LONGEST = 300; // lines on one side of one place
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const raw = (args, cwd, input) => execFileSync(gitBin(), args, { cwd, input, maxBuffer: 64 << 20, windowsHide: true, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
@@ -57,16 +57,18 @@ const linesOf = (text) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
 /** The file in pieces: what is agreed as text, and each conflict with its three versions. */
 async function piecesOf({ base, ours, theirs }) {
+  let size = SIZE;
+  while ([base, ours, theirs].some((t) => new RegExp(`^([<|=>])\\1{${size - 1}}(?!\\1)`, 'm').test(t))) size++;
   const at = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'isl-merge-'));
   let text;
   try {
     const files = Object.entries({ ours, base, theirs }).map(([name, t]) => { const f = path.join(at, name); fs.writeFileSync(f, t); return f; });
-    text = await gitAsync(['merge-file', '-p', '--diff3', `--marker-size=${SIZE}`, ...files], at).catch((err) => { if (err.status > 0 && err.status < 128) return err.stdout; throw err; });
+    text = await gitAsync(['merge-file', '-p', '--diff3', `--marker-size=${size}`, ...files], at).catch((err) => { if (err.status > 0 && err.status < 128) return err.stdout; throw err; });
   } finally { await fs.promises.rm(at, { recursive: true, force: true }).catch(() => {}); }
   const pieces = [];
   let to = null;
   for (const line of linesOf(text)) {
-    const mark = /^(.)\1+/.exec(line)?.[0].length === SIZE ? line[0] : null;
+    const mark = /^(.)\1+/.exec(line)?.[0].length === size ? line[0] : null;
     if (mark === '<') { pieces.push({ ours: [], base: [], theirs: [] }); to = 'ours'; }
     else if (mark === '|' && to) to = 'base';
     else if (mark === '=' && to) to = 'theirs';
@@ -149,10 +151,16 @@ function mergeJson({ base, ours, theirs }) {
 /** The list a package manager writes is never joined by hand: it follows from the one people write. */
 async function lockFile(dir, file, sides, { signal }) {
   const folder = path.posix.dirname(file);
-  const lists = async (side) => (await gitAsync(['diff', '--cached', '--name-only', '--no-renames', '-z', side], dir)).split('\0').filter((f) => f && listOfLibraries(f) === 'manifest' && (folder === '.' || f.startsWith(`${folder}/`)));
+  const lists = async (from, to = '--cached') => (await gitAsync(['diff', '--name-only', '--no-renames', '-z', ...(to === '--cached' ? [to, from] : [from, to])], dir)).split('\0').filter((f) => f && listOfLibraries(f) === 'manifest' && (folder === '.' || f.startsWith(`${folder}/`)));
   // Where nobody else changed what people write, the list of that side is already the right one.
   for (const [side, commit] of [['theirs', 'MERGE_HEAD'], ['ours', 'HEAD']]) {
-    if (sides[side] && !(await lists(commit)).length) { keep(dir, file, sides[side], raw(['cat-file', 'blob', sides[side].sha], dir)); return { how: 'the one that goes with the libraries as they are now' }; }
+    if (sides[side] && !(await lists(commit)).length) {
+      const other = side === 'theirs' ? 'HEAD' : 'MERGE_HEAD';
+      const before = (await gitAsync(['merge-base', 'HEAD', 'MERGE_HEAD'], dir)).trim().split('\n')[0];
+      const alone = !(await lists(before, other)).length; // something was updated in this list only
+      keep(dir, file, sides[side], raw(['cat-file', 'blob', sides[side].sha], dir));
+      return { how: alone ? `the one of ${side === 'theirs' ? 'the main branch' : 'the agents'}: what the other side had updated in this list alone has to be updated again` : 'the one that goes with the libraries as they are now' };
+    }
   }
   if (!/(?:^|\/)(?:package-lock|npm-shrinkwrap)\.json$/.test(file) || !sides.theirs) return { why: 'the list of the installed libraries has to be written again: install them and commit it' };
   if (!lookupAllowed()) return { why: 'the list of the installed libraries has to be written again, and asking the registries is switched off' };

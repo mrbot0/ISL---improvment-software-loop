@@ -63,8 +63,10 @@ export const EVENT_KEYS = {
   'bench.finished': ['models-bench'],
 
   // ── everything else that changes data a view is showing ───────────────────
-  'deploy.promoted': ['dora:*', 'health-index:*', 'inbox', 'health', 'unlanded', 'auto-promote', 'files:*', 'services'],
-  'deploy.change_request': ['auto-promote', 'governance-trackers'],
+  'deploy.promoted': ['request', 'dora:*', 'health-index:*', 'inbox', 'health', 'unlanded', 'auto-promote', 'files:*', 'services'],
+  'deploy.change_request': ['request', 'auto-promote', 'governance-trackers'],
+  'request.seen': ['request', 'inbox'],
+  'request.changed': ['request', 'inbox', 'unlanded', 'auto-promote', 'governance-trackers', 'health'],
   'deploy.parked': ['inbox', 'health', 'unlanded'],
   'deploy.strategy': ['cloud'],
   'deploy.tf_checked': ['cloud'],

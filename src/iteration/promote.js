@@ -246,9 +246,9 @@ const inTheWay = (files) => `${files.length} file(s) you have edited would be ov
   + `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
 
 /** What would stop `promoteToMain` from releasing up to `target`, asked before anything moves. @returns {string|null} */
-export function whyNotRelease(target, { campaign = null } = {}) {
+export function whyNotRelease(target, { campaign = null, by = null } = {}) {
   if (!onBaseBranch()) return `the checkout is not on ${base()} — switch to it before promoting`;
-  const holds = releaseHolds(target, campaign);
+  const holds = releaseHolds(target, campaign, by);
   if (holds.length) return holds.slice(0, 3).join('; ');
   const blocking = blockingDirtyFiles(target);
   return blocking.length ? inTheWay(blocking) : null;
@@ -338,8 +338,9 @@ export const baselineStatus = cached(baselineStatus_uncached);
  *   denied, or any change while a critical vulnerability is open. Written in the audit record.
  * @param {string}  opts.by     who asked for the override
  * @param {number}  opts.campaign  the campaign that is releasing this together with other projects
+ * @param {object}  opts.carries   the changes this holds under another name (see `recordDeployment`)
  */
-export function promoteToMain(upToSha = null, { stash = false, from = null, override = false, by = null, campaign = null } = {}) {
+export function promoteToMain(upToSha = null, { stash = false, from = null, override = false, by = null, campaign = null, carries = null } = {}) {
   const source = from || cfg.workBranch;
   const status = deployStatus();
   // An assembled branch is its own justification for promoting: the commits are already on it.
@@ -471,7 +472,7 @@ export function promoteToMain(upToSha = null, { stash = false, from = null, over
   // DORA + the post-deploy guardrail. Recorded here rather than on the `deploy.promoted` event
   // because a listener that misses the event loses the deployment silently, and a deployment that
   // never entered the metrics is one the bake window will never watch.
-  recordDeployment({ from: before, to: after, branch: base(), count });
+  recordDeployment({ from: before, to: after, branch: base(), count, carries });
 
   emit('deploy.promoted', { from: before.slice(0, 8), to: after.slice(0, 8), count, branch: base() });
   log.info('promote', `promoted ${count} commit(s) to ${base()} → ${after.slice(0, 8)}${upToSha ? ` (up to ${after.slice(0, 8)})` : ''}`);

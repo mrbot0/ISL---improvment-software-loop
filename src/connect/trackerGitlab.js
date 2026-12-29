@@ -47,7 +47,7 @@ const gitlabRequests = {
       number: r.iid, url: r.web_url, title: r.title, text: r.description ?? '', is: r.state === 'merged' ? 'merged' : r.state === 'closed' ? 'closed' : 'open', draft: !!(r.draft ?? r.work_in_progress), head: r.sha,
       conflicts: ['unchecked', 'checking', 'preparing'].includes(why) ? null : !!r.has_conflicts,
       checks: line ? [check('Pipeline', ['success', 'skipped'].includes(line.status) ? 'green' : ['failed', 'canceled'].includes(line.status) ? 'red' : 'running', line.web_url)] : [],
-      missing: why === 'requested_changes' ? CHANGES_ASKED : MISSING.has(why) ? BLOCKED : null,
+      mergedAs: r.merge_commit_sha ?? r.squash_commit_sha ?? null, missing: why === 'requested_changes' ? CHANGES_ASKED : MISSING.has(why) ? BLOCKED : null,
     };
   },
   others: async (t, { base }) => list(await gitlab(t, 'GET', `${at(t)}/merge_requests?state=opened&target_branch=${enc(base)}&per_page=50&order_by=created_at&sort=asc`)).map((r) => ({

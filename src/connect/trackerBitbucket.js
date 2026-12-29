@@ -27,14 +27,14 @@ const cloudRequests = {
     return {
       ...cloudShown(r), title: r.title, text: r.description ?? '', is: IS[r.state] ?? 'closed', draft: !!r.draft, head: r.source?.commit?.hash, conflicts: null, // it does not say it
       checks: list(seen?.values).map((s) => check(s.name || s.key, colour(s.state), s.url)),
-      missing: list(r.participants).some((p) => p.state === 'changes_requested') ? CHANGES_ASKED : null,
+      mergedAs: r.merge_commit?.hash ?? null, missing: list(r.participants).some((p) => p.state === 'changes_requested') ? CHANGES_ASKED : null,
     };
   },
   others: async (t, { base }) => list((await cloud(t, 'GET', `${there(t)}/pullrequests?state=OPEN&pagelen=50&sort=created_on&q=${enc(`destination.branch.name = "${base}" AND state = "OPEN"`)}`))?.values).filter((r) => r.destination?.branch?.name === base).map((r) => ({
     ...cloudShown(r), title: r.title, by: r.author?.display_name, branch: r.source?.branch?.name, head: r.source?.commit?.hash, draft: !!r.draft, text: r.description ?? '', here: r.source?.repository?.full_name?.toLowerCase() === t.place.toLowerCase(),
   })),
   files: async (t, number) => list((await cloud(t, 'GET', `${there(t)}/pullrequests/${number}/diffstat?pagelen=100`))?.values).flatMap((f) => [...new Set([f.new?.path, f.old?.path])].filter(Boolean)),
-  // It merges what is there, whatever that is: who asks looks right before (`requestKeeper.js`).
+  // It merges what is there, whatever that is: who asks looks right before (`deploy/requestKeeper.js`).
   merge: (t, number) => cloud(t, 'POST', `${there(t)}/pullrequests/${number}/merge`, { type: 'pullrequest', merge_strategy: 'merge_commit', close_source_branch: false }),
   find: async (t, { head, base }) => {
     const asked = enc(`source.branch.name = "${head}" AND destination.branch.name = "${base}" AND state = "OPEN"`);
@@ -91,7 +91,7 @@ const serverRequests = {
     return {
       ...shown(r), title: r.title, text: r.description ?? '', is: IS[r.state] ?? 'closed', draft: !!r.draft, head: r.fromRef?.latestCommit, conflicts: may ? !!may.conflicted : null, version: r.version,
       checks: list(seen?.values).map((s) => check(s.name || s.key, colour(s.state), s.url)),
-      missing: list(r.reviewers).some((p) => p.status === 'NEEDS_WORK') ? CHANGES_ASKED : list(may?.vetoes).length ? BLOCKED : null,
+      mergedAs: r.properties?.mergeCommit?.id ?? null, missing: list(r.reviewers).some((p) => p.status === 'NEEDS_WORK') ? CHANGES_ASKED : list(may?.vetoes).length ? BLOCKED : null,
     };
   },
   others: async (t, { base }) => list((await server(t, 'GET', `${inside(t)}/pull-requests?state=OPEN&direction=INCOMING&order=OLDEST&at=${enc(`refs/heads/${base}`)}&limit=50`))?.values).filter((r) => r.toRef?.id === `refs/heads/${base}`).map((r) => ({

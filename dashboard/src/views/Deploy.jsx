@@ -11,6 +11,7 @@ import CommitPicker from '../components/ship/CommitPicker.jsx';
 import UnlandedWork from '../components/ship/UnlandedWork.jsx';
 import AutoPromote from '../components/ship/AutoPromote.jsx';
 import ChangeRequest, { heldBy } from '../components/ship/ChangeRequest.jsx';
+import RequestKeeper from '../components/ship/RequestKeeper.jsx';
 import ReleaseWatch from '../components/ship/ReleaseWatch.jsx';
 import { t as tr } from '../i18n.js';
 
@@ -111,6 +112,7 @@ export default function Deploy({ deploy, actions }) {
         {d.risk && d.ahead > 0 && <RiskNote risk={d.risk} ahead={d.ahead} onSelect={pick} />}
       </section>
 
+      <RequestKeeper base={base} onChanged={refresh} />
       <ChangeRequest desk={d.changeRequest} commits={commits} at={at} base={base} onChanged={refresh} />
 
       {commits.length > 0 && (

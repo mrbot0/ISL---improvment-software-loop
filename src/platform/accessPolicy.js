@@ -42,7 +42,7 @@ const RULES = [
   [/^\/api\/review-queue\/duty$/, 'governance.write'],
   [/^\/api\/proposals\/[^/]+\/(approve|reject|apply)$/, 'review.decide'],
   [/^\/api\/(regression\/revert|deploy\/park|tree|dora\/(auto-revert|bake-window|[^/]+\/resolve))(\/|$)/, 'deploy.revert'],
-  [/^\/api\/(deploy\/(promote|apply-plan|autofix|change-request)|auto-promote|dora\/[^/]+\/undo)(\/|$)/, 'deploy.promote'],
+  [/^\/api\/(deploy\/(promote|apply-plan|autofix|change-request|request\/(merge|mode))|auto-promote|dora\/[^/]+\/undo)(\/|$)/, 'deploy.promote'],
 
   // Steering: who does the work, with which model, on what and when.
   [/^\/api\/agents\/[^/]+\/run$/, 'agents.run'],
@@ -83,7 +83,7 @@ const RECORD_READS = new RegExp('^/api/(' + [
   'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations(/\\d+)?', 'similar-changes', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'debt', 'flaky', 'health-index', 'reliability', 'regression/.*',
-  'deploy(/(cloud|unlanded))?', 'dora', 'services', 'events', 'search',
+  'deploy(/(cloud|unlanded|request))?', 'dora', 'services', 'events', 'search',
 ].join('|') + ')$');
 
 /** The folders of the whole machine, not of a project. The route also asks for an administrator. */

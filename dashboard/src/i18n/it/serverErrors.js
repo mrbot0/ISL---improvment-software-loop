@@ -432,4 +432,10 @@ export default {
   'That repository is empty: say that this is a new software.': 'Quel repository è vuoto: di’ che è un software nuovo.',
   'There is no branch with this name there: {0}': 'Lì non c’è un ramo con questo nome: {0}', 'it took too long: git was stopped': 'ci ha messo troppo: git è stato fermato',
   'git could not reach it: check the address': 'git non è riuscito a raggiungerlo: controlla l’indirizzo',
+  // the pull request of the agents
+  'it was merged there, and bringing it here is a release: your role in this project does not allow it': 'è stata fusa lì, e portarla qui è un rilascio: il tuo ruolo in questo progetto non lo permette',
+  'No connection of this project opens pull requests.': 'Nessun collegamento di questo progetto apre pull request.',
+  'Choose what ISL does with the pull request.': 'Scegli che cosa fa ISL con la pull request.',
+  'This connection is written in the environment of ISL: add it to the connections of the project to choose.': 'Questo collegamento è scritto nell’ambiente di ISL: per scegliere, aggiungilo ai collegamenti del progetto.',
+  'this commit does not join two branches': 'questo commit non unisce due rami',
 };

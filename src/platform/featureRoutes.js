@@ -11,6 +11,7 @@ import { mountOpenRoutes } from './routes/openRoutes.js';
 import { mountEvidenceRoutes } from './routes/evidenceRoutes.js';
 import { mountPluginRoutes } from './routes/pluginRoutes.js';
 import { mountTrackerRoutes } from './routes/trackerRoutes.js';
+import { mountRequestRoutes } from './routes/requestRoutes.js';
 import { mountResearchRoutes } from './routes/researchRoutes.js';
 import { mountSkillRoutes } from './routes/skillRoutes.js';
 import { announceRuleChanges, mountGovernanceRoutes } from './routes/governanceRoutes.js';
@@ -122,6 +123,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   mountEvidenceRoutes(app, { wrap });
   mountPluginRoutes(app, { wrap });
   mountTrackerRoutes(app, { wrap });
+  mountRequestRoutes(app, { wrap });
   mountResearchRoutes(app, { wrap });
   mountSkillRoutes(app, { wrap });
 

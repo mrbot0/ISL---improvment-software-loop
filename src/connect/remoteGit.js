@@ -52,8 +52,9 @@ async function apart(repo, job) {
  * @param {(url: string) => string[]} args
  * @param {string} [o.repo]   the project whose commits are sent
  * @param {string} [o.sends]  the commit that leaves this computer: it is written in the record of what went out
+ * @param {(at: string) => Promise<void>} [o.then]  what is done with the repository apart, before it goes
  */
-async function remote(t, args, { repo = null, timeout = 180_000, sends = null, projectId = ACTIVE_PROJECT_ID, otherwise = 'git could not reach it: check the address' } = {}) {
+async function remote(t, args, { repo = null, timeout = 180_000, sends = null, then = null, projectId = ACTIVE_PROJECT_ID, otherwise = 'git could not reach it: check the address' } = {}) {
   const { url: address, authorization } = KINDS[t.kind].git(t);
   const { url, found } = await whereItLeads(address);
   if (!found.length) throw Object.assign(new Error('git could not reach it: check the address'), { status: 400 });
@@ -70,14 +71,17 @@ async function remote(t, args, { repo = null, timeout = 180_000, sends = null, p
       GIT_CEILING_DIRECTORIES: path.dirname(at), ...(repo ? { GIT_DIR: at } : {}), GIT_CONFIG_COUNT: String(Object.keys(settings).length),
     };
     Object.entries(settings).forEach(([k, v], i) => { env[`GIT_CONFIG_KEY_${i}`] = k; env[`GIT_CONFIG_VALUE_${i}`] = v; });
+    let out;
     try {
       const { stdout } = await promisify(execFile)(gitBin(), args(address), { cwd: at, env, timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
       record(null);
-      return stdout;
+      out = stdout;
     } catch (err) {
       record('it did not arrive');
       throw Object.assign(new Error(whyNot(err, otherwise)), { status: 400 });
     }
+    await then?.(at); // without the token
+    return out;
   });
 }
 
@@ -89,6 +93,33 @@ export async function branchesOf(t, more) {
 
 /** A copy of the repository in a folder that is not there, or is empty. */
 export const copyTo = (t, folder, branch, more) => remote(t, (url) => ['clone', '--quiet', '--no-recurse-submodules', '-c', 'core.longpaths=true', ...(branch ? ['--branch', branch] : []), '--', url, folder], { timeout: 15 * 60_000, ...more });
+
+/** Where the branches of the repository online are kept in the project: no branch of anybody moves. */
+export const THERE = 'refs/isl/there/';
+const PLAIN = /^(?!.*(?:\.\.|\/\/|\.lock(?:\/|$)))[\p{L}\p{N}_][\p{L}\p{N}_./+#-]*$/u;
+const QUIET = ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules', '--no-auto-maintenance'];
+
+/**
+ * Copies these branches into the project, under `THERE`, and forgets the ones it had copied before.
+ * @returns {Promise<{all: Map<string, string>, here: Map<string, string>}>} every branch there with its commit, and those that were copied
+ */
+export async function bringThere(t, branches, { repo, ...more }) {
+  const all = await branchesOf(t, more);
+  const wanted = [...new Set(branches)].filter((b) => all.has(b) && PLAIN.test(b));
+  const copied = async () => (await gitAsync(['for-each-ref', '--format=%(refname) %(objectname)', THERE], repo)).split('\n').filter(Boolean).map((l) => l.trim().split(' '));
+  const had = new Map((await copied()).map(([ref, sha]) => [ref.slice(THERE.length), sha]));
+  if (wanted.some((b) => had.get(b) !== all.get(b))) { // most of the times nothing moved
+    await remote(t, (url) => [...QUIET, url, ...wanted.map((b) => `+refs/heads/${b}:refs/heads/${b}`)], {
+      repo, timeout: 5 * 60_000, ...more,
+      then: async (at) => {
+        // A branch called `a` leaves no place for one called `a/b`: the old ones go first.
+        for (const [ref] of await copied()) if (!wanted.includes(ref.slice(THERE.length))) await gitAsync(['update-ref', '-d', ref], repo);
+        await gitAsync([...QUIET, '--no-write-fetch-head', '--update-shallow', at, ...wanted.map((b) => `+refs/heads/${b}:${THERE}${b}`)], repo);
+      },
+    });
+  }
+  return { all, here: new Map((await copied()).map(([ref, sha]) => [ref.slice(THERE.length), sha]).filter(([b]) => wanted.includes(b))) };
+}
 
 /** @param {string|null} was  the commit ISL sent the last time: only that one is written over */
 export const sendCommit = (t, sha, branch, { was = null, ...more }) => remote(

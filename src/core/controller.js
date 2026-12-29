@@ -385,6 +385,9 @@ class UnifiedController {
     return this._execute((signal) => runIteration({ trigger: 'campaign', signal, only: id }), 'iteration');
   }
 
+  /** Something that moves the branch of the runs, and is not one of them: none starts until it ends. */
+  aside(fn, label) { return this._execute(fn, label); }
+
   /**
    * Pick a failed run back up from the changes it had already made.
    * The engine decides where to resume based on why it died.
