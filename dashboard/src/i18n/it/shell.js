@@ -400,4 +400,5 @@ export default {
   '{from} left a question for who looks online': '{from} ha lasciato una domanda a chi cerca online',
   'what the agents can open while they work, and who has what': 'quello che gli agenti possono aprire mentre lavorano, e chi ha che cosa',
   'the strongest installed': 'il più capace installato',
+  'Handbook': 'Manuale', 'what they know about languages, security and their trade': 'che cosa sanno dei linguaggi, della sicurezza e del loro mestiere',
 };

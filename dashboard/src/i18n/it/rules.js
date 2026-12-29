@@ -786,4 +786,5 @@ export default {
   'Without this, only the addresses that read are tried. The ones that delete are never tried.': 'Senza, si provano solo gli indirizzi che leggono. Quelli che cancellano non si provano mai.',
   // a token in the vault
   'Its token is in the vault: {where}': 'Il suo token è nel vault: {where}',
+  'How much of the handbook the agents read first': 'Quanto del manuale leggono prima gli agenti',
 };

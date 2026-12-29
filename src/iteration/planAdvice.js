@@ -2,6 +2,7 @@ import { customAgents, specialist } from '../agents/specialists.js';
 import { suits } from '../agents/teamWork.js';
 import { noteCalled } from '../agents/plugins.js';
 import { skillsInFront } from '../agents/skills.js';
+import { giveHandbook, handbookFor, roomFor } from '../handbook/forWork.js';
 import { PLAN_POINTS } from '../core/answerShapes.js';
 import { getQualityGates } from '../core/governance.js';
 import { languageRule } from '../core/language.js';
@@ -34,9 +35,10 @@ const ORDER = `You are called to read the plan of one piece of work on this proj
 Reply with JSON only: {"points": [{"task": "T1", "problem": "", "do": "", "sure": <0-100>}]}.`;
 
 /** What it is told, piece by piece: the run sends these, and its page shows them. */
-export const advicePieces = (id) => [
+export const advicePieces = (id, handbook = handbookFor({ agent: id, opens: false }).text) => [
   { id: 'own', text: specialist(id)?.text ?? '' },
   { id: 'skills', text: skillsInFront(id) },
+  { id: 'handbook', text: handbook },
   { id: 'judge', text: ORDER },
   { id: 'data', text: DATA_RULE },
   { id: 'language', text: languageRule() },
@@ -66,8 +68,9 @@ export async function askAdvisers({ tasks, plan, ids, iterationId = null, signal
     try {
       const { model } = readerFor(agent.id, 'review', [modelFor('plan')]);
       said.model = model;
+      const handbook = giveHandbook({ agent: agent.id, files: tasks.flatMap((t) => t.files ?? []), about: plan, room: roomFor(model) / 2, opens: false });
       const { text, usage } = await llmGate.run(() => ask({
-        model, system: advicePieces(agent.id).map((p) => p.text).join('\n\n'), user: plan, purpose: 'plan', temperature: 0.1, schema: PLAN_POINTS, signal,
+        model, system: advicePieces(agent.id, handbook).map((p) => p.text).join('\n\n'), user: plan, purpose: 'plan', temperature: 0.1, schema: PLAN_POINTS, signal,
       }), signal, model);
       spent.tokensIn += usage?.promptTokens || 0;
       spent.tokensOut += usage?.evalTokens || 0;

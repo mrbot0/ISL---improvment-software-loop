@@ -47,7 +47,7 @@ const RULES = [
   // Steering: who does the work, with which model, on what and when.
   [/^\/api\/agents\/[^/]+\/run$/, 'agents.run'],
   [/^\/api\/agents(\/|$)/, 'agents.write'],
-  [/^\/api\/skills(\/|$)/, 'agents.write'], // what is in a skill is told to an agent, like its instructions
+  [/^\/api\/(skills|handbook)(\/|$)/, 'agents.write'], // what is in a skill is told to an agent, like its instructions
   [/^\/api\/models(\/|$)/, 'models.write'],
   // What an advice does may need more than this: the route asks for that too.
   [/^\/api\/managers\/advice\/[^/]+$/, 'scope.write'],
@@ -82,7 +82,7 @@ const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|control
 const RECORD_READS = new RegExp('^/api/(' + [
   'projects/active', 'notifications', 'state', 'control(/.*)?',
   'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'copied-code', 'change-budget', 'mutation-check', 'attacks', 'auto-promote', 'review-queue', 'inbox',
-  'agents', 'calibration', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
+  'agents', 'calibration', 'handbook(/.*)?', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations(/\\d+)?', 'similar-changes', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'debt', 'flaky', 'health-index', 'reliability', 'regression/.*',
   'deploy(/(cloud|unlanded|request))?', 'dora', 'services', 'events', 'search',

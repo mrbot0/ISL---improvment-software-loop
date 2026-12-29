@@ -9,7 +9,7 @@ import { Note, Panel } from './parts.jsx';
 
 const PARTS = {
   checks: 'Checks', approvals: 'Approvals', protectedPaths: 'Protected paths', autonomy: 'How far it goes by itself', schedule: 'When it works', work: 'What it works on',
-  managers: 'Managers', agents: 'Agents and their instructions', models: 'Smaller models for simple work', language: 'Language of what is written',
+  managers: 'Managers', agents: 'Agents and their instructions', handbook: 'How much of the handbook the agents read first', models: 'Smaller models for simple work', language: 'Language of what is written',
 };
 
 /** The settings of a project in one file: to begin another one from them, or to keep them with the code. */

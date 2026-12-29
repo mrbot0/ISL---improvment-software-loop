@@ -37,7 +37,7 @@ export const EVENT_KEYS = {
   'backlog.handed_over': ['backlog'],
   'backlog.taken_in': ['backlog', 'governance-trackers'],
   'agent.started': ['conversations:*'],
-  'agent.finished': ['conversations:*', 'conversation:*', 'prompts:*', 'agent-reads:*', 'skills'],
+  'agent.finished': ['conversations:*', 'conversation:*', 'prompts:*', 'agent-reads:*', 'skills', 'handbook'],
   'impl.duel': ['iteration:*', 'model-assignments'],
   'survey.finished': ['backlog', 'scope'],
   'research.finished': ['backlog', 'inbox'],
@@ -51,7 +51,7 @@ export const EVENT_KEYS = {
   'control.stuck': ['runs:*', 'inbox', 'health'],
   'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
   'languages.changed': ['languages'],
-  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks', 'review:*', 'admin:company-rules', 'admin:approved-models', 'admin:limits', 'economics:*', 'debt', 'research', 'skills'],
+  'config.changed': ['agent-reads:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks', 'review:*', 'admin:company-rules', 'admin:approved-models', 'admin:limits', 'economics:*', 'debt', 'research', 'skills', 'handbook'],
   'coverage.measured': ['coverage-measured', 'coverage', 'impact', 'project-map', 'debt'],
 
   // ── models ────────────────────────────────────────────────────────────────

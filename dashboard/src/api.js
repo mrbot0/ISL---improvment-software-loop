@@ -114,6 +114,7 @@ export const api = {
   dismissAllRuns: () => post('/api/runs/dismiss-all'),
 
   services: () => get('/api/services'),
+  tryServices: () => post('/api/services/try'), // only requests that change nothing
   surveyBacklog: () => post('/api/backlog/survey'),
   resetBacklog: (body) => post('/api/backlog/reset', body),
   backlogClaims: () => get('/api/backlog/claims'),
@@ -183,6 +184,10 @@ export const api = {
   createSkill: (body) => post('/api/skills', body),
   updateSkill: (name, change) => put(`/api/skills/${encodeURIComponent(name)}`, change),
   deleteSkill: (name) => del(`/api/skills/${encodeURIComponent(name)}`),
+  handbook: () => get('/api/handbook'),
+  handbookPage: (name) => get(`/api/handbook/page?name=${encodeURIComponent(name)}`),
+  searchHandbook: (q) => get(`/api/handbook/search?q=${encodeURIComponent(q)}`),
+  setHandbook: (change) => put('/api/handbook', change),
   lookAtSkills: (folder) => post('/api/skills/look', { folder }),
   importSkills: (folder, names) => post('/api/skills/import', { folder, names }),
   removePlugin: (name) => del(`/api/agents/plugins/${encodeURIComponent(name)}`),

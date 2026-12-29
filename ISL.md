@@ -683,6 +683,27 @@ written by somebody else, so it is marked as information, and bringing it in sho
 programs stay in the folder. One changed here keeps your words when the folder is brought in again. The page says how many
 times each one was opened (`skill_openings`).
 
+**The handbook** (`src/handbook/`, *Agents → Handbook*) is what the agents know about programming languages, frameworks and databases,
+security, and their own trade. A model knows these things on average, old habits included; the handbook says what is right today,
+where people go wrong and how to tell. A page is a Markdown file on one of four shelves (`languages`, `frameworks`, `security`,
+`craft`); what is found and read is a section of it.
+
+- *What goes in front of an agent* (`forWork.js`). A model on this computer reads little at once, and that room belongs to the code. So a
+  few whole sections are chosen, within 7% of what the model reads and 14,000 characters: the language of the files, the libraries of
+  the project, the trade of the agent (`trades.js`), and the words that are really in the code. A page about a weakness is there only when the code
+  shows its signs. The agent for security also gets the list of all the weaknesses that have a page. The page lets you choose
+  nothing, 3%, 7% or 14% (`handbook.inFront`).
+- *What it can open*. `open_handbook` answers with a page, one of its sections, or what is closest to a few words. Every agent with
+  tools has it, and so does the assistant. Who judges a change or advises on a plan has no tools, and gets its sections and nothing else.
+- *Which version is meant* (`versions.js`). The pages mark what needs a newer version. ISL reads the one the project declares, from its own files
+  (`package.json`, `pyproject.toml`, `go.mod`, `pom.xml`, a `.csproj` and others), and says it together with the sections. Only
+  something that looks like a version is taken: a sentence written in its place goes nowhere.
+- *Whether it is used*. `handbook_use` counts how many times each section was given and how many it was opened on purpose, and by whom.
+
+To change a page, or add one, write the file and run `node src/handbook/check.js languages/python`: it says what is missing.
+The first lines of a page say what it is about, for which languages or libraries, which versions it speaks of and when it was checked. The
+`when:` line of a section holds the words of the code that make it useful. The pages are written in ISL's own words and hold no text of others.
+
 **You can bring in the team of another Claude Code plugin** (`agents/pluginFolder.js`, `agents/plugins.js`). From the page of the
 agents an administrator names the folder; ISL shows who is in it and what each one will do, then brings all of them in. The
 folder is only read: nothing in it is changed or run, and nothing of it is copied into the repository of the project.
@@ -2329,7 +2350,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `look` | 3 | the name, the logo and the colour of the company |
 | `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
 | `skills` | 7 | what the agents can open: the list, one text, write, change, delete, look into a folder, bring in |
-| `regression` · `coverage` · `review-queue` | 4 each | |
+| `regression` · `coverage` · `review-queue` · `handbook` | 4 each | |
 | 9 other areas | 3 each | |
 | the other areas | 1 or 2 each | |
 
@@ -2430,7 +2451,7 @@ Per project (`agents.db`):
 `conversations` · `conversation_messages` · `chat_threads` · `notification_reads` ·
 `manager_decisions` · `looks` · `trackers` · `outside_items` ·
 `outside_pages` · `change_requests` · `deliveries` · `attestations` ·
-`skills` · `skill_choices` · `skill_openings` · `research_notes` ·
+`skills` · `skill_choices` · `skill_openings` · `handbook_use` · `research_notes` ·
 `online_request` · `brought_in` · `attacks`
 
 Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. More than one process may write in
@@ -2532,6 +2553,8 @@ src/
                  ingest · knowledgeIndex · scanNotes · glossary · companyWords
   agents/        registry · specialists · custom · trials · runner · roles
                  pluginFolder · plugins · skills · skillLines · teamWork · team.json · ours/ (the team that comes with ISL)
+  handbook/      pages (reading a page, and what makes it well made) · check · forWork (what goes in front of whom, and the tool) · trades
+                 versions · use · languages/ · frameworks/ · security/ · craft/
   managers/      index · baseManager · one file for each manager (Reliability, Context, Compliance and Deployment
                  live beside what they look after)
                  policy (thresholds, freedom, who comes first) · advice · actions · measures · history

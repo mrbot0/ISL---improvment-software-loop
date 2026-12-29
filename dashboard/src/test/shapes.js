@@ -410,6 +410,23 @@ export const API_SHAPES = {
       { name: 'review-algorithms', title: 'Review algorithms', about: 'Whether a loop ends, is right at the edges, and how it grows.', group: 'check', from: 'isl', source: null, pages: [], by: null, updatedAt: null, on: true, opened: { times: 1, at: now }, agents: [{ id: 'algorithm', given: false, inside: true }, { id: 'tests', given: false, inside: false }] },
     ],
   },
+  handbook: {
+    inFront: 'usual', amounts: ['none', 'little', 'usual', 'much'],
+    shelves: [{ id: 'languages', title: 'Programming languages' }, { id: 'frameworks', title: 'Frameworks, databases and platforms' }, { id: 'security', title: 'Security' }, { id: 'craft', title: 'The trades' }],
+    groups: [{ id: 'injection', title: 'What comes in and is taken for an order' }, { id: 'method', title: 'How to look' }],
+    pages: [
+      { id: 'python', shelf: 'languages', group: null, title: 'Python', about: 'The language of scripts and services.', sections: 12, here: true, used: { given: 4, opened: 1, last: now, agents: ['tests', 'reviewer', 'assistant'] } },
+      { id: 'react', shelf: 'frameworks', group: null, title: 'React', about: 'Pages made of components.', sections: 9, here: false, used: null },
+      { id: 'sql-injection', shelf: 'security', group: 'injection', title: 'SQL injection', about: 'A value that becomes part of a query.', sections: 5, here: false, used: null },
+      { id: 'testing', shelf: 'craft', group: null, title: 'Tests', about: 'What a test is for.', sections: 7, here: false, used: null },
+    ],
+  },
+  handbookPage: {
+    id: 'python', shelf: 'languages', title: 'Python', about: 'The language of scripts and services.', versions: '3.10 to 3.14', checked: '2026-12', cwe: [], owasp: [], intro: 'Read this first.',
+    sections: [{ id: 'asyncio', title: 'asyncio', text: '- Use `asyncio.timeout`.\n  It cancels.\n- Keep the task.\n\n```python\nawait x\n```\n### Older\nA line\nthat goes on.' }],
+  },
+  searchHandbook: { found: [{ page: 'python', pageTitle: 'Python', section: 'asyncio', title: 'asyncio' }] },
+  setHandbook: { inFront: 'much' },
   skillText: { name: 'amounts', text: '# Amounts\n\nAn amount is an integer of cents.', size: 42 },
   researchDesk: {
     closed: null, agentsMayAsk: true, waiting: 1,

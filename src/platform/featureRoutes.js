@@ -14,6 +14,7 @@ import { mountTrackerRoutes } from './routes/trackerRoutes.js';
 import { mountRequestRoutes } from './routes/requestRoutes.js';
 import { mountTrialRoutes } from './routes/trialRoutes.js';
 import { mountResearchRoutes } from './routes/researchRoutes.js';
+import { mountHandbookRoutes } from './routes/handbookRoutes.js';
 import { mountSkillRoutes } from './routes/skillRoutes.js';
 import { announceRuleChanges, mountGovernanceRoutes } from './routes/governanceRoutes.js';
 import {
@@ -128,6 +129,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   mountTrialRoutes(app, { wrap });
   mountResearchRoutes(app, { wrap });
   mountSkillRoutes(app, { wrap });
+  mountHandbookRoutes(app, { wrap });
 
   const refresh = () => reanalyzeManagers?.();
 

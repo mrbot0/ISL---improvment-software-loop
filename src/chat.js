@@ -20,6 +20,7 @@ import { onboardingStatus, projectContextBlurb, buildContext } from './context/c
 import { getCodeStats } from './context/codeScan.js';
 import { hasPages, readPage } from './connect/outsidePages.js';
 import { queryIndex } from './context/knowledgeIndex.js';
+import { HANDBOOK_TOOL, handbookHandlers } from './handbook/forWork.js';
 import { PAGE_TOOL } from './iteration/sandboxTools.js';
 import { DATA_RULE, asData, toolAnswer } from './core/untrusted.js';
 import { askOnline } from './research/desk.js';
@@ -62,6 +63,8 @@ BEHAVIOUR
   and make them confirm before approving anyway.
 - What the active project is made of is stated at the end of this message, read from its files. Do not
   assume any other language, framework, folder or service.
+- For a question on a language, a framework, a weakness or good practice in general, call open_handbook before
+  you answer, and say which page it comes from. What THIS project does is in its files: read those.
 - When you change an agent's scope/objective, restate the new value so the operator can catch a mistake.
 - Name a proposal or a run with its number after a hash, as in #12: the operator then gets a card with its buttons.
 - When the message says "this" (this run, this proposal), it is what the operator has open, stated at the end.
@@ -81,6 +84,7 @@ export function systemPrompt() {
 }
 
 const TOOLS = [
+  HANDBOOK_TOOL,
   {
     type: 'function',
     function: {
@@ -428,6 +432,7 @@ const NOT_THE_CODE = 'not shown: the role of the signed-in user does not include
 const few = (list) => (list.length > 15 ? [...list.slice(0, 15), `… and ${list.length - 15} more`] : list);
 
 const HANDLERS = {
+  ...handbookHandlers('assistant'),
   get_status: () => J(controller.state()),
 
   get_inbox: () => {
