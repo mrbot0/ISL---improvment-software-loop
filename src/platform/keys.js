@@ -35,7 +35,10 @@ export const KEY_SCOPES = Object.freeze({
  */
 const WORK = /^\/api\/(?:control\/(?:start|stop|cancel|run|restart-loop|restart\/[^/]+)|agents\/[^/]+\/run|backlog(?:\/.*)?|research|schedule\/run-now|proposals\/[^/]+\/reverify|coverage\/(?:measure|seed)|(?:structural|frontend-audit)\/seed|(?:compliance|dora)\/check|context\/(?:scan|verify)|(?:dependencies|flaky)\/scan|health-index\/snapshot|regression\/bisect|deploy\/(?:plan|verify|terraform-check))$/;
 const RELEASE = /^\/api\/(?:deploy\/(?:promote|apply-plan)|auto-promote\/run)$/;
-const DOORS = { read: [], work: [WORK], release: [WORK, RELEASE] };
+/** Who is in front of an editor is there, so they may decide: see `editors.js`. */
+const EDITOR = /^\/api\/(?:review-queue\/\d+\/decide|backlog\/(?:features|from-error))$/;
+const DOORS = { read: [], work: [WORK], release: [WORK, RELEASE], editor: [EDITOR] };
+const MAY = { ...KEY_SCOPES, editor: ['review.decide', 'backlog.write'] };
 
 const shown = (r) => ({
   id: r.id, name: r.name, endsWith: r.ends_with, scope: r.scope, project: r.project_id ? getProject(r.project_id)?.name ?? r.project_id : null,
@@ -76,10 +79,17 @@ export function resolveKey(header, { ip = null } = {}) {
   const user = getUser(r.user_id);
   if (user?.status !== 'active' || hasToEnrol(user)) return null;
   if (!r.used_at || Date.now() - r.used_at > MINUTE || r.used_from !== ip) pdb.prepare('UPDATE api_keys SET used_at = ?, used_from = ? WHERE id = ?').run(Date.now(), ip, r.id);
-  // `limits` travels with the person: every later question about what they may do (`can`) is answered for the key. And
-  // whoever asks "is this an administrator?" is told no: what only an administrator does is not for a script.
-  const limits = { capabilities: new Set([...READS, ...(KEY_SCOPES[r.scope] || [])]), projectId: r.project_id, owner: user.role === 'admin' };
-  return { user: { ...user, role: user.role === 'admin' ? 'user' : user.role, rights: [], limits }, key: { id: r.id, name: r.name, scope: r.scope, projectId: r.project_id } };
+  return limited(user, { id: r.id, name: r.name, scope: r.scope, projectId: r.project_id });
+}
+
+/**
+ * The person with only what a key, or an editor, may do. `limits` travels with them: every later question about what
+ * they may do (`can`) is answered for the key. And whoever asks "is this an administrator?" is told no: what only an
+ * administrator does is not for a script.
+ */
+export function limited(user, key) {
+  const limits = { capabilities: new Set([...READS, ...(MAY[key.scope] || [])]), projectId: key.projectId, owner: user.role === 'admin' };
+  return { user: { ...user, role: user.role === 'admin' ? 'user' : user.role, rights: [], limits }, key };
 }
 
 const ACCOUNTS = /^\/api\/(?:auth(?!\/me$)|admin|projects\/browse)(?:\/|$)/;
@@ -90,9 +100,10 @@ const ACCOUNTS = /^\/api\/(?:auth(?!\/me$)|admin|projects\/browse)(?:\/|$)/;
  * that means their own account, which is not for a script.
  */
 export function refusalFor(key, { method, path, capability, projectId }) {
-  if (ACCOUNTS.test(path)) return 'a key cannot do this: sign in';
+  const no = key.scope === 'editor' ? 'this cannot be done from an editor: open ISL' : null;
+  if (ACCOUNTS.test(path)) return no ?? 'a key cannot do this: sign in';
   if (key.projectId && key.projectId !== String(projectId)) return 'this key is for another project than the one that is open';
   if (method === 'GET' || method === 'HEAD') return null;
-  const open = (DOORS[key.scope] || []).some((re) => re.test(path)) && (KEY_SCOPES[key.scope] || []).includes(capability);
-  return open ? null : 'this key does not allow this';
+  const open = (DOORS[key.scope] || []).some((re) => re.test(path)) && (MAY[key.scope] || []).includes(capability);
+  return open ? null : no ?? 'this key does not allow this';
 }

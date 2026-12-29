@@ -74,4 +74,17 @@ export default {
   'On the dark theme': 'Sul tema scuro', 'On the light theme': 'Sul tema chiaro', 'A button': 'Un pulsante', 'Words to click on': 'Parole su cui cliccare',
   'made lighter, or it could not be seen': 'schiarito, altrimenti non si vedrebbe', 'made darker, or it could not be seen': 'scurito, altrimenti non si vedrebbe',
   'Write it like #1a73e8': 'Scrivilo come #1a73e8',
+  // the editor
+  'Connect your editor?': 'Colleghi il tuo editor?', 'Visual Studio Code on {name} asks to work in your name.': 'Visual Studio Code su {name} chiede di lavorare a tuo nome.',
+  'Visual Studio Code asks to work in your name.': 'Visual Studio Code chiede di lavorare a tuo nome.',
+  'Say yes only if you have just asked for it there, and it shows the same letters:': 'Di’ di sì solo se l’hai appena chiesto da lì, e se mostra le stesse lettere:',
+  'It can read what you can read, approve or reject changes, and add to the backlog.': 'Può leggere quello che puoi leggere tu, approvare o rifiutare le modifiche e aggiungere al backlog.',
+  'It cannot change settings, release, or touch an account.': 'Non può cambiare le impostazioni, rilasciare o toccare un account.',
+  'You can sign it out whenever you want, from “Where you are signed in”.': 'Puoi scollegarlo quando vuoi, da “Dove sei collegato”.', 'Yes, connect it': 'Sì, collegalo', 'No': 'No',
+  'Your editor': 'Il tuo editor',
+  'From Visual Studio Code you can read the changes that wait for you, approve or reject them, and ask for new ones.': 'Da Visual Studio Code puoi leggere le modifiche che ti aspettano, approvarle o rifiutarle e chiederne di nuove.',
+  'Download the extension.': 'Scarica l’estensione.',
+  'In Visual Studio Code open Extensions, press the three dots, choose “Install from VSIX…” and pick the file.': 'In Visual Studio Code apri Estensioni, premi i tre puntini, scegli “Installa da VSIX…” e indica il file.',
+  'Press the ISL icon on the side and then “Connect to ISL”. This page opens again and asks you to say yes.': 'Premi l’icona di ISL a lato e poi “Collega ISL”. Si riapre questa pagina e ti chiede di dire di sì.',
+  'Connected now': 'Collegati ora',
 };

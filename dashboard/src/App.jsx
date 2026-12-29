@@ -19,6 +19,7 @@ import Chat from './components/Chat.jsx';
 import ProposalDetail from './components/ProposalDetail.jsx';
 import Login from './components/Login.jsx';
 import ComingBack from './components/ComingBack.jsx';
+import ConnectEditor, { useAskedByAnEditor } from './components/ConnectEditor.jsx';
 import MustChange from './components/MustChange.jsx';
 import { MustEnrol } from './components/SecondFactor.jsx';
 import TabbedView from './components/TabbedView.jsx';
@@ -44,6 +45,7 @@ export default function App() {
   const auth = useAuth();
   // Back from the sign-in of the company: with a word, when there is something to say about it.
   const [word, setWord] = useState(() => { const w = signInWord(); if (!w) backWhereOneWas(); return w; });
+  const [asked, notNow] = useAskedByAnEditor();
   if (!auth.ready) return <Splash>{tr('starting ISL…')}</Splash>;
   if (!auth.user) return <Login onLogin={auth.login} onEntered={() => { setWord(null); return auth.refresh(); }} />;
   // Signed in already: this is the small window where somebody showed again that it is them.
@@ -52,7 +54,7 @@ export default function App() {
   if (auth.user.mustChangePassword) return <MustChange user={auth.user} onDone={auth.refresh} onLogout={auth.logout} />;
   return (
     <>
-      <Dashboard user={auth.user} onLogout={auth.logout} onUnauthorized={() => auth.setUser(null)} />
+      {asked ? <ConnectEditor asked={asked} user={auth.user} onNo={notNow} /> : <Dashboard user={auth.user} onLogout={auth.logout} onUnauthorized={() => auth.setUser(null)} />}
       <PasswordAgain user={auth.user} />
     </>
   );

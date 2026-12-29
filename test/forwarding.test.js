@@ -144,15 +144,15 @@ test('OpenTelemetry: entries, measures and runs, each at its address', async () 
 });
 
 test('the key of one address does not follow to another, and what makes no sense is refused', async () => {
-  const d = addForwarding({ kind: 'json', name: 'SIEM', address: at, key: 'k1', sends: ['audit'] }, 'boss');
+  const d = addForwarding({ kind: 'json', name: 'SIEM', address: at, key: 'the first key', sends: ['audit'] }, 'boss');
   assert.throws(() => changeForwarding(d.id, { address: 'https://elsewhere.example.com' }, 'boss'), /write the key again/);
   assert.equal(changeForwarding(d.id, { name: 'Other', on: false }, 'boss').name, 'Other');
-  assert.ok(!JSON.stringify(getPlatformSetting('forwarding')).includes('k1'));
+  assert.ok(!JSON.stringify(getPlatformSetting('forwarding')).includes('the first key'));
   const far = addForwarding({ kind: 'json', name: 'Far', address: 'https://siem.example.com:8443/a', key: 'k3', sends: ['audit'], on: false }, 'boss');
   assert.throws(() => changeForwarding(far.id, { address: 'http://siem.example.com:8443/a' }, 'boss'), /without encryption/);
   assert.equal(changeForwarding(far.id, { address: 'http://siem.example.com:8443/a', key: 'k4' }, 'boss').inTheClear, true, 'who writes the key again knows');
   removeForwarding(far.id, 'boss');
-  assert.ok(!listAudit(3).some((r) => String(r.detail).includes('k1')));
+  assert.ok(!listAudit(3).some((r) => String(r.detail).includes('the first key')));
   audit('while.off');
   await forward();
   assert.equal(got.length, 0);

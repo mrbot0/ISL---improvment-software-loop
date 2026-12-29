@@ -234,7 +234,7 @@ export function hashStoredSessions() {
 }
 hashStoredSessions();
 
-/** @param {{via?: 'sso'|null, provedAt?: number|null}} how  `via`: the company said who it is, and `provedAt` when they typed their password there, 0 when nobody knows */
+/** @param {{via?: 'sso'|'editor'|'editor-sso'|null, provedAt?: number|null}} how  `via`: the company said who it is, and `provedAt` when they typed their password there, 0 when nobody knows */
 export function createSession(uid, { ip = null, agent = null, via = null, provedAt = null } = {}) {
   const token = crypto.randomBytes(32).toString('hex');
   pdb.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at, ip, agent, via, proved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
@@ -250,11 +250,13 @@ export function createSession(uid, { ip = null, agent = null, via = null, proved
   return token;
 }
 
-/** Resolve a session token to its live user, or null. Expired tokens are reaped. */
-export function resolveSession(token) {
+const ofAnEditor = (via) => /^editor/.test(via ?? '');
+
+/** Resolve a session token to its live user, or null. Expired tokens are reaped. @param {{editor?: boolean}} how  the token of an editor opens less, so it is never taken for the one of a browser */
+export function resolveSession(token, { editor = false } = {}) {
   if (!token) return null;
   const s = pdb.prepare('SELECT * FROM sessions WHERE token = ?').get(stored(token));
-  if (!s) return null;
+  if (!s || ofAnEditor(s.via) !== editor) return null;
   if (s.expires_at < now()) {
     destroySession(token);
     return null;
@@ -262,7 +264,7 @@ export function resolveSession(token) {
   const user = getUser(s.user_id);
   if (!user || user.status === 'disabled') return null;
   // How old the password is means nothing to who did not use it.
-  return { ...user, via: s.via ?? 'password', passwordOld: user.passwordOld && s.via !== 'sso' };
+  return { ...user, via: s.via ?? 'password', passwordOld: user.passwordOld && !/sso$/.test(s.via ?? '') };
 }
 
 export function destroySession(token) {

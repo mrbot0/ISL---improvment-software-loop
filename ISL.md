@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-29:** 377 backend modules (~67,500 lines), 49 dashboard views and 214
-components (~36,900 lines), 479 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
+**Scale, as of 2026-12-29:** 381 backend modules (~67,700 lines), 49 dashboard views and 216
+components (~36,900 lines), 484 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -1367,6 +1367,14 @@ and always with less: no key approves a change, changes a rule, writes a file, t
 and an address that changes something is closed to keys until somebody opens it. It ends by itself within a year at most, a new password takes it away, and only
 its fingerprint is kept.
 
+**An editor is a place where one is signed in** (`platform/editors.js`). Nobody is behind a key, and somebody is in front of an
+editor: so it may decide on a change, and it is one of the places a person is signed in, with the same end as a browser.
+It opens three doors and no other: to read, to approve or reject a change, and to ask for one. Its token opens nothing in a
+browser, nor the other way round. It is connected from the browser, by who is signed in there and has typed their password lately: the editor keeps a
+word to itself and sends its fingerprint, the browser takes a code back to an address of the same computer, and the code is
+good once, for two minutes, with that word (RFC 8252 and RFC 7636). The page shows the same letters as the editor, so that
+nobody says yes to somebody else's.
+
 **Second factor.** Each person can add a code from an authenticator app (TOTP, RFC 6238), with ten recovery codes for
 a lost phone. An administrator can require it of administrators or of everybody: who has none is asked to set it up
 before anything else. Turning it off, or making new recovery codes, takes the password and a code, and every wrong code
@@ -1903,6 +1911,14 @@ which hours they do not want to be disturbed; the ones that say the same thing a
 
 **Tables and charts can be saved**, as CSV and as a picture. One period, chosen once, applies to all the charts.
 
+**From Visual Studio Code** (`editors/vscode`). Whoever works in the editor does not come to these pages to approve a change: the list
+of what waits is there, with the files side by side, and the reason of a no can be written next to the line it is about. If the
+change is approved, those words become an entry of the backlog. From the code one can ask for a change of what is selected, or
+send an error. ISL gives out the extension by itself (account menu, *Your editor*), built from the same folder at that moment (`platform/vscodeExtension.js`): it is
+plain JavaScript, with no library and no step to build it, and it speaks English and Italian. Files that can hold secrets are not shown, and
+a commit that joins two branches is read here. An approval given from an editor says so in the record.
+`test/editors.test.js` runs the real extension against a real server, with an imitation of the editor around it.
+
 **The look of the company.** *Administration → Look* puts the name, the logo and one colour of the company in place of those of ISL, for
 everybody, from the page to sign in on (`platform/look.js`). The name is also the one of the installed app, of the emails and in the app of the codes.
 The colour was not chosen for these pages, so it is used as it is wherever it can be seen, and moved only as far as it takes where it cannot:
@@ -2170,6 +2186,8 @@ GET  /api/contract/diff?base=<ref>    what this change breaks
 GET  /api/deploy/request              the pull request of the agents, as it was at the last look; POST …/look looks now
 POST /api/deploy/request/bring        brings in the main branch there, or what was merged there; …/open opens one
 POST /api/deploy/request/merge        merges it there and here; …/mode { keep: look | bring | merge } — both need the right to release
+GET  /api/editor/changes/:id          the files of a change that waits; …/file?path&side=before|after reads one; GET /api/editor/vscode.vsix is the extension
+POST /api/auth/editor                 the code that connects an editor, for who is signed in; …/token turns it into its way in
 GET  /api/previews                    the changes that are running, with their links; POST { commit } starts one, DELETE …/:id closes it
 GET  /api/attacks                     what gave way at the last trial attacks; POST …/run tries them, …/mode { runs, writes }, …/work { kinds }
 POST /api/deploy/promote              release; { upTo, stash, override } — override needs the right to change the rules
@@ -2336,6 +2354,7 @@ src/
                  routes/managerRoutes · compression · slowRequests
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
                  projectsOverview · apiDescription · prometheus · look · routes/{openRoutes,trackerRoutes,deviceRoutes,lookRoutes}
+                 editors · changeFiles · vscodeExtension · zip · routes/editorRoutes
                  campaigns · campaignsDb · economics · routes/{campaignRoutes,portfolioRoutes}
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary · companyWords
@@ -2365,6 +2384,7 @@ dashboard/src/
   team.js        which project this page is showing
 dashboard/catalog/        every shared component in every state, on one page
 dashboard/public/sw.js    the notifications that arrive with the page closed
+editors/vscode/           the extension for Visual Studio Code: extension.js, and what it is made of in lib/
 
 supervisor.mjs           heap sizing + auto-restart
 ISL.md                   this document

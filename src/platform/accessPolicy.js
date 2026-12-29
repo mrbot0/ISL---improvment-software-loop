@@ -72,7 +72,7 @@ const RULES = [
 ];
 
 /** Reads about the person and about ISL, not about a project. */
-const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'openapi\\.json'].join('|') + ')$');
+const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'openapi\\.json', 'editor/vscode\\.vsix'].join('|') + ')$');
 const THE_RECORD = /^\/api\/governance\/(audit(\/.*)?|egress\/ledger)$/;
 const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|controls)(\/.*)?$/;
 /**
@@ -119,7 +119,7 @@ export function capabilityFor(method, rawPath) {
 export const hasRule = (path) => RULES.some(([re]) => re.test(normalPath(path)));
 
 /** Reachable without a session: signing in, and the liveness probe. */
-const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/options', '/api/auth/sso/start', '/api/auth/sso/callback', '/api/auth/sso/code', '/api/health']);
+const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/options', '/api/auth/sso/start', '/api/auth/sso/callback', '/api/auth/sso/code', '/api/auth/editor/token', '/api/health']);
 /** The page to sign in has to be read by whoever has not signed in: the words of a language are only words, and the look of the company is there to be seen. */
 export const isPublicPath = (method, path) => PUBLIC_API.has(path) || (method === 'GET' && /^\/api\/(?:languages(\/(?:[a-z]{2}|:code))?|look(?:\/logo)?)$/.test(path));
 const isPublic = (req, path) => isPublicPath(req.method, path);
@@ -159,9 +159,9 @@ const CLOSED_TO_YOU = 'this project is open only to who was given a role in it';
  *
  * A session that has been open for a week says that somebody signed in a week ago, not that the person at the keyboard
  * now is them. Who may do what, the way back to an old copy of the data, and taking copies away ask for the password
- * again when it was last typed more than a quarter of an hour ago.
+ * again when it was last typed more than a quarter of an hour ago. So does connecting an editor, which stays connected.
  */
-const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders|company-rules|approved-models|limits|forwarding)(\/|$)/, /^\/api\/governance\/(roles|signing)(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
+const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders|company-rules|approved-models|limits|forwarding)(\/|$)/, /^\/api\/governance\/(roles|signing)(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/auth\/editor$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
 export const asksForPassword = (method, path) => !isRead(method) && WEIGHTY.some((re) => re.test(normalPath(path)));
 
 export function requireFreshPassword(req, res, next) {

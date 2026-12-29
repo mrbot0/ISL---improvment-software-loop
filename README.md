@@ -581,6 +581,8 @@ All of it is off until you set it up, and everything that leaves is written in a
 - **Confluence, Notion, SharePoint** — what the company wrote about its software: the agents and Alfred find it with the code
 - **Slack, Microsoft Teams, Telegram, email, signed webhooks** — what happened, tried again when it does not arrive, and a
   summary every day or every week
+- **Visual Studio Code** — the changes that wait for you, side by side: approve them, reject them with the reason next to the
+  line, or ask for a new one from the code you are reading. The extension is in your account menu, *Your editor*
 - **Your browser and your phone** — notifications with the page closed, encrypted for the device that receives them
 - **Scripts and build servers** — keys that can only read, make the work go, or release, and never approve; figures for
   Prometheus; a description of the API at `/api/openapi.json`
