@@ -251,7 +251,7 @@
   /* Under a finger: text that acts as a button, and a small square to tick, are as tall as a fingertip needs. */
   @media (pointer: coarse) {
     button:not([role='switch']), summary, input[type='range'] { min-height: 1.5rem; }
-    input[type='checkbox'], input[type='radio'] { min-width: 1.25rem; min-height: 1.25rem; }
+    input[type='checkbox'], input[type='radio'] { min-width: 1.5rem; min-height: 1.5rem; }
   }
   /* Skip-to-content link: hidden until focused, then visible for keyboard users. */
   .skip-link {

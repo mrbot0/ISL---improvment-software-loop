@@ -101,7 +101,7 @@ function Entry({ entry: f, whole, waits, onUpdate, onDelete, picked, onPick }) {
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3">
       {onPick && <input type="checkbox" className="mr-1 mt-0.5 h-4 w-4 shrink-0 accent-info" checked={picked} onChange={onPick} aria-label={tr('Choose {title}', { title: f.title })} />}
-      <div className="min-w-0 flex-1 basis-72">
+      <div className="min-w-0 flex-1 basis-52">
         <h4 className="break-words text-lead font-medium text-slate-200">{say(f.title)}</h4>
         {f.description && <p className="mt-0.5 line-clamp-2 break-words text-body leading-relaxed text-slate-400">{f.description}</p>}
         <p className="mt-1 flex flex-wrap gap-x-3 text-note text-slate-500">
