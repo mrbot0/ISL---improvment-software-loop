@@ -629,8 +629,8 @@ Nothing starts working by itself: the loop is off until you start it from the pa
 restarts the server within seconds of a crash or an out-of-memory. The only exit it does not restart
 is a shutdown requested by the operator.
 
-On Windows `start-dashboard.cmd` installs, builds and opens the page with a double click. It does not use the supervisor:
-good for a look, not for leaving ISL at work.
+On Windows a double click on `start-dashboard.cmd` does all of it: it installs, builds, starts the supervisor and opens the page. If
+ISL is already on it only opens the page. ISL stays on as long as that window is open; Ctrl+C there turns it off.
 
 ### In containers, and on more than one machine
 

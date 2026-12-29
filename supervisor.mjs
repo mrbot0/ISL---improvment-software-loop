@@ -108,12 +108,13 @@ process.on('uncaughtException', (e) => console.error(`[supervisor ${ts()}] uncau
 process.on('unhandledRejection', (e) => console.error(`[supervisor ${ts()}] unhandled: ${e?.message || e}`));
 /**
  * Whoever stops this program (a service, a container) speaks only to it: the server is asked too, and has the time to
- * finish. On Windows the console has already told everybody, and there is no such question to pass on.
+ * finish. On Windows the console has already told everybody, and `kill` would end the server at once: it is only waited
+ * for, because leaving first would close it halfway. Asked twice, it does not wait any more.
  */
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
-  if (!running || leaving || process.platform === 'win32') process.exit(0);
+  if (!running || leaving) process.exit(0);
   leaving = true;
-  running.kill(signal);
+  if (process.platform !== 'win32') running.kill(signal);
   setTimeout(() => { running?.kill('SIGKILL'); process.exit(1); }, 60_000).unref();
 });
 

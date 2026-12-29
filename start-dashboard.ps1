@@ -7,8 +7,8 @@
     1. verifica Node >= 22.5 (serve node:sqlite integrato)
     2. installa le dipendenze (root + dashboard) se mancano
     3. builda la dashboard se dist/ manca o e' piu' vecchia del sorgente
-    4. avvia il server (che serve la UI buildata) e apre il browser
-  Idempotente: rilancialo quando vuoi. Ctrl+C ferma il server.
+    4. avvia ISL con il supervisore, che lo riaccende da solo se si ferma, e apre il browser
+  Idempotente: rilancialo quando vuoi. Se ISL e' gia' acceso apre solo la pagina. Ctrl+C lo ferma.
 .PARAMETER Port
   Porta del server (default 7878, sovrascrive PORT).
 .PARAMETER Dev
@@ -91,6 +91,17 @@ if ($Dev) {
   exit 0
 }
 
+# Il supervisore riprova per sempre: una porta gia' occupata va detta prima ---
+$url = "http://localhost:$Port"
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+  $isl = $false
+  try { $isl = (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 10).ok -eq $true } catch { }
+  if (-not $isl) { Fail "la porta $Port e' gia' usata da un altro programma: scegline un'altra con -Port" }
+  Write-Step "ISL e' gia' acceso su $url"
+  if (-not $NoOpen) { Start-Process $url }
+  exit 0
+}
+
 # 3. Build della dashboard (se serve) ---------------------------------------
 Write-Step "Build dashboard"
 $dist = Join-Path $dashDir 'dist'
@@ -118,8 +129,7 @@ if ($needBuild) {
 }
 
 # 4. Avvio server + apertura browser ----------------------------------------
-Write-Step "Avvio server"
-$url = "http://localhost:$Port"
+Write-Step "Avvio ISL"
 Write-Ok "dashboard su $url"
 Write-Host "    Primo accesso: usa la tua email admin e scegli la password." -ForegroundColor DarkGray
 Write-Host "    (Ctrl+C per fermare)" -ForegroundColor DarkGray
@@ -136,5 +146,6 @@ if (-not $NoOpen) {
   } -ArgumentList $url | Out-Null
 }
 
-# esegue il server in primo piano (Ctrl+C lo termina)
-& node src/server.js
+# in primo piano, con il supervisore (Ctrl+C ferma tutti e due)
+& node supervisor.mjs
+exit $LASTEXITCODE

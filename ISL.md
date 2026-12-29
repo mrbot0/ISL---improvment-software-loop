@@ -2162,6 +2162,10 @@ start ISL writes an invitation code in its window: with it, and the address in `
 > fixed the "server goes down after a few hours" problem. The loop auto-resumes because `loopDesired`
 > is persisted.
 
+On Windows `start-dashboard.cmd` does the same with a double click: it installs and builds what is missing, starts the
+supervisor in its window and opens the page. When ISL is already on it only opens the page, and when the port belongs to
+another program it says so instead of trying for ever (`-Port 8080` takes another one).
+
 ### In containers
 
 `Dockerfile` and `compose.yaml` are in the repository; nothing is published ready to use. In a file `.env` next to them write
@@ -2278,7 +2282,7 @@ Environment (`.env`), all optional:
 | `ISL_PREVIEW_PORT` | the port of ISL + 1 | Where the previews answer (§8.3) |
 | `ISL_PREVIEW_ADDRESS` | — | Their address for the other computers, with a star: `https://*.preview.example.com` |
 | `ISL_DASHBOARD_DIST` | `dashboard/dist` | Another folder with the built dashboard |
-| `ISL_DATA_DIR` | `.data` | Where the databases live. Tests get a temporary one by themselves |
+| `ISL_DATA_DIR` | `.data` | Where the databases live. Tests get a temporary one by themselves, also when a file is started without `--test`. Any other command run by hand that loads a module of `src/` opens the real ones: give it a folder of its own |
 
 **Getting into the vault.** Where the machine has an identity of its own nothing has to be written down; the names are the
 ones each vault already uses.
