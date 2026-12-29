@@ -633,4 +633,14 @@ export default {
   'waiting to be merged': 'in attesa di essere fusa',
   '{base} is up to date here too': '{base} ora è aggiornato anche qui', 'Here {base} did not move: {reason}': 'Qui {base} non si è spostato: {reason}',
   'Here {base} is older than the one there.': 'Qui {base} è più vecchio di quello che c’è lì.',
+  // previews
+  'Previews': 'Anteprime', 'Open the preview': 'Apri l’anteprima', 'Getting it ready…': 'Preparazione…',
+  'Starts the application with this change, in a copy of its own, and gives you a link': 'Avvia l’applicazione con questa modifica, in una copia a parte, e ti dà un indirizzo',
+  'the interface': 'l’interfaccia',
+  'Each one is the application with one change, running in a copy of its own. It closes by itself half an hour after the last visit.': 'Ognuna è l’applicazione con una modifica, accesa in una copia a parte. Si chiude da sola mezz’ora dopo l’ultima visita.',
+  'These links open only on the computer where ISL runs. The guide says how to give them an address for the others (ISL_PREVIEW_ADDRESS).': 'Questi indirizzi si aprono solo sul computer dove gira ISL. La guida dice come darne uno che vada bene anche per gli altri (ISL_PREVIEW_ADDRESS).',
+  'Only the interface is running: {reason}': 'Gira solo l’interfaccia: {reason}', 'What it wrote': 'Che cosa ha scritto', 'No new attack goes through': 'Nessun attacco nuovo passa',
+  'Close the preview': 'Chiudi l’anteprima',
+  'See it running': 'Vedila in funzione',
+  'its server': 'il suo server',
 };

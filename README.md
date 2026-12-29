@@ -547,6 +547,8 @@ in the page.
 - **A report for who audits you**: ISO 27001, SOC 2, NIS2 and the AI Act, control by control, with what ISL can prove and
   what only you can show. It is evidence, not a certification
 - **Each change says where it comes from**, in a signed statement (SLSA, in-toto), and so do the evidence and the reports
+- **ISL attacks a copy of the application that is running**, says what gave way and has it fixed: values that end up in a query or in
+  a page, files that can be downloaded, addresses that ask nobody who they are
 - **Code copied from somebody else is found**, with its licence, in each change and in the whole project
 - **The record goes to your SIEM** as it is written: syslog, Splunk, OpenTelemetry or an address of yours
 
@@ -557,6 +559,9 @@ one: try them with yours before you count on them.
 
 When a change touches an interface built with Vite, ISL opens the pages you chose in the Edge, Chrome or Chromium of the
 machine, without a window, before and after. An empty page stops the run; you see the two pictures side by side.
+
+And you can use a change before you accept it: **See it running** starts the application with that change, in a copy of its own, and
+gives you a link. Three at a time; each closes by itself when nobody uses it.
 
 ---
 
@@ -651,6 +656,8 @@ The keys live in `.env.example`, with comments. The ones that matter most:
 - **`ISL_HOST`** — which network address answers. Empty means all of them; `127.0.0.1` keeps ISL on
   this machine, which is right for a control plane that executes code and writes commits unless
   other people have to reach it.
+- **`ISL_PREVIEW_ADDRESS`** — the address of the changes you open with *See it running*, for who is not at this computer. Without
+  it, their links work only here.
 - **`OLLAMA_MODEL`** — the model used until a manager or you choose another one for an agent.
 - **`ISL_LLM_PROVIDER=openai`**, with `ISL_LLM_BASE_URL` and `ISL_LLM_API_KEY` — an OpenAI-compatible service instead of
   Ollama. The code of your project then leaves your computer, within the limits of the egress rules.

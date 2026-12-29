@@ -4,6 +4,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
 import { Empty, PageHeader, SeverityPill, Spinner, ago } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import TrialAttacks from '../components/rules/TrialAttacks.jsx';
 import { useAction, useRights, useRunning } from '../components/rules/hooks.js';
 import { Note, Panel } from '../components/rules/parts.jsx';
 import { t as tr } from '../i18n.js';
@@ -63,6 +64,7 @@ export default function Security({ toast }) {
         }}
       </Resource>
       {can('code.read') && <Injections toast={toast} />}
+      <TrialAttacks toast={toast} />
       <Dependencies toast={toast} />
     </div>
   );

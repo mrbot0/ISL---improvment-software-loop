@@ -9,6 +9,7 @@ import { asEntry, asInstructions, useLineComments } from './lineComments.js';
 import { useReviewKeys } from './runs/reviewKeys.js';
 import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
+import { Preview } from './ship/Previews.jsx';
 import { RISK, TRUST, Tag } from './runs/pills.jsx';
 import { dueWords } from './runs/dueWords.js';
 import { GivenTo } from './runs/ReviewDuty.jsx';
@@ -180,6 +181,7 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" disabled={blocked || approved} data-review="approve" onClick={() => onDecide(item, 'approve', comments)} className="btn-primary">{deciding === 'approve' ? <Spinner /> : <Icon name="check" />} {tr('Approve')}</button>
           <button type="button" disabled={blocked} data-review="reject" onClick={() => onDecide(item, 'reject', comments)} className="btn-danger">{deciding === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
+          {item.commitSha && <Preview commit={item.commitSha} />}
         </div>
         {comments.list.length > 0 && (
           <p role="status" className="text-[12px] text-sky-300">

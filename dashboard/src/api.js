@@ -476,6 +476,15 @@ export const api = {
   keepRequest: (keep) => post('/api/deploy/request/mode', { keep }), // look | bring | merge
   joinedDiff: (sha) => get(`/api/deploy/request/joined/${sha}`),
 
+  // ── the application tried out ───────────────────────────────────────────────
+  previews: () => get('/api/previews'),
+  openPreview: (commit) => post('/api/previews', { commit }),
+  closePreview: (id) => del(`/api/previews/${id}`),
+  attacks: () => get('/api/attacks'),
+  runAttacks: () => post('/api/attacks/run', {}),
+  setAttacksMode: (mode) => post('/api/attacks/mode', mode), // { runs, writes }
+  attacksToWork: (kinds) => post('/api/attacks/work', { kinds }),
+
   // ── work that never reached the main branch ─────────────────────────────────
   unlanded: (branch) => get('/api/deploy/unlanded' + (branch ? '?' + new URLSearchParams({ branch }) : '')),
   recoveryPatch: (branch) => get('/api/deploy/recovery-patch' + (branch ? '?' + new URLSearchParams({ branch }) : '')),

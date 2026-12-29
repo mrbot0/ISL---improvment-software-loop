@@ -8,6 +8,7 @@ import { useLineComments } from '../lineComments.js';
 import { SendComments } from '../LineComments.jsx';
 import Icon from '../Icon.jsx';
 import { GateRecord } from '../GateRecord.jsx';
+import { Preview } from '../ship/Previews.jsx';
 import { ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import ContractImpact from './ContractImpact.jsx';
@@ -54,9 +55,10 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
         </div>
         <h2 className="mt-1 text-sm font-semibold text-white">{it.planTitle || tr('Run without a plan')}</h2>
         {it.commitSha && (
-          <p className="mt-1 text-[12px] text-emerald-300">
-            {tr('Committed on {branch}', { branch: it.branch })} <code className="font-mono">{it.commitSha.slice(0, 8)}</code>
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-emerald-300">
+            <span>{tr('Committed on {branch}', { branch: it.branch })} <code className="font-mono">{it.commitSha.slice(0, 8)}</code></span>
+            <Preview commit={it.commitSha} />
+          </div>
         )}
       </div>
 

@@ -8,7 +8,7 @@ import { owningProject, projectRoots, projectsTouched } from '../src/core/projec
 import { projectEnv } from '../src/core/projectEnv.js';
 import { resolveProjectConfig, setActiveProjectConfig } from '../src/config.js';
 import { changedFiles, createSandbox, overlayWorkingTree, removeWorktree, stageProductAndDiff, statusEntries } from '../src/sandbox/worktree.js';
-import { findServer } from '../src/workbench/workbench.js';
+import { findServer } from '../src/workbench/startServer.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-layout-'));
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));

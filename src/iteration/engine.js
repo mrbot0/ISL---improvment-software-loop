@@ -80,7 +80,8 @@ import { implementParallel } from './parallelImplementer.js';
 import { answerTheJudge, lacksItsTest, putRight, treeOf } from './repairRound.js';
 import { review, security, test } from './graders.js';
 import { check as regressionCheck } from './regression.js';
-import { verifyLocalExecution } from '../workbench/workbench.js';
+import { attacksCommitted } from '../workbench/attacks.js';
+import { onlyAttacks, verifyLocalExecution } from '../workbench/workbench.js';
 import { lookCommitted } from '../workbench/looks.js';
 import { healBoot } from '../workbench/workbenchAgent.js';
 
@@ -802,7 +803,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null, on
       if (wbRes && !wbRes.ok) {
         rolledBack = true;
         status = 'rolled_back';
-        throw new Error(`the app does not boot — ${wbRes.summary}${getQualityGates().requireGreenBuild ? ' (quality gate requireGreenBuild = on)' : ''}`);
+        throw new Error(`${onlyAttacks(wbRes.checks) ? 'an attack goes through' : 'the app does not boot'} — ${wbRes.summary}${getQualityGates().requireGreenBuild ? ' (quality gate requireGreenBuild = on)' : ''}`);
       }
 
       // Two methods with one name in a class: the file is valid and the second one silently wins. Looked for
@@ -1059,6 +1060,7 @@ export async function runIteration({ trigger = 'loop', signal, resume = null, on
       updateIteration(iterationId, { status: 'committed', commitSha, branch: cfg.workBranch, resumable: 0 });
       attestChange(iterationId, { commitSha, diff: diffInfo.diff, models: writers.length ? writers : [ollamaCfg.model], reviewer: reviewRes?.model ?? null, agents: batchPlan.byAgent, scores, total });
       lookCommitted(iterationId, commitSha); // the next run starts from these pictures
+      attacksCommitted(iterationId, commitSha);
       return { summary: `Committed ${commitSha.slice(0, 8)} to ${cfg.workBranch} (score ${total})` };
     });
 

@@ -13,6 +13,7 @@ process.env.ISL_DATA_DIR = path.join(tmp, 'data');
 const { resolveProjectConfig, setActiveProjectConfig } = await import('../src/config.js');
 const { closeProjectDb, initCoreSchema, openProjectDb } = await import('../src/db.js');
 const wb = await import('../src/workbench/workbench.js');
+const { pythonStart } = await import('../src/workbench/startServer.js');
 const { DRIVE_PYTHON } = await import('../src/workbench/bootInside.js');
 const { setEngineForTests } = await import('../src/core/containerEngine.js');
 const { setIsolationRequired } = await import('../src/sandbox/container.js');
@@ -80,7 +81,7 @@ test('the server is asked on the path its own health check names', async () => {
 });
 
 test('the start command is read from the files that declare it, on a port of our own', () => {
-  const start = (name, files, dir = '.') => wb.pythonStart(project(name, files), dir, 4321)?.args?.join(' ');
+  const start = (name, files, dir = '.') => pythonStart(project(name, files), dir, 4321)?.args?.join(' ');
   assert.equal(start('s-docker', { 'api/Dockerfile': 'FROM python\nCMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--reload"]\n', 'api/requirements.txt': '' }, 'api'), '-m uvicorn app.main:app --host 127.0.0.1 --port 4321 --workers 1');
   assert.equal(start('s-proc', { Procfile: 'release: python manage.py migrate\nweb: gunicorn shop.wsgi -b 0.0.0.0:$PORT\n' }), '-m gunicorn shop.wsgi -b 127.0.0.1:4321');
   assert.equal(start('s-chain', { 'docker-compose.yml': 'services:\n  db:\n    image: postgres\n  api:\n    build:\n      context: ./srv\n    command: >-\n      sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"\n', 'srv/manage.py': '' }, 'srv'), 'manage.py runserver 127.0.0.1:4321 --noreload');

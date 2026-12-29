@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-29:** 368 backend modules (~66,300 lines), 49 dashboard views and 211
-components (~36,300 lines), 469 HTTP endpoints, 86 database tables, 21 improvement agents and a team of 88,
+**Scale, as of 2026-12-29:** 374 backend modules (~67,300 lines), 49 dashboard views and 213
+components (~36,900 lines), 476 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -530,6 +530,60 @@ the browser of the machine, on a wide screen and on a phone, and photographs the
 - A picture goes only to a model **of this machine** that can see. The others get the measurements, in words
 
 `ISL_BROWSER` names another browser, or turns this off when it is empty.
+
+### 8.3 Opening a change
+
+A diff says what changed, and the pictures how a page looks. **See it running** — in a run, in the review queue and on
+*Release* — starts the application at that commit, in a copy of its own, and gives a link (`workbench/previews.js`). The interface is
+built, the server started, and both answer at one address, so a page finds its own data. If the server does not start, the
+interface opens by itself and the page says what is missing.
+
+- Three at most. One closes half an hour after the last visit, four hours after it was opened in any case, and with ISL
+- It never receives the credentials of this computer. The address of a database is handed over by name with `ISL_PROJECT_ENV`, and then
+  the preview **writes in it**: give it one made for this. A server that does not start without one is started once more as the boot
+  check does (`NODE_ENV=test`, `SKIP_DB_CONNECT=true`), and the page says so
+- It is not possible with *Only isolated runs*: nobody can open what runs in a container without a network
+
+**Who may open it.** Whoever has the whole link: there is a key in it, which leaves the address at the first visit. To start one takes the right to
+run the loop; to see the links, the right to read the code.
+
+**What it cannot do to who opens it.** It is code that perhaps nobody has read, in the browser of a person who is signed in to ISL.
+So it has an address of its own (`http://<name>.localhost:7879`), it never receives the cookies of ISL, it cannot set one
+for the addresses around it, and the browser is told to let it talk only to itself. The last one also stops an interface that calls
+a server somewhere else: that part does not work in a preview.
+
+**From other computers.** `*.localhost` is always the computer of who opens it. To give the others an address, point a name with a
+star at the port of the previews and tell ISL: `ISL_PREVIEW_ADDRESS=https://*.preview.example.com`. The star is what keeps
+each preview apart from the others and from ISL: an address without it is refused. Better if the name is not of the same domain as ISL:
+a page can leave cookies for the whole domain it is in.
+
+### 8.4 Trial attacks
+
+Reading the code finds what looks dangerous. *Security → Trial attacks* finds what gives way: ISL starts a copy of the application, in the
+container when there is one, and sends it what an attacker would try first (`workbench/attackDriver.js`).
+
+| It tries | It says so only when |
+|---|---|
+| Values that end up in a query | the database complains, or one quote breaks the answer and two do not |
+| Values that end up in the page, or in a template | the tag comes back as a tag, the sum comes back done |
+| Names that lead out of a folder | a file ISL wrote there itself comes back |
+| `/.env`, `/.git`, the program itself | they can be downloaded, and are what they seem |
+| Addresses of other sites | it sends people there, or lets them read with the session of who is signed in |
+| Odd, long and broken values | the application stops, is busy for seconds, or shows how it is made inside |
+| Addresses with a name like *customers* or *admin* | they answer to nobody in particular, while others ask who is there |
+| Headers and cookies | what a browser needs in order to protect people is missing |
+
+The addresses are those the code declares and those the pages lead to; the names of the values are the ones the code reads. For
+each thing that gives way the page says where, with which request, and what to do; *Have it fixed* turns it into work for the agents, with a
+test to write.
+
+- **Only what reads is tried**, until an administrator says otherwise: the copy is thrown away, a database it is connected to is not. What
+  deletes is never tried
+- **In the runs**, when it is turned on: a run is stopped only by something critical or high that was not there in the commit it began from, and the
+  workbench agent gets two attempts to close it first
+- It starts Node and Python servers, as the boot check does. It does not sign in, so what is behind a sign-in is not tried
+
+It is a first look, not a penetration test: that nothing gave way does not say that nothing will.
 
 ## 9. Iteration lifecycle & restarts
 
@@ -2062,6 +2116,8 @@ Environment (`.env`), all optional:
 | `ISL_BRAVE_SEARCH_KEY` | — | Key of the Brave search service, asked next |
 | `ISL_MAX_TEAMS` | `2` | How many projects, besides the open one, may have a team of their own (§6); `0` turns it off |
 | `ISL_BROWSER` | the one it finds | The browser that looks at the pages (§8.2); empty turns it off |
+| `ISL_PREVIEW_PORT` | the port of ISL + 1 | Where the previews answer (§8.3) |
+| `ISL_PREVIEW_ADDRESS` | — | Their address for the other computers, with a star: `https://*.preview.example.com` |
 | `ISL_DASHBOARD_DIST` | `dashboard/dist` | Another folder with the built dashboard |
 | `ISL_DATA_DIR` | `.data` | Where the databases live. Tests get a temporary one by themselves |
 
@@ -2104,6 +2160,8 @@ GET  /api/contract/diff?base=<ref>    what this change breaks
 GET  /api/deploy/request              the pull request of the agents, as it was at the last look; POST …/look looks now
 POST /api/deploy/request/bring        brings in the main branch there, or what was merged there; …/open opens one
 POST /api/deploy/request/merge        merges it there and here; …/mode { keep: look | bring | merge } — both need the right to release
+GET  /api/previews                    the changes that are running, with their links; POST { commit } starts one, DELETE …/:id closes it
+GET  /api/attacks                     what gave way at the last trial attacks; POST …/run tries them, …/mode { runs, writes }, …/work { kinds }
 POST /api/deploy/promote              release; { upTo, stash, override } — override needs the right to change the rules
 POST /api/dora/:id/undo               take a whole release back, on the main branch   (the right to release)
 POST /api/projects/:id/team           give a project a team of its own; DELETE sends it home
@@ -2159,7 +2217,7 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**84 tables.** Platform (`platform.db`):
+**87 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
@@ -2179,7 +2237,8 @@ Per project (`agents.db`):
 `conversations` · `conversation_messages` · `chat_threads` · `notification_reads` ·
 `manager_decisions` · `looks` · `trackers` · `outside_items` ·
 `outside_pages` · `change_requests` · `deliveries` · `attestations` ·
-`skills` · `skill_choices` · `skill_openings`
+`skills` · `skill_choices` · `skill_openings` · `research_notes` ·
+`online_request` · `brought_in` · `attacks`
 
 Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. More than one process may write in
 them — the main server and the teams (§6) — so a row is added only if it follows the last one, and tried again if not.
@@ -2205,7 +2264,7 @@ changed, or set to forever.
 One WebSocket, one event stream. Types include `hello`, `state`, `log`, `agent.token`,
 `agent.started/finished`, `impl.token`, `impl.repair_started/repair_finished/left_out`, `control.stuck`, `iteration.started/phase/finished/plan/replayed`,
 `proposal.*`, `verify.*`, `manager.brief`, `services.tried`, `context.glossary`, `project.activated`, `project.changed`,
-`config.changed`, `budget.reached`, `team.changed`.
+`config.changed`, `budget.reached`, `team.changed`, `preview.changed`, `attacks.started/finished`.
 
 > **An architectural rule this stream taught:** the client's event log is a bounded tail
 > (`MAX_EVENTS = 500`), and one chatty type — `manager.brief` at ~170/minute — fills it in under
@@ -2280,7 +2339,8 @@ src/
                  cloudDetect · deployDb · releases
                  dora · deploymentsDb · productionSignal · undoRelease · changeRequests
   sandbox/       worktree · container · runSuite (the only way to run a suite) · signHead
-  workbench/     workbench · workbenchAgent · bootTimes · bootInside · looks · measurePage
+  workbench/     workbench · workbenchAgent · bootTimes · bootInside · startServer · looks · measurePage · previews · previewDoor ·
+                 attacks · attackDriver
   reliability/   reliabilityManager · outcomes (did the correction help?)
   bestpractices/ bestPracticesDb · complianceDb · complianceManager · seed · seedExtended
   runtime/       controller · compose · opsAgent

@@ -26,6 +26,7 @@ export const CHECKS = {
   frontend: { label: 'The interface builds', weight: 20 },
   build: { label: 'The code compiles', weight: 25 },
   screen: { label: 'The pages show something', weight: 20 },
+  attacks: { label: 'No new attack goes through', weight: 25 },
 };
 export const CHECK_STATE = {
   ok: { label: 'works', pill: 'bg-emerald-500/15 text-emerald-300' },

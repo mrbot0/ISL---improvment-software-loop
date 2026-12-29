@@ -117,6 +117,7 @@ import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
 import { asPerson } from './core/whoAsks.js';
 import { doPart } from './iteration/campaignPart.js';
 import { startCampaigns } from './platform/campaigns.js';
+import { closePreviews } from './workbench/previews.js';
 import { fromTheMainServer, refuseNoTeam, reportToMain, socketToTheirTeam, startTeams, stopTeams, teamsWorking, toTheirTeam } from './platform/teams.js';
 import { audit, getUserPrefs, restoredAtStart, setUserPrefs, PREF_KEYS } from './platform/platformDb.js';
 import { getCodeStats } from './context/codeScan.js';
@@ -994,7 +995,7 @@ function restart(why) {
   stopManagers();
   try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best-effort */ }
   const closed = new Promise((r) => { httpServer.close(r); setTimeout(r, 4000).unref(); });
-  Promise.all([closed, stopTeams()]).finally(() => process.exit(0));
+  Promise.all([closed, stopTeams(), previewsGone()]).finally(() => process.exit(0));
 }
 setInterval(() => {
   const rssMB = Math.round(process.memoryUsage().rss / 1048576);
@@ -1022,6 +1023,9 @@ httpServer.on('error', (err) => {
   console.error(`[server] listen failed: ${err?.message} — exiting for the supervisor to restart`);
   process.exit(1);
 });
+
+/** The copies that are running for somebody to open. Not longer than this: the programs are stopped in any case. */
+function previewsGone() { return new Promise((r) => { closePreviews().then(r, r); setTimeout(r, 5000).unref(); }); }
 
 const whereToListen = TEAM_OF ? [0, '127.0.0.1'] : [serverCfg.port, serverCfg.host];
 httpServer.listen(...whereToListen, () => {
@@ -1080,7 +1084,7 @@ const shutdown = () => {
   controller.stop({ persist: false });
   stopManagers();
   const closed = new Promise((r) => { httpServer.close(r); setTimeout(r, 3000).unref(); });
-  Promise.all([closed, stopTeams()]).finally(() => process.exit(0));
+  Promise.all([closed, stopTeams(), previewsGone()]).finally(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
