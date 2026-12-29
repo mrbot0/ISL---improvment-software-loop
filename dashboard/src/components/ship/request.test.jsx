@@ -12,7 +12,7 @@ import { setLocale } from '../../i18n.js';
 const now = {
   connected: { kind: 'github', name: 'GitHub', place: 'acme/shop', push: true, chosen: true }, keep: 'look', companyWantsAPerson: false, agent: true, base: 'main',
   request: { number: 7, url: 'https://gh.example/7', title: '[ISL] cart', is: 'open', draft: false, checks: [{ name: 'tests', is: 'green', url: 'https://gh.example/c' }], arrived: false },
-  ahead: 2, behind: 0, clash: [], others: [], waitsFor: [], against: [], hold: null, stale: false, tried: null, last: null, lookedAt: Date.now(), error: null,
+  ahead: 2, behind: 0, late: false, clash: [], others: [], waitsFor: [], against: [], hold: null, stale: false, tried: null, last: null, lookedAt: Date.now(), error: null,
 };
 const page = (d) => { api.request.mockResolvedValue({ ...now, ...d }); const onChanged = vi.fn(); return { onChanged, ...render(<RequestKeeper base="main" onChanged={onChanged} />) }; };
 

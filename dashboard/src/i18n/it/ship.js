@@ -631,4 +631,6 @@ export default {
   'The agent “Pull request keeper” is switched off: only the conflicts that have a rule are settled.': 'L’agente «Pull request keeper» è spento: si sistemano solo i conflitti che hanno una regola.',
   'This connection does not send the branch, so what is brought in stays here until somebody sends it.': 'Questo collegamento non spedisce il ramo: quello che si porta dentro resta qui finché qualcuno non lo spedisce.',
   'waiting to be merged': 'in attesa di essere fusa',
+  '{base} is up to date here too': '{base} ora è aggiornato anche qui', 'Here {base} did not move: {reason}': 'Qui {base} non si è spostato: {reason}',
+  'Here {base} is older than the one there.': 'Qui {base} è più vecchio di quello che c’è lì.',
 };

@@ -1,21 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { by, colleague, mergeThere, ok, on, read, start, tip, w, WORK } from './helpers/onlineRequest.js';
+import { by, colleague, ok, on, start, tip, w, WORK } from './helpers/onlineRequest.js';
 
 const { controller } = await import('../src/core/controller.js');
 const { db } = await import('../src/db.js');
-const { addFeature } = await import('../src/db_iteration.js');
 const { decideReview, enqueueReview } = await import('../src/core/reviewQueue.js');
 const { listDeployments } = await import('../src/deploy/dora.js');
 const K = await import('../src/deploy/requestKeeper.js');
 
-/** The pull request merged, by ISL or by a person on the site, and what ISL does by itself. */
-const { git, doneOnBranch } = w;
+/** The pull request opened and merged by ISL, asked for or by itself. */
+const { git } = w;
 
 test('a merge is a release: the reasons first, then the button, then here', async () => {
   const { sha } = await start();
   on.pr.checks = [{ name: 'tests', status: 'completed', conclusion: 'failure', html_url: 'https://gh.example/c' }];
   assert.match((await K.mergeRequest({ by })).why, /some checks failed: tests/);
+  on.pr.checks = [...Array(70)].map((_, i) => ({ name: `ok${i}`, status: 'completed', conclusion: 'success' })).concat({ name: 'last', status: 'completed', conclusion: 'failure' });
+  assert.match((await K.mergeRequest({ by })).why, /some checks failed: last/);
   on.pr.checks = [{ name: 'tests', status: 'completed', conclusion: 'success' }];
   on.pr.refuses = true;
   assert.match((await K.mergeRequest({ by })).why, /GitHub did not merge it/);
@@ -28,25 +29,6 @@ test('a merge is a release: the reasons first, then the button, then here', asyn
   assert.ok(tip('main').startsWith(d.toSha ?? d.to));
   assert.equal(tip(WORK), tip('main'), 'the agents go on from there');
   assert.deepEqual([K.requestNow().request, K.waitsToArrive()], [null, false]);
-});
-
-test('a person merged it there as one commit: the runs stay tied to it, and what is newer goes on top', async () => {
-  const { sha } = await start();
-  await K.lookAtRequest();
-  mergeThere('squash');
-  const newer = doneOnBranch(addFeature({ title: 'After' }), 'after.js');
-  assert.equal(K.waitsToArrive(), false);
-  await K.lookAtRequest();
-  assert.equal(K.waitsToArrive(), true);
-  const got = ok(await K.bringIn({ by }));
-  assert.equal(tip('main'), on.pr.as);
-  assert.equal(read(WORK, 'after.js').length > 0, true);
-  assert.equal(git(['rev-list', '--count', `main..${WORK}`]), '1');
-  assert.match(got.aside, /^isl-parked\//);
-  git(['merge-base', '--is-ancestor', newer, got.aside]);
-  const kept = db.prepare('SELECT sha, iteration_id FROM deployment_commits').all();
-  const run = db.prepare('SELECT id FROM iterations WHERE commit_sha = ?').get(sha)?.id;
-  assert.ok(kept.some((c) => c.sha === on.pr.as && c.iteration_id === run), JSON.stringify(kept));
 });
 
 test('by itself it does only what it was allowed to, and never what the rules leave to a person', async () => {

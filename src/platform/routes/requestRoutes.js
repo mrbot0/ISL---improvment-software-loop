@@ -22,11 +22,12 @@ export function mountRequestRoutes(app, { wrap }) {
   app.post('/api/deploy/request/open', wrap((req, res) => answer(res, openRequest({ by: by(req) }))));
   app.post('/api/deploy/request/bring', wrap(async (req, res) => {
     // Somebody merged it on the site: taking that here moves the main branch.
-    if (waitsToArrive() && !can(ACTIVE_PROJECT_ID, req.user, 'deploy.promote')) {
+    const mayRelease = can(ACTIVE_PROJECT_ID, req.user, 'deploy.promote');
+    if (waitsToArrive() && !mayRelease) {
       audit('access.denied', { actor: by(req), target: 'POST /api/deploy/request/bring', detail: { needs: 'deploy.promote' } });
       return res.status(403).json({ error: 'it was merged there, and bringing it here is a release: your role in this project does not allow it' });
     }
-    return answer(res, bringIn({ by: by(req) }));
+    return answer(res, bringIn({ by: by(req), mayRelease }));
   }));
   app.post('/api/deploy/request/merge', wrap((req, res) => answer(res, mergeRequest({ by: by(req) }))));
   app.post('/api/deploy/request/mode', wrap((req, res) => res.json(setKeep(req.body?.keep, by(req)))));

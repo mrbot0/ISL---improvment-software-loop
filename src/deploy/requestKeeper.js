@@ -90,6 +90,13 @@ function namedIn(t, text) {
   return [...new Set([...String(text).matchAll(NAMED)].filter((m) => (m[1] ? m[1] === mark : decodeURIComponent(m[3]).toLowerCase().includes(t.place.toLowerCase()))).map((m) => Number(m[2] ?? m[4])))].slice(0, MOST_NAMED);
 }
 
+const FIRST = { red: 0, running: 1, green: 2 };
+/** What is kept of a request. What failed comes first: the list is cut, and nothing that stops a merge may be in the part that goes. */
+const kept = (r) => ({
+  number: r.number, url: r.url, title: String(r.title ?? '').slice(0, 200), is: r.is, draft: r.draft, head: r.head, conflicts: r.conflicts, missing: r.missing, mergedAs: r.mergedAs ?? null, version: r.version ?? null,
+  checks: [...r.checks].sort((a, b) => FIRST[a.is] - FIRST[b.is]).slice(0, 60),
+});
+
 async function look(t, w) {
   const { requests } = KINDS[t.kind];
   const known = requestRow(t.id);
@@ -101,12 +108,13 @@ async function look(t, w) {
   still(w);
   const theirs = copied.get(w.base) ?? null, work = revParse(`refs/heads/${w.work}`) || null;
   const s = {
-    request: r && { number: r.number, url: r.url, title: String(r.title ?? '').slice(0, 200), is: r.is, draft: r.draft, head: r.head, conflicts: r.conflicts, checks: r.checks.slice(0, 60), missing: r.missing, mergedAs: r.mergedAs ?? null, version: r.version ?? null },
-    theirs, work, there: all.get(w.work) ?? null, ahead: 0, behind: 0, clash: [], others: [], waitsFor: [],
+    request: r && kept(r),
+    theirs, work, there: all.get(w.work) ?? null, ahead: 0, behind: 0, late: false, clash: [], others: [], waitsFor: [],
   };
   if (theirs && work) {
     s.ahead = await howMany(w.repo, `${theirs}..${work}`);
     s.behind = await howMany(w.repo, `${work}..${theirs}`);
+    s.late = !(await isIn(w.repo, theirs, w.base)); // the main branch of this computer
     s.clash = s.behind ? await clashOf(w.repo, work, theirs) : [];
     const mine = new Set(await changedIn(w.repo, theirs, work));
     for (const o of listed.slice(0, MOST_OTHERS)) {
@@ -261,10 +269,16 @@ function take(w, s, { sha, solved }, by) {
 }
 
 /** The main branch of this computer goes where the one there is, as a pull would do, unless something of a person is in the way. */
-async function followBase(w, theirs) {
+async function followBase(w, theirs, { by, mayRelease }) {
   if (await isIn(w.repo, theirs, w.base)) return null;
   if (!(await isIn(w.repo, w.base, theirs))) return `${w.base} here has commits that are not there`;
   still(w);
+  // Merged there before ISL ever saw the request: it is a release all the same.
+  if (commitsBetween(revParse(w.base), theirs).some((c) => c.iterationId)) {
+    const hold = mayRelease ? whyNotRelease(theirs, { by }) : 'it holds work of the agents, and your role does not allow a release';
+    if (hold) return hold;
+    try { promoteToMain(theirs, { from: `${THERE}${w.base}`, by }); return null; } catch (err) { return err.message; }
+  }
   if (currentBranch() !== w.base) return `${w.base} is not the branch you have open`;
   return gitAsync(['merge', '--ff-only', '--quiet', theirs], w.repo).then(() => null, () => 'files you have edited are in the way');
 }
@@ -279,11 +293,18 @@ async function send(t, w, sha, branches) {
   return true;
 }
 
-async function bring(t, w, { by, signal }) {
+async function bring(t, w, { by, mayRelease = true, signal }) {
   const s = await look(t, w);
   if (!s.theirs || !s.work) return no(`there is no ${s.theirs ? w.work : w.base} branch ${s.theirs ? 'here' : 'there'} yet`);
-  if (s.request?.is === 'merged' && !requestRow(t.id).followed) return follow(t, w, s, { by, signal });
-  if (!s.behind) return { ok: true, nothing: true, sent: await send(t, w, s.work, s.branches) };
+  if (s.request?.is === 'merged' && !requestRow(t.id).followed) {
+    // Asked again here: it can have been merged there after the page was read.
+    if (!mayRelease) return no('it was merged there, and bringing it here is a release: your role in this project does not allow it');
+    return follow(t, w, s, { by, signal });
+  }
+  if (!s.behind) {
+    const was = revParse(w.base), note = s.late ? await followBase(w, s.theirs, { by, mayRelease }) : null;
+    return { ok: true, nothing: revParse(w.base) === was, note, sent: await send(t, w, s.work, s.branches) };
+  }
   let solved = [], sha = s.theirs;
   if (s.ahead) {
     const j = await joined(w, s, { signal });
@@ -292,7 +313,7 @@ async function bring(t, w, { by, signal }) {
     take(w, s, j, by);
     ({ sha, solved } = j);
   } else moveBranch(w.work, s.theirs, s.work); // nothing of the agents is waiting: they go on from there
-  const note = await followBase(w, s.theirs);
+  const note = await followBase(w, s.theirs, { by, mayRelease });
   const sent = s.ahead ? await send(t, w, sha, s.branches) : false;
   return { ok: true, sha: short(sha), brought: s.behind, solved, note, sent };
 }
@@ -329,6 +350,8 @@ async function merge(t, w, { by, alone = false, signal }) {
   const now = await requests.state(t, number); // the last word before it: not every service can be told which commit is meant
   still(w);
   if (now.is !== 'open' || !sameCommit(now.head, s.work)) return no('not merged: it changed there a moment ago, look again');
+  const [late] = against({ ...s, request: kept(now) });
+  if (late) return no(`not merged: ${late}`);
   try { await requests.merge(t, number, { sha: s.work, version: now.version }); } catch (err) {
     // A line that drops says nothing of what happened there.
     const after = err.http ? null : await requests.state(t, number).catch(() => null);
@@ -373,7 +396,7 @@ async function follow(t, w, s, { by, signal }) {
 
   const isOut = await isIn(w.repo, s.theirs, w.base); // somebody pulled it by hand
   const mine = await isIn(w.repo, head, s.work);
-  const holds = isOut ? null : whyNotRelease(s.theirs, { by }) ?? (whole || !mine ? null : whyNotRelease(head, { by }));
+  const holds = isOut ? null : whyNotRelease(s.theirs, { by }) ?? (whole ? null : whyNotRelease(head, { by })); // in one commit nobody can tell the runs apart: they are judged where they were made
   if (holds) return notHere(holds);
 
   let next = null, carries = null;
@@ -446,10 +469,10 @@ export const lookAtRequest = () => inTurn(async () => {
 
 const JOBS = { bring: [bring, 'bringing the main branch in'], merge: [merge, 'merging the pull request'], open: [open, 'opening the pull request'] };
 /** What moves a branch, with no run at work. */
-async function doIt(what, { by = null, alone = false } = {}) {
+async function doIt(what, { by = null, alone = false, mayRelease = true } = {}) {
   const [job, label] = JOBS[what];
   const t = connected(), w = here();
-  const got = await inTurn(() => { still(w); return controller.aside((signal) => job(t, w, { by, alone, signal }), label); });
+  const got = await inTurn(() => { still(w); return controller.aside((signal) => job(t, w, { by, alone, mayRelease, signal }), label); });
   if (got.busy) throw bad('a run is in progress and works on this branch — wait for it to end, or stop it, then try again');
   const said = got.error ? no(got.error) : got;
   if (w.home !== whichDb()) return said;
@@ -491,7 +514,7 @@ export function requestNow() {
     connected: { kind: t.kind, name: KINDS[t.kind].name, place: t.place, push: !!t.push, chosen: !!t.id },
     keep: t.keep ?? 'look', companyWantsAPerson: !!companyRules().personReleases, agent: !!getAgent(KEEPER)?.enabled, base: BASE_BRANCH,
     request: s?.request ? { ...s.request, version: undefined, arrived: !!row.followed } : null,
-    ahead: s?.ahead ?? 0, behind: s?.behind ?? 0, clash: s?.clash ?? [], others: s?.others ?? [], waitsFor: s?.waitsFor ?? [],
+    ahead: s?.ahead ?? 0, behind: s?.behind ?? 0, late: !!s?.late, clash: s?.clash ?? [], others: s?.others ?? [], waitsFor: s?.waitsFor ?? [],
     against: open ? against(s) : [], hold: open ? askingGitOnce(() => whyNotRelease(WORK_BRANCH)) : null,
     stale: !!s && s.work !== revParse(`refs/heads/${WORK_BRANCH}`),
     tried: row?.tried ? { what: row.tried.what, why: row.tried.why, left: row.tried.left ?? [], at: row.tried.at } : null, last: lastBrought(), lookedAt: row?.lookedAt ?? null, error: row?.error ?? null,

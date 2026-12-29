@@ -67,7 +67,10 @@ export default function RequestKeeper({ base, onChanged }) {
     if (got) onChanged?.();
   };
   const look = () => act('look', api.lookAtRequest);
-  const bring = () => act('bring', api.bringIn, (got) => (got.number ? tr('Number {n} is here too now', { n: got.number }) : got.nothing ? tr('There was nothing new to bring in') : got.brought === 1 ? tr('1 commit brought in') : tr('{n} commits brought in', { n: got.brought })));
+  const bring = () => act('bring', api.bringIn, (got) => {
+    const said = got.number ? tr('Number {n} is here too now', { n: got.number }) : got.brought ? (got.brought === 1 ? tr('1 commit brought in') : tr('{n} commits brought in', { n: got.brought })) : got.nothing ? tr('There was nothing new to bring in') : tr('{base} is up to date here too', { base });
+    return got.note ? `${said}. ${tr('Here {base} did not move: {reason}', { base, reason: say(got.note) })}` : said;
+  });
   const make = () => act('open', api.openRequest, (got) => tr('Pull request {n} is open', { n: got.number }));
   const merge = async () => {
     if (!(await confirm({
@@ -101,7 +104,7 @@ export default function RequestKeeper({ base, onChanged }) {
               <div className="flex-1" />
               {button('look', tr('Look again'), look, 'refresh')}
               {!open && !arrives && d.ahead > 0 && button('open', tr('Open one'), make, 'plus', true)}
-              {(d.behind > 0 || arrives) && button('bring', arrives ? tr('Bring it here') : tr('Bring in what is new'), bring, 'download', true)}
+              {(d.behind > 0 || d.late || arrives) && button('bring', arrives ? tr('Bring it here') : tr('Bring in what is new'), bring, 'download', true)}
               {open && !d.behind && button('merge', tr('Merge'), merge, 'check', true, reasons.length > 0)}
             </div>
 
@@ -125,6 +128,7 @@ export default function RequestKeeper({ base, onChanged }) {
                   {d.clash === null ? null : d.clash.length ? tr('The same lines changed in {files}.', { files: d.clash.join(', ') }) : tr('They do not touch the lines of the agents.')}
                 </p>
               )}
+              {!d.behind && d.late && !arrives && <p className="text-[12px] text-slate-300">{tr('Here {base} is older than the one there.', { base })}</p>}
               {open && <Checks checks={r.checks} />}
               {open && reasons.length > 0 && (
                 <div>

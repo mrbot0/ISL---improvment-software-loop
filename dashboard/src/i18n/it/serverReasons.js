@@ -454,4 +454,7 @@ export default {
   'the same lines were changed in two ways': 'le stesse righe sono state cambiate in due modi', 'the agent is not sure: {0}': 'l’agente non è sicuro: {0}',
   'the agent did not know how to join them': 'l’agente non ha saputo unirle', 'the agent left the marks of the conflict in it': 'l’agente ha lasciato i segni del conflitto',
   'what the agent wrote does not compile': 'quello che ha scritto l’agente non si compila',
+  '{0} here has commits that are not there': '{0} qui ha dei commit che lì non ci sono', '{0} is not the branch you have open': '{0} non è il ramo che hai aperto',
+  'files you have edited are in the way': 'ci sono di mezzo dei file che hai modificato',
+  'it holds work of the agents, and your role does not allow a release': 'contiene lavoro degli agenti, e il tuo ruolo non permette un rilascio',
 };
