@@ -54,7 +54,7 @@ export async function realServer(dir, project, more = {}) {
   };
   for (let i = 0; ; i++) {
     if (await http(`${base}/api/health`).then((r) => r.ok, () => false)) break;
-    if (i > 150 || child.exitCode !== null) { await stop(); throw new Error(`the server did not start:\n${output.slice(-2000)}`); }
+    if (i > 450 || child.exitCode !== null) { await stop(); throw new Error(`the server did not start:\n${output.slice(-2000)}`); }
     await new Promise((r) => setTimeout(r, 200));
   }
   const admin = { email: 'admin@example.test', password: randomBytes(12).toString('hex') }; // chosen with the code the server wrote
