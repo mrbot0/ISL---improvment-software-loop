@@ -80,3 +80,33 @@ jobs:
           name: what-looks-different
           path: dashboard/catalog-report
           if-no-files-found: ignore
+
+  machines:
+    name: Several machines · PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: sh test/helpers/postgres.sh "$RUNNER_TEMP/certificate"
+      - run: node --test test/machines.test.js
+        env:
+          ISL_TEST_POSTGRES: postgres://isl:only-for-the-tests@127.0.0.1:55432/isl # of a database that lives as long as this job
+          ISL_TEST_POSTGRES_CA: ${{ runner.temp }}/certificate/server.crt
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test test/containers.test.js
+        env:
+          ISL_TEST_CONTAINERS: '1'

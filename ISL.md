@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-29:** 385 backend modules (~68,300 lines), 49 dashboard views and 218
-components (~37,100 lines), 487 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
+**Scale, as of 2026-12-29:** 395 backend modules (~69,400 lines), 49 dashboard views and 219
+components (~37,200 lines), 490 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -2143,6 +2143,72 @@ start ISL writes an invitation code in its window: with it, and the address in `
 > fixed the "server goes down after a few hours" problem. The loop auto-resumes because `loopDesired`
 > is persisted.
 
+### In containers
+
+`Dockerfile` and `compose.yaml` are in the repository; nothing is published ready to use. In a file `.env` next to them write
+`ISL_SECRET_KEY` (at least 16 characters), `POSTGRES_PASSWORD` (letters and digits), `ADMIN_EMAIL`, `ISL_PROJECTS` (the folder
+of the projects on this machine, that ISL sees as `/projects`) and `DEFAULT_PROJECT_PATH=/projects/…`. Then:
+
+```bash
+docker compose up -d
+```
+
+```bash
+docker compose logs isl
+```
+
+The second one shows the code for the first sign-in. What to know:
+
+- **ISL runs as the user `node`, number 1000**, and must be able to write in the folders of the projects. It cannot change its own
+  program. The data are in the volume `data`.
+- **The image has Node and git, and nothing for other languages.** The suite of a project needs its tools: make an image of your own
+  that starts `FROM isl` and adds them. The same for a browser, when ISL has to look at the pages (`ISL_BROWSER`).
+- **There is no container inside the container**, so the suites run beside ISL, as on a machine without Docker (§8.1): what
+  they can read is what ISL can read. *Only isolated runs* refuses them. Giving ISL the socket of Docker gives it the whole machine: do
+  that only where nothing else is on it.
+- **The models are elsewhere**: with Ollama on the same machine, `OLLAMA_HOST=http://host.docker.internal:11434`.
+- **Turning ISL off from the page** does not last: Docker starts it again. Use `docker compose stop`.
+- *See it running* needs a port of its own and an address: publish 7879 and set `ISL_PREVIEW_ADDRESS` (§8.3).
+
+### Several machines
+
+ISL is one program that decides, so two of them at work on the same projects would each release and write to people on their own. What
+several machines give is that **one goes on when another stops**. One at a time is at work; the others keep a copy of its data
+and wait (`src/keep/`). It takes a PostgreSQL that all of them reach, with an empty database for ISL. On each machine:
+
+```
+ISL_POSTGRES=postgres://isl:password@db.example.com/isl
+ISL_SECRET_KEY=the same on every machine
+```
+
+and `npm run serve`. The first one brings its data there. The others start with an empty data folder.
+
+- **The turn.** The machine at work renews it every five seconds, for forty-five. If it cannot, it asks ISL to stop after
+  twenty seconds and stops it after thirty: before the turn ends, so before another machine starts. This also means that
+  **when PostgreSQL does not answer for half a minute, ISL stops everywhere**, and starts again when it is back.
+- **The copy.** Every five seconds what changed in the data folder goes to PostgreSQL, in pieces, closed with a key made from
+  `ISL_SECRET_KEY`: who looks after that database sees how much there is and when it changes, not what it is. A database that is big and
+  always changing is copied more seldom, for a tenth of the time at most.
+- **When a machine is asked to stop**, nothing is lost and another goes on in a few seconds. **When it falls**, another goes on in
+  about a minute, and what was written in the last seconds is lost, or the last minutes for a database that is copied more
+  seldom. If the machine that fell comes back, those data are put in `aside/` in its data folder, the last three times.
+- **Before updating a machine**, *Admin → Machines → Let another one go on*. A machine with an older ISL does not take data written
+  by a newer one, and says so.
+- **When it is not certain which data are the good ones**, ISL does not choose: a folder with the data of another ISL, a PostgreSQL that
+  came back from an old backup, a key that is not the same. It does not start, says why on its page and in *Admin → Machines*, and
+  `ISL_COPY_FROM` answers: `here` or `postgres`.
+- **Turning ISL off from the page** turns it off on every machine.
+- **Changing the key**: turn ISL off, write the new `ISL_SECRET_KEY` and the old one as `ISL_SECRET_KEY_BEFORE` on every machine, start.
+
+What it does not do: **the projects themselves are not copied.** Their folders have to be on a disk that every machine sees at the same
+path, or the machine that goes on does not find them. The people reach ISL through one address: put in front something that
+sends them to the machine where `GET /api/ready` answers 200 (the others answer 503; `GET /api/health` answers 200 on all of
+them). This needs Node 22.16 or newer.
+
+> **How it was tried**: with a real PostgreSQL 16, two and three machines on one computer, a machine that falls, one cut off from the
+> network whose ISL does not listen, wrong keys and data of others (`test/machines.test.js`); in containers with one that is
+> stopped and one that is killed (`test/containers.test.js`). Not yet on machines far from each other, nor for weeks.
+
 ## 38. Configuration
 
 Environment (`.env`), all optional:
@@ -2157,6 +2223,11 @@ Environment (`.env`), all optional:
 | `ISL_SECRET_KEY_BEFORE` | — | The key of before, when it changes: it only opens, until everything is closed with the new one |
 | `ISL_VAULT` | — | The vault of the company: `hashicorp`, `azure` or `aws` (below) |
 | `ISL_VAULT_ADDRESS` | — | Its address, always https: `https://vault.example.com:8200`, `https://name.vault.azure.net`; with AWS only for a private endpoint |
+| `ISL_POSTGRES` | — | Several machines take turns (§37): `postgres://user:password@host/database`. The connection is encrypted and the certificate checked: `?sslrootcert=file` for one of your own, `?sslmode=disable` only on a network where nobody else listens |
+| `ISL_MACHINE` | the name of the computer | What this machine is called in *Admin → Machines* |
+| `ISL_COPY_FROM` | — | `here` or `postgres`: which data are the good ones, when ISL asks |
+| `ISL_COPY_EVERY` | `5` | Seconds between one copy and the next |
+| `ISL_TURN_S` | `45` | How many seconds a turn lasts, the same on every machine. Less: another goes on sooner, and a slow network stops ISL more often |
 | `SESSION_TTL_HOURS` | `168` | Session lifetime |
 | `DEFAULT_PROJECT_PATH` | — | Folder for the first seeded project — the codebase ISL starts from. No portable default: set it on a fresh install. |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Local model host |
@@ -2201,12 +2272,12 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-487 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+490 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 63 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, copied code, signature, statements, report on the controls, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
-| `admin` | 71 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, menu, system, slow requests |
+| `admin` | 73 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, the machines that take turns, menu, system, slow requests |
 | `models` | 20 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 22 | plan, promote, the change request, drift |
@@ -2266,6 +2337,8 @@ PUT  /api/projects/:id/closed         { closed }: only who has a role in it sees
 POST /api/auth/confirm                { password }: it is still you, for a quarter of an hour
 GET  /api/projects/browse?dir=        the folders of the machine ISL runs on, to choose a project (who manages the projects)
 GET  /api/admin/secrets               where the key and every secret are, never what they are; POST …/read reads the vault again   (admin)
+GET  /api/admin/machines              the machines that take turns, and the last copy; POST …/hand-over lets another one go on   (admin)
+GET  /api/ready                       200 where ISL is at work, 503 on a machine that waits: for whatever sends people to one of them
 GET  /api/vault                       whether who asks may write a place in the vault instead of a password
 GET|PUT /api/admin/project-folders    { folders }: where who is not an administrator can add projects (administrators)
 GET  /api/files/search?q=             the project's files by name
@@ -2410,7 +2483,10 @@ src/
                  projectsOverview · apiDescription · prometheus · look · routes/{openRoutes,trackerRoutes,deviceRoutes,lookRoutes}
                  editors · changeFiles · vscodeExtension · zip · routes/editorRoutes
                  keptSecrets (all of them, and what is done when the key changes) · vaultGate · routes/secretRoutes
+                 machines (what ISL knows of the others) · routes/machineRoutes
                  campaigns · campaignsDb · economics · routes/{campaignRoutes,portfolioRoutes}
+  keep/          several machines: keeper (the program that keeps the turn and starts the server) · store · postgres · copy ·
+                 blocks · decide (whose data are the good ones) · waiting (what a machine answers meanwhile) · onlyInTurn
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary · companyWords
   agents/        registry · specialists · custom · trials · runner · roles
@@ -2441,7 +2517,8 @@ dashboard/catalog/        every shared component in every state, on one page
 dashboard/public/sw.js    the notifications that arrive with the page closed
 editors/vscode/           the extension for Visual Studio Code: extension.js, and what it is made of in lib/
 
-supervisor.mjs           heap sizing + auto-restart
+supervisor.mjs           heap sizing + auto-restart; with ISL_POSTGRES it starts keep/keeper.js
+Dockerfile compose.yaml  ISL in containers, with its PostgreSQL
 ISL.md                   this document
 ISL_IMPROVE.MD           the backend improvement roadmap and its implementation log
 ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
@@ -2466,6 +2543,9 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | "Too many attempts" | Somebody typed a wrong password too many times. Wait what it says, or restart ISL. |
 | Webhook "leads inside this network" | It is refused on purpose. An administrator can allow that computer in Policy → Other tools. |
 | ISL does not start: "… is in the vault, and ISL cannot read it" | A variable of `.env` is in the vault, and the reason is after the colon. ISL goes on trying; to start without the vault, write the value itself in its place. |
+| "This machine is waiting" | Another machine is at work, or this one cannot take its turn: the reason is on that page and in the log. |
+| "ISL_POSTGRES is written, so this machine takes turns with others" | The server was started by hand. Use `npm run serve`. |
+| ISL stops and starts again on another machine, with nobody asking | PostgreSQL did not answer for twenty seconds. The log of that moment says it; a longer `ISL_TURN_S`, the same everywhere, waits more. |
 | A secret "closed with a key that is lost" | The key it was closed with is not here any more. Put it in `ISL_SECRET_KEY_BEFORE` and start again, or write the secret again. |
 | Webhook address "cannot be read" | `ISL_SECRET_KEY` or `secret.key` changed. Put the old one back, or add the webhook again. |
 | GitHub says a commit is "Unverified" | ISL signs the commits and GitHub does not know its key. Add the public key *For git* (Policy → Record) as a signing key of the account that pushes, or turn the signature off. |

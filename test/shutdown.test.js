@@ -35,7 +35,7 @@ async function runSupervisorWith(exitCode, until) {
   const child = spawn(process.execPath, [path.join(ROOT, 'supervisor.mjs')], {
     cwd: ROOT,
     stdio: 'ignore',
-    env: { ...process.env, ISL_SERVER_ENTRY: fake },
+    env: { ...process.env, ISL_SERVER_ENTRY: fake, ISL_POSTGRES: '' },
   });
   let exited = null;
   child.on('exit', (code) => { exited = code; });
@@ -62,6 +62,23 @@ test('un crash normale viene ancora rilanciato', async () => {
   const r = await runSupervisorWith(1, (r) => r.starts > 1);
   assert.ok(r.starts > 1, `atteso almeno un riavvio, avviato ${r.starts} volta/e`);
   assert.equal(r.supervisorExit, null, 'il supervisore doveva restare vivo per riprovare');
+});
+
+test('chi ferma il supervisore ferma anche il server, che ha il tempo di finire', { skip: process.platform === 'win32' && 'su Windows nessuno manda SIGTERM' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-shutdown-'));
+  const said = path.join(dir, 'said.log');
+  const fake = path.join(dir, 'fakeServer.mjs');
+  fs.writeFileSync(fake, `import fs from 'node:fs';
+    process.on('SIGTERM', () => setTimeout(() => { fs.appendFileSync(${JSON.stringify(said)}, 'finished'); process.exit(0); }, 700));
+    fs.writeFileSync(${JSON.stringify(said)}, 'up '); setInterval(() => {}, 1000);`);
+  const child = spawn(process.execPath, [path.join(ROOT, 'supervisor.mjs')], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, ISL_SERVER_ENTRY: fake, ISL_POSTGRES: '' } });
+  const ended = new Promise((r) => { child.once('exit', r); });
+  for (let i = 0; i < 300 && !fs.existsSync(said); i++) await sleep(100);
+  await sleep(100);
+  child.kill('SIGTERM');
+  assert.equal(await ended, 0);
+  assert.equal(fs.readFileSync(said, 'utf8'), 'up finished', 'fermato mentre stava finendo, o riavviato');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('il codice concordato non collide con quelli che Node produce da solo', () => {

@@ -9,6 +9,7 @@ import SAID from './i18n/it/server.js';
 import REFUSED from './i18n/it/serverErrors.js';
 import REASONS from './i18n/it/serverReasons.js';
 import { KINDS } from '../../src/platform/projectQuestions.js';
+import { REASONS as WHY_NOT } from '../../src/keep/decide.js';
 
 const IT = { ...SAID, ...REFUSED, ...REASONS };
 
@@ -40,6 +41,7 @@ const TOLD_TO_PROGRAMS = ['platform/scim.js', 'platform/jwt.js'];
 const REFUSERS = [
   ...list('platform').filter((f) => !TOLD_TO_PROGRAMS.includes(f)), ...list('platform/routes'), ...list('core'), ...list('runtime'), ...list('connect'), 'server.js', ...list('bench'), 'agents/custom.js', 'agents/requests.js', 'agents/trials.js', 'workbench/looks.js', 'orchestrator.js', 'files.js', 'workbench/treeCleaner.js',
   ...['engine', 'parkWork', 'promote', 'promoteAgent', 'promoteRisk', 'refactorPlan'].map((f) => `iteration/${f}.js`), 'bestpractices/bestPracticesDb.js', 'context/contextDb.js', 'context/glossary.js', 'iteration/goal.js', 'reliability/reliabilityManager.js',
+  ...['copy', 'postgres', 'store'].map((f) => `keep/${f}.js`),
 ];
 /** The files whose answers explain themselves: why a release stops, why a measure is missing. */
 const EXPLAINERS = [
@@ -66,6 +68,10 @@ const LISTS = new Set(['bestAgent', 'clouds', 'docTypes', 'graph', 'hotFiles', '
 afterEach(() => setLocale('en'));
 
 describe('what the server writes', () => {
+  it('why a machine cannot take its turn has its Italian', () => {
+    expect(Object.values(WHY_NOT).filter((s) => !(s in IT))).toEqual([]);
+  });
+
   it.each(SPEAKERS)('%s: every sentence a page can show has its Italian', (file) => {
     const missing = sentencesOf(read(file)).filter((s) => !(s in IT) && !NOT_SHOWN.some((re) => re.test(s)));
     expect(missing).toEqual([]);
