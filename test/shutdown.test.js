@@ -81,6 +81,44 @@ test('chi ferma il supervisore ferma anche il server, che ha il tempo di finire'
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+/**
+ * Preme Ctrl+C nella finestra di un altro programma. Node non lo sa fare, Windows si': ci si attacca alla sua console e
+ * si manda il segnale a chi la usa. All'inizio si toglie l'ordine di ignorarlo, che si eredita da chi lancia le prove.
+ */
+const CTRL_C = `
+$k = Add-Type -PassThru -Name K -Namespace Isl -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern bool FreeConsole();
+[DllImport("kernel32.dll")] public static extern bool AttachConsole(uint id);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool ignore);
+[DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint what, uint group);
+'@
+[void]$k::SetConsoleCtrlHandler([IntPtr]::Zero, $false)
+$p = Start-Process -FilePath $env:NODE_IS -ArgumentList 'supervisor.mjs' -WorkingDirectory $env:ROOT_IS -WindowStyle Hidden -PassThru
+[void]$p.Handle
+for ($i = 0; $i -lt 300 -and -not (Test-Path $env:SAID); $i++) { Start-Sleep -Milliseconds 100 }
+Start-Sleep -Milliseconds 300
+[void]$k::FreeConsole(); [void]$k::AttachConsole($p.Id); [void]$k::SetConsoleCtrlHandler([IntPtr]::Zero, $true)
+Start-Sleep -Milliseconds 200
+[void]$k::GenerateConsoleCtrlEvent(0, 0)
+if (-not $p.WaitForExit(20000)) { $p.Kill(); exit 70 }
+exit $p.ExitCode`;
+
+test('su Windows Ctrl+C ferma tutti e due, e il server ha il tempo di finire', { skip: process.platform !== 'win32' && 'solo Windows' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'isl-shutdown-'));
+  const said = path.join(dir, 'said.log');
+  const fake = path.join(dir, 'fakeServer.mjs');
+  fs.writeFileSync(fake, `import fs from 'node:fs';
+    process.on('SIGINT', () => setTimeout(() => { fs.appendFileSync(${JSON.stringify(said)}, 'finished'); process.exit(0); }, 700));
+    fs.writeFileSync(${JSON.stringify(said)}, 'up '); setInterval(() => {}, 1000);`);
+  const press = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(CTRL_C, 'utf16le').toString('base64')], {
+    stdio: 'ignore', windowsHide: true, env: { ...process.env, ISL_SERVER_ENTRY: fake, ISL_POSTGRES: '', NODE_IS: process.execPath, ROOT_IS: ROOT, SAID: said },
+  });
+  const code = await new Promise((r) => { press.once('exit', r); });
+  assert.equal(fs.readFileSync(said, 'utf8'), 'up finished', 'chiuso mentre stava finendo, o riavviato');
+  assert.equal(code, 0);
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
 test('il codice concordato non collide con quelli che Node produce da solo', () => {
   // 0 successo, 1 eccezione, 7/8/9/12/13 errori interni, 128+N i segnali.
   assert.ok(![0, 1, 7, 8, 9, 12, 13].includes(SHUTDOWN_EXIT_CODE));

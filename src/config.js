@@ -35,6 +35,17 @@ const int = (v, dflt) => (v === undefined || v === '' ? dflt : Number.parseInt(v
 
 export const AGENTS_ROOT = path.resolve(here, '..');
 /**
+ * Whether this is a test. `node --test` says so; a test file started by itself (`node test/x.test.js`) does not, and wrote
+ * its rows in the real records. What such a file starts is told with a word of ours.
+ */
+function isTest() {
+  if (process.env.NODE_TEST_CONTEXT || process.env.ISL_TEST_ALONE) return true;
+  if (!/\.test\.[cm]?js$/.test(process.argv[1] || '')) return false;
+  process.env.ISL_TEST_ALONE = '1';
+  return true;
+}
+
+/**
  * Where ISL keeps its own state (platform DB, per-project DBs, coverage, PR drafts).
  *
  * `ISL_DATA_DIR` exists so a SECOND instance can run next to the real one — an end-to-end test, a
@@ -44,7 +55,7 @@ export const AGENTS_ROOT = path.resolve(here, '..');
  */
 export const DATA_DIR = process.env.ISL_DATA_DIR
   ? path.resolve(process.env.ISL_DATA_DIR)
-  : process.env.NODE_TEST_CONTEXT ? testDataDir() : path.join(AGENTS_ROOT, '.data');
+  : isTest() ? testDataDir() : path.join(AGENTS_ROOT, '.data');
 
 /**
  * A test never opens the operator's databases, whoever starts it and however. Merely importing most
