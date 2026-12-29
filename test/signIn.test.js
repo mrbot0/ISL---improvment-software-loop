@@ -188,5 +188,8 @@ test('over https the cookie is never sent in the clear', async () => {
   const [, token] = /=([^;]+)/.exec(await flags('http'));
   const who = async (cookie, proto) => (await (await fetch(`${base}/api/auth/me`, { headers: { cookie, 'x-forwarded-proto': proto } })).json()).user?.email ?? null;
   assert.deepEqual([await who(`isl_session=${token}`, 'http'), await who(`isl_session=${token}`, 'https'), await who(`isl_session=x; __Host-isl_session=${token}`, 'https')], [p.email, null, p.email]);
+  const { userFromCookieHeader } = await import('../src/platform/authMiddleware.js');
+  const live = (cookie, secure) => userFromCookieHeader(cookie, { secure })?.email ?? null;
+  assert.deepEqual([live(`isl_session=${token}`, true), live(`\u00a0__Host-isl_session=${token}`, true), live(`a=1;\t__Host-isl_session=${token} `, true), live(`isl_session=${token}`, false)], [null, null, p.email, p.email], 'the live connection too, and by the name a browser would read');
   assert.deepEqual([trustedProxies(''), trustedProxies('2'), trustedProxies('loopback, 10.0.0.0/8')], [false, 2, ['loopback', '10.0.0.0/8']]);
 });

@@ -9,14 +9,17 @@ export const SESSION_COOKIES = [SESSION_COOKIE, SAFE_COOKIE];
 /** Over https the plain name could be anybody's of the domain, and would sign a person in as somebody else. */
 const tokenIn = (header, { secure = false } = {}) => { const c = parseCookies(header); return c[SAFE_COOKIE] || (secure ? null : c[SESSION_COOKIE]) || null; };
 
+/** Without the spaces a browser leaves out, and only those: with one more, a name it took for another becomes ours. */
+const bare = (s) => s.replace(/^[ \t]+|[ \t]+$/g, '');
+
 /** Parse a Cookie header into a plain object (no external dependency). */
 export function parseCookies(header = '') {
   const out = {};
   for (const part of String(header || '').split(';')) {
     const i = part.indexOf('=');
     if (i < 0) continue;
-    const k = part.slice(0, i).trim();
-    const v = part.slice(i + 1).trim();
+    const k = bare(part.slice(0, i));
+    const v = bare(part.slice(i + 1));
     if (!k) continue;
     // Any other program on localhost shares its cookies with this one. One that is not written like ours is
     // not a session, and it must not stop the request.
@@ -74,7 +77,7 @@ export const requireRight = (right) => function mayDo(req, res, next) {
 };
 
 /** Resolve the user behind a raw Cookie header — used to gate the WebSocket. */
-export function userFromCookieHeader(header) {
-  const token = tokenIn(header);
+export function userFromCookieHeader(header, { secure = false } = {}) {
+  const token = tokenIn(header, { secure });
   return token ? resolveSession(token) : null;
 }

@@ -122,6 +122,8 @@ test('a run is stopped by what it opened, not by what was there', async () => {
   const gone = await A.checkAttacks(at(mute), { iterationId: 2, baseCommit: strong, files: ['server/index.js'] });
   assert.equal(gone.ok, false, 'what cannot be tried any more has not passed');
   assert.match(gone.detail, /now it cannot: the server could not be started/);
+  git('rm', '-q', 'server/index.js'); git('commit', '-qm', 'no server'); const none = git('rev-parse', 'HEAD');
+  assert.match((await A.checkAttacks(at(none), { iterationId: 2, baseCommit: strong, files: ['server/index.js'] })).detail, /now it cannot: no server/);
   assert.equal((await A.checkAttacks(at(mute), { iterationId: 2, baseCommit: mute, files: ['server/index.js'] })).skipped, true, 'it was so already');
   const alone = await A.checkAttacks(at(weak), { iterationId: 2, baseCommit: mute, files: ['server/index.js'] });
   assert.match(alone.detail, /nobody can say whether this change did it/);

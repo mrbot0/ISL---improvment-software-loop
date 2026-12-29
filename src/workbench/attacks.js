@@ -126,9 +126,9 @@ const longLine = (file) => { try { return fs.readFileSync(file, 'utf8').split(/\
  */
 export async function attackCopy(root, { writes = attacksMode().writes, forMs = 45_000 } = {}) {
   const server = serverIn(root);
-  if (!server) return { why: 'no server that ISL knows how to start was found' };
+  if (!server) return { why: 'no server that ISL knows how to start was found', itself: true };
   const python = server.language === 'python';
-  if (!server.bin) return { why: `there is no virtual environment for ${server.dir === '.' ? 'this project' : server.dir} on this machine` };
+  if (!server.bin) return { why: `there is no virtual environment for ${server.dir === '.' ? 'this project' : server.dir} on this machine`, itself: true };
   const { names, routes } = surface(root);
   const about = { paths: healthPaths(root, server.dir), names, routes, writes, forMs, mark: crypto.randomBytes(5).toString('hex'), entry: path.posix.basename(server.args.at(-1) ?? ''), entryLine: python ? null : longLine(path.join(root, server.dir, server.args[0])), env: BOOT_ENV, first: { NODE_ENV: 'production' }, second: { NODE_ENV: 'test' } };
   const cwd = path.join(root, server.dir), written = [];

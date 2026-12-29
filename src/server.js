@@ -837,21 +837,23 @@ const httpServer = http.createServer(app);
 httpServer.keepAliveTimeout = 75_000;
 httpServer.headersTimeout = 80_000;
 const wss = new WebSocketServer({ noServer: true });
-/** Where a request that is not one of Express comes from, by the same rule about proxies. */
-const addressOf = (req) => Reflect.get(express.request, 'ip', Object.create(req, { app: { value: app } }));
+/** What Express would say of a request that is not one of its own, by the same rule about proxies: where it comes from, and if it came over https. */
+const asExpress = (req) => Object.create(express.request, { app: { value: app }, headers: { value: req.headers }, socket: { value: req.socket }, connection: { value: req.socket } });
 httpServer.on('upgrade', (req, socket, head) => {
-  if (!/^\/ws(\?|$)/.test(req.url) || !fromTheMainServer(req.headers) || !(TEAM_OF || isLetIn(addressOf(req), { through: throughAStranger(req, trustedProxies()) }))) { socket.destroy(); return; }
-  if (!socketToTheirTeam(req, socket, head)) wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  if (!/^\/ws(\?|$)/.test(req.url) || !fromTheMainServer(req.headers) || !(TEAM_OF || isLetIn(asExpress(req).ip, { through: throughAStranger(req, trustedProxies()) }))) { socket.destroy(); return; }
+  req.overHttps = asExpress(req).secure;
+  if (!socketToTheirTeam(req, socket, head, { secure: req.overHttps })) wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
 /** Who is behind a socket. A session that still has something to do first is told nothing. */
-const liveUser = (cookie) => { const user = userFromCookieHeader(cookie); return heldBack(user) ? null : user; };
+const liveUser = (ws) => { const user = userFromCookieHeader(ws.cookie, { secure: ws.overHttps }); return heldBack(user) ? null : user; };
 
 wss.on('connection', (ws, req) => {
   // Gate the live socket behind the same session cookie the REST API uses.
   ws.cookie = req.headers?.cookie;
+  ws.overHttps = req.overHttps;
   // An error in here would leave the socket open, and the heartbeat below writes to every open one.
-  try { ws.user = sameOrigin(req.headers) ? liveUser(ws.cookie) : null; } catch { ws.user = null; }
+  try { ws.user = sameOrigin(req.headers) ? liveUser(ws) : null; } catch { ws.user = null; }
   if (!ws.user) {
     try {
       ws.close(4401, 'Not authenticated');
@@ -914,7 +916,7 @@ setInterval(() => {
   // can be another one, while the socket stayed open.
   for (const ws of wss.clients) {
     if (!ws.user) continue;
-    try { ws.user = liveUser(ws.cookie); } catch { continue; /* the database is busy: ask at the next round */ }
+    try { ws.user = liveUser(ws); } catch { continue; /* the database is busy: ask at the next round */ }
     if (!ws.user) ws.close(4401, 'Not authenticated');
   }
   let payload;

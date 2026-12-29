@@ -24,7 +24,7 @@ let api, base, project, http, signIn, stop, admin;
 before(async () => {
   if (skip) return;
   project = smallProject(dir);
-  ({ base, signIn, http, stop, cookie: admin } = await realServer(dir, project));
+  ({ base, signIn, http, stop, cookie: admin } = await realServer(dir, project, { ISL_TRUST_PROXY: 'loopback' }));
   globalThis.location = { origin: base, href: `${base}/`, protocol: 'http:', host: new URL(base).host };
   globalThis.fetch = (url, options = {}) => http(new URL(url, base), { ...options, headers: { ...options.headers, cookie: admin, origin: base } });
   ({ api } = await import(pathToFileURL(path.join(ROOT, 'dashboard/src/api.js')).href));
@@ -63,6 +63,15 @@ test('a live connection ends with the session it was opened with', { skip }, asy
   const closed = new Promise((ok) => ws.once('close', ok));
   assert.equal((await http(`${base}/api/auth/logout`, { method: 'POST', headers: { cookie, origin: base } })).status, 200);
   assert.equal(await closed, 4401);
+});
+
+test('behind a proxy with https a live connection is judged as a page is', { skip }, async () => {
+  const token = /isl_session=([^;]+)/.exec(admin)[1];
+  const first = (cookie) => new Promise((ok, no) => {
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`, { headers: { cookie, origin: base.replace('http', 'https'), 'x-forwarded-proto': 'https', 'x-forwarded-for': '192.0.2.7' } });
+    ws.once('message', (m) => { ok(JSON.parse(m).type); ws.close(); }); ws.once('close', (code) => ok(code)); ws.once('error', no);
+  });
+  assert.deepEqual([await first(`__Host-isl_session=${token}`), await first(`isl_session=${token}`)], ['hello', 4401]);
 });
 
 test('every address the dashboard calls is one the server answers', () => {
