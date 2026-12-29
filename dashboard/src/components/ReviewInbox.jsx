@@ -256,7 +256,7 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
         </p>
       </div>
       <div className="h-[55vh] min-h-0">
-        {item.iterationId ? <Diff run={item.iterationId} comments={mine ? null : comments} /> : item.agent === 'pull-request-keeper' && item.commitSha ? <Joined sha={item.commitSha} /> : <Empty icon="file" title={tr('No run is linked to this change, so there is no diff to show.')} />}
+        {item.iterationId ? <Diff run={item.iterationId} comments={mine ? null : comments} /> : item.agent === 'pull-request-keeper' && item.commitSha ? <Joined sha={item.commitSha} /> : <Empty icon="file" title={tr('No run is linked to this change, so there is no diff to show.')} hint={tr('The commit is on the work branch: git shows what is in it.')} />}
       </div>
     </div>
   );
@@ -265,11 +265,11 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
 /** Two branches joined by the agent: only the lines it chose, against what git would have left open. */
 function Joined({ sha }) {
   const res = useResource(`joined:${sha}`, () => api.joinedDiff(sha));
-  return res.data ? <DiffViewer diff={res.data.diff} /> : <div className="p-4"><Resource {...res} rows={6} emptyTitle={tr('No run is linked to this change, so there is no diff to show.')} /></div>;
+  return res.data ? <DiffViewer diff={res.data.diff} /> : <div className="p-4"><Resource {...res} rows={6} emptyTitle={tr('No run is linked to this change, so there is no diff to show.')} emptyHint={tr('The commit is on the work branch: git shows what is in it.')} /></div>;
 }
 
 /** A diff that could not be loaded says so: an empty panel would look like a change with nothing in it. */
 function Diff({ run, comments }) {
   const res = useResource(`iteration:${run}`, () => api.iteration(run));
-  return res.data ? <DiffViewer diff={res.data.diff} comments={comments} /> : <div className="p-4"><Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id: run })} /></div>;
+  return res.data ? <DiffViewer diff={res.data.diff} comments={comments} /> : <div className="p-4"><Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id: run })} emptyHint={tr('It may belong to another project, or be an old one that was cleaned away.')} /></div>;
 }

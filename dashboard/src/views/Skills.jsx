@@ -42,7 +42,7 @@ export default function Skills({ isAdmin, toast }) {
         {isAdmin && mayChange && <button type="button" className="btn-ghost" onClick={() => setDoing('import')}><Icon name="folder" /> {tr('Skills from a folder')}</button>}
         {mayChange && <button type="button" className="btn-primary" data-key="n" onClick={() => setDoing('write')}><Icon name="plus" /> {tr('New skill')}</button>}
       </PageHeader>
-      <Resource {...res} rows={6}>
+      <Resource {...res} shape="page" rows={6}>
         {(d) => {
           const shown = pickSkills(d.skills, wanted);
           const open = d.skills.find((s) => s.name === openName);

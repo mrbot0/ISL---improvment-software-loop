@@ -594,4 +594,7 @@ export default {
   'Today, against the limit': 'Oggi, rispetto al limite',
   '{agents} now work with {model}': '{agents} ora lavorano con {model}', '{agents} are back on the model set in Settings': '{agents} sono tornati al modello scelto nelle Impostazioni',
   'Previous month': 'Il mese scorso', 'Point': 'Punto',
+  // Empty pages
+  'The figures start with the first call to a model.': 'I numeri cominciano dalla prima chiamata a un modello.',
+  'The map is drawn from the code of the project, once ISL has read it.': 'La mappa si disegna dal codice del progetto, quando ISL lo ha letto.',
 };

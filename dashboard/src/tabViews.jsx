@@ -68,6 +68,13 @@ const v = {
 /** For the views that fill the page and scroll inside themselves. */
 const full = (node) => <div className="h-full">{node}</div>;
 
+/** What each page looks like, for the moment before it is there. The ones not named are a list. */
+export const SHAPES = {
+  overview: 'figures', insight: 'figures', digest: 'figures', summary: 'figures', returns: 'figures', debt: 'figures', health: 'figures', analytics: 'figures', telemetry: 'figures', reliability: 'figures', cloud: 'figures',
+  fleet: 'cards', managers: 'cards', skills: 'cards', handbook: 'cards', campaigns: 'cards', models: 'table', system: 'cards', logs: 'lines', runtime: 'form',
+  scope: 'form', governance: 'form', kpi: 'form', settings: 'form', admin: 'table', deploy: 'form', repair: 'form', context: 'form',
+};
+
 export const TAB_VIEWS = {
   overview: (c) => <v.Overview orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} events={c.events} codeStats={c.codeStats} project={c.project} onNavigate={c.go} />,
   today: () => <v.Today />,

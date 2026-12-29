@@ -13,6 +13,7 @@ import { ago, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 import { hasRight } from '../rights.js';
+import More from '../components/More.jsx';
 
 /**
  * The folders ISL can work on. Adding one is for who looks after the projects, changing and archiving it for who is responsible
@@ -59,7 +60,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
         {creating && <NewProject root={root} onClose={() => setCreating(false)} onCreated={(p) => { setCreating(false); setStarting(p); }} toast={toast} />}
         {starting && <FirstRun key={starting.id} project={starting} activeId={current} events={events} onSwitch={onSwitch} onNavigate={onNavigate} onClose={() => setStarting(null)} toast={toast} />}
 
-        <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyIcon="projects" emptyTitle={tr('No projects yet')} emptyHint={tr('Add one to tell ISL which folder to work on.')}>
+        <Resource {...res} shape="page" isEmpty={(d) => !d?.list?.length} emptyIcon="projects" emptyTitle={tr('No projects yet')} emptyHint={tr('Add one to tell ISL which folder to work on.')}>
           {({ list }) => {
             const archived = list.filter((p) => p.archived);
             return (
@@ -86,11 +87,13 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
                           </p>
                         </div>
                         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:shrink-0">
-                          {p.mayChange && <button type="button" aria-expanded={editing === p.id} aria-label={`${tr('Edit')}: ${p.name}`} onClick={() => setEditing(editing === p.id ? null : p.id)} className="btn-ghost"><Icon name="edit" /> {tr('Edit')}</button>}
                           {!taken && p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Give it a team')}: ${p.name}`} onClick={() => run(() => api.startTeam(p.id), tr('Its team is ready: open it to start the work'))} className="btn-ghost">{tr('Give it a team')}</button>}
                           {team && <button type="button" disabled={busy} aria-label={`${tr('Send the team home')}: ${p.name}`} onClick={() => run(() => api.stopTeam(p.id), tr('The team went home. Its work is where it left it.'))} className="btn-ghost">{tr('Send the team home')}</button>}
-                          {p.mayChange && !taken && p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Archive')}: ${p.name}`} onClick={() => archive(p)} className="btn-ghost">{tr('Archive')}</button>}
-                          {p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Open')}: ${p.name}`} onClick={() => run(() => onSwitch(p.id), tr('Project switched'))} className="btn-primary">{tr('Open')}</button>}
+                          {p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Open')}: ${p.name}`} onClick={() => run(() => onSwitch(p.id), tr('Project switched'))} className="btn-ghost">{tr('Open')}</button>}
+                          <More of={p.name} actions={[
+                            p.mayChange && { label: tr('Edit'), icon: 'edit', onClick: () => setEditing(editing === p.id ? null : p.id) },
+                            p.mayChange && !taken && p.id !== current && { label: tr('Archive'), icon: 'box', disabled: busy, onClick: () => archive(p) },
+                          ]} />
                         </div>
                       </div>
                       <div className="-mt-2 px-4 pb-3"><ProjectFigures f={figures.data?.projects.find((f) => f.id === p.id)} /></div>

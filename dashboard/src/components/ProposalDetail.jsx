@@ -44,7 +44,7 @@ function Proposal({ id, onChanged }) {
     }
   };
 
-  if (!p) return <div className="p-5"><Resource {...res} rows={6} emptyTitle={tr('This proposal was not found')} /></div>;
+  if (!p) return <div className="p-5"><Resource {...res} rows={6} emptyTitle={tr('This proposal was not found')} emptyHint={tr('It may have been deleted, or it belongs to another project.')} /></div>;
   const isIdea = p.status === 'idea';
   const reject = () => act('reject', async () => {
     await api.reject(p.id, [note.trim(), asInstructions(comments.list)].filter(Boolean).join('\n'));

@@ -40,7 +40,7 @@ export default function ProblemRun({ run, busy, onRestart, onClear }) {
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {f && (
-            <button type="button" disabled={busy} onClick={() => onRestart(run)} className="btn-primary" aria-label={tr('Restart run #{id}', { id: run.id })}>
+            <button type="button" disabled={busy} onClick={() => onRestart(run)} className="btn-ghost" aria-label={tr('Restart run #{id}', { id: run.id })}>
               <Icon name="restart" /> {run.resumable ? tr('Restart from this work') : tr('Restart this run')}
             </button>
           )}

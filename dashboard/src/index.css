@@ -331,6 +331,9 @@
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease,
                 box-shadow 0.15s ease, transform 0.08s ease;
   }
+  /* An icon alone is as tall as a button with words, unless the button asks for a height of its own. */
+  .btn, .btn-ghost, .btn-primary, .btn-danger { line-height: 1.5; }
+  :is(.btn, .btn-ghost, .btn-primary, .btn-danger):not([class*='h-'], [class*='py-']) { min-height: 2.125rem; }
   .btn:not(:disabled) {
     cursor: pointer;
   }
@@ -347,6 +350,16 @@
   }
   .btn-primary:not(:disabled):hover {
     box-shadow: var(--elev-2), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  }
+  /* Switched off, it is no longer the thing to do: it loses the colour, not only some of its strength. */
+  .btn-primary:disabled {
+    @apply bg-ink-800 text-slate-400 opacity-100;
+    box-shadow: none;
+  }
+  /* One solid button on a screen. The one in the top bar steps back while the page has something of its own to do. */
+  body:has(#main .btn-primary:not(:disabled)) .steps-back:not(:disabled) {
+    @apply border border-ink-700 bg-transparent text-slate-300 hover:bg-ink-800 hover:text-white;
+    box-shadow: none;
   }
   .btn-danger {
     @apply btn border border-bad text-bad hover:bg-bad-soft;
@@ -371,12 +384,10 @@
     @apply w-full rounded-lg border border-ink-700 bg-ink-950/70 px-3 py-2 text-lead text-slate-200
            placeholder:text-slate-600 focus:outline-none;
   }
-  /* A numeric KPI, the way a console should show one. */
-  .stat {
-    @apply font-display text-figure leading-none tracking-wide text-white;
-    /* Tabular figures: a KPI that ticks 9 → 10 must not shove the label sideways. Proportional
-       digits are why live dashboards visibly twitch. */
-    font-variant-numeric: tabular-nums;
+  /* The figures of a page: as many in a row as fit, two on a phone. */
+  .figures {
+    @apply grid gap-3;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   }
   .stat-label {
     @apply text-note text-slate-500;
@@ -465,14 +476,14 @@
       position: static !important;
     }
     .table-cards td.table-tick { position: absolute !important; @apply left-3 top-2 w-auto; }
-    .table-cards td[data-label]::before { content: attr(data-label); @apply w-28 shrink-0 text-note text-slate-500; }
+    .table-cards td[data-label]::before { content: attr(data-label); @apply w-28 shrink-0 text-left text-note text-slate-500; }
     .table-cards td:empty, .table-cards .table-total td:not([data-label]):not(:first-child) { @apply hidden; }
   }
 
   /* Compact mode: the same layout at higher information density, for big screens. */
   :root[data-density='compact'] .card-head { @apply py-1.5; }
   :root[data-density='compact'] .table tbody :is(td, th) { @apply py-1; }
-  :root[data-density='compact'] .stat { @apply text-title; }
+  :root[data-density='compact'] .figures .text-figure { @apply text-title; }
 
   /* Inline status dot — smaller and calmer than a pill when it's just a state. */
   .dot {

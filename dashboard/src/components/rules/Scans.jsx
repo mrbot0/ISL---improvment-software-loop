@@ -12,7 +12,7 @@ import { Note, Panel } from './parts.jsx';
 import CopiedList from '../CopiedList.jsx';
 
 const ScanButton = ({ busy, done, onClick }) => (
-  <button type="button" className={done ? 'btn-ghost' : 'btn-primary'} disabled={busy} onClick={onClick}>
+  <button type="button" className="btn-ghost" disabled={busy} onClick={onClick}>
     {busy ? <><Spinner /> {tr('Searching…')}</> : done ? tr('Search again') : tr('Search now')}
   </button>
 );
@@ -35,7 +35,7 @@ function Secrets({ toast, canWrite }) {
   const scan = async () => { if (await act(() => api.scanRepoSecrets())) res.refetch(); };
   return (
     <Panel title={tr('Secrets in the code')} subtitle={tr('Looks in the whole project for keys, tokens and passwords that were saved in the code before ISL arrived. Their value is never shown.')} action={canWrite && <ScanButton busy={busy} done={done} onClick={scan} />}>
-      <Resource {...res} isEmpty={() => !done} emptyIcon="key" emptyTitle={tr('Not searched yet')}>
+      <Resource {...res} isEmpty={() => !done} emptyIcon="key" emptyTitle={tr('Not searched yet')} emptyHint={tr('What is found is listed here, with where it is and what to do.')}>
         {() => (
           <>
             <Note tone={d.total ? 'warn' : 'good'} role="status">
@@ -70,7 +70,7 @@ function Copied({ toast, canWrite }) {
   const scan = async () => { if (await act(() => api.scanCopied())) res.refetch(); };
   return (
     <Panel title={tr('Code copied from the libraries')} subtitle={tr('Looks in the whole project for pieces that are the same as in a library installed here, even with other spaces and comments. Each change is searched by itself: this is for what was there before.')} action={canWrite && <ScanButton busy={busy} done={done} onClick={scan} />}>
-      <Resource {...res} isEmpty={() => !done} emptyIcon="copy" emptyTitle={tr('Not searched yet')}>
+      <Resource {...res} isEmpty={() => !done} emptyIcon="copy" emptyTitle={tr('Not searched yet')} emptyHint={tr('What is found is listed here, with where it is and what to do.')}>
         {() => (
           <>
             <Note tone={d.total ? 'warn' : 'good'} role="status">
@@ -107,7 +107,7 @@ function Licences({ toast, canWrite }) {
         {canWrite && <ScanButton busy={busy} done={done} onClick={scan} />}
       </div>
     )}>
-      <Resource {...res} isEmpty={() => !done} emptyIcon="scale" emptyTitle={tr('Not searched yet')}>
+      <Resource {...res} isEmpty={() => !done} emptyIcon="scale" emptyTitle={tr('Not searched yet')} emptyHint={tr('What is found is listed here, with where it is and what to do.')}>
         {() => (!packages ? <Note>{tr('No list of libraries was found in this project, so there is nothing to say about their licences.')}</Note> : (
           <>
             <Note tone={d.flaggedCount ? 'warn' : 'good'} role="status">

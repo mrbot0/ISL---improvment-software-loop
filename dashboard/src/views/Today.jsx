@@ -14,7 +14,7 @@ export default function Today() {
   return (
     <div className="page">
       <PageHeader title={tr('Today')} subtitle={tr('What happened since yesterday, what is stuck, and what comes next.')} />
-      <Resource {...res} rows={8}>
+      <Resource {...res} shape="page" rows={8}>
         {(d) => (
           <>
             <Happened h={d.happened} />

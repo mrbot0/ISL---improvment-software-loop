@@ -2194,6 +2194,25 @@ A page asks for two moments, `?from=&to=`, because a day begins at the midnight 
 cannot know when that is (`periodAsked` in `src/platform/limits.js`; `?days=` is still understood). The
 arithmetic is apart from the drawing, in `charts/scale.js`.
 
+**The small pieces every page is made of** — the same thing looks and behaves the same everywhere, and
+`design-system.test.js` fails when a page draws its own.
+
+- **`Kpi` inside `Figures`** (`charts.jsx`) — one card for a number: its name, the value, the unit beside it,
+  how it moved and, where there is a history, a small line. As many in a row as fit, two on a phone.
+- **`More`** — the actions of a row that are not the first thing one does stay behind a `…` button, with
+  their words written out. What cannot be undone is last and red.
+- **One solid button a page.** It is the next thing to do. When a page has one, *Start* in the top bar steps
+  back to a plain button; the browser test counts them.
+- **`Skeletons`** — while a page arrives, its shape is already there: numbers, a table, cards, a form. The
+  shape comes from `SHAPES` in `tabViews.jsx`. If a later refresh fails, what was on the page stays, with a
+  line that says it may be old.
+- **`Empty`** — a page with nothing in it says why, and what fills it, with the button when there is one.
+- **`fleet/AgentTable`** — the agents as rows, for who has many: order, filters, and one action on several
+  of them. The choice between cards and rows belongs to the person. Each field of work has its icon and its
+  colour (`AREAS` in `ui.jsx`), the same wherever the agent appears.
+- **Motion** lasts 150 or 220 ms and says where something comes from: a panel from its side, a menu from its
+  button. Whoever asked the computer for less motion gets none.
+
 **`ScheduleGrid`** — see §31. Membership is recomputed client-side with the same rule the server
 uses, so what is painted is what will fire.
 

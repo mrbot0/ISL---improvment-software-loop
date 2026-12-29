@@ -311,6 +311,7 @@ const PREF_SCHEMA = {
   // The groups of the menu that are closed, and whether a letter alone does something.
   menu: (v) => (v && typeof v === 'object' ? { closed: ids(v.closed) } : null),
   keys: (v) => (typeof v === 'boolean' ? v : null),
+  fleetAs: (v) => (['cards', 'rows'].includes(v) ? v : null), // how the agents are shown
   // How each table is arranged: order of the rows, columns hidden, moved, widened or kept in sight, groups.
   tables: (v) => (v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter(([k, t]) => COLUMN.test(k) && t && typeof t === 'object').slice(-80).map(([k, t]) => [k, tableOf(t)])) : null),

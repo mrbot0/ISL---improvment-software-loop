@@ -11,6 +11,7 @@ vi.mock('../../i18n.js', async (original) => {
 });
 
 import { invalidateResource } from '../../hooks.js';
+import { choose, others } from '../../test/menus.js';
 import { setLocale } from '../../i18n.js';
 import Governance from '../../views/Governance.jsx';
 import Compliance from '../../views/Compliance.jsx';
@@ -399,7 +400,7 @@ describe('other tools', () => {
     serve({ deleteWebhook: new Error('not allowed') });
     const toast = vi.fn();
     render(<Webhooks toast={toast} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove https://example.com/hook' }));
+    await choose('https://example.com/hook', 'Remove');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('not allowed', { type: 'error' }));
   });
 });
@@ -414,13 +415,13 @@ describe('the places a message goes to', () => {
     const toast = vi.fn();
     const { container } = render(<Webhooks toast={toast} mayConfigure />);
     expect(await screen.findByText(/2 messages to try again/)).toBeTruthy();
-    click('Try Team chat');
+    await choose('Team chat', 'Try it');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('It did not arrive: HTTP 503', { type: 'error' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Switch off Team chat' })).toBeEnabled());
-    click('Switch off Team chat');
+    await waitFor(async () => expect((await others('Team chat')).getByRole('button', { name: 'Switch off' })).toBeEnabled());
+    await choose('Team chat', 'Switch off');
     await waitFor(() => expect(H.api.updateWebhook).toHaveBeenCalledWith(1, { enabled: false }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Correct Team chat' })).toBeEnabled());
-    click('Correct Team chat');
+    await waitFor(async () => expect((await others('Team chat')).getByRole('button', { name: 'Correct' })).toBeEnabled());
+    await choose('Team chat', 'Correct');
     const form = within(await screen.findByRole('form', { name: 'Correct Team chat' }));
     fireEvent.click(form.getByLabelText(/A warning or an error/));
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
@@ -494,11 +495,11 @@ describe('work from outside', () => {
     await waitFor(() => expect(H.api.takeOutsideItem).toHaveBeenCalledWith(2));
     fireEvent.click(screen.getByRole('button', { name: 'Look at GitHub acme/shop now' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Taken: 2. Answered: 1.', { type: 'success' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Correct GitHub acme/shop' }));
+    await choose('GitHub acme/shop', 'Correct');
     fireEvent.click(screen.getByRole('checkbox', { name: /Answer and close/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(H.api.updateTracker).toHaveBeenCalledWith(1, { site: 'https://github.com', place: 'acme/shop', user: '', label: 'isl', close: false, ask: false, requests: true, push: false }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove GitHub acme/shop' }));
+    await choose('GitHub acme/shop', 'Remove');
     await waitFor(() => expect(H.api.deleteTracker).toHaveBeenCalledWith(1));
   });
 

@@ -1,5 +1,6 @@
 import { t as tr } from '../../i18n.js';
 import { CardHead, Pill } from '../ui.jsx';
+import { Figures, Kpi } from '../charts.jsx';
 
 const TASKS = {
   done: { label: 'Done', tone: 'good' },
@@ -16,11 +17,11 @@ export default function FleetNow({ snapshot: s }) {
     <section className="card">
       <CardHead title={tr('What every agent is told')} level={3} />
       <div className="space-y-4 p-4">
-        <dl className="grid gap-2 sm:grid-cols-3">
-          <Figure label={tr('Pieces of code to improve')} value={s.backlog?.functions ?? 0} />
-          <Figure label={tr('Features to build')} value={s.backlog?.features ?? 0} />
-          <Figure label={tr('Problems in the documents')} value={s.contextFindings ?? 0} />
-        </dl>
+        <Figures>
+          <Kpi flat label={tr('Pieces of code to improve')} value={s.backlog?.functions ?? 0} />
+          <Kpi flat label={tr('Features to build')} value={s.backlog?.features ?? 0} />
+          <Kpi flat label={tr('Problems in the documents')} value={s.contextFindings ?? 0} />
+        </Figures>
         <div>
           <h4 className="stat-label">{run?.live ? tr('Run in progress') : tr('Last run')}</h4>
           {run?.title
@@ -53,10 +54,3 @@ export default function FleetNow({ snapshot: s }) {
     </section>
   );
 }
-
-const Figure = ({ label, value }) => (
-  <div className="rounded-lg border border-ink-800 bg-ink-950/40 p-2.5">
-    <dt className="stat-label">{label}</dt>
-    <dd className="mt-0.5 text-title font-semibold tabular-nums text-white">{value}</dd>
-  </div>
-);

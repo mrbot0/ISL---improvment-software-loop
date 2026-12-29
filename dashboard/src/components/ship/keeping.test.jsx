@@ -134,7 +134,8 @@ describe('what comes from outside', () => {
     api.webhooks = vi.fn().mockResolvedValue({ hooks: [{ id: 4, url: null, events: ['promotion'], hasSecret: true }], events: ['promotion'], insideHosts: [] });
     render(<Webhooks toast={vi.fn()} />);
     expect(await screen.findByText(/the key that encrypts it has changed/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Remove 4' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Other actions/ }));
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
   });
 
   it('a text that gives orders is shown as text, with the place where it is', async () => {

@@ -7,7 +7,8 @@ import Coverage from '../components/metrics/Coverage.jsx';
 import ProjectMap from '../components/metrics/ProjectMap.jsx';
 import { HEALTH_PARTS, Panel, TONE_TEXT, num, tone, when } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
-import { PageHeader, Pill, Skeleton } from '../components/ui.jsx';
+import Skeleton from '../components/Skeletons.jsx';
+import { PageHeader, Pill } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Period from '../components/Period.jsx';
 import { usePeriod } from '../components/period.js';
@@ -41,7 +42,7 @@ export default function Health({ toast }) {
   return (
     <div className="page">
       <PageHeader title={tr('Codebase health')} subtitle={tr('A score out of 100, worked out from the files and not from an opinion.')}><Period compared /></PageHeader>
-      <Resource {...res} rows={4} isEmpty={(h) => !h?.components}>
+      <Resource {...res} shape="page" rows={4} isEmpty={(h) => !h?.components}>
         {(h) => <Score h={h} period={period} />}
       </Resource>
       <ProjectMap />

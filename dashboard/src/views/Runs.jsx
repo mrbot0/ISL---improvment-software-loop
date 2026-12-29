@@ -43,7 +43,7 @@ export default function Runs({ toast }) {
     }
   };
 
-  if (!data) return <div className="page"><Resource {...res} rows={4} emptyTitle={tr('No runs yet')} /></div>;
+  if (!data) return <div className="page"><Resource {...res} shape="page" rows={4} /></div>;
 
   // Changing the filter leaves the previous answer here until the new one arrives.
   const runs = (data.runs || []).filter((r) => !filter || r.status === filter);

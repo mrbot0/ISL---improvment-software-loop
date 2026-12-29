@@ -75,20 +75,22 @@ export default {
         glow: '0 0 0 1px rgb(var(--brand) / 0.35), 0 8px 24px -8px rgb(var(--brand) / 0.4)',
       },
       keyframes: {
-        pulseRing: {
-          '0%': { boxShadow: '0 0 0 0 rgb(var(--good) / 0.5)' },
-          '100%': { boxShadow: '0 0 0 10px rgb(var(--good) / 0)' },
-        },
         slideIn: {
           '0%': { transform: 'translateX(110%)', opacity: '0' },
           '100%': { transform: 'translateX(0)', opacity: '1' },
         },
         fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+        rise: { '0%': { transform: 'translateY(6px)', opacity: '0' }, '100%': { transform: 'none', opacity: '1' } },
+        fromSide: { '0%': { transform: 'translateX(2rem)', opacity: '0' }, '100%': { transform: 'none', opacity: '1' } },
       },
+      // Two lengths and one curve: what answers to a press is quick, what comes in takes a little longer. Nothing bounces.
+      transitionDuration: { DEFAULT: '150ms', slow: '220ms' },
+      transitionTimingFunction: { DEFAULT: 'cubic-bezier(0.2, 0, 0, 1)' },
       animation: {
-        pulseRing: 'pulseRing 1.8s ease-out infinite',
-        slideIn: 'slideIn 0.22s cubic-bezier(0.16,1,0.3,1)',
-        fadeIn: 'fadeIn 0.15s ease-out',
+        slideIn: 'slideIn 220ms cubic-bezier(0.2, 0, 0, 1)',
+        fromSide: 'fromSide 220ms cubic-bezier(0.2, 0, 0, 1)',
+        rise: 'rise 150ms cubic-bezier(0.2, 0, 0, 1)',
+        fadeIn: 'fadeIn 150ms cubic-bezier(0.2, 0, 0, 1)',
       },
     },
   },

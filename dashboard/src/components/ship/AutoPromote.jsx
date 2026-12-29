@@ -60,7 +60,7 @@ export default function AutoPromote({ base, onPromoted }) {
       <p className="mt-1 text-body text-slate-500">{tr('Only for commits somebody approved, or low-risk ones made by an agent with a proven record.')}</p>
       {s?.companyWantsAPerson && <div className="mt-3"><Note role="note">{tr('The company wants a person to make every release, so nothing is promoted by itself.')}</Note></div>}
       <div className="mt-3">
-        <Resource {...res} isEmpty={(d) => !d?.ahead} emptyTitle={tr('No commit is waiting')} rows={2}>
+        <Resource {...res} isEmpty={(d) => !d?.ahead} emptyTitle={tr('No commit is waiting')} emptyHint={tr('What was kept so far has been released.')} rows={2}>
           {(d) => (
             <>
               <p className="text-body text-slate-400">

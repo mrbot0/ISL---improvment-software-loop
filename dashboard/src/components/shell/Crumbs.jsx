@@ -17,7 +17,7 @@ export default function Crumbs({ project, places }) {
           const words = i === last ? <span aria-current="page">{name}</span> : <a href={`#/${p.to}`} className="hover:text-white hover:underline">{name}</a>;
           return (
             <Fragment key={i /* a page and its first tab have the same address */}>
-              {(i > 0 || project) && <li aria-hidden="true" className={`text-slate-600 ${i > 0 ? 'hidden xl:inline' : 'hidden md:inline'}`}><Icon name="chevron-right" size="0.9em" /></li>}
+              {(i > 0 || project) && <li aria-hidden="true" className={`text-slate-600 ${i > 0 ? 'hidden xl:inline' : 'hidden md:inline'}`}><Icon name="chevron-right" /></li>}
               <li className={i > 0 ? 'hidden min-w-0 xl:block' : 'min-w-0'}>
                 {i === 0
                   ? <h1 className={`truncate ${i === last ? 'font-medium text-slate-200' : 'font-medium text-slate-200 xl:font-normal xl:text-slate-400'}`}>{words}</h1>

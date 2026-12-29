@@ -19,7 +19,7 @@ export default function ProjectMap() {
   const res = useResource('project-map', () => api.projectMap(), { interval: 0 });
   return (
     <Panel title={tr('Map of the project')} note={tr('each box is as large as the code in it')}>
-      <Resource {...res} rows={5} isEmpty={(d) => !d?.files?.length} emptyIcon="folder" emptyTitle={tr('No code to show')}>
+      <Resource {...res} rows={5} isEmpty={(d) => !d?.files?.length} emptyIcon="folder" emptyTitle={tr('No code to show')} emptyHint={tr('The map is drawn from the code of the project, once ISL has read it.')}>
         {(d) => <Map d={d} />}
       </Resource>
     </Panel>

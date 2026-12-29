@@ -1,5 +1,5 @@
 import { CardHead, Empty, Pill } from '../components/ui.jsx';
-import { Sparkline } from '../components/charts.jsx';
+import { Figures, Kpi } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
 import { CHECKS, CHECK_STATE, word } from '../components/ship/words.js';
 import Table from '../components/table/Table.jsx';
@@ -43,16 +43,14 @@ export default function Workbench({ iteration, managers, events, toast }) {
               {starts === true ? tr('Yes, at the last run') : starts === false ? tr('No, at the last run') : stats.lastBootChecked === false ? tr('Nothing was checked') : tr('Not checked yet')}
             </p>
           </div>
-          <Figure label={tr('Last score')} value={stats.lastBootScore ?? '—'} />
-          <Figure label={tr('Average score')} value={stats.avgBootScore ?? '—'} />
-          <Figure label={tr('Times it did not start')} value={stats.bootFailures ?? 0} tone={stats.bootFailures ? 'text-bad' : undefined} />
-          <Figure label={tr('Repaired by the agent')} value={stats.autoHealed ?? 0} tone={stats.autoHealed ? 'text-warn' : undefined} />
-          {trend.length > 2 && (
-            <div>
-              <div className="mb-1 text-note text-slate-500">{tr('Over the last runs')}</div>
-              <Sparkline data={trend} width={140} height={30} />
-            </div>
-          )}
+          <div className="min-w-0 flex-[4] basis-96">
+            <Figures>
+              <Kpi flat label={tr('Last score')} value={stats.lastBootScore ?? '—'} spark={trend.length > 2 ? trend : null} />
+              <Kpi flat label={tr('Average score')} value={stats.avgBootScore ?? '—'} />
+              <Kpi flat label={tr('Times it did not start')} value={stats.bootFailures ?? 0} accent={stats.bootFailures ? 'bad' : 'slate'} />
+              <Kpi flat label={tr('Repaired by the agent')} value={stats.autoHealed ?? 0} accent={stats.autoHealed ? 'warn' : 'slate'} />
+            </Figures>
+          </div>
         </div>
         {brief?.headline && <p className={`mt-3 rounded-lg border px-3 py-2 text-body ${TONES[brief.status] || 'border-ink-700 bg-ink-800/40 text-slate-300'}`}>{say(brief.headline)}</p>}
         {(brief?.recommendations || []).map((r) => (
@@ -116,10 +114,3 @@ export default function Workbench({ iteration, managers, events, toast }) {
     </div>
   );
 }
-
-const Figure = ({ label, value, tone = 'text-slate-200' }) => (
-  <div>
-    <div className="text-note text-slate-500">{label}</div>
-    <div className={`stat mt-1 ${tone}`}>{value}</div>
-  </div>
-);

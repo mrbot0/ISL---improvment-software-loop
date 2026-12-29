@@ -41,7 +41,7 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
   return (
     <div className="page">
       <PageHeader title={tr('Status')} subtitle={tr('What ISL runs on, and whether it is all there.')} />
-      <Resource {...res} rows={5}>
+      <Resource {...res} shape="page" rows={5}>
         {(h) => {
           const base = h.baseline;
           const baseOk = !!base?.aligned && !base?.warning;

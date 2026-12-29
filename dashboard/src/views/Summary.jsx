@@ -12,6 +12,7 @@ import Stale from '../components/runs/Stale.jsx';
 import { Score } from '../components/runs/pills.jsx';
 import { nChanges, nFeatures, nFiles, nImprovements } from '../components/runs/words.js';
 import { t as tr } from '../i18n.js';
+import { Figures, Kpi } from '../components/charts.jsx';
 
 /** What landed on the work branch. Pick some changes and the model explains them in plain words. */
 export default function Summary({ toast }) {
@@ -21,7 +22,7 @@ export default function Summary({ toast }) {
   const [explained, setExplained] = useState(null); // { text, count }
   const [open, setOpen] = useState(null);
 
-  if (!res.data) return <div className="page"><Resource {...res} rows={5} emptyTitle={tr('Nothing has landed yet')} /></div>;
+  if (!res.data) return <div className="page"><Resource {...res} shape="page" rows={5} /></div>;
   const { commits = [], totals = {} } = res.data;
 
   const pick = (next) => { setPicked(next); setExplained(null); };
@@ -50,12 +51,12 @@ export default function Summary({ toast }) {
     <div className="page">
       <Stale {...res} />
       {commits.length > 0 && (
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Figure label={tr('Landed changes')}>{totals.commits ?? commits.length}</Figure>
-          <Figure label={tr('Files changed')}>{totals.files ?? 0}</Figure>
-          <Figure label={tr('Lines changed')}>+{totals.additions ?? 0}<span className="text-slate-500">/</span>−{totals.deletions ?? 0}</Figure>
-          <Figure label={tr('Average score')}>{totals.avgScore ?? '—'}</Figure>
-        </dl>
+        <Figures>
+          <Kpi label={tr('Landed changes')} value={totals.commits ?? commits.length} />
+          <Kpi label={tr('Files changed')} value={totals.files ?? 0} />
+          <Kpi label={tr('Lines changed')} value={<>+{totals.additions ?? 0}<span className="text-slate-500">/</span>−{totals.deletions ?? 0}</>} />
+          <Kpi label={tr('Average score')} value={totals.avgScore ?? '—'} />
+        </Figures>
       )}
       <ReleaseNotes toast={toast} />
 
@@ -105,10 +106,3 @@ export default function Summary({ toast }) {
     </div>
   );
 }
-
-const Figure = ({ label, children }) => (
-  <div className="card p-3">
-    <dt className="text-note text-slate-500">{label}</dt>
-    <dd className="mt-1 text-title font-semibold tabular-nums text-white">{children}</dd>
-  </div>
-);

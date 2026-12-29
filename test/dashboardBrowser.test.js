@@ -110,6 +110,12 @@ test('every page can be read and used on a wide screen and on a phone', { skip }
       const m = await page.evaluate(measurePage, { phone: !!options.touch });
       if (process.env.ISL_SHOTS) fs.writeFileSync(path.join(process.env.ISL_SHOTS, `${tab}-${options.width}.png`), await page.shot());
       const at = `${tab} at ${options.width}`;
+      // What to do here is one thing: the others are lighter. The button of the top bar steps back by itself.
+      const solid = await page.evaluate(() => {
+        const brand = `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().split(/\s+/).join(', ')})`;
+        return [...document.querySelectorAll('.btn-primary')].filter((b) => b.checkVisibility() && getComputedStyle(b).backgroundColor === brand).map((b) => b.innerText.trim() || b.ariaLabel);
+      });
+      if (solid.length > 1) wrong.push(`${at}: ${solid.length} solid buttons, ${solid.join(' | ')}`);
       if (m.blank) wrong.push(`${at}: empty`);
       wrong.push(...m.problems.map((p) => `${at}: ${tell(p)}`), ...page.errors.map((e) => `${at}: ${e}`));
     }
@@ -153,11 +159,11 @@ test('the keyboard finds a page, moves inside it and closes what it has opened',
   await page.key('Enter');
   await page.until(() => location.hash.startsWith('#/fleet') && !document.querySelector('[role=dialog]'));
   // The page itself scrolls, not the window: the bar and the menu stay where they are.
-  await page.until(() => document.querySelectorAll('article').length > 10);
+  await page.until(() => document.querySelectorAll('main tbody tr').length > 10);
   await page.wheel(700, 500, 900);
-  await page.until(() => document.querySelector('article').getBoundingClientRect().top < 0 && window.scrollY === 0);
+  await page.until(() => document.querySelector('main tbody tr').getBoundingClientRect().top < 0 && window.scrollY === 0);
   // A panel opened over the page takes the keyboard, and gives it back to the button it came from.
-  await page.evaluate(() => { const b = [...document.querySelectorAll('article h3 button')].at(-1); b.scrollIntoView({ block: 'center' }); b.focus(); window.__from = b; return true; });
+  await page.evaluate(() => { const b = [...document.querySelectorAll('main tbody th button')].at(-1); b.scrollIntoView({ block: 'center' }); b.focus(); window.__from = b; return true; });
   await page.key('Enter');
   await page.until(() => document.querySelector('[role=dialog]')?.contains(document.activeElement));
   await page.key('Escape');

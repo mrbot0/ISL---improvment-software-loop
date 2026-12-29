@@ -11,6 +11,7 @@ import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
 import { Check, Field, Note, Panel } from './parts.jsx';
 import { TRACKERS } from './trackerKinds.js';
+import More from '../More.jsx';
 
 const EMPTY = { kind: 'github', site: '', place: '', user: '', token: '', label: null, close: true, requests: false, push: false, ask: null, least: 10, watch: true };
 
@@ -76,7 +77,6 @@ function Connection({ tracker: t, busy, canWrite, onLook, onEdit, onRemove, onSw
     about, is.errors && tr('at least {n} times in a day', { n: t.least }), about && t.ask && tr('each is read by a person first'), about && t.close && tr('closes them when released'),
     is.errors && t.watch && tr('counts its errors after each release'), t.requests && tr('one pull request for the changes'), t.push && tr('sends the branch'),
   ].filter(Boolean);
-  const button = (icon, label, onClick, more = {}) => <button type="button" className="btn-ghost" disabled={busy} onClick={onClick} aria-label={label} title={label} {...more}><Icon name={icon} /></button>;
   return (
     <div className="flex flex-wrap items-start gap-3 text-body">
       <div className="min-w-0 flex-1 basis-56">
@@ -92,10 +92,12 @@ function Connection({ tracker: t, busy, canWrite, onLook, onEdit, onRemove, onSw
       </div>
       {canWrite && (
         <div className="flex gap-1">
-          {button('refresh', tr('Look at {name} now', { name }), onLook)}
-          {button('power', t.enabled ? tr('Switch off {name}', { name }) : tr('Switch on {name}', { name }), onSwitch, { 'aria-pressed': t.enabled })}
-          {button('edit', tr('Correct {name}', { name }), onEdit)}
-          {button('trash', tr('Remove {name}', { name }), onRemove)}
+          <button type="button" className="btn-ghost" disabled={busy} onClick={onLook} aria-label={tr('Look at {name} now', { name })}><Icon name="refresh" /> {tr('Look now')}</button>
+          <More of={name} actions={[
+            { label: tr('Correct'), icon: 'edit', disabled: busy, onClick: onEdit },
+            { label: t.enabled ? tr('Switch off') : tr('Switch on'), icon: 'power', disabled: busy, onClick: onSwitch },
+            { label: tr('Remove'), icon: 'trash', disabled: busy, onClick: onRemove, danger: true },
+          ]} />
         </div>
       )}
     </div>

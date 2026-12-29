@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { AreaChart, BarChart, Kpi } from '../components/charts.jsx';
+import { AreaChart, BarChart, Figures, Kpi } from '../components/charts.jsx';
 import { Panel, compact, num, took, when } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { AGENT_META, PageHeader, When } from '../components/ui.jsx';
@@ -40,7 +40,7 @@ export default function Telemetry({ runs = [] }) {
   return (
     <div className="page">
       <PageHeader title={tr('Cost & tokens')} subtitle={tr('What the models have consumed, and on what.')}><Period compared /></PageHeader>
-      <Resource {...res} rows={4} isEmpty={(d) => !d?.state?.calls && !d?.used?.calls} emptyIcon="cost" emptyTitle={tr('No model has been called yet in this period')} emptyHint={tr('Tokens, time and cost appear here as soon as a run starts.')}>
+      <Resource {...res} shape="page" rows={4} isEmpty={(d) => !d?.state?.calls && !d?.used?.calls} emptyIcon="cost" emptyTitle={tr('No model has been called yet in this period')} emptyHint={tr('Tokens, time and cost appear here as soon as a run starts.')}>
         {(d) => <Usage d={d} period={period} />}
       </Resource>
       {runs.length > 0 && <AgentRuns runs={runs} />}
@@ -69,12 +69,12 @@ function Usage({ d, period }) {
           <a href="#/governance" className="btn-ghost">{tr('Change the limits')}</a>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Figures>
         <Kpi label={tr('Tokens')} value={compact(u.tokens)} accent="info" icon="bolt" change={{ now: u.tokens, before: was.tokens, format: compact }} />
         <Kpi label={tr('Calls to the models')} value={num(u.calls)} accent="slate" icon="model" change={{ now: u.calls, before: was.calls }} />
         <Kpi label={tr('Time spent by the models')} value={took(u.ms)} accent="slate" icon="clock" change={{ now: u.ms, before: was.ms, format: took }} />
         <Kpi label={tr('Cost')} value={u.cost == null || !u.calls ? '—' : cash(u.cost)} sub={u.calls > 0 && u.cost == null ? tr('no price is set for these models') : null} accent="slate" icon="cost" change={u.cost == null || was.cost == null ? null : { now: u.cost, before: was.cost, format: cash }} />
-      </div>
+      </Figures>
       {u.cost != null && u.unpriced > 0 && <p className="text-body text-warn">{tr('{n} of {m} calls went to a model without a price: the cost above does not include them.', { n: num(u.unpriced), m: num(u.calls) })}</p>}
       <Panel title={tr('Tokens, day by day')} note={period.name}>
         <AreaChart
@@ -95,8 +95,8 @@ function Usage({ d, period }) {
         )}
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title={tr('Tokens by kind of work')} note={period.name}><BarChart rows={byPurpose} format={compact} label={tr('Tokens by kind of work')} /></Panel>
-        <Panel title={tr('Tokens by model')} note={period.name}><BarChart rows={byModel} format={compact} label={tr('Tokens by model')} /></Panel>
+        <Panel className="flex flex-col" title={tr('Tokens by kind of work')} note={period.name}><BarChart tall rows={byPurpose} format={compact} label={tr('Tokens by kind of work')} /></Panel>
+        <Panel className="flex flex-col" title={tr('Tokens by model')} note={period.name}><BarChart tall rows={byModel} format={compact} label={tr('Tokens by model')} /></Panel>
       </div>
     </>
   );

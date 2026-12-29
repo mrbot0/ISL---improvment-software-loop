@@ -9,6 +9,7 @@ import Contracts from '../components/project/Contracts.jsx';
 import Graph from '../components/project/Graph.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import { Figures, Kpi } from '../components/charts.jsx';
 
 const SEVERITY = {
   critical: { tone: 'bad', label: 'urgent' },
@@ -31,7 +32,8 @@ const KIND = {
   not_implemented: 'No code found',
 };
 
-const toneOf = (health) => (health >= 70 ? 'text-good' : health >= 40 ? 'text-warn' : 'text-bad');
+const accentOf = (health) => (health >= 70 ? 'good' : health >= 40 ? 'warn' : 'bad');
+const toneOf = (health) => ({ good: 'text-good', warn: 'text-warn', bad: 'text-bad' })[accentOf(health)];
 
 /**
  * The services of the repository and how well they hold together. A folder with no code in it is shown as
@@ -46,7 +48,7 @@ export default function Services({ managers }) {
     <div className="page">
       <PageHeader title={tr('Services')} subtitle={tr('The parts of the project that run on their own, and what can go wrong where they meet.')} />
       <Resource
-        {...res}
+        {...res} shape="page"
         rows={5}
         isEmpty={(d) => !d?.services?.length}
         emptyIcon="link"
@@ -58,12 +60,12 @@ export default function Services({ managers }) {
           return (
             <>
               <section className="card p-4">
-                <dl className="flex flex-wrap gap-x-6 gap-y-3">
-                  <Figure label={tr('How well they hold together')} value={health ?? '—'} of={health == null ? undefined : 100} tone={health == null ? undefined : toneOf(health)} />
-                  <Figure label={tr('Services')} value={totals.services} />
-                  <Figure label={tr('No code found')} value={totals.scaffolds} tone={totals.scaffolds ? 'text-bad' : undefined} />
-                  <Figure label={tr('Weak points')} value={totals.findings} tone={totals.findings ? 'text-warn' : undefined} />
-                </dl>
+                <Figures>
+                  <Kpi flat label={tr('How well they hold together')} value={health ?? '—'} unit={health == null ? null : '/ 100'} accent={health == null ? 'slate' : accentOf(health)} />
+                  <Kpi flat label={tr('Services')} value={totals.services} />
+                  <Kpi flat label={tr('No code found')} value={totals.scaffolds} accent={totals.scaffolds ? 'bad' : 'slate'} />
+                  <Kpi flat label={tr('Weak points')} value={totals.findings} accent={totals.findings ? 'warn' : 'slate'} />
+                </Figures>
                 {brief?.headline && <p className={`mt-3 text-body leading-relaxed ${brief.status === 'alert' ? 'text-bad' : 'text-slate-400'}`}>{say(brief.headline)}</p>}
                 {brief?.recommendations?.length > 0 && (
                   <ul className="mt-1 space-y-1 text-body text-slate-400">
@@ -141,10 +143,3 @@ function WeakPoints({ services }) {
     </ul>
   );
 }
-
-const Figure = ({ label, value, of, tone = 'text-slate-200' }) => (
-  <div>
-    <dt className="stat-label">{label}</dt>
-    <dd className={`stat mt-1 ${tone}`}>{value}{of && <span className="text-lead text-slate-500">/{of}</span>}</dd>
-  </div>
-);

@@ -441,4 +441,10 @@ export default {
   // the runs of a day
   'Ended on {date}': 'Finite il {date}', 'No run ended that day': 'Quel giorno non è finita nessuna esecuzione',
   'Show all the days': 'Mostra tutti i giorni', 'Loading…': 'Carico…',
+  // Empty pages
+  'It may have been deleted, or it belongs to another project.': 'Forse è stata eliminata, oppure è di un altro progetto.',
+  'The commit is on the work branch: git shows what is in it.': 'Il commit è sul ramo di lavoro: con git si vede che cosa contiene.',
+  'It may belong to another project, or be an old one that was cleaned away.': 'Forse è di un altro progetto, oppure era vecchia ed è stata eliminata.',
+  'The two versions of the code could not be compared.': 'Non è stato possibile confrontare le due versioni del codice.',
+  'Choose another day on the chart, or take the day off to see them all.': 'Scegli un altro giorno nel grafico, oppure togli il giorno per vederle tutte.',
 };

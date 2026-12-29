@@ -10,6 +10,7 @@ import { useToast } from '../Toast.jsx';
 import { Spinner } from '../ui.jsx';
 import { Field, Note } from '../rules/parts.jsx';
 import { useAction } from './useAction.js';
+import More from '../More.jsx';
 
 /** The roles that can be given in the projects: the ones of ISL, and the ones made here by copying one and ticking. */
 export default function AdminRoles({ me }) {
@@ -51,11 +52,11 @@ export default function AdminRoles({ me }) {
                     </p>
                   </div>
                   {admin && (
-                    <div className="flex shrink-0 flex-wrap justify-end gap-2">
-                      <button type="button" className="btn-ghost" disabled={!!busy} aria-label={tr('Copy {name}', { name: roleName(r.id, r.name) })} onClick={() => setEditing({ from: r.id, name: '', description: '', capabilities: r.capabilities })} title={tr('Copy')}><Icon name="copy" /></button>
-                      {!r.builtIn && <button type="button" className="btn-ghost" disabled={!!busy} aria-label={tr('Change {name}', { name: r.name })} onClick={() => setEditing(r)} title={tr('Change')}><Icon name="edit" /></button>}
-                      {!r.builtIn && !r.held && <button type="button" className="btn-ghost" disabled={!!busy} aria-label={tr('Delete {name}', { name: r.name })} onClick={() => remove(r)} title={tr('Delete')}><Icon name="trash" /></button>}
-                    </div>
+                    <More of={roleName(r.id, r.name)} actions={[
+                      !r.builtIn && { label: tr('Change'), icon: 'edit', disabled: !!busy, onClick: () => setEditing(r) },
+                      { label: tr('Copy'), icon: 'copy', hint: tr('A new role that starts from this one'), disabled: !!busy, onClick: () => setEditing({ from: r.id, name: '', description: '', capabilities: r.capabilities }) },
+                      !r.builtIn && !r.held && { label: tr('Delete'), icon: 'trash', disabled: !!busy, onClick: () => remove(r), danger: true },
+                    ]} />
                   )}
                 </li>
               ))}

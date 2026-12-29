@@ -1,4 +1,4 @@
-import { AGENT_META } from '../ui.jsx';
+import { AGENT_META, AREAS } from '../ui.jsx';
 
 /** What an agent does with a change. The ones that come with ISL all write. */
 export const TRADES = {
@@ -16,6 +16,8 @@ export const fromPlugin = (agent) => (agent.custom?.plugin?.ours ? null : agent.
 /* One that was added has the sign of its kind of work. */
 const OF_A_THEME = { backend: 'api', architecture: 'refactor' };
 export const metaOf = (agent) => AGENT_META[agent.id] ?? AGENT_META[OF_A_THEME[agent.custom?.theme] ?? agent.custom?.theme] ?? { icon: 'agents', tint: 'text-slate-300' };
+/** The field an agent works in. */
+export const areaOf = (agent) => { const id = AREAS[agent.custom?.theme] ? agent.custom.theme : metaOf(agent).area ?? 'backend'; return { id, ...AREAS[id] }; };
 
 export const flat = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** The agents that answer to what was written and chosen. `from` is the name of a plugin, `isl`, or nothing. */

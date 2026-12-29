@@ -17,7 +17,7 @@ export default function SkillPanel({ steps, skill, agents, most, busy, onClose, 
   return (
     <Overlay side wide label={skill.title} onClose={onClose}>
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
-        <span className="mt-0.5 text-info"><Icon name="book" size="1.25rem" /></span>
+        <span className="mt-0.5 text-info"><Icon name="book" size="big" /></span>
         <div className="min-w-0 flex-1 text-body leading-relaxed text-slate-400">
           <h2 className="break-words text-lead font-semibold text-white">{skill.title}</h2>
           <p>{say(skill.about)}</p>

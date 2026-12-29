@@ -18,7 +18,7 @@ import { GatePills, GateRecord } from '../src/components/GateRecord.jsx';
 import { Logo, LogoMark } from '../src/components/Logo.jsx';
 import { Resource } from '../src/components/Resource.jsx';
 import { ToastProvider, useToast } from '../src/components/Toast.jsx';
-import { AreaChart, BarChart, Change, Donut, Kpi, Sparkline } from '../src/components/charts.jsx';
+import { AreaChart, BarChart, Change, Donut, Figures, Kpi, Sparkline } from '../src/components/charts.jsx';
 import Overlay from '../src/components/fleet/Overlay.jsx';
 import Switch from '../src/components/fleet/Switch.jsx';
 import { Panel as MetricPanel } from '../src/components/metrics/parts.jsx';
@@ -30,7 +30,9 @@ import { Scores } from '../src/components/runs/ScoreRing.jsx';
 import TaskTimeline from '../src/components/runs/TaskTimeline.jsx';
 import Table from '../src/components/table/Table.jsx';
 import { PROPOSAL_STATUS, REVIEW_STATUS, RISK, RunStatus, SEVERITY, Score, TRUST, Tag } from '../src/components/runs/pills.jsx';
-import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Skeleton, Spinner, When } from '../src/components/ui.jsx';
+import More from '../src/components/More.jsx';
+import Skeleton from '../src/components/Skeletons.jsx';
+import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Spinner, When } from '../src/components/ui.jsx';
 import { ADMIN_PARTS } from '../src/sections.js';
 
 /**
@@ -149,7 +151,8 @@ export const PIECES = [
     empty: () => <Resource data={[]} emptyIcon="inbox" emptyTitle="Nothing here" emptyHint="It fills up when the first run ends." />,
     broken: () => <Resource error={new Error('The server did not answer')} refetch={none} />,
     ready: () => <Resource data={['one']}>{(d) => <p className="text-body">{d[0]}</p>}</Resource>,
-    skeleton: () => <Skeleton rows={2} />,
+    ...Object.fromEntries(['lines', 'list', 'table', 'cards', 'figures', 'form'].map((shape) => [`waiting: ${shape}`, () => <Skeleton shape={shape} rows={3} />])),
+    'other actions': () => <More of="Shop" actions={[{ label: 'Correct', icon: 'edit', onClick: none }, { label: 'Switch off', icon: 'power', onClick: none, hint: 'It stays here, and is not used' }, { label: 'Remove', icon: 'trash', onClick: none, danger: true }]} />,
     'empty with a text': () => <Empty>Choose a run on the left.</Empty>,
     'a page that crashed': () => <ErrorBoundary><Broken message="Cannot read the runs of null" /></ErrorBoundary>,
   } },
@@ -183,7 +186,7 @@ export const PIECES = [
     'no figures': () => <AreaChart data={[]} series={[]} label="Score" />,
     bars: () => <BarChart label="Average of each check" max={100} rows={[{ label: 'Review', value: 77, accent: 'info' }, { label: 'Security', value: 90, accent: 'good' }, { label: 'Tests', value: 42, accent: 'bad' }]} />,
     donut: () => <Donut label="How the runs ended" centerValue="26" centerLabel="runs" segments={[{ label: 'committed', value: 19, accent: 'good' }, { label: 'rolled back', value: 4, accent: 'warn' }, { label: 'error', value: 3, accent: 'bad' }]} />,
-    figure: () => <div className="grid max-w-md grid-cols-2 gap-3"><Kpi label="Runs that kept their changes" value="73%" sub="19 of 26" accent="good" icon="check" /><Kpi label="Average score" value="—" /></div>,
+    figure: () => <Figures><Kpi label="Runs that kept their changes" value={73} unit="%" sub="19 of 26" accent="good" icon="check" change={{ now: 73, before: 61, better: 'up', points: true }} /><Kpi label="Average score" value="—" /><Kpi label="Health" value={78} unit="/ 100" spark={HISTORY.map((h) => h.score)} accent="info" /></Figures>,
     'against before': () => row(<Change now={78} before={71} better="up" points />, <Change now={42} before={30} better="down" />, <Change now={9} before={9} />, <Change now={1200} before={900} />),
     'small line': () => <Sparkline label="Score" data={HISTORY.map((h) => h.score)} accent="good" />,
     panel: () => <MetricPanel title="Health over time" note="the last 30 days" onOpen={none} openLabel="Codebase health"><p className="text-body">What the panel holds.</p></MetricPanel>,

@@ -28,7 +28,7 @@ export default function Instructions({ agent, onUpdate, toast }) {
   const restore = (v) => during(async () => { await api.restoreAgentPrompt(agent.id, v.version); toast?.(tr('Version {n} is in use again', { n: v.version }), { type: 'success' }); });
 
   return (
-    <Resource {...res} rows={2} isEmpty={(d) => !d.versions.length} emptyTitle={tr('No version yet')}>
+    <Resource {...res} rows={2} isEmpty={(d) => !d.versions.length} emptyTitle={tr('No version yet')} emptyHint={tr('When the instructions change, the ones before are kept here.')}>
       {({ versions, trial }) => {
         const active = versions.find((v) => v.active) ?? versions[0];
         return (

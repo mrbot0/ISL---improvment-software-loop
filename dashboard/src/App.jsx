@@ -8,6 +8,7 @@ import { onPushLink, turnOffPush } from './push.js';
 import { showTeam, shownTeam } from './team.js';
 import { usePref } from './prefs.js';
 import { useCompanyLook } from './companyLook.js';
+import { Arriving } from './components/Skeletons.jsx';
 import { Spinner } from './components/ui.jsx';
 import { useToast } from './components/Toast.jsx';
 import { useConfirm } from './components/ConfirmDialog.jsx';
@@ -38,7 +39,7 @@ import { usePageKeys } from './pageKeys.js';
 import { useArrival } from './arrive.js';
 import { t as tr, useLocale } from './i18n.js';
 import { resolveRoute, routeFor } from './merged.js';
-import { TAB_VIEWS } from './tabViews.jsx';
+import { SHAPES, TAB_VIEWS } from './tabViews.jsx';
 import { anyRight, hasRight, roleName } from './rights.js';
 import { backWhereOneWas, forgetTheWord, signInWord } from './signInWord.js';
 
@@ -354,11 +355,11 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
                 label={title}
                 active={wanted}
                 onTabChange={(id) => go(routeFor(page.id, id))}
-                tabs={page.tabs.map((t) => ({ ...t, label: tr(t.label), hint: tr(t.hint), badge: badges[t.id], render: () => TAB_VIEWS[t.id](context) }))}
+                tabs={page.tabs.map((t) => ({ ...t, label: tr(t.label), hint: tr(t.hint), badge: badges[t.id], shape: SHAPES[t.id], render: () => TAB_VIEWS[t.id](context) }))}
               />
             ) : (
-              <div className="h-full overflow-auto p-4 sm:p-5">
-                <Suspense fallback={<div className="grid h-full place-items-center text-slate-500"><Spinner /></div>}>{TAB_VIEWS[page.tabs[0].id](context)}</Suspense>
+              <div key={page.id} className="h-full animate-fadeIn overflow-auto p-4 sm:p-5">
+                <Arriving shape={SHAPES[page.tabs[0].id]}>{TAB_VIEWS[page.tabs[0].id](context)}</Arriving>
               </div>
             )}
           </ErrorBoundary>
@@ -381,7 +382,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
 
       {chatOpen && <div className="fixed inset-0 z-30 bg-black/40" onClick={() => setChatOpen(false)} aria-hidden="true" />}
       {/* Kept mounted so a conversation in progress survives closing the panel, but out of reach while closed. */}
-      <div className={`fixed inset-y-0 right-0 z-40 flex w-[420px] max-w-full flex-col border-l border-ink-800 bg-ink-950 transition-transform duration-200 ${chatOpen ? 'translate-x-0' : 'invisible translate-x-full'}`} style={{ boxShadow: chatOpen ? 'var(--elev-3)' : 'none' }}>
+      <div className={`fixed inset-y-0 right-0 z-40 flex w-[420px] max-w-full flex-col border-l border-ink-800 bg-ink-950 transition-transform duration-slow ${chatOpen ? 'translate-x-0' : 'invisible translate-x-full'}`} style={{ boxShadow: chatOpen ? 'var(--elev-3)' : 'none' }}>
         <Chat key={store.project} onStateChange={actions.refetch} onClose={() => setChatOpen(false)} view={onPage} onOpen={openCard} />
       </div>
 

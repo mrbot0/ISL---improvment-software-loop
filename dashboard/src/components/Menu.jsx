@@ -61,7 +61,7 @@ export default function Menu({ trigger, label, className = 'btn-ghost', panelCla
         <div
           id={id}
           data-panel
-          className={`absolute z-50 max-w-[calc(100vw-1.5rem)] animate-fadeIn rounded-xl border border-ink-700 bg-ink-900 p-1.5 text-body ${align === 'right' ? 'right-0' : 'left-0'} ${side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${panelClass}`}
+          className={`absolute z-50 max-w-[calc(100vw-1.5rem)] animate-rise rounded-xl border border-ink-700 bg-ink-900 p-1.5 text-body ${align === 'right' ? 'right-0' : 'left-0'} ${side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${panelClass}`}
           style={{ boxShadow: 'var(--elev-3)' }}
         >
           {children(close)}

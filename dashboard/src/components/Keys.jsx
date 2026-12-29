@@ -39,7 +39,7 @@ export default function Keys({ onClose, throughCompany = false }) {
         </>
       ) : adding ? <NewKey throughCompany={throughCompany} onCancel={() => setAdding(false)} onMade={(k) => { setMade(k); setAdding(false); res.refetch(); }} /> : (
         <div className="mt-3 space-y-3">
-          <Resource {...res} rows={2} isEmpty={(d) => !d?.keys?.length} emptyIcon="key" emptyTitle={tr('No key yet')}>
+          <Resource {...res} rows={2} isEmpty={(d) => !d?.keys?.length} emptyIcon="key" emptyTitle={tr('No key yet')} emptyHint={tr('With a key a script or another program uses ISL in your name, without your password.')}>
             {(d) => <ul className="max-h-72 divide-y divide-ink-800 overflow-y-auto">{d.keys.map((k) => <Key key={k.id} k={k} onRemove={() => remove(k)} />)}</ul>}
           </Resource>
           <div className="flex justify-end gap-2">

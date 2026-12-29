@@ -46,7 +46,7 @@ export default function SchemaPanel() {
   const schema = useResource('runtime-schema', () => api.runtimeSchema(), { interval: 0 });
   return (
     <Resource
-      {...schema}
+      {...schema} shape="page"
       rows={4}
       isEmpty={(d) => !d?.files?.length}
       emptyIcon="database"

@@ -32,7 +32,7 @@ export default function TeamRules({ codeStats, toast }) {
   };
 
   return (
-    <Resource {...res} rows={5} isEmpty={(d) => !d?.byLanguage} emptyTitle={tr('No rules')}>
+    <Resource {...res} rows={5} isEmpty={(d) => !d?.byLanguage}>
       {(d) => {
         const total = d.byLanguage.reduce((n, b) => n + b.count, 0);
         const mine = d.list.filter(isTeamRule);

@@ -61,7 +61,7 @@ export default function Memory({ toast }) {
 
       {adding && <Teach agents={agents} scopes={scopes} nameOf={nameOf} onClose={() => setAdding(false)} onAdd={(m) => change(() => api.addMemory(m), tr('Saved: the agents read it from the next run'))} />}
 
-      <Resource {...res} rows={5}>
+      <Resource {...res} shape="page" rows={5}>
         {(d) => {
           const rows = d.list.filter((m) => !chosen || m.scope === chosen);
           const effect = new Map((d.impact || []).map((i) => [`lesson:${i.code}`, i]));

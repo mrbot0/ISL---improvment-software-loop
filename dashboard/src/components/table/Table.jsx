@@ -118,7 +118,7 @@ export default function Table({ id, name, rows = [], columns: all, rowKey = (r, 
 
   const turn = (key) => arrange({ sort: sort?.key !== key ? { key, dir: 'asc' } : sort.dir === 'asc' ? { key, dir: 'desc' } : null });
 
-  if (!rows.length && !active && !more?.busy) return empty || <Empty icon="circle" title={tr('Nothing here')} />;
+  if (!rows.length && !active && !more?.busy) return empty || <Empty icon="circle" title={tr('Nothing to show yet')} hint={tr('As soon as there is something, it shows up here by itself.')} />;
 
   const written = shownColumns.filter((c) => c.file !== false);
   const inFile = (some) => [written.map((c) => c.label), ...some.map((r) => written.map((c) => worth(c, r)))];
@@ -260,7 +260,7 @@ export default function Table({ id, name, rows = [], columns: all, rowKey = (r, 
                     {orderly ? (
                       <button type="button" onClick={() => turn(c.key)} className={`inline-flex max-w-full items-center gap-1 rounded hover:text-slate-200 ${c.num ? 'flex-row-reverse' : ''} ${dir ? 'text-slate-200' : ''}`}>
                         <span className="truncate">{c.label}</span>
-                        <span className={dir ? '' : 'invisible'}><Icon name={dir === 'desc' ? 'down' : 'up'} size="1em" /></span>
+                        <span className={dir ? '' : 'invisible'}><Icon name={dir === 'desc' ? 'down' : 'up'} /></span>
                       </button>
                     ) : c.hideLabel ? <span className="sr-only">{c.label}</span> : c.label}
                     {!plain && (

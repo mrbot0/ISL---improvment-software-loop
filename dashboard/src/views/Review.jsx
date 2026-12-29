@@ -25,7 +25,7 @@ export default function Review({ toast, user }) {
   return (
     <div className="page">
       <PageHeader title={tr('Review queue')} subtitle={tr('Small changes from agents you can trust go ahead on their own. The others wait here, and the loop keeps working meanwhile.')} />
-      {!data ? <Resource {...res} rows={5} emptyTitle={tr('No change is waiting for you')} /> : (
+      {!data ? <Resource {...res} shape="page" rows={5} /> : (
         <>
           <Stale {...res} />
           {data.autonomy?.mode === 'stabilize' && (

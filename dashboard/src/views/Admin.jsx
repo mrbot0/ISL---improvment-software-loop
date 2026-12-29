@@ -20,6 +20,7 @@ import { AdminAudit, AdminProjects, AdminServer, AdminSessions } from '../compon
 import { t as tr } from '../i18n.js';
 import { hasRight } from '../rights.js';
 import { adminParts } from '../sections.js';
+import { Figures, Kpi } from '../components/charts.jsx';
 
 /** ISL itself. Each part is for who was given it; administrators have them all. The server checks every request again. */
 export default function Admin({ user, onConfigSaved, onNavigate }) {
@@ -61,21 +62,14 @@ function People({ user }) {
   return (
     <>
       {n && (
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label={tr('Users')} value={n.total} />
-          <Stat label={tr('Administrators')} value={n.admins} />
-          <Stat label={tr('Invited, never signed in')} value={n.pending} warn={n.pending > 0} />
-          <Stat label={tr('Projects')} value={overview.data.projects} />
-        </dl>
+        <Figures>
+          <Kpi label={tr('Users')} value={n.total} />
+          <Kpi label={tr('Administrators')} value={n.admins} />
+          <Kpi label={tr('Invited, never signed in')} value={n.pending} accent={n.pending > 0 ? 'warn' : 'slate'} />
+          <Kpi label={tr('Projects')} value={overview.data.projects} />
+        </Figures>
       )}
       <AdminUsers me={user} onChanged={overview.refetch} />
     </>
   );
 }
-
-const Stat = ({ label, value, warn }) => (
-  <div className="card p-3">
-    <dt className="text-note text-slate-500">{label}</dt>
-    <dd className={`stat mt-1 ${warn ? 'text-warn' : 'text-white'}`}>{value}</dd>
-  </div>
-);

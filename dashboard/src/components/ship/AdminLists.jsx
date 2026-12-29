@@ -30,7 +30,7 @@ export function AdminProjects({ onNavigate }) {
       <CardHead title={tr('Projects')}>
         <button type="button" onClick={() => onNavigate?.('projects')} className="btn-ghost">{tr('Manage projects')}</button>
       </CardHead>
-      <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyIcon="projects" emptyTitle={tr('No projects yet')}>
+      <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyIcon="projects" emptyTitle={tr('No projects yet')} emptyHint={tr('They are made from the Projects page.')}>
         {(d) => (
           <Table id="codebases" name={tr('Projects')} rows={d.list} columns={[
             { key: 'name', label: tr('Project'), main: true, filter: 'text' },
@@ -82,7 +82,7 @@ export function AdminSessions({ me }) {
     <section className="card">
       {confirmUI}
       <CardHead title={tr('Open sessions')} />
-      <Resource {...res} emptyTitle={tr('Nobody is signed in')}>
+      <Resource {...res}>
         {(rows) => (
           <Table id="sessions" name={tr('Open sessions')} rows={rows}
             actions={hasRight(me, 'users.manage') && [{ label: tr('End these sessions'), icon: 'logout', run: endThese }]}
@@ -109,7 +109,7 @@ export function AdminAudit() {
       <CardHead title={tr('Who did what')} />
       <Resource {...res} isEmpty={() => false} rows={6}>
         {() => (
-          <Table id="audit" name={tr('Who did what')} maxHeight="60vh" rows={res.rows} more={res.more} empty={<Empty icon="report" title={tr('Nothing recorded yet')} />} columns={[
+          <Table id="audit" name={tr('Who did what')} maxHeight="60vh" rows={res.rows} more={res.more} empty={<Empty icon="report" title={tr('Nothing recorded yet')} hint={tr('What somebody changes is written here, with who did it and when.')} />} columns={[
             { key: 'when', label: tr('When'), filter: 'date', value: (r) => new Date(r.ts), render: (r) => <When ts={r.ts} /> },
             { key: 'who', label: tr('Who'), filter: 'text', value: (r) => r.actor, className: 'break-words' },
             { key: 'what', label: tr('What'), filter: 'text', value: (r) => r.action, className: 'break-all font-mono text-note' },

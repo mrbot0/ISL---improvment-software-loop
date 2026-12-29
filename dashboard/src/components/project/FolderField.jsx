@@ -137,7 +137,7 @@ export function FolderBrowser({ start, onPick, pickLabel }) {
         <button type="button" className="btn-ghost" disabled={!at?.cwd || !!res.error} onClick={() => onPick(at.cwd)}>{pickLabel || tr('Use this folder')}</button>
       </div>
       <div className="mt-2 max-h-52 overflow-auto">
-        <Resource {...res} error={res.error && tr(res.error.message)} rows={2} isEmpty={(d) => !d?.dirs} emptyTitle={tr('No folders to show')}>
+        <Resource {...res} error={res.error && tr(res.error.message)} rows={2} isEmpty={(d) => !d?.dirs}>
           {(d) => (d.dirs.length ? (
             <ul>
               {d.dirs.map((name) => (

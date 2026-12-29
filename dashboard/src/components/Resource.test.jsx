@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Resource } from './Resource.jsx';
+import { PageShape } from './Skeletons.jsx';
 
 /**
  * This component decides what an operator sees when a request fails. The failure it exists to
@@ -36,11 +37,36 @@ describe('Resource', () => {
     expect(screen.getByText(/network down/)).toBeInTheDocument();
   });
 
-  it('reports a failed REFRESH even when stale data is on screen', () => {
-    // Numbers that stopped being live are worse than no numbers, because they look fine.
-    render(<Resource error={new Error('gone')} data={[1, 2, 3]}>{(d) => <p>{d.length} items</p>}</Resource>);
+  it('keeps what was read when a refresh fails, and says that it may be old', () => {
+    // Numbers that stopped being live are worse than no numbers only when they look fine.
+    const again = vi.fn();
+    render(<Resource error={new Error('gone')} data={[1, 2, 3]} refetch={again}>{(d) => <p>{d.length} items</p>}</Resource>);
+    expect(screen.getByRole('alert').textContent).toMatch(/may be old: gone/);
+    expect(screen.getByText('3 items')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(again).toHaveBeenCalled();
+  });
+
+  it('takes it away from who may no longer read it', () => {
+    render(<Resource error={Object.assign(new Error('not for you'), { status: 403 })} data={[1, 2, 3]}>{(d) => <p>{d.length} items</p>}</Resource>);
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.queryByText('3 items')).toBeNull();
+  });
+
+  it('waits in the shape of the page one is on', () => {
+    const { container } = render(<PageShape.Provider value="figures"><Resource loading data={null} shape="page">{() => null}</Resource></PageShape.Provider>);
+    expect(container.querySelector('.figures .skeleton')).toBeTruthy();
+  });
+
+  it('an empty panel has a button for who can start things, and never only a title', () => {
+    const start = vi.fn();
+    const { unmount } = render(<Resource data={[]} emptyTitle="No goal yet" emptyAction={{ label: 'Write one', onClick: start }}>{() => null}</Resource>);
+    fireEvent.click(screen.getByRole('button', { name: 'Write one' }));
+    expect(start).toHaveBeenCalled();
+    unmount();
+    render(<Resource data={[]}>{() => null}</Resource>);
+    expect(screen.getByText('Nothing to show yet')).toBeInTheDocument();
+    expect(screen.getByText(/shows up here by itself/)).toBeInTheDocument();
   });
 
   it('offers a retry that calls refetch', () => {

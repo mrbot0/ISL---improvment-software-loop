@@ -22,7 +22,7 @@ export default function Repair({ toast }) {
   const [confirm, confirmUI] = useConfirm();
   const res = useResource('repair', () => api.repairState(), { interval: 0 });
   const { data, refetch } = res;
-  if (!data) return <Resource {...res} rows={3} emptyTitle={tr('Nothing to show')} />;
+  if (!data) return <Resource {...res} shape="page" rows={3} />;
 
   const last = result?.findings ? result : data.last;
   const findings = last?.findings || [];

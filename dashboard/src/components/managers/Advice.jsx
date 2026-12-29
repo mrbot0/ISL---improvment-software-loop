@@ -4,6 +4,7 @@ import { invalidateResource } from '../../hooks.js';
 import { useAction, useRights } from '../rules/hooks.js';
 import { useToast } from '../Toast.jsx';
 import Icon from '../Icon.jsx';
+import More from '../More.jsx';
 import { Spinner, ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -45,11 +46,13 @@ export default function Advice({ advice: a, urgent = false }) {
         {a.id && can('scope.write') && !answering && (
           <>
             {DOES[does]
-              ? <button type="button" className="btn-primary" disabled={busy} onClick={() => decide({ decision: 'follow' })}>{busy ? <Spinner /> : <Icon name="check" />} {tr(DOES[does])}</button>
+              ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => decide({ decision: 'follow' })}>{busy ? <Spinner /> : <Icon name="check" />} {tr(DOES[does])}</button>
               : <button type="button" className="btn-ghost" disabled={busy} onClick={() => decide({ decision: 'follow' })}><Icon name="check" /> {tr('I did it')}</button>}
-            {a.helper && can('agents.run') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => decide({ decision: 'ask' })}><Icon name="agents" /> {tr('Have {name} look into it', { name: a.helper.name })}</button>}
-            <button type="button" className="btn-ghost" disabled={busy} onClick={() => setAnswering('postpone')}>{tr('Later')}</button>
-            <button type="button" className="btn-ghost" disabled={busy} onClick={() => setAnswering('close')}>{tr('No, thanks')}</button>
+            <More of={String(say(a.what ?? a.text)).slice(0, 60)} actions={[
+              a.helper && can('agents.run') && { label: tr('Have {name} look into it', { name: a.helper.name }), icon: 'agents', disabled: busy, onClick: () => decide({ decision: 'ask' }) },
+              { label: tr('Later'), icon: 'clock', disabled: busy, onClick: () => setAnswering('postpone') },
+              { label: tr('No, thanks'), icon: 'x', disabled: busy, onClick: () => setAnswering('close') },
+            ]} />
           </>
         )}
       </div>
