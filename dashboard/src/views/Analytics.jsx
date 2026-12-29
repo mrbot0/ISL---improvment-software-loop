@@ -70,10 +70,10 @@ function RunFigures({ s, before, period }) {
   return (
     <>
       <Figures>
-        <Kpi label={tr('Runs that kept their changes')} value={percent(s.kept, s.done.length)} unit="%" sub={tr('{n} of {m}', { n: num(s.kept), m: num(s.done.length) })} accent="good" icon="check" change={was && { now: share(s), before: share(was), better: 'up', points: true, format: (v) => `${v}%` }} />
-        <Kpi label={tr('Average score')} value={s.mean ?? '—'} unit={s.mean == null ? null : '/ 100'} sub={s.mean == null ? tr('no run has a score yet') : null} accent={tone(s.mean)} icon="target" change={was && { now: s.mean, before: was.mean, better: 'up', points: true }} />
-        <Kpi label={tr('Typical duration')} value={s.time == null ? '—' : took(s.time)} sub={tr('half of the runs take less')} accent="slate" icon="clock" change={was && { now: s.time, before: was.time, better: 'down', format: took }} />
-        <Kpi label={tr('Weakest check')} value={weakest ? tr(weakest.label) : '—'} sub={weakest ? tr('{n} out of 100 on average', { n: weakest.value }) : null} accent={weakest ? tone(weakest.value) : 'slate'} icon="alert" />
+        <Kpi about="kept-share" label={tr('Runs that kept their changes')} value={percent(s.kept, s.done.length)} unit="%" sub={tr('{n} of {m}', { n: num(s.kept), m: num(s.done.length) })} accent="good" icon="check" change={was && { now: share(s), before: share(was), better: 'up', points: true, format: (v) => `${v}%` }} />
+        <Kpi about="score" label={tr('Average score')} value={s.mean ?? '—'} unit={s.mean == null ? null : '/ 100'} sub={s.mean == null ? tr('no run has a score yet') : null} accent={tone(s.mean)} icon="target" change={was && { now: s.mean, before: was.mean, better: 'up', points: true }} />
+        <Kpi about="duration" label={tr('Typical duration')} value={s.time == null ? '—' : took(s.time)} sub={tr('half of the runs take less')} accent="slate" icon="clock" change={was && { now: s.time, before: was.time, better: 'down', format: took }} />
+        <Kpi about="weakest-check" label={tr('Weakest check')} value={weakest ? tr(weakest.label) : '—'} sub={weakest ? tr('{n} out of 100 on average', { n: weakest.value }) : null} accent={weakest ? tone(weakest.value) : 'slate'} icon="alert" />
       </Figures>
       <Panel title={tr('Score, run by run')} note={last > 1 ? tr('the last {n} runs', { n: last }) : null}>
         <AreaChart data={s.scored.map((i) => ({ id: i.id, t: i.finishedAt || i.startedAt, score: i.scores.total }))} series={[{ key: 'score', accent: 'info', label: tr('Score') }]} max={100} label={tr('Score, run by run')} at={(d) => `#${d.id}`} goal={gates?.bar == null ? null : { value: gates.bar, label: tr('Lowest to be kept') }} marks={last ? moments.filter((m) => m.t >= (s.scored[0].finishedAt || 0)) : []} onPoint={(d) => { location.hash = `#/iterations/${d.id}`; }} pointHint={tr('Press to open the run')} />

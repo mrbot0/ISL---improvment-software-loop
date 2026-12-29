@@ -62,15 +62,15 @@ function Spent({ state: s }) {
   const cost = (n) => (noPrice ? '—' : money(n, s.currency));
   const limit = (soft, hard, show) => (hard != null ? tr('stops at {n}', { n: show(hard) }) : soft != null ? tr('warns at {n}', { n: show(soft) }) : tr('no limit'));
   const tiles = [
-    [tr('Spent'), cost(s.cost), limit(budget.softCost, budget.hardCost, (n) => money(n, s.currency))],
-    [tr('Tokens used'), count(s.tokens), limit(budget.softTokens, budget.hardTokens, count)],
-    [tr('At this pace'), cost(s.forecast?.cost), budget.period === 'month' ? tr('{n} tokens at the end of the month', { n: count(s.forecast?.tokens) }) : tr('{n} tokens at the end of the day', { n: count(s.forecast?.tokens) })],
+    ['spent', tr('Spent'), cost(s.cost), limit(budget.softCost, budget.hardCost, (n) => money(n, s.currency))],
+    ['tokens-used', tr('Tokens used'), count(s.tokens), limit(budget.softTokens, budget.hardTokens, count)],
+    ['forecast', tr('At this pace'), cost(s.forecast?.cost), budget.period === 'month' ? tr('{n} tokens at the end of the month', { n: count(s.forecast?.tokens) }) : tr('{n} tokens at the end of the day', { n: count(s.forecast?.tokens) })],
   ];
   return (
     <>
       {s.hardBreached && <Note tone="bad" role="alert"><p className="font-medium">{tr('The limit is reached: the runs wait.')}</p><p>{budget.period === 'month' ? tr('Raise the limit, or wait for next month.') : tr('Raise the limit, or wait for tomorrow.')}</p></Note>}
       {!s.hardBreached && s.softBreached && <Note tone="warn" role="alert">{tr('The warning level is reached. Runs go on.')}</Note>}
-      <Figures>{tiles.map(([label, value, sub]) => <Kpi flat key={label} label={label} value={value} sub={sub} />)}</Figures>
+      <Figures>{tiles.map(([about, label, value, sub]) => <Kpi flat about={about} key={about} label={label} value={value} sub={sub} />)}</Figures>
       <p className="text-note text-slate-500">
         {budget.period === 'month' ? tr('Counted since the first of the month.') : tr('Counted since midnight.')}{' '}
         {s.unpricedCalls === 1 ? tr('1 call has no price: its cost is not included.') : s.unpricedCalls > 1 ? tr('{n} calls have no price: their cost is not included.', { n: s.unpricedCalls }) : ''}

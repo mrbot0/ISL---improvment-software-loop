@@ -135,11 +135,16 @@ export function letIn(uid) {
   return getUser(uid);
 }
 
+/** What else goes with somebody, said by who keeps it: this file does not know of dashboards. Called before the account goes. */
+const leaving = new Set();
+export const whenSomebodyLeaves = (fn) => leaving.add(fn);
+
 /** @param {{as?: string}} options  what the record calls them, when their name must not be in it */
 export function deleteUser(uid, actor = 'system', { as = null } = {}) {
   const cur = getUser(uid);
   if (!cur) return false;
   keepAnAdministrator(cur, 'Cannot delete the last administrator');
+  for (const fn of leaving) fn(uid);
   pdb.prepare('DELETE FROM users WHERE id = ?').run(uid); // cascades sessions
   pdb.prepare('DELETE FROM project_roles WHERE user_id = ?').run(uid); // the groups they were in cascade too
   audit('user.deleted', { actor, target: as ?? cur.email });

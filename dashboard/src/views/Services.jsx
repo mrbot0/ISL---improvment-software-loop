@@ -61,10 +61,10 @@ export default function Services({ managers }) {
             <>
               <section className="card p-4">
                 <Figures>
-                  <Kpi flat label={tr('How well they hold together')} value={health ?? '—'} unit={health == null ? null : '/ 100'} accent={health == null ? 'slate' : accentOf(health)} />
-                  <Kpi flat label={tr('Services')} value={totals.services} />
-                  <Kpi flat label={tr('No code found')} value={totals.scaffolds} accent={totals.scaffolds ? 'bad' : 'slate'} />
-                  <Kpi flat label={tr('Weak points')} value={totals.findings} accent={totals.findings ? 'warn' : 'slate'} />
+                  <Kpi flat about="services-health" label={tr('How well they hold together')} value={health ?? '—'} unit={health == null ? null : '/ 100'} accent={health == null ? 'slate' : accentOf(health)} />
+                  <Kpi flat about="services" label={tr('Services')} value={totals.services} />
+                  <Kpi flat about="no-code" label={tr('No code found')} value={totals.scaffolds} accent={totals.scaffolds ? 'bad' : 'slate'} />
+                  <Kpi flat about="weak-points" label={tr('Weak points')} value={totals.findings} accent={totals.findings ? 'warn' : 'slate'} />
                 </Figures>
                 {brief?.headline && <p className={`mt-3 text-body leading-relaxed ${brief.status === 'alert' ? 'text-bad' : 'text-slate-400'}`}>{say(brief.headline)}</p>}
                 {brief?.recommendations?.length > 0 && (

@@ -83,7 +83,7 @@ export function buildDigest({ until = upToNow(), hours = 24, since = until - hou
   let gate = null;
   try {
     const risk = (getAllManagerBriefs() || []).find((m) => m.name === 'Risk');
-    if (risk) gate = { vetoes: risk.stats?.gateVetoes ?? risk.gateVetoes ?? 0, findings: risk.stats?.recentGateFindings ?? (risk.gateFindings || []).length };
+    if (risk) gate = { vetoes: risk.stats?.gateVetoes ?? risk.gateVetoes ?? 0, findings: risk.stats?.recentGateFindings ?? (risk.gateFindings || []).length, days: risk.gateDays ?? null };
   } catch { /* manager not ready */ }
 
   return {

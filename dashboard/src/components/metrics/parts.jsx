@@ -61,7 +61,7 @@ export function Panel({ title, note, onOpen, openLabel, level = 3, rank, classNa
         <H id={id} className="card-title">{title}</H>
         {note && <span className="text-note text-slate-500">{note}</span>}
         <div className="flex-1" />
-        {onOpen && <button type="button" onClick={onOpen} className="btn-ghost">{openLabel} <Icon name="chevron-right" /></button>}
+        {onOpen && <button type="button" onClick={onOpen} className="btn-ghost panel-open">{openLabel} <Icon name="chevron-right" /></button>}
       </div>
       {children}
     </section>

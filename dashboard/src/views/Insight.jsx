@@ -70,10 +70,10 @@ function Answer({ h, period, onNavigate }) {
       </section>
 
       <Figures>
-        <Kpi label={tr('Codebase health')} value={h.end ?? h.score} unit="/ 100" accent={tone(h.end ?? h.score)} icon="health" change={trend.length > 1 ? { now: h.end ?? h.score, before: trend[0].score, better: 'up', points: true } : null} />
-        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? num(month.landRate) : '—'} unit={runs?.total ? '%' : null} sub={runs?.total ? period.name : tr('no run yet')} accent={runs?.total ? 'good' : 'slate'} icon="check" change={runs?.total ? { now: month.landRate, before: month.before?.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` } : null} />
-        <Kpi label={tr('Lines the tests run')} value={measured ? num(measured.totals.pct) : '—'} unit={measured ? '%' : null} sub={measured ? tr('measured on {date}', { date: day(measured.measuredAt) }) : tr('never measured')} accent={measured ? tone(measured.totals.pct, 60, 30) : 'slate'} icon="ruler" />
-        <Kpi label={tr('Changes waiting for you')} value={waiting ?? '—'} sub={review?.stats ? tr('{n} approved, {m} refused so far', { n: num(review.stats.approved), m: num(review.stats.rejected) }) : null} accent={waiting ? 'warn' : 'slate'} icon="square-check" />
+        <Kpi about="health" at={trend.at(-1)?.ts} label={tr('Codebase health')} value={h.end ?? h.score} unit="/ 100" accent={tone(h.end ?? h.score)} icon="health" change={trend.length > 1 ? { now: h.end ?? h.score, before: trend[0].score, better: 'up', points: true } : null} />
+        <Kpi about="kept-share" label={tr('Runs that kept their changes')} value={runs?.total ? num(month.landRate) : '—'} unit={runs?.total ? '%' : null} sub={runs?.total ? period.name : tr('no run yet')} accent={runs?.total ? 'good' : 'slate'} icon="check" change={runs?.total ? { now: month.landRate, before: month.before?.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` } : null} />
+        <Kpi about="coverage" at={measured?.measuredAt} label={tr('Lines the tests run')} value={measured ? num(measured.totals.pct) : '—'} unit={measured ? '%' : null} sub={measured ? tr('measured on {date}', { date: day(measured.measuredAt) }) : tr('never measured')} accent={measured ? tone(measured.totals.pct, 60, 30) : 'slate'} icon="ruler" />
+        <Kpi about="to-review" label={tr('Changes waiting for you')} value={waiting ?? '—'} sub={review?.stats ? tr('{n} approved, {m} refused so far', { n: num(review.stats.approved), m: num(review.stats.rejected) }) : null} accent={waiting ? 'warn' : 'slate'} icon="square-check" />
       </Figures>
 
       <div className="grid gap-4 lg:grid-cols-2">

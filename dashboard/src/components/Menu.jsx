@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
+
+const EDGE = 12;
 
 /**
  * A button that opens a small panel next to it.
@@ -9,12 +11,15 @@ import Icon from './Icon.jsx';
  * `menu` on purpose: what goes inside is mixed (figures, a theme switch, links), and `role="menu"` would
  * promise that every child is a command.
  *
- * `children` receives `close`, so an item can close the panel it is in.
+ * `children` receives `close`, so an item can close the panel it is in. With `align="auto"` it goes where there is room, for a
+ * button that can be anywhere.
  */
 export default function Menu({ trigger, label, className = 'btn-ghost', panelClass = 'w-64', align = 'left', side = 'bottom', disabled, children }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const button = useRef(null);
+  const panel = useRef(null);
+  const [shift, setShift] = useState(0);
   const id = useId();
 
   const close = useCallback((refocus = true) => {
@@ -30,6 +35,13 @@ export default function Menu({ trigger, label, className = 'btn-ghost', panelCla
     window.addEventListener('hashchange', elsewhere);
     return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('hashchange', elsewhere); };
   }, [open, close]);
+
+  useLayoutEffect(() => {
+    if (!open || align !== 'auto') return;
+    const { left, right } = panel.current.getBoundingClientRect();
+    const over = right - (document.documentElement.clientWidth - EDGE);
+    setShift(over > 0 ? -Math.min(over, left - EDGE) : 0);
+  }, [open, align]);
 
   const onKeyDown = (e) => {
     if (!open) return;
@@ -60,9 +72,10 @@ export default function Menu({ trigger, label, className = 'btn-ghost', panelCla
       {open && (
         <div
           id={id}
+          ref={panel}
           data-panel
           className={`absolute z-50 max-w-[calc(100vw-1.5rem)] animate-rise rounded-xl border border-ink-700 bg-ink-900 p-1.5 text-body ${align === 'right' ? 'right-0' : 'left-0'} ${side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${panelClass}`}
-          style={{ boxShadow: 'var(--elev-3)' }}
+          style={{ boxShadow: 'var(--elev-3)', ...(align === 'auto' && { marginLeft: shift }) }}
         >
           {children(close)}
         </div>

@@ -9,7 +9,7 @@ export default function BottomBar({ pages, page, badges, onGo, onMenu }) {
   const item = 'relative flex min-h-[3.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-note';
   return (
     <nav aria-label={tr('Main pages')} className="flex shrink-0 border-t border-ink-800 bg-ink-950 lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-      {pages.slice(0, MOST).map((p) => (
+      {pages.filter((p) => !p.desk).slice(0, MOST).map((p) => (
         <button key={p.id} type="button" onClick={() => onGo(p.id)} aria-current={page === p.id ? 'page' : undefined} className={`${item} ${page === p.id ? 'font-medium text-white' : 'text-slate-400'}`}>
           <span className={`text-title ${page === p.id ? 'text-white' : 'text-slate-500'}`}><Icon name={p.icon} /></span>
           <span className="max-w-full truncate">{tr(p.label)}</span>

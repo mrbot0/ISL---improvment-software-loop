@@ -545,3 +545,35 @@
   @apply absolute left-0 grid h-full w-10 place-items-center rounded bg-info text-ink-950 opacity-0 hover:opacity-100 focus:opacity-100;
 }
 .group\/line:hover > .diff-comment { opacity: 1; }
+
+/* The report as it is on paper: as wide as an A4 page without its margins, so that what one sees is what is printed. */
+.sheet {
+  @apply mx-auto w-full space-y-6 rounded-xl border border-ink-700 bg-ink-900 p-6 sm:p-8;
+  max-width: 54rem;
+}
+/* Nothing to press on paper. Trying again is not of the report: it is there until what failed has come. */
+.sheet :is(button, .no-print):not([role='alert'] *) { @apply hidden; }
+/* Nor on a wall, where nobody comes near: what is left to press is what waits for somebody. */
+.wall :is(.panel-open, .no-print) { @apply hidden; }
+
+/*
+ * On paper there is nothing to press: what is around the page goes, and so do the buttons. The page is not in a window that
+ * scrolls any more, and a panel is not cut between two sheets. `usePrint` puts the light theme on.
+ */
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html, body, #root, #root :has(main), main, main :has(.page) {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 10pt; }
+  aside, body nav, :has(> [role='tablist']), .no-print, .skip-link, main button, main select, #root > div > div > :not(main):not(:has(main)) { display: none !important; }
+  .page, .sheet { max-width: none; margin: 0; padding: 0; border: 0; animation: none; }
+  .card, .card-main, .card-quiet { box-shadow: none; }
+  .card, .card-main, .card-quiet, .table tr { break-inside: avoid; }
+  a { text-decoration: none !important; }
+}

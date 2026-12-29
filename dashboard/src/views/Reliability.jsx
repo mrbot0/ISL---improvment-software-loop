@@ -36,10 +36,10 @@ export default function Reliability({ managers, toast }) {
         {(d) => (
           <div className="space-y-4">
             <Figures>
-              <Kpi label={tr('Reliability')} value={health ?? '—'} unit={health == null ? null : '/ 100'} accent={health == null ? 'slate' : health >= 80 ? 'good' : health >= 50 ? 'warn' : 'bad'} />
-              <Kpi label={tr('Errors in 24 hours')} value={d.errors24h} accent={d.errors24h ? 'warn' : 'good'} />
-              <Kpi label={tr('Open anomalies')} value={d.anomalies.length} accent={d.anomalies.length ? 'bad' : 'good'} />
-              <Kpi label={tr('Suggestions')} value={d.signals.length} accent={d.signals.length ? 'warn' : 'good'} />
+              <Kpi about="reliability" label={tr('Reliability')} value={health ?? '—'} unit={health == null ? null : '/ 100'} accent={health == null ? 'slate' : health >= 80 ? 'good' : health >= 50 ? 'warn' : 'bad'} />
+              <Kpi about="errors-day" label={tr('Errors in 24 hours')} value={d.errors24h} accent={d.errors24h ? 'warn' : 'good'} />
+              <Kpi about="anomalies" label={tr('Open anomalies')} value={d.anomalies.length} accent={d.anomalies.length ? 'bad' : 'good'} />
+              <Kpi about="suggestions" label={tr('Suggestions')} value={d.signals.length} accent={d.signals.length ? 'warn' : 'good'} />
             </Figures>
             <Suggestions signals={d.signals} busy={busy} onAnalyse={analyse} onAct={act} />
             <Outcomes outcomes={d.outcomes || []} busy={busy} onUndo={(id) => act(id, 'undo')} />

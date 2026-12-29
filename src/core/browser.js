@@ -128,12 +128,13 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
     'Runtime.consoleAPICalled': ({ type, args }) => { if (type === 'error') page.errors.push(args.map((a) => a.value ?? a.description ?? '').join(' ').split('\n')[0].slice(0, 300)); },
   };
   listeners.set(sessionId, (method, params) => on[method]?.(params));
+  // Still: two pictures of the same page have to be the same picture.
+  const features = [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }];
   await send('Page.enable', {}, sessionId, START_MS);
   await Promise.all([
     say('Runtime.enable'), say('Network.enable'), guarded(say),
     say('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch }), say('Emulation.setTouchEmulationEnabled', { enabled: touch }),
-    // Still: two pictures of the same page have to be the same picture.
-    say('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }),
+    say('Emulation.setEmulatedMedia', { features }),
     say('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => {}),
   ]);
 
@@ -172,6 +173,13 @@ async function openPage(send, listeners, { width = 1280, height = 800, touch = f
     const area = clip ?? (full && tall > height ? { x: 0, y: 0, width, height: tall } : null);
     const { data } = await say('Page.captureScreenshot', { format: 'png', captureBeyondViewport: !!area, ...(area ? { clip: { ...area, scale: 1 } } : {}) });
     return Buffer.from(data, 'base64');
+  };
+  /** The page as it goes on paper, as PDF. */
+  page.paper = async () => Buffer.from((await say('Page.printToPDF', { preferCSSPageSize: true, printBackground: true })).data, 'base64');
+  /** The same as `evaluate`, while the page is laid out for paper. */
+  page.onPaper = async (what, ...args) => {
+    await say('Emulation.setEmulatedMedia', { media: 'print', features });
+    try { return await page.evaluate(what, ...args); } finally { await say('Emulation.setEmulatedMedia', { media: '', features }); }
   };
   page.mouse = async (x, y) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await say('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 }); };
   page.wheel = (x, y, deltaY) => say('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY });

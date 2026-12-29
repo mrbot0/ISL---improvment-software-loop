@@ -52,10 +52,10 @@ export default function Summary({ toast }) {
       <Stale {...res} />
       {commits.length > 0 && (
         <Figures>
-          <Kpi label={tr('Landed changes')} value={totals.commits ?? commits.length} />
-          <Kpi label={tr('Files changed')} value={totals.files ?? 0} />
-          <Kpi label={tr('Lines changed')} value={<>+{totals.additions ?? 0}<span className="text-slate-500">/</span>−{totals.deletions ?? 0}</>} />
-          <Kpi label={tr('Average score')} value={totals.avgScore ?? '—'} />
+          <Kpi about="landed-here" label={tr('Landed changes')} value={totals.commits ?? commits.length} />
+          <Kpi about="files-changed" label={tr('Files changed')} value={totals.files ?? 0} />
+          <Kpi about="lines-changed" label={tr('Lines changed')} value={<>+{totals.additions ?? 0}<span className="text-slate-500">/</span>−{totals.deletions ?? 0}</>} />
+          <Kpi about="score-landed" label={tr('Average score')} value={totals.avgScore ?? '—'} />
         </Figures>
       )}
       <ReleaseNotes toast={toast} />

@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-29:** 397 backend modules (~69,700 lines), 49 dashboard views and 219
-components (~37,200 lines), 490 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
+**Scale, as of 2026-12-30:** 410 backend modules (~71,100 lines), 53 dashboard views and 242
+components (~40,500 lines), 501 HTTP endpoints, 90 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -178,9 +178,9 @@ loop is a queue that gets bypassed.
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
-│  15 pages, 41 tabs, loaded on demand · live over WebSocket · en/it/more │
+│  17 pages, 52 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (462 endpoints) + WebSocket
+                               │ REST (501 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -1681,7 +1681,7 @@ dangerous one. `safeToPromote` is true only when nothing loosened.
 
 ### What it gives back, and what is owed
 
-*Projects → Economic return* adds up every project the person may see: hours saved, what they are worth, what the models
+*Management → Economic return* adds up every project the person may see: hours saved, what they are worth, what the models
 cost, the cost of a change that was kept, how many were undone, and the health of the code over time. **The hours are an
 estimate and the page says so**, with what it is made of: so many minutes for any change, more for the lines it adds, never
 more than a limit, less for a review, nothing for a change that was undone. The figures are the usual ones until somebody
@@ -1978,7 +1978,7 @@ API and is read from the code, so it cannot be out of date. Both are read with a
 administrator's menu editor all read it, and `tabViews.jsx` says how each tab is drawn. A page is one question; its
 tabs are the ways of looking at the answer.
 
-- **Menu** — seven groups and fifteen pages. It can be reduced to icons, and becomes a drawer on a phone. A group can be
+- **Menu** — seven groups and seventeen pages. It can be reduced to icons, and becomes a drawer on a phone. A group can be
   closed: it still says how much waits in it, and the page you are on is never hidden. The views you saved are on top,
   under *Favourites*
 - **Where you are** (`places.js`) — the top bar says project, page, tab and the thing that is open, and every step is a link
@@ -2064,12 +2064,13 @@ that a page reads and the real answer does not have — which is how a renamed f
 |---|---|---|---|
 | Home | **Overview** | Right now · Today · Is it helping? · Digest | What is happening, and whether it is worth it |
 | | **Inbox** | Needs you · Review queue · Proposals · Notifications | What is waiting for a person, most urgent first |
+| | **Management** | All the projects · Dashboards · Economic return · Report to print | How everything is going, for who answers for more than one project |
 | Improve | **Runs** | Problems · All runs · Live run flow · Compare · Landed changes | What each iteration did, and why it failed |
 | | **Backlog** | Queue · Plans · Scope | What the fleet will work on, and who decides the mix |
 | Fleet | **Agents** | Agents · Managers | Who does the work and who supervises it |
 | | **Models** | Agent by agent · On this machine | Which models each agent may use, the installed ones, how they compare |
 | | **Memory** | What it knows · Routing decisions | What was learned, and how it changes the choices |
-| Project | **Projects** | Projects · Campaigns · Economic return | The codebases ISL can improve, what is done in many of them at once, and what it gave back |
+| Project | **Projects** | Projects · Campaigns | The codebases ISL can improve, and what is done in many of them at once |
 | | **Codebase** | Context · Explorer · Services | What ISL understood of the project, and its files |
 | Quality | **Security & rules** | Security · Best practices · Policy | What is allowed, and what was refused |
 | | **Metrics** | Codebase health · Technical debt · Run analytics · Cost & tokens · Targets | The measurements, and what they are compared with |
@@ -2080,6 +2081,19 @@ that a page reads and the real answer does not have — which is how a renamed f
 
 *Today* is one page to start the day with: what changed since yesterday, what is stuck and waits for you, what comes
 next. It is made of figures ISL already has, so no model writes it.
+
+*All the projects* puts first the ones that need somebody, and says why: a run that broke half way, changes to review, questions,
+a health that fell by five points in a month. Two to four of them can be put beside each other. What is not known is a dash, never a
+zero, and nobody is called the best where more is not better.
+
+*Dashboards* are made by people out of fourteen panels (`components/boards/panels.jsx`), in the order and the width they choose. One
+belongs to who made it, who can share it with everybody, with some roles or with some groups. **What is shared is the page and not the
+figures**: each panel asks the server for itself, with the rights of who is looking. The others can make a copy. *Full screen* is for a
+monitor on a wall: nothing around, larger, the time, the next dashboard every so often, and a line that says so when the server stopped
+answering. The address opens it by itself: `#/boards?board=…&wall=1&every=60`.
+
+*Report to print* is for who does not open ISL: a period, the panels one ticks, a few words at the top, the name and the logo of the
+company, and at the end what each number means. The browser prints it or saves it as PDF, on white whatever the theme.
 
 *Services* also shows what the services ask each other, read from the code: a call to an address the other one does not
 declare is marked, and *Try them now* sends only the requests that change nothing to the services running on this machine.
@@ -2173,8 +2187,8 @@ real `<table>`: on a phone each row becomes a card with the name of the column b
   time from the server, which filters them (`usePages.js`, and `src/platform/logPages.js` on the other
   side): all of the record can be searched, not only its last lines.
 
-`plain` leaves only the table, for a few fixed lines. Four grids that are not lists of rows (the matrix of
-the roles, the heat map, a comparison side by side, a source with its line numbers) draw their own
+`plain` leaves only the table, for a few fixed lines. Five grids that are not lists of rows (the matrix of
+the roles, the heat map, a comparison side by side, projects in columns, a source with its line numbers) draw their own
 `<table>`, and a test says so. Backlog and memory entries carry a title, a description and actions, so they
 stayed rich lists.
 
@@ -2199,6 +2213,8 @@ arithmetic is apart from the drawing, in `charts/scale.js`.
 
 - **`Kpi` inside `Figures`** (`charts.jsx`) — one card for a number: its name, the value, the unit beside it,
   how it moved and, where there is a history, a small line. As many in a row as fit, two on a phone.
+- **`About`** — beside the name of every number: how it is worked out, from when it is, and the page that has all of
+  it. The words are in `numbers.js`, written from what the server does, and a test fails on a card without them.
 - **`More`** — the actions of a row that are not the first thing one does stay behind a `…` button, with
   their words written out. What cannot be undone is last and red.
 - **One solid button a page.** It is the next thing to do. When a page has one, *Start* in the top bar steps
@@ -2399,20 +2415,21 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-490 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+501 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
 | `governance` | 63 | gates, protected paths, egress policy + ledger + seal + preview, audit + seal, evidence packs, RBAC, policy + simulate, cost + budget + rates, eval + freeze + compare, secrets, licences, bill of materials, copied code, signature, statements, report on the controls, settings file, webhooks + deliveries + summary, trackers, texts addressed to the agents |
-| `admin` | 73 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, the machines that take turns, menu, system, slow requests |
+| `admin` | 74 | people and invitations, their roles, rights, sessions and keys, personal data, groups, the roles of the company, its rules, models and limits, company sign-in, directory key, passwords, networks, second factor, sessions, backups, retention, databases, where the record is sent, the machines that take turns, menu, system, slow requests |
 | `models` | 20 | installed models, downloads, assignments, comparison, bench |
 | `runtime` · `context` · `backlog` | 14 each | boot, stop, logs, status · documents, questions, index, glossary · list, add, update, duplicates |
 | `deploy` | 22 | plan, promote, the change request, drift |
 | `control` | 12 | the loop, and the only addresses that drive it: start, stop, cancel, run once, estimate, restart, settings |
 | `auth` · `projects` | 23 · 20 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
-| `proposals` · `files` · `notifications` · `languages` · `dora` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages · the releases, how they went, undo one |
+| `proposals` · `files` · `languages` · `dora` · `notifications` | 6 each, the last 7 | list, approve, reject, reverify · tree, read, search · the added languages · the releases, how they went, undo one · read, choices, devices |
 | `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |
+| `boards` | 4 | the dashboards one may see, new, change, delete |
 | `look` | 3 | the name, the logo and the colour of the company |
 | `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
 | `skills` | 7 | what the agents can open: the list, one text, write, change, delete, look into a folder, bring in |
@@ -2501,12 +2518,12 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**88 tables.** Platform (`platform.db`):
+**90 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
 `people_groups` · `group_members` · `group_roles` · `company_identities` ·
-`api_keys` · `push_devices` · `bench_results` · `campaigns` · `campaign_parts`
+`api_keys` · `push_devices` · `bench_results` · `campaigns` · `campaign_parts` · `boards`
 
 Per project (`agents.db`):
 
@@ -2617,6 +2634,7 @@ src/
                  keptSecrets (all of them, and what is done when the key changes) · closeDatabases (encrypting them at the start) · vaultGate · routes/secretRoutes
                  machines (what ISL knows of the others) · routes/machineRoutes
                  campaigns · campaignsDb · economics · timeline · logPages · routes/{campaignRoutes,portfolioRoutes}
+                 boards (the dashboards people make) · sharing (who else sees what somebody made) · routes/boardRoutes
   keep/          several machines: keeper (the program that keeps the turn and starts the server) · store · postgres · copy ·
                  blocks · decide (whose data are the good ones) · waiting (what a machine answers meanwhile) · onlyInTurn
   context/       contextManager · contextAgent · contextDb · codeScan · extract

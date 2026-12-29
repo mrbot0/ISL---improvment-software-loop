@@ -186,7 +186,7 @@ export const PIECES = [
     'no figures': () => <AreaChart data={[]} series={[]} label="Score" />,
     bars: () => <BarChart label="Average of each check" max={100} rows={[{ label: 'Review', value: 77, accent: 'info' }, { label: 'Security', value: 90, accent: 'good' }, { label: 'Tests', value: 42, accent: 'bad' }]} />,
     donut: () => <Donut label="How the runs ended" centerValue="26" centerLabel="runs" segments={[{ label: 'committed', value: 19, accent: 'good' }, { label: 'rolled back', value: 4, accent: 'warn' }, { label: 'error', value: 3, accent: 'bad' }]} />,
-    figure: () => <Figures><Kpi label="Runs that kept their changes" value={73} unit="%" sub="19 of 26" accent="good" icon="check" change={{ now: 73, before: 61, better: 'up', points: true }} /><Kpi label="Average score" value="—" /><Kpi label="Health" value={78} unit="/ 100" spark={HISTORY.map((h) => h.score)} accent="info" /></Figures>,
+    figure: () => <Figures><Kpi about="kept-share" label="Runs that kept their changes" value={73} unit="%" sub="19 of 26" accent="good" icon="check" change={{ now: 73, before: 61, better: 'up', points: true }} /><Kpi label="Average score" value="—" /><Kpi label="Health" value={78} unit="/ 100" spark={HISTORY.map((h) => h.score)} accent="info" /></Figures>,
     'against before': () => row(<Change now={78} before={71} better="up" points />, <Change now={42} before={30} better="down" />, <Change now={9} before={9} />, <Change now={1200} before={900} />),
     'small line': () => <Sparkline label="Score" data={HISTORY.map((h) => h.score)} accent="good" />,
     panel: () => <MetricPanel title="Health over time" note="the last 30 days" onOpen={none} openLabel="Codebase health"><p className="text-body">What the panel holds.</p></MetricPanel>,

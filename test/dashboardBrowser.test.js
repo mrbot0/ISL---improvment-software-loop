@@ -216,6 +216,37 @@ test('each right opens its parts of the administration, on a phone too, and noth
   assert.deepEqual(wrong.sort(), []);
 });
 
+test('a dashboard is shared with everybody, fills the monitor of a wall, and its report goes on paper', { skip }, async () => {
+  const page = await visitor();
+  const board = await page.evaluate(async () => (await (await fetch('/api/boards', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'For the board', panels: [{ id: 'figures', wide: true }, { id: 'runs' }, { id: 'activity' }], shared: { everyone: true } }) })).json()).id);
+  const other = await visitor({ role: 'user', inProject: 'viewer', width: 1600, height: 900 });
+  await other.evaluate((id) => { location.hash = `#/boards?board=${id}&wall=1`; }, board);
+  await other.until(() => document.querySelectorAll('[role=dialog][aria-label="For the board"] section').length === 3);
+  await other.settle();
+  // Nothing of the page is left around it, and it is read from further away.
+  assert.deepEqual(await other.evaluate(() => { const r = document.querySelector('[role=dialog]').getBoundingClientRect(); return [r.top, r.left, r.width, r.height, getComputedStyle(document.documentElement).fontSize]; }), [0, 0, 1600, 900, '20px']);
+  await other.key('Escape');
+  await other.until(() => !document.querySelector('[role=dialog]') && !location.hash.includes('wall'));
+  assert.equal(await other.evaluate(() => getComputedStyle(document.documentElement).fontSize), '16px');
+  assert.deepEqual([await other.evaluate(() => window.__refused), other.errors], [[], []]);
+  await other.close();
+
+  await page.evaluate((id) => { location.hash = `#/report?of=${id}`; }, board);
+  await page.until(() => document.querySelectorAll('article section').length === 3 && !document.querySelector('main .skeleton')); // two panels, and where the numbers come from
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark';
+    window.addEventListener('beforeprint', () => { window.__paper = { theme: document.documentElement.dataset.theme, title: document.title }; });
+  });
+  const paper = await page.paper();
+  assert.equal(paper.subarray(0, 5).toString(), '%PDF-');
+  assert.deepEqual(await page.evaluate(() => [window.__paper.theme, window.__paper.title, document.documentElement.dataset.theme]), ['light', 'ISL - For the board - Last 30 days', 'dark']);
+  // What is around the report stays off the paper, and the report is not cut where the window ended.
+  const left = await page.onPaper(() => ({ seen: [...document.querySelectorAll('aside, header button, [role=tablist], main button, main select')].filter((e) => e.checkVisibility()).length, scrolls: [...document.querySelectorAll('main, main *')].filter((e) => e.checkVisibility() && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length }));
+  assert.deepEqual(left, { seen: 0, scrolls: 0 });
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('a closed project does not show itself to who has no role in it', { skip }, async () => {
   const id = await projectId();
   await asAdmin('PUT', `/api/projects/${id}/closed`, { closed: true });
