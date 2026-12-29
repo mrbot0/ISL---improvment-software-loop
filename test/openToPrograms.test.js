@@ -224,6 +224,15 @@ test('the agents come with their instructions, also the ones somebody added', ()
   assert.match(getAgent('price-lists').systemPrompt, /catalogue/);
 });
 
+test('how much of the handbook the agents read goes from one project to another', () => {
+  const file = exportSettings();
+  assert.equal(file.settings.handbook, 'usual');
+  file.settings.handbook = 'little';
+  importSettings(file, { parts: ['handbook'] });
+  assert.equal(exportSettings().settings.handbook, 'little');
+  assert.throws(() => importSettings({ ...file, settings: { handbook: 'all of it' } }), /handbook/);
+});
+
 /* -------------------------------- components ------------------------------- */
 
 test('a licence is judged by what it lets you do, not by how it is written', () => {

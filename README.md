@@ -360,6 +360,18 @@ the text, who has each one and how many times it was opened. There you can:
 nothing in it is changed, and none of its programs is run. Its knowledge comes in, and its way of working together does not.
 Details: [ISL.md](ISL.md), section 10.
 
+### The handbook
+
+What the agents know about programming languages, frameworks, databases, security and their own trade is written in a handbook that
+comes with ISL: 189 pages. When an agent starts, ISL puts in front of it the parts that fit the work: the language of
+the files, the versions your project declares, its trade, and the weaknesses the code shows signs of. The rest it opens while it works. The agent for
+security also gets the list of the 84 pages about weaknesses, from injection and access control to supply chains and programs with a
+model inside.
+
+*Agents → Handbook* shows every page, searches them as the agents do, and says which ones were read in your project and by whom. There you also choose
+how much of it the agents read before they start: with a small local model, less leaves more room for the code. To write or change a page, see
+[ISL.md](ISL.md), section 10.
+
 ### Working in parallel without stepping on each other
 
 Tasks that declare no files in common are grouped into **waves** and run together, each in its own
@@ -716,6 +728,8 @@ without anything failing**:
   and is never sent on rounds
 - `skills.test.js` — that an agent opens only the skills it has, that one written by somebody else is read as information, and
   that bringing in a folder again keeps your words
+- `handbook.test.js` — that every page is well made, that every language ISL reads has one, that the known weaknesses are
+  covered, and that what goes in front of an agent fits and is about its work
 - `roles.test.js` — that nobody gives more than they may do themselves, that a role ends on its day, that a closed project
   is not even named to the others, and that every thing that can be allowed is really asked for by some route
 - `company.test.js` — that a sign-in signed by somebody else, meant for another program, too old or used twice is refused, and

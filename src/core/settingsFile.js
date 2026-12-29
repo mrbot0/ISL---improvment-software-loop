@@ -17,6 +17,7 @@ import { getSchedule, setSchedule } from './improvementWindows.js';
 import { chosenLanguage, setWritingLanguage } from './language.js';
 import { managerNames } from './modelAssignments.js';
 import { getRoutingConfig, setRoutingConfig } from './modelRouting.js';
+import { inFront, setInFront } from '../handbook/use.js';
 import { getPolicy, setPolicy } from './policy.js';
 import { getScope, setScope } from './scope.js';
 
@@ -93,6 +94,7 @@ const PARTS = {
     },
   ],
   models: [() => pick(getRoutingConfig(), ['enabled', 'minParamsB', 'minSavingRatio', 'maxFiles', 'maxSteps', 'maxTargetBytes', 'agents']), (v) => setRoutingConfig(v)],
+  handbook: [() => inFront(), (v) => setInFront(v)],
   language: [() => chosenLanguage(), (v) => setWritingLanguage(v)],
 };
 export const PART_NAMES = Object.keys(PARTS);
@@ -100,7 +102,7 @@ export const PART_NAMES = Object.keys(PARTS);
 export const PART_NEEDS = Object.freeze({
   checks: ['governance.write'], approvals: ['governance.write'], protectedPaths: ['governance.write'], managers: ['governance.write'],
   autonomy: ['governance.write', 'deploy.promote', 'deploy.revert'], schedule: ['scope.write'], work: ['scope.write'], language: ['scope.write'],
-  agents: ['agents.write'], models: ['models.write'],
+  agents: ['agents.write'], handbook: ['agents.write'], models: ['models.write'],
 });
 const readAll = () => Object.fromEntries(Object.entries(PARTS).map(([k, [get]]) => [k, get()]));
 

@@ -196,7 +196,38 @@ runs, then you move it to `enforce`.
 
 ---
 
-## 7. Before a non-trivial change
+## 7. Pages of the handbook
+
+`src/handbook/` is what the agents read about languages, frameworks, security and their trade. A page is one Markdown file:
+
+```
+---
+title: Python
+about: one line, at most 170 characters: what the page is for
+language: python            (keys of src/languages.js; on the shelf of the languages)
+uses: react, react-dom      (packages or files that show it is in use; on the shelf of the frameworks)
+group: injection            (on the shelf of security, with cwe: and owasp:)
+checked: 2026-12
+versions: the newest, the ones out of support, where the project says which one it uses
+---
+Two or three lines: what is peculiar of it, and where its faults come from.
+
+## asyncio
+kind: concurrency
+when: asyncio, await, create_task, gather(
+- One idea for each line.
+
+### for: python, ruby       (at the end of a section: only for who works in these)
+```
+
+- A section is read by itself, by a model that often is small: name functions, options, limits. Leave out what everybody knows.
+- `when:` holds the words of the code that make the section useful. They match whole and in any case. The more specific, the better.
+- Mark what needs a version, such as `(3.12+)`: the reader may be working on an old project. Leave out what you could not check.
+- Use your own words. Do not copy from documentation, OWASP, CWE or articles.
+- On the shelf of security, say how to see a fault, repair it and prove the repair with harmless input. No ready-made attacks.
+- `node src/handbook/check.js security/sql-injection` says what is missing; `handbook.test.js` checks them all.
+
+## 8. Before a non-trivial change
 
 Open an issue and describe what you want to change. ISL makes autonomous decisions about other
 people's code: a change to a gate, to the iteration engine or to promotion changes *what gets

@@ -7,6 +7,7 @@ import { offLimits } from '../core/offLimits.js';
 import { stepsFor } from '../core/modelRouting.js';
 import { openTranscript, unfinished } from '../core/transcript.js';
 import { asText, ownPass } from './instructions.js';
+import { HANDBOOK_TOOL, giveHandbook, handbookHandlers } from '../handbook/forWork.js';
 import { guideHandlers, guideTools, looksOnline, mayWrite, readingOrder, readingTools, researchOrder, withoutWriting, writersNear } from './roles.js';
 import { ASK_TOOL, WEB_TOOLS, askHandler, webHandlers } from '../research/tools.js';
 import { deskOpenToAgents } from '../research/desk.js';
@@ -104,6 +105,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
     more: {
       hand_over: handOverHandler({ from: agent.id, agents: writersNear(agent.id), exists: (rel) => !offLimits(REPO_ROOT, rel) && fs.existsSync(path.join(REPO_ROOT, rel)), run: `pass #${runId}` }),
       ...guideHandlers(agent.id),
+      ...handbookHandlers(agent.id),
       ...online?.more,
     },
     onProposal: (path) => emit('agent.proposal_drafted', { runId, agentId: agent.id, path }),
@@ -119,7 +121,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
 
   // What it learned from past rejections, what landed, the project, its memory: see `ownPass`.
   const messages = [
-    { role: 'system', content: asText(ownPass(agent, instruction)) },
+    { role: 'system', content: asText(ownPass(agent, instruction, { model: choice.model, handbook: giveHandbook })) },
     {
       role: 'user',
       content: [
@@ -145,7 +147,7 @@ export async function runAgent(whole, { trigger = 'loop', instruction = null, si
       if (hasEyes(choice.model)) messages[1].images = seen.slice(0, 2).map((l) => l.png.toString('base64'));
     }
   }
-  const every = toolSchemasFor(agent.id, [handOverTool(agent.id, writersNear(agent.id)), ...guideTools(agent.id), ...(online?.tools ?? [])]);
+  const every = toolSchemasFor(agent.id, [handOverTool(agent.id, writersNear(agent.id)), ...guideTools(agent.id), HANDBOOK_TOOL, ...(online?.tools ?? [])]);
   const schemas = writes ? every : readingTools(every);
   if (!writes) withoutWriting(tools); // not offered, and not there if it asks all the same
   const transcript = before?.transcript ?? openTranscript({ runId, jobId, agentId: agent.id, model: choice.model, base, title: instruction }, messages);

@@ -48,6 +48,23 @@ function resourceUsages() {
   return out;
 }
 
+describe('the calls the pages make', () => {
+  it('are all in api.js: a name that is not there is `undefined`, and the page shows nothing and says nothing', () => {
+    const known = new Set([...fs.readFileSync(path.join(SRC, 'api.js'), 'utf8').matchAll(/^\s{2}(\w+)\s*(?::|\()/gm)].map((m) => m[1]));
+    const missing = [];
+    (function walk(dir) {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { walk(p); continue; }
+        if (!/\.jsx?$/.test(e.name) || e.name.includes('.test.') || e.name === 'api.js') continue;
+        for (const [, name] of fs.readFileSync(p, 'utf8').matchAll(/(?<![\w./"'`])api\.(\w+)/g)) if (name !== 'js' && !known.has(name)) missing.push(`api.${name} in ${path.relative(SRC, p)}`);
+      }
+    })(SRC);
+    expect(known.size).toBeGreaterThan(100);
+    expect(missing).toEqual([]);
+  });
+});
+
 describe('useResource cache keys', () => {
   it('finds the usages it is meant to police', () => {
     // A regex that silently matches nothing would make every assertion below vacuous.

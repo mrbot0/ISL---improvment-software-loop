@@ -1,6 +1,7 @@
 import { customAgents, specialist } from '../agents/specialists.js';
 import { noteCalled } from '../agents/plugins.js';
 import { skillsInFront } from '../agents/skills.js';
+import { giveHandbook, handbookFor, roomFor } from '../handbook/forWork.js';
 import { SPECIALIST_POINTS } from '../core/answerShapes.js';
 import { getQualityGates } from '../core/governance.js';
 import { languageRule } from '../core/language.js';
@@ -101,11 +102,12 @@ const ORDER = `You are called to read one change to the project, for what you kn
 Reply with JSON only: {"points": [{"file": "", "quote": "", "severity": "critical|high|medium|low", "problem": "", "fix": "", "sure": <0-100>}]}.`;
 
 /** What it is told, piece by piece: the run sends these, and its page shows them. */
-export function reviewPieces(id) {
+export function reviewPieces(id, handbook = handbookFor({ agent: id, opens: false }).text) {
   const agent = specialist(id);
   return [
     { id: 'own', text: agent?.text ?? '' },
     { id: 'skills', text: skillsInFront(id) },
+    { id: 'handbook', text: handbook },
     { id: 'judge', text: ORDER },
     { id: 'data', text: DATA_RULE },
     { id: 'language', text: languageRule() },
@@ -143,8 +145,10 @@ export async function askSpecialists({ diff, tasks = [], writers = [], iteration
     const said = { id: agent.id, name: agent.name, why: call.why, points: [] };
     try {
       const { model } = readerFor(agent.id, 'review', writers);
-      const system = reviewPieces(agent.id).map((p) => p.text).join('\n\n');
-      const parts = splitDiff(files.filter((f) => call.files.includes(f.path)).map((f) => f.text).join(''), partFor(model, system.length));
+      const mine = files.filter((f) => call.files.includes(f.path));
+      const handbook = giveHandbook({ agent: agent.id, files: call.files, about: tasks.map((t) => t.title).join(' '), code: mine.flatMap((f) => f.added).join('\n'), room: roomFor(model) / 2, opens: false });
+      const system = reviewPieces(agent.id, handbook).map((p) => p.text).join('\n\n');
+      const parts = splitDiff(mine.map((f) => f.text).join(''), partFor(model, system.length));
       said.model = model;
       const all = [];
       let understood = 0;

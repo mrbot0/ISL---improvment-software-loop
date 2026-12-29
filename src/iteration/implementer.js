@@ -17,6 +17,7 @@ import { attemptLine, briefingFor, pastAttempts } from '../context/fleetBriefing
 import { boundaryFor } from '../agents/registry.js';
 import { specialist } from '../agents/specialists.js';
 import { colleaguesOf, guideHandlers, guideTools, writersNear } from '../agents/roles.js';
+import { HANDBOOK_TOOL, giveHandbook, handbookFor, handbookHandlers } from '../handbook/forWork.js';
 import { LOOKERS, LOOK_TOOL, hasEyes, lookHandler, whyNotLook } from '../workbench/looks.js';
 import { git } from '../sandbox/worktree.js';
 import { unusedCreatedFiles } from './deadCode.js';
@@ -199,13 +200,14 @@ const voiceOf = (agent) => [PERSONAS[agent] ?? specialist(agent)?.text, boundary
  * What an agent is told before a task of the cycle, piece by piece: the run sends these, and its page shows them.
  * `now` is what belongs to the run going on: the task it is part of, what the others are doing, the rules of its files.
  */
-export function taskPieces(agent, { area = null, files, about = '', now = '' } = {}) {
+export function taskPieces(agent, { area = null, files, about = '', now = '', handbook = handbookFor({ agent, files, about }).text } = {}) {
   return [
     { id: 'method', text: SYSTEM },
     { id: 'data', text: DATA_RULE },
     { id: 'own', text: voiceOf(agent) },
     { id: 'language', text: languageRule() },
     { id: 'scan', text: agent === 'security' && scanNotes(files) },
+    { id: 'handbook', text: handbook },
     { id: 'now', text: now },
     // Regole permanenti filtrate per specialista: ogni riga che non lo riguarda indebolisce quelle che contano.
     { id: 'rules', text: rulesFor(['implementer', agent].filter(Boolean)) },
@@ -653,11 +655,12 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
         personaOf: voiceOf,
       }),
       ...guideHandlers(task.agent),
+      ...handbookHandlers(task.agent),
       ask_researcher: askHandler({ by: task.agent, iterationId, signal }),
       ...(looks ? { look_at_page: lookHandler(sandboxRoot, { signal, base: git(['rev-parse', 'HEAD'], sandboxRoot), show: hasEyes(useModel) ? (images, said) => { pictures = { images, said }; } : null }) } : {}),
     },
   });
-  const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, toAsk), ...guideTools(task.agent), ...askTools(), ...(hasPages() ? [PAGE_TOOL] : []), ...(looks ? [LOOK_TOOL] : [])]);
+  const schemas = toolsFor(task.agent, [handOverTool(task.agent, agents), askColleagueTool(task.agent, toAsk), ...guideTools(task.agent), HANDBOOK_TOOL, ...askTools(), ...(hasPages() ? [PAGE_TOOL] : []), ...(looks ? [LOOK_TOOL] : [])]);
   const brief = repairBrief(repair);
 
   // A tests task is pointed at the SOURCE file by the planner, but the test engineer
@@ -735,13 +738,15 @@ export async function runTask(sandboxRoot, task, { iterationId, signal, repair =
   const entry = task.featureId ? getFeature(task.featureId) : null;
   const reported = task.agent === 'debugger' || isFromOutside(entry?.source) ? entry?.description : null;
 
+  const about = `${task.title} ${task.rationale || ''} ${(task.files || []).join(' ')}`;
   const messages = [
     {
       role: 'system',
       content: taskPieces(task.agent, {
         area: task.area,
         files: task.files,
-        about: `${task.title} ${task.rationale || ''} ${(task.files || []).join(' ')}`,
+        about,
+        handbook: giveHandbook({ agent: task.agent, files: [...(testFor ? [testFor.source] : []), ...(effectiveTask.files || [])], about: `${about} ${(task.steps || []).join(' ')}`, code: current, model: useModel }),
         now: [workingContext, fromOthers, rules].filter(Boolean).join('\n\n'),
       }).map((p) => p.text).join('\n\n'),
     },
