@@ -4,12 +4,13 @@ import { useResource } from '../../hooks.js';
 
 /**
  * What the signed-in person may do with the rules of this project. While the answer is missing nothing is
- * switched off: the server refuses what is not allowed, and says why.
+ * switched off: the server refuses what is not allowed, and says why. That is for a button, which waits for a person.
+ * What asks something by itself uses `known`, which is a yes only once it was said: asking first would be refused.
  */
 export function useRights() {
   const { data } = useResource('governance-roles', () => api.roles());
   const mine = data?.you?.capabilities;
-  return { role: data?.you?.role, roleName: data?.you?.roleName, can: (capability) => !mine || mine.includes(capability) };
+  return { role: data?.you?.role, roleName: data?.you?.roleName, can: (capability) => !mine || mine.includes(capability), known: (capability) => !!mine?.includes(capability) };
 }
 
 /** Runs one request at a time and shows its failure. Resolves to undefined when it failed. */

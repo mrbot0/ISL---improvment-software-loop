@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 
 const { api } = vi.hoisted(() => ({ api: {} }));
@@ -48,7 +48,9 @@ describe('a change to open', () => {
     rights = ['project.read'];
     previews([one]);
     const { container } = render(<><Preview commit="abc1234" /><OpenPreviews /></>);
-    await waitFor(() => expect(container.textContent).toBe(''));
+    await waitFor(() => expect(api.roles).toHaveBeenCalled());
+    await act(async () => {});
+    expect([container.textContent, api.previews.mock.calls.length]).toEqual(['', 0]); // not even asked before knowing
     rights = ['code.read'];
     invalidateResource('*');
     previews([]);

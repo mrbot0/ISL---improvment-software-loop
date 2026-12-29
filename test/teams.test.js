@@ -1,5 +1,6 @@
 import { tempDir } from './tempDir.js';
 import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -136,6 +137,23 @@ test('a process that leaves writes first what the database had no time for', () 
   assert.deepEqual(JSON.parse(said), [0, { late: 1 }]);
   const now = run(`const p = await import(${url('platform/platformDb.js')}); console.log(JSON.stringify([p.pdb.prepare("SELECT target FROM audit WHERE action = 'late' ORDER BY id").all().map((r) => r.target).join(''), p.verifyAuditChain().ok, p.verifyEgressChain().rows]))`);
   assert.deepEqual(JSON.parse(now), ['01234', true, 1]);
+});
+
+test('what the database had no time for until the very end is not lost: the next process writes it', async () => {
+  const env = { ...process.env, ISL_DATA_DIR: path.join(dir, 'left') };
+  const url = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).href);
+  const run = (code) => execFileSync(process.execPath, ['--input-type=module', '-e', code], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  run(`await import(${url('platform/platformDb.js')})`);
+  const { openDatabase } = await import('../src/sqlite.js');
+  const other = openDatabase(path.join(dir, 'left', 'platform.db'));
+  const left = () => fs.readdirSync(path.join(dir, 'left')).filter((f) => f.startsWith('record-late-'));
+  other.exec('BEGIN IMMEDIATE');
+  try {
+    run(`const p = await import(${url('platform/platformDb.js')}); p.pdb.exec('PRAGMA busy_timeout = 50'); for (let i = 0; i < 5; i++) p.audit('left', { target: String(i) }); p.appendEgress({ purpose: 'x', provider: 'y' });`);
+    assert.equal(left().length, 1);
+  } finally { other.exec('COMMIT'); other.close(); }
+  const said = run(`const p = await import(${url('platform/platformDb.js')}); console.log(JSON.stringify([p.pdb.prepare("SELECT target FROM audit WHERE action = 'left' ORDER BY id").all().map((r) => r.target).join(''), p.verifyAuditChain().ok, p.verifyEgressChain().rows]))`);
+  assert.deepEqual([JSON.parse(said), left()], [['01234', true, 1], []]);
 });
 
 test('more than one process writes in the same record, and the record holds', () => {
