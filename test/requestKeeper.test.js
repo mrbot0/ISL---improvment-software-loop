@@ -29,14 +29,14 @@ test('a look says what is new there, who changes the same lines and what the req
 test('what is new there is joined to the work of the agents and sent, and the main branch here follows', async () => {
   const { sha } = await start();
   const theirs = colleague({ 'new.js': 'export const n = 1;\n' });
-  const got = ok(await K.bringIn({ by }));
+  const got = ok(await K.bringIn({ by, mayRelease: true }));
   assert.deepEqual([got.brought, got.note, got.sent], [1, null, true]);
   assert.equal(tip('main'), theirs);
   git(['merge-base', '--is-ancestor', sha, WORK]); git(['merge-base', '--is-ancestor', theirs, WORK]);
   assert.equal(tip(`refs/heads/${WORK}`, on.there), tip(WORK));
   assert.equal(listDeployments(5).length, 0, 'what others merged is not a release of the agents');
   on.pr.checksAt(tip(WORK));
-  assert.equal(ok(await K.bringIn({ by })).nothing, true);
+  assert.equal(ok(await K.bringIn({ by, mayRelease: true })).nothing, true);
 });
 
 test('lines changed on both sides: a rule where there is one, the agent where there is none, and then a person looks', async () => {
@@ -44,14 +44,14 @@ test('lines changed on both sides: a rule where there is one, the agent where th
   colleague({ 'price.js': 'export const price = Math.round(1);\n' }, { message: 'prices are whole' });
   const before = tip(WORK);
   model.answer = () => JSON.stringify({ places: [{ n: 1, sure: false, why: 'two different prices', lines: '' }] });
-  const no = await K.bringIn({ by });
+  const no = await K.bringIn({ by, mayRelease: true });
   assert.equal(no.ok, false);
   assert.deepEqual(no.left.map((l) => l.file), ['price.js']);
   assert.equal(tip(WORK), before, 'nothing moved');
   assert.match(K.requestNeeds().why, /a person has to choose/);
 
   model.answer = () => JSON.stringify({ places: [{ n: 1, sure: true, why: 'the whole of the sum', lines: 'export const price = Math.round(1 + 2);\n' }] });
-  const yes = ok(await K.bringIn({ by }));
+  const yes = ok(await K.bringIn({ by, mayRelease: true }));
   assert.equal(read(WORK, 'price.js'), 'export const price = Math.round(1 + 2);');
   assert.equal(yes.solved[0].by, 'model');
   assert.match(JSON.stringify(model.requests.at(-1).messages), /prices are whole/, 'the agent reads why each side did it');
@@ -67,7 +67,7 @@ test('two halves that work alone and not together: nothing moves, and it is said
   });
   colleague({ 'x2.js': '2;\n' });
   const before = [tip(WORK), tip('main')];
-  const got = await K.bringIn({ by });
+  const got = await K.bringIn({ by, mayRelease: true });
   assert.match(got.why, /^together they do not work: 1 suite\(s\) fail/);
   assert.deepEqual([tip(WORK), tip('main')], before);
   assert.equal(git(['worktree', 'list']).split('\n').length, 1, 'the copy is gone');

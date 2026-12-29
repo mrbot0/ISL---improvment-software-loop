@@ -19,7 +19,7 @@ test('a person merged it there as one commit: the runs stay tied to it, and what
   assert.equal(K.waitsToArrive(), false);
   await K.lookAtRequest();
   assert.equal(K.waitsToArrive(), true);
-  const got = ok(await K.bringIn({ by }));
+  const got = ok(await K.bringIn({ by, mayRelease: true }));
   assert.equal(tip('main'), on.pr.as);
   assert.equal(read(WORK, 'after.js').length > 0, true);
   assert.equal(git(['rev-list', '--count', `main..${WORK}`]), '1');
@@ -41,7 +41,7 @@ test('what a person rejected does not arrive hidden in one commit, and a role th
   git(['branch', '-f', WORK, 'main']);
   const before = tip('main');
   assert.match((await K.bringIn({ by, mayRelease: false })).why, /your role in this project does not allow it/);
-  assert.match((await K.bringIn({ by })).why, /^it was merged there, and not here: /);
+  assert.match((await K.bringIn({ by, mayRelease: true })).why, /^it was merged there, and not here: /);
   assert.equal(tip('main'), before);
 });
 
@@ -49,11 +49,23 @@ test('merged there before ISL ever saw it: it is a release all the same, for who
   const { sha } = await start();
   mergeThere();
   const held = ok(await K.bringIn({ by, mayRelease: false }));
-  assert.match(held.note, /your role does not allow a release/);
+  assert.match(held.note, /takes the right to release/);
   assert.equal(listDeployments(5).length, 0);
   assert.deepEqual([tip('main') === on.pr.as, K.requestNow().late], [false, true]);
-  const got = ok(await K.bringIn({ by }));
+  const got = ok(await K.bringIn({ by, mayRelease: true }));
   assert.deepEqual([got.note, got.nothing, tip('main'), K.requestNow().late], [null, false, on.pr.as, false]);
   assert.equal(listDeployments(5).length, 1);
   git(['merge-base', '--is-ancestor', sha, 'main']);
+});
+
+test('one commit that says nothing of the agents, merged before ISL saw the request, is judged too', async () => {
+  const { sha } = await start();
+  const run = db.prepare('SELECT id FROM iterations WHERE commit_sha = ?').get(sha).id;
+  const made = enqueueReview({ iterationId: run, agent: 'implementer', title: 'Cart', commitSha: sha, filesChanged: 1, files: ['cart.js'], toSee: 'to be seen' });
+  decideReview(made.id, 'reject', 'bob@example.test');
+  mergeThere('squash');
+  const before = tip('main');
+  assert.match(ok(await K.bringIn({ by })).note, /takes the right to release/, 'nobody said they may: they may not');
+  assert.match(ok(await K.bringIn({ by, mayRelease: true })).note, /^it changes files the agents changed too, and their work cannot go out: /);
+  assert.equal(tip('main'), before);
 });

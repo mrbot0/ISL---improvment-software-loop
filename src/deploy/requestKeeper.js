@@ -268,18 +268,29 @@ function take(w, s, { sha, solved }, by) {
   audit('request.brought_in', { actor: by ?? 'isl', target: short(sha), detail: { from: short(s.theirs), commits: s.behind, solved: solved.length, byModel: chosen.length } });
 }
 
-/** The main branch of this computer goes where the one there is, as a pull would do, unless something of a person is in the way. */
+/**
+ * The main branch of this computer goes where the one there is, unless something of a person is in the way.
+ *
+ * Work of the agents can be in there without saying so: merged on the site as one commit, before ISL ever saw the request.
+ * So it always takes the right to release and the rules of a release, and where the same files changed on both sides what
+ * the agents have not released yet is judged too.
+ */
 async function followBase(w, theirs, { by, mayRelease }) {
   if (await isIn(w.repo, theirs, w.base)) return null;
   if (!(await isIn(w.repo, w.base, theirs))) return `${w.base} here has commits that are not there`;
+  if (!mayRelease) return 'moving it takes the right to release';
+  const [there, ours] = [await changedIn(w.repo, w.base, theirs), await changedIn(w.repo, w.base, w.work)];
   still(w);
-  // Merged there before ISL ever saw the request: it is a release all the same.
-  if (commitsBetween(revParse(w.base), theirs).some((c) => c.iterationId)) {
-    const hold = mayRelease ? whyNotRelease(theirs, { by }) : 'it holds work of the agents, and your role does not allow a release';
-    if (hold) return hold;
+  if (currentBranch() !== w.base) return `${w.base} is not the branch you have open`;
+  const commits = commitsBetween(revParse(w.base), theirs);
+  if (!commits.length) return 'what changed there could not be read';
+  const hold = whyNotRelease(theirs, { by });
+  if (hold) return hold;
+  const unsaid = there.some((f) => ours.includes(f)) ? whyNotRelease(w.work, { by }) : null;
+  if (unsaid) return `it changes files the agents changed too, and their work cannot go out: ${unsaid}`;
+  if (commits.some((c) => c.byIsl)) {
     try { promoteToMain(theirs, { from: `${THERE}${w.base}`, by }); return null; } catch (err) { return err.message; }
   }
-  if (currentBranch() !== w.base) return `${w.base} is not the branch you have open`;
   return gitAsync(['merge', '--ff-only', '--quiet', theirs], w.repo).then(() => null, () => 'files you have edited are in the way');
 }
 
@@ -293,7 +304,7 @@ async function send(t, w, sha, branches) {
   return true;
 }
 
-async function bring(t, w, { by, mayRelease = true, signal }) {
+async function bring(t, w, { by, mayRelease, signal }) {
   const s = await look(t, w);
   if (!s.theirs || !s.work) return no(`there is no ${s.theirs ? w.work : w.base} branch ${s.theirs ? 'here' : 'there'} yet`);
   if (s.request?.is === 'merged' && !requestRow(t.id).followed) {
@@ -469,7 +480,7 @@ export const lookAtRequest = () => inTurn(async () => {
 
 const JOBS = { bring: [bring, 'bringing the main branch in'], merge: [merge, 'merging the pull request'], open: [open, 'opening the pull request'] };
 /** What moves a branch, with no run at work. */
-async function doIt(what, { by = null, alone = false, mayRelease = true } = {}) {
+async function doIt(what, { by = null, alone = false, mayRelease = false } = {}) {
   const [job, label] = JOBS[what];
   const t = connected(), w = here();
   const got = await inTurn(() => { still(w); return controller.aside((signal) => job(t, w, { by, alone, mayRelease, signal }), label); });
@@ -507,7 +518,7 @@ export function setKeep(mode, by) {
 export function requestNow() {
   let t;
   try { t = requestsTo(); } catch (err) { return { connected: null, error: err.message }; }
-  if (!t) return { connected: null };
+  if (!t) return { connected: null, error: null };
   const row = requestRow(t.id), s = row?.seen ?? null;
   const open = s?.request?.is === 'open';
   return {
@@ -544,7 +555,7 @@ export async function keepRequest() {
   const what = (r?.is === 'merged' && !followed) || s.behind || (r?.is === 'open' && t.push && !sameCommit(r.head, s.work)) ? 'bring'
     : n.keep === 'merge' && r?.is === 'open' && !n.companyWantsAPerson && !n.against.length && !n.hold && !(await notByItself(here(), s)).length ? 'merge' : null;
   if (!what || (tried?.key === keyOf(s) && tried.what === what && Date.now() - tried.at < AGAIN)) return n;
-  const got = await doIt(what, { alone: true });
+  const got = await doIt(what, { alone: true, mayRelease: true }); // whoever chose the mode has the right to release
   if (!got.ok) notifyOnce({ windowMs: 24 * 60 * 60_000, kind: 'promotion', severity: 'warn', title: 'The pull request needs a person', body: got.why, link: 'deploy' });
   return got;
 }

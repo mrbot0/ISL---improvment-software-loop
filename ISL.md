@@ -1753,6 +1753,8 @@ in this one, and whether this one says that it needs it (*depends on #12*).
   at, always with a merge commit, and then takes the result here.
 - **Somebody merged it on the site?** It arrives here too, also when many commits became one: the runs stay tied to that
   one, what is newer is put on top of it, and the old commits stay on a branch set aside.
+- **The main branch of this computer moves only by the rules of a release**, and only for who may make one, whatever is on it:
+  a change somebody rejected here does not come back inside a commit that does not name it.
 - **You choose what it does by itself**: only look (as it starts), keep it ready, or keep it ready and merge. To merge alone it
   wants every commit approved or of little risk, every check passed (or, where there are none, the tests of the project
   green here), and no earlier request that changes the same lines. Where the company wants a person for every release it never does.

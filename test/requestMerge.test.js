@@ -57,7 +57,7 @@ test('the request is opened with what it holds, and a run in progress is not dis
   assert.match(on.pr.body, /1 commit\(s\)/);
   assert.equal(tip(`refs/heads/${WORK}`, on.there), tip(WORK));
   controller.running = true;
-  try { await assert.rejects(K.bringIn({ by }), /a run is in progress/); } finally { controller.running = false; }
+  try { await assert.rejects(K.bringIn({ by, mayRelease: true }), /a run is in progress/); } finally { controller.running = false; }
 });
 
 test('what somebody approved is merged by itself, unless the company wants a person', async () => {

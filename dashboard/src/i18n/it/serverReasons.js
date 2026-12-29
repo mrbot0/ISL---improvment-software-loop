@@ -456,5 +456,6 @@ export default {
   'what the agent wrote does not compile': 'quello che ha scritto l’agente non si compila',
   '{0} here has commits that are not there': '{0} qui ha dei commit che lì non ci sono', '{0} is not the branch you have open': '{0} non è il ramo che hai aperto',
   'files you have edited are in the way': 'ci sono di mezzo dei file che hai modificato',
-  'it holds work of the agents, and your role does not allow a release': 'contiene lavoro degli agenti, e il tuo ruolo non permette un rilascio',
+  'moving it takes the right to release': 'per spostarlo serve il permesso di rilasciare', 'what changed there could not be read': 'non sono riuscito a leggere che cosa è cambiato lì',
+  'it changes files the agents changed too, and their work cannot go out: {0}': 'cambia dei file che hanno cambiato anche gli agenti, e il loro lavoro non può uscire: {0}',
 };
