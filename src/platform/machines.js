@@ -12,7 +12,9 @@ let told = null;
 export const machinesNow = () => {
   if (!kept) return { kept: false, machines: [], copy: null };
   const { me, list = [], copy = null } = told ?? {};
-  return { kept: true, name: kept.name, machines: list.map(({ id, ...m }) => ({ ...m, atWork: id === me })), copy };
+  // Fifty copies are a few minutes of work: whoever is further behind is still receiving the data.
+  const ready = (m) => !m.trouble && m.seenMs < 30_000 && m.has !== null && !!copy && copy.version - m.has < 50;
+  return { kept: true, name: kept.name, machines: list.map(({ id, ...m }) => ({ ...m, atWork: id === me, ready: id !== me && ready(m) })), copy };
 };
 
 /** @param {() => void} leave  stop, tidily: it is asked for, or whoever keeps the turn is not there any more and another machine may start */
@@ -30,9 +32,9 @@ export function reportToKeeper(leave) {
 
 /** Another machine goes on from here. Only when there is one that is ready: otherwise ISL would stop and start again for nothing. */
 export function handOver(actor) {
-  const { kept: on, machines, copy } = machinesNow();
+  const { kept: on, machines } = machinesNow();
   if (!on) throw Object.assign(new Error('ISL is on this machine only'), { status: 409 });
-  const next = machines.filter((m) => !m.atWork && !m.trouble && m.seenMs < 30_000 && m.has !== null && copy && copy.version - m.has < 50);
+  const next = machines.filter((m) => m.ready);
   if (!next.length) throw Object.assign(new Error('No other machine is ready to go on'), { status: 409 });
   audit('machine.handed_over', { actor, target: kept.name });
   process.send({ handOver: true });

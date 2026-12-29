@@ -509,4 +509,10 @@ export default {
   'the application gives way in {0} places, and nobody can say whether this change did it: the commit before could not be attacked': 'l’applicazione cede in {0} punti, e nessuno può dire se è stata questa modifica: il commit di prima non si è potuto attaccare',
   'there is nothing to compare it with: the commit before could not be attacked': 'non c’è niente con cui confrontarlo: il commit di prima non si è potuto attaccare',
   '{0} attacks tried, nothing that weighs is new, and there was no time for {1} addresses': '{0} attacchi provati, niente di grave è nuovo, e per {1} indirizzi non c’è stato tempo',
+  // Why a machine cannot take its turn
+  'This folder has data of its own, and PostgreSQL has those of another ISL. Start this machine with an empty data folder, or give it another PostgreSQL database.': 'Questa cartella ha dati suoi, e PostgreSQL ha quelli di un altro ISL. Avvia questa macchina con una cartella dei dati vuota, o dalle un altro database PostgreSQL.',
+  'PostgreSQL has no data, and those of this folder are a copy that another machine made. Start first the machine that was at work last.': 'PostgreSQL non ha dati, e quelli di questa cartella sono una copia fatta da un’altra macchina. Avvia prima quella che ha lavorato per ultima.',
+  'PostgreSQL has older data than those of this folder: perhaps it was brought back from a backup. Say which are the good ones with ISL_COPY_FROM: here, or postgres.': 'PostgreSQL ha dati più vecchi di quelli di questa cartella: forse è tornato da un backup. Di’ quali sono quelli buoni con ISL_COPY_FROM: here, oppure postgres.',
+  'The copy in PostgreSQL is closed with another key: ISL_SECRET_KEY has to be the same on every machine.': 'La copia in PostgreSQL è chiusa con un’altra chiave: ISL_SECRET_KEY deve essere la stessa su ogni macchina.',
+  'The data were written by a newer version of ISL: update ISL on this machine.': 'I dati sono stati scritti da una versione più nuova di ISL: aggiorna ISL su questa macchina.',
 };

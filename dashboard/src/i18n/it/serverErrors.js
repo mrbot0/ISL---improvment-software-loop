@@ -475,4 +475,16 @@ export default {
   '{0} is too short: use at least 16 characters': '{0} è troppo corta: servono almeno 16 caratteri',
   '{0} does not answer ({1})': '{0} non risponde ({1})', '{0} is in the vault, and ISL cannot read it: {1}': '{0} è nel vault, e ISL non riesce a leggerlo: {1}',
   '{0} cannot be read: {1}': '{0} non si può leggere: {1}',
+  // Several machines
+  'ISL is on this machine only': 'ISL è solo su questa macchina', 'No other machine is ready to go on': 'Nessun’altra macchina è pronta a continuare',
+  'the copy speaks of a file that is not one of ISL: {0}': 'la copia parla di un file che non è di ISL: {0}',
+  'a piece of {0} is not what ISL wrote': 'un pezzo di {0} non è quello che ISL ha scritto', 'a piece of {0} is not there any more': 'un pezzo di {0} non c’è più',
+  'ISL_POSTGRES is not an address: write it like postgres://isl:password@db.example.com/isl': 'ISL_POSTGRES non è un indirizzo: scrivilo come postgres://isl:password@db.example.com/isl',
+  'sslmode is verify-full, or disable on a network where nobody else listens': 'sslmode è verify-full, oppure disable su una rete dove nessun altro ascolta',
+  'PostgreSQL did not answer the sign-in as it should': 'PostgreSQL non ha risposto all’accesso come dovrebbe',
+  'Whoever answered is not the PostgreSQL that knows this password': 'Chi ha risposto non è il PostgreSQL che conosce questa password',
+  'the column {0} is of a kind ISL does not read ({1})': 'la colonna {0} è di un tipo che ISL non legge ({1})', 'PostgreSQL does not speak as it should': 'PostgreSQL non parla come dovrebbe',
+  'PostgreSQL does not answer ({0})': 'PostgreSQL non risponde ({0})',
+  'This PostgreSQL does not encrypt the connection: turn it on there, or write sslmode=disable if nobody else is on that network': 'Questo PostgreSQL non cifra la connessione: attivalo lì, o scrivi sslmode=disable se su quella rete non c’è nessun altro',
+  'sslrootcert cannot be read: {0}': 'sslrootcert non si può leggere: {0}', 'The certificate of PostgreSQL is not good: {0}': 'Il certificato di PostgreSQL non va bene: {0}',
 };

@@ -209,5 +209,13 @@ export async function connect(to, { waitMs = 8000 } = {}) {
     turn = mine.catch(() => {});
     return mine;
   };
-  return { ask, close: () => { if (!over) { over = later('the connection was closed'); socket.end(message('X')); } }, get closed() { return !!over; } };
+  /** Whoever is waiting for an answer is told: it will not come, and they would wait for ever. */
+  const close = () => {
+    if (over) return;
+    over = later('the connection was closed');
+    hears?.no(over);
+    socket.end(message('X'));
+    setTimeout(() => socket.destroy(), 2000).unref();
+  };
+  return { ask, close, get closed() { return !!over; } };
 }

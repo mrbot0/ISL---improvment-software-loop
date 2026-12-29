@@ -553,6 +553,8 @@ in the page.
 - **Passwords and keys stay in your vault**: HashiCorp Vault, Azure Key Vault or AWS Secrets Manager. ISL keeps where a secret
   is, not what it is, and the key that opens its databases can be there too
 - **The record goes to your SIEM** as it is written: syslog, Splunk, OpenTelemetry or an address of yours
+- **When the machine ISL runs on stops, another one goes on** within about a minute, with the same people, projects and record. Their
+  data are kept in your PostgreSQL, closed with your key
 
 The company sign-in, the directory and the vaults have been tried with pretend services, not yet with a real one: try them
 with yours before you count on them.
@@ -628,6 +630,16 @@ is a shutdown requested by the operator.
 
 On Windows `start-dashboard.cmd` installs, builds and opens the page with a double click. It does not use the supervisor:
 good for a look, not for leaving ISL at work.
+
+### In containers, and on more than one machine
+
+`docker compose up -d` builds ISL and starts it with a PostgreSQL beside it, once a file `.env` has the key, the password of
+the database and the folder of your projects: `compose.yaml` says which lines to write. The image is not published anywhere yet, and has
+Node and git only: the tools your projects are tested with are added on top of it.
+
+With `ISL_POSTGRES` and the same `ISL_SECRET_KEY` on two machines or more, one works and the others are ready to go on. The folders of the
+projects have to be on a disk that all of them see. How it works, what is lost when a machine falls, and what has not been tried yet:
+[ISL.md](ISL.md), section 37.
 
 ## Looking after it
 

@@ -10,7 +10,7 @@ import { AGENTS_ROOT, DATA_DIR, PLATFORM_DB_PATH, server as serverCfg } from '..
 import { SHUTDOWN_EXIT_CODE } from '../core/shutdownCode.js';
 import { PLATFORM_STEPS, PROJECT_STEPS } from '../migrations.js';
 import { boxFor } from './blocks.js';
-import { bring, copier, putAside, readCopy } from './copy.js';
+import { bring, canCopy, copier, putAside, readCopy } from './copy.js';
 import { REASONS, whichData } from './decide.js';
 import { TURN_S, openStore } from './store.js';
 import { waitingServer } from './waiting.js';
@@ -52,13 +52,20 @@ function write(patch) {
 
 /** A connection that is opened again when it was lost. Two of them: a big copy must not hold up the turn. */
 function line() {
-  let at = null;
+  let at = null; // the connection, or the promise of one: who comes meanwhile waits for the same
+  const drop = (one) => { if (at === one) at = null; one.then((s) => s.close(), () => { /* it was never opened */ }); };
   return {
     async use(work) {
-      if (!at || at.closed) at = await openStore(process.env.ISL_POSTGRES);
-      return work(at);
+      for (;;) {
+        const one = at ??= openStore(process.env.ISL_POSTGRES);
+        try {
+          const store = await one;
+          if (!store.closed) return await work(store);
+          drop(one); // it fell while nobody was asking anything
+        } catch (err) { if (err.later) drop(one); throw err; }
+      }
     },
-    close() { at?.close(); at = null; },
+    close() { if (at) drop(at); },
   };
 }
 const forTurn = line();
@@ -164,7 +171,7 @@ async function work({ epoch, isl, version, from, taken }) {
     if (renewing) return;
     renewing = true;
     const asked = now();
-    try { if (await forTurn.use((s) => s.keep(mine))) good = asked; else stop('lost', { now: true }); } catch (err) { if (!err.later) say(err.message); forTurn.close(); } finally { renewing = false; }
+    try { if (await forTurn.use((s) => s.keep(mine))) good = asked; else stop('lost', { now: true }); } catch (err) { if (!err.later) say(err.message); } finally { renewing = false; }
   };
   const timers = [setInterval(renew, RENEW_MS), setInterval(() => {
     if (leaving && !ends) stop('left');
@@ -184,7 +191,6 @@ async function work({ epoch, isl, version, from, taken }) {
     } catch (err) {
       copied = { ...copied, error: err.message };
       if (!err.later) say(`the copy was not made: ${err.message}`);
-      if (err.later) forData.close();
       return false;
     }
   })().finally(() => { taking = null; }));
@@ -259,6 +265,7 @@ async function work({ epoch, isl, version, from, taken }) {
 /* ------------------------------------ the whole of it ------------------------------------ */
 
 async function main() {
+  if (!canCopy) throw new Error(`With ISL_POSTGRES this machine needs Node 22.16 or newer, and it has ${process.version}`);
   const key = (process.env.ISL_SECRET_KEY || '').trim();
   if (key.length < 16) throw new Error('With ISL_POSTGRES every machine needs the same ISL_SECRET_KEY, at least 16 characters: write it in .env, or say where it is in the vault');
   const before = (process.env.ISL_SECRET_KEY_BEFORE || '').trim();

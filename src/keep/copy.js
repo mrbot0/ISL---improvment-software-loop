@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync, backup } from 'node:sqlite';
+import sqlite, { DatabaseSync } from 'node:sqlite';
 import { NAME, PIECE, piecesOf } from './blocks.js';
 
 /**
@@ -12,6 +12,8 @@ import { NAME, PIECE, piecesOf } from './blocks.js';
 const LEFT_OUT = [/^(?:coverage|changed-coverage|aside|\.keep)(?:\/|$)/, /^secret\.key$/, /^keep\.json(?:\.part)?$/, /\.(?:log|part|taken|restoring|old)(?:\/|$)/, /-(?:wal|shm|journal)$/];
 /** One that programs are writing in, and has to be asked for a copy of itself. Those in the backups are files like others. */
 const isLive = (name) => name.endsWith('.db') && !name.startsWith('backups/');
+/** Copying a database while it is written came with Node 22.16: asked for here, so that an older one gives a reason and not an error of syntax. */
+export const canCopy = typeof sqlite.backup === 'function';
 const TOGETHER = 24; // pieces for each question: a megabyte and a half at most
 const MOST_LIST = 256 * 1024 * 1024;
 
@@ -97,7 +99,7 @@ export function copier({ dir, box, isl, schema, folder }) {
         if (before && !everything && Date.now() < before.notBefore) { next.set(name, before); late++; continue; }
         const from = Date.now();
         let file = path.join(dir, name);
-        if (isLive(name)) { file = path.join(work, `${i}.db`); await backup(db(name), file, { rate: 1 << 30 }); }
+        if (isLive(name)) { file = path.join(work, `${i}.db`); await sqlite.backup(db(name), file, { rate: 1 << 30 }); }
         if (!there) there = await store.have(listOf(box, file).names);
         let got;
         try { got = await send(file, store); } catch (err) { if (err.code === 'ENOENT') continue; throw err; }

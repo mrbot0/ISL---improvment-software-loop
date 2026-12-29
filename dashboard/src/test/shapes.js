@@ -288,6 +288,13 @@ export const API_SHAPES = {
     vault: { kind: 'HashiCorp Vault', address: 'https://vault.example.com', as: 'an application role', okAt: now, error: null, errorAt: null },
     secrets: [{ kind: 'connection', name: 'github · acme/shop', project: 'Shop', where: 'vault', reference: 'vault:team/github#token', error: null }],
   },
+  machines: {
+    kept: true, name: 'rome', copy: { version: 41, at: now, error: null, late: 0 },
+    machines: [
+      { name: 'rome', version: '2.0.0', has: 41, trouble: null, seenMs: 900, cameMs: 90_000, atWork: true, ready: false },
+      { name: 'milan', version: '2.0.0', has: 41, trouble: null, seenMs: 1200, cameMs: 60_000, atWork: false, ready: true },
+    ],
+  },
   forwarding: {
     destinations: [{ id: 'f1', name: 'SIEM', kind: 'syslog', address: 'syslog+tls://siem.example.com:6514', header: null, sends: ['audit', 'egress'], on: true, since: now, hasKey: false, keyInVault: null, inTheClear: false, sentAt: now, error: null, lost: 0, waiting: 0 }],
     kinds: [{ id: 'syslog', schemes: ['syslog:', 'syslog+tls:'], sends: ['audit', 'egress'] }, { id: 'splunk', schemes: ['https:', 'http:'], sends: ['audit', 'egress'] }, { id: 'json', schemes: ['https:', 'http:'], sends: ['audit', 'egress'] }, { id: 'otlp', schemes: ['https:', 'http:'], sends: ['audit', 'egress', 'metrics', 'runs'] }],

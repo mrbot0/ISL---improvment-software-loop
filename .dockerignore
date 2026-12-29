@@ -1,0 +1,19 @@
+# Only what is named here goes into the image: a password or a database lying in this folder never can.
+*
+!package.json
+!package-lock.json
+!supervisor.mjs
+!LICENSE
+!src
+!editors
+!tools/account.mjs
+!dashboard
+dashboard/node_modules
+dashboard/dist
+dashboard/catalog
+dashboard/catalog-report
+**/*.test.js
+**/*.test.jsx
+**/*.db
+**/*.log
+**/.env*
