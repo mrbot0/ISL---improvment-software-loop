@@ -6,7 +6,9 @@ const { Isl, addressOf, inTheClear } = require('./lib/isl.js');
 const { connect } = require('./lib/connect.js');
 const { asEntry, asInstructions, asRequest, inOrder, mayDecide, projectFor } = require('./lib/words.js');
 
-const t = vscode.l10n.t;
+/** A notification turns [words](address) into a link, that can also run a command: what others wrote must not become one. */
+const plain = (s) => (typeof s === 'string' ? s.replace(/\]\(/g, '] (') : s);
+const t = (words, ...what) => vscode.l10n.t(words, ...what.map(plain));
 const SCHEME = 'isl-change';
 const EVERY = 30_000;
 const NOTHING = { ready: false, items: [], runs: [], control: null, project: null, open: null, shown: [] };
@@ -17,6 +19,7 @@ exports.activate = (context) => {
   let now = NOTHING;
   let seen = null; // the changes given to me that were already there
   const files = new Map(); // change → its files, that never change
+  const opened = new Map(); // the name of a page with all the files → the change it is about
   const tell = (e) => vscode.window.showErrorMessage(whatWentWrong(e, isl?.address));
   const changed = { reviews: new vscode.EventEmitter(), runs: new vscode.EventEmitter() };
 
@@ -52,11 +55,11 @@ exports.activate = (context) => {
   }
 
   async function filesOf(item) {
-    const key = `${now.project?.id}:${item.id}`;
-    if (!files.has(key)) files.set(key, isl.get(`/api/editor/changes/${item.id}`, now.project?.id).catch((e) => { files.delete(key); throw e; }));
+    const key = `${item.project}:${item.id}`;
+    if (!files.has(key)) files.set(key, isl.get(`/api/editor/changes/${item.id}`, item.project).catch((e) => { files.delete(key); throw e; }));
     try {
       const found = await files.get(key);
-      return found.joined ? [{ note: t('It joins two branches: read it in ISL.') }] : found.files.map((f) => ({ ...f, change: item, project: now.project.id }));
+      return found.joined ? [{ note: t('It joins two branches: read it in ISL.') }] : found.files.map((f) => ({ ...f, change: item, project: item.project }));
     } catch (e) { return [{ note: whatWentWrong(e, isl?.address) }]; }
   }
 
@@ -75,7 +78,7 @@ exports.activate = (context) => {
       if (!project) { if (isl === asked) show({ ...NOTHING, why: t('No project you can see is open in ISL.') }); return; }
       const [queue, recent, control] = await Promise.all(['/api/review-queue?status=pending', '/api/iterations?limit=15', '/api/control'].map((p) => asked.get(p, project.id)));
       if (isl !== asked) return; // disconnected meanwhile
-      show({ ready: true, project, open: all.open, shown, control, items: inOrder(queue.items, me.id), runs: recent.map((r) => ({ ...r, run: true })) });
+      show({ ready: true, project, open: all.open, shown, control, items: inOrder(queue.items, me.id).map((i) => ({ ...i, project: project.id })), runs: recent.map((r) => ({ ...r, run: true, project: project.id })) });
       sayWhatIsNew();
     } catch (e) {
       if (isl !== asked) return;
@@ -86,8 +89,8 @@ exports.activate = (context) => {
 
   function sayWhatIsNew() {
     const given = now.items.filter((i) => i.assignedTo === me.id);
-    const fresh = seen ? given.filter((i) => !seen.has(`${now.project.id}:${i.id}`)) : [];
-    seen = new Set([...(seen ?? []), ...given.map((i) => `${now.project.id}:${i.id}`)]);
+    const fresh = seen ? given.filter((i) => !seen.has(`${i.project}:${i.id}`)) : [];
+    seen = new Set([...(seen ?? []), ...given.map((i) => `${i.project}:${i.id}`)]);
     if (!fresh.length || !vscode.workspace.getConfiguration('isl').get('tellMe', true)) return;
     const read = t('Read it');
     const words = fresh.length === 1 ? t('A change was given to you: {0}', fresh[0].title) : t('{0} changes were given to you', fresh.length);
@@ -149,6 +152,7 @@ exports.activate = (context) => {
     isl = null;
     me = null;
     files.clear();
+    opened.clear();
     for (const thread of [...threads]) drop(thread);
     show(NOTHING);
   }
@@ -201,7 +205,10 @@ exports.activate = (context) => {
       if (await vscode.window.showInformationMessage(list[0].note, read) === read) openInIsl(item);
       return;
     }
-    await vscode.commands.executeCommand('vscode.changes', item.title, list.map((f) => [
+    const name = nameOf(item);
+    const other = opened.get(name);
+    opened.set(name, other !== undefined && other?.project !== item.project ? null : { id: item.id, project: item.project }); // two with one name: neither is known by it
+    await vscode.commands.executeCommand('vscode.changes', name, list.map((f) => [
       uriOf(f, 'after'), f.was === null ? undefined : uriOf(f, 'before'), f.status === 'deleted' ? undefined : uriOf(f, 'after'),
     ]));
   }
@@ -211,16 +218,20 @@ exports.activate = (context) => {
     if (f.status === 'deleted') return vscode.commands.executeCommand('vscode.open', uriOf(f, 'before'), undefined, name);
     return vscode.commands.executeCommand('vscode.diff', uriOf(f, 'before'), uriOf(f, 'after'), name);
   }
-  const openInIsl = (el) => vscode.env.openExternal(`${isl.address}/${now.project && now.project.id !== now.open ? `?project=${encodeURIComponent(now.project.id)}` : ''}#${el?.run ? `iterations/${el.id}` : 'review'}`);
+  const openInIsl = (el, where = el?.project ?? now.project?.id) => vscode.env.openExternal(`${isl.address}/${where && where !== now.open ? `?project=${encodeURIComponent(where)}` : ''}#${el?.run ? `iterations/${el.id}` : 'review'}`);
 
-  /** The change the page in front is about, when it is one that this person may decide. */
+  /** By its number and its project: two changes can have the same title, and two projects the same numbers. */
+  const changeOf = (one) => (one && now.items.find((i) => i.id === one.id && i.project === one.project)) || null;
+  /** The change the page in front is about. */
   const inFront = () => {
     const tab = vscode.window.tabGroups.activeTabGroup?.activeTab;
-    // The page with all the files says what it holds only in some versions: in the others it is known by its name.
-    if (tab && !tab.input) return now.items.find((i) => i.title && tab.label.startsWith(i.title)) ?? null;
+    // The page with all the files says what it holds only in some versions: in the others it is known by the name it was opened with.
+    if (tab && !tab.input) {
+      const found = [...opened].filter(([name]) => tab.label === name || tab.label.startsWith(`${name} (`));
+      return found.length === 1 ? changeOf(found[0][1]) : null;
+    }
     const { modified, uri, textDiffs } = tab?.input ?? {};
-    const one = about(modified ?? uri ?? textDiffs?.map((d) => d.modified ?? d.original).find(about));
-    return one && one.project === now.project?.id ? now.items.find((i) => i.id === one.id) ?? null : null;
+    return changeOf(about(modified ?? uri ?? textDiffs?.map((d) => d.modified ?? d.original).find(about)));
   };
   const readingNow = () => { const item = inFront(); vscode.commands.executeCommand('setContext', 'isl.reading', !!item && mayDecide(item, me)); };
 
@@ -230,7 +241,7 @@ exports.activate = (context) => {
   const comments = vscode.comments.createCommentController('isl', 'ISL');
   comments.options = { prompt: t('What is wrong here'), placeHolder: t('The reason if you reject it, work to do if you approve it') };
   comments.commentingRangeProvider = { provideCommentingRanges: (doc) => {
-    const item = about(doc.uri) && now.items.find((i) => i.id === about(doc.uri).id);
+    const item = changeOf(about(doc.uri));
     return item && mayDecide(item, me) ? [new vscode.Range(0, 0, Math.max(0, doc.lineCount - 1), 0)] : [];
   } };
   function comment({ thread, text }) {
@@ -243,7 +254,7 @@ exports.activate = (context) => {
     thread.comments = thread.comments.filter((c) => c.said !== one.said);
     if (!thread.comments.length) drop(thread);
   }
-  const threadsOf = (item) => [...threads].filter((x) => { const a = about(x.uri); return a.id === item.id && a.project === now.project?.id; });
+  const threadsOf = (item) => [...threads].filter((x) => { const a = about(x.uri); return a.id === item.id && a.project === item.project; });
   function notesOf(item) {
     return threadsOf(item).flatMap((x) => {
       const { path: file, side } = about(x.uri);
@@ -259,15 +270,15 @@ exports.activate = (context) => {
   async function decide(verdict, el) {
     const item = el?.id !== undefined && !el.change ? el : inFront();
     if (!item || !isl) return;
-    const project = now.project.id;
+    const { project } = item;
     const notes = notesOf(item);
     let note = '';
     if (verdict === 'approve') {
       const yes = t('Approve');
       const detail = [sizeOf(item), ...(item.reasons ?? []), notes.length && (notes.length === 1 ? t('What you wrote next to the lines becomes an entry of the backlog.') : t('The {0} things you wrote next to the lines become an entry of the backlog.', notes.length))].filter(Boolean).join('\n');
-      if (await vscode.window.showInformationMessage(t('Approve “{0}”?', item.title), { modal: true, detail }, yes) !== yes) return;
+      if (await vscode.window.showInformationMessage(t('Approve “{0}”?', nameOf(item)), { modal: true, detail }, yes) !== yes) return;
     } else {
-      const why = await vscode.window.showInputBox({ title: t('Reject “{0}”', item.title), prompt: notes.length ? t('Why? The agent reads it, with what you wrote next to the lines.') : t('Why? The agent reads it before its next work, so say what to do instead.'), placeHolder: t('You can leave it empty'), ignoreFocusOut: true });
+      const why = await vscode.window.showInputBox({ title: t('Reject “{0}”', nameOf(item)), prompt: notes.length ? t('Why? The agent reads it, with what you wrote next to the lines.') : t('Why? The agent reads it before its next work, so say what to do instead.'), placeHolder: t('You can leave it empty'), ignoreFocusOut: true });
       if (why === undefined) return;
       note = [why.trim(), notes.length && asInstructions(notes)].filter(Boolean).join('\n');
     }
@@ -355,7 +366,7 @@ exports.deactivate = () => {};
 function whatWentWrong(e, address) {
   if (e.status === 0) return e.message === 'not ISL' ? t('At {0} there is something else, and not ISL.', address) : t('ISL does not answer at {0} ({1}).', address, e.message);
   if (e.status === 403) return t('ISL does not allow it: {0}', e.message);
-  return e.message;
+  return plain(e.message);
 }
 const NOTES = {
   'It can hold secrets, so it is not shown.': t('It can hold secrets, so it is not shown.'),
@@ -364,6 +375,7 @@ const NOTES = {
 };
 
 const RISK = { high: ['charts.red', t('high risk')], medium: ['charts.yellow', t('medium risk')], low: ['charts.green', t('low risk')] };
+const nameOf = (item) => `#${item.id} ${item.title ?? ''}`.trim();
 const sizeOf = (item) => [RISK[item.risk]?.[1], item.filesChanged === 1 ? t('1 file') : t('{0} files', item.filesChanged ?? 0), `+${item.additions ?? 0} −${item.deletions ?? 0}`].filter(Boolean).join(' · ');
 const when = (at) => new Date(at).toLocaleString(vscode.env.language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -371,12 +383,12 @@ function changeItem(item, me) {
   const it = new vscode.TreeItem(item.title || `#${item.id}`, vscode.TreeItemCollapsibleState.Collapsed);
   const mine = item.assignedTo && item.assignedTo === me?.id;
   const late = item.dueAt && item.dueAt <= Date.now();
-  it.id = `change-${item.id}`;
+  it.id = `change-${item.project}-${item.id}`;
   it.description = [mine ? t('for you') : item.assignedName && t('for {0}', item.assignedName), item.dueAt && (late ? t('late') : t('by {0}', when(item.dueAt)))].filter(Boolean).join(' · ') || RISK[item.risk]?.[1];
   it.iconPath = new vscode.ThemeIcon('circle-filled', new vscode.ThemeColor(RISK[item.risk]?.[0] ?? 'foreground'));
   it.contextValue = mayDecide(item, me) ? 'change.decide' : 'change.read';
   // Appended as text: a title is written by an agent, and must not become a link.
-  const tip = new vscode.MarkdownString().appendText(item.title || '').appendMarkdown('\n\n').appendText(sizeOf(item));
+  const tip = new vscode.MarkdownString().appendText(nameOf(item)).appendMarkdown('\n\n').appendText(sizeOf(item));
   for (const r of item.reasons ?? []) tip.appendMarkdown('\n\n- ').appendText(r);
   if (item.approvals?.given?.length) tip.appendMarkdown('\n\n').appendText(t('Approved so far by: {0}', item.approvals.given.map((g) => g.by).join(', ')));
   if (it.contextValue === 'change.read') tip.appendMarkdown('\n\n').appendText(t('You cannot decide on it: you started it, you already approved it, or your role does not allow it.'));
@@ -388,7 +400,7 @@ const STATUS = { added: t('new'), deleted: t('deleted'), renamed: t('renamed'), 
 function fileItem(f) {
   if (f.note) return Object.assign(new vscode.TreeItem(f.note), { contextValue: 'note' });
   const it = new vscode.TreeItem(path.posix.basename(f.path));
-  it.id = `file-${f.change.id}-${f.path}`;
+  it.id = `file-${f.project}-${f.change.id}-${f.path}`;
   it.description = [path.posix.dirname(f.path) === '.' ? '' : path.posix.dirname(f.path), STATUS[f.status]].filter(Boolean).join(' · ');
   it.tooltip = f.was && f.was !== f.path ? `${f.was} → ${f.path}` : f.path;
   it.resourceUri = vscode.Uri.from({ scheme: SCHEME, path: `/${f.path}` });
@@ -405,7 +417,7 @@ const RUN = {
 function runItem(r) {
   const [icon, word] = RUN[r.status] ?? ['circle-outline', String(r.status).replaceAll('_', ' ')];
   const it = new vscode.TreeItem(r.planTitle || t('Run {0}', r.id));
-  it.id = `run-${r.id}`;
+  it.id = `run-${r.project}-${r.id}`;
   it.description = [word, when(r.startedAt)].join(' · ');
   it.tooltip = `#${r.id} ${r.planTitle || ''}`.trim();
   it.iconPath = new vscode.ThemeIcon(icon);

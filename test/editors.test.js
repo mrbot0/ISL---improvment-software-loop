@@ -139,7 +139,7 @@ test('the files of a change are read before and after it, and never the secrets'
   assert.deepEqual(files.map((f) => [f.el.path, f.item.description]), [['.env', 'new'], ['README.md', 'deleted'], ['logo.bin', 'new'], ['src/index.js', 'src'], ['src/less è.js', 'src · renamed']]);
   await editor.run('openChange', el);
   const [, title, list] = editor.state.ran.find(([c]) => c === 'vscode.changes');
-  assert.equal(title, el.title);
+  assert.equal(title, `#${id} ${el.title}`);
   const text = (uri) => editor.state.provider.provideTextDocumentContent(uri);
   const read = Object.fromEntries(await Promise.all(list.map(async ([label, a, b]) => [label.path, [a && await text(a), b && await text(b)]])));
   assert.deepEqual(read, {
@@ -151,13 +151,60 @@ test('the files of a change are read before and after it, and never the secrets'
   const [, , before, after] = list.map(([label, a, b]) => ({ original: a ?? label, modified: b }));
   const reading = async (activeTab) => { editor.vscode.window.tabGroups.activeTabGroup.activeTab = activeTab; await editor.run('refresh'); return editor.state.context['isl.reading']; };
   assert.deepEqual([
-    await reading({ label: `${el.title} (5 files)`, input: { textDiffs: [before, after] } }), await reading({ label: `${el.title} (5 files)`, input: undefined }), // the page with all of them, as two versions say it
+    await reading({ label: 'x', input: { textDiffs: [before, after] } }), await reading({ label: `${title} (5 files)`, input: undefined }), // the page with all of them, as two versions say it
     await reading({ label: 'x', input: after }), await reading({ label: 'x', input: { uri: editor.vscode.Uri.file('/x') } }), await reading({ label: el.title, input: {} }), await reading(null),
   ], [true, true, true, false, false, false], 'the buttons are where a change is read, and nowhere else');
   for (const p of ['package.json', '../../etc/passwd', '']) assert.equal((await asked('GET', `/api/editor/changes/${id}/file?${new URLSearchParams({ path: p })}`)).status, 404, 'only what is in the change');
   const lost = waiting({ commit_sha: 'f'.repeat(40) });
   assert.deepEqual((await asked('GET', `/api/editor/changes/${lost}`)).body, { error: 'The commit of this change is not in the project any more.' });
   assert.equal((await asked('GET', `/api/editor/changes/${waiting({ commit_sha: '--output=x' })}`)).status, 404);
+});
+
+test('the change that is decided is the one that was read, whatever its title', async () => {
+  const [short, long, same] = [waiting({ title: 'Fix' }), waiting({ title: 'Fix (the login)' }), waiting({ title: 'Fix' })];
+  await editor.run('refresh');
+  const of = async (id) => (await editor.items()).find((x) => x.el.id === id).el;
+  const inFront = async (label, input) => {
+    editor.vscode.window.tabGroups.activeTabGroup.activeTab = { label, input };
+    await editor.run('refresh');
+    return editor.state.context['isl.reading'];
+  };
+  assert.equal(await inFront('Fix (5 files)'), false, 'a title alone says nothing');
+  assert.equal(await inFront(`#${same} Fix (5 files)`), false, 'nor does a name that was not opened from here');
+  for (const id of [short, long, same]) await editor.run('openChange', await of(id));
+  for (const [id, title] of [[same, 'Fix'], [long, 'Fix (the login)']]) {
+    assert.equal(await inFront(`#${id} ${title} (5 files)`), true);
+    editor.state.answers.message.push((text, _o, ok) => { assert.equal(text, `Approve “#${id} ${title}”?`); return ok; });
+    await editor.run('approve');
+  }
+  assert.deepEqual([short, long, same].map((id) => review(id).status), ['pending', 'approved', 'approved']);
+
+  const [file] = (await editor.items('isl.reviews', await of(short))).slice(-1);
+  await editor.run('openFile', file.el);
+  const uri = editor.state.ran.at(-1)[2];
+  assert.equal(await inFront('x', { modified: uri }), true);
+  const elsewhere = editor.vscode.Uri.from({ ...uri, query: JSON.stringify({ ...JSON.parse(uri.query), project: 'another' }) });
+  assert.equal(await inFront('x', { modified: elsewhere }), false, 'the same number in another project is another change');
+  assert.deepEqual(editor.state.controller.commentingRangeProvider.provideCommentingRanges({ uri: elsewhere, lineCount: 3 }), []);
+  const before = editor.state.opened.length;
+  await editor.run('openInIsl', { ...(await of(short)), project: 'another' });
+  assert.equal(editor.state.opened[before], `${isl.base}/?project=another#review`);
+});
+
+test('what others wrote is never a link in a notification, where a link can run a command', async () => {
+  const { body } = await asked('GET', '/api/auth/me');
+  waiting({ title: 'Read [this](command:workbench.action.terminal.new)', assigned_to: body.user.id });
+  await editor.run('refresh');
+  assert.equal(editor.state.said.at(-1).text, 'A change was given to you: Read [this] (command:workbench.action.terminal.new)');
+  const http = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: 'no [way](command:x)' }), { status: 500, headers: { 'content-type': 'application/json' } });
+  try {
+    const [{ el }] = await editor.items();
+    editor.state.answers.message.push((_t, _o, ok) => ok);
+    await editor.run('approve', el);
+    assert.equal(editor.state.said.at(-1).text, 'no [way] (command:x)');
+  } finally { globalThis.fetch = http; }
+  await editor.run('refresh');
 });
 
 test('what is written next to a line is the reason of a no, and work to do after a yes', async () => {
