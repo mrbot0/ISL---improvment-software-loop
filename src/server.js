@@ -1,6 +1,8 @@
+import './keep/onlyInTurn.js'; // before anything opens a database
 import { enforceAccess, eventFor, heldBack, overrideOf, rejectForeignOrigin, rejectOtherProject, requireFreshPassword, requireSession, sameOrigin } from './platform/accessPolicy.js';
 import { can } from './platform/rbac.js';
 import { throughTheVault } from './platform/vaultGate.js';
+import { reportToKeeper } from './platform/machines.js';
 import { closeWithTheNewKey, startVault } from './platform/keptSecrets.js';
 import { listBefore, listLimit } from './platform/limits.js';
 import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
@@ -190,6 +192,8 @@ const wrap = (fn) => (req, res) => {
 
 /* --------------------------------- state ---------------------------------- */
 
+// Whether this is the machine to send people to: one that waits for its turn says no (`keep/waiting.js`).
+app.get('/api/ready', (_req, res) => ok(res, { ok: true }));
 app.get('/api/health', wrap(async (req, res) => {
   // Anyone may ask whether ISL is alive. Where the code is and what the loop is doing is for people
   // who signed in, and who may see the project that is open.
@@ -1088,6 +1092,7 @@ function atWork() {
     if (desired === true) console.log(`  ├─ loop        auto-resumed${TEAM_OF ? ` for ${getActiveProject().project.name}` : ''} (it was running before the restart)`);
   }
   reportToMain({ port: httpServer.address().port, working: () => controller.state().running, leave: (forGood) => { if (forGood) { controller.stop(); controller.cancel(); } shutdown(); }, answer: doPart });
+  reportToKeeper(shutdown);
   startCampaigns();
   if (!process.env.ISL_TEAM_QUIET) wireRequests();
 }

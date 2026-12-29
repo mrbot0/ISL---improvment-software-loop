@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { parse } from 'dotenv';
 import { SHUTDOWN_EXIT_CODE } from './src/core/shutdownCode.js';
 
 /**
@@ -33,11 +35,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = process.env.ISL_SERVER_ENTRY || path.join(__dirname, 'src', 'server.js');
 const HEAP_MB = Number(process.env.ISL_HEAP_MB) || 2048;
 
+/**
+ * With ISL_POSTGRES several machines take turns: the program that keeps the turn is started, and it starts the server
+ * when it is time. `.env` is read at every start, as the server does, so what changed in it counts from the next one.
+ */
+function whatToStart() {
+  let written = {};
+  try { written = parse(fs.readFileSync(path.join(__dirname, '.env'))); } catch { /* there is none */ }
+  return (process.env.ISL_POSTGRES ?? written.ISL_POSTGRES ?? '').trim() ? path.join(__dirname, 'src', 'keep', 'keeper.js') : SERVER;
+}
+
 // Crash-loop guard: count restarts inside a rolling window.
 const FAST_WINDOW_MS = 60_000;
 const FAST_MAX = 5;
 let recent = [];
 let generation = 0;
+let running = null;
+let leaving = false; // this program was asked to stop
 
 function backoffMs() {
   recent = recent.filter((t) => Date.now() - t < FAST_WINDOW_MS);
@@ -54,11 +68,14 @@ function launch() {
   console.log(`[supervisor ${ts()}] starting server (gen ${gen}, heap ${HEAP_MB}MB)`);
   const child = spawn(
     process.execPath,
-    [`--max-old-space-size=${HEAP_MB}`, '--expose-gc', SERVER],
+    [`--max-old-space-size=${HEAP_MB}`, '--expose-gc', whatToStart()],
     { cwd: __dirname, stdio: 'inherit', env: { ...process.env, ISL_SUPERVISED: '1' }, windowsHide: true },
   );
 
+  running = child;
   child.on('exit', (code, signal) => {
+    running = null;
+    if (leaving) process.exit(0);
     /*
      * L'UNICA USCITA CHE NON VIENE RIAVVIATA.
      *
@@ -89,7 +106,15 @@ function launch() {
 // The supervisor itself must not die on a stray error.
 process.on('uncaughtException', (e) => console.error(`[supervisor ${ts()}] uncaught: ${e?.message || e}`));
 process.on('unhandledRejection', (e) => console.error(`[supervisor ${ts()}] unhandled: ${e?.message || e}`));
-process.on('SIGINT', () => process.exit(0));
-process.on('SIGTERM', () => process.exit(0));
+/**
+ * Whoever stops this program (a service, a container) speaks only to it: the server is asked too, and has the time to
+ * finish. On Windows the console has already told everybody, and there is no such question to pass on.
+ */
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
+  if (!running || leaving || process.platform === 'win32') process.exit(0);
+  leaving = true;
+  running.kill(signal);
+  setTimeout(() => { running?.kill('SIGKILL'); process.exit(1); }, 60_000).unref();
+});
 
 launch();
