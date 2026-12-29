@@ -8,7 +8,7 @@ import { emit } from '../bus.js';
 import { ACTIVE_PROJECT_ID, AGENTS_ROOT, TEAM_KEY, TEAM_OF } from '../config.js';
 import { log } from '../logger.js';
 import { normalPath } from './accessPolicy.js';
-import { audit, getPlatformSetting, setPlatformSetting } from './platformDb.js';
+import { audit, getPlatformSetting, setPlatformSetting, takeLateRows } from './platformDb.js';
 import { getProject, teamsWanted } from './projects.js';
 import { isKept } from './undo.js';
 
@@ -77,6 +77,7 @@ function ended(id, t, why) {
   if (teams.get(id) !== t) return;
   teams.delete(id);
   announce(id);
+  takeLateRows();
   if (closing || t.leaving || !teamsWanted().includes(id)) return;
   const falls = [...t.falls.filter((at) => Date.now() - at < 60_000), Date.now()];
   lg.warn(`the team of ${id} stopped (${why}): it is started again`);
