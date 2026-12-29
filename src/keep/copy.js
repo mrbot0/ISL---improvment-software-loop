@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import sqlite, { DatabaseSync } from 'node:sqlite';
+import sqlite from 'node:sqlite';
+import { isClosedFile, openDatabase } from '../sqlite.js';
 import { NAME, PIECE, piecesOf } from './blocks.js';
 
 /**
@@ -11,7 +12,7 @@ import { NAME, PIECE, piecesOf } from './blocks.js';
  */
 const LEFT_OUT = [/^(?:coverage|changed-coverage|aside|\.keep)(?:\/|$)/, /^secret\.key$/, /^keep\.json(?:\.part)?$/, /\.(?:log|part|taken|restoring|old)(?:\/|$)/, /-(?:wal|shm|journal)$/];
 /** One that programs are writing in, and has to be asked for a copy of itself. Those in the backups are files like others. */
-const isLive = (name) => name.endsWith('.db') && !name.startsWith('backups/');
+const isLive = (name) => name.endsWith('.db') && !/^(?:backups|archive)\//.test(name);
 /** Copying a database while it is written came with Node 22.16: asked for here, so that an older one gives a reason and not an error of syntax. */
 export const canCopy = typeof sqlite.backup === 'function';
 const TOGETHER = 24; // pieces for each question: a megabyte and a half at most
@@ -43,23 +44,60 @@ export function readCopy({ version, epoch, body }, { box, isl }) {
 
 /* ------------------------------------ taking it ------------------------------------ */
 
+const WAL_HEAD = 32;
+const headOf = (file) => { const fd = fs.openSync(file, 'r'); try { const head = Buffer.alloc(WAL_HEAD); return fs.readSync(fd, head, 0, WAL_HEAD, 0) === WAL_HEAD ? head : null; } finally { fs.closeSync(fd); } };
+/**
+ * An encrypted database, as it is on the disk: SQLite would write its copy with other bytes every time, and all of it would
+ * travel again. While somebody is reading, SQLite does not write in the file what that reader still has to find in the
+ * journal, and does not begin the journal again if he needs it: the file and then the journal, taken while this connection
+ * reads, are one moment of the database. When the journal began again meanwhile, nobody needed it: the file is all there is.
+ */
+async function copyClosed({ at, fd }, from, to) {
+  const wal = `${from}-wal`;
+  at.exec('BEGIN');
+  try {
+    at.prepare('SELECT COUNT(*) AS n FROM sqlite_master').get(); // from here on it is reading
+    const head = fs.existsSync(wal) ? headOf(wal) : null;
+    const out = fs.openSync(to, 'w', 0o600);
+    try {
+      const part = Buffer.alloc(1 << 20);
+      for (let place = 0, n; (n = fs.readSync(fd, part, 0, part.length, place)) > 0; place += n) { fs.writeSync(out, part, 0, n, place); await new Promise((r) => { setImmediate(r); }); }
+    } finally { fs.closeSync(out); }
+    if (head) {
+      fs.copyFileSync(wal, `${to}-wal`);
+      if (!headOf(wal)?.equals(head)) fs.rmSync(`${to}-wal`);
+    }
+  } finally { at.exec('COMMIT'); }
+  const db = openDatabase(to, { closed: true });
+  try { db.exec('PRAGMA journal_mode = DELETE'); } finally { db.close(); } // what was in the journal goes in the file
+}
+
 /**
  * @param {object} o
  * @param {string} o.dir  the data folder
  * @param {ReturnType<typeof import('./blocks.js').boxFor>} o.box
  * @param {string} o.isl  which ISL this is: a copy of one does not open as a copy of another
  * @param {string} o.folder  which folder it is taken from: the one that wrote a copy is never behind it
+ * @param {string|null} [o.databases]  which key the databases are encrypted with, if they are: never the key
  */
-export function copier({ dir, box, isl, schema, folder }) {
+export function copier({ dir, box, isl, schema, folder, databases = null }) {
   const work = path.join(dir, '.keep');
   const open = new Map(); // the databases, each with a connection that only reads and says when somebody else wrote
   const known = new Map(); // name → { stamp, size, names, notBefore }
   let there = null; // the pieces PostgreSQL has: only this machine writes them, so it is asked once
   let last = null;
 
-  const db = (name) => { if (!open.has(name)) open.set(name, new DatabaseSync(path.join(dir, name), { readOnly: true })); return open.get(name); };
+  const db = (name) => {
+    if (!open.has(name)) {
+      // The file is opened before the database and closed after it: closing it earlier would take away the locks of SQLite.
+      const fd = fs.openSync(path.join(dir, name), 'r');
+      try { const closed = !!isClosedFile(fd); open.set(name, { fd, closed, at: openDatabase(path.join(dir, name), { readOnly: true, closed }) }); } catch (err) { fs.closeSync(fd); throw err; }
+    }
+    return open.get(name);
+  };
+  const shut = (name) => { const { at, fd } = open.get(name); open.delete(name); try { at.close(); } finally { fs.closeSync(fd); } };
   const stampOf = (name) => {
-    if (isLive(name)) return db(name).prepare('PRAGMA data_version').get().data_version;
+    if (isLive(name)) return db(name).at.prepare('PRAGMA data_version').get().data_version;
     const { mtimeMs, size } = fs.statSync(path.join(dir, name));
     return `${mtimeMs} ${size}`;
   };
@@ -99,7 +137,7 @@ export function copier({ dir, box, isl, schema, folder }) {
         if (before && !everything && Date.now() < before.notBefore) { next.set(name, before); late++; continue; }
         const from = Date.now();
         let file = path.join(dir, name);
-        if (isLive(name)) { file = path.join(work, `${i}.db`); await sqlite.backup(db(name), file, { rate: 1 << 30 }); }
+        if (isLive(name)) { file = path.join(work, `${i}.db`); if (db(name).closed) await copyClosed(db(name), path.join(dir, name), file); else await sqlite.backup(db(name).at, file, { rate: 1 << 30 }); }
         if (!there) there = await store.have(listOf(box, file).names);
         let got;
         try { got = await send(file, store); } catch (err) { if (err.code === 'ENOENT') continue; throw err; }
@@ -107,10 +145,10 @@ export function copier({ dir, box, isl, schema, folder }) {
         next.set(name, { stamp, ...got, notBefore: Date.now() + 10 * (Date.now() - from) });
         changed = true;
       }
-      for (const [name, at] of open) if (!next.has(name)) { at.close(); open.delete(name); }
+      for (const name of [...open.keys()]) if (!next.has(name)) shut(name);
       if (!changed) return { version, bytes: 0, late };
       const files = [...next].map(([name, f]) => ({ name, size: f.size, names: Buffer.concat(f.names).toString('base64') }));
-      const body = box.close(Buffer.from(JSON.stringify({ at: started, key: box.id, folder, schema, files })), what(isl, version + 1, epoch));
+      const body = box.close(Buffer.from(JSON.stringify({ at: started, key: box.id, folder, schema, databases, files })), what(isl, version + 1, epoch));
       if (!await store.writeCopy({ id, epoch, version: version + 1, body })) return null;
       known.clear(); for (const [n, f] of next) known.set(n, f);
       last = [...next.keys()];
@@ -125,8 +163,7 @@ export function copier({ dir, box, isl, schema, folder }) {
     },
     /** ISL is stopping, or has to replace the databases. What another connection counts afterwards says nothing about before. */
     close() {
-      for (const at of open.values()) try { at.close(); } catch { /* it was closed */ }
-      open.clear();
+      for (const name of [...open.keys()]) try { shut(name); } catch { /* it was closed */ }
       for (const [name, f] of known) if (isLive(name)) known.set(name, { ...f, stamp: null });
     },
   };

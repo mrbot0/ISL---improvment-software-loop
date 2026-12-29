@@ -140,7 +140,9 @@ export async function requestRestore(name, { ids = null, by = 'system' } = {}) {
   for (const f of files) {
     const at = path.join(BACKUPS_DIR, name, path.basename(f.file));
     if (f.schema > (f.id === 'platform' ? PLATFORM_STEPS : PROJECT_STEPS).length) throw fail(409, 'This backup was made by a newer version of ISL. Update ISL first.');
-    if (!fs.existsSync(at) || sha256Of(at) !== f.sha256 || !isSound(at)) throw fail(409, `This backup is damaged: ${f.file}`);
+    const sha256 = fs.existsSync(at) && sha256Of(at);
+    if (!sha256 || ![f.sha256, f.before].includes(sha256) || !isSound(at)) throw fail(409, `This backup is damaged: ${f.file}`);
+    f.sha256 = sha256;
     await breathe();
   }
   const before = await createBackup({ kind: 'restore', by });

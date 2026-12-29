@@ -4,6 +4,7 @@ import { db } from '../db.js';
 import { bus } from '../bus.js';
 import { log } from '../logger.js';
 import { openDatabase } from '../sqlite.js';
+import { databasesNow } from './closeDatabases.js';
 import { environmentInVault, refresh, troubleOf, vaultStatus } from '../core/vault.js';
 import { audit, getPlatformSetting, pdb } from './platformDb.js';
 import { listProjects } from './projects.js';
@@ -84,7 +85,7 @@ function listed() {
   }, { readOnly: true });
   return list;
 }
-export const secretsNow = () => ({ key: aboutTheKey(), vault: vaultStatus(), environment: environmentInVault(), secrets: listed() });
+export const secretsNow = () => ({ key: aboutTheKey(), databases: databasesNow(), vault: vaultStatus(), environment: environmentInVault(), secrets: listed() });
 
 /* ------------------------------------ another key ------------------------------------ */
 

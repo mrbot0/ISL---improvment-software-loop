@@ -9,6 +9,7 @@ export const REASONS = {
   empty: 'PostgreSQL has no data, and those of this folder are a copy that another machine made. Start first the machine that was at work last.',
   older: 'PostgreSQL has older data than those of this folder: perhaps it was brought back from a backup. Say which are the good ones with ISL_COPY_FROM: here, or postgres.',
   key: 'The copy in PostgreSQL is closed with another key: ISL_SECRET_KEY has to be the same on every machine.',
+  databases: 'The databases are encrypted with a key that this machine does not have: ISL_DATABASE_KEY has to be the same on every machine.',
   newer: 'The data were written by a newer version of ISL: update ISL on this machine.',
 };
 
@@ -19,12 +20,14 @@ export const REASONS = {
  * @param {{isl: string, folder: string, version: number, wrote: boolean} | null} o.note  what this folder knows of the copies
  * @param {boolean} o.hasData  whether there are databases in this folder
  * @param {{platform: number, project: number}} o.schema  the newest databases this version can read
+ * @param {string[]} [o.keys]  which keys of the databases this machine has
  * @param {string} [o.from]  the answer of whoever knows: here | postgres
  * @returns {{use: 'here' | 'copy'} | {no: keyof REASONS}}
  */
-export function whichData({ isl, copy, note, hasData, schema, from = '' }) {
+export function whichData({ isl, copy, note, hasData, schema, keys = [], from = '' }) {
   if (copy === false) return { no: 'key' };
   if (copy && (copy.schema.platform > schema.platform || copy.schema.project > schema.project)) return { no: 'newer' };
+  if (copy?.databases && !keys.includes(copy.databases)) return { no: 'databases' };
   const found = compare({ isl, copy, note, hasData });
   if (!found.no) return found; // an answer that was left written in .env counts only when there is a doubt
   if (from === 'here' && hasData) return { use: 'here' };
