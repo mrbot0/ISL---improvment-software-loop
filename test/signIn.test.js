@@ -183,7 +183,10 @@ test('the key of the app is not readable in the database, nor on another machine
 test('over https the cookie is never sent in the clear', async () => {
   const p = person();
   const flags = async (proto) => (await login(p, { proto })).headers.getSetCookie()[0];
-  assert.match(await flags('https'), /; Secure/);
-  assert.doesNotMatch(await flags('http'), /Secure/);
+  assert.match(await flags('https'), /^__Host-isl_session=.*Path=\/;.*; Secure/, 'a name that no neighbour can give');
+  assert.doesNotMatch(await flags('http'), /Secure|__Host/);
+  const [, token] = /=([^;]+)/.exec(await flags('http'));
+  const who = async (cookie, proto) => (await (await fetch(`${base}/api/auth/me`, { headers: { cookie, 'x-forwarded-proto': proto } })).json()).user?.email ?? null;
+  assert.deepEqual([await who(`isl_session=${token}`, 'http'), await who(`isl_session=${token}`, 'https'), await who(`isl_session=x; __Host-isl_session=${token}`, 'https')], [p.email, null, p.email]);
   assert.deepEqual([trustedProxies(''), trustedProxies('2'), trustedProxies('loopback, 10.0.0.0/8')], [false, 2, ['loopback', '10.0.0.0/8']]);
 });

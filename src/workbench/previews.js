@@ -12,7 +12,7 @@ import { isolationRequired } from '../sandbox/container.js';
 import { createSandbox, git, removeWorktree, revParse } from '../sandbox/worktree.js';
 import { buildInterface, filesOf, interfacesOf, pagesOf } from './looks.js';
 import { openDoor, outsideAddress } from './previewDoor.js';
-import { serverIn, startHere } from './startServer.js';
+import { openToNetwork, serverIn, startHere } from './startServer.js';
 
 /**
  * A CHANGE, RUNNING, WITH AN ADDRESS TO OPEN.
@@ -127,14 +127,16 @@ async function start(p) {
   if (app?.stop) p.app = app;
   if (gone()) return letGo(p);
 
-  const down = !app ? null : app.skipped ? app.detail : app.health.crashed ? `the server exited on boot (code ${app.health.exitCode})` : !app.health.ok ? 'the server started but never answered' : null;
+  const down = !app ? null : app.skipped ? app.detail : app.health.crashed ? `the server exited on boot (code ${app.health.exitCode})` : !app.health.ok ? 'the server started but never answered'
+    : await openToNetwork(app.port) ? 'the server listens for the whole network and not for this computer only, so anybody could reach it without the key: have it listen on the address in HOST' : null;
+  if (gone()) return letGo(p);
   if (ui?.why) return fail(p, ui.why, ui.output);
-  // With an interface there is something to open anyway, and it is said what is missing behind it.
-  if (down && !ui) return fail(p, down, app.output?.());
-  if (down) { p.app?.stop(); p.app = null; }
   // Pages in the main folder have the whole project around them: with a server, it is the server that knows what may be seen.
-  const files = page && page.dir === '.' && !page.built && app && !down ? null : ui?.files ?? null;
-  Object.assign(p, { state: 'open', files, port: down ? null : app?.port ?? null, note: down ?? app?.note ?? null, output: down ? app.output?.() ?? null : null, parts: [ui && 'interface', app && !down && 'server'].filter(Boolean), used: Date.now() });
+  const amongTheRest = page?.dir === '.' && !page.built && !!app;
+  // With an interface there is something to open anyway, and it is said what is missing behind it.
+  if (down && (!ui || amongTheRest)) return fail(p, down, app.output?.());
+  if (down) { p.app?.stop(); p.app = null; }
+  Object.assign(p, { state: 'open', files: amongTheRest ? null : ui?.files ?? null, port: down ? null : app?.port ?? null, note: down ?? app?.note ?? null, output: down ? app.output?.() ?? null : null, parts: [ui && 'interface', app && !down && 'server'].filter(Boolean), used: Date.now() });
   p.app?.died.then((code) => { if (p.state === 'open' && all.has(p.id)) fail(p, `the application stopped by itself (code ${code})`, p.app.output()); });
   tell(p);
 }

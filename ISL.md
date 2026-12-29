@@ -542,6 +542,8 @@ interface opens by itself and the page says what is missing.
 - It never receives the credentials of this computer. The address of a database is handed over by name with `ISL_PROJECT_ENV`, and then
   the preview **writes in it**: give it one made for this. A server that does not start without one is started once more as the boot
   check does (`NODE_ENV=test`, `SKIP_DB_CONNECT=true`), and the page says so
+- It listens on this computer only, whatever its code says: Node is made to, and a server that others on the network could reach without the key is not opened
+- Pages in the main folder of a project with a server open only together with it: by themselves, nobody would say which files may be seen
 - It is not possible with *Only isolated runs*: nobody can open what runs in a container without a network
 
 **Who may open it.** Whoever has the whole link: there is a key in it, which leaves the address at the first visit. To start one takes the right to
@@ -555,7 +557,7 @@ a server somewhere else: that part does not work in a preview.
 **From other computers.** `*.localhost` is always the computer of who opens it. To give the others an address, point a name with a
 star at the port of the previews and tell ISL: `ISL_PREVIEW_ADDRESS=https://*.preview.example.com`. The star is what keeps
 each preview apart from the others and from ISL: an address without it is refused. Better if the name is not of the same domain as ISL:
-a page can leave cookies for the whole domain it is in.
+a page can leave cookies for the whole domain it is in. The session of ISL cannot be one of them where ISL is reached over https (`__Host-`).
 
 ### 8.4 Trial attacks
 
@@ -580,7 +582,7 @@ test to write.
 - **Only what reads is tried**, until an administrator says otherwise: the copy is thrown away, a database it is connected to is not. What
   deletes is never tried
 - **In the runs**, when it is turned on: a run is stopped only by something critical or high that was not there in the commit it began from, and the
-  workbench agent gets two attempts to close it first
+  workbench agent gets two attempts to close it first. An application that could be attacked before the change and cannot after it has not passed either
 - It starts Node and Python servers, as the boot check does. It does not sign in, so what is behind a sign-in is not tried
 
 It is a first look, not a penetration test: that nothing gave way does not say that nothing will.

@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from '../config.js';
 import { projectRoots } from '../core/projectRoots.js';
 import { projectEnv } from '../core/projectEnv.js';
@@ -227,6 +229,21 @@ async function askHealth(base, paths) {
 /** Boot must not depend on real infrastructure being up. */
 export const BOOT_ENV = { NODE_ENV: 'test', SKIP_DB_CONNECT: 'true', PYTHONDONTWRITEBYTECODE: '1' };
 
+const ONLY_HERE = slashes(fileURLToPath(new URL('./onlyHere.cjs', import.meta.url)));
+/** What makes a server listen on this computer only: Node does it whatever the code says, the others when they ask. */
+export const hereOnly = (language) => (language === 'python' ? { HOST: '127.0.0.1' } : { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require "${ONLY_HERE}"`.trim() });
+
+const ofTheNetwork = () => Object.values(os.networkInterfaces()).flat().filter((a) => a && !a.internal && !a.scopeid).map((a) => a.address);
+/** Does another computer reach it too? Asked of every address this one has on a network. */
+export async function openToNetwork(port, addresses = ofTheNetwork()) {
+  const answers = (host) => new Promise((done) => {
+    const s = net.connect({ port, host, timeout: 700 });
+    const end = (yes) => { s.destroy(); done(yes); };
+    s.on('connect', () => end(true)); s.on('timeout', () => end(false)); s.on('error', () => end(false));
+  });
+  return (await Promise.all(addresses.map(answers))).includes(true);
+}
+
 const running = new Set();
 process.on('exit', () => { for (const child of running) try { child.kill('SIGKILL'); } catch { /* gone */ } });
 
@@ -240,7 +257,7 @@ export async function startHere(root, server, { paths = healthPaths(root, server
   const port = await freePort();
   const child = spawn(server.bin, server.language === 'python' ? pythonStart(root, server.dir, port).args : server.args, {
     cwd: path.join(root, server.dir),
-    env: projectEnv({ ...env, PORT: String(port) }),
+    env: projectEnv({ ...env, ...hereOnly(server.language), PORT: String(port) }),
     windowsHide: true,
   });
   running.add(child);

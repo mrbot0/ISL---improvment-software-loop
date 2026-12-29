@@ -1,11 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import path from 'node:path';
 import { server as serverCfg } from '../config.js';
 import { log } from '../logger.js';
-import { SESSION_COOKIE, parseCookies } from '../platform/authMiddleware.js';
+import { SESSION_COOKIES, parseCookies } from '../platform/authMiddleware.js';
 import { typeOf } from './looks.js';
 
 /**
@@ -23,6 +22,9 @@ const KEY = 'isl-key', COOKIE = 'isl-preview';
 const ALONE = "connect-src 'self'; form-action 'self'; frame-src 'self'; object-src 'none'";
 const NOT_PASSED = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'te', 'trailer', 'strict-transport-security', 'clear-site-data']);
 
+const OURS = new Set([COOKIE, ...SESSION_COOKIES]);
+const nameOf = (part) => part.split('=')[0].trim();
+
 const same = (a, b) => { const [x, y] = [a, b].map((s) => crypto.createHash('sha256').update(String(s)).digest()); return crypto.timingSafeEqual(x, y); };
 const idOf = (req) => String(req.headers.host || '').split(':')[0].split('.')[0].toLowerCase();
 const mayEnter = (req, p) => same(parseCookies(req.headers.cookie)[COOKIE] ?? '', p.key);
@@ -33,7 +35,7 @@ function passed(raw) {
   for (let i = 0; i < raw.length; i += 2) {
     const name = raw[i].toLowerCase();
     if (name === 'cookie') {
-      const rest = raw[i + 1].split(';').map((c) => c.trim()).filter((c) => c && ![COOKIE, SESSION_COOKIE].includes(c.split('=')[0].trim()));
+      const rest = raw[i + 1].split(';').map((c) => c.trim()).filter((c) => c && !OURS.has(nameOf(c)));
       if (rest.length) out.push(raw[i], rest.join('; '));
     } else out.push(raw[i], raw[i + 1]);
   }
@@ -42,7 +44,8 @@ function passed(raw) {
 /** What it answers: its cookies stay on its own address. */
 function given(headers) {
   const out = Object.fromEntries(Object.entries(headers).filter(([k]) => !NOT_PASSED.has(k)));
-  if (out['set-cookie']) out['set-cookie'] = [out['set-cookie']].flat().map((c) => c.replace(/;\s*domain=[^;]*/gi, ''));
+  // Taken apart as a browser does: ` Domain =x` is a domain for it too.
+  if (out['set-cookie']) out['set-cookie'] = [out['set-cookie']].flat().map((c) => c.split(';')).filter(([pair]) => !OURS.has(nameOf(pair))).map(([pair, ...more]) => [pair, ...more.filter((a) => nameOf(a).toLowerCase() !== 'domain')].join(';'));
   out['content-security-policy'] = [headers['content-security-policy'], ALONE].flat().filter(Boolean);
   out['x-robots-tag'] = 'noindex';
   return out;
@@ -102,16 +105,20 @@ function passOpen(req, socket, head, find) {
   const p = find(idOf(req));
   if (!p?.port || !mayEnter(req, p)) { socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n'); return; }
   p.used = Date.now();
-  const up = net.connect(p.port, '127.0.0.1', () => {
-    const h = passed(req.rawHeaders);
-    let text = `${req.method} ${req.url} HTTP/1.1\r\n`;
-    for (let i = 0; i < h.length; i += 2) text += `${h[i]}: ${h[i + 1]}\r\n`;
-    up.write(`${text}\r\n`);
-    if (head.length) up.write(head);
-    up.pipe(socket); socket.pipe(up);
+  const up = http.request({ host: '127.0.0.1', port: p.port, method: req.method, path: req.url, headers: passed(req.rawHeaders), setHost: false, agent: false });
+  // The answer that opens it can set a cookie as any other can.
+  const say = (r, more) => socket.write(`HTTP/1.1 ${r.statusCode} ${r.statusMessage}\r\n${Object.entries({ ...given(r.headers), ...more }).flatMap(([k, v]) => [v].flat().map((x) => `${k}: ${x}\r\n`)).join('')}\r\n`, 'latin1');
+  up.on('upgrade', (r, other, first) => {
+    say(r, { connection: 'Upgrade', upgrade: r.headers.upgrade });
+    if (first.length) socket.write(first);
+    if (head.length) other.write(head);
+    other.pipe(socket); socket.pipe(other);
+    for (const [one, two] of [[other, socket], [socket, other]]) { one.on('error', () => two.destroy()); one.on('close', () => two.destroy()); }
   });
+  up.on('response', (r) => { say(r, { connection: 'close' }); r.on('error', () => socket.destroy()).pipe(socket); });
   up.on('error', () => socket.destroy()); socket.on('error', () => up.destroy());
-  up.on('close', () => socket.destroy()); socket.on('close', () => up.destroy());
+  socket.on('close', () => up.destroy());
+  up.end();
 }
 
 /**

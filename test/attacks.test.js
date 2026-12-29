@@ -43,6 +43,7 @@ app.get('/admin/users', (req, res) => json(res, 200, [{ mail: 'a' }]));
 app.get('/profile', (req, res) => json(res, 200, { me: 1 }, { 'access-control-allow-origin': req.headers.origin || '*', 'access-control-allow-credentials': 'true' }));
 app.get('/size', (req, res) => { const n = req.query.id; if (n && n.includes("'")) throw Object.assign(new Error('x'), { stops: true }); json(res, 200, {}); });
 app.post('/orders', (req, res) => json(res, 200, { made: JSON.parse(req.text).a }));
+${['/users/deleteAll', '/purge_cache', '/HTTPReset', '/items/removed', '/api/sendMail'].map((p) => `app.get('${p}', () => process.exit(9));`).join('\n')}
 `;
 const STRONG = `${ROUTER}
 const SAFE = { 'content-security-policy': "default-src 'self'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' };
@@ -84,6 +85,7 @@ test('each way in is found where it is, and what was closed is not', async () =>
     'cookie-script session', 'cookie-site session', 'database /quiet', 'database /rows', 'database /told', 'file-read /download', 'framed /', 'no-policy /', 'no-sniff /', 'open-door /admin/users',
     'other-site /profile', 'redirect /go', 'says-what /', 'script /found-by-link', 'stops /size',
   ]);
+  // Those that delete or send stop it when they are asked for, so they would be in the list.
   assert.ok(seen(first).includes('fails /number'), 'an error that has nothing to do with a database');
   assert.ok(seen(first).includes('inside /rows'), 'the trace of an error is in the answer');
   const how = Object.fromEntries(first.findings.map((f) => [`${f.kind} ${f.where}`, f.seen]));
@@ -115,6 +117,15 @@ test('a run is stopped by what it opened, not by what was there', async () => {
   const old = await A.checkAttacks(at(weak), { iterationId: 1, baseCommit: weak, files: ['server/index.js'] });
   assert.equal(old.ok, true, old.detail);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM attacks WHERE iteration_id = 1').get().n, 1, 'one record for each run');
+
+  const mute = commit('process.exit(1);');
+  const gone = await A.checkAttacks(at(mute), { iterationId: 2, baseCommit: strong, files: ['server/index.js'] });
+  assert.equal(gone.ok, false, 'what cannot be tried any more has not passed');
+  assert.match(gone.detail, /now it cannot: the server could not be started/);
+  assert.equal((await A.checkAttacks(at(mute), { iterationId: 2, baseCommit: mute, files: ['server/index.js'] })).skipped, true, 'it was so already');
+  const alone = await A.checkAttacks(at(weak), { iterationId: 2, baseCommit: mute, files: ['server/index.js'] });
+  assert.match(alone.detail, /nobody can say whether this change did it/);
+  assert.equal(alone.skipped, undefined);
 });
 
 test('a person asks for it, and what was found becomes work once', async () => {

@@ -102,8 +102,11 @@ export async function attack(spec, load) {
     /* What is there: the addresses in the code, and those the pages lead to. */
     const seen = new Set(), queue = [];
     // An address that is asked with GET and does something all the same is one that writes.
-    const DOES = /\b(send|sync|import|migrate|seed|run|trigger|unsubscribe|cancel|refund|charge)\b/i, NEVER = /\b(delete|remove|destroy|drop|purge|clear|reset|truncate|wipe|shutdown|restart|kill|quit|exit|log-?out|sign-?out)\b/i;
-    const add = (method, p) => { const k = `${method} ${p}`; if (!seen.has(k) && seen.size < 300 && !NEVER.test(p.replace(/_/g, '-')) && (spec.writes || !DOES.test(p.replace(/_/g, '-')))) { seen.add(k); queue.push({ method, path: p }); } };
+    const DOES = /\b(send|sync|import|migrate|seed|run|trigger|unsubscribe|cancel|refund|charge|pay|save|create|update|approve|publish|execute|generate)\b/i;
+    const NEVER = /\b(delet|remov|destroy|drop|purg|clear|clean|eras|reset|truncat|wip(e|ing)|flush|uninstall|revok|shut-?down|reboot|restart|stop|kill|quit|exit|terminat|log-?(out|off)|sign-?out)/i;
+    // By the words, however they are joined, and what cannot be undone by how a word begins: /deleteAll, /purge_cache, /HTTPReset.
+    const words = (p) => p.replace(/([a-z\d])([A-Z])|([A-Z])(?=[A-Z][a-z])/g, '$1$3-$2').replace(/_/g, '-');
+    const add = (method, p) => { const k = `${method} ${p}`, w = words(p); if (!seen.has(k) && seen.size < 300 && !NEVER.test(w) && (spec.writes || !DOES.test(w))) { seen.add(k); queue.push({ method, path: p }); } };
     for (const p of ['/', ...spec.paths]) add('GET', p);
     for (const r of spec.routes) add(r.method === 'ANY' || r.method === 'ALL' ? 'GET' : r.method, r.path);
     const reads = [], writes = [];

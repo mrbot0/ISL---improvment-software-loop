@@ -14,17 +14,19 @@ const config = await import('../src/config.js');
 const { setIsolationRequired } = await import('../src/sandbox/container.js');
 const { outsideAddress } = await import('../src/workbench/previewDoor.js');
 const P = await import('../src/workbench/previews.js');
+const { openToNetwork } = await import('../src/workbench/startServer.js');
 
 const SERVER = `const http = require('node:http'); const crypto = require('node:crypto');
 const s = http.createServer((req, res) => {
   if (req.url === '/api/stop') { res.end('bye'); setTimeout(() => process.exit(3), 50); return; }
-  if (req.url === '/api/seen') { res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': ['a=1; Domain=localhost; Path=/', 'b=2'], 'strict-transport-security': 'max-age=9' }); res.end(JSON.stringify(req.headers)); return; }
+  if (req.url === '/api/seen') { res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': ['a=1; Domain=localhost; Path=/', 'b=2;\tDOMAIN =localhost; Secure', 'isl_session=mine; Path=/', 'isl-preview=mine'], 'strict-transport-security': 'max-age=9' }); res.end(JSON.stringify(req.headers)); return; }
   if (req.url === '/made-here') { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<p>by the server</p>'); return; }
+  if (req.url === '/api/where') { res.end(s.address().address); return; }
   if (req.url === '/orders') { res.writeHead(200, { 'content-type': 'application/json' }); res.end('[]'); return; }
   res.writeHead(req.url === '/health' ? 200 : 404).end();
 });
-s.on('upgrade', (req, socket) => { socket.write('HTTP/1.1 101 Switching Protocols\\r\\nupgrade: x\\r\\nconnection: upgrade\\r\\n\\r\\n'); socket.on('data', (b) => socket.write('back ' + b)); });
-s.listen(process.env.PORT, '127.0.0.1');
+s.on('upgrade', (req, socket) => { socket.write('HTTP/1.1 101 Switching Protocols\\r\\nupgrade: x\\r\\nset-cookie: c=3; domain=localhost; Path=/\\r\\nconnection: upgrade\\r\\n\\r\\n'); socket.on('data', (b) => socket.write('back ' + b)); });
+s.listen(process.env.PORT, '0.0.0.0');
 `;
 let dir, repo, whole, broken, nothing, wantsData;
 const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', ...a], { cwd: repo, encoding: 'utf8' }).trim();
@@ -81,7 +83,8 @@ test('a commit runs with its interface and its server, behind a link', async () 
   const seen = await get(at('/api/seen'), as);
   const got = JSON.parse(seen.text);
   assert.deepEqual([got.cookie, got.host], ['mine=1', link.host], 'what is of ISL stays with ISL');
-  assert.deepEqual(seen.headers['set-cookie'], ['a=1; Path=/', 'b=2']);
+  assert.deepEqual(seen.headers['set-cookie'], ['a=1; Path=/', 'b=2; Secure']);
+  assert.equal((await get(at('/api/where'), as)).text, '127.0.0.1', 'its code asks for the whole network');
   assert.match(String(seen.headers['content-security-policy']), /connect-src 'self'/);
   assert.equal(seen.headers['strict-transport-security'], undefined);
 
@@ -89,7 +92,9 @@ test('a commit runs with its interface and its server, behind a link', async () 
     const s = net.connect(Number(link.port), '127.0.0.1', () => s.write(`GET /live HTTP/1.1\r\nhost: ${link.host}\r\nconnection: Upgrade\r\nupgrade: x\r\ncookie: ${c}\r\n\r\n`));
     let text = ''; s.on('data', (b) => { text += b; if (/101/.test(text) && !/back/.test(text)) s.write('hello'); if (/back hello|403/.test(text)) { s.destroy(); ok(text); } }); s.on('error', no);
   });
-  assert.match(await talk(cookie), /back hello/);
+  const opened = await talk(cookie);
+  assert.match(opened, /back hello/);
+  assert.match(opened, /set-cookie: c=3; Path=\/\r\n/);
   assert.match(await talk('none=1'), /403 Forbidden/);
 
   await get(at('/api/stop'), as);
@@ -107,8 +112,12 @@ test('pages in the main folder do not take the project out with them', async () 
   const { origin } = new URL(p.url), cookie = (await get(p.url)).headers['set-cookie'][0].split(';')[0];
   const status = async (rel) => (await get(`${origin}${rel}`, { cookie })).status;
   assert.deepEqual(await Promise.all(['/', '/style.css', '/notes.md', '/data.json', '/.env.example', '/tools/make.js', '/x/..%2ftools/make.js', '/tools%5cmake.js', '/x%5c..%5ctools%5cmake.js', '/TOOLS/make.js', '/.ENV.example'].map(status)), [200, 200, ...Array(9).fill(404)]);
-  git('checkout', '-q', 'main');
   await P.closePreview(p.id, { by });
+  write('package.json', '{"name":"s","main":"server.js","scripts":{"start":"node server.js"}}'); write('server.js', 'process.exit(1); // private');
+  const down = await ready((await P.openPreview({ commit: commit('its server is gone'), by })).id);
+  assert.deepEqual([down.state, down.url], ['failed', null], 'without its server nobody says which files may be seen');
+  assert.match(down.why, /exited on boot/);
+  git('checkout', '-q', 'main');
 });
 
 test('what does not start says why, and an interface opens without its server', async () => {
@@ -143,6 +152,13 @@ test('it goes when nobody uses it, and leaves nothing behind', async () => {
   assert.deepEqual(P.previewsNow().previews, [], 'closed before it was ready');
   await P.closePreviews(); // it waits for those that are putting things away
   assert.equal(git('worktree', 'list').split('\n').length, 1);
+});
+
+test('a server that others can reach too is noticed', async () => {
+  const s = net.createServer().listen(0, '127.0.0.1');
+  await new Promise((r) => { s.once('listening', r); });
+  assert.deepEqual([await openToNetwork(s.address().port, ['127.0.0.1']), await openToNetwork(s.address().port, []), await openToNetwork(s.address().port)], [true, false, false]);
+  s.close();
 });
 
 test('the name of the company has a place for the name of the preview', () => {

@@ -15,7 +15,7 @@ import { runVerification } from '../sandbox/container.js';
 import { createSandbox, removeWorktree, revParse, run } from '../sandbox/worktree.js';
 import { attack } from './attackDriver.js';
 import { INTERFACE } from './looks.js';
-import { BOOT_ENV, freePort, healthPaths, pythonStart, serverIn } from './startServer.js';
+import { BOOT_ENV, freePort, healthPaths, hereOnly, pythonStart, serverIn } from './startServer.js';
 
 /**
  * TRIAL ATTACKS ON THE APPLICATION WHILE IT RUNS.
@@ -121,7 +121,8 @@ const longLine = (file) => { try { return fs.readFileSync(file, 'utf8').split(/\
 
 /**
  * Attack a copy of the project.
- * @returns {Promise<{why: string} | {findings: object[], tried: number, live: number, left: number, isolated: boolean}>}
+ * `itself`: the reason is in the application, and not in this machine or in the rules.
+ * @returns {Promise<{why: string, itself?: boolean} | {findings: object[], tried: number, live: number, left: number, isolated: boolean}>}
  */
 export async function attackCopy(root, { writes = attacksMode().writes, forMs = 45_000 } = {}) {
   const server = serverIn(root);
@@ -142,12 +143,12 @@ export async function attackCopy(root, { writes = attacksMode().writes, forMs = 
   const r = await runVerification({
     worktree: root, projectDir: server.dir, language: server.language, timeoutMs: 150_000, command: 'node',
     args: order('inside', { cwd: server.dir === '.' ? '/work' : `/work/${server.dir}`, bin: python ? 'python3' : 'node', args: args(4173), port: 4173 }),
-    here: async () => { const port = await freePort(); return run(process.execPath, order('here', { cwd, bin: server.bin, args: args(port), port }), { cwd, timeoutMs: 150_000 }); },
+    here: async () => { const port = await freePort(); return run(process.execPath, order('here', { cwd, env: { ...BOOT_ENV, ...hereOnly(server.language) }, bin: server.bin, args: args(port), port }), { cwd, timeoutMs: 150_000 }); },
   }, run).finally(() => { for (const f of written) fs.rmSync(f, { force: true }); });
   if (r.refused) return { why: whyNotRun(r, 'the server') };
   let got;
-  try { got = JSON.parse(String(r.output || '').trim().split('\n').at(-1)); } catch { return { why: 'the attack ended without an answer' }; }
-  if (got.error && !got.tried) return { why: got.error === 'it does not start' || got.error === 'it never answered' ? `the server could not be started: ${got.error}` : got.error };
+  try { got = JSON.parse(String(r.output || '').trim().split('\n').at(-1)); } catch { return { why: 'the attack ended without an answer', itself: true }; }
+  if (got.error && !got.tried) return { why: got.error === 'it does not start' || got.error === 'it never answered' ? `the server could not be started: ${got.error}` : got.error, itself: true };
   const findings = got.found.filter((f) => KINDS[f.kind]).sort((a, b) => WEIGHT[KINDS[a.kind][0]] - WEIGHT[KINDS[b.kind][0]]);
   return { findings, tried: got.tried, live: got.live, left: got.left, writes, isolated: !!r.isolated };
 }
@@ -185,19 +186,24 @@ export async function checkAttacks(root, { iterationId, baseCommit, files, signa
   const none = (detail) => ({ ok: true, skipped: true, detail });
   if (!attacksMode().runs) return null;
   if (files && !files.some((f) => SERVES.test(f) && !INTERFACE.test(f) && !isTestPath(f))) return none('the change does not touch the server');
-  const after = await attackCopy(root);
+  const look = async () => { const r = await attackCopy(root); if (signal?.aborted) throw new Error('interrupted'); return r; };
+  let after = await look();
+  // A machine that is busy can do this too: it is asked twice before it is held against the change.
+  if (after.itself) after = await look();
+  if (after.why && !after.itself) return none(after.why);
+  const before = baseCommit ? await attackCommit(baseCommit).catch((e) => { lg.warn(e.message); return { why: e.message }; }) : { why: 'there is no commit to compare it with' };
   if (signal?.aborted) throw new Error('interrupted');
-  if (after.why) return none(after.why);
-  const before = baseCommit ? await attackCommit(baseCommit).catch((e) => { lg.warn(e.message); return null; }) : null;
-  if (signal?.aborted) throw new Error('interrupted');
+  // What cannot be tried any more has not passed: it would be the easiest way through.
+  if (after.why) return before.why ? none(after.why) : { ok: false, detail: `before this change the application could be attacked, and now it cannot: ${after.why}` };
   if (iterationId != null) { db.prepare('DELETE FROM attacks WHERE iteration_id = ?').run(iterationId); keep(after, { iterationId }); }
-  const had = new Set((before?.findings ?? []).map(keyOf));
-  // With nothing to compare it with, nobody can say that this change did it.
-  const added = before && !before.why ? after.findings.filter((f) => !had.has(keyOf(f))).map(told) : [];
+  const had = new Set((before.findings ?? []).map(keyOf));
+  const added = after.findings.filter((f) => !had.has(keyOf(f))).map(told);
   const bad = added.filter((f) => WEIGHT[f.severity] <= WEIGHT.high);
   const lines = added.map((f) => `${f.what}: ${f.where} (${f.seen}). ${f.how}`).join('\n');
+  // With nothing to compare it with, nobody can say that this change did it. That is not the same as having passed.
+  if (before.why) return { ok: true, ...(bad.length ? {} : { skipped: true }), detail: bad.length ? `the application gives way in ${bad.length} places, and nobody can say whether this change did it: the commit before could not be attacked` : 'there is nothing to compare it with: the commit before could not be attacked', ...(lines ? { output: lines } : {}) };
   if (bad.length) return { ok: false, detail: `the running application gives way where it did not before: ${bad.slice(0, 3).map((f) => `${f.kind} ${f.where}`).join(', ')}`, output: lines };
-  return { ok: true, detail: `${after.tried} attacks tried, nothing that weighs is new`, ...(lines ? { output: lines } : {}) };
+  return { ok: true, detail: after.left ? `${after.tried} attacks tried, nothing that weighs is new, and there was no time for ${after.left} addresses` : `${after.tried} attacks tried, nothing that weighs is new`, ...(lines ? { output: lines } : {}) };
 }
 
 /* ------------------------------------ for a person ------------------------------------ */

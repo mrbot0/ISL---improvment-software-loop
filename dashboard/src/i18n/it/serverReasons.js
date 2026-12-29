@@ -503,4 +503,10 @@ export default {
   'It answers to TRACE, which repeats what the browser sent': 'Risponde a TRACE, che ripete quello che il browser ha mandato',
   'Refuse the methods the application does not use.': 'Rifiuta i metodi che l’applicazione non usa.',
   'it starts only the way the tests start it, so what needs a database may not work': 'parte solo come la fanno partire i test, quindi quello che ha bisogno di un database può non funzionare',
+  'the server listens for the whole network and not for this computer only, so anybody could reach it without the key: have it listen on the address in HOST': 'il server ascolta per tutta la rete e non solo per questo computer, quindi chiunque potrebbe raggiungerlo senza la chiave: fallo ascoltare sull’indirizzo in HOST',
+  'before this change the application could be attacked, and now it cannot: {0}': 'prima di questa modifica l’applicazione si poteva attaccare, ora no: {0}',
+  'there is no commit to compare it with': 'non c’è un commit con cui confrontarlo',
+  'the application gives way in {0} places, and nobody can say whether this change did it: the commit before could not be attacked': 'l’applicazione cede in {0} punti, e nessuno può dire se è stata questa modifica: il commit di prima non si è potuto attaccare',
+  'there is nothing to compare it with: the commit before could not be attacked': 'non c’è niente con cui confrontarlo: il commit di prima non si è potuto attaccare',
+  '{0} attacks tried, nothing that weighs is new, and there was no time for {1} addresses': '{0} attacchi provati, niente di grave è nuovo, e per {1} indirizzi non c’è stato tempo',
 };
