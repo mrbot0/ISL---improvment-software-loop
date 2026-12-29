@@ -7,7 +7,7 @@ const CSV = 'text/csv;charset=utf-8';
 const LINK = 'inline-flex min-w-6 items-center justify-center gap-1 rounded text-note text-slate-500 hover:text-slate-200';
 
 /** The two ways of taking a chart away: the picture for a slide, the figures for a spreadsheet. */
-export function SaveChart({ chart, colourOf }) {
+export function SaveChart({ chart, colourOf, children }) {
   const toast = useToast();
   const name = chart.title || tr('Chart');
   const image = async () => {
@@ -15,12 +15,13 @@ export function SaveChart({ chart, colourOf }) {
   };
   const figures = () => {
     const rows = chart.kind === 'lines'
-      ? [['', ...chart.series.map((s) => s.label || s.key)], ...chart.rows.map((r, i) => [r.ts ? new Date(r.ts).toISOString() : r.id ?? i + 1, ...chart.series.map((s) => r[s.key] ?? '')])]
+      ? [['', ...chart.series.map((s) => s.label || s.key)], ...chart.rows.map((r, i) => [chart.called(r, i), ...chart.series.map((s) => r[s.key] ?? '')])]
       : [['', ''], ...chart.rows.map((r) => [r.label, r.value])];
     saveFile(fileName(name, 'csv'), toCsv(rows), CSV);
   };
   return (
-    <div className="mt-1.5 flex justify-end gap-3">
+    <div className="ml-auto mt-1.5 flex justify-end gap-3">
+      {children}
       <button type="button" className={LINK} onClick={image} aria-label={tr('Save "{name}" as an image', { name })}><Icon name="download" /> {tr('Image')}</button>
       <button type="button" className={LINK} onClick={figures} aria-label={tr('Save "{name}" as CSV', { name })}>CSV</button>
     </div>

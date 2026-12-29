@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useFilter } from '../filters.js';
+import { addDays, dayStart, stretch } from '../components/period.js';
 import { runsToday } from '../runsToday.js';
 import { RunEstimate } from '../runEstimate.jsx';
 import { useResource } from '../hooks.js';
@@ -27,8 +28,11 @@ export default function Iterations({ openId = null, onNavigate, iteration, contr
   // `/api/state` carries the last 15 runs so the shell can draw at once. Counting and filtering need the
   // history, which only this page fetches.
   const [pages, setPages] = useState(1);
-  const deep = useResource(`iterations:${pages}`, () => pagesOf(api.iterations, pages, 250), { interval: SAFETY_NET_MS, keep: true });
-  const runs = deep.data?.rows.length ? deep.data.rows : iteration?.recent || [];
+  // `?on=2026-12-03`: the runs that ended that day, for who pressed a point of a chart.
+  const [on, setOn] = useFilter('on');
+  const day = /^\d{4}-\d\d-\d\d$/.test(on) ? { from: dayStart(on), to: addDays(dayStart(on), 1) } : null;
+  const deep = useResource(`iterations:${day ? on : pages}`, () => pagesOf((limit, before) => api.iterations(limit, before, day), pages, 250), { interval: SAFETY_NET_MS, keep: !day });
+  const runs = day ? deep.data?.rows || [] : deep.data?.rows.length ? deep.data.rows : iteration?.recent || [];
   const [selected, setSelected] = useState(openId);
   // `#/iterations/206` is the address of one run: a notification opens it, and it can be sent to somebody.
   useEffect(() => { if (openId != null) setSelected(openId); }, [openId]);
@@ -70,7 +74,7 @@ export default function Iterations({ openId = null, onNavigate, iteration, contr
         <Stale {...deep} />
         <Pipeline control={control} actions={actions} toast={toast} />
         <Restartable runs={control?.restartable || []} busy={restarting || control?.running} onOpen={open} onRestart={restart} />
-        <RunHistory runs={runs} shown={shown} filter={filter} onFilter={setFilter} selected={current} onSelect={open} after={<Older end={deep.data?.end ?? true} loading={deep.loading} onMore={() => setPages(pages + 1)} />} />
+        <RunHistory runs={runs} shown={shown} day={day && stretch(day.from, day.to)} loading={deep.loading} onAnyDay={() => { setOn(''); setPages(1); }} filter={filter} onFilter={setFilter} selected={current} onSelect={open} after={<Older end={deep.data?.end ?? true} loading={deep.loading} onMore={() => setPages(pages + 1)} />} />
       </div>
 
       <div className={`card min-h-0 overflow-hidden ${kept ? '' : 'hidden lg:block'}`}>

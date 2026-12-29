@@ -9,7 +9,9 @@ import { HEALTH_PARTS, Panel, TONE_TEXT, num, tone, when } from '../components/m
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader, Pill, Skeleton } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
-import Period, { usePeriod } from '../components/Period.jsx';
+import Period from '../components/Period.jsx';
+import { usePeriod } from '../components/period.js';
+import { openRunsOf, shiftedOnto, useMoments } from '../components/charts/moments.js';
 import { t as tr } from '../i18n.js';
 
 const BAR = { good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad', slate: 'bg-slate-500' };
@@ -34,13 +36,13 @@ const ACTION = { 'add tests': 'Add tests', 'refactor / split': 'Split it', harde
  * and sharing it once blanked this page.
  */
 export default function Health({ toast }) {
-  const [days] = usePeriod();
-  const res = useResource(`health-index:${days}`, () => api.healthIndex(days), { interval: SAFETY_NET_MS, keep: true });
+  const [period] = usePeriod();
+  const res = useResource(`health-index:${period.key}`, () => api.healthIndex(period.query), { interval: SAFETY_NET_MS, keep: true });
   return (
     <div className="page">
-      <PageHeader title={tr('Codebase health')} subtitle={tr('A score out of 100, worked out from the files and not from an opinion.')}><Period /></PageHeader>
+      <PageHeader title={tr('Codebase health')} subtitle={tr('A score out of 100, worked out from the files and not from an opinion.')}><Period compared /></PageHeader>
       <Resource {...res} rows={4} isEmpty={(h) => !h?.components}>
-        {(h) => <Score h={h} />}
+        {(h) => <Score h={h} period={period} />}
       </Resource>
       <ProjectMap />
       <Coverage toast={toast} />
@@ -50,16 +52,19 @@ export default function Health({ toast }) {
   );
 }
 
-function Score({ h }) {
+function Score({ h, period }) {
+  const moments = useMoments(period);
   const trend = h.trend || [];
+  const past = period.to <= Date.now(); // a period that is over is judged by how it ended
+  const score = past ? h.end : h.score;
   const f = h.facts || {};
   const since = trend.length ? day(trend[0].ts) : '';
   return (
     <div className="grid gap-4 md:grid-cols-[220px_1fr]">
       <section className="card-main flex flex-col justify-center p-4 text-center" aria-label={tr('Health score')}>
-        <div className={`font-display text-display leading-none tabular-nums ${TONE_TEXT[tone(h.score)]}`}>{h.score}</div>
-        <div className="mt-1 text-body text-slate-500">{tr('out of 100')}</div>
-        <p className="mt-3 text-body text-slate-400">{trendSentence(h.delta, since)}</p>
+        <div className={`font-display text-display leading-none tabular-nums ${TONE_TEXT[tone(score)]}`}>{score ?? '—'}</div>
+        <div className="mt-1 text-body text-slate-500">{!past ? tr('out of 100') : score == null ? tr('not measured in this period') : tr('out of 100, on {date}', { date: day(trend.at(-1).ts) })}</div>
+        {(trend.length > 0 || !past) && <p className="mt-3 text-body text-slate-400">{trendSentence(h.delta, since)}</p>}
       </section>
 
       <Panel title={tr('What it is made of')}>
@@ -84,7 +89,7 @@ function Score({ h }) {
 
       <Panel title={tr('How it moved')} className="md:col-span-2">
         {trend.length > 1
-          ? <AreaChart label={tr('Health score over time')} data={trend} series={[{ key: 'score', accent: tone(h.score), label: tr('Health') }]} max={100} height={110} ends={[since, day(trend.at(-1).ts)]} />
+          ? <AreaChart label={tr('Health score over time')} data={trend} series={[{ key: 'score', accent: 'info', label: tr('Health') }]} max={100} at={(d) => day(d.ts)} span={{ from: period.from, to: period.end }} before={shiftedOnto(period, h.before)} goal={h.goal == null ? null : { value: h.goal, label: tr('Objective') }} marks={moments} onPoint={openRunsOf} pointHint={tr('Press to see the runs of that day')} />
           : <p className="text-body text-slate-500">{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</p>}
       </Panel>
     </div>

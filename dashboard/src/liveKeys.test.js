@@ -53,7 +53,7 @@ describe('event → resource mapping', () => {
   });
 
   it('refreshes only resources that some view reads', () => {
-    const files = fs.readdirSync(__dirname, { recursive: true }).filter((f) => /\.jsx$/.test(f) && !f.includes('.test.'));
+    const files = fs.readdirSync(__dirname, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !f.includes('.test.'));
     const code = files.map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
     const read = [...code.matchAll(/useResource\(\s*[`']([^`'$]*)/g)].map((m) => m[1]);
     const keys = new Set(Object.values({ ...EVENT_KEYS, ...MANAGER_KEYS }).flat().filter((k) => k !== '*'));

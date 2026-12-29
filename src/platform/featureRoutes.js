@@ -68,6 +68,7 @@ import { generateChangelog } from '../iteration/changelog.js';
 import { listReviewQueue, decideReview, reviewStats } from '../core/reviewQueue.js';
 import { can, roleFor } from './rbac.js';
 import { audit } from './platformDb.js';
+import { periodAsked } from './limits.js';
 import { ACTIVE_PROJECT_ID } from '../config.js';
 import { trustLedger } from '../core/trust.js';
 import { dutyFor, giveReview, setReviewDuty } from './reviewDuty.js';
@@ -254,10 +255,9 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
 
   // Digest: a plain-language "what improved" summary over a time window (default 24h).
   app.get('/api/digest', wrap((req, res) => {
-    const hours = Math.min(24 * 90, Math.max(1, Number(req.query?.hours) || 24));
-    const from = Number(req.query?.since);
-    const since = Number.isFinite(from) && from > 0 ? Math.max(from, Date.now() - 90 * 86_400_000) : undefined;
-    res.json(buildDigest({ hours: since ? Math.max(1, Math.round((Date.now() - since) / 3_600_000)) : hours, since }));
+    const hours = Math.min(24 * 366, Math.max(1, Number(req.query?.hours) || 24));
+    const during = periodAsked({ from: req.query?.since, ...req.query });
+    res.json(buildDigest({ ...during, hours: during ? Math.max(1, Math.round((during.until - during.since) / 3_600_000)) : hours, before: true }));
   }));
 
   // Knowledge index: BM25 retrieval over code symbols + shared memory — grounded search for the
@@ -554,7 +554,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
   // `recent`, not `deployments` — the metrics object already has a `deployments` COUNT, and
   // spreading a list over it would silently turn a number into an array for every reader.
   app.get('/api/dora', wrap((req, res) => res.json({
-    ...doraMetrics({ days: Math.min(365, Math.max(1, Number(req.query?.days) || 30)) }),
+    ...doraMetrics(periodAsked(req.query, { usual: 30 })),
     recent: listDeployments(25),
   })));
   app.post('/api/dora/check', wrap(async (_req, res) => res.json(await checkBakeWindows({ again: true }))));
@@ -617,8 +617,7 @@ export function mountFeatureRoutes(app, { reanalyzeManagers } = {}) {
     res.json({ config, effective: effectiveModels() });
   }));
   app.get('/api/models/compare', wrap((req, res) => {
-    const days = Math.min(365, Math.max(1, Math.floor(Number(req.query?.days)) || 30));
-    res.json(compareModels({ days }));
+    res.json(compareModels(periodAsked(req.query, { usual: 30 })));
   }));
   // The same exercises for every model, with a mark.
   app.get('/api/models/bench', wrap((_req, res) => res.json(benchBoard())));

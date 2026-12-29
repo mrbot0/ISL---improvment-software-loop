@@ -7,11 +7,23 @@ export function listLimit(value, usual, most = 500) {
   return Number.isFinite(n) && n > 0 ? Math.min(n, most) : usual;
 }
 
-/** The moment a period of so many days began, or null when the request does not name one. */
-export function sinceDays(value, most = 365) {
-  const days = Math.floor(Number(value));
-  return Number.isFinite(days) && days > 0 ? Date.now() - Math.min(days, most) * 86_400_000 : null;
+const DAY = 86_400_000;
+const LONGEST = 366 * DAY;
+
+/**
+ * The stretch of time a request asks about: `from` and `to`, two moments, or the last so many `days`. When it names none it
+ * is the usual one, or null. The days of a person begin at their midnight, so the moments leave from the page.
+ */
+export function periodAsked(query = {}, { usual = null, now = Date.now() } = {}) {
+  const whole = (v) => { const n = Math.floor(Number(v)); return Number.isSafeInteger(n) && n > 0 ? n : null; };
+  const until = Math.min(whole(query.to) ?? now, now);
+  const since = whole(query.from) ?? (whole(query.days) && until - whole(query.days) * DAY);
+  if (since && since < until) return { since: Math.max(since, until - LONGEST), until };
+  return usual && { since: now - usual * DAY, until: now };
 }
+
+/** As much time, just before: what a period is compared with. */
+export const periodBefore = ({ since, until }) => ({ since: since - (until - since), until: since });
 
 /** What a request asks of a list that comes in pages: from where, how many, and with which filters. */
 export const pageAsked = (query = {}) => ({ before: listBefore(query.before), limit: listLimit(query.limit, 100, 1000), query });

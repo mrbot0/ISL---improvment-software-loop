@@ -1,5 +1,6 @@
-import { sinceDays } from '../limits.js';
-import { healthReport, recordHealthSnapshot } from '../../iteration/healthIndex.js';
+import { periodAsked, periodBefore } from '../limits.js';
+import { healthGoal } from '../../iteration/goal.js';
+import { healthReport, healthTrend, recordHealthSnapshot } from '../../iteration/healthIndex.js';
 import { scanStructure, seedStructuralBacklog } from '../../iteration/structuralScan.js';
 import { scanCoverage, seedCoverageBacklog } from '../../iteration/coverageScan.js';
 import { runCoverage, lastCoverage, lastCoverageError, coverageIsStale } from '../../iteration/coverageRun.js';
@@ -42,7 +43,10 @@ function inProject(file) {
  */
 export function mountCodeIntelRoutes(app, { wrap }) {
   // Codebase health index + trend — the honest "is ISL improving this?" number over time.
-  app.get('/api/health-index', wrap((req, res) => { const since = sinceDays(req.query?.days); res.json(healthReport(since ? { since, limit: 500 } : {})); }));
+  app.get('/api/health-index', wrap((req, res) => {
+    const during = periodAsked(req.query);
+    res.json({ ...healthReport(during ? { ...during, limit: 500 } : {}), before: during ? healthTrend(periodBefore(during)) : [], goal: healthGoal() });
+  }));
   app.post('/api/health-index/snapshot', wrap((_req, res) => {
     const score = recordHealthSnapshot({ commitSha: 'manual' });
     announceHealthDrop();

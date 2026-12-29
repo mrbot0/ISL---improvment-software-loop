@@ -438,4 +438,7 @@ export default {
   'Points of each check': 'Punti di ogni controllo', 'Taken away from your list': 'Tolta dal tuo elenco', '{n} taken away from your list': '{n} tolte dal tuo elenco',
   'Keep as unread': 'Tieni come non letta', 'They stay unread until you say otherwise': 'Restano non lette finché non dici tu', 'Mark as read': 'Segna come letta',
   'Select all the notifications': 'Seleziona tutte le notifiche', '1 notification': '1 notifica', '{n} notifications': '{n} notifiche',
+  // the runs of a day
+  'Ended on {date}': 'Finite il {date}', 'No run ended that day': 'Quel giorno non è finita nessuna esecuzione',
+  'Show all the days': 'Mostra tutti i giorni', 'Loading…': 'Carico…',
 };

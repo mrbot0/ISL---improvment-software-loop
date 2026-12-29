@@ -136,3 +136,10 @@ test('the digest and the health look only at the period they are asked for', () 
   assert.equal(d.counts.total, 0);
   assert.equal(d.arrived.warnings, 1); // "Two"; the others are information
 });
+
+test('the period of the charts is one of the usual ones or two real dates, and nothing else', () => {
+  const kept = (period) => { setUserPrefs(ada.id, { period }); return getUserPrefs(ada.id).period; };
+  assert.deepEqual(kept({ from: '2026-11-01', to: '2026-11-30', more: 'x' }), { from: '2026-11-01', to: '2026-11-30' });
+  assert.equal(kept(90), 90);
+  for (const no of [12, 'x', { from: '2026-11-30', to: '2026-11-01' }, { from: '2026-13-01', to: '2026-14-01' }, { from: '1' }]) assert.equal(kept(no), 90, JSON.stringify(no));
+});

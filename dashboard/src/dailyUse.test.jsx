@@ -82,7 +82,11 @@ describe('a file to take away', () => {
     const read = new DOMParser().parseFromString(svg, 'image/svg+xml');
     expect(read.querySelector('parsererror')).toBeNull();
     expect([...read.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['<b>Tokens', 'a & b', '5']);
-    expect(chartImage({ kind: 'lines', title: 'x', rows: [{ s: 1 }, { s: 3 }], series: [{ key: 's', accent: 'good' }] }, accentRgb).svg).not.toContain('NaN');
+    const lines = chartImage({ kind: 'lines', title: 'x', rows: [{ s: 1 }, { s: null }, { s: 3 }, { s: 4 }], series: [{ key: 's', accent: 'good' }], max: 4, ticks: [0, 2, 4], places: [0, 0.3, 0.6, 1], names: [{ i: 0, text: 'Mon' }, { i: 3, text: 'Thu', last: true }], goal: { value: 3, label: 'Goal' }, format: String }, accentRgb).svg;
+    expect(lines).not.toMatch(/NaN|undefined/);
+    expect([...new DOMParser().parseFromString(lines, 'image/svg+xml').querySelectorAll('text')].map((t) => t.textContent)).toEqual(['x', '0', '2', '4', 'Goal: 3', 'Mon', 'Thu', 's']);
+    expect(lines.match(/<polyline/g)).toHaveLength(1); // the day nobody measured is a hole: a dot before it, a line after
+    expect(lines.match(/<circle/g)).toHaveLength(1);
   });
 });
 

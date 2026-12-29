@@ -56,7 +56,7 @@ export const api = {
   inbox: () => get('/api/inbox'),
   setIsolation: (body) => put('/api/isolation', body),
   managers: () => get('/api/managers'),
-  managersHistory: (days) => get('/api/managers/history?' + new URLSearchParams({ days })),
+  managersHistory: (during) => get('/api/managers/history' + page(during)),
   manager: (name) => get(`/api/managers/${encodeURIComponent(name)}`),
   askManager: (name, question) => get(`/api/managers/${encodeURIComponent(name)}/answer?` + new URLSearchParams({ question })),
   managerSettings: () => get('/api/managers/settings'),
@@ -134,7 +134,7 @@ export const api = {
   // The path stays a literal and the query is built beside it: an endpoint hidden inside a
   // template interpolation cannot be checked against the server's routes.
   events: (limit, before) => get('/api/events' + page({ limit, before })),
-  iterations: (limit, before) => get('/api/iterations' + page({ limit, before })),
+  iterations: (limit, before, during) => get('/api/iterations' + page({ limit, before, ...during })),
   proposals: (of = {}) => get('/api/proposals' + page(of)),
   iteration: (id) => get(`/api/iterations/${id}`),
   iterationEvents: (id) => get(`/api/iterations/${id}/events`),
@@ -223,7 +223,7 @@ export const api = {
   /* ----------------------------- projects ------------------------------ */
   projects: () => get('/api/projects'),
   projectsOverview: () => get('/api/projects/overview'),
-  economics: (days) => get('/api/projects/economics?' + new URLSearchParams(days ? { days } : {})),
+  economics: (during) => get('/api/projects/economics' + page(during)),
   campaigns: () => get('/api/projects/campaigns'),
   startCampaign: (body) => post('/api/projects/campaigns', body),
   /** pause | resume | stop | again | separate | release | undo */
@@ -339,9 +339,10 @@ export const api = {
   resolveFinding: (id) => post(`/api/context/findings/${id}/resolve`),
   contextSituation: () => get('/api/context/situation'),
   decisions: () => get('/api/decisions'),
-  healthIndex: (days) => get('/api/health-index?' + new URLSearchParams(days ? { days } : {})),
+  healthIndex: (during) => get('/api/health-index' + page(during)),
+  timeline: (during) => get('/api/timeline' + page(during)), // what changed meanwhile: releases, models, instructions, rules
   healthSnapshot: () => post('/api/health-index/snapshot', {}),
-  debt: () => get('/api/debt'),
+  debt: (during) => get('/api/debt' + page(during)),
   debtToBacklog: (area) => post('/api/debt/backlog', { area }),
   // Models & LLM
   models: () => get('/api/models'),
@@ -355,7 +356,7 @@ export const api = {
   modelsBench: () => get('/api/models/bench'),
   startBench: (models) => post('/api/models/bench', { models }),
   stopBench: () => post('/api/models/bench/stop'),
-  compareModels: (days) => get('/api/models/compare?' + new URLSearchParams({ days })),
+  compareModels: (during) => get('/api/models/compare' + page(during)),
   setModelDuels: (enabled) => post('/api/models/assignments/duels', { enabled }),
   setModelAuto: (enabled) => post('/api/models/assignments/auto', { enabled }),
   chooseModels: (choice) => post('/api/models/assignments', choice), // { agents, way: manager | among | fixed, models }
@@ -417,7 +418,7 @@ export const api = {
   bisectResult: () => get('/api/regression/bisect'),
   startBisect: (body = {}) => post('/api/regression/bisect', body),
   revertCommit: (sha) => post('/api/regression/revert', { sha }),
-  digest: (hours = 24) => get('/api/digest?' + new URLSearchParams({ hours })),
+  digest: (of = { hours: 24 }) => get('/api/digest' + page(of)),
   digestSince: (since) => get(`/api/digest?since=${since}`),
   changelog: () => get('/api/changelog'),
   reviewQueue: (status = '') => get('/api/review-queue' + (status ? '?' + new URLSearchParams({ status }) : '')),
@@ -427,7 +428,7 @@ export const api = {
   autoPromote: () => get('/api/auto-promote'),
   setAutoPromote: (enabled) => post('/api/auto-promote/enabled', { enabled }),
   runAutoPromote: () => post('/api/auto-promote/run', { force: true }),
-  dora: (days = 30) => get(`/api/dora?days=${days}`),
+  dora: (during) => get('/api/dora' + page(during)),
   doraCheck: () => post('/api/dora/check', {}),
   setDoraBakeWindow: (minutes) => post('/api/dora/bake-window', { minutes }),
   setDoraAutoRevert: (mode) => post('/api/dora/auto-revert', { mode }),
@@ -440,7 +441,7 @@ export const api = {
   // Governance (enterprise controls)
   // Cost governance. The hard cap here is what stops iterations starting, so the screen that
   // shows it is the one an operator reaches from the "iterations stopped" notification.
-  costGovernance: (days) => get('/api/governance/cost?' + new URLSearchParams(days ? { days } : {})),
+  costGovernance: (during) => get('/api/governance/cost' + page(during)),
 
   // ── the rules a change has to pass, and how much the fleet may do alone ─────
   coverageGate: () => get('/api/coverage-gate'), // { mode, minPct, modes, defaultMinPct }

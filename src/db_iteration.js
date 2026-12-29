@@ -696,9 +696,10 @@ export const getIteration = (id, opts) => {
   return r ? rowToIter(r, opts) : null;
 };
 
-/** Newest first; `before` is the id where the page above ended. */
-export const listIterations = (limit = 40, before = Number.MAX_SAFE_INTEGER) =>
-  db.prepare('SELECT * FROM iterations WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit).map((r) => rowToIter(r));
+/** Newest first; `before` is the id where the page above ended, `during` the stretch of time in which they ended. */
+export const listIterations = (limit = 40, before = Number.MAX_SAFE_INTEGER, during = null) =>
+  db.prepare(`SELECT * FROM iterations WHERE id < ? ${during ? 'AND COALESCE(finished_at, started_at) >= ? AND COALESCE(finished_at, started_at) < ?' : ''} ORDER BY id DESC LIMIT ?`)
+    .all(before, ...(during ? [during.since, during.until] : []), limit).map((r) => rowToIter(r));
 
 export const countTodayIterations = () => {
   const dayStart = new Date();

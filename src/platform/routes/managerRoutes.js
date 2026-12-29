@@ -14,6 +14,7 @@ import { readContracts, tryContracts } from '../../services/contracts.js';
 import { asData } from '../../core/untrusted.js';
 import { inventoryServices } from '../../services/inventory.js';
 import { requireAdmin } from '../authMiddleware.js';
+import { periodAsked } from '../limits.js';
 import { audit } from '../platformDb.js';
 import { can } from '../rbac.js';
 
@@ -64,14 +65,14 @@ export function mountManagerRoutes(app, { wrap, managers, setManagerEnabled, ref
     const { thresholds, freedom, order, agents } = req.body || {};
     changePolicy({ thresholds, freedom, order });
     if (agents) setManagerOf(agents, NAMES);
-    audit('managers.settings', { actor: who(req), detail: { thresholds, freedom, order, agents } });
+    audit('managers.settings', { actor: who(req), target: ACTIVE_PROJECT_ID, detail: { thresholds, freedom, order, agents } });
     refresh();
     res.json(settings());
   }));
   app.get('/api/managers/try', wrap((req, res) => res.json(tryThreshold(String(req.query.key ?? ''), req.query.value))));
   app.get('/api/managers/history', wrap((req, res) => {
-    const days = Math.min(365, Math.max(1, Math.floor(Number(req.query.days)) || 30));
-    res.json({ days, managers: managersOverTime(NAMES, { days }) });
+    const during = periodAsked(req.query, { usual: 30 });
+    res.json({ ...during, managers: managersOverTime(NAMES, during) });
   }));
   app.get('/api/managers/today', wrap((_req, res) => res.json(today(managers()))));
 

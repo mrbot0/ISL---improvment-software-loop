@@ -6,37 +6,36 @@ import { Kpi } from '../components/charts.jsx';
 import { Panel, num, tone } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader, ago } from '../components/ui.jsx';
-import Period, { usePeriod } from '../components/Period.jsx';
+import Period from '../components/Period.jsx';
+import { usePeriod } from '../components/period.js';
 import { t as tr } from '../i18n.js';
 
-const landedIn = (n, days) => (days == null
-  ? (n === 0 ? tr('No change landed in the last 24 hours.') : n === 1 ? tr('1 change landed in the last 24 hours.') : tr('{n} changes landed in the last 24 hours.', { n: num(n) }))
-  : (n === 0 ? tr('No change landed in the last {days} days.', { days }) : n === 1 ? tr('1 change landed in the last {days} days.', { days }) : tr('{n} changes landed in the last {days} days.', { n: num(n), days })));
+const landedIn = (n, period) => (n === 0 ? tr('{period}: no change landed.', { period }) : n === 1 ? tr('{period}: 1 change landed.', { period }) : tr('{period}: {n} changes landed.', { period, n: num(n) }));
 
 export default function Digest() {
   const [today, setToday] = useState(true);
-  const [days] = usePeriod();
-  const hours = today ? 24 : days * 24;
-  const res = useResource(`digest:${hours}`, () => api.digest(hours), { interval: SAFETY_NET_MS });
+  const [period] = usePeriod();
+  const res = useResource(`digest:${today ? 24 : period.key}`, () => api.digest(today ? { hours: 24 } : period.query), { interval: SAFETY_NET_MS, keep: true });
   return (
     <div className="page">
-      <PageHeader title={tr('Digest')} subtitle={tr('What landed in a period, in plain language.')}><Period today={today} onToday={setToday} /></PageHeader>
+      <PageHeader title={tr('Digest')} subtitle={tr('What landed in a period, in plain language.')}><Period today={today} onToday={setToday} compared /></PageHeader>
       <Resource {...res} rows={5} isEmpty={(d) => !d?.counts}>
-        {(d) => <InShort d={d} days={today ? null : days} />}
+        {(d) => <InShort d={d} period={today ? tr('Last 24 hours') : period.name} />}
       </Resource>
     </div>
   );
 }
 
-function InShort({ d, days }) {
+function InShort({ d, period }) {
   const c = d.counts;
+  const was = d.before?.total ? d.before : null;
   const landed = d.highlights || [];
   const cves = d.dependencies?.totals;
   const blocked = d.gate?.vetoes || 0;
   return (
     <>
       <section className="card-main p-4" aria-label={tr('In short')}>
-        <p className="text-lead font-medium text-white">{landedIn(c.committed, days)}</p>
+        <p className="text-lead font-medium text-white">{landedIn(c.committed, period)}</p>
         <p className="mt-1 text-body text-slate-400">
           {c.total === 0 ? tr('No run was started.') : c.total === 1 ? tr('1 run was started.') : tr('{n} runs were started.', { n: num(c.total) })}{' '}
           {d.totals?.files > 0 && (d.totals.files === 1 ? tr('1 file was changed.') : tr('{n} files were changed.', { n: num(d.totals.files) }))}
@@ -46,10 +45,10 @@ function InShort({ d, days }) {
 
       {c.total > 0 && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label={tr('Runs that kept their changes')} value={`${num(d.landRate)}%`} accent="good" icon="check" />
-          <Kpi label={tr('Average score')} value={d.avgScore ?? '—'} sub={d.avgScore == null ? tr('no change has a score') : tr('of the changes that landed')} accent={tone(d.avgScore)} icon="target" />
-          <Kpi label={tr('Undone')} value={num(c.blocked)} sub={tr('the checks did not accept them')} accent={c.blocked ? 'warn' : 'slate'} icon="undo" />
-          <Kpi label={tr('Ended early')} value={num(c.interrupted + c.errored)} sub={tr('interrupted, or stopped by an error')} accent={c.errored ? 'bad' : 'slate'} icon="alert" />
+          <Kpi label={tr('Runs that kept their changes')} value={`${num(d.landRate)}%`} accent="good" icon="check" change={was && { now: d.landRate, before: was.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` }} />
+          <Kpi label={tr('Average score')} value={d.avgScore ?? '—'} sub={d.avgScore == null ? tr('no change has a score') : tr('of the changes that landed')} accent={tone(d.avgScore)} icon="target" change={was && { now: d.avgScore, before: was.avgScore, better: 'up', points: true }} />
+          <Kpi label={tr('Undone')} value={num(c.blocked)} sub={tr('the checks did not accept them')} accent={c.blocked ? 'warn' : 'slate'} icon="undo" change={was && { now: c.blocked, before: was.blocked, better: 'down' }} />
+          <Kpi label={tr('Ended early')} value={num(c.interrupted + c.errored)} sub={tr('interrupted, or stopped by an error')} accent={c.errored ? 'bad' : 'slate'} icon="alert" change={was && { now: c.interrupted + c.errored, before: was.early, better: 'down' }} />
         </div>
       )}
 

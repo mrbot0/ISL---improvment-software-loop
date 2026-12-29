@@ -4,7 +4,7 @@ import { can } from './platform/rbac.js';
 import { throughTheVault } from './platform/vaultGate.js';
 import { reportToKeeper } from './platform/machines.js';
 import { closeWithTheNewKey, startVault } from './platform/keptSecrets.js';
-import { listBefore, listLimit } from './platform/limits.js';
+import { listBefore, listLimit, periodAsked } from './platform/limits.js';
 import { securityHeaders, trustedProxies } from './platform/securityHeaders.js';
 import { isLetIn, onlyOurNetworks, throughAStranger } from './platform/network.js';
 import { startHousekeeping } from './platform/housekeeping.js';
@@ -470,7 +470,7 @@ mountManagerRoutes(app, { wrap, managers: () => managersRef, setManagerEnabled, 
 
 /* ------------------------- iteration engine ------------------------------- */
 
-app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(listLimit(req.query.limit, 40), listBefore(req.query.before)))));
+app.get('/api/iterations', wrap((req, res) => ok(res, listIterations(listLimit(req.query.limit, 40, 1000), listBefore(req.query.before), periodAsked(req.query)))));
 
 /** A run as an auditor sees it: what was done, by whom and how it went. The change itself, and the lines that were quoted from it, are code. */
 const withoutCode = ({ diff, pendingDiff, ...run }) => ({

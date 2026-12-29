@@ -84,7 +84,7 @@ const RECORD_READS = new RegExp('^/api/(' + [
   'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'copied-code', 'change-budget', 'mutation-check', 'attacks', 'auto-promote', 'review-queue', 'inbox',
   'agents', 'calibration', 'handbook(/.*)?', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations(/\\d+)?', 'similar-changes', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
-  'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'debt', 'flaky', 'health-index', 'reliability', 'regression/.*',
+  'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'debt', 'flaky', 'health-index', 'timeline', 'reliability', 'regression/.*',
   'deploy(/(cloud|unlanded|request))?', 'dora', 'services', 'events', 'search',
 ].join('|') + ')$');
 

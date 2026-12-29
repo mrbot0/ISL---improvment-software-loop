@@ -19,14 +19,13 @@ const share = (list) => {
   return { landed, decided, rate: decided ? Math.round((landed / decided) * 100) : null };
 };
 
-export function compareModels({ days = 30, now = Date.now() } = {}) {
-  const since = now - days * DAY;
+export function compareModels({ days = 30, until = Date.now(), since = until - days * DAY } = {}) {
   const rates = getRates();
   const rows = pdb.prepare(
     `SELECT purpose, model, COUNT(*) AS calls, SUM(failed) AS failed, SUM(prompt_tokens) AS prompt_tokens, SUM(eval_tokens) AS eval_tokens,
             SUM(CASE WHEN failed THEN 0 ELSE ms END) AS ms, SUM(CASE WHEN failed THEN 0 ELSE eval_tokens END) AS written
-       FROM model_usage WHERE ts >= ? AND project_id IS ? AND model IS NOT NULL AND purpose NOT IN (${NOT_WORK}) GROUP BY purpose, model`,
-  ).all(since, ACTIVE_PROJECT_ID ?? null);
+       FROM model_usage WHERE ts >= ? AND ts < ? AND project_id IS ? AND model IS NOT NULL AND purpose NOT IN (${NOT_WORK}) GROUP BY purpose, model`,
+  ).all(since, until, ACTIVE_PROJECT_ID ?? null);
 
   const tasks = new Map();
   const place = (purpose, model) => {
@@ -45,13 +44,13 @@ export function compareModels({ days = 30, now = Date.now() } = {}) {
       costPerCall: cost == null ? null : cost / r.calls,
     });
   }
-  const judged = Map.groupBy(modelOutcomeLedger({ since, limit: 1000 }), (s) => `${s.role}\n${s.model}`);
+  const judged = Map.groupBy(modelOutcomeLedger({ since, until, limit: 1000 }), (s) => `${s.role}\n${s.model}`);
   for (const [key, list] of judged) {
     const [role, model] = key.split('\n');
     Object.assign(place(role, model), { quality: share(list), genres: list.map((s) => ({ genre: s.genre, ...share([s]) })).filter((g) => g.decided) });
   }
   return {
-    days, currency: rates.currency,
+    since, until, currency: rates.currency,
     tasks: [...tasks].map(([purpose, models]) => ({ purpose, calls: [...models.values()].reduce((n, m) => n + m.calls, 0), models: [...models.values()].sort((a, b) => b.calls - a.calls) }))
       .sort((a, b) => b.calls - a.calls),
   };

@@ -7,7 +7,9 @@ import { runStatus } from '../components/runs/states.js';
 import { Resource } from '../components/Resource.jsx';
 import { AGENT_META, PageHeader } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
-import Period, { DAY, usePeriod } from '../components/Period.jsx';
+import Period from '../components/Period.jsx';
+import { usePeriod } from '../components/period.js';
+import { useMoments } from '../components/charts/moments.js';
 import Table from '../components/table/Table.jsx';
 import { t as tr } from '../i18n.js';
 
@@ -39,36 +41,42 @@ export function summarise(list) {
  * It reads the runs of the loop. The proposals of the agents started by hand are another thing, and
  * have a table of their own, shown only when there are any.
  */
-const inside = (list, days) => { const since = Date.now() - days * DAY; return list.filter((i) => (i.finishedAt || i.startedAt || 0) >= since); };
+const MOST = 500; // more than these are not all here: then nothing is compared, because half of a period is not a period
 
 export default function Analytics({ metrics }) {
-  const [days] = usePeriod();
-  const res = useResource('iterations', () => api.iterations(500), { interval: SAFETY_NET_MS });
+  const [period] = usePeriod();
+  const res = useResource(`iterations:in:${period.key}`, () => api.iterations(MOST, undefined, period.query), { interval: SAFETY_NET_MS, keep: true });
+  const { from, to } = period.before;
+  const { data: earlier } = useResource(`iterations:before:${period.key}`, () => api.iterations(MOST, undefined, { from, to }), { interval: 0, keep: true });
   const agents = (metrics?.byAgent || []).filter((a) => a.proposals > 0);
   return (
     <div className="page">
-      <PageHeader title={tr('Run analytics')} subtitle={tr('How many runs keep their changes, how they score, and what holds them back.')}><Period /></PageHeader>
-      <Resource {...res} rows={4} isEmpty={(d) => !Array.isArray(d) || !d.some((i) => i.status !== 'running')} emptyIcon="chart" emptyTitle={tr('No run has finished yet')} emptyHint={tr('After the first runs you will see here how many keep their changes, how they score and how long they take.')}>
-        {(d) => { const s = summarise(inside(d, days)); return s.done.length ? <RunFigures s={s} /> : <p className="card p-4 text-body text-slate-400">{tr('No run in this period. Choose a longer one.')}</p>; }}
+      <PageHeader title={tr('Run analytics')} subtitle={tr('How many runs keep their changes, how they score, and what holds them back.')}><Period compared /></PageHeader>
+      <Resource {...res} rows={4} isEmpty={(d) => !Array.isArray(d) || !d.some((i) => i.status !== 'running')} emptyIcon="chart" emptyTitle={tr('No run ended in this period')} emptyHint={tr('Choose a longer one. After the first runs you will see here how many keep their changes, how they score and how long they take.')}>
+        {(d) => <RunFigures s={summarise(d)} before={d.length < MOST && earlier?.length < MOST ? summarise(earlier) : null} period={period} />}
       </Resource>
       {agents.length > 0 && <Agents agents={agents} />}
     </div>
   );
 }
 
-function RunFigures({ s }) {
+function RunFigures({ s, before, period }) {
+  const moments = useMoments(period);
+  const { data: gates } = useResource('governance-gates', () => api.qualityGates(), { interval: 0 });
+  const was = before?.done.length ? before : null;
+  const share = (x) => percent(x.kept, x.done.length);
   const weakest = [...s.checks].sort((a, b) => a.value - b.value)[0];
   const last = s.scored.length;
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={tr('Runs that kept their changes')} value={`${percent(s.kept, s.done.length)}%`} sub={tr('{n} of {m}', { n: num(s.kept), m: num(s.done.length) })} accent="good" icon="check" />
-        <Kpi label={tr('Average score')} value={s.mean ?? '—'} sub={s.mean == null ? tr('no run has a score yet') : tr('out of 100')} accent={tone(s.mean)} icon="target" />
-        <Kpi label={tr('Typical duration')} value={s.time == null ? '—' : took(s.time)} sub={tr('half of the runs take less')} accent="slate" icon="clock" />
+        <Kpi label={tr('Runs that kept their changes')} value={`${percent(s.kept, s.done.length)}%`} sub={tr('{n} of {m}', { n: num(s.kept), m: num(s.done.length) })} accent="good" icon="check" change={was && { now: share(s), before: share(was), better: 'up', points: true, format: (v) => `${v}%` }} />
+        <Kpi label={tr('Average score')} value={s.mean ?? '—'} sub={s.mean == null ? tr('no run has a score yet') : tr('out of 100')} accent={tone(s.mean)} icon="target" change={was && { now: s.mean, before: was.mean, better: 'up', points: true }} />
+        <Kpi label={tr('Typical duration')} value={s.time == null ? '—' : took(s.time)} sub={tr('half of the runs take less')} accent="slate" icon="clock" change={was && { now: s.time, before: was.time, better: 'down', format: took }} />
         <Kpi label={tr('Weakest check')} value={weakest ? tr(weakest.label) : '—'} sub={weakest ? tr('{n} out of 100 on average', { n: weakest.value }) : null} accent={weakest ? tone(weakest.value) : 'slate'} icon="alert" />
       </div>
       <Panel title={tr('Score, run by run')} note={last > 1 ? tr('the last {n} runs', { n: last }) : null}>
-        <AreaChart data={s.scored.map((i) => ({ id: i.id, score: i.scores.total }))} series={[{ key: 'score', accent: 'info', label: tr('Score') }]} max={100} height={130} label={tr('Score, run by run')} ends={last ? [`#${s.scored[0].id}`, `#${s.scored.at(-1).id}`] : null} />
+        <AreaChart data={s.scored.map((i) => ({ id: i.id, t: i.finishedAt || i.startedAt, score: i.scores.total }))} series={[{ key: 'score', accent: 'info', label: tr('Score') }]} max={100} label={tr('Score, run by run')} at={(d) => `#${d.id}`} goal={gates?.bar == null ? null : { value: gates.bar, label: tr('Lowest to be kept') }} marks={last ? moments.filter((m) => m.t >= (s.scored[0].finishedAt || 0)) : []} onPoint={(d) => { location.hash = `#/iterations/${d.id}`; }} pointHint={tr('Press to open the run')} />
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={tr('How the runs ended')}>

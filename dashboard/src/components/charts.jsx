@@ -1,6 +1,9 @@
 import Icon from './Icon.jsx';
 import { SaveChart } from './Saved.jsx';
-import { getLocale, t as tr } from '../i18n.js';
+import { describe } from './charts/Lines.jsx';
+import { NoData, accentRgb, figure, sentences, shown } from './charts/look.jsx';
+import { movedBy } from './charts/scale.js';
+import { t as tr } from '../i18n.js';
 
 /**
  * Dependency-free SVG charts. Kept deliberately small and self-contained — the
@@ -10,71 +13,8 @@ import { getLocale, t as tr } from '../i18n.js';
  * Every chart is an image with a sentence: who cannot see it hears the real figures, not "chart".
  */
 
-// Lines and figures take the colour that words use: it can be read on both themes.
-const ACCENT = {
-  good: 'var(--good-word)', warn: 'var(--warn-word)', bad: 'var(--bad-word)', info: 'var(--info-word)', slate: 'var(--slate-500)',
-  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`cat-${n}`, `var(--cat-${n})`])),
-};
-/** A status colour by name, for the places a class cannot reach (SVG, computed styles). */
-export const accentRgb = (name, alpha = 1) => `rgb(${ACCENT[name] ?? ACCENT.slate} / ${alpha})`;
-
-const figure = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-const shown = (v) => figure(v).toLocaleString(getLocale(), { maximumFractionDigits: 1 });
-const sentences = (...parts) => parts.filter(Boolean).join('. ');
-const NoData = ({ className = '', style }) => <div className={`grid place-items-center py-4 text-body text-slate-500 ${className}`} style={style}>{tr('No data yet')}</div>;
-
-/** One series, as a sentence. A single reading has no trend to describe. */
-function describe(name, values) {
-  if (values.length < 2) return tr('{name}: {value}', { name, value: shown(values[0]) });
-  return tr('{name}: from {first} to {last}, lowest {low}, highest {high}', {
-    name, first: shown(values[0]), last: shown(values.at(-1)), low: shown(Math.min(...values)), high: shown(Math.max(...values)),
-  });
-}
-
-/**
- * One or more lines over the same points.
- * @param series [{ key, accent, label }]
- * @param label what the chart is about, for a screen reader
- * @param ends the words under the first and the last point
- * @param max the top of the scale, when it has one (a score out of 100)
- * @param marks the points where something changed: a dashed line stands there
- */
-export function AreaChart({ data, series = [], height = 120, label, ends, max, marks = [], className = '', saved = true }) {
-  if (!data?.length) return <NoData className={className} style={{ height }} />;
-  const w = 600;
-  const pad = { top: 8, right: 8, bottom: 6, left: 8 };
-  const iw = w - pad.left - pad.right;
-  const ih = height - pad.top - pad.bottom;
-  const top = max ?? Math.max(1, ...data.flatMap((d) => series.map((s) => figure(d[s.key]))));
-  const x = (i) => pad.left + (data.length === 1 ? iw / 2 : (i / (data.length - 1)) * iw);
-  const y = (v) => pad.top + ih - (Math.min(top, Math.max(0, figure(v))) / top) * ih;
-  const floor = pad.top + ih;
-
-  return (
-    <div className={className}>
-      <svg role="img" aria-label={sentences(label, ...series.map((s) => describe(s.label || s.key, data.map((d) => figure(d[s.key])))))} viewBox={`0 0 ${w} ${height}`} className="w-full" preserveAspectRatio="none" style={{ height }}>
-        {[0, 0.5, 1].map((f) => (
-          <line key={f} x1={pad.left} x2={w - pad.right} y1={pad.top + ih * f} y2={pad.top + ih * f} stroke="rgb(var(--ink-700))" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        ))}
-        {marks.map((i) => <line key={i} data-mark x1={x(i)} x2={x(i)} y1={pad.top} y2={floor} stroke={accentRgb('warn')} strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />)}
-        {series.map((s) => {
-          const colour = accentRgb(s.accent);
-          const pts = data.map((d, i) => `${x(i)},${y(d[s.key])}`);
-          // One reading is a level, not a line: drawn as a short dash, because a dot would be stretched.
-          if (pts.length === 1) return <line key={s.key} x1={x(0) - 12} x2={x(0) + 12} y1={y(data[0][s.key])} y2={y(data[0][s.key])} stroke={colour} strokeWidth="4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />;
-          return (
-            <g key={s.key}>
-              <path d={`M ${x(0)},${floor} L ${pts.join(' L ')} L ${x(data.length - 1)},${floor} Z`} fill={colour} opacity="0.12" />
-              <polyline points={pts.join(' ')} fill="none" stroke={colour} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-            </g>
-          );
-        })}
-      </svg>
-      {ends && <div className="mt-1 flex justify-between gap-2 text-note text-slate-500"><span>{ends[0]}</span>{data.length > 1 && <span>{ends[1]}</span>}</div>}
-      {saved && <SaveChart colourOf={accentRgb} chart={{ kind: 'lines', title: label, rows: data, series, max, ends }} />}
-    </div>
-  );
-}
+export { AreaChart } from './charts/Lines.jsx';
+export { accentRgb };
 
 /** Horizontal bars, one per row. `max` is the end of the scale, `format` how a figure is written. */
 export function BarChart({ rows = [], label, max, format = shown, className = '', saved = true }) {
@@ -174,8 +114,27 @@ export function Sparkline({ data = [], accent = 'slate', width = 96, height = 24
   );
 }
 
-/** A figure with its name, and a line that says what it means. */
-export function Kpi({ label, value, sub, accent = 'slate', icon, spark }) {
+/**
+ * How a figure moved since the period before. The arrow says which way; the colour, whether it is good: `better` is the way
+ * one hopes for, and without it moving is only moving. `points` is for what is already out of a hundred.
+ */
+export function Change({ now, before, better, points = false, format = shown }) {
+  const m = movedBy(now, before, points);
+  if (!m) return null;
+  const tone = m.way === 'same' || !better ? 'text-slate-400' : m.way === better ? 'text-good' : 'text-bad';
+  const by = m.by === null ? null : points ? shown(Math.abs(m.by)) : `${shown(Math.abs(m.by))}%`;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2">
+      {m.way === 'same'
+        ? <span className="text-slate-400">{tr('the same as before')}</span>
+        : <span className={`inline-flex items-center gap-1 font-medium tabular-nums ${tone}`}><Icon name={m.way === 'up' ? 'up' : 'down'} label={m.way === 'up' ? tr('more than before') : tr('less than before')} />{by}</span>}
+      {m.way !== 'same' && <span className="text-slate-500">{tr('before: {value}', { value: format(before) })}</span>}
+    </span>
+  );
+}
+
+/** A figure with its name, a line that says what it means and, when there is a period before, how it moved. */
+export function Kpi({ label, value, sub, accent = 'slate', icon, spark, change }) {
   return (
     <div className="card min-w-0 p-3.5">
       <div className="flex items-center justify-between gap-2">
@@ -187,6 +146,7 @@ export function Kpi({ label, value, sub, accent = 'slate', icon, spark }) {
         {spark?.length > 1 && <Sparkline data={spark} accent={accent} label={label} />}
       </div>
       {sub && <div className="mt-0.5 text-note text-slate-500">{sub}</div>}
+      {change && <div className="mt-0.5 text-note"><Change {...change} /></div>}
     </div>
   );
 }

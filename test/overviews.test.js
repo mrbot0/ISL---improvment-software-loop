@@ -99,7 +99,7 @@ test('the time spent in each state is what the manager said, one after the other
   const now = Date.now();
   const say = (status, days) => noteHistory('Quality', { status, headline: `${status} ${'x'.repeat(days)}` }, now - days * DAY);
   say('alert', 20); say('watching', 5); say('alert', 1);
-  const [quality, risk] = managersOverTime(['Quality', 'Insights'], { days: 10, now });
+  const [quality, risk] = managersOverTime(['Quality', 'Insights'], { days: 10, until: now });
   assert.deepEqual(quality.spans.map((s) => [s.status, Math.round((s.to - s.from) / DAY)]), [['alert', 5], ['watching', 4], ['alert', 1]]);
   assert.equal(quality.alertShare, 60);
   assert.deepEqual([risk.spans, risk.alertShare], [[], null], 'it has not said anything yet');

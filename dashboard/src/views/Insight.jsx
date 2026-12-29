@@ -5,7 +5,9 @@ import { AreaChart, BarChart, Kpi } from '../components/charts.jsx';
 import { HEALTH_PARTS, Panel, compact, num, tone, took, when } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader } from '../components/ui.jsx';
-import Period, { lastDays, usePeriod } from '../components/Period.jsx';
+import Period from '../components/Period.jsx';
+import { usePeriod } from '../components/period.js';
+import { openRunsOf, shiftedOnto, useMoments } from '../components/charts/moments.js';
 import { t as tr } from '../i18n.js';
 
 const day = (ts) => when(ts, { dateStyle: 'medium' });
@@ -18,13 +20,13 @@ const Line = ({ children }) => <p className="text-body leading-relaxed text-slat
  * is said to be so and is never a zero, and every figure says where it comes from.
  */
 export default function Insight({ onNavigate }) {
-  const [days] = usePeriod();
-  const res = useResource(`health-index:${days}`, () => api.healthIndex(days), { interval: SAFETY_NET_MS, keep: true });
+  const [period] = usePeriod();
+  const res = useResource(`health-index:${period.key}`, () => api.healthIndex(period.query), { interval: SAFETY_NET_MS, keep: true });
   return (
     <div className="page">
-      <PageHeader title={tr('Is it helping?')} subtitle={tr('What has changed in the code while ISL was working on it.')}><Period /></PageHeader>
+      <PageHeader title={tr('Is it helping?')} subtitle={tr('What has changed in the code while ISL was working on it.')}><Period compared /></PageHeader>
       <Resource {...res} rows={5} isEmpty={(h) => h?.score == null}>
-        {(h) => <Answer h={h} days={days} onNavigate={onNavigate} />}
+        {(h) => <Answer h={h} period={period} onNavigate={onNavigate} />}
       </Resource>
     </div>
   );
@@ -34,16 +36,18 @@ export default function Insight({ onNavigate }) {
 export function verdict(h) {
   const first = h.trend?.[0];
   if (!first || h.trend.length < 2) return { tone: 'slate', text: tr('Too early to say: there is only one measurement of the code so far.') };
-  const values = { from: first.score, to: h.score, date: day(first.ts) };
-  if (h.score > first.score) return { tone: 'good', text: tr('The code is healthier: from {from} to {to} points since {date}.', values) };
-  if (h.score < first.score) return { tone: 'bad', text: tr('The code is less healthy: from {from} to {to} points since {date}.', values) };
+  const last = h.end ?? h.score; // how the period ended: now, unless it is a past one
+  const values = { from: first.score, to: last, date: day(first.ts) };
+  if (last > first.score) return { tone: 'good', text: tr('The code is healthier: from {from} to {to} points since {date}.', values) };
+  if (last < first.score) return { tone: 'bad', text: tr('The code is less healthy: from {from} to {to} points since {date}.', values) };
   return { tone: 'slate', text: tr('The health of the code is the same as on {date}: {to} points.', values) };
 }
 
 const EDGE = { good: 'border-good', bad: 'border-bad', slate: '' };
 
-function Answer({ h, days, onNavigate }) {
-  const { data: month } = useResource(`digest:${days * 24}`, () => api.digest(days * 24), { interval: SAFETY_NET_MS, keep: true });
+function Answer({ h, period, onNavigate }) {
+  const moments = useMoments(period);
+  const { data: month } = useResource(`digest:${period.key}`, () => api.digest(period.query), { interval: SAFETY_NET_MS, keep: true });
   const { data: cov } = useResource('coverage', () => api.coverage(), { interval: 0 });
   const { data: review } = useResource('insight:review', () => api.reviewQueue(), { interval: SAFETY_NET_MS });
   const { data: deps } = useResource('security:deps', () => api.dependencies(), { interval: 0 });
@@ -62,12 +66,12 @@ function Answer({ h, days, onNavigate }) {
     <>
       <section className={`card p-4 ${EDGE[v.tone]}`} aria-label={tr('Is it helping?')}>
         <p className="text-lead font-medium text-white">{v.text}</p>
-        {runs?.total > 0 && <Line>{runs.committed === 1 ? tr('In the last {days} days 1 run kept its changes, out of {m}.', { days, m: num(runs.total) }) : tr('In the last {days} days {n} runs kept their changes, out of {m}.', { days, n: num(runs.committed), m: num(runs.total) })}</Line>}
+        {runs?.total > 0 && <Line>{runs.committed === 1 ? tr('{period}: 1 run kept its changes, out of {m}.', { period: period.name, m: num(runs.total) }) : tr('{period}: {n} runs kept their changes, out of {m}.', { period: period.name, n: num(runs.committed), m: num(runs.total) })}</Line>}
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={tr('Codebase health')} value={h.score} sub={tr('out of 100')} accent={tone(h.score)} icon="health" />
-        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? `${num(month.landRate)}%` : '—'} sub={runs?.total ? lastDays(days) : tr('no run yet')} accent={runs?.total ? 'good' : 'slate'} icon="check" />
+        <Kpi label={tr('Codebase health')} value={h.end ?? h.score} sub={tr('out of 100')} accent={tone(h.end ?? h.score)} icon="health" change={trend.length > 1 ? { now: h.end ?? h.score, before: trend[0].score, better: 'up', points: true } : null} />
+        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? `${num(month.landRate)}%` : '—'} sub={runs?.total ? period.name : tr('no run yet')} accent={runs?.total ? 'good' : 'slate'} icon="check" change={runs?.total ? { now: month.landRate, before: month.before?.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` } : null} />
         <Kpi label={tr('Lines the tests run')} value={measured ? `${num(measured.totals.pct)}%` : '—'} sub={measured ? tr('measured on {date}', { date: day(measured.measuredAt) }) : tr('never measured')} accent={measured ? tone(measured.totals.pct, 60, 30) : 'slate'} icon="ruler" />
         <Kpi label={tr('Changes waiting for you')} value={waiting ?? '—'} sub={review?.stats ? tr('{n} approved, {m} refused so far', { n: num(review.stats.approved), m: num(review.stats.rejected) }) : null} accent={waiting ? 'warn' : 'slate'} icon="square-check" />
       </div>
@@ -75,7 +79,7 @@ function Answer({ h, days, onNavigate }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={tr('Health over time')} onOpen={go('health')} openLabel={tr('Codebase health')}>
           {trend.length > 1
-            ? <AreaChart label={tr('Health score over time')} data={trend} series={[{ key: 'score', accent: tone(h.score), label: tr('Health') }]} max={100} height={110} ends={[day(trend[0].ts), day(trend.at(-1).ts)]} />
+            ? <AreaChart label={tr('Health score over time')} data={trend} series={[{ key: 'score', accent: 'info', label: tr('Health') }]} max={100} at={(d) => day(d.ts)} span={{ from: period.from, to: period.end }} before={shiftedOnto(period, h.before)} goal={h.goal == null ? null : { value: h.goal, label: tr('Objective') }} marks={moments} onPoint={openRunsOf} pointHint={tr('Press to see the runs of that day')} />
             : <Line>{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</Line>}
         </Panel>
 

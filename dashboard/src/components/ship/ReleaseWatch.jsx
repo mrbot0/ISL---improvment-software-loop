@@ -1,4 +1,5 @@
-import Period, { usePeriod } from '../Period.jsx';
+import Period from '../Period.jsx';
+import { usePeriod } from '../period.js';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
@@ -25,8 +26,8 @@ const duration = (min) => {
  * nothing could check is never counted as a good one: both exist to be believed.
  */
 export default function ReleaseWatch() {
-  const [days] = usePeriod();
-  const res = useResource(`dora:${days}`, () => api.dora(days), { interval: SAFETY_NET_MS, keep: true });
+  const [period] = usePeriod();
+  const res = useResource(`dora:${period.key}`, () => api.dora(period.query), { interval: SAFETY_NET_MS, keep: true });
   const [busy, run] = useAction();
   const [confirm, confirmUI] = useConfirm();
   const toast = useToast();
