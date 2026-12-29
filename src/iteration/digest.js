@@ -2,6 +2,7 @@ import { listIterations } from '../db_iteration.js';
 import { healthReport } from './healthIndex.js';
 import { getLastDependencyScan } from '../deploy/depScan.js';
 import { db, getAllManagerBriefs } from '../db.js';
+import { upToNow } from '../platform/limits.js';
 
 /**
  * DIGEST REPORTS (ISL_IMPROVE "New high-value functions", P1).
@@ -43,7 +44,7 @@ function sum(iters, key) {
 }
 
 /** Compose the digest for a window (default 24h). Deterministic; never throws on missing data. */
-export function buildDigest({ until = Date.now(), hours = 24, since = until - hours * HOUR, before = false } = {}) {
+export function buildDigest({ until = upToNow(), hours = 24, since = until - hours * HOUR, before = false } = {}) {
   const iters = windowIterations(since, until);
   const b = bucket(iters);
   const finished = iters.filter((i) => i.status !== 'running');

@@ -36,7 +36,7 @@ import { gone } from '../undo.js';
 import { dismissInjection, listInjections } from '../../core/untrusted.js';
 import { remoteByDefault } from '../../core/modelPlace.js';
 import { sealToFile } from '../archive.js';
-import { listLimit, pageAsked, periodAsked, periodBefore } from '../limits.js';
+import { listLimit, pageAsked, periodAsked, periodBefore, upToNow } from '../limits.js';
 import { requireRight } from '../authMiddleware.js';
 
 /** A denominator that fails must not take the whole cost report with it. */
@@ -47,7 +47,7 @@ const landedSince = (since) =>
 
 /** How much the health score moved since then: from the last snapshot before it, or the first one after. */
 function healthMoveSince(since) {
-  const from = db.prepare('SELECT score FROM health_snapshots WHERE ts < ? ORDER BY id DESC LIMIT 1').get(since)
+  const from = db.prepare('SELECT score FROM health_snapshots WHERE ts < ? ORDER BY ts DESC, id DESC LIMIT 1').get(since)
     || db.prepare('SELECT score FROM health_snapshots WHERE ts >= ? ORDER BY id LIMIT 1').get(since);
   return from ? healthReport({ limit: 1 }).score - from.score : 0;
 }
@@ -306,7 +306,7 @@ export function mountGovernanceRoutes(app, { wrap }) {
   app.get('/api/governance/cost', wrap((req, res) => {
     const state = budgetState();
     // The limits count from the start of the day or of the month; the charts can look further back.
-    const during = periodAsked(req.query) ?? { since: state.since, until: Date.now() };
+    const during = periodAsked(req.query) ?? { since: state.since, until: upToNow() };
     // The two numbers a sponsor asks for. Tokens, changes and health all count from the start of the period.
     const landed = safeCount(() => landedSince(state.since));
     const health = safeCount(() => healthMoveSince(state.since));

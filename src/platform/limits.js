@@ -10,11 +10,14 @@ export function listLimit(value, usual, most = 500) {
 const DAY = 86_400_000;
 const LONGEST = 366 * DAY;
 
+/** The end of a period is not part of it, or two periods in a row would count one moment twice. So the end of one that goes up to now is just after now. */
+export const upToNow = () => Date.now() + 1;
+
 /**
  * The stretch of time a request asks about: `from` and `to`, two moments, or the last so many `days`. When it names none it
  * is the usual one, or null. The days of a person begin at their midnight, so the moments leave from the page.
  */
-export function periodAsked(query = {}, { usual = null, now = Date.now() } = {}) {
+export function periodAsked(query = {}, { usual = null, now = upToNow() } = {}) {
   const whole = (v) => { const n = Math.floor(Number(v)); return Number.isSafeInteger(n) && n > 0 ? n : null; };
   const until = Math.min(whole(query.to) ?? now, now);
   const since = whole(query.from) ?? (whole(query.days) && until - whole(query.days) * DAY);

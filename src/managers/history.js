@@ -1,5 +1,6 @@
 import { db, registerSchema } from '../db.js';
 import { topicOf } from './advice.js';
+import { upToNow } from '../platform/limits.js';
 
 /**
  * WHAT A MANAGER SAID BEFORE.
@@ -71,7 +72,7 @@ export function decisionsOf(manager, { since = 0, until = Number.MAX_SAFE_INTEGE
  * How each manager has been over a period: the spans of time in each state, and how much it did.
  * A state lasts until the manager says another one, so a time in which ISL was off counts as the last one.
  */
-export function managersOverTime(names, { days = 30, until = Date.now(), since = until - days * DAY } = {}) {
+export function managersOverTime(names, { days = 30, until = upToNow(), since = until - days * DAY } = {}) {
   const before = db.prepare('SELECT ts, status FROM manager_history WHERE manager = ? AND ts < ? ORDER BY id DESC LIMIT 1');
   const during = db.prepare('SELECT ts, status FROM manager_history WHERE manager = ? AND ts >= ? AND ts < ? ORDER BY id');
   return names.map((manager) => {

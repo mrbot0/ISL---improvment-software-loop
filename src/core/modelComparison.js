@@ -1,4 +1,5 @@
 import { ACTIVE_PROJECT_ID } from '../config.js';
+import { upToNow } from '../platform/limits.js';
 import { pdb } from '../platform/platformDb.js';
 import { costOf, getRates } from './costMeter.js';
 import { modelOutcomeLedger } from './modelOutcomes.js';
@@ -19,7 +20,7 @@ const share = (list) => {
   return { landed, decided, rate: decided ? Math.round((landed / decided) * 100) : null };
 };
 
-export function compareModels({ days = 30, until = Date.now(), since = until - days * DAY } = {}) {
+export function compareModels({ days = 30, until = upToNow(), since = until - days * DAY } = {}) {
   const rates = getRates();
   const rows = pdb.prepare(
     `SELECT purpose, model, COUNT(*) AS calls, SUM(failed) AS failed, SUM(prompt_tokens) AS prompt_tokens, SUM(eval_tokens) AS eval_tokens,

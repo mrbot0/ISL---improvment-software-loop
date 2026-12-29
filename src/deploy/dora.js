@@ -6,6 +6,7 @@ import { emit } from '../bus.js';
 import { log } from '../logger.js';
 import { notifyOnce } from '../db_iteration.js';
 import { remember } from '../memory/memoryDb.js';
+import { upToNow } from '../platform/limits.js';
 import { audit } from '../platform/platformDb.js';
 import { attestRelease } from '../core/attestation.js';
 import { countErrors, listAnomalies } from '../reliability/reliabilityDb.js';
@@ -469,7 +470,7 @@ const hours = (ms) => (ms == null ? null : Math.round((ms / 3_600_000) * 10) / 1
  *
  * @param {{ days?: number, since?: number, until?: number }} opts
  */
-export function doraMetrics({ days: asked = 30, until = now(), since = until - asked * 86_400_000 } = {}) {
+export function doraMetrics({ days: asked = 30, until = upToNow(), since = until - asked * 86_400_000 } = {}) {
   const days = Math.max(1, Math.round((until - since) / 86_400_000));
   let deps = [];
   try {

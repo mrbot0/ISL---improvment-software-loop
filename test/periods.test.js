@@ -30,6 +30,8 @@ test('a period is two moments, or so many days, and nothing that makes no sense'
   assert.equal(periodAsked({ from: '1' }, { now }).since, now - 366 * DAY, 'a year is the most that is read');
   for (const none of [{}, { days: '-3' }, { days: 'many' }, { from: String(now + DAY) }, { from: String(now), to: String(now - DAY) }, { from: ['1', '2'] }]) assert.equal(periodAsked(none, { now }), null, JSON.stringify(none));
   assert.deepEqual(periodAsked({ days: 'many' }, { usual: 30, now }), { since: now - 30 * DAY, until: now });
+  const asking = Date.now();
+  assert.ok(periodAsked({ days: 7 }).until > asking, 'what happens in the same moment as the question is in the answer');
   assert.deepEqual(periodBefore({ since: now - 7 * DAY, until: now }), { since: now - 14 * DAY, until: now - 7 * DAY });
 });
 
