@@ -14,14 +14,16 @@ const TIMEOUT_MS = 15_000;
 const EOL = '\r\n';
 const oneLine = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
 const encoded = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
+/** Before an address, a name with a comma or a dot in it would be read as something else. */
+const called = (s) => (/^[\w ]+$/.test(s) ? s : /^[\x20-\x7e]*$/.test(s) ? `"${s.replace(/["\\]/g, '\\$&')}"` : encoded(s));
 const ADDRESS = /^[^\s@<>,;"]+@[^\s@<>,;"]+$/;
 export const isAddress = (s) => ADDRESS.test(String(s || ''));
 
 /** The message as it travels. Everything a person wrote is encoded, so nothing of it can be taken for a header. */
-export function compose({ from, to, subject, text, date = new Date() }) {
+export function compose({ from, name = 'ISL', to, subject, text, date = new Date() }) {
   const body = Buffer.from(String(text).replace(/\r?\n/g, EOL), 'utf8').toString('base64').replace(/.{76}/g, `$&${EOL}`);
   return [
-    `From: ISL <${oneLine(from)}>`, `To: ${to.map(oneLine).join(', ')}`, `Subject: ${encoded(oneLine(subject).slice(0, 200))}`,
+    `From: ${called(oneLine(name))} <${oneLine(from)}>`, `To: ${to.map(oneLine).join(', ')}`, `Subject: ${encoded(oneLine(subject).slice(0, 200))}`,
     `Date: ${date.toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${crypto.randomUUID()}@${oneLine(from).split('@')[1]}>`,
     'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', 'Auto-Submitted: auto-generated', '', body,
   ].join(EOL);
@@ -66,7 +68,7 @@ const connected = (socket, event) => new Promise((resolve, reject) => {
 });
 
 /** @returns {Promise<void>} when the server has taken the message */
-export async function sendMail({ host, port, security = 'starttls', user = '', password = '', from, trust }, { to, subject, text }) {
+export async function sendMail({ host, port, security = 'starttls', user = '', password = '', from, name, trust }, { to, subject, text }) {
   const list = (Array.isArray(to) ? to : [to]).map(oneLine).filter(Boolean);
   if (!host || !isAddress(from)) throw Object.assign(new Error('the mail server is not set up'), { status: 409 });
   if (!list.length || !list.every(isAddress)) throw Object.assign(new Error('this is not an email address'), { status: 400 });
@@ -101,7 +103,7 @@ export async function sendMail({ host, port, security = 'starttls', user = '', p
     await line.say(`MAIL FROM:<${from}>`, [250]);
     for (const one of list) await line.say(`RCPT TO:<${one}>`, [250, 251]);
     await line.say('DATA', [354]);
-    await line.say(`${compose({ from, to: list, subject, text }).replace(/^\./gm, '..')}${EOL}.`, [250]);
+    await line.say(`${compose({ from, name, to: list, subject, text }).replace(/^\./gm, '..')}${EOL}.`, [250]);
     await line.say('QUIT', [221]).catch(() => {}); // it has been taken already
   } finally { socket.destroy(); }
 }

@@ -114,6 +114,7 @@ import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
 import { holdByHand, mountManagerRoutes } from './platform/routes/managerRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
+import { companyLook } from './platform/look.js';
 import { asPerson } from './core/whoAsks.js';
 import { doPart } from './iteration/campaignPart.js';
 import { startCampaigns } from './platform/campaigns.js';
@@ -813,6 +814,12 @@ app.post('/api/chat', wrap(async (req, res) => {
 
 const dashboardDist = process.env.ISL_DASHBOARD_DIST || path.join(AGENTS_ROOT, 'dashboard', 'dist'); // the tests serve the pages as they are now
 if (fs.existsSync(dashboardDist)) {
+  // Installed as an app, it is called as the company calls it.
+  app.get('/manifest.webmanifest', (_req, res, next) => {
+    const { name } = companyLook();
+    if (!name) return next();
+    try { return res.type('application/manifest+json').send({ ...JSON.parse(fs.readFileSync(path.join(dashboardDist, 'manifest.webmanifest'), 'utf8')), name, short_name: name.slice(0, 12).trim() }); } catch { return next(); }
+  });
   app.use(builtFiles(dashboardDist));
   app.use(express.static(dashboardDist));
   app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dashboardDist, 'index.html')));

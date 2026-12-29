@@ -27,6 +27,7 @@ import { listLimit } from './limits.js';
 import { mountAuthRoutes } from './routes/authRoutes.js';
 import { mountDataRoutes } from './routes/dataRoutes.js';
 import { mountDeviceRoutes } from './routes/deviceRoutes.js';
+import { mountLookRoutes } from './routes/lookRoutes.js';
 import { mountCompanyRoutes } from './routes/companyRoutes.js';
 import { mountCompanyRulesRoutes } from './routes/companyRulesRoutes.js';
 import { mountForwardingRoutes } from './routes/forwardingRoutes.js';
@@ -64,6 +65,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   mountCompanyRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
   mountDeviceRoutes(app, { wrap });
+  mountLookRoutes(app, { wrap });
 
   /* ------------------------------ languages ------------------------------ */
 

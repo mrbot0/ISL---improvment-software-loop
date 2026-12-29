@@ -64,6 +64,7 @@ export const API_SHAPES = {
     ],
   },
   languages: { languages: [] },
+  look: { name: null, color: null, logo: null, plate: false },
   writingLanguage: { chosen: null, readers: 'en', languages: ['en', 'it'] },
   backlog: {
     functions: { counts: { pending: 2 }, top: [

@@ -24,7 +24,7 @@ const RULES = [
   [/^\/api\/undo\/[^/]+$/, SELF],
   [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|attestations\/verify|eval\/compare)$/, 'project.read'],
   // About ISL and not about a project: guarded on the route itself, by `requireAdmin` or `requireRight`.
-  [/^\/api\/(admin|control\/shutdown|languages)(\/|$)/, SELF],
+  [/^\/api\/(admin|control\/shutdown|languages|look)(\/|$)/, SELF],
   // Switching re-points the whole fleet. The handler also asks for this in the project being OPENED.
   [/^\/api\/projects\/active$/, 'loop.run'],
   [/^\/api\/projects(\/|$)/, SELF],
@@ -72,7 +72,7 @@ const RULES = [
 ];
 
 /** Reads about the person and about ISL, not about a project. */
-const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'openapi\\.json'].join('|') + ')$');
+const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'openapi\\.json'].join('|') + ')$');
 const THE_RECORD = /^\/api\/governance\/(audit(\/.*)?|egress\/ledger)$/;
 const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|controls)(\/.*)?$/;
 /**
@@ -120,8 +120,8 @@ export const hasRule = (path) => RULES.some(([re]) => re.test(normalPath(path)))
 
 /** Reachable without a session: signing in, and the liveness probe. */
 const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/options', '/api/auth/sso/start', '/api/auth/sso/callback', '/api/auth/sso/code', '/api/health']);
-/** The page to sign in has to be read by whoever has not signed in: the words of a language are only words. */
-export const isPublicPath = (method, path) => PUBLIC_API.has(path) || (method === 'GET' && /^\/api\/languages(\/(?:[a-z]{2}|:code))?$/.test(path));
+/** The page to sign in has to be read by whoever has not signed in: the words of a language are only words, and the look of the company is there to be seen. */
+export const isPublicPath = (method, path) => PUBLIC_API.has(path) || (method === 'GET' && /^\/api\/(?:languages(\/(?:[a-z]{2}|:code))?|look(?:\/logo)?)$/.test(path));
 const isPublic = (req, path) => isPublicPath(req.method, path);
 
 /** Signed in, and still nothing else is open to them: what the page has to have them do first, or null. */
@@ -219,7 +219,7 @@ export function eventFor(user, event) {
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
 /** What is not about a project: the account, the people, the projects themselves, the models of this computer, and stopping. */
-const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|notifications\/devices|projects|languages)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
+const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|notifications\/devices|projects|languages|look)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
 
 /** The page says which project it was showing. If another one was opened meanwhile, the click was not about this one. */
 export function rejectOtherProject(req, res, next) {

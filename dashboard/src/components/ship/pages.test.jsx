@@ -30,6 +30,7 @@ const SHAPES = {
   adminSecurity: API_SHAPES.adminSecurity, groups: API_SHAPES.groups, sso: API_SHAPES.sso, scim: API_SHAPES.scim,
   backups: API_SHAPES.backups,
   languages: { languages: [{ code: 'es', name: 'Español', sentences: 10, updatedAt: now, working: null, problem: null }] },
+  look: API_SHAPES.look,
   adminDashboardConfig: { hidden: [], labels: {}, defaultView: 'overview' },
   adminSessions: [{ userId: 1, email: 'op@example.com', role: 'admin', createdAt: now, expiresAt: now + 86_400_000, ip: '127.0.0.1', agent: 'Browser' }],
   audit: [{ id: 1, ts: now, actor: 'op@example.com', action: 'login', target: null, detail: null }],

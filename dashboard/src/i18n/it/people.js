@@ -65,4 +65,13 @@ export default {
   'The open project is not for everybody': 'Il progetto aperto non è per tutti', 'Only who was given a role in it can see it. Ask who sets its rules, or an administrator, to give you one.': 'Lo vede solo chi ha ricevuto un ruolo. Chiedine uno a chi decide le sue regole, o a un amministratore.', 'Meanwhile you can look at:': 'Intanto puoi guardare:',
   'Your role in this project is “{role}”: it does not start or stop the fleet.': 'Il tuo ruolo in questo progetto è “{role}”: non avvia e non ferma la flotta.',
   'The details of the server are for who looks after ISL.': 'I dettagli del server sono per chi si occupa di ISL.',
+  'Look': 'Aspetto', 'The look of the company': 'L’aspetto dell’azienda',
+  'It takes the place of the name, the logo and the red of ISL, for everybody, from the page to sign in on. Emails and the app of the codes use the name too.': 'Prende il posto del nome, del logo e del rosso di ISL, per tutti, dalla pagina di accesso in poi. Il nome si usa anche nelle email e nell’app dei codici.',
+  'Choose the colour': 'Scegli il colore', 'Logo': 'Logo', 'The logo that is chosen': 'Il logo scelto',
+  'Choose another': 'Scegline un altro', 'Choose a picture': 'Scegli un’immagine', 'Without a logo': 'Senza logo', 'Picture of the logo': 'Immagine del logo',
+  'PNG, JPEG, WebP or SVG, 300 KB at most.': 'PNG, JPEG, WebP o SVG, al massimo 300 KB.', 'On a white background: for a logo that is dark': 'Su sfondo bianco: per un logo scuro',
+  'This is how everybody sees it now': 'Ora tutti lo vedono così', 'ISL looks like ISL again': 'ISL è tornato con il suo aspetto', 'Go back to the look of ISL': 'Torna all’aspetto di ISL',
+  'On the dark theme': 'Sul tema scuro', 'On the light theme': 'Sul tema chiaro', 'A button': 'Un pulsante', 'Words to click on': 'Parole su cui cliccare',
+  'made lighter, or it could not be seen': 'schiarito, altrimenti non si vedrebbe', 'made darker, or it could not be seen': 'scurito, altrimenti non si vedrebbe',
+  'Write it like #1a73e8': 'Scrivilo come #1a73e8',
 };
