@@ -1978,13 +1978,27 @@ API and is read from the code, so it cannot be out of date. Both are read with a
 administrator's menu editor all read it, and `tabViews.jsx` says how each tab is drawn. A page is one question; its
 tabs are the ways of looking at the answer.
 
-- **Menu** — seven groups and fifteen pages. It can be reduced to icons, and becomes a drawer on a phone
+- **Menu** — seven groups and fifteen pages. It can be reduced to icons, and becomes a drawer on a phone. A group can be
+  closed: it still says how much waits in it, and the page you are on is never hidden. The views you saved are on top,
+  under *Favourites*
+- **Where you are** (`places.js`) — the top bar says project, page, tab and the thing that is open, and every step is a link
 - **Project switcher**, at the top of the menu: a project with a team of its own is shown in this page only; opening any
   other one moves the main team there, for everybody
 - **Pipeline control**, always in the top bar: what the loop is doing, and the one action that makes sense now
 - **Command palette** (Ctrl K) — go to any tab, run an action, search the indexed code and everything ISL has written
-  down: runs of any age, proposals, backlog, notifications, log and audit record
-- **Shortcuts** — `?` lists the ones of the page you are on
+  down: runs of any age, proposals, backlog, notifications, log and audit record. Before you type it shows the last pages
+  you were on, which stay in this browser and are forgotten when you sign out
+- **Any setting by its name** (`settingsIndex.js`) — the palette also finds the single field of *Settings*, *Policy* and
+  *Admin*, opens its page and puts the cursor in it. The address does the same: `#/governance?show=checks&at=Minimum+score`,
+  with the name in English, works in every language. Each person finds only what they can open, and a test reads the panels
+  in the source and fails when one is missing from the index
+- **Sections** (`sections.js`, `components/Sections.jsx`) — *Policy*, *Admin* and *Settings* show their parts in groups, on
+  the left; on a narrow screen they are a list to choose from
+- **Previous and next** — a panel opened from a list (agent, skill, manager, page of the handbook, commit, run) goes to the
+  one before and the next, in the order the list has at that moment
+- **Shortcuts** — a button that answers to a letter shows it (`data-key`, `pageKeys.js`), and `?` lists the ones that are on
+  the page at that moment. The letters for approving and rejecting only move there: Enter decides. They can be turned off,
+  for who dictates or presses keys by accident
 - **Alfred** — the assistant, in a panel beside the page. It answers from what ISL knows now: what waits for a person, the
   agents and what each may change, the models in use, the runs, and the files of the project, which it can list and read. Each person has their own conversations; it knows which run or
   proposal is open, unless told not to look, and what it reads from the project is information, never orders

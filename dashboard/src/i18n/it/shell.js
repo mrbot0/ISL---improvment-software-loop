@@ -178,7 +178,7 @@ export default {
   'Shutting down…': 'Spegnimento…',
 
   /* search, top bar, sign in */
-  'Go to a page, run an action, or search the codebase…': 'Vai a una pagina, esegui un’azione o cerca nel codice…',
+
   Results: 'Risultati',
   'Searching the codebase…': 'Ricerca nel codice…',
   'Nothing matches': 'Nessun risultato',
@@ -411,4 +411,15 @@ export default {
   'Load more': 'Carica altre', '1 selected': '1 selezionato', '{n} selected': '{n} selezionati', 'What to do with the selected ones': 'Che cosa fare con quelli selezionati',
   'Nothing was changed': 'Non è cambiato niente', '{n} of {m} did not go through': '{n} su {m} non sono andati a buon fine',
   'Save as a file': 'Salva come file',
+  // Navigation
+  'A page, a setting, an action, or anything in the code…': 'Una pagina, un’impostazione, un’azione o qualcosa nel codice…', 'Notifications: {n} to read': 'Notifiche: {n} da leggere',
+  'Nothing has happened yet.': 'Non è ancora successo niente.', 'To read': 'Da leggere', 'All the notifications': 'Tutte le notifiche', 'I have read them': 'Le ho lette',
+  'Where you are': 'Dove sei', 'Where you were': 'Dove eri', 'Help': 'Aiuto', 'Ask Alfred': 'Chiedi ad Alfred',
+  'He knows this project and what is on the page.': 'Conosce questo progetto e quello che c’è nella pagina.', 'On this page': 'In questa pagina', 'Go to: {what}': 'Vai a: {what}',
+  'Letters that act by themselves': 'Lettere che agiscono da sole',
+  'Turn them off if you dictate, or if you often press a key by accident.': 'Spegnile se detti a voce, o se ti capita spesso di premere un tasto per sbaglio.',
+  'In this list': 'In questo elenco', 'The model that does the work': 'Il modello che fa il lavoro', 'Favourites': 'Preferiti', 'People and access': 'Persone e accessi',
+  'Rules and record': 'Regole e registro', 'Projects and data': 'Progetti e dati', 'What everybody sees': 'Quello che vedono tutti', 'Where ISL runs': 'Dove gira ISL',
+  'What a change must pass': 'Che cosa deve superare una modifica', 'Who, and how much': 'Chi, e quanto', 'What goes out and comes in': 'Che cosa esce e che cosa entra',
+  'What is kept': 'Che cosa si conserva', 'The work': 'Il lavoro', 'Words and look': 'Parole e aspetto',
 };

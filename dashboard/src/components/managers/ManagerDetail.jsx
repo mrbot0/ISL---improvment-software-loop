@@ -16,13 +16,14 @@ import { FREEDOM, STATUS } from './words.js';
 const DECIDED = { open: 'waiting for you', postponed: 'put off', closed: 'you said no', followed: 'done' };
 
 /** Everything behind one manager: what it can be asked, its figures, how it got here, and what became of its advice. */
-export default function ManagerDetail({ name, onClose }) {
+export default function ManagerDetail({ steps, name, onClose }) {
   const { nameOf } = useAgents();
   const res = useResource(`manager:${name}`, () => api.manager(name), { interval: SAFETY_NET_MS });
   return (
     <Overlay side wide label={name} onClose={onClose}>
       <header className="flex items-center gap-3 border-b border-ink-800 px-4 py-3">
         <h2 className="flex-1 text-lead font-semibold text-white">{name}</h2>
+        {steps}
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">

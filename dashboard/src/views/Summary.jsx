@@ -6,6 +6,7 @@ import { Resource } from '../components/Resource.jsx';
 import { Churn, Empty, Spinner, ago } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import CommitDrawer from '../components/runs/CommitDrawer.jsx';
+import Steps from '../components/Steps.jsx';
 import ReleaseNotes from '../components/runs/ReleaseNotes.jsx';
 import Stale from '../components/runs/Stale.jsx';
 import { Score } from '../components/runs/pills.jsx';
@@ -20,7 +21,7 @@ export default function Summary({ toast }) {
   const [explained, setExplained] = useState(null); // { text, count }
   const [open, setOpen] = useState(null);
 
-  if (!res.data) return <div className="page-narrow"><Resource {...res} rows={5} emptyTitle={tr('Nothing has landed yet')} /></div>;
+  if (!res.data) return <div className="page"><Resource {...res} rows={5} emptyTitle={tr('Nothing has landed yet')} /></div>;
   const { commits = [], totals = {} } = res.data;
 
   const pick = (next) => { setPicked(next); setExplained(null); };
@@ -46,7 +47,7 @@ export default function Summary({ toast }) {
   };
 
   return (
-    <div className="page-narrow">
+    <div className="page">
       <Stale {...res} />
       {commits.length > 0 && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -100,7 +101,7 @@ export default function Summary({ toast }) {
         )}
       </section>
 
-      {open && <CommitDrawer commit={open} onClose={() => setOpen(null)} />}
+      {open && <CommitDrawer key={open.id} steps={<Steps ids={commits.map((c) => c.id)} current={open.id} onGo={(id) => setOpen(commits.find((c) => c.id === id))} />} commit={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

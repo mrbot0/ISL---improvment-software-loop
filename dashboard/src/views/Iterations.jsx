@@ -11,6 +11,7 @@ import { Empty, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Older, { pagesOf } from '../components/Older.jsx';
 import RunDetail from '../components/runs/RunDetail.jsx';
+import Steps from '../components/Steps.jsx';
 import RunHistory from '../components/runs/RunHistory.jsx';
 import Stale from '../components/runs/Stale.jsx';
 import { failureOf } from '../components/runs/FailureCard.jsx';
@@ -79,7 +80,7 @@ export default function Iterations({ openId = null, onNavigate, iteration, contr
 
       <div className={`card min-h-0 overflow-hidden ${kept ? '' : 'hidden lg:block'}`}>
         {current != null ? (
-          <RunDetail key={current} id={current} runs={runs} onRestart={restart} restarting={restarting} onOpen={open} onBack={() => { setSelected(null); onNavigate?.('iterations'); }} />
+          <RunDetail key={current} steps={<Steps ids={shown.map((r) => r.id)} current={current} onGo={open} />} id={current} runs={runs} onRestart={restart} restarting={restarting} onOpen={open} onBack={() => { setSelected(null); onNavigate?.('iterations'); }} />
         ) : (
           <Empty icon="refresh" title={tr('Choose a run')} hint={tr('You will see its plan, its scores, its changes and, if it went wrong, why.')} />
         )}

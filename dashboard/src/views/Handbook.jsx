@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import HandbookPage, { howUsed } from '../components/fleet/HandbookPage.jsx';
+import Steps from '../components/Steps.jsx';
 import { flat } from '../components/fleet/trades.js';
 import { useAgents } from '../components/fleet/useAgents.js';
 import Icon from '../components/Icon.jsx';
@@ -41,6 +42,8 @@ export default function Handbook({ toast }) {
           const on = shelf ?? (here.length > 2 ? 'here' : 'all');
           const of = (id) => d.pages.filter((p) => p.shelf === id);
           const page = open && d.pages.find((p) => p.id === open.page);
+          // In the order they are on the shelves. What a search found is a place in a page, and has no page after it.
+          const inOrder = words ? [] : on === 'here' ? here : on === 'security' ? d.groups.flatMap((g) => of('security').filter((p) => p.group === g.id)) : on === 'all' ? d.shelves.flatMap((s) => of(s.id)) : of(on);
           return (
             <>
               <div className="flex flex-wrap items-center gap-3 text-body">
@@ -65,7 +68,7 @@ export default function Handbook({ toast }) {
                       : <Shelf title={on === 'here' ? tr('Used by this project') : tr(SHELVES[on])} pages={on === 'here' ? here : of(on)} nameOf={nameOf} onOpen={setOpen} />}
                 </>
               )}
-              {page && <HandbookPage key={page.id} page={page} section={open.section} nameOf={nameOf} onClose={() => setOpen(null)} />}
+              {page && <HandbookPage key={page.id} steps={<Steps ids={inOrder.map((p) => p.id)} current={page.id} onGo={(id) => setOpen({ page: id })} />} page={page} section={open.section} nameOf={nameOf} onClose={() => setOpen(null)} />}
             </>
           );
         }}

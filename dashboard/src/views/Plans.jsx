@@ -16,7 +16,7 @@ export default function Plans({ plans }) {
   const list = plans?.list || [];
   const { nameOf } = useAgents();
   return (
-    <div className="page-narrow">
+    <div className="page">
       <PageHeader title={tr('Plans')} subtitle={tr('Before touching the code, an agent writes down what it wants to do and weighs it. These are the latest.')} />
       {!list.length
         ? <div className="card"><Empty icon="plan" title={tr('No plans yet')} hint={tr('They show up here as soon as an agent starts working by itself.')} /></div>

@@ -12,7 +12,7 @@ import Switch from './Switch.jsx';
 import { TRADES, flat } from './trades.js';
 
 /** One skill: what an agent reads when it opens it, and who has it. `onGive(agent, wanted)` and the rest are missing for who may only look. */
-export default function SkillPanel({ skill, agents, most, busy, onClose, onSwitch, onGive, onEdit, onDelete }) {
+export default function SkillPanel({ steps, skill, agents, most, busy, onClose, onSwitch, onGive, onEdit, onDelete }) {
   const mine = skill.from === 'here' || skill.from === 'folder';
   return (
     <Overlay side wide label={skill.title} onClose={onClose}>
@@ -26,6 +26,7 @@ export default function SkillPanel({ skill, agents, most, busy, onClose, onSwitc
           </p>
           {skill.from === 'folder' && <p className="break-all font-mono text-note text-slate-500">{skill.source}</p>}
         </div>
+        {steps}
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
       <div className="min-h-0 flex-1 divide-y divide-ink-800 overflow-y-auto text-body text-slate-400">

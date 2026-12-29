@@ -28,7 +28,7 @@ import { elapsed } from './words.js';
  * Everything known about one run. Give it a `key` with the id: the resource keeps the previous answer on
  * screen while the next one loads, and two runs must never be mixed.
  */
-export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onBack }) {
+export default function RunDetail({ steps, id, runs, onRestart, restarting, onOpen, onBack }) {
   const res = useResource(`iteration:${id}`, () => api.iteration(id), { interval: SAFETY_NET_MS });
   const it = res.data;
   const comments = useLineComments(`run:${id}`);
@@ -52,6 +52,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
             : <button type="button" className="hover:text-slate-200 hover:underline" onClick={() => setReplaying(true)}>{tr('Watch it again')}</button>}
           <a href={`#/logs?run=${it.id}`} className="hover:text-slate-200 hover:underline">{tr('Its lines in the log')}</a>
           <span className="ml-auto">{ago(it.startedAt)}{it.durationMs ? ` · ${elapsed(it.durationMs)}` : ''}</span>
+          {steps}
         </div>
         <h2 className="mt-1 text-lead font-semibold text-white">{it.planTitle || tr('Run without a plan')}</h2>
         {it.commitSha && (

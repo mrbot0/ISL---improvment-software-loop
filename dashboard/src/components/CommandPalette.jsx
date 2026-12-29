@@ -1,17 +1,20 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useFocusTrap } from '../useFocusTrap.js';
 import { t as tr } from '../i18n.js';
 import { ABSORBED_LABELS, MERGED_ROUTES } from '../merged.js';
 import { pageOf } from '../pages.js';
+import { placesOf } from '../places.js';
 import { say } from '../serverText.js';
 import { targetOf } from './runs/noticeTarget.js';
 import { ago } from './ui.jsx';
 import Icon from './Icon.jsx';
 
 const KIND = {
+  recent: { icon: 'clock', label: 'Where you were' },
   view: { icon: 'right', label: 'Pages' },
   action: { icon: 'bolt', label: 'Actions' },
+  setting: { icon: 'sliders', label: 'Settings' },
   proposal: { icon: 'proposal', label: 'Proposals' },
   iteration: { icon: 'runs', label: 'Runs' },
   code: { icon: 'file', label: 'Code' },
@@ -23,14 +26,18 @@ const KIND = {
   record: { icon: 'scale', label: 'Record' },
 };
 const MAX_SHOWN = 60;
+const RECENT_SHOWN = 5;
+const SETTINGS_SHOWN = 12;
+const NONE = [];
 
 /**
  * Ctrl/Cmd-K: go to any page, run an action, find a run or a proposal, and search the knowledge index
  * (the project's files and symbols, the fleet's lessons, past changes) from anywhere.
  *
- * `tabs` names the tabs this user can open; without it, every tab that is not a page of its own.
+ * `tabs` names the tabs this user can open; without it, every tab that is not a page of its own. `recent` are the last
+ * places, as addresses, and `settings` what can be set (`settingsIndex.js`): a setting opens at its own field.
  */
-export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LABELS, actions, data, onNavigate, onOpenProposal }) {
+export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LABELS, actions, data, recent = NONE, settings = NONE, onNavigate, onOpenProposal }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const [knowledge, setKnowledge] = useState(null);
@@ -87,7 +94,10 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
       }),
       ...actions.map((a) => ({ kind: 'action', label: a.label, hint: a.hint, run: a.run })),
     ];
-    if (!query) return list;
+    if (!query) {
+      const lately = recent.map((to) => ({ to, steps: placesOf(to, (tab) => nav.find((p) => p.tabs?.some((x) => x.id === tab))) })).filter((r) => r.steps.length).slice(0, RECENT_SHOWN);
+      return [...lately.map(({ to, steps }) => ({ kind: 'recent', icon: steps.at(-1).icon, label: said(steps.at(-1).label), hint: steps.slice(0, -1).map((s) => tr(s.label)).join(' › '), run: () => onNavigate(to) })), ...list];
+    }
 
     for (const p of data.proposals || []) list.push({ kind: 'proposal', key: `proposal:${p.id}`, label: `#${p.id} ${p.title}`, run: () => (onOpenProposal ? onOpenProposal(p.id) : onNavigate('proposals')) });
     for (const it of data.iterations || []) {
@@ -97,13 +107,24 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
     // Ranked by the visible label, matched on the label plus its keywords.
     const rank = (it) => {
       const label = it.label.toLowerCase();
+      // The beginning of a word is worth more than the middle of one: "mail" is the mail server before "e-mailed".
+      const word = ` ${label}`.indexOf(` ${query}`);
+      if (word !== -1) return word;
       const at = label.indexOf(query);
-      if (at !== -1) return at;
+      if (at !== -1) return 100 + at;
       const all = `${label} ${(it.keywords || '').toLowerCase()}`;
       if (all.includes(query)) return 500;
       return ['view', 'action'].includes(it.kind) && fuzzy(all, query) ? 900 : null;
     };
-    const local = list.map((it) => ({ it, r: rank(it) })).filter((x) => x.r !== null).sort((a, b) => a.r - b.r).map((x) => x.it);
+    // A setting comes after a page of the same name: a name that short is mostly the page.
+    const asked = query.length < 2 ? [] : settings.map((s) => {
+      const item = { kind: 'setting', label: tr(s.words), hint: s.where.map((w) => tr(w)).join(' › '), keywords: s.words, run: () => onNavigate(s.to) };
+      const all = `${item.label} ${s.words}`.toLowerCase();
+      const every = query.split(/\s+/).every((w) => all.includes(w));
+      const r = rank(item) ?? (every ? 300 : null);
+      return r === null ? null : { it: item, r: r + 0.5 };
+    }).filter(Boolean).sort((a, b) => a.r - b.r).slice(0, SETTINGS_SHOWN);
+    const local = [...asked, ...list.map((it) => ({ it, r: rank(it) })).filter((x) => x.r !== null)].sort((a, b) => a.r - b.r).map((x) => x.it);
 
     // Last: these answer "where is this in the code?", not "take me there".
     const found = (knowledge?.results || []).slice(0, 8).map((r) => (
@@ -114,7 +135,7 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
     const there = new Set(local.map((it) => it.key).filter(Boolean));
     const written = records.map((r) => recordItem(r, onNavigate, onOpenProposal)).filter((it) => !there.has(it.key));
     return [...local, ...written, ...found].slice(0, MAX_SHOWN);
-  }, [q, nav, tabs, actions, data, onNavigate, onOpenProposal, knowledge, records]);
+  }, [q, nav, tabs, actions, data, recent, settings, onNavigate, onOpenProposal, knowledge, records]);
 
   const at = Math.min(active, Math.max(0, items.length - 1));
   useEffect(() => { listRef.current?.querySelector('[data-active]')?.scrollIntoView?.({ block: 'nearest' }); }, [at, items]);
@@ -146,14 +167,16 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
             value={q}
             onChange={(e) => { setQ(e.target.value); setActive(0); }}
             onKeyDown={onKeyDown}
-            placeholder={tr('Go to a page, run an action, or search the codebase…')}
+            placeholder={tr('A page, a setting, an action, or anything in the code…')}
             className="w-full bg-transparent py-3.5 text-lead text-slate-200 placeholder:text-slate-500 focus:outline-none"
           />
         </div>
         <ul ref={listRef} id={`${id}-list`} role="listbox" aria-label={tr('Results')} className="max-h-[50vh] overflow-auto p-1.5">
           {items.map((it, i) => (
+            <Fragment key={`${it.kind}-${it.label}-${i}`}>
+            {/* Only before something is typed: afterwards the best answer comes first, whatever it is. */}
+            {!q.trim() && it.kind !== items[i - 1]?.kind && <li role="presentation" aria-hidden="true" className="px-2.5 pb-1 pt-2 text-note font-medium text-slate-500">{tr(KIND[it.kind].label)}</li>}
             <li
-              key={`${it.kind}-${it.label}-${i}`}
               id={`${id}-${i}`}
               role="option"
               aria-selected={i === at}
@@ -166,6 +189,7 @@ export default function CommandPalette({ open, onClose, nav, tabs = ABSORBED_LAB
               <span className="min-w-0 flex-1 truncate">{it.label}</span>
               {it.hint && <span className="max-w-[45%] truncate text-note text-slate-500">{it.hint}</span>}
             </li>
+            </Fragment>
           ))}
         </ul>
         {!items.length && <p className="px-4 pb-6 pt-4 text-center text-body text-slate-500">{searching ? tr('Searching the codebase…') : tr('Nothing matches')}</p>}
@@ -193,6 +217,9 @@ function recordItem(r, onNavigate, onOpenProposal) {
     default: return { ...item, kind: 'record', label: [r.title, r.target].filter(Boolean).join(' · '), hint: `${r.actor || ''} · ${ago(r.at)}`, run: () => onNavigate('governance?show=record') };
   }
 }
+
+/** `#206` is the same in every language. */
+const said = (label) => (label.startsWith('#') ? label : tr(label));
 
 function fuzzy(str, q) {
   let i = 0;

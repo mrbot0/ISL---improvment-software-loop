@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import Icon from '../Icon.jsx';
 import { Logo } from '../Logo.jsx';
 import { Spinner } from '../ui.jsx';
 import { useFocusTrap } from '../../useFocusTrap.js';
 import { t as tr } from '../../i18n.js';
+import { keysHere } from '../../pageKeys.js';
+import { usePref } from '../../prefs.js';
+import Switch from '../fleet/Switch.jsx';
 
 /** Before there is anything to show. */
 export const Splash = ({ children }) => (
@@ -60,14 +64,21 @@ const SHORTCUTS = [
   ['C', 'Alfred, your assistant'],
   ['T', 'Theme'],
   ['← →', 'Move between the tabs of a page'],
-  ['J K', 'Next and previous change to decide'],
-  ['A X', 'Go to the button that approves or rejects'],
   ['?', 'Keyboard shortcuts'],
   ['Esc', 'Close'],
 ];
 
+const Keys = ({ list }) => (
+  <dl className="mb-4 space-y-2 text-body">
+    {list.map(([keys, what]) => <div key={keys} className="flex items-center justify-between gap-4"><dt className="min-w-0 truncate text-slate-400">{what}</dt><dd className="shrink-0"><kbd>{keys}</kbd></dd></div>)}
+  </dl>
+);
+
+/** What the keys do: first on this page, as it is now, then everywhere. */
 export function Shortcuts({ onClose }) {
   const ref = useFocusTrap(true, onClose);
+  const [here] = useState(keysHere); // before this window is on the page: afterwards it would be the page
+  const [on, setOn] = usePref('keys', true);
   return (
     <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={tr('Keyboard shortcuts')} tabIndex={-1} ref={ref} onClick={onClose}>
       <div className="card w-full max-w-sm p-4" style={{ boxShadow: 'var(--elev-3)' }} onClick={(e) => e.stopPropagation()}>
@@ -75,11 +86,18 @@ export function Shortcuts({ onClose }) {
           <span className="text-lead font-semibold text-white">{tr('Keyboard shortcuts')}</span>
           <button type="button" className="btn-ghost h-7 px-1.5" aria-label={tr('Close')} onClick={onClose}><Icon name="x" /></button>
         </div>
-        <dl className="space-y-2 text-body">
-          {SHORTCUTS.map(([keys, what]) => (
-            <div key={keys} className="flex items-center justify-between gap-4"><dt className="text-slate-400">{tr(what)}</dt><dd><kbd>{keys}</kbd></dd></div>
-          ))}
-        </dl>
+        {on && here.length > 0 && (
+          <>
+            <h3 className="mb-2 text-note font-medium text-slate-500">{tr('On this page')}</h3>
+            <Keys list={here.map((k) => [k.key.toUpperCase(), k.goes ? tr('Go to: {what}', { what: k.label }) : k.label])} />
+          </>
+        )}
+        <h3 className="mb-2 text-note font-medium text-slate-500">{tr('Everywhere')}</h3>
+        <Keys list={SHORTCUTS.filter(([keys]) => on || !/^[A-Z1]\b(?! –$)/.test(keys)).map(([keys, what]) => [keys, tr(what)])} />
+        <div className="flex items-start gap-3 border-t border-ink-800 pt-3 text-body text-slate-400">
+          <Switch checked={on} onChange={setOn} label={tr('Letters that act by themselves')} />
+          <span>{tr('Letters that act by themselves')}<span className="block text-note text-slate-500">{tr('Turn them off if you dictate, or if you often press a key by accident.')}</span></span>
+        </div>
       </div>
     </div>
   );

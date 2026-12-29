@@ -74,7 +74,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
   ];
 
   return (
-    <div className="page-narrow">
+    <div className="page">
       <PageHeader title={tr('Notifications')} subtitle={tr('what happened while you were away')} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Chips

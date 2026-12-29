@@ -25,8 +25,10 @@ export default function Menu({ trigger, label, className = 'btn-ghost', panelCla
   useEffect(() => {
     if (!open) return undefined;
     const outside = (e) => { if (!root.current?.contains(e.target)) close(false); };
+    const elsewhere = () => close(false); // another page: what was open belonged to the one before
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    window.addEventListener('hashchange', elsewhere);
+    return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('hashchange', elsewhere); };
   }, [open, close]);
 
   const onKeyDown = (e) => {

@@ -31,6 +31,11 @@ import PasswordAgain from './components/PasswordAgain.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { applyDashboardConfig } from './nav.js';
 import { pageOf } from './pages.js';
+import { placesOf, usePlace } from './places.js';
+import { recentOf, visited } from './recent.js';
+import { settingsFor } from './settingsIndex.js';
+import { usePageKeys } from './pageKeys.js';
+import { useArrival } from './arrive.js';
 import { t as tr, useLocale } from './i18n.js';
 import { resolveRoute, routeFor } from './merged.js';
 import { TAB_VIEWS } from './tabViews.jsx';
@@ -145,6 +150,12 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   }, [config, go]);
 
   const title = page ? tr(page.label) : '';
+  const place = usePlace() || 'overview';
+  const places = useMemo(() => (page ? placesOf(place, (tab) => pages.find((p) => p.tabs.some((t) => t.id === tab))) : []), [place, page, pages]);
+  useEffect(() => { if (page && !hidden) visited(user.id, place); }, [user.id, place, page, hidden]);
+  const settings = useMemo(() => settingsFor({ user, can, hasRight }), [user, can]);
+  useArrival();
+  usePageKeys(usePref('keys', true)[0]);
 
   // Whatever happened while the socket was down was never announced: nothing cached can be trusted.
   const wasOnline = useRef(false);
@@ -290,7 +301,6 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         onClose={() => setDrawerOpen(false)}
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((c) => !c)}
-        onSearch={() => { setDrawerOpen(false); setPaletteOpen(true); }}
         onChat={can('chat.use') ? () => { setDrawerOpen(false); setChatOpen((o) => !o); } : null}
         chatOpen={chatOpen}
         switcher={{ projects: projects.list, active: projects.active, atWork: [projects.open, ...(projects.teams || []).map((t) => t.id)], busy, onSwitch: (id) => guard(() => switchProject(id), tr('Project switched')), onManage: () => go('projects') }}
@@ -299,14 +309,17 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
-          title={title}
-          icon={page?.icon}
+          places={places}
           project={projects.active?.name}
           access={projects.access}
           wsStatus={wsStatus}
           repo={repo}
           onMenu={() => setDrawerOpen(true)}
+          onSearch={() => setPaletteOpen(true)}
           onNavigate={go}
+          notifications={notifications}
+          onRead={() => guard(actions.readNotifications)}
+          help={{ page, tab: page?.tabs.find((t) => t.id === wanted), onShortcuts: () => setShortcutsOpen(true), onChat: can('chat.use') ? () => setChatOpen(true) : null }}
           pipeline={{ control, busy, guard, actions, onExport: exportReport }}
         />
 
@@ -360,6 +373,8 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         tabs={Object.fromEntries(pages.flatMap((p) => p.tabs.filter((t) => t.id !== p.id).map((t) => [t.id, t.label])))}
         actions={paletteActions({ can, control, actions, guard, theme: shownTheme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true) })}
         data={{ proposals, iterations: iteration?.recent }}
+        recent={paletteOpen ? recentOf(user.id).filter((to) => to !== place) : undefined}
+        settings={settings}
         onNavigate={go}
         onOpenProposal={(id) => { go('proposals'); setOpenId(id); }}
       />

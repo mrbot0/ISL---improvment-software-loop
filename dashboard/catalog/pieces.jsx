@@ -8,7 +8,10 @@ import Menu, { MenuItem, MenuLine, MenuTitle, Segmented } from '../src/component
 import Older from '../src/components/Older.jsx';
 import OnceOnly from '../src/components/OnceOnly.jsx';
 import Period from '../src/components/Period.jsx';
+import Sections from '../src/components/Sections.jsx';
+import Steps from '../src/components/Steps.jsx';
 import TabbedView from '../src/components/TabbedView.jsx';
+import Crumbs from '../src/components/shell/Crumbs.jsx';
 import { useConfirm } from '../src/components/ConfirmDialog.jsx';
 import { ErrorBoundary } from '../src/components/ErrorBoundary.jsx';
 import { GatePills, GateRecord } from '../src/components/GateRecord.jsx';
@@ -28,6 +31,7 @@ import TaskTimeline from '../src/components/runs/TaskTimeline.jsx';
 import Table from '../src/components/table/Table.jsx';
 import { PROPOSAL_STATUS, REVIEW_STATUS, RISK, RunStatus, SEVERITY, Score, TRUST, Tag } from '../src/components/runs/pills.jsx';
 import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Skeleton, Spinner, When } from '../src/components/ui.jsx';
+import { ADMIN_PARTS } from '../src/sections.js';
 
 /**
  * Every shared piece of the interface, in every state it can be in.
@@ -168,6 +172,11 @@ export const PIECES = [
     segmented: () => <div className="max-w-sm"><Held start="dark">{(v, set) => <Segmented label="Theme" value={v} onChange={set} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />}</Held></div>,
     tabs: () => <div className="h-40"><TabbedView label="Example" active="a" tabs={[{ id: 'a', label: 'Right now', icon: 'pulse', badge: { n: 3, tone: 'warn' }, render: () => <p className="text-body">The first page</p> }, { id: 'b', label: 'Today', icon: 'calendar', render: () => <p className="text-body">The second page</p> }]} /></div>,
     older: () => <><Older onMore={none} /><Older loading onMore={none} /></>,
+  } },
+  { id: 'moving', title: 'Moving around', from: 'src/components', states: {
+    'where one is': () => <Crumbs project="Shop" places={[{ label: 'Runs', to: 'runs' }, { label: 'All runs', to: 'iterations' }, { label: '#206', to: 'iterations/206' }]} />,
+    'from one to the next': () => <Held start={2}>{(v, set) => <Steps ids={[1, 2, 3]} current={v} onGo={set} />}</Held>,
+    'a page of many parts': () => <Held start="users">{(v, set) => <Sections label="Section" groups={ADMIN_PARTS} current={v} onGo={set}><Panel title="People">{LONG}</Panel></Sections>}</Held>,
   } },
   { id: 'charts', title: 'Charts', from: 'src/components/charts.jsx', states: {
     lines: () => <AreaChart data={HISTORY} series={[{ key: 'score', accent: 'info', label: 'Score' }]} max={100} label="Score, run by run" at={(_, i) => `#${i + 1}`} goal={{ value: 60, label: 'Lowest to be kept' }} />,

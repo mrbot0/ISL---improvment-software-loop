@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import Icon from '../components/Icon.jsx';
 import ManagerDetail from '../components/managers/ManagerDetail.jsx';
+import Steps from '../components/Steps.jsx';
 import OverTime from '../components/managers/OverTime.jsx';
 import ManagerRules from '../components/managers/ManagerRules.jsx';
 import { useToast } from '../components/Toast.jsx';
@@ -88,7 +89,7 @@ export default function Managers({ managers, isAdmin = true }) {
           </ul>
         ) : <Empty>{tr('No messages yet.')}</Empty>}
       </section>
-      {open === 'rules' ? <ManagerRules onClose={() => setOpen(null)} /> : open && <ManagerDetail key={open} name={open} onClose={() => setOpen(null)} />}
+      {open === 'rules' ? <ManagerRules onClose={() => setOpen(null)} /> : open && <ManagerDetail key={open} steps={<Steps ids={ordered.map((b) => b.name)} current={open} onGo={setOpen} />} name={open} onClose={() => setOpen(null)} />}
       {confirmUI}
     </div>
   );

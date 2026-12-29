@@ -9,7 +9,7 @@ import Overlay from './Overlay.jsx';
 import PageText from './PageText.jsx';
 
 /** One page of the handbook, as the agents read it. `section`: where to open it, when it was found by its words. */
-export default function HandbookPage({ page, section, nameOf, onClose }) {
+export default function HandbookPage({ steps, page, section, nameOf, onClose }) {
   const res = useResource(`handbook-page:${page.id}`, () => api.handbookPage(page.id));
   return (
     <Overlay side wide label={page.title} onClose={onClose}>
@@ -20,6 +20,7 @@ export default function HandbookPage({ page, section, nameOf, onClose }) {
           <p>{page.about}</p>
           <p className="mt-1 text-note text-slate-500">{howUsed(page.used, nameOf)}</p>
         </div>
+        {steps}
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">

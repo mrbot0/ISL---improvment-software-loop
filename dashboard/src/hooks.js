@@ -110,7 +110,7 @@ export function useTheme() {
 }
 
 /** What the system says, now and when it changes: the night theme of a computer comes on by itself in the evening. */
-function useMedia(query) {
+export function useMedia(query) {
   const ask = () => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null);
   return useSyncExternalStore((tell) => { const m = ask(); m?.addEventListener?.('change', tell); return () => m?.removeEventListener?.('change', tell); }, () => !!ask()?.matches);
 }
@@ -197,6 +197,7 @@ export function useKeyboard(map, deps = []) {
       const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
       const mod = e.ctrlKey || e.metaKey;
       const combo = `${mod ? 'mod+' : ''}${e.key.toLowerCase()}`;
+      if (/^[a-z0-9]$/.test(combo) && document.documentElement.dataset.keys === 'off') return; // see pageKeys.js
       if (map[combo]) {
         if (mod || !inField) {
           e.preventDefault();

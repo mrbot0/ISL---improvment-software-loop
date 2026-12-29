@@ -61,6 +61,14 @@ test('one person puts some aside or keeps them as unread, and the others see no 
   for (const [ids, mark] of [[[three.id], 'gone'], [[], 'away'], ['1', 'away'], [[1.5], null]]) assert.throws(() => markNotices(eva, ids, mark), { status: 400 });
 });
 
+test('the groups of the menu that are closed are kept, and the letters that act by themselves can be turned off', () => {
+  setUserPrefs(ada.id, { menu: { closed: ['fleet', '<b>', 7], other: 1 }, keys: false });
+  assert.deepEqual(getUserPrefs(ada.id).menu, { closed: ['fleet'] });
+  assert.equal(getUserPrefs(ada.id).keys, false);
+  setUserPrefs(ada.id, { menu: 'all', keys: 'yes' });
+  assert.equal(getUserPrefs(ada.id).keys, false);
+});
+
 test('how a table is arranged is kept, and what has the wrong shape is left out', () => {
   setUserPrefs(ada.id, { tables: {
     people: { sort: { key: 'name', dir: 'asc' }, order: ['name', 'role', 'name'], hidden: ['last'], pinned: ['<b>'], widths: { name: 200, role: 9e9, last: 'wide' }, group: 'role', extra: 1 },

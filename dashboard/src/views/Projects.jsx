@@ -53,7 +53,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
     <>
       <div className="page">
         <PageHeader title={tr('Projects')} subtitle={tr('The codebases ISL can improve. Opening one moves the main team there; another one can have a team of its own, and they work together.')}>
-          {mayManage && !creating && <button type="button" onClick={() => setCreating(true)} className="btn-primary"><Icon name="plus" /> {tr('New project')}</button>}
+          {mayManage && !creating && <button type="button" data-key="n" onClick={() => setCreating(true)} className="btn-primary"><Icon name="plus" /> {tr('New project')}</button>}
         </PageHeader>
 
         {creating && <NewProject root={root} onClose={() => setCreating(false)} onCreated={(p) => { setCreating(false); setStarting(p); }} toast={toast} />}

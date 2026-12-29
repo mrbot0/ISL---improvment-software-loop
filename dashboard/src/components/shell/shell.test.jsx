@@ -79,19 +79,21 @@ describe('the pipeline control', () => {
   });
 
   it('is switched off for a role that may only look, and the bar says why', () => {
-    render(<Topbar title="Runs" icon="runs" access={{ role: 'viewer', capabilities: ['project.read', 'code.read'] }} wsStatus="online" repo={{}} onNavigate={noop} pipeline={props} />);
+    render(<Topbar places={[{ label: 'Runs', to: 'runs' }]} help={{}} access={{ role: 'viewer', capabilities: ['project.read', 'code.read'] }} wsStatus="online" repo={{}} onNavigate={noop} pipeline={props} />);
     expect(screen.getByText('View only').closest('[title]').title).toContain('Can look');
     expect(screen.getByRole('button', { name: 'Stop' }).disabled).toBe(true);
   });
 });
 
 describe('Topbar', () => {
-  const bar = (title) => <Topbar title={title} icon="runs" project="Flower shop" access={null} wsStatus="online" repo={{}} onNavigate={noop} pipeline={{ control: {}, actions: {}, guard: noop }} />;
+  const bar = (title) => <Topbar places={[{ label: title, to: 'runs' }, { label: 'All runs', to: 'iterations' }, { label: '#206', to: 'iterations/206' }]} help={{}} project="Flower shop" access={null} wsStatus="online" repo={{}} onNavigate={noop} pipeline={{ control: {}, actions: {}, guard: noop }} />;
 
   it('says the project and the page, with one heading for the page', () => {
     render(bar('Runs'));
     expect(screen.getByRole('link', { name: 'Flower shop' }).getAttribute('href')).toBe('#/projects');
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Runs']);
+    expect(screen.getByText('#206').getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'All runs' }).getAttribute('href')).toBe('#/iterations');
   });
 });
 
