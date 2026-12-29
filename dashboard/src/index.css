@@ -21,6 +21,7 @@
   --brand-dark: 156 11 35; /* #9C0B23 */
   --brand-muted: 120 30 48;
   --brand-text: 246 98 116; /* the brand as words: the red itself is too dark to read here */
+  --onbrand: 255 255 255; /* words on the brand. `companyLook.js` changes these six when the company has a colour */
   --cream: 245 233 207; /* #F5E9CF */
   --ink-950: 12 13 18;
   --ink-900: 18 20 27;

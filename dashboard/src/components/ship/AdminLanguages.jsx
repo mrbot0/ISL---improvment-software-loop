@@ -6,8 +6,9 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
+import { useToast } from '../Toast.jsx';
+import { useAction } from '../rules/hooks.js';
 import { CardHead, Empty, Spinner, ago } from '../ui.jsx';
-import { useAction } from './useAction.js';
 
 /** Every sentence of the dashboard, in English: the language that has all of them says which they are. */
 const sentences = () => import('../../italian.js').then(({ default: d }) => ({ pages: Object.keys(d.pages), server: Object.keys(d.server) }));
@@ -45,7 +46,7 @@ export default function AdminLanguages() {
 }
 
 function Language({ language: l, all, total, onDone }) {
-  const [busy, run] = useAction();
+  const [busy, run] = useAction(useToast());
   const done = async (fn, said) => { if (await run(fn, said)) onDone(); };
   const missing = total === null ? 0 : Math.max(0, total - l.sentences);
   return (
@@ -71,7 +72,7 @@ function Language({ language: l, all, total, onDone }) {
 function Add({ all, busy: writing, onDone }) {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [busy, run] = useAction();
+  const [busy, run] = useAction(useToast());
   const file = useRef(null);
   const ready = /^[a-z]{2}$/.test(code) && !!name.trim() && !['en', 'it'].includes(code);
   const translate = async () => { if (await run(() => api.translateLanguage(code, { name: name.trim(), ...all }), tr('The model is writing it: you can go on working'))) { setCode(''); setName(''); onDone(); } };

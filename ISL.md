@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-29:** 374 backend modules (~67,300 lines), 49 dashboard views and 213
-components (~36,900 lines), 476 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
+**Scale, as of 2026-12-29:** 377 backend modules (~67,500 lines), 49 dashboard views and 214
+components (~36,900 lines), 479 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -1903,6 +1903,13 @@ which hours they do not want to be disturbed; the ones that say the same thing a
 
 **Tables and charts can be saved**, as CSV and as a picture. One period, chosen once, applies to all the charts.
 
+**The look of the company.** *Administration → Look* puts the name, the logo and one colour of the company in place of those of ISL, for
+everybody, from the page to sign in on (`platform/look.js`). The name is also the one of the installed app, of the emails and in the app of the codes.
+The colour was not chosen for these pages, so it is used as it is wherever it can be seen, and moved only as far as it takes where it cannot:
+yellow gets darker on the light theme, navy lighter on the dark one, and what is written on it is white or black. The page shows both before
+saving, and a test asks of fifty colours the contrast that the colours of ISL reach (`companyLook.js`). Green, amber and red keep saying
+how something went. Whoever opens the page to sign in sees name and logo, so there should be nothing private in them.
+
 **More languages.** An administrator adds one in *Administration → Languages*: a model translates it, or a file brings
 it in. What is missing stays in English.
 
@@ -2142,6 +2149,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `notifications` · `languages` · `dora` | 6 each | list, approve, reject, reverify · tree, read, search · read, choices, devices · the added languages · the releases, how they went, undo one |
 | `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |
+| `look` | 3 | the name, the logo and the colour of the company |
 | `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
 | `skills` | 7 | what the agents can open: the list, one text, write, change, delete, look into a folder, bring in |
 | `regression` · `coverage` · `review-queue` | 4 each | |
@@ -2327,7 +2335,7 @@ src/
                  groups · sso (OpenID Connect) · jwt · scim · network · passwordRules · personalData · routes/companyRoutes
                  routes/managerRoutes · compression · slowRequests
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
-                 projectsOverview · apiDescription · prometheus · routes/{openRoutes,trackerRoutes,deviceRoutes}
+                 projectsOverview · apiDescription · prometheus · look · routes/{openRoutes,trackerRoutes,deviceRoutes,lookRoutes}
                  campaigns · campaignsDb · economics · routes/{campaignRoutes,portfolioRoutes}
   context/       contextManager · contextAgent · contextDb · codeScan · extract
                  ingest · knowledgeIndex · scanNotes · glossary · companyWords

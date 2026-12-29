@@ -193,7 +193,7 @@ test('whatever the role, the menu holds only pages that answer, and the others s
 test('each right opens its parts of the administration, on a phone too, and nothing that is refused', { skip }, async () => {
   const wrong = [];
   const { id: somebody } = await asAdmin('POST', '/api/admin/users', { email: 'somebody@example.test', name: 'Somebody with a rather long name', role: 'user' });
-  const rights = { 'users.manage': ['users', 'groups', 'roles', `users&person=${somebody}`], 'projects.manage': ['projects'], 'company.rules': ['rules'], 'data.manage': ['backups'], 'platform.settings': ['dashboard', 'languages'], 'audit.view': ['sessions', 'audit', 'system'] };
+  const rights = { 'users.manage': ['users', 'groups', 'roles', `users&person=${somebody}`], 'projects.manage': ['projects'], 'company.rules': ['rules'], 'data.manage': ['backups'], 'platform.settings': ['look', 'dashboard', 'languages'], 'audit.view': ['sessions', 'audit', 'system'] };
   await Promise.all(Object.entries(rights).map(async ([right, parts]) => {
     const page = await visitor({ role: 'user', rights: [right], language: 'it', width: 390, height: 844, touch: true });
     const mine = parts.filter((p) => !p.includes('&')).length;

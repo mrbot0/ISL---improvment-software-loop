@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useCompanyLook } from '../companyLook.js';
 import { t as tr } from '../i18n.js';
 
 /**
@@ -13,13 +14,18 @@ import { t as tr } from '../i18n.js';
  * `tone="brand"` is the product treatment; `tone="cream"` is light-on-dark (login, print).
  * `useId()` keeps the gradient ids unique so several marks on one page never collide.
  */
-export function LogoMark({ size = 28, tone = 'brand', className = '', animated = false }) {
+export function LogoMark({ size = 28, tone = 'brand', className = '', animated = false, wide = false }) {
+  const { name, logo, plate } = useCompanyLook();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const gid = `isl-g-${uid}`;
   const glow = `isl-glow-${uid}`;
   const isCream = tone === 'cream';
   const c1 = isCream ? 'rgb(var(--cream))' : 'rgb(var(--brand))';
   const c2 = isCream ? 'rgb(var(--brand))' : 'rgb(var(--cream))';
+
+  if (logo) {
+    return <img src={logo} alt={name || 'ISL'} className={`rounded object-contain ${plate ? 'p-0.5' : ''} ${className}`} style={{ height: size, maxWidth: size * (wide ? 5 : 1.4), ...(plate && { backgroundColor: '#fff' }) }} />;
+  }
 
   return (
     <svg
@@ -69,13 +75,20 @@ const WORDMARK = ['IS', 'L']; // the last letter is red
 
 /** The full lockup: mark + wordmark, in the brand's display face. */
 export function Logo({ size = 28, subtitle = 'Improvement Loop', className = '', animated = false }) {
+  const { name, logo } = useCompanyLook();
+  // A logo that has no name beside it says it by itself: many have it drawn in.
+  if (logo && !name) return <div className={className}><LogoMark size={size} wide /></div>;
   return (
-    <div className={`flex items-center gap-2.5 ${className}`}>
-      <LogoMark size={size} animated={animated} />
-      <div className="leading-none">
-        <div role="img" aria-label="ISL" className="font-display text-[19px] tracking-[0.12em] text-white">
-          {WORDMARK[0]}<span className="text-brand">{WORDMARK[1]}</span>
-        </div>
+    <div className={`flex min-w-0 items-center gap-2.5 ${className}`}>
+      <LogoMark size={size} animated={animated} wide />
+      <div className="min-w-0 leading-none">
+        {name
+          ? <div className="truncate pb-0.5 font-display text-[17px] text-white" title={name}>{name}</div>
+          : (
+            <div role="img" aria-label="ISL" className="font-display text-[19px] tracking-[0.12em] text-white">
+              {WORDMARK[0]}<span className="text-brand">{WORDMARK[1]}</span>
+            </div>
+          )}
         {subtitle && (
           <div className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.18em] text-slate-500">{subtitle}</div>
         )}

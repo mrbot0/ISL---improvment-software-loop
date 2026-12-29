@@ -85,6 +85,8 @@ export const api = {
   translateLanguage: (code, sentences) => post(`/api/languages/${code}/translate`, sentences),
   stopLanguage: (code) => post(`/api/languages/${code}/stop`),
   removeLanguage: (code) => del(`/api/languages/${code}`),
+  look: () => get('/api/look'),
+  saveLook: (look) => put('/api/look', look),
   setWritingLanguage: (language) => post('/api/writing-language', { language }),
   runAgent: (id, instruction) => post(`/api/agents/${id}/run`, { instruction }),
 

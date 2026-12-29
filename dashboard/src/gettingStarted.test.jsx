@@ -106,6 +106,8 @@ it('adds, completes and removes a language', async () => {
   const { container } = render(<ToastProvider><AdminLanguages /></ToastProvider>);
   fireEvent.click(await screen.findByText('Translate what is missing'));
   await waitFor(() => expect(api.translateLanguage).toHaveBeenCalledWith('es', expect.objectContaining({ name: 'Español', pages: expect.arrayContaining(['Save']) })));
+  expect(api.translateLanguage).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(api.languages.mock.calls.length).toBeGreaterThan(1)); // the list is read again
   expect(screen.getByText('Have the model translate it').disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('Two letters'), { target: { value: 'FR' } });
   fireEvent.change(screen.getByLabelText('Name of the language, as its speakers write it'), { target: { value: 'Français' } });
@@ -115,6 +117,8 @@ it('adds, completes and removes a language', async () => {
   await waitFor(() => expect(api.saveLanguage).toHaveBeenCalledWith('fr', { pages: { Save: 'Enregistrer' }, server: {}, name: 'Français' }));
   fireEvent.click(screen.getByLabelText('Remove Español'));
   await waitFor(() => expect(api.removeLanguage).toHaveBeenCalledWith('es'));
+  await screen.findByText('Language loaded');
+  expect(screen.queryByText(/is not a function/)).toBeNull();
   expect(await axe(container, quiet)).toHaveNoViolations();
 });
 

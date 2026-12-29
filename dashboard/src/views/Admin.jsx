@@ -11,6 +11,7 @@ import AdminBackups from '../components/ship/AdminBackups.jsx';
 import AdminForwarding from '../components/ship/AdminForwarding.jsx';
 import AdminData from '../components/ship/AdminData.jsx';
 import AdminLanguages from '../components/ship/AdminLanguages.jsx';
+import AdminLook from '../components/ship/AdminLook.jsx';
 import AdminMenu from '../components/ship/AdminMenu.jsx';
 import { AdminAudit, AdminProjects, AdminServer, AdminSessions } from '../components/ship/AdminLists.jsx';
 import { t as tr } from '../i18n.js';
@@ -26,6 +27,7 @@ export const TABS = [
   ['projects', 'Projects', 'projects.manage'],
   ['databases', 'Databases', null],
   ['backups', 'Backups', 'data.manage'],
+  ['look', 'Look', 'platform.settings'],
   ['dashboard', 'Menu', 'platform.settings'],
   ['languages', 'Languages', 'platform.settings'],
   ['sessions', 'Open sessions', 'audit.view'],
@@ -71,6 +73,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
       {tab === 'projects' && <AdminProjects onNavigate={onNavigate} />}
       {tab === 'databases' && <AdminData />}
       {tab === 'backups' && <AdminBackups me={user} />}
+      {tab === 'look' && <AdminLook />}
       {tab === 'dashboard' && <AdminMenu onSaved={onConfigSaved} />}
       {tab === 'languages' && <AdminLanguages />}
       {tab === 'sessions' && <AdminSessions me={user} />}

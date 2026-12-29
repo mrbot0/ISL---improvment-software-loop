@@ -443,4 +443,8 @@ export default {
   'this commit is not in the project': 'questo commit non è nel progetto', 'this preview is closed already': 'questa anteprima è già chiusa',
   'There are already {0} previews open: close one first.': 'Ci sono già {0} anteprime aperte: prima chiudine una.',
   'port {0}, where the previews of the company are, is taken by another program or by another project that ISL has open': 'la porta {0}, dove stanno le anteprime dell’azienda, è presa da un altro programma o da un altro progetto che ISL ha aperto',
+  'The logo has to be a PNG, JPEG, WebP or SVG picture': 'Il logo deve essere un’immagine PNG, JPEG, WebP o SVG',
+  'The logo is too heavy: 300 KB at most': 'Il logo pesa troppo: al massimo 300 KB', 'This file is not the picture it says it is': 'Questo file non è l’immagine che dice di essere',
+  'The name is too long: 40 characters at most': 'Il nome è troppo lungo: al massimo 40 caratteri', 'There is no logo': 'Non c’è un logo',
+  'A colour is written like #1a73e8': 'Un colore si scrive come #1a73e8',
 };

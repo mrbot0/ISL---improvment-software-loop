@@ -7,6 +7,7 @@ import { isSilent } from './quiet.js';
 import { onPushLink, turnOffPush } from './push.js';
 import { showTeam, shownTeam } from './team.js';
 import { usePref } from './prefs.js';
+import { useCompanyLook } from './companyLook.js';
 import { Spinner } from './components/ui.jsx';
 import { useToast } from './components/Toast.jsx';
 import { useConfirm } from './components/ConfirmDialog.jsx';
@@ -174,7 +175,8 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   };
 
   const teamName = shownTeam() && projects.active?.name;
-  useEffect(() => { document.title = [title, teamName, 'ISL'].filter(Boolean).join(' · '); }, [title, teamName]);
+  const look = useCompanyLook();
+  useEffect(() => { document.title = [title, teamName, look.name || 'ISL'].filter(Boolean).join(' · '); }, [title, teamName, look.name]);
   // A project with a team at work is shown, in this page only. Any other one is opened: the main team moves there, for everybody.
   const switchProject = async (id) => {
     const now = await api.projects(); // a team that has just arrived is not in the list this page has: opening would move everybody

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { audit, getPlatformSetting, pdb, setPlatformSetting } from './platformDb.js';
 import { seal, unseal } from './secretBox.js';
+import { nameOfHere } from './look.js';
 import { appAddress, newSecret, stepOfCode } from './totp.js';
 
 /**
@@ -79,7 +80,7 @@ export function startSecondFactor(uid) {
   if (row.totp_since) throw fail(409, 'The second factor is already on');
   const secret = newSecret();
   pdb.prepare('UPDATE users SET totp_secret = ?, totp_step = NULL WHERE id = ?').run(seal(secret), uid);
-  return { secret, address: appAddress(secret, row.email) };
+  return { secret, address: appAddress(secret, row.email, nameOfHere()) };
 }
 
 /** @returns {string[]} the recovery codes, this time only */

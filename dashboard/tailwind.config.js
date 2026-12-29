@@ -59,8 +59,8 @@ export default {
           900: v('ink-900'),
         },
         white: v('content-strong'),
-        // Words on the brand red. `white` follows the theme, so on the light one it is dark.
-        onbrand: '#ffffff',
+        // Words on the brand colour, white unless the company has a pale one. `white` follows the theme, so on the light one it is dark.
+        onbrand: v('onbrand'),
       },
       textColor: { ...themed('tint', [200, 300, 400, 500]), brand: { light: v('brand-text') } },
       // `--fill-*` is set only by the palette for who does not tell green from red.

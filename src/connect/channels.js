@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { post } from '../core/outbound.js';
 import { redactText } from '../core/egress.js';
 import { appendEgress, audit, getPlatformSetting, setPlatformSetting } from '../platform/platformDb.js';
+import { nameOfHere } from '../platform/look.js';
 import { seal, unseal } from '../platform/secretBox.js';
 import { isAddress, sendMail } from './smtp.js';
 
@@ -111,7 +112,7 @@ export async function send({ kind, url, settings = {}, secret = null, projectId 
     const server = mailWith();
     const text = `${plain(m)}\n`;
     const mail = { to: url.slice('mailto:'.length).split(','), subject: m.project ? `[${m.project}] ${m.title}` : m.title, text };
-    await sendMail(server, mail).catch((err) => { record(server.host || '', Buffer.byteLength(text), err); throw err; });
+    await sendMail({ ...server, name: nameOfHere() }, mail).catch((err) => { record(server.host || '', Buffer.byteLength(text), err); throw err; });
     record(server.host || '', Buffer.byteLength(text));
     return 'taken by the mail server';
   }
