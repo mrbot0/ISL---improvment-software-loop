@@ -42,6 +42,14 @@ describe('Alfred', () => {
     await waitFor(() => expect(chatStream.mock.calls[0]?.[0]).toBe('Che cosa aspetta una mia decisione?'));
   });
 
+  it('says in the language of the person that there is no model to answer', async () => {
+    act(() => setLocale('it'));
+    chatStream.mockImplementation(async function* answer() { yield { type: 'error', error: 'The model gone:36b is not installed, and there is no other to use: install one from the Models page' }; });
+    render(<Chat />);
+    fireEvent.click(screen.getByRole('button', { name: 'Che cosa aspetta una mia decisione?' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/gone:36b non è installato/);
+  });
+
   it('sends with Enter, and keeps Shift+Enter for a new line', async () => {
     render(<Chat />);
     const box = screen.getByLabelText('Message for Alfred');

@@ -18,10 +18,13 @@ const STEPS = [
   { id: 'research', label: 'Research', hint: 'Reads the web and proposes ideas.' },
 ];
 
-/** Why a model is the one in use: chosen here, set where the server starts, or simply the default. */
-const inUse = ({ model, from } = {}) => {
+/** Why a model is the one in use: chosen here, set where the server starts, the default, or in the place of one that is not there. */
+const inUse = ({ model, from, missing } = {}) => {
+  if (missing && (!model || model === missing)) return tr('In use: none. {model} is not installed.', { model: missing });
+  if (missing) return tr('In use: {model}, because {missing} is not installed.', { model, missing });
   if (!model) return tr('In use: none.');
   if (from === 'setting') return tr('In use: {model}, chosen here.', { model });
+  if (from === 'installed') return tr('In use: {model}, the strongest one installed.', { model });
   if (from === 'env') return tr('In use: {model}, set where the server is started.', { model });
   return tr('In use: {model}, the default.', { model });
 };

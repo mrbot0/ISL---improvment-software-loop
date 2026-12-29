@@ -28,6 +28,7 @@ import { complianceReport, startComplianceCheck } from './bestpractices/complian
 import { reliabilityReport } from './reliability/reliabilityManager.js';
 import { landedCommits } from './summary.js';
 import { researchProposals } from './iteration/researcher.js';
+import { makeTools } from './tools/index.js';
 import { listProjects, getProject } from './platform/projects.js';
 import { activateProject, getActiveProject, whetherItCanOpen } from './platform/activeProject.js';
 import { followAdvice } from './platform/routes/managerRoutes.js';
@@ -37,6 +38,9 @@ import { runningManagers as managers } from './managers/index.js';
 import { log } from './logger.js';
 import { getIteration, listIterations, listPhases, listTasks } from './db_iteration.js';
 import { roomForTalk, tokensIn, usualContext } from './core/modelContext.js';
+import { effectiveModels, getDetected } from './core/models.js';
+import { assignmentsSnapshot, managerOf, modelForAgent } from './core/modelAssignments.js';
+import { collectInbox } from './platform/inbox.js';
 import { addToThread, cardsOf, namedIn, openThread, saidIn } from './chatThreads.js';
 
 const SYSTEM = `
@@ -49,6 +53,7 @@ research; run a best-practice compliance check across all the project's language
 shipped; and switch between projects.
 
 BEHAVIOUR
+- For what waits for the operator, call get_inbox first.
 - Use your tools to read real state before answering. Never guess a proposal's status, an agent's
   scope, the loop state, or the project's languages — look it up.
 - Act when the operator clearly asks you to. Ask first only when the request is ambiguous or destructive.
@@ -71,7 +76,7 @@ export function systemPrompt() {
   return [
     `${SYSTEM}\n${DATA_RULE}`,
     `ACTIVE PROJECT: ${name}\n${describeShape(repoShape(REPO_ROOT))}`,
-    projectContextBlurb() || 'This project has no profile yet: what it is for is unknown until build_context has run. Say so instead of guessing.',
+    projectContextBlurb() || 'This project has no profile yet: what it is for is known only from its files. Read its README before you say anything about it, and tell the operator that build_context makes a profile.',
   ].join('\n\n');
 }
 
@@ -87,9 +92,25 @@ const TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'list_agents',
-      description: 'All agents with their objective, file scope and enabled state.',
+      name: 'get_inbox',
+      description: 'Everything that waits for a person, most urgent first: proposals, questions, managers in alarm, runs that ended badly, releases, missing models. Use it for "what is waiting for me?".',
       parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_agents',
+      description: 'The agents, one line each: id, name, what it is for, and whether it is off.',
+      parameters: { type: 'object', properties: { about: { type: 'string', description: 'Only those whose id, name or purpose has these words, e.g. "security".' } } },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_agent',
+      description: 'All about one agent: its objective, the files it may change, its manager and the model it works with.',
+      parameters: { type: 'object', properties: { agent_id: { type: 'string', description: 'An id of list_agents, e.g. "security"' } }, required: ['agent_id'] },
     },
   },
   {
@@ -261,6 +282,26 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'list_files',
+      description: 'The files of the project, by glob.',
+      parameters: { type: 'object', properties: { glob: { type: 'string', description: 'e.g. "**/*.md" or "src/**"' } } },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_file',
+      description: 'Read a file of the project: its README to know what it is, or the code a question is about. Never files with secrets.',
+      parameters: {
+        type: 'object',
+        properties: { path: { type: 'string', description: 'From the root of the project, e.g. "README.md"' }, start_line: { type: 'integer' }, end_line: { type: 'integer' } },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'get_compliance',
       description: 'Best-practice compliance: score, open violations by language, and the top findings.',
       parameters: { type: 'object', properties: {} },
@@ -325,6 +366,14 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'get_models',
+      description: 'The models installed on this computer and which one works for each step, for you and for the agents. Says when one that was chosen is not installed and what takes its place.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'list_managers',
       description: 'What every agent manager says now: its state, its advice (with ids) and the questions it can answer.',
       parameters: { type: 'object', properties: {} },
@@ -371,23 +420,41 @@ const TOOLS = [
   },
 ];
 
+/** Reading the files of the project, with the limits the agents have: nothing outside of it, and no secrets. */
+const theFiles = makeTools({ scope: null });
+
 const J = (v) => JSON.stringify(v, null, 1);
+const NOT_THE_CODE = 'not shown: the role of the signed-in user does not include reading the code';
+const few = (list) => (list.length > 15 ? [...list.slice(0, 15), `… and ${list.length - 15} more`] : list);
 
 const HANDLERS = {
   get_status: () => J(controller.state()),
 
-  list_agents: () =>
-    J(
-      listAgents().map((a) => ({
-        id: a.id,
-        name: a.name,
-        enabled: a.enabled,
-        objective: a.objective,
-        include: a.scope.include,
-        exclude: a.scope.exclude,
-        maxProposals: a.maxProposals,
-      })),
-    ),
+  get_inbox: () => {
+    const { items, counts, unavailable } = collectInbox();
+    if (!items.length && !unavailable.length) return 'Nothing is waiting for a person.';
+    return J({
+      counts,
+      waiting: items.slice(0, 20).map((i) => ({ id: i.id, urgency: i.level, what: i.title, detail: i.detail ?? undefined, page: i.to, for: i.forName })),
+      ...(items.length > 20 ? { and_more: items.length - 20 } : {}),
+      ...(unavailable.length ? { could_not_be_read: unavailable } : {}),
+    });
+  },
+
+  // One line each: with the files of every agent it is longer than a model on this computer can read.
+  list_agents: ({ about }) => {
+    const words = String(about ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    const all = listAgents();
+    const found = all.filter((a) => { const text = `${a.id} ${a.name} ${a.description}`.toLowerCase(); return words.every((w) => text.includes(w)); });
+    if (!found.length) return `No agent is about "${about}". Call it without words to see all ${all.length}.`;
+    return `${found.length} of ${all.length} agents:\n${found.map((a) => `${a.id} · ${a.name}${a.enabled ? '' : ' (off)'}: ${String(a.description || '').slice(0, 110)}`).join('\n')}`;
+  },
+
+  get_agent: ({ agent_id }) => {
+    const a = getAgent(agent_id);
+    if (!a) return `Unknown agent: ${agent_id}`;
+    return J({ id: a.id, name: a.name, enabled: a.enabled, manager: managerOf(a.id) || undefined, model: modelForAgent(a.id).model, for: a.description, objective: a.objective, may_change: few(a.scope.include), never: few(a.scope.exclude), proposals_per_run: a.maxProposals });
+  },
 
   configure_agent: ({ agent_id, objective, enabled, include_globs, exclude_globs, max_proposals }) => {
     if (!getAgent(agent_id)) return `Unknown agent: ${agent_id}`;
@@ -436,7 +503,7 @@ const HANDLERS = {
     );
   },
 
-  get_proposal: ({ proposal_id }) => {
+  get_proposal: ({ proposal_id }, { user } = {}) => {
     const p = getProposal(proposal_id);
     if (!p) return `No such proposal: ${proposal_id}`;
     const v = p.verification;
@@ -453,7 +520,7 @@ const HANDLERS = {
         ? { ok: v.ok, skipped: v.skipped ?? false, checks: v.checks?.map((c) => ({ name: c.name, ok: c.ok })) }
         : null,
       failureOutput: v?.checks?.find((c) => !c.ok)?.output?.slice(-1500) ?? null,
-      diff: p.diff.length > 6000 ? `${p.diff.slice(0, 6000)}\n…[diff truncated, open it in the dashboard]` : p.diff,
+      diff: !can(ACTIVE_PROJECT_ID, user, 'code.read') ? NOT_THE_CODE : p.diff.length > 6000 ? `${p.diff.slice(0, 6000)}\n…[diff truncated, open it in the dashboard]` : p.diff,
     });
   },
 
@@ -480,7 +547,7 @@ const HANDLERS = {
     return `Re-verified #${proposal_id}: ${v.ok ? 'PASS' : 'FAIL'}. ${J(v.checks?.map((c) => ({ [c.name]: c.ok })) ?? [])}`;
   },
 
-  get_run: ({ run_id }) => {
+  get_run: ({ run_id }, { user } = {}) => {
     if (!run_id) return J(listIterations(8).map((r) => ({ id: r.id, status: r.status, title: r.planTitle, score: r.scores.total, files: r.filesChanged, failure: r.failure?.title })));
     const r = getIteration(run_id, { withDiff: true });
     if (!r) return `No such run: ${run_id}`;
@@ -490,7 +557,7 @@ const HANDLERS = {
       steps: listPhases(r.id).map((p) => ({ step: p.phase, status: p.status, score: p.score, says: p.summary })),
       tasks: listTasks(r.id).map((t) => ({ title: t.title, agent: t.agent, status: t.status, files: t.files })),
       failure: r.failure && { title: r.failure.title, explanation: r.failure.explanation, remedy: r.failure.remedy }, error: r.error,
-      diff: r.diff?.length > 6000 ? `${r.diff.slice(0, 6000)}\n…[the rest is in the dashboard]` : r.diff,
+      diff: !can(ACTIVE_PROJECT_ID, user, 'code.read') ? NOT_THE_CODE : r.diff?.length > 6000 ? `${r.diff.slice(0, 6000)}\n…[the rest is in the dashboard]` : r.diff,
     });
   },
 
@@ -535,6 +602,9 @@ const HANDLERS = {
       })),
     });
   },
+
+  list_files: (args) => theFiles.list_files(args),
+  read_file: (args) => theFiles.read_file(args),
 
   get_code_composition: () => {
     const cs = getCodeStats();
@@ -599,6 +669,17 @@ const HANDLERS = {
     });
   },
 
+  get_models: () => {
+    const { default: base, chat, embed, roles } = effectiveModels();
+    const by = Object.groupBy(assignmentsSnapshot({ historyLimit: 1 }).agents, (a) => a.model);
+    return J({
+      installed: (getDetected()?.models ?? []).map((m) => ({ model: m.id, size: m.params ?? undefined, runs_elsewhere: m.remote || undefined, only_for_search: m.embedding || undefined })),
+      in_use: { default: base, you: chat, search_by_meaning: embed, ...roles },
+      agents: Object.entries(by).map(([model, list]) => ({ model, agents: list.length, ...(list.length <= 12 ? { which: list.map((a) => a.agent) } : {}) })),
+      changed_in: 'the Models page',
+    });
+  },
+
   list_managers: () =>
     J(getAllManagerBriefs().map((b) => ({
       name: b.name, enabled: b.enabled !== false, status: b.status, says: b.headline,
@@ -645,6 +726,8 @@ const HANDLERS = {
 
 /** Asking Alfred must not be a way around one's own role: same capabilities as the buttons. */
 export const TOOL_CAPS = {
+  list_files: 'code.read',
+  read_file: 'code.read',
   configure_agent: 'agents.write',
   run_agent: 'agents.run',
   control_loop: 'loop.run',
@@ -665,10 +748,10 @@ export const TOOL_CAPS = {
  * ones that answer most questions, and one more that hands out the others by subject.
  */
 const SUBJECTS = {
-  agents: ['configure_agent', 'run_agent', 'recent_activity'],
-  loop: ['control_loop', 'run_research', 'get_shipped_summary', 'get_reliability'],
+  agents: ['get_agent', 'configure_agent', 'run_agent', 'recent_activity'],
+  loop: ['control_loop', 'run_research', 'get_shipped_summary', 'get_reliability', 'get_models'],
   proposals: ['approve_proposal', 'reject_proposal', 'reverify_proposal'],
-  project: ['get_project_context', 'build_context', 'ask_researcher', 'get_code_composition', 'get_compliance', 'run_compliance_check', 'list_projects', 'switch_project'],
+  project: ['list_files', 'read_file', 'get_project_context', 'build_context', 'ask_researcher', 'get_code_composition', 'get_compliance', 'run_compliance_check', 'list_projects', 'switch_project'],
   managers: ['list_managers', 'ask_manager', 'decide_advice'],
 };
 const SHARE_FOR_TOOLS = 0.2;
@@ -801,7 +884,7 @@ export async function handleChatTurn(userText, { thread, view = null, images = [
           refused = true;
           result = `Refused: the signed-in user's role does not allow this (${needs}). Tell them, and do not try another way.`;
         } else {
-          result = Object.hasOwn(HANDLERS, name) ? await HANDLERS[name](args, { user }) : `Unknown tool: ${name}`;
+          result = Object.hasOwn(HANDLERS, name) ? await HANDLERS[name](args, { user }) : `There is no tool called ${name}. The ones you have: ${toolsFor(reads, subjects).map((t) => t.function.name).join(', ')}.`;
           noted((SEEN[name]?.(args, result) ?? []).map(([kind, id]) => ({ kind, id })).filter((x) => Number.isInteger(Number(x.id))), where);
         }
       } catch (err) {

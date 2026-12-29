@@ -1,7 +1,7 @@
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 
-const SOURCE = { pinned: 'chosen by you', allowed: 'among the ones you chose', phase: 'from Settings', routing: 'by size of the task', fallback: 'nothing else was available' };
+const SOURCE = { pinned: 'chosen by you', allowed: 'among the ones you chose', phase: 'from Settings', installed: 'the strongest installed', routing: 'by size of the task', fallback: 'nothing else was available' };
 
 export const sameModel = (a, b) => {
   const norm = (id) => String(id || '').trim().toLowerCase().replace(/:latest$/, '');

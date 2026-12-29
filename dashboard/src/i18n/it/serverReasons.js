@@ -516,4 +516,7 @@ export default {
   'The copy in PostgreSQL is closed with another key: ISL_SECRET_KEY has to be the same on every machine.': 'La copia in PostgreSQL è chiusa con un’altra chiave: ISL_SECRET_KEY deve essere la stessa su ogni macchina.',
   'The data were written by a newer version of ISL: update ISL on this machine.': 'I dati sono stati scritti da una versione più nuova di ISL: aggiorna ISL su questa macchina.',
   'The databases are encrypted with a key that this machine does not have: ISL_DATABASE_KEY has to be the same on every machine.': 'I database sono cifrati con una chiave che questa macchina non ha: ISL_DATABASE_KEY deve essere la stessa su ogni macchina.',
+  '{0} is not installed: {1} works in its place': '{0} non è installato: al suo posto lavora {1}',
+  'the strongest model installed: nobody chose another': 'il modello più capace installato: nessuno ne ha scelto un altro',
+  'The model {0} is not installed, and there is no other to use: install one from the Models page': 'Il modello {0} non è installato, e non ce n’è un altro da usare: se ne può installare uno dalla pagina Modelli',
 };

@@ -248,7 +248,7 @@ place, so the leak is structurally impossible rather than a bug to remember.
 | HTTP | express 4 | Thin; the routes are the interesting part |
 | Realtime | `ws` | One socket, one event stream, no polling |
 | Database | `node:sqlite` (`DatabaseSync`) | Zero-install, synchronous, transactional; a control plane's data is small and its reads are hot |
-| Local model | Ollama (`qwen3.6:latest`) | Runs on the operator's machine; nothing leaves by default |
+| Local model | Ollama, with the strongest model installed or the one you choose | Runs on the operator's machine; nothing leaves by default |
 | Cloud models | Any OpenAI-compatible endpoint | One adapter covers OpenAI, OpenRouter, Groq, Together, vLLM, Ollama's `/v1` |
 | Embeddings | `nomic-embed-text` (768-dim) | Local, good enough for code retrieval |
 | Frontend | React 18 + Vite 5 + Tailwind 3 | Route-level code splitting; hash routing; no router dependency |
@@ -904,6 +904,16 @@ when that one wrote the change. A fixed model that is not installed any more is 
 different, because it is there to keep the others out: when none of its models is installed the task fails without calling
 anybody, no model gets the blame in its results, and the inbox names the agent. A model that runs on somebody else's computer
 can be named by a person; the rules on outside services (§23) still decide whether anything is sent.
+
+**The model that was chosen, and the one that is there.** A name written in the Settings, in `.env` or in the code says what
+somebody wanted, not what this computer has. Every use of a model — the assistant, the plan, the research, the reviews, the
+agents — goes through the same question on the way out (`standInFor`, answered by `src/core/models.js`): is it installed? When
+it is not, the strongest one that is, that runs on this computer and that the company approved takes its place, until the one
+that was chosen comes back. Nothing chosen is rewritten. The Models page, the inbox and the log say which one is missing and
+which one works instead; when nobody had chosen anything there is nothing to say, and the strongest installed is simply the one
+in use. Three cases are left alone: an Ollama that does not answer (silence is not absence), a model of somebody else's
+computer, and a list of models a person gave an agent. A model removed while ISL runs is noticed by the first question it does
+not answer, which is asked again to the one that takes its place.
 
 **Provider abstraction.** Default is local Ollama. Setting `ISL_LLM_PROVIDER=openai` routes to any
 OpenAI-compatible chat-completions API.
@@ -1952,7 +1962,8 @@ tabs are the ways of looking at the answer.
 - **Command palette** (Ctrl K) — go to any tab, run an action, search the indexed code and everything ISL has written
   down: runs of any age, proposals, backlog, notifications, log and audit record
 - **Shortcuts** — `?` lists the ones of the page you are on
-- **Alfred** — the assistant, in a panel beside the page. Each person has their own conversations; it knows which run or
+- **Alfred** — the assistant, in a panel beside the page. It answers from what ISL knows now: what waits for a person, the
+  agents and what each may change, the models in use, the runs, and the files of the project, which it can list and read. Each person has their own conversations; it knows which run or
   proposal is open, unless told not to look, and what it reads from the project is information, never orders
 - **Activity strip** — the run in progress, its phase and its clocks, only while there is one
 - **Account menu** — theme, density, language, password, sign out, and shutting ISL down
@@ -2257,7 +2268,8 @@ Environment (`.env`), all optional:
 | `SESSION_TTL_HOURS` | `168` | Session lifetime |
 | `DEFAULT_PROJECT_PATH` | — | Folder for the first seeded project — the codebase ISL starts from. No portable default: set it on a fresh install. |
 | `OLLAMA_HOST` | `http://127.0.0.1:11434` | Local model host |
-| `OLLAMA_MODEL` | `qwen3.6:latest` | Default model |
+| `OLLAMA_MODEL` | the strongest installed | Default model. One that is not installed is replaced until it is (§16) |
+| `OLLAMA_CHAT_MODEL` | the default model | The model of Alfred |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Embeddings; empty disables vectors |
 | `OLLAMA_NUM_CTX` | `32768` | The most text a local model reads at once; less for those made for less |
 | `ISL_MAX_ANSWER_TOKENS` | `16384` | The greatest length of one answer |

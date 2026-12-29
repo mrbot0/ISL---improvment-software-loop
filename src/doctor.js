@@ -1,7 +1,7 @@
 /** Preflight: verifies every external dependency the fleet needs before you rely on it. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT, ollama as ollamaCfg } from './config.js';
+import { REPO_ROOT, SUGGESTED_MODEL, ollama as ollamaCfg } from './config.js';
 import { health } from './ollama.js';
 import { createSandbox, currentBranch, headCommit, removeWorktree } from './sandbox/worktree.js';
 import { runSuite } from './sandbox/runSuite.js';
@@ -38,7 +38,10 @@ for (const p of roots.filter((r) => fs.existsSync(path.join(REPO_ROOT, r, 'packa
 const h = await health();
 record('ollama reachable', h.ok, h.ok ? h.host : h.error);
 if (h.ok) {
-  record(`model "${ollamaCfg.model}" pulled`, h.modelReady, h.modelReady ? '' : `run: ollama pull ${ollamaCfg.model}`);
+  // Without the model that was chosen ISL works with the strongest there is; without any it does not work.
+  const others = h.models.filter((m) => !/embed/i.test(m));
+  const ready = h.modelReady ? ollamaCfg.model : others.length ? `${ollamaCfg.model} is not installed: ISL works with the strongest of ${others.join(', ')}` : `none is installed. Run: ollama pull ${SUGGESTED_MODEL}`;
+  record('a model to work with', h.modelReady || others.length > 0, ready);
 }
 
 // 5. The sandbox — the single most failure-prone piece, so exercise it for real.

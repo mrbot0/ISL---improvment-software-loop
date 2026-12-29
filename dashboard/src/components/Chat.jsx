@@ -6,6 +6,7 @@ import Threads, { threadTitle } from './chat/Threads.jsx';
 import Icon from './Icon.jsx';
 import Menu, { MenuItem, MenuTitle } from './Menu.jsx';
 import { t as tr } from '../i18n.js';
+import { say } from '../serverText.js';
 
 /** Good first questions for any project. They are sent in the language of the person. */
 export const SUGGESTIONS = [
@@ -203,7 +204,7 @@ export default function Chat({ onStateChange, onClose, view = null, onOpen }) {
         })}
 
         {live && <Bubble message={{ role: 'assistant', content: live.content, meta: { tools: live.tools } }} streaming />}
-        {error && <p role="alert" className="rounded-lg bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-300">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-300">{say(error)}</p>}
       </div>
 
       {/* attachment thumbnails */}

@@ -16,7 +16,7 @@ for the detail of the individual subsystems.
 | Requirement | Why |
 |---|---|
 | Node **>= 22.5** | ISL uses the built-in `node:sqlite` module. On an earlier version it will not start. |
-| [Ollama](https://ollama.com) running locally | Every agent and every LLM grader goes through it. Default model `qwen3.6:latest`. |
+| [Ollama](https://ollama.com) running locally | Every agent and every LLM grader goes through it. Any model that can call tools will do: ISL works with the strongest one installed, unless you choose another. With none, `ollama pull qwen3.6` is a good start. |
 | `ollama pull nomic-embed-text` | Optional. Enables vector search in the knowledge index; without it the index stays lexical (BM25). |
 | Git | The iteration engine creates real worktrees: without a git checkout there is no sandbox. |
 

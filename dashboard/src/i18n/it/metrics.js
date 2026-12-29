@@ -562,4 +562,7 @@ export default {
   'A library with a known weakness: from {info} to {critical} minutes, by how serious it is': 'Una libreria con un punto debole noto: da {info} a {critical} minuti, a seconda di quanto è grave',
   'The letter compares the total with what the code cost to write, at {n} minutes a line': 'La lettera confronta il totale con quanto è costato scrivere il codice, a {n} minuti per riga',
   'too little was measured to say': 'misurato troppo poco per dirlo',
+  'In use: none. {model} is not installed.': 'In uso: nessuno. {model} non è installato.',
+  'In use: {model}, because {missing} is not installed.': 'In uso: {model}, perché {missing} non è installato.',
+  'In use: {model}, the strongest one installed.': 'In uso: {model}, il più capace fra quelli installati.',
 };

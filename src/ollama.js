@@ -1,4 +1,4 @@
-import { ollama as cfg, llm } from './config.js';
+import { ollama as cfg, llm, lookAgain, standInFor } from './config.js';
 import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
 import { contextFor, readLess, readsRemotely, roomIn, roomToAnswer, squeeze, tokensIn } from './core/modelContext.js';
@@ -147,7 +147,23 @@ export async function health() {
  * @param {AbortSignal} [opts.signal]
  * @returns {Promise<{content: string, thinking: string, toolCalls: Array, cut: boolean}>} `cut`: the answer reached its limit
  */
-export async function chat({
+export async function chat(asked) {
+  const model = asked.model ?? cfg.model;
+  try {
+    return await turn({ ...asked, model });
+  } catch (err) {
+    if (placeOf(model).remote || !isNotThere(err)) throw err;
+    // Nobody had looked yet, or it was removed since: look now, and ask the one that takes its place. Nothing was said yet.
+    await lookAgain();
+    const other = standInFor(model);
+    if (other === model) throw new OllamaError(`The model ${model} is not installed, and there is no other to use: install one from the Models page`);
+    log.warn('ollama', `${model} is not installed: asked ${other} instead`);
+    return turn({ ...asked, model: other });
+  }
+}
+const isNotThere = (err) => /→ 404\b.*\bnot found\b/i.test(errorText(err));
+
+async function turn({
   messages,
   tools,
   model = cfg.model,

@@ -9,7 +9,7 @@ import { listAnomalies } from '../reliability/reliabilityDb.js';
 import { listDeployments } from '../deploy/dora.js';
 import { requestNeeds } from '../deploy/requestKeeper.js';
 import { unlandedWork } from '../iteration/parkWork.js';
-import { getDetected, modelsInUse } from '../core/models.js';
+import { effectiveModels, getDetected, modelsInUse } from '../core/models.js';
 import { refreshIfStale, withoutModel } from '../core/modelAssignments.js';
 
 /**
@@ -44,6 +44,17 @@ export function modelTrouble(detected) {
   return [];
 }
 
+/** The models somebody chose and that are not on this computer: the work goes on with another, and it is better to know. */
+export function missingModels() {
+  const { default: base, chat, roles, embed } = effectiveModels();
+  const gone = new Map([base, chat, ...Object.values(roles)].filter((m) => m.missing && m.missing !== m.model).map((m) => [m.missing, m.model]));
+  const entry = (model, title) => ({ id: `model-missing:${model}`, kind: 'model', level: 'soon', ...title, detail: null, at: getDetected()?.detectedAt ?? null, to: 'models' });
+  return [
+    ...[...gone].map(([model, other]) => entry(model, say('{model} is not installed: {other} works in its place', { model, other }))),
+    ...(embed.missing && embed.from !== 'default' ? [entry(embed.missing, say('{model} is not installed: the code is searched by words', { model: embed.missing }))] : []),
+  ];
+}
+
 /** Who is expected to decide on a change, and by when. */
 function forWhom({ assignedTo, dueAt }) {
   const person = assignedTo && getUser(assignedTo);
@@ -56,6 +67,8 @@ const SOURCES = {
     if (detected) refreshIfStale();
     return modelTrouble(detected);
   },
+
+  missingModels,
 
   notApproved: () => modelsInUse().filter((m) => !m.approved).map(({ model, uses }) => ({
     id: `not-approved:${model}`, kind: 'model', level: 'urgent', ...say('The company has not approved {model}, and it is in use', { model }), detail: uses.join(', '), at: null, to: 'models',

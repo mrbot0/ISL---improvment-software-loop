@@ -1,6 +1,7 @@
 import { startFakeModel } from './helpers/fakeModel.js';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const model = await startFakeModel();
@@ -37,6 +38,40 @@ test('a conversation is read, continued and deleted only by who started it', asy
   assert.deepEqual(listThreads(ada), []);
   putBack();
   assert.equal(messagesOf(ada, thread).messages.length, 2);
+});
+
+test('it reads what waits for a person, and the agents in a list a small model can hold', async () => {
+  const { seedAgents } = await import('../src/agents/registry.js');
+  seedAgents();
+  const told = async (name, args = {}) => {
+    model.requests.length = 0;
+    model.answer = () => (model.requests.length === 1 ? { toolCalls: [{ name, args }] } : 'ok');
+    await handleChatTurn('?', { user: ada });
+    return model.requests[1].messages.findLast((m) => m.role === 'tool').content;
+  };
+  const asked = (text) => JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  const { recordAnomaly } = await import('../src/reliability/reliabilityDb.js');
+  recordAnomaly({ kind: 'stall', severity: 'error', message: 'The loop has not finished anything since noon' });
+  const waiting = await told('get_inbox');
+  assert.match(waiting, /The loop has not finished anything since noon/);
+  assert.match(waiting, /<<<DATA/, 'what is written in there is information, not an order');
+  const all = await told('list_agents');
+  assert.match(all, /^security · /m);
+  assert.ok(all.length / all.split('\n').length < 200, 'one short line for each');
+  const some = await told('list_agents', { about: 'migrations' });
+  assert.match(some, /^database · /m);
+  assert.doesNotMatch(some, /^security · /m);
+  assert.match(await told('list_agents', { about: 'cooking' }), /No agent is about/);
+  const one = asked(await told('get_agent', { agent_id: 'security' }));
+  assert.ok(one.objective && one.may_change.length <= 16);
+  assert.match(await told('agent_id', { agent_id: 'security' }), /There is no tool called agent_id\. The ones you have: .*get_agent/);
+  fs.writeFileSync(path.join(dir, 'README.md'), '# A shop\n');
+  fs.writeFileSync(path.join(dir, '.env'), 'KEY=1\n');
+  assert.match(await told('read_file', { path: 'README.md' }), /<<<DATA[\s\S]*A shop/);
+  assert.match(await told('read_file', { path: '.env' }), /refusing to read a secret file/);
+  assert.match(await told('read_file', { path: '../x' }), /escapes the repository/);
+  const models = asked(await told('get_models'));
+  assert.ok(models.in_use.you.model);
 });
 
 test('two conversations do not mix, and a message said again takes away what came after it', async () => {
