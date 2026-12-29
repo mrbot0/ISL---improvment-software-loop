@@ -2,46 +2,66 @@ import Icon from './Icon.jsx';
 import { t as tr } from '../i18n.js';
 
 export const AGENT_META = {
-  security: { icon: 'shield', tint: 'text-rose-300' },
-  tests: { icon: 'flask', tint: 'text-sky-300' },
-  performance: { icon: 'bolt', tint: 'text-amber-300' },
-  quality: { icon: 'broom', tint: 'text-violet-300' },
-  frontend: { icon: 'person', tint: 'text-teal-300' },
-  services: { icon: 'link', tint: 'text-cyan-300' },
-  workbench: { icon: 'wrench', tint: 'text-orange-300' },
-  research: { icon: 'globe', tint: 'text-indigo-300' },
-  resilience: { icon: 'health', tint: 'text-rose-300' },
-  compliance: { icon: 'clipboard', tint: 'text-teal-300' },
-  docs: { icon: 'edit', tint: 'text-slate-300' },
-  infra: { icon: 'rocket', tint: 'text-sky-300' },
-  refactor: { icon: 'bricks', tint: 'text-violet-300' },
-  ux: { icon: 'spark', tint: 'text-amber-300' },
-  database: { icon: 'database', tint: 'text-cyan-300' },
-  dependencies: { icon: 'box', tint: 'text-violet-300' },
-  observability: { icon: 'pulse', tint: 'text-emerald-300' },
-  i18n: { icon: 'globe', tint: 'text-teal-300' },
-  privacy: { icon: 'lock', tint: 'text-rose-300' },
-  api: { icon: 'code', tint: 'text-sky-300' },
-  upgrade: { icon: 'up', tint: 'text-indigo-300' },
-  debugger: { icon: 'target', tint: 'text-orange-300' },
+  security: { icon: 'shield', tint: 'text-cat-5' },
+  tests: { icon: 'flask', tint: 'text-cat-7' },
+  performance: { icon: 'bolt', tint: 'text-cat-4' },
+  quality: { icon: 'broom', tint: 'text-cat-2' },
+  frontend: { icon: 'person', tint: 'text-cat-1' },
+  services: { icon: 'link', tint: 'text-cat-3' },
+  workbench: { icon: 'wrench', tint: 'text-cat-4' },
+  research: { icon: 'globe', tint: 'text-cat-1' },
+  resilience: { icon: 'health', tint: 'text-cat-6' },
+  compliance: { icon: 'clipboard', tint: 'text-cat-3' },
+  docs: { icon: 'edit', tint: 'text-cat-8' },
+  infra: { icon: 'rocket', tint: 'text-cat-8' },
+  refactor: { icon: 'bricks', tint: 'text-cat-2' },
+  ux: { icon: 'spark', tint: 'text-cat-5' },
+  database: { icon: 'database', tint: 'text-cat-7' },
+  dependencies: { icon: 'box', tint: 'text-cat-2' },
+  observability: { icon: 'pulse', tint: 'text-cat-6' },
+  i18n: { icon: 'globe', tint: 'text-cat-3' },
+  privacy: { icon: 'lock', tint: 'text-cat-5' },
+  api: { icon: 'code', tint: 'text-cat-1' },
+  upgrade: { icon: 'up', tint: 'text-cat-1' },
+  debugger: { icon: 'target', tint: 'text-cat-4' },
 };
 
+const PILLS = {
+  good: ['bg-good-soft text-good', 'check'], warn: ['bg-warn-soft text-warn', 'alert'], bad: ['bg-bad-soft text-bad', 'x'],
+  info: ['bg-info-soft text-info', 'dot'], quiet: ['bg-slate-500/15 text-slate-300', null],
+};
+
+/**
+ * A state, as an icon and a word: who does not tell the colours apart still has the icon. The word starts with a
+ * capital here, so the same word can be used inside a sentence. `asIs` is for a name that is not ours to change.
+ */
+export function Pill({ tone = 'quiet', icon, asIs = false, className = '', children, ...rest }) {
+  const [colours, own] = PILLS[tone] || PILLS.quiet;
+  const drawn = icon === undefined ? own : icon;
+  return (
+    <span className={`pill ${colours} ${className}`} {...rest}>
+      {drawn && <Icon name={drawn} />}
+      <span className={`min-w-0 truncate ${asIs ? '' : 'first-letter:uppercase'}`}>{children}</span>
+    </span>
+  );
+}
+
 const SEVERITY_STYLES = {
-  critical: 'bg-rose-600/25 text-rose-200',
-  high: 'bg-orange-500/20 text-orange-300',
-  medium: 'bg-amber-500/15 text-amber-300',
-  low: 'bg-slate-500/15 text-slate-400',
+  critical: 'bad',
+  high: 'bad',
+  medium: 'warn',
+  low: 'quiet',
 };
 
 export const SeverityPill = ({ severity }) => (
-  <span className={`pill ${SEVERITY_STYLES[severity] ?? SEVERITY_STYLES.low}`}>{tr(severity)}</span>
+  <Pill tone={SEVERITY_STYLES[severity] ?? SEVERITY_STYLES.low}>{tr(severity)}</Pill>
 );
 
 export const Churn = ({ additions, deletions }) => (
-  <span className="font-mono text-[11px]">
-    <span className="text-emerald-400">+{additions}</span>
+  <span className="font-mono text-note">
+    <span className="text-good">+{additions}</span>
     <span className="text-slate-600">/</span>
-    <span className="text-rose-400">−{deletions}</span>
+    <span className="text-bad">−{deletions}</span>
   </span>
 );
 
@@ -71,15 +91,15 @@ export function ago(ts, fallback = 'never') {
 }
 
 const COUNT_TONES = {
-  alert: 'bg-rose-500/15 text-rose-300',
-  warn: 'bg-amber-500/15 text-amber-300',
-  info: 'bg-brand/15 text-brand-light',
+  alert: 'bg-bad-soft text-bad',
+  warn: 'bg-warn-soft text-warn',
+  info: 'bg-ink-700 text-white',
 };
 
 /** How many things on a page want attention, and how much. Never colour alone: the number is the message. */
 export function Count({ n, tone = 'info', className = '' }) {
   if (!(n > 0)) return null;
-  return <span className={`rounded-full px-1.5 text-[10px] font-bold leading-4 tabular-nums ${COUNT_TONES[tone] || COUNT_TONES.info} ${className}`}>{n > 99 ? '99+' : n}</span>;
+  return <span className={`rounded-full px-1.5 text-note font-bold leading-4 tabular-nums ${COUNT_TONES[tone] || COUNT_TONES.info} ${className}`}>{n > 99 ? '99+' : n}</span>;
 }
 
 export const Spinner = ({ className = '' }) => (
@@ -89,29 +109,29 @@ export const Spinner = ({ className = '' }) => (
   </svg>
 );
 
+/** How a run ended: the tone of its pill. */
+export const ITER_STATUS = {
+  running: 'info',
+  committed: 'good',
+  rolled_back: 'warn',
+  rejected: 'quiet',
+  promoted: 'good',
+  empty: 'quiet',
+  error: 'bad',
+  interrupted: 'quiet',
+};
+
 /**
  * The empty state. Pass children for a one-liner, or icon/title/hint when the
  * emptiness deserves an explanation — "nothing here" is rarely the whole story,
  * and an operator staring at a blank panel wants to know whether that is good news.
  */
-/** How a run ended, as a pill. */
-export const ITER_STATUS = {
-  running: 'bg-sky-500/15 text-sky-300',
-  committed: 'bg-emerald-500/20 text-emerald-300',
-  rolled_back: 'bg-amber-500/15 text-amber-300',
-  rejected: 'bg-slate-500/15 text-slate-400',
-  promoted: 'bg-emerald-600/25 text-emerald-200',
-  empty: 'bg-slate-500/15 text-slate-500',
-  error: 'bg-rose-500/15 text-rose-300',
-  interrupted: 'bg-slate-500/15 text-slate-400',
-};
-
 export const Empty = ({ children, icon, title, hint }) => (
-  <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-1.5 px-6 py-6 text-center">
-    {icon && <div className="text-2xl text-slate-600"><Icon name={icon} /></div>}
-    {title && <div className="text-[13px] font-medium text-slate-400">{title}</div>}
-    {hint && <div className="max-w-md text-[11px] leading-relaxed text-slate-600">{hint}</div>}
-    {children && <div className="text-xs text-slate-600">{children}</div>}
+  <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-2 px-6 py-6 text-center">
+    {icon && <div className="text-figure text-slate-600"><Icon name={icon} /></div>}
+    {title && <div className="text-lead font-medium text-slate-400">{title}</div>}
+    {hint && <div className="max-w-md text-note leading-relaxed text-slate-600">{hint}</div>}
+    {children && <div className="text-body text-slate-600">{children}</div>}
   </div>
 );
 

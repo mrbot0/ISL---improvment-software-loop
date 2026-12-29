@@ -21,7 +21,7 @@ export default function ApprovedModels() {
     <Panel
       title={tr('Approved models')}
       subtitle={tr('Which models may be used, in every project and by every agent. Where the code may be sent is another choice, in the rules of each project.')}
-      state={res.data && (res.data.on ? <State ok>{tr('only the ones in the list')}</State> : <span className="text-[12px] text-slate-500">{tr('all of them')}</span>)}
+      state={res.data && (res.data.on ? <State ok>{tr('only the ones in the list')}</State> : <span className="text-body text-slate-500">{tr('all of them')}</span>)}
     >
       <Resource {...res} rows={4}>{(d) => <Form data={d} onSaved={res.refetch} />}</Resource>
     </Panel>
@@ -60,24 +60,24 @@ function Form({ data, onSaved }) {
         <textarea className="input font-mono" rows={5} value={text} spellCheck={false} onChange={(e) => form.set({ text: e.target.value })} />
       </Field>
       {toAdd.length > 0 && (
-        <div role="group" aria-label={tr('Models to add')} className="flex flex-wrap gap-1.5">
-          {toAdd.slice(0, 20).map((m) => <button key={m} type="button" className="max-w-full truncate rounded-md border border-ink-700 px-2 py-0.5 font-mono text-[11px] text-slate-400 hover:text-slate-200" onClick={() => form.set({ text: [...list, m].join('\n') })}>+ {m}</button>)}
+        <div role="group" aria-label={tr('Models to add')} className="flex flex-wrap gap-2">
+          {toAdd.slice(0, 20).map((m) => <button key={m} type="button" className="max-w-full truncate rounded border border-ink-700 px-2 py-0.5 font-mono text-note text-slate-400 hover:text-slate-200" onClick={() => form.set({ text: [...list, m].join('\n') })}>+ {m}</button>)}
         </div>
       )}
       <div>
-        <h4 className="text-[11px] font-medium text-slate-400">{tr('In use now')}</h4>
+        <h4 className="text-note font-medium text-slate-400">{tr('In use now')}</h4>
         <ul className="mt-1 space-y-1">
           {data.inUse.map((m) => {
             const good = !on || approved(m.model);
             return (
-              <li key={m.model} className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-                <span className={good ? 'text-emerald-300' : 'text-amber-300'}><Icon name={good ? 'check' : 'alert'} label={good ? tr('approved') : tr('not in the list')} /></span>
+              <li key={m.model} className="flex flex-wrap items-baseline gap-x-2 text-body">
+                <span className={good ? 'text-good' : 'text-warn'}><Icon name={good ? 'check' : 'alert'} label={good ? tr('approved') : tr('not in the list')} /></span>
                 <span className="break-all font-mono text-slate-300">{m.model}</span>
-                <span className="text-[11px] text-slate-500">{usesOf(m.uses)}</span>
+                <span className="text-note text-slate-500">{usesOf(m.uses)}</span>
               </li>
             );
           })}
-          {!data.inUse.length && <li className="text-[12px] text-slate-500">{tr('No model is chosen yet.')}</li>}
+          {!data.inUse.length && <li className="text-body text-slate-500">{tr('No model is chosen yet.')}</li>}
         </ul>
       </div>
       <SaveButton busy={!!busy} dirty={form.dirty} disabled={on && !list.length} />

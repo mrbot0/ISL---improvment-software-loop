@@ -79,7 +79,7 @@ export function Logo({ size = 28, subtitle = 'Improvement Loop', className = '',
   // A logo that has no name beside it says it by itself: many have it drawn in.
   if (logo && !name) return <div className={className}><LogoMark size={size} wide /></div>;
   return (
-    <div className={`flex min-w-0 items-center gap-2.5 ${className}`}>
+    <div className={`flex min-w-0 items-center gap-3 ${className}`}>
       <LogoMark size={size} animated={animated} wide />
       <div className="min-w-0 leading-none">
         {name

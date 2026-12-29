@@ -71,19 +71,19 @@ export default function SettingsFile({ toast, canWrite }) {
 
 const Part = ({ part, allowed, on, onToggle }) => (
   <li className="rounded-lg border border-ink-800 px-3 py-2">
-    <label className={`flex items-center gap-2.5 text-[12px] ${allowed ? 'cursor-pointer text-slate-200' : 'text-slate-500'}`}>
-      <input type="checkbox" className="accent-brand" checked={on} disabled={!allowed} onChange={(e) => onToggle(e.target.checked)} />
+    <label className={`flex items-center gap-3 text-body ${allowed ? 'cursor-pointer text-slate-200' : 'text-slate-500'}`}>
+      <input type="checkbox" className="accent-pick" checked={on} disabled={!allowed} onChange={(e) => onToggle(e.target.checked)} />
       {tr(PARTS[part.name] || part.name)} <span className="text-slate-500">{part.changes.length === 1 ? tr('1 difference') : tr('{n} differences', { n: part.changes.length })}</span>
     </label>
-    {!allowed && <p className="pl-6 text-[11px] text-amber-300">{tr('Your role does not allow changing this part.')}</p>}
-    <details className="mt-1 pl-6 text-[11px]">
+    {!allowed && <p className="pl-6 text-note text-warn">{tr('Your role does not allow changing this part.')}</p>}
+    <details className="mt-1 pl-6 text-note">
       <summary className="cursor-pointer text-slate-400">{tr('What changes')}</summary>
-      <ul className="mt-1 max-h-64 space-y-1.5 overflow-y-auto">
+      <ul className="mt-1 max-h-64 space-y-2 overflow-y-auto">
         {part.changes.map((c) => (
           <li key={c.what} className="break-words">
             <span className="font-mono text-slate-400">{c.what || tr('all of it')}</span>
-            <div className="text-rose-300">− {c.from ?? tr('nothing')}</div>
-            <div className="text-emerald-300">+ {c.to ?? tr('nothing')}</div>
+            <div className="text-bad">− {c.from ?? tr('nothing')}</div>
+            <div className="text-good">+ {c.to ?? tr('nothing')}</div>
           </li>
         ))}
       </ul>

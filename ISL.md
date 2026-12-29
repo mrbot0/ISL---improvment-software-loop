@@ -2577,6 +2577,9 @@ dashboard/src/
   views/         one file for each tab
   components/    shared pieces · shell/ (menu, top bar) · one folder for each area
   team.js        which project this page is showing
+  index.css      the look: two themes, high contrast, the palette for who does not tell green from red
+dashboard/tailwind.config.js   the few names views may use: seven sizes, four status colours and the greys, eight colours
+                          for categories. design-system.test.js refuses anything else, and measures every contrast
 dashboard/catalog/        every shared component in every state, on one page
 dashboard/public/sw.js    the notifications that arrive with the page closed
 editors/vscode/           the extension for Visual Studio Code: extension.js, and what it is made of in lib/

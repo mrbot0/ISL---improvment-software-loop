@@ -12,8 +12,8 @@ export default function RunHistory({ runs, shown, filter, onFilter, selected, on
     <section className="card flex min-h-[18rem] flex-1 flex-col">
       <div className="space-y-2 border-b border-ink-800 p-3">
         <div className="flex items-baseline gap-2">
-          <h2 className="text-[13px] font-medium text-slate-200">{tr('History')}</h2>
-          <span className="ml-auto text-[11px] tabular-nums text-slate-500">{shown.length === runs.length ? runs.length : tr('{n} of {m}', { n: shown.length, m: runs.length })}</span>
+          <h2 className="text-lead font-medium text-slate-200">{tr('History')}</h2>
+          <span className="ml-auto text-note tabular-nums text-slate-500">{shown.length === runs.length ? runs.length : tr('{n} of {m}', { n: shown.length, m: runs.length })}</span>
         </div>
         <input
           type="search"
@@ -56,13 +56,13 @@ function Row({ run, current, onSelect }) {
   return (
     <button type="button" onClick={() => onSelect(run.id)} aria-current={current || undefined} className={`w-full px-3 py-2 text-left transition-colors hover:bg-ink-800/50 ${current ? 'bg-ink-800/70' : ''}`}>
       <span className="flex items-center gap-2">
-        <span className="font-mono text-[11px] text-slate-500">#{run.id}</span>
+        <span className="font-mono text-note text-slate-500">#{run.id}</span>
         <RunStatus status={run.status} />
-        {run.resumable && <span className="text-[11px] text-amber-300"><Icon name="restart" label={tr('Can restart')} /></span>}
+        {run.resumable && <span className="text-note text-warn"><Icon name="restart" label={tr('Can restart')} /></span>}
         <Score value={run.scores?.total} className="ml-auto" />
       </span>
-      <span className="mt-0.5 block truncate text-[12px] text-slate-300">{run.planTitle || tr('no plan')}</span>
-      <span className="mt-0.5 block text-[11px] text-slate-500">{facts.join(' · ')}</span>
+      <span className="mt-0.5 block truncate text-body text-slate-300">{run.planTitle || tr('no plan')}</span>
+      <span className="mt-0.5 block text-note text-slate-500">{facts.join(' · ')}</span>
     </button>
   );
 }

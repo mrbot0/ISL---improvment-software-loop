@@ -35,7 +35,7 @@ export default function SelfEvaluation({ toast, canWrite = true }) {
       >
         {() => (
           <>
-            <p className="text-[12px] text-slate-500">{cases === 1 ? tr('Compared on 1 past change, copied {when}.', { when: ago(set.frozenAt) }) : tr('Compared on {n} past changes, copied {when}.', { n: cases, when: ago(set.frozenAt) })}</p>
+            <p className="text-body text-slate-500">{cases === 1 ? tr('Compared on 1 past change, copied {when}.', { when: ago(set.frozenAt) }) : tr('Compared on {n} past changes, copied {when}.', { n: cases, when: ago(set.frozenAt) })}</p>
             <Compare key={set.version} toast={toast} canWrite={canWrite} />
           </>
         )}
@@ -78,7 +78,7 @@ function Compare({ toast, canWrite }) {
             ))}
             <button type="submit" className="btn-ghost" disabled={busy || !form.dirty || !(form.value.softFiles > 0 && form.value.softAdditions > 0)}>{busy && <Spinner />}{tr('Compare')}</button>
           </div>
-          <p className="text-[11px] text-slate-500">{tr('In use now: {files} files, {lines} added lines. Above {maxFiles} files or {maxLines} added lines a change is refused.', { files: d.softFiles, lines: d.softAdditions, maxFiles: d.hardFiles, maxLines: d.hardAdditions })}</p>
+          <p className="text-note text-slate-500">{tr('In use now: {files} files, {lines} added lines. Above {maxFiles} files or {maxLines} added lines a change is refused.', { files: d.softFiles, lines: d.softAdditions, maxFiles: d.hardFiles, maxLines: d.hardAdditions })}</p>
           {shown && <Verdict r={shown} />}
           {shown?.ok && form.dirty && canWrite && <button type="button" className={shown.safeToPromote ? 'btn-primary' : 'btn-danger'} disabled={busy} onClick={use}>{tr('Use this size')}</button>}
         </form>
@@ -93,7 +93,7 @@ function Verdict({ r }) {
   return (
     <>
       <Note tone={loosened ? 'bad' : tightened ? 'good' : 'info'} role="status">
-        <p className="text-[13px] font-medium">
+        <p className="text-lead font-medium">
           {loosened === 1 ? tr('Looser: 1 verdict goes from waiting for a person to applied by itself.')
             : loosened ? tr('Looser: {n} verdicts go from waiting for a person to applied by themselves.', { n: loosened })
               : tightened === 1 ? tr('Stricter: 1 more verdict waits for a person.')

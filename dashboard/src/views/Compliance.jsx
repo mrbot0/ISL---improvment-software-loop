@@ -19,11 +19,11 @@ const TABS = [['report', 'Where the code breaks them'], ['rules', 'The rules'], 
 export default function Compliance({ codeStats, events, toast }) {
   const [tab, setTab] = useFilter('show', 'report');
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Best practices')} subtitle={tr('The rules good code follows, and where this project breaks them.')} />
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('Section')}>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Section')}>
         {TABS.map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${tab === id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{tr(label)}</button>
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`rounded-lg px-2.5 py-1 text-body transition-colors ${tab === id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{tr(label)}</button>
         ))}
       </div>
       {tab === 'report' && <Report codeStats={codeStats} events={events} toast={toast} />}
@@ -76,24 +76,24 @@ function Report({ codeStats, events, toast }) {
           >
             {cut && <Note tone="warn">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</Note>}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Figure label={tr('Score')} value={score ?? '—'} tone={score == null ? '' : score >= 80 ? 'text-emerald-400' : score >= 60 ? 'text-amber-400' : 'text-rose-400'} />
-              <Figure label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} tone={d.openViolations ? 'text-amber-400' : ''} />
+              <Figure label={tr('Score')} value={score ?? '—'} tone={score == null ? '' : score >= 80 ? 'text-good' : score >= 60 ? 'text-warn' : 'text-bad'} />
+              <Figure label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} tone={d.openViolations ? 'text-warn' : ''} />
               <Figure label={tr('Files read')} value={last?.filesChecked ?? '—'} />
               <Figure label={tr('Last check')} value={last?.ts ? ago(last.ts) : tr('never')} />
             </div>
             {languages.length > 0 ? (
-              <ul className="flex flex-wrap gap-1.5">
+              <ul className="flex flex-wrap gap-2">
                 {languages.map((l) => {
                   const found = d.byLanguage?.find((b) => b.language === l.key);
                   const checked = !!last?.languages?.includes?.(l.key);
                   return (
-                    <li key={l.key} className={`rounded-lg px-2 py-1 text-[11px] ${found ? (found.severe ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300') : checked ? 'bg-emerald-500/15 text-emerald-300' : 'bg-ink-800/60 text-slate-400'}`}>
+                    <li key={l.key} className={`rounded-lg px-2 py-1 text-note ${found ? (found.severe ? 'bg-bad-soft text-bad' : 'bg-warn-soft text-warn') : checked ? 'bg-good-soft text-good' : 'bg-ink-800/60 text-slate-400'}`}>
                       {l.lang}: {found ? (found.violations === 1 ? tr('1 problem') : tr('{n} problems', { n: found.violations })) : checked ? tr('no problems') : tr('not checked')}
                     </li>
                   );
                 })}
               </ul>
-            ) : <p className="text-[12px] text-slate-500">{tr('No programming language was recognised yet. Build the context of the project first.')}</p>}
+            ) : <p className="text-body text-slate-500">{tr('No programming language was recognised yet. Build the context of the project first.')}</p>}
           </Panel>
 
           <Panel title={tr('Where the code breaks the rules')}>
@@ -105,9 +105,9 @@ function Report({ codeStats, events, toast }) {
                 <li key={f.id} className="flex items-start gap-3 py-2.5">
                   <SeverityPill severity={f.severity} />
                   <div className="min-w-0 flex-1">
-                    {f.title && <div className="break-words text-[12px] font-medium text-slate-200">{f.title}</div>}
-                    <div className="break-words text-[12px] text-slate-400">{f.message}</div>
-                    {f.relPath && <div className="mt-0.5 break-all font-mono text-[11px] text-slate-500">{f.relPath}{f.line ? `:${f.line}` : ''}</div>}
+                    {f.title && <div className="break-words text-body font-medium text-slate-200">{f.title}</div>}
+                    <div className="break-words text-body text-slate-400">{f.message}</div>
+                    {f.relPath && <div className="mt-0.5 break-all font-mono text-note text-slate-500">{f.relPath}{f.line ? `:${f.line}` : ''}</div>}
                   </div>
                   {can('backlog.write') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => resolve(f)} aria-label={tr('Mark as solved: {title}', { title: f.title || f.message })}>{tr('Solved')}</button>}
                 </li>
@@ -123,7 +123,7 @@ function Report({ codeStats, events, toast }) {
 const Figure = ({ label, value, tone }) => (
   <div className="rounded-lg bg-ink-800/40 px-3 py-2">
     <div className="stat-label">{label}</div>
-    <div className={`mt-0.5 text-lg font-semibold tabular-nums ${tone || 'text-white'}`}>{value}</div>
+    <div className={`mt-0.5 text-title font-semibold tabular-nums ${tone || 'text-white'}`}>{value}</div>
   </div>
 );
 
@@ -154,13 +154,13 @@ function Interface({ toast }) {
         {(d) => (!d.scanned ? <Note>{tr('No interface file of these kinds was found in the project, so there is nothing to check here.')}</Note> : (
           <>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {KINDS.map(([k, label]) => <Figure key={k} label={tr(label)} value={d.totals?.[k] || 0} tone={d.totals?.[k] ? 'text-amber-400' : 'text-slate-500'} />)}
+              {KINDS.map(([k, label]) => <Figure key={k} label={tr(label)} value={d.totals?.[k] || 0} tone={d.totals?.[k] ? 'text-warn' : 'text-slate-500'} />)}
             </div>
             {!files.length && <Empty icon="check" title={tr('No problems found')} hint={d.scanned === 1 ? tr('1 file read.') : tr('{n} files read.', { n: d.scanned })} />}
             {files.length > 0 && (
               <ul className="max-h-96 divide-y divide-ink-800 overflow-y-auto">
                 {files.map((f) => (
-                  <li key={f.file} className="flex items-baseline gap-3 py-1.5 text-[12px]">
+                  <li key={f.file} className="flex items-baseline gap-3 py-1.5 text-body">
                     <span className="w-24 shrink-0 tabular-nums text-slate-400">{f.count === 1 ? tr('1 problem') : tr('{n} problems', { n: f.count })}</span>
                     <span className="min-w-0 flex-1 break-all font-mono text-slate-300">{f.file}</span>
                   </li>

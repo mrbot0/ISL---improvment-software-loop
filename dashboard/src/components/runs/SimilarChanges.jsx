@@ -31,20 +31,20 @@ export default function SimilarChanges({ title, runId, runs, onOpen }) {
 
   return (
     <section className="border-b border-ink-800 px-4 py-3">
-      <h3 className="mb-1.5 text-[12px] font-medium text-slate-300">{tr('Similar past changes')}</h3>
+      <h3 className="mb-1.5 text-body font-medium text-slate-300">{tr('Similar past changes')}</h3>
       <Resource {...res} rows={2} isEmpty={() => false}>
-        {!found.length ? <p className="text-[12px] text-slate-500">{tr('Nothing like this was done before.')}</p> : (
-          <ul className="space-y-0.5">
+        {!found.length ? <p className="text-body text-slate-500">{tr('Nothing like this was done before.')}</p> : (
+          <ul className="space-y-1">
             {found.map((c) => (
               <li key={c.id}>
-                <button type="button" onClick={() => onOpen(c.id)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-2 py-1 text-left text-[12px] hover:bg-ink-800">
-                  <span className="font-mono text-[11px] text-slate-500">#{c.id}</span>
+                <button type="button" onClick={() => onOpen(c.id)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1 text-left text-body hover:bg-ink-800">
+                  <span className="font-mono text-note text-slate-500">#{c.id}</span>
                   <RunStatus status={c.status} />
                   <span className="min-w-0 flex-1 basis-40">
                     <span className="block truncate text-slate-300">{c.title}</span>
-                    {c.why && <span className="block break-words text-[11px] text-slate-500">{failureText(c.why)}</span>}
+                    {c.why && <span className="block break-words text-note text-slate-500">{failureText(c.why)}</span>}
                   </span>
-                  {c.files > 0 && <span className="text-[11px] text-slate-500">{nFiles(c.files)}</span>}
+                  {c.files > 0 && <span className="text-note text-slate-500">{nFiles(c.files)}</span>}
                   <Score value={c.score} />
                 </button>
               </li>

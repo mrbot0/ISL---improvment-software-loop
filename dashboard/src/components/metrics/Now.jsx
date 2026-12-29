@@ -34,8 +34,8 @@ export function currentRun(control, events = []) {
 /** Why nothing is running, in one sentence, and what makes it go on. */
 function standing(control) {
   if (!control.looping) return { colour: 'bg-slate-600', title: tr('ISL is stopped'), text: tr('Nothing starts by itself. Press Start, at the top, when you want it to work.') };
-  if (control.maxPerDay != null && control.todayCount >= control.maxPerDay) return { colour: 'bg-amber-400', title: tr('Finished for today'), text: tr('The runs allowed for today are finished. It goes on by itself tomorrow.') };
-  return { colour: 'bg-emerald-400', title: tr('ISL is on, waiting for the next run'), text: tr('A new run starts by itself, {n} seconds after the last one.', { n: num(control.intervalSeconds) }) };
+  if (control.maxPerDay != null && control.todayCount >= control.maxPerDay) return { colour: 'bg-warn', title: tr('Finished for today'), text: tr('The runs allowed for today are finished. It goes on by itself tomorrow.') };
+  return { colour: 'bg-good', title: tr('ISL is on, waiting for the next run'), text: tr('A new run starts by itself, {n} seconds after the last one.', { n: num(control.intervalSeconds) }) };
 }
 
 /** First question of the first page: is it working right now? */
@@ -66,10 +66,10 @@ export default function Now({ control, activeRun, events, onNavigate }) {
         ? <NowRunning run={run} title={runs.find((r) => r.id === run.id)?.planTitle} />
         : agent ? <AgentWorking agent={agent} /> : (
           <section className="card p-4">
-            <h2 className="flex items-center gap-2 text-[14px] font-medium text-white"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${state.colour}`} aria-hidden="true" />{state.title}</h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-slate-400">{state.text}</p>
+            <h2 className="flex items-center gap-2 text-lead font-medium text-white"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${state.colour}`} aria-hidden="true" />{state.title}</h2>
+            <p className="mt-1 text-body leading-relaxed text-slate-400">{state.text}</p>
             {today > 0 && (
-              <p className="mt-3 text-[12px] text-slate-500">
+              <p className="mt-3 text-body text-slate-500">
                 {runsToday(control)}
               </p>
             )}
@@ -77,22 +77,22 @@ export default function Now({ control, activeRun, events, onNavigate }) {
         )}
 
       <Panel title={tr('The last runs')} level={2} onOpen={last.length ? () => onNavigate?.('iterations') : null} openLabel={tr('All runs')}>
-        {!last.length ? <p className="text-[12px] text-slate-500">{tr('No run has finished yet. Here you will see what each one did, and whether its changes were kept.')}</p> : (
+        {!last.length ? <p className="text-body text-slate-500">{tr('No run has finished yet. Here you will see what each one did, and whether its changes were kept.')}</p> : (
           <>
             {wasted && (
-              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-900/50 bg-amber-950/30 px-3 py-2 text-[12px] text-amber-300">
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-warn bg-warn-soft px-3 py-2 text-body text-warn">
                 <span className="min-w-0 flex-1 basis-48">{tr('None of the last {n} runs kept its changes.', { n: SHORT })}</span>
                 <button type="button" className="btn-ghost" onClick={() => onNavigate?.('runs')}>{tr('See why')}</button>
               </div>
             )}
             <ul className="divide-y divide-ink-800">
               {last.map((r) => (
-                <li key={r.id} className="flex items-center gap-2.5 py-1.5 text-[12px]">
-                  <span className="shrink-0 font-mono text-[11px] text-slate-500">#{r.id}</span>
+                <li key={r.id} className="flex items-center gap-3 py-1.5 text-body">
+                  <span className="shrink-0 font-mono text-note text-slate-500">#{r.id}</span>
                   <span className="min-w-0 flex-1 truncate text-slate-300" title={r.planTitle || undefined}>{r.planTitle || tr('Run without a plan')}</span>
                   <Score value={r.scores?.total} />
                   <RunStatus status={r.status} />
-                  <span className="hidden w-16 shrink-0 text-right text-[11px] text-slate-500 sm:inline">{ago(r.finishedAt || r.startedAt)}</span>
+                  <span className="hidden w-16 shrink-0 text-right text-note text-slate-500 sm:inline">{ago(r.finishedAt || r.startedAt)}</span>
                 </li>
               ))}
             </ul>

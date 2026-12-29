@@ -32,9 +32,9 @@ export default function Keys({ onClose, throughCompany = false }) {
     <Dialog wide stay={!!made} title={tr('Keys for scripts')} onClose={onClose} message={made ? null : tr('With a key a program works in your name without your password. It can never approve a change, change a rule or touch an account. All of them end when you change your password.')}>
       {made ? (
         <>
-          <p className="mt-3 text-[12px] leading-relaxed text-slate-300">{tr('Copy it now: it is not shown again. The program sends it with every request, like this:')}</p>
+          <p className="mt-3 text-body leading-relaxed text-slate-300">{tr('Copy it now: it is not shown again. The program sends it with every request, like this:')}</p>
           <OnceOnly label={tr('The new key')} lines={[made.key]} />
-          <p className="mt-2 break-all font-mono text-[11px] text-slate-500">{HOW_TO_SEND}</p>
+          <p className="mt-2 break-all font-mono text-note text-slate-500">{HOW_TO_SEND}</p>
           <div className="mt-4 flex justify-end"><button type="button" className="btn-primary" onClick={() => setMade(null)}>{tr('I have saved it')}</button></div>
         </>
       ) : adding ? <NewKey throughCompany={throughCompany} onCancel={() => setAdding(false)} onMade={(k) => { setMade(k); setAdding(false); res.refetch(); }} /> : (
@@ -53,12 +53,12 @@ export default function Keys({ onClose, throughCompany = false }) {
 }
 
 const Key = ({ k, onRemove }) => (
-  <li className="flex items-start gap-3 py-2 text-[12px]">
+  <li className="flex items-start gap-3 py-2 text-body">
     <div className="min-w-0 flex-1">
-      <div className="text-slate-200">{k.name} <span className="font-mono text-[11px] text-slate-500">…{k.endsWith}</span></div>
-      <div className="text-[11px] text-slate-500">
+      <div className="text-slate-200">{k.name} <span className="font-mono text-note text-slate-500">…{k.endsWith}</span></div>
+      <div className="text-note text-slate-500">
         {tr(WHAT[k.scope]?.[0] || k.scope)}{k.project && ` · ${tr('only for {project}', { project: k.project })}`}
-        {' · '}<span className={k.expired ? 'text-rose-300' : ''}>{k.expired ? tr('ended {when}', { when: ago(k.expiresAt) }) : tr('until {when}', { when: new Date(k.expiresAt).toLocaleDateString(getLocale()) })}</span>
+        {' · '}<span className={k.expired ? 'text-bad' : ''}>{k.expired ? tr('ended {when}', { when: ago(k.expiresAt) }) : tr('until {when}', { when: new Date(k.expiresAt).toLocaleDateString(getLocale()) })}</span>
         {' · '}{k.usedAt ? tr('last used {when}', { when: ago(k.usedAt) }) : tr('never used')}
       </div>
     </div>

@@ -28,9 +28,9 @@ export default function NewAgent({ onClose, onCreated, toast }) {
 
   return (
     <Overlay side label={tr('New agent')} onClose={onClose}>
-      <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col text-[12px] text-slate-400">
+      <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col text-body text-slate-400">
         <header className="border-b border-ink-800 px-5 py-4">
-          <h2 className="text-[13px] font-semibold text-white">{tr('New agent')}</h2>
+          <h2 className="text-lead font-semibold text-white">{tr('New agent')}</h2>
           <p className="mt-1 leading-relaxed">{tr('For something this project needs and no agent looks at. It works by the same rules as the others: one small change at a time, tested and reviewed.')}</p>
         </header>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -53,7 +53,7 @@ export default function NewAgent({ onClose, onCreated, toast }) {
           </Resource>
           <label className="block">
             {tr('Files it looks after, one per line (optional)')}
-            <textarea rows={3} spellCheck={false} className="input mt-1 resize-y font-mono text-[12px]" value={form.include} onChange={set('include')} placeholder="src/payments/**" />
+            <textarea rows={3} spellCheck={false} className="input mt-1 resize-y font-mono text-body" value={form.include} onChange={set('include')} placeholder="src/payments/**" />
           </label>
           <label className="block">
             {tr('Instructions: what to look for, what a good change is, when it is wrong')}

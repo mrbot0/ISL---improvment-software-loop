@@ -33,21 +33,21 @@ describe('CompetenceHeatmap', () => {
   it('emits real Tailwind classes, not constructed ones', () => {
     const { container } = render(<CompetenceHeatmap network={net} />);
     const strong = cellFor(container, 'quality · backend');
-    // A template-built name like `bg-emerald-500/70` would exist here but not in the stylesheet.
-    expect(strong.className).toMatch(/bg-emerald-500\/(20|40|70)/);
+    // A template-built name like `bg-good` would exist here but not in the stylesheet.
+    expect(strong.className).toMatch(/bg-good-(soft|mid|strong)/);
   });
 
   it('colours a poor rate red and a good rate green', () => {
     const { container } = render(<CompetenceHeatmap network={net} />);
-    expect(cellFor(container, 'quality · backend').className).toMatch(/emerald/);
-    expect(cellFor(container, 'quality · frontend').className).toMatch(/rose/);
+    expect(cellFor(container, 'quality · backend').className).toMatch(/bg-good/);
+    expect(cellFor(container, 'quality · frontend').className).toMatch(/bg-bad/);
   });
 
   // The whole point: a single lucky attempt must not read as mastery.
   it('refuses to judge a cell with too few attempts', () => {
     const { container } = render(<CompetenceHeatmap network={net} />);
     const thin = cellFor(container, 'frontend · frontend');
-    expect(thin.className).not.toMatch(/emerald|amber|rose/);
+    expect(thin.className).not.toMatch(/bg-(good|warn|bad)/);
     expect(thin.title).toMatch(/too few attempts/);
     expect(thin.textContent).toBe('·'); // no percentage is shown at all
   });

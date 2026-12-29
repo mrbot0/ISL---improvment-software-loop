@@ -22,7 +22,7 @@ export default function ScoreForm({ kpi, onSave, onDirty }) {
       <div className="space-y-4">
         {CHECKS.map((c) => (
           <label key={c.id} className="block">
-            <span className="flex items-baseline justify-between gap-3 text-[12px]">
+            <span className="flex items-baseline justify-between gap-3 text-body">
               <span className="font-medium text-slate-300">{tr(c.label)}</span>
               <span className="tabular-nums text-slate-300">{share(c.id)}%</span>
             </span>
@@ -38,11 +38,11 @@ export default function ScoreForm({ kpi, onSave, onDirty }) {
               aria-label={tr(c.label)}
               aria-valuetext={tr('{n}% of the score', { n: share(c.id) })}
             />
-            <span className="block text-[11px] text-slate-500">{tr(c.hint)}</span>
+            <span className="block text-note text-slate-500">{tr(c.hint)}</span>
           </label>
         ))}
       </div>
-      {!sum && <p role="alert" className="text-[12px] text-amber-300">{tr('With every check at zero no run gets a score.')}</p>}
+      {!sum && <p role="alert" className="text-body text-warn">{tr('With every check at zero no run gets a score.')}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <NumberField draft={draft} name="rollback_threshold" min={0} max={100} label={tr('Lowest total score')} hint={tr('Below this score, out of 100, the changes of the run are undone.')} />
         <NumberField draft={draft} name={reviewFloor} min={0} max={100} label={tr('Lowest review score')} hint={tr('Below this review score the changes are undone, however good the other checks are.')} />

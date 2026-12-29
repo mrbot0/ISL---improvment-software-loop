@@ -56,14 +56,14 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
       panelClass="w-72"
       trigger={(
         <>
-          <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand/20 text-[11px] font-bold uppercase text-brand-light">
+          <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink-700 text-note font-bold uppercase text-white">
             {name[0]}
-            <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-ink-950 ${online ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+            <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-ink-950 ${online ? 'bg-good' : 'bg-bad'}`} />
           </span>
           {!collapsed && (
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12px] text-slate-300">{name}</span>
-              <span className="block truncate text-[11px] text-slate-500">{role || user.role}</span>
+              <span className="block truncate text-body text-slate-300">{name}</span>
+              <span className="block truncate text-note text-slate-500">{role || user.role}</span>
             </span>
           )}
         </>
@@ -73,7 +73,7 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
         <>
           <div className="px-2 pb-1 pt-1.5">
             <div className="truncate font-medium text-slate-200" title={user.email}>{user.email}</div>
-            <div className="mt-0.5 text-[11px] text-slate-500">{role || user.role} · {online ? tr('connected') : tr('disconnected')}</div>
+            <div className="mt-0.5 text-note text-slate-500">{role || user.role} · {online ? tr('connected') : tr('disconnected')}</div>
           </div>
           <MenuLine />
           <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[{ value: 'system', label: tr('As the system') }, { value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />

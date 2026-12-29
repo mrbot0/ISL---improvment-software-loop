@@ -49,7 +49,7 @@ function Form({ data, onSaved }) {
     if (await run('rules', () => api.saveCompanyRules(body))) { toast(tr('Rules saved'), { type: 'success' }); onSaved(); }
   };
   return (
-    <form className="space-y-5" onSubmit={save}>
+    <form className="space-y-6" onSubmit={save}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={tr('Minimum score')} hint={tr('From 0 to 100. Empty: each project decides.')}>
           <input type="number" min="0" max="100" className="input" value={form.minScore} onChange={(e) => set({ minScore: e.target.value })} />
@@ -82,21 +82,21 @@ function Form({ data, onSaved }) {
       </Field>
       <div className="space-y-3">
         <div>
-          <h4 className="text-[13px] font-medium text-slate-200">{tr('Changes that wait for a person')}</h4>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('They are read together with the rules of each project. A rule of a project that lets something through does not undo one of these.')}</p>
+          <h4 className="text-lead font-medium text-slate-200">{tr('Changes that wait for a person')}</h4>
+          <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr('They are read together with the rules of each project. A rule of a project that lets something through does not undo one of these.')}</p>
         </div>
         <RuleList rules={form.rules} outcomes={outcomes} conditions={conditions} onChange={(rules) => set({ rules })} />
         {/* Only the project that is open can be tried, and only by who may read it: useful when there, no reason to stop when not. */}
         {body.rules.length > 0 && complete && !trial.error && (
           <div className="space-y-1">
-            <p className="text-[11px] text-slate-500">{tr('In the project that is open now:')}</p>
+            <p className="text-note text-slate-500">{tr('In the project that is open now:')}</p>
             <Trial trial={trial} rules={body.rules} />
           </div>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <SaveButton busy={!!busy} dirty={dirty} disabled={!complete} />
-        {saved.updatedAt && <span className="text-[11px] text-slate-500">{tr('Version {n}, saved by {who}, {when}', { n: saved.version, who: saved.updatedBy || '—', when: ago(saved.updatedAt) })}</span>}
+        {saved.updatedAt && <span className="text-note text-slate-500">{tr('Version {n}, saved by {who}, {when}', { n: saved.version, who: saved.updatedBy || '—', when: ago(saved.updatedAt) })}</span>}
       </div>
     </form>
   );

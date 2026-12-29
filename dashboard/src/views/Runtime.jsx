@@ -4,8 +4,7 @@ import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
 import { SAFETY_NET_LIVE_MS } from '../liveKeys.js';
-import { Spinner } from '../components/ui.jsx';
-import { accentRgb } from '../components/charts.jsx';
+import { Pill, Spinner } from '../components/ui.jsx';
 import TabbedView from '../components/TabbedView.jsx';
 import SchemaPanel from './SchemaPanel.jsx';
 import Icon from '../components/Icon.jsx';
@@ -48,10 +47,10 @@ export default function Runtime() {
     <div className="flex h-full flex-col gap-3">
       <div className="card p-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[13px] font-semibold text-white">{tr('The app on this computer')}</h2>
-          <span className="pill" style={{ background: accentRgb(st.accent, 0.13), color: accentRgb(st.accent) }}>
+          <h2 className="text-lead font-semibold text-white">{tr('The app on this computer')}</h2>
+          <Pill tone={st.accent}>
             {WORKING.has(rt.state) && <Spinner className="h-2.5 w-2.5" />} {tr(st.label)}
-          </span>
+          </Pill>
           <div className="flex-1" />
           {up ? (
             <>
@@ -66,25 +65,25 @@ export default function Runtime() {
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ink-800 pt-3 text-[12px] text-slate-400">
+        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-ink-800 pt-3 text-body text-slate-400">
           <div role="group" aria-label={tr('What to start')} className="flex items-center gap-2">
             <span>{tr('What to start')}</span>
             <span className="flex rounded-lg border border-ink-700 p-0.5">
               {TARGETS.map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={rt.target === id} disabled={up || !!busy} onClick={() => act('target', () => api.runtimeTarget(id))} title={up ? tr('Stop the app to change this') : undefined} className={`rounded-md px-2.5 py-0.5 text-[11px] transition-colors disabled:cursor-not-allowed ${rt.target === id ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{tr(label)}</button>
+                <button key={id} type="button" aria-pressed={rt.target === id} disabled={up || !!busy} onClick={() => act('target', () => api.runtimeTarget(id))} title={up ? tr('Stop the app to change this') : undefined} className={`rounded px-2.5 py-0.5 text-note transition-colors disabled:cursor-not-allowed ${rt.target === id ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{tr(label)}</button>
               ))}
             </span>
           </div>
           <label className="flex min-w-0 items-center gap-2">
             {tr('Described in')}
-            <select value={rt.composeFile || ''} disabled={!!busy} onChange={(e) => { const file = e.target.value; act('compose', () => api.runtimeSetCompose(file)); }} className="input w-auto min-w-0 max-w-[16rem] py-1 text-[11px]">
+            <select value={rt.composeFile || ''} disabled={!!busy} onChange={(e) => { const file = e.target.value; act('compose', () => api.runtimeSetCompose(file)); }} className="input w-auto min-w-0 max-w-[16rem] py-1 text-note">
               {!rt.composeFile && <option value="">{found.length ? tr('choose a file') : tr('no compose file found')}</option>}
               {rt.composeFile && !found.some((f) => f.rel === rt.composeFile) && <option value={rt.composeFile}>{rt.composeFile}</option>}
               {found.map((f) => <option key={f.rel} value={f.rel}>{f.rel}</option>)}
             </select>
           </label>
           <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => setBrowsing(true)}><Icon name="folder" /> {tr('Another file…')}</button>
-          {up && <span className="text-[11px] text-slate-500">{tr('Another file counts from the next restart.')}</span>}
+          {up && <span className="text-note text-slate-500">{tr('Another file counts from the next restart.')}</span>}
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={!!rt.autoHeal} disabled={!!busy} onChange={(e) => { const on = e.target.checked; act('autoheal', () => api.runtimeAutoHeal(on)); }} />
             {tr('Repair by itself when it breaks')}
@@ -92,11 +91,11 @@ export default function Runtime() {
         </div>
 
         {!engine && (
-          <p className="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/30 px-3 py-2 text-[11px] text-amber-300">
+          <p className="mt-3 rounded-lg border border-warn bg-warn-soft px-3 py-2 text-note text-warn">
             {rt.docker?.installed ? tr('The container engine is installed but not running. Start it, then come back here.') : rt.docker?.error || tr('No container engine was found on this computer.')}
           </p>
         )}
-        {rt.lastError && engine && <p role="alert" className="mt-3 rounded-lg border border-rose-900/50 bg-rose-950/30 px-3 py-2 text-[11px] text-rose-300">{rt.lastError}</p>}
+        {rt.lastError && engine && <p role="alert" className="mt-3 rounded-lg border border-bad bg-bad-soft px-3 py-2 text-note text-bad">{rt.lastError}</p>}
       </div>
 
       <div className="min-h-0 flex-1">
@@ -113,10 +112,10 @@ export default function Runtime() {
               render: () => (
                 <div className="grid auto-rows-max gap-3 md:h-full md:min-h-0 md:auto-rows-auto md:grid-cols-[260px_minmax(0,1fr)]">
                   <div className="min-h-0 md:overflow-auto">
-                    <h3 className="mb-2 text-[12px] font-medium text-slate-300">{tr('Services')}</h3>
+                    <h3 className="mb-2 text-body font-medium text-slate-300">{tr('Services')}</h3>
                     {services.length > 0
                       ? <ServiceList services={services} reading={open} onRead={setReading} onDone={refetch} />
-                      : <p className="text-[11px] text-slate-500">{up ? tr('Looking for the services…') : tr('They show up here when the app is running.')}</p>}
+                      : <p className="text-note text-slate-500">{up ? tr('Looking for the services…') : tr('They show up here when the app is running.')}</p>}
                   </div>
                   {open ? <ServiceLog key={open} name={open} onClose={() => setReading(null)} /> : <AppLog lines={rt.logs} repairs={rt.healAttempts} />}
                 </div>

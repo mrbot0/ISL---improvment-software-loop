@@ -59,7 +59,7 @@ export default function Menu({ trigger, label, className = 'btn-ghost', panelCla
         <div
           id={id}
           data-panel
-          className={`absolute z-50 max-w-[calc(100vw-1.5rem)] animate-fadeIn rounded-xl border border-ink-700 bg-ink-900 p-1.5 text-[12px] ${align === 'right' ? 'right-0' : 'left-0'} ${side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${panelClass}`}
+          className={`absolute z-50 max-w-[calc(100vw-1.5rem)] animate-fadeIn rounded-xl border border-ink-700 bg-ink-900 p-1.5 text-body ${align === 'right' ? 'right-0' : 'left-0'} ${side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${panelClass}`}
           style={{ boxShadow: 'var(--elev-3)' }}
         >
           {children(close)}
@@ -69,22 +69,22 @@ export default function Menu({ trigger, label, className = 'btn-ghost', panelCla
   );
 }
 
-export const MenuTitle = ({ children }) => <div className="px-2 pb-1 pt-1.5 text-[11px] font-semibold text-slate-500">{children}</div>;
+export const MenuTitle = ({ children }) => <div className="px-2 pb-1 pt-1.5 text-note font-semibold text-slate-500">{children}</div>;
 export const MenuLine = () => <div className="my-1.5 border-t border-ink-800" />;
 
 export function MenuItem({ icon, label, hint, tone, active, className = '', ...rest }) {
   return (
     <button
       type="button"
-      className={`flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-ink-800 focus-visible:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-40 ${
-        tone === 'danger' ? 'text-rose-300' : active ? 'bg-ink-800 text-white' : 'text-slate-300 hover:text-white'
+      className={`flex w-full items-start gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-ink-800 focus-visible:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-40 ${
+        tone === 'danger' ? 'text-bad' : active ? 'bg-ink-800 text-white' : 'text-slate-300 hover:text-white'
       } ${className}`}
       {...rest}
     >
       {icon && <span className={`mt-px ${tone === 'danger' ? '' : 'text-slate-500'}`}><Icon name={icon} /></span>}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{label}</span>
-        {hint && <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{hint}</span>}
+        {hint && <span className="mt-0.5 block text-note leading-snug text-slate-500">{hint}</span>}
       </span>
     </button>
   );
@@ -102,7 +102,7 @@ export function Segmented({ label, value, options, onChange }) {
             type="button"
             aria-pressed={o.value === value}
             onClick={() => onChange(o.value)}
-            className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${o.value === value ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}
+            className={`rounded px-2 py-0.5 text-note transition-colors ${o.value === value ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}
           >
             {o.label}
           </button>

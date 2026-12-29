@@ -39,7 +39,7 @@ function Found({ query, gitRef, selected, unsaved, onSelect }) {
       <Resource {...res} rows={4} isEmpty={(d) => !d}>
         {({ files, more, partial }) => (
           <>
-            <p role="status" className="px-2 py-1 text-[11px] text-slate-500">
+            <p role="status" className="px-2 py-1 text-note text-slate-500">
               {!files.length ? tr('No file has that name.') : more ? tr('Only the first {n} are shown: write more of the name.', { n: files.length }) : files.length === 1 ? tr('1 file') : tr('{n} files', { n: files.length })}
               {partial && <> {tr('The project is very large, and part of it was not searched.')}</>}
             </p>
@@ -48,13 +48,13 @@ function Found({ query, gitRef, selected, unsaved, onSelect }) {
                 const cut = path.lastIndexOf('/') + 1;
                 return (
                   <li key={path}>
-                    <button type="button" aria-current={selected === path || undefined} onClick={() => onSelect(path)} className={`flex w-full items-start gap-1.5 rounded px-2 py-1 text-left text-[12px] hover:bg-ink-800 ${selected === path ? 'bg-ink-800 text-white' : 'text-slate-300'}`}>
+                    <button type="button" aria-current={selected === path || undefined} onClick={() => onSelect(path)} className={`flex w-full items-start gap-2 rounded px-2 py-1 text-left text-body hover:bg-ink-800 ${selected === path ? 'bg-ink-800 text-white' : 'text-slate-300'}`}>
                       <span className="mt-0.5 shrink-0 text-slate-500"><Icon name="file" /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block break-all">{path.slice(cut)}</span>
-                        {cut > 0 && <span className="block break-all font-mono text-[11px] text-slate-500">{path.slice(0, cut - 1)}</span>}
+                        {cut > 0 && <span className="block break-all font-mono text-note text-slate-500">{path.slice(0, cut - 1)}</span>}
                       </span>
-                      {unsaved?.includes(path) && <span className="shrink-0 text-amber-300"><Icon name="dot" label={tr('not saved')} /></span>}
+                      {unsaved?.includes(path) && <span className="shrink-0 text-warn"><Icon name="dot" label={tr('not saved')} /></span>}
                     </button>
                   </li>
                 );

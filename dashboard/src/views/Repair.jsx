@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
-import { CardHead, Empty, PageHeader, Spinner, ago } from '../components/ui.jsx';
+import { ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import DiffViewer from '../components/DiffViewer.jsx';
 import Icon from '../components/Icon.jsx';
@@ -52,7 +52,7 @@ export default function Repair({ toast }) {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="page-narrow">
       {confirmUI}
       <PageHeader title={tr('Does the app work now?')} subtitle={tr('It is started in a throwaway copy, with the changes you have not committed. Your files are never touched.')}>
         <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => run('diagnose')}>
@@ -65,9 +65,9 @@ export default function Repair({ toast }) {
 
       {last && (
         <section className="card p-4" role="status">
-          <p className={`text-[13px] font-medium ${last.error || broken ? 'text-rose-300' : findings.some((f) => f.ok && !f.skipped) ? 'text-emerald-300' : 'text-slate-300'}`}>{last.error || last.summary}</p>
+          <p className={`text-lead font-medium ${last.error || broken ? 'text-bad' : findings.some((f) => f.ok && !f.skipped) ? 'text-good' : 'text-slate-300'}`}>{last.error || last.summary}</p>
           {last.checkedAt && (
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-0.5 text-note text-slate-500">
               {[
                 tr('checked {time}', { time: ago(last.checkedAt) }),
                 last.commit && tr('at commit {sha}', { sha: String(last.commit).slice(0, 8) }),
@@ -79,11 +79,11 @@ export default function Repair({ toast }) {
       )}
 
       {result && (
-        <section className={`card p-4 ${result.repaired ? 'border-emerald-900/50' : ''}`}>
-          <h3 className="text-[13px] font-semibold text-white">{tr('The repair')}</h3>
-          <p className={`mt-1 text-[12px] ${result.repaired ? 'text-emerald-300' : result.nothingToDo ? 'text-slate-300' : 'text-amber-300'}`}>{result.summary}</p>
+        <section className={`card p-4 ${result.repaired ? 'border-good' : ''}`}>
+          <h3 className="text-lead font-semibold text-white">{tr('The repair')}</h3>
+          <p className={`mt-1 text-body ${result.repaired ? 'text-good' : result.nothingToDo ? 'text-slate-300' : 'text-warn'}`}>{result.summary}</p>
           {result.fixes?.length > 0 && (
-            <ul className="mt-2 space-y-1 text-[11px]">
+            <ul className="mt-2 space-y-1 text-note">
               {result.fixes.map((f, i) => (
                 <li key={`${f.file}-${i}`}><code className="break-all font-mono text-slate-300">{f.file || '—'}</code>{f.why && <span className="block text-slate-500">{say(f.why)}</span>}</li>
               ))}
@@ -118,16 +118,16 @@ function Finding({ finding: f }) {
   return (
     <li className="px-4 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1 text-[12px] font-medium text-slate-200">{word(CHECKS, f.area)}</span>
-        <span className={`pill ${CHECK_STATE[state].pill}`}>{word(CHECK_STATE, state)}</span>
+        <span className="min-w-0 flex-1 text-body font-medium text-slate-200">{word(CHECKS, f.area)}</span>
+        <Pill tone={CHECK_STATE[state].tone}>{word(CHECK_STATE, state)}</Pill>
       </div>
-      <p className={`mt-0.5 text-[11px] ${state === 'fail' ? 'text-rose-300' : 'text-slate-500'}`}>{f.reason}</p>
+      <p className={`mt-0.5 text-note ${state === 'fail' ? 'text-bad' : 'text-slate-500'}`}>{f.reason}</p>
       {f.output && (
         <>
-          <button type="button" aria-expanded={open} className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200" onClick={() => setOpen((v) => !v)}>
+          <button type="button" aria-expanded={open} className="mt-1 inline-flex items-center gap-1 text-note text-slate-400 hover:text-slate-200" onClick={() => setOpen((v) => !v)}>
             <Icon name={open ? 'chevron-down' : 'chevron-right'} /> {open ? tr('Hide what it printed') : tr('Show what it printed')}
           </button>
-          {open && <pre className="mt-1 max-h-64 overflow-auto rounded border border-ink-800 bg-ink-950/60 p-2 text-[10px] leading-relaxed text-slate-400">{f.output}</pre>}
+          {open && <pre className="mt-1 max-h-64 overflow-auto rounded border border-ink-800 bg-ink-950/60 p-2 text-note leading-relaxed text-slate-400">{f.output}</pre>}
         </>
       )}
     </li>

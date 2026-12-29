@@ -71,10 +71,10 @@ function Rule({ rule, gap, outcomes, conditions, known, disabled, onChange, onRe
         </Field>
         {!disabled && <button type="button" className="btn-ghost" onClick={onRemove} aria-label={tr('Remove the rule {name}', { name: rule.id })}><Icon name="trash" /></button>}
       </div>
-      <p className="text-[11px] leading-relaxed text-slate-500">{outcome ? tr(outcome[1]) : outcomes[rule.then]}</p>
+      <p className="text-note leading-relaxed text-slate-500">{outcome ? tr(outcome[1]) : outcomes[rule.then]}</p>
 
       <div className="space-y-2">
-        <div className="text-[11px] font-medium text-slate-400">{used.length > 1 ? tr('When all of these are true') : tr('When')}</div>
+        <div className="text-note font-medium text-slate-400">{used.length > 1 ? tr('When all of these are true') : tr('When')}</div>
         {used.map((c) => (
           <div key={c} className="flex items-start gap-2">
             <div className="min-w-0 flex-1"><Condition id={c} label={labelOf(c)} fallback={conditions[c]} names={known?.[c]} value={when[c]} disabled={disabled} onChange={(v) => setCondition(c, v)} /></div>
@@ -100,7 +100,7 @@ function Rule({ rule, gap, outcomes, conditions, known, disabled, onChange, onRe
       <Field label={tr('Reason, shown to who reviews (optional)')}>
         <input className="input" value={rule.reason || ''} disabled={disabled} onChange={(e) => set({ reason: e.target.value })} />
       </Field>
-      {gap && <p role="alert" className="text-[12px] text-amber-300">{tr(GAPS[gap])}</p>}
+      {gap && <p role="alert" className="text-body text-warn">{tr(GAPS[gap])}</p>}
     </li>
   );
 }
@@ -112,7 +112,7 @@ function Condition({ id, label, fallback, names, value, disabled, onChange }) {
     const chosen = asList(value);
     return (
       <fieldset disabled={disabled}>
-        <legend className="mb-1 text-[11px] font-medium text-slate-400">{label}</legend>
+        <legend className="mb-1 text-note font-medium text-slate-400">{label}</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {Object.entries(known.values).map(([v, text]) => <Check key={v} label={tr(text)} checked={chosen.includes(v)} onChange={(on) => onChange(on ? [...chosen, v] : chosen.filter((x) => x !== v))} />)}
         </div>
@@ -122,11 +122,11 @@ function Condition({ id, label, fallback, names, value, disabled, onChange }) {
   if (typeOf(id) === 'flag') {
     return (
       <fieldset disabled={disabled}>
-        <legend className="mb-1 text-[11px] font-medium text-slate-400">{label}</legend>
+        <legend className="mb-1 text-note font-medium text-slate-400">{label}</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {[[true, known.yes], [false, known.no]].map(([v, text]) => (
-            <label key={String(v)} className="flex items-center gap-2 text-[12px] text-slate-300">
-              <input type="radio" name={name} className="accent-brand" checked={value === v} onChange={() => onChange(v)} /> {tr(text)}
+            <label key={String(v)} className="flex items-center gap-2 text-body text-slate-300">
+              <input type="radio" name={name} className="accent-pick" checked={value === v} onChange={() => onChange(v)} /> {tr(text)}
             </label>
           ))}
         </div>
@@ -150,8 +150,8 @@ function Words({ label, hint, names = [], value, disabled, onChange }) {
       <input className="input font-mono" value={text} disabled={disabled} spellCheck={false} onChange={(e) => { setText(e.target.value); onChange(e.target.value.split(',').map((s) => s.trim()).filter(Boolean)); }} />
     </Field>
     {!disabled && left.length > 0 && (
-      <div role="group" aria-label={tr('Names to add to: {field}', { field: label })} className="mt-1.5 flex flex-wrap gap-1.5">
-        {left.map((n) => <button key={n} type="button" className="rounded-md border border-ink-700 px-2 py-0.5 font-mono text-[11px] text-slate-400 hover:text-slate-200" onClick={() => add(n)}>+ {n}</button>)}
+      <div role="group" aria-label={tr('Names to add to: {field}', { field: label })} className="mt-1.5 flex flex-wrap gap-2">
+        {left.map((n) => <button key={n} type="button" className="rounded border border-ink-700 px-2 py-0.5 font-mono text-note text-slate-400 hover:text-slate-200" onClick={() => add(n)}>+ {n}</button>)}
       </div>
     )}
     </>

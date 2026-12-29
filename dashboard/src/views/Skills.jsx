@@ -36,7 +36,7 @@ export default function Skills({ isAdmin, toast }) {
     .then((a) => { if (a) setOpenName(null); });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Skills')} subtitle={tr('What an agent can open while it works, when what it already knows is not enough. Each one reads a line about its skills, and opens the one it needs.')}>
         {isAdmin && mayChange && <button type="button" className="btn-ghost" onClick={() => setDoing('import')}><Icon name="folder" /> {tr('Skills from a folder')}</button>}
         {mayChange && <button type="button" className="btn-primary" onClick={() => setDoing('write')}><Icon name="plus" /> {tr('New skill')}</button>}
@@ -48,9 +48,9 @@ export default function Skills({ isAdmin, toast }) {
           const count = (g) => d.skills.filter((s) => groupOf(s) === g).length;
           return (
             <>
-              <div className="flex flex-wrap items-center gap-3 text-[12px]" role="search">
-                <input type="search" value={wanted.text} onChange={(e) => want({ text: e.target.value })} aria-label={tr('Find a skill')} placeholder={tr('Find a skill')} className="input w-56 py-1 text-[12px]" />
-                <select className="input w-auto max-w-full py-1 text-[12px]" aria-label={tr('Who has it')} value={wanted.agent} onChange={(e) => want({ agent: e.target.value })}>
+              <div className="flex flex-wrap items-center gap-3 text-body" role="search">
+                <input type="search" value={wanted.text} onChange={(e) => want({ text: e.target.value })} aria-label={tr('Find a skill')} placeholder={tr('Find a skill')} className="input w-56 py-1 text-body" />
+                <select className="input w-auto max-w-full py-1 text-body" aria-label={tr('Who has it')} value={wanted.agent} onChange={(e) => want({ agent: e.target.value })}>
                   <option value="">{tr('Of every agent')}</option>
                   {d.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
@@ -90,15 +90,15 @@ const FEW = 4;
 function Row({ s, agents, onOpen }) {
   const who = s.agents.map((h) => agents.find((a) => a.id === h.id)?.name).filter(Boolean);
   return (
-    <li className="relative flex items-start gap-3 px-4 py-3 text-[12px] leading-relaxed hover:bg-ink-800/30">
-      <span className={`mt-0.5 ${s.on ? 'text-sky-300' : 'text-slate-600'}`}><Icon name="book" /></span>
+    <li className="relative flex items-start gap-3 px-4 py-3 text-body leading-relaxed hover:bg-ink-800/30">
+      <span className={`mt-0.5 ${s.on ? 'text-info' : 'text-slate-600'}`}><Icon name="book" /></span>
       <div className="min-w-0 flex-1">
-        <h3 className="text-[13px] font-medium">
+        <h3 className="text-lead font-medium">
           <button type="button" className={`text-left after:absolute after:inset-0 after:content-[''] ${s.on ? 'text-slate-200' : 'text-slate-500'}`} onClick={onOpen}>{s.title}</button>
         </h3>
         <p className="break-words text-slate-400">{say(s.about)}</p>
-        <p className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-slate-500">
-          {!s.on && <span className="text-amber-300">{tr('off for everybody')}</span>}
+        <p className="mt-0.5 flex flex-wrap gap-x-3 text-note text-slate-500">
+          {!s.on && <span className="text-warn">{tr('off for everybody')}</span>}
           <span>{!who.length ? tr('nobody has it') : who.length > FEW ? tr('{names} and {n} more', { names: who.slice(0, FEW - 1).join(', '), n: who.length - FEW + 1 }) : who.join(', ')}</span>
           {s.from !== 'isl' && <span>{fromWhere(s)}</span>}
           {s.pages.length > 0 && <span>{s.pages.length === 1 ? tr('with 1 page') : tr('with {n} pages', { n: s.pages.length })}</span>}

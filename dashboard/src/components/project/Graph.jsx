@@ -49,7 +49,7 @@ function Drawing({ of, nodes, edges }) {
             {edges.map((e) => {
               const a = at.get(e.from), b = at.get(e.to);
               if (!a || !b) return null;
-              const hot = pick && (e.from === pick ? 'sky' : (e.to === pick || breaks.has(e.to)) && breaks.has(e.from) ? 'rose' : null);
+              const hot = pick && (e.from === pick ? 'info' : (e.to === pick || breaks.has(e.to)) && breaks.has(e.from) ? 'bad' : null);
               const down = b.y > a.y, level = b.y === a.y;
               const y1 = a.y + (down || level ? BOX : 0), y2 = b.y + (down ? 0 : BOX);
               const bend = level ? y1 + 18 : (y1 + y2) / 2;
@@ -64,8 +64,8 @@ function Drawing({ of, nodes, edges }) {
                 <li key={n.id} className="absolute -translate-x-1/2 px-1" style={{ left: `${p.x}%`, top: p.y, width: `${Math.min(p.share, 34)}%`, height: BOX }}>
                   <button type="button" aria-pressed={pick === n.id} onClick={() => setChosen(pick === n.id ? null : n.id)} title={n.id}
                     className={`flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-lg border bg-ink-900 px-1.5 text-center transition-colors hover:border-slate-400 ${LOOK[role]}`}>
-                    <span className="w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[11px]">{of === 'folders' && n.id === '.' ? tr('the main folder') : n.id}</span>
-                    <span className="text-[11px] text-slate-500">{role === 'breaks' ? tr('would stop too') : role === 'uses' ? tr('it needs this') : n.files === 1 ? tr('1 file') : tr('{n} files', { n: n.files })}</span>
+                    <span className="w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-note">{of === 'folders' && n.id === '.' ? tr('the main folder') : n.id}</span>
+                    <span className="text-note text-slate-500">{role === 'breaks' ? tr('would stop too') : role === 'uses' ? tr('it needs this') : n.files === 1 ? tr('1 file') : tr('{n} files', { n: n.files })}</span>
                   </button>
                 </li>
               );
@@ -74,7 +74,7 @@ function Drawing({ of, nodes, edges }) {
         </div>
       </div>
 
-      <div className="space-y-2 text-[12px] leading-relaxed" aria-live="polite">
+      <div className="space-y-2 text-body leading-relaxed" aria-live="polite">
         {!pick ? (
           <>
             <p className="text-slate-400">{of === 'services' ? tr('A line goes from a service to the one it calls. Press one to see what would stop with it.') : tr('This project has no separate services, so these are its folders. A line goes from a folder to the one it uses. Press one to see what would stop with it.')}</p>
@@ -82,9 +82,9 @@ function Drawing({ of, nodes, edges }) {
           </>
         ) : (
           <>
-            <h4 className="break-all font-mono text-[13px] text-slate-200">{pick}</h4>
-            <p className="text-slate-400"><span className="text-rose-300">{tr('If it stops working')}</span>: {direct.size ? tr('these feel it at once: {names}.', { names: names(direct) }) : tr('nothing else in the project feels it.')}{far.length > 0 && ` ${tr('Through them, also: {names}.', { names: names(far) })}`}</p>
-            <p className="text-slate-400"><span className="text-sky-300">{tr('To work it needs')}</span>: {uses.size ? `${names(uses)}.` : tr('nothing else in the project.')}</p>
+            <h4 className="break-all font-mono text-lead text-slate-200">{pick}</h4>
+            <p className="text-slate-400"><span className="text-bad">{tr('If it stops working')}</span>: {direct.size ? tr('these feel it at once: {names}.', { names: names(direct) }) : tr('nothing else in the project feels it.')}{far.length > 0 && ` ${tr('Through them, also: {names}.', { names: names(far) })}`}</p>
+            <p className="text-slate-400"><span className="text-info">{tr('To work it needs')}</span>: {uses.size ? `${names(uses)}.` : tr('nothing else in the project.')}</p>
             <button type="button" className="btn-ghost" onClick={() => setChosen(null)}>{tr('Show all')}</button>
           </>
         )}
@@ -93,7 +93,7 @@ function Drawing({ of, nodes, edges }) {
   );
 }
 
-const LOOK = { none: 'border-ink-600 text-slate-200', chosen: 'border-slate-200 text-white', breaks: 'border-rose-500/60 text-rose-300', uses: 'border-sky-500/60 text-sky-300', apart: 'border-ink-700 text-slate-500' };
+const LOOK = { none: 'border-ink-600 text-slate-200', chosen: 'border-slate-200 text-white', breaks: 'border-bad text-bad', uses: 'border-info text-info', apart: 'border-ink-700 text-slate-500' };
 
 /** The same in words, for whoever does not see the lines. */
 function Table({ nodes, edges }) {

@@ -33,7 +33,7 @@ export default function AdminLanguages() {
     <div className="space-y-4">
       <section className="card">
         <CardHead title={tr('Languages of the dashboard')} level={3} />
-        <p className="px-4 pt-3 text-[12px] leading-relaxed text-slate-400">{tr('English and Italian come with ISL. You can add others: what is not translated yet is shown in English.')}</p>
+        <p className="px-4 pt-3 text-body leading-relaxed text-slate-400">{tr('English and Italian come with ISL. You can add others: what is not translated yet is shown in English.')}</p>
         <Resource {...res} rows={2} isEmpty={() => false}>
           {({ languages }) => (languages.length
             ? <ul className="divide-y divide-ink-800">{languages.map((l) => <Language key={l.code} language={l} all={all} total={total} onDone={res.refetch} />)}</ul>
@@ -53,8 +53,8 @@ function Language({ language: l, all, total, onDone }) {
     <li className="space-y-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-60">
-          <h4 className="text-[13px] font-medium text-slate-200">{l.name} <span className="font-mono text-[11px] text-slate-500">{l.code}</span></h4>
-          <p className="text-[11px] text-slate-500">
+          <h4 className="text-lead font-medium text-slate-200">{l.name} <span className="font-mono text-note text-slate-500">{l.code}</span></h4>
+          <p className="text-note text-slate-500">
             {l.working ? tr('{n} sentences left of {total}', { n: l.working.left, total: l.working.total }) : missing ? tr('{n} sentences still in English', { n: missing }) : tr('Complete')} · {ago(l.updatedAt)}
           </p>
         </div>
@@ -64,7 +64,7 @@ function Language({ language: l, all, total, onDone }) {
         <button type="button" className="btn-ghost" disabled={busy} onClick={() => run(async () => download(`isl-${l.code}.json`, { name: l.name, ...(await api.languageWords(l.code)) }))}><Icon name="download" /> {tr('Download')}</button>
         <button type="button" className="btn-ghost" disabled={busy} aria-label={tr('Remove {name}', { name: l.name })} onClick={() => done(() => api.removeLanguage(l.code), tr('Language removed'))}><Icon name="trash" /></button>
       </div>
-      {l.problem && <p className="text-[12px] text-amber-300">{tr('It stopped: {why}', { why: say(l.problem) })}</p>}
+      {l.problem && <p className="text-body text-warn">{tr('It stopped: {why}', { why: say(l.problem) })}</p>}
     </li>
   );
 }
@@ -99,7 +99,7 @@ function Add({ all, busy: writing, onDone }) {
           <button type="button" className="btn-ghost" disabled={!all} onClick={() => download('isl-sentences.json', { name: '', pages: Object.fromEntries(all.pages.map((s) => [s, ''])), server: Object.fromEntries(all.server.map((s) => [s, ''])) })}><Icon name="download" /> {tr('Download the sentences to translate')}</button>
           <input ref={file} type="file" accept="application/json,.json" className="hidden" aria-label={tr('Translated file')} onChange={(e) => { load(e.target.files[0]); e.target.value = ''; }} />
         </div>
-        <p className="text-[12px] leading-relaxed text-slate-500">{tr('The model writes a few sentences at a time and keeps each one as soon as it is done. A local model takes a while for all of them, and a person who speaks the language should read the result.')}</p>
+        <p className="text-body leading-relaxed text-slate-500">{tr('The model writes a few sentences at a time and keeps each one as soon as it is done. A local model takes a while for all of them, and a person who speaks the language should read the result.')}</p>
       </div>
     </section>
   );

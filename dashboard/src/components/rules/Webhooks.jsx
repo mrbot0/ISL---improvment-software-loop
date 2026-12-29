@@ -61,17 +61,17 @@ function Address({ hook: h, busy, canWrite, onTest, onEdit, onRemove, onHistory,
   const off = h.enabled === false;
   const button = (icon, label, onClick, more = {}) => <button type="button" className="btn-ghost" disabled={busy} onClick={onClick} aria-label={label} title={label} {...more}><Icon name={icon} /></button>;
   return (
-    <div className="flex flex-wrap items-start gap-3 text-[12px]">
+    <div className="flex flex-wrap items-start gap-3 text-body">
       <div className="min-w-0 flex-1 basis-56">
         {h.name && <div className="text-slate-200">{h.name}</div>}
         {h.url || h.inVault
           ? <div className="break-all font-mono text-slate-300">{h.url || h.inVault}</div>
-          : <div className="text-amber-300">{tr('This address cannot be read: the key that encrypts it has changed. Remove it and add it again.')}</div>}
-        <div className="text-[11px] text-slate-500">{h.events.map(nameOf).join(' · ')}</div>
-        <div className="text-[11px] text-slate-500">
-          {off && <span className="text-amber-300">{tr('switched off')} · </span>}
+          : <div className="text-warn">{tr('This address cannot be read: the key that encrypts it has changed. Remove it and add it again.')}</div>}
+        <div className="text-note text-slate-500">{h.events.map(nameOf).join(' · ')}</div>
+        <div className="text-note text-slate-500">
+          {off && <span className="text-warn">{tr('switched off')} · </span>}
           {h.kind && h.kind !== 'webhook' ? tr(KINDS[h.kind]) : h.hasSecret ? tr('signed') : tr('not signed')} · {h.lastStatus ? tr('last answer: {status}, {when}', { status: say(String(h.lastStatus)), when: ago(h.lastAt) }) : tr('never called yet')}
-          {h.waiting > 0 && <span className="text-amber-300"> · {h.waiting === 1 ? tr('1 message to try again') : tr('{n} messages to try again', { n: h.waiting })}</span>}
+          {h.waiting > 0 && <span className="text-warn"> · {h.waiting === 1 ? tr('1 message to try again') : tr('{n} messages to try again', { n: h.waiting })}</span>}
         </div>
       </div>
       <div className="flex gap-1">
@@ -85,7 +85,7 @@ function Address({ hook: h, busy, canWrite, onTest, onEdit, onRemove, onHistory,
   );
 }
 
-const HOW = { sent: ['arrived', 'text-emerald-300'], waiting: ['will be tried again', 'text-amber-300'], failed: ['did not arrive', 'text-rose-300'] };
+const HOW = { sent: ['arrived', 'text-good'], waiting: ['will be tried again', 'text-warn'], failed: ['did not arrive', 'text-bad'] };
 
 function History({ hook, canWrite, toast, onClose }) {
   const res = useResource(`webhook-deliveries:${hook.id}`, () => api.webhookDeliveries(hook.id));
@@ -93,7 +93,7 @@ function History({ hook, canWrite, toast, onClose }) {
   return (
     <Overlay side label={tr('What was sent to {name}', { name: titleOf(hook) })} onClose={onClose}>
       <header className="flex items-center gap-2 border-b border-ink-700 p-4">
-        <h2 className="min-w-0 flex-1 text-[14px] font-medium text-white">{tr('What was sent to {name}', { name: titleOf(hook) })}</h2>
+        <h2 className="min-w-0 flex-1 text-lead font-medium text-white">{tr('What was sent to {name}', { name: titleOf(hook) })}</h2>
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -102,10 +102,10 @@ function History({ hook, canWrite, toast, onClose }) {
           {(d) => (
             <ul className="divide-y divide-ink-800">
               {d.list.map((m) => (
-                <li key={m.id} className="flex items-start gap-3 py-2 text-[12px]">
+                <li key={m.id} className="flex items-start gap-3 py-2 text-body">
                   <div className="min-w-0 flex-1">
                     <div className="text-slate-200">{m.title || nameOf(m.event)}</div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-note text-slate-500">
                       {ago(m.at)} · <span className={HOW[m.status]?.[1]}>{tr(HOW[m.status]?.[0] || m.status)}</span>{m.answer && ` · ${say(m.answer)}`}{m.tries > 1 && ` · ${tr('{n} attempts', { n: m.tries })}`}
                     </div>
                   </div>

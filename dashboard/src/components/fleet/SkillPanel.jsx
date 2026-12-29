@@ -17,24 +17,24 @@ export default function SkillPanel({ skill, agents, most, busy, onClose, onSwitc
   return (
     <Overlay side wide label={skill.title} onClose={onClose}>
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
-        <span className="mt-0.5 text-sky-300"><Icon name="book" size="1.25rem" /></span>
-        <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-slate-400">
-          <h2 className="break-words text-[13px] font-semibold text-white">{skill.title}</h2>
+        <span className="mt-0.5 text-info"><Icon name="book" size="1.25rem" /></span>
+        <div className="min-w-0 flex-1 text-body leading-relaxed text-slate-400">
+          <h2 className="break-words text-lead font-semibold text-white">{skill.title}</h2>
           <p>{say(skill.about)}</p>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-note text-slate-500">
             {fromWhere(skill)}{skill.by && ` · ${skill.by}`}{skill.updatedAt && ` · ${ago(skill.updatedAt)}`} · {opened(skill)}
           </p>
-          {skill.from === 'folder' && <p className="break-all font-mono text-[11px] text-slate-500">{skill.source}</p>}
+          {skill.from === 'folder' && <p className="break-all font-mono text-note text-slate-500">{skill.source}</p>}
         </div>
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
-      <div className="min-h-0 flex-1 divide-y divide-ink-800 overflow-y-auto text-[12px] text-slate-400">
+      <div className="min-h-0 flex-1 divide-y divide-ink-800 overflow-y-auto text-body text-slate-400">
         {onSwitch && (
           <section className="flex flex-wrap items-center gap-3 px-5 py-4">
             <Switch checked={skill.on} disabled={busy} label={tr('The agents can open it')} onChange={onSwitch} />
             <span className="flex-1">{skill.on ? tr('The agents can open it') : tr('Switched off: nobody can open it')}</span>
             {mine && <button type="button" className="btn-ghost" disabled={busy} onClick={onEdit}><Icon name="edit" /> {tr('Change it')}</button>}
-            {mine && <button type="button" className="btn-ghost text-rose-300" disabled={busy} onClick={onDelete}><Icon name="trash" /> {tr('Delete the skill')}</button>}
+            {mine && <button type="button" className="btn-ghost text-bad" disabled={busy} onClick={onDelete}><Icon name="trash" /> {tr('Delete the skill')}</button>}
           </section>
         )}
         <WhoHasIt skill={skill} agents={agents} most={most} busy={busy} onGive={skill.on ? onGive : null} />
@@ -59,28 +59,28 @@ function WhoHasIt({ skill, agents, most, busy, onGive }) {
       <h3 className="font-medium text-slate-200">{tr('Who has it')} <span className="tabular-nums text-slate-500">({holders.length})</span></h3>
       {!holders.length && <p className="text-slate-500">{tr('Nobody yet: until an agent has it, it is never read.')}</p>}
       {holders.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label={tr('Who has it')}>
+        <ul className="flex flex-wrap gap-2" aria-label={tr('Who has it')}>
           {holders.map((a) => (
             <li key={a.id} className="flex items-center gap-1 rounded-lg border border-ink-800 py-0.5 pl-2.5 pr-1">
               <span className={a.enabled ? 'text-slate-200' : 'text-slate-500'}>{a.name}</span>
-              {has.get(a.id).inside ? <span className="pr-1.5 text-[11px] text-slate-500">{tr('in its instructions')}</span>
+              {has.get(a.id).inside ? <span className="pr-1.5 text-note text-slate-500">{tr('in its instructions')}</span>
                 : onGive ? <button type="button" disabled={busy} className="btn-ghost px-1.5 py-0.5" onClick={() => onGive(a, false)} aria-label={tr('Take it away from {name}', { name: a.name })} title={tr('Take it away')}><Icon name="x" /></button> : <span className="pr-1.5" />}
             </li>
           ))}
         </ul>
       )}
-      {inside.length > 0 && <p className="text-[11px] leading-relaxed text-slate-500">{tr('Where it is in the instructions, the agent always has it in front of it: to take it away, change the instructions of the agent.')}</p>}
-      {reads && <p className="text-[11px] leading-relaxed text-slate-500">{tr('Who judges, advises or looks online cannot open anything while it reads: it gets the beginning of the skills it was given, together with its instructions.')}</p>}
+      {inside.length > 0 && <p className="text-note leading-relaxed text-slate-500">{tr('Where it is in the instructions, the agent always has it in front of it: to take it away, change the instructions of the agent.')}</p>}
+      {reads && <p className="text-note leading-relaxed text-slate-500">{tr('Who judges, advises or looks online cannot open anything while it reads: it gets the beginning of the skills it was given, together with its instructions.')}</p>}
       {onGive && (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <input type="search" className="input py-1.5" value={text} onChange={(e) => setText(e.target.value)} aria-label={tr('Give it to another agent')} placeholder={tr('Give it to another agent: write its name')} />
           {words.length > 0 && !others.length && <p role="status" className="text-slate-500">{tr('No other agent has this name.')}</p>}
           {others.length > 0 && (
             <ul className="max-h-56 divide-y divide-ink-800 overflow-y-auto rounded-lg border border-ink-800" aria-label={tr('Agents that do not have it')}>
               {others.slice(0, 30).map((a) => (
                 <li key={a.id} className="flex items-center gap-3 px-3 py-1.5">
-                  <span className="min-w-0 flex-1 truncate text-slate-300">{a.name} <span className="text-[11px] text-slate-500">{tr((TRADES[a.role] ?? TRADES.writes).one)}</span></span>
-                  {a.skills >= most ? <span className="text-[11px] text-slate-500">{tr('it has {n} already', { n: a.skills })}</span>
+                  <span className="min-w-0 flex-1 truncate text-slate-300">{a.name} <span className="text-note text-slate-500">{tr((TRADES[a.role] ?? TRADES.writes).one)}</span></span>
+                  {a.skills >= most ? <span className="text-note text-slate-500">{tr('it has {n} already', { n: a.skills })}</span>
                     : <button type="button" className="btn-ghost" disabled={busy} onClick={() => onGive(a, true)} aria-label={tr('Give it to {name}', { name: a.name })}><Icon name="plus" /> {tr('Give')}</button>}
                 </li>
               ))}
@@ -108,7 +108,7 @@ function Text({ skill }) {
         )}
       </div>
       <Resource {...res} rows={6}>
-        {(d) => <pre tabIndex={0} aria-label={tr('What the agent reads')} className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-800 px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-300">{d.text}</pre>}
+        {(d) => <pre tabIndex={0} aria-label={tr('What the agent reads')} className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-800 px-3 py-2 font-mono text-note leading-relaxed text-slate-300">{d.text}</pre>}
       </Resource>
     </section>
   );

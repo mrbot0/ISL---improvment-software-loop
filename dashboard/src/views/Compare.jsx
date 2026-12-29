@@ -47,7 +47,7 @@ export default function Compare({ onNavigate }) {
   const b = picked.b ?? runs[0]?.id ?? null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Compare')} subtitle={tr('Pick two runs to see what changed between them.')} />
       <Resource {...list} isEmpty={() => runs.length < 2} emptyIcon="compare" emptyTitle={tr('Not enough runs yet')} emptyHint={tr('Two finished runs are needed for a comparison.')} rows={4}>
         {() => (
@@ -95,16 +95,16 @@ function Pair({ a, b, onNavigate }) {
   return (
     <>
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[34rem] text-[12px]">
+        <table className="w-full min-w-[34rem] text-body">
           <thead>
             <tr className="border-b border-ink-800 text-left align-top">
               <td className="w-40 px-4 py-3" />
               {[x, y].map((r, i) => (
                 <th key={i} scope="col" className="px-4 py-3 font-normal">
                   <button type="button" className="text-left font-medium text-slate-200 hover:underline" onClick={() => onNavigate('iterations')}>#{r.id} {r.planTitle}</button>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
                     <RunStatus status={r.status} />
-                    {r.failure?.title && <span className="text-[11px] text-slate-500">{failureText(r.failure.title)}</span>}
+                    {r.failure?.title && <span className="text-note text-slate-500">{failureText(r.failure.title)}</span>}
                   </div>
                 </th>
               ))}
@@ -137,14 +137,14 @@ function Difference({ a, b, better }) {
   const d = Math.round((b - a) * 10) / 10;
   if (!d) return <span className="text-slate-500">=</span>;
   const good = better && (d > 0) === (better === 'high');
-  return <span className={!better ? 'text-slate-300' : good ? 'text-emerald-300' : 'text-rose-300'}>{d > 0 ? '+' : '−'}{Math.abs(d).toLocaleString()}</span>;
+  return <span className={!better ? 'text-slate-300' : good ? 'text-good' : 'text-bad'}>{d > 0 ? '+' : '−'}{Math.abs(d).toLocaleString()}</span>;
 }
 
 const Files = ({ title, files }) => (
   <section className="card p-3">
-    <h3 className="text-[12px] font-medium text-slate-300">{title} <span className="tabular-nums text-slate-500">{files.length}</span></h3>
+    <h3 className="text-body font-medium text-slate-300">{title} <span className="tabular-nums text-slate-500">{files.length}</span></h3>
     {files.length
-      ? <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto font-mono text-[11px] text-slate-400">{files.map((f) => <li key={f} className="truncate" title={f}>{f}</li>)}</ul>
-      : <p className="mt-2 text-[11px] text-slate-500">{tr('No files')}</p>}
+      ? <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto font-mono text-note text-slate-400">{files.map((f) => <li key={f} className="truncate" title={f}>{f}</li>)}</ul>
+      : <p className="mt-2 text-note text-slate-500">{tr('No files')}</p>}
   </section>
 );

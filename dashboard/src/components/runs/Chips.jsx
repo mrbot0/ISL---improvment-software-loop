@@ -9,7 +9,7 @@ export default function Chips({ label, value, options, onChange }) {
           onClick={() => onChange(o.id)}
           aria-pressed={value === o.id}
           title={o.hint}
-          className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${value === o.id ? 'bg-ink-700 text-white' : 'text-slate-400 hover:bg-ink-800 hover:text-slate-200'}`}
+          className={`rounded-lg px-2.5 py-1 text-body transition-colors ${value === o.id ? 'bg-ink-700 text-white' : 'text-slate-400 hover:bg-ink-800 hover:text-slate-200'}`}
         >
           {o.label}{o.count != null && <span className="ml-1.5 tabular-nums text-slate-400">{o.count}</span>}
         </button>

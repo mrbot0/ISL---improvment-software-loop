@@ -30,7 +30,7 @@ export default function NewCampaign({ projects, toast, onClose }) {
         <textarea className="input" rows={4} maxLength={6000} value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>
       <fieldset className="space-y-2">
-        <legend className="mb-1 flex w-full flex-wrap items-center gap-3 text-[11px] font-medium text-slate-400">
+        <legend className="mb-1 flex w-full flex-wrap items-center gap-3 text-note font-medium text-slate-400">
           {tr('In which projects')}
           <button type="button" className="underline" onClick={() => setChosen(parts.length === projects.length ? {} : Object.fromEntries(projects.map((p) => [p.id, chosen[p.id] ?? ''])))}>{parts.length === projects.length ? tr('None') : tr('All of them')}</button>
         </legend>

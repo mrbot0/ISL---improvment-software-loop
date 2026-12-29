@@ -48,7 +48,7 @@ export default function TrialAttacks({ toast }) {
       <Resource {...res} rows={3}>
         {() => (
           <>
-            {!last && !d.going && <p className="text-[12px] text-slate-500">{tr('Not tried yet.')}</p>}
+            {!last && !d.going && <p className="text-body text-slate-500">{tr('Not tried yet.')}</p>}
             {last?.why && <Note tone="warn" role="status">{tr('Nothing could be tried: {reason}', { reason: say(last.why) })}</Note>}
             {last && !last.why && (
               <Note tone={!last.live ? 'warn' : last.findings.length ? 'warn' : 'good'} role="status">
@@ -56,7 +56,7 @@ export default function TrialAttacks({ toast }) {
                   {!last.live ? tr('It started, but no address answered, so nothing can be said about it.')
                     : !last.findings.length ? tr('{tried} attacks on {live} addresses, and nothing gave way.', { tried: last.tried, live: last.live })
                       : tr('{tried} attacks on {live} addresses. What gave way is below.', { tried: last.tried, live: last.live })}
-                  <span className="ml-2 text-[11px] text-slate-500">{ago(last.at)} · {last.isolated ? tr('in a container') : tr('on this computer')}</span>
+                  <span className="ml-2 text-note text-slate-500">{ago(last.at)} · {last.isolated ? tr('in a container') : tr('on this computer')}</span>
                 </p>
                 {last.left > 0 && <p>{tr('Time ran out before {n} addresses.', { n: last.left })}</p>}
                 {!last.current && <p>{tr('The agents have changed the project since then.')}</p>}
@@ -66,12 +66,12 @@ export default function TrialAttacks({ toast }) {
               <>
                 <ul className="divide-y divide-ink-800">
                   {kinds.map((k) => (
-                    <li key={k.kind} className="flex items-start gap-3 py-2.5 text-[12px]">
+                    <li key={k.kind} className="flex items-start gap-3 py-2.5 text-body">
                       <SeverityPill severity={k.severity} />
                       <div className="min-w-0 flex-1">
                         <p className="text-slate-200">{say(k.what)}</p>
                         <p className="text-slate-400">{say(k.how)}</p>
-                        <ul className="mt-1 space-y-0.5 text-[11px] text-slate-500">
+                        <ul className="mt-1 space-y-1 text-note text-slate-500">
                           {k.places.slice(0, 5).map((f) => <li key={f.where} className="break-all"><code className="font-mono text-slate-300">{f.where}</code> · <span className="font-mono">{f.seen}</span></li>)}
                           {k.places.length > 5 && <li>{tr('and {n} more', { n: k.places.length - 5 })}</li>}
                         </ul>

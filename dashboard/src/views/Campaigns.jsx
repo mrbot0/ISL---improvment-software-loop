@@ -6,26 +6,25 @@ import NewCampaign from '../components/campaigns/NewCampaign.jsx';
 import PartChange from '../components/campaigns/PartChange.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import Icon from '../components/Icon.jsx';
-import { TONE_PILL, num } from '../components/metrics/parts.jsx';
+import { num } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { useAction } from '../components/rules/hooks.js';
 import { nFiles } from '../components/runs/words.js';
-import { Churn, PageHeader, ago } from '../components/ui.jsx';
+import { ago, Churn, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
 /** How a part stands: its tone, its word. */
 const PART = {
-  waiting: ['slate', 'waiting its turn'], working: ['sky', 'at work'], failed: ['rose', 'did not succeed'], stopped: ['slate', 'stopped'],
-  review: ['amber', 'waits to be approved'], rejected: ['rose', 'refused'], landed: ['emerald', 'ready to release'], nothing: ['slate', 'nothing to change'],
-  released: ['emerald', 'released'], undone: ['slate', 'undone'], gone: ['rose', 'its entry is gone'],
+  waiting: ['slate', 'waiting its turn'], working: ['info', 'at work'], failed: ['bad', 'did not succeed'], stopped: ['slate', 'stopped'],
+  review: ['warn', 'waits to be approved'], rejected: ['bad', 'refused'], landed: ['good', 'ready to release'], nothing: ['slate', 'nothing to change'],
+  released: ['good', 'released'], undone: ['slate', 'undone'], gone: ['bad', 'its entry is gone'],
 };
 const WHOLE = {
-  open: ['sky', 'going on'], paused: ['amber', 'paused'], stopped: ['slate', 'stopped'], releasing: ['sky', 'being released'],
-  released: ['emerald', 'released'], undoing: ['sky', 'being undone'], undone: ['slate', 'undone'],
+  open: ['info', 'going on'], paused: ['warn', 'paused'], stopped: ['slate', 'stopped'], releasing: ['info', 'being released'],
+  released: ['good', 'released'], undoing: ['info', 'being undone'], undone: ['slate', 'undone'],
 };
-const TONES = { ...TONE_PILL, sky: 'bg-sky-500/15 text-sky-300' };
-const Pill = ({ of: [tone, word] }) => <span className={`pill ${TONES[tone]}`}>{tr(word)}</span>;
+const State = ({ of: [tone, word] }) => <Pill tone={tone}>{tr(word)}</Pill>;
 const OVER = ['landed', 'nothing', 'released'];
 
 /** The same work in many projects, or one change that several of them make together. */
@@ -34,7 +33,7 @@ export default function Campaigns({ toast }) {
   const [creating, setCreating] = useState(false);
   const projects = res.data?.projects ?? [];
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Campaigns')} subtitle={tr('The same work in many projects, or one change that several of them make together. Each project does its part by its own rules.')}>
         {projects.length > 0 && !creating && <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> {tr('New campaign')}</button>}
       </PageHeader>
@@ -53,7 +52,7 @@ function Campaign({ c, toast, first }) {
   const [busy, act] = useAction(toast);
   const ready = c.parts.filter((p) => OVER.includes(p.status)).length;
   const toDecide = c.parts.filter((p) => p.status === 'review').length;
-  const status = c.status === 'open' && c.ended ? (toDecide ? ['amber', 'waits to be approved'] : ready === c.parts.length ? ['emerald', 'ready to release'] : ['amber', 'needs you']) : WHOLE[c.status];
+  const status = c.status === 'open' && c.ended ? (toDecide ? ['warn', 'waits to be approved'] : ready === c.parts.length ? ['good', 'ready to release'] : ['warn', 'needs you']) : WHOLE[c.status];
   const run = (what, done) => act(() => api.steerCampaign(c.id, what), done).then(() => invalidateResource('campaigns'));
   const asked = async (what, done, words) => { if (await confirm(words)) run(what, done); };
   const names = c.parts.map((p) => p.name).join(', ');
@@ -63,16 +62,16 @@ function Campaign({ c, toast, first }) {
       <div className="flex flex-wrap items-start gap-3 px-4 py-3">
         <div className="min-w-0 flex-1 basis-60">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="min-w-0 break-words text-[14px] font-medium text-slate-100">{c.title}</h2>
-            <Pill of={status} />
-            {c.together && <span className="pill bg-ink-800 text-slate-300" title={tr('It is released in all its projects, or in none.')}><Icon name="link" /> {tr('together')}</span>}
+            <h2 className="min-w-0 break-words text-lead font-medium text-slate-100">{c.title}</h2>
+            <State of={status} />
+            {c.together && <Pill icon="link" title={tr('It is released in all its projects, or in none.')}>{tr('together')}</Pill>}
           </div>
-          <p className="mt-0.5 text-[12px] text-slate-500">
+          <p className="mt-0.5 text-body text-slate-500">
             {tr('{n} of {m} projects ready', { n: num(ready), m: num(c.parts.length) })}
             {c.hidden > 0 && <> · {c.hidden === 1 ? tr('and 1 you cannot see') : tr('and {n} you cannot see', { n: num(c.hidden) })}</>}
             {' · '}{c.by ? tr('started by {name} {when}', { name: c.by, when: ago(c.createdAt) }) : ago(c.createdAt)}
           </p>
-          {c.description && <p className="mt-1.5 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-slate-400">{c.description}</p>}
+          {c.description && <p className="mt-1.5 whitespace-pre-wrap break-words text-body leading-relaxed text-slate-400">{c.description}</p>}
           <Reason of={c.reason} />
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -106,11 +105,11 @@ function Part({ p, onRead }) {
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-2.5">
       <div className="min-w-0 flex-1 basis-60">
-        <div className="flex flex-wrap items-center gap-2"><h3 className="min-w-0 break-words text-[13px] text-slate-200">{p.name}</h3><Pill of={PART[p.status] ?? PART.gone} /></div>
-        {p.text && <p className="mt-0.5 whitespace-pre-wrap break-words text-[12px] text-slate-500">{p.text}</p>}
+        <div className="flex flex-wrap items-center gap-2"><h3 className="min-w-0 break-words text-lead text-slate-200">{p.name}</h3><State of={PART[p.status] ?? PART.gone} /></div>
+        {p.text && <p className="mt-0.5 whitespace-pre-wrap break-words text-body text-slate-500">{p.text}</p>}
         <Reason of={p.reason} />
       </div>
-      {sum('files') > 0 && <span className="flex items-center gap-2 text-[11px] text-slate-500">{nFiles(sum('files'))} <Churn additions={sum('additions')} deletions={sum('deletions')} /></span>}
+      {sum('files') > 0 && <span className="flex items-center gap-2 text-note text-slate-500">{nFiles(sum('files'))} <Churn additions={sum('additions')} deletions={sum('deletions')} /></span>}
       {kept.length > 0 && p.may.read && <button type="button" className={p.may.decide ? 'btn-primary' : 'btn-ghost'} aria-label={`${p.may.decide ? tr('Read and decide') : tr('Read')}: ${p.name}`} onClick={onRead}>{p.may.decide ? tr('Read and decide') : tr('Read')}</button>}
     </li>
   );
@@ -120,7 +119,7 @@ function Part({ p, onRead }) {
 function Reason({ of }) {
   if (!of) return null;
   return (
-    <ul className="mt-1 space-y-0.5 text-[12px] text-amber-300">
+    <ul className="mt-1 space-y-1 text-body text-warn">
       {of.split(' · ').map((one) => {
         const [, name, why] = /^([^:]{1,80}): (.+)$/s.exec(one) ?? [null, null, one];
         return <li key={one} className="break-words">{name && <>{name}: </>}{say(why)}</li>;

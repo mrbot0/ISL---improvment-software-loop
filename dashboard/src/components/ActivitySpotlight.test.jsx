@@ -46,11 +46,11 @@ describe('ActivitySpotlight', () => {
 
   it('marks completed, current and pending phases distinctly', () => {
     const { container } = render(<ActivitySpotlight activeRun={run({ phase: 'security' })} iteration={null} />);
-    const ticks = [...container.querySelectorAll('span.rounded-sm')];
+    const ticks = [...container.querySelectorAll('[data-phase]')];
     expect(ticks).toHaveLength(10);
     // security is index 5: five done, one current, four pending.
-    expect(ticks.filter((t) => t.className.includes('emerald-600'))).toHaveLength(5);
-    expect(ticks.filter((t) => t.className.includes('emerald-400'))).toHaveLength(1);
+    expect(ticks.filter((t) => t.className.includes('bg-good'))).toHaveLength(5);
+    expect(ticks.filter((t) => t.className.includes('bg-info'))).toHaveLength(1);
   });
 
   /**

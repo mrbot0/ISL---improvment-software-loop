@@ -10,6 +10,6 @@ export const time = (minutes) => (minutes < 60 ? tr('{n} min', { n: Math.round(m
 
 /** The letter is a share of what the code cost to write, so it can be said in words. */
 export const LETTER = {
-  A: ['emerald', 'up to 5% of what the code cost'], B: ['emerald', 'from 5 to 10% of what the code cost'], C: ['amber', 'from 10 to 20% of what the code cost'],
-  D: ['rose', 'from 20 to 50% of what the code cost'], E: ['rose', 'more than half of what the code cost'],
+  A: ['good', 'up to 5% of what the code cost'], B: ['good', 'from 5 to 10% of what the code cost'], C: ['warn', 'from 10 to 20% of what the code cost'],
+  D: ['bad', 'from 20 to 50% of what the code cost'], E: ['bad', 'more than half of what the code cost'],
 };

@@ -45,7 +45,7 @@ export default function CostBudget({ toast, canWrite = true }) {
             {d.breakdown?.byPurpose?.length > 0 && (
               <div>
                 <div className="stat-label mb-1.5">{tr('What the tokens were used for')}</div>
-                <ul className="flex flex-wrap gap-1.5">{d.breakdown.byPurpose.slice(0, 8).map((b) => <li key={b.key} className="rounded-lg bg-ink-800/60 px-2 py-1 text-[11px] text-slate-400">{b.key} <span className="tabular-nums text-slate-200">{count(b.tokens)}</span></li>)}</ul>
+                <ul className="flex flex-wrap gap-2">{d.breakdown.byPurpose.slice(0, 8).map((b) => <li key={b.key} className="rounded-lg bg-ink-800/60 px-2 py-1 text-note text-slate-400">{b.key} <span className="tabular-nums text-slate-200">{count(b.tokens)}</span></li>)}</ul>
               </div>
             )}
           </>
@@ -73,12 +73,12 @@ function Figures({ state: s }) {
         {tiles.map(([label, value, sub]) => (
           <div key={label} className="rounded-lg bg-ink-800/40 px-3 py-2">
             <div className="stat-label">{label}</div>
-            <div className="mt-0.5 text-lg font-semibold tabular-nums text-white">{value}</div>
-            <div className="text-[11px] text-slate-500">{sub}</div>
+            <div className="mt-0.5 text-title font-semibold tabular-nums text-white">{value}</div>
+            <div className="text-note text-slate-500">{sub}</div>
           </div>
         ))}
       </div>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-note text-slate-500">
         {budget.period === 'month' ? tr('Counted since the first of the month.') : tr('Counted since midnight.')}{' '}
         {s.unpricedCalls === 1 ? tr('1 call has no price: its cost is not included.') : s.unpricedCalls > 1 ? tr('{n} calls have no price: their cost is not included.', { n: s.unpricedCalls }) : ''}
       </p>
@@ -99,10 +99,10 @@ function CompanyLimits({ limits, currency }) {
       <div className="stat-label mb-1.5">{tr('Limits set by the company')}</div>
       <ul className="space-y-1">
         {all.map(([l, whose]) => (
-          <li key={l.id} className="flex flex-wrap items-baseline gap-x-2 text-[12px] text-slate-300">
+          <li key={l.id} className="flex flex-wrap items-baseline gap-x-2 text-body text-slate-300">
             <span>{whose}, {l.period === 'month' ? tr('this month') : tr('today')}:</span>
             <span className="tabular-nums">{parts(l)}</span>
-            {l.reached && <span className="text-rose-300"><Icon name="alert" /> {l.of === 'project' ? tr('reached: no new run starts here') : tr('reached: what you ask waits')}</span>}
+            {l.reached && <span className="text-bad"><Icon name="alert" /> {l.of === 'project' ? tr('reached: no new run starts here') : tr('reached: what you ask waits')}</span>}
           </li>
         ))}
       </ul>
@@ -132,8 +132,8 @@ function Limits({ budget, toast, onSaved, onClose }) {
           </Field>
         ))}
       </div>
-      <p className="text-[11px] leading-relaxed text-slate-500">{tr('At the stop level nothing more starts and the run in progress is stopped: its work is kept, and goes on in the next period. Alfred still answers. Leave a field empty for no limit. A limit in money only counts the models that have a price.')}</p>
-      {upsideDown && <p role="alert" className="text-[12px] text-amber-300">{tr('The stop level must be higher than the warning.')}</p>}
+      <p className="text-note leading-relaxed text-slate-500">{tr('At the stop level nothing more starts and the run in progress is stopped: its work is kept, and goes on in the next period. Alfred still answers. Leave a field empty for no limit. A limit in money only counts the models that have a price.')}</p>
+      {upsideDown && <p role="alert" className="text-body text-warn">{tr('The stop level must be higher than the warning.')}</p>}
       <div className="flex gap-2">
         <button type="submit" className="btn-primary" disabled={busy || upsideDown}>{busy && <Spinner />}{tr('Save the limits')}</button>
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>

@@ -42,10 +42,10 @@ export default function ConnectEditor({ asked, user, onNo, go = (url) => locatio
       <div className="w-full max-w-sm">
         <div className="mb-6 flex justify-center"><Logo size={34} subtitle={tr('Improvement Software Loop')} /></div>
         <div className="card space-y-4 p-6">
-          <h1 className="text-lg font-semibold text-white">{tr('Connect your editor?')}</h1>
-          <p className="text-[12px] leading-relaxed text-slate-400">{asked.name ? tr('Visual Studio Code on {name} asks to work in your name.', { name: asked.name }) : tr('Visual Studio Code asks to work in your name.')} {tr('Say yes only if you have just asked for it there, and it shows the same letters:')}</p>
-          <p className="rounded-lg border border-ink-700 bg-ink-900 py-3 text-center font-mono text-xl tracking-[0.3em] text-white">{asked.letters}</p>
-          <ul className="list-disc space-y-1 pl-4 text-[12px] leading-relaxed text-slate-300">
+          <h1 className="text-title font-semibold text-white">{tr('Connect your editor?')}</h1>
+          <p className="text-body leading-relaxed text-slate-400">{asked.name ? tr('Visual Studio Code on {name} asks to work in your name.', { name: asked.name }) : tr('Visual Studio Code asks to work in your name.')} {tr('Say yes only if you have just asked for it there, and it shows the same letters:')}</p>
+          <p className="rounded-lg border border-ink-700 bg-ink-900 py-3 text-center font-mono text-title tracking-[0.3em] text-white">{asked.letters}</p>
+          <ul className="list-disc space-y-1 pl-4 text-body leading-relaxed text-slate-300">
             <li>{tr('It can read what you can read, approve or reject changes, and add to the backlog.')}</li>
             <li>{tr('It cannot change settings, release, or touch an account.')}</li>
             <li>{tr('You can sign it out whenever you want, from “Where you are signed in”.')}</li>
@@ -56,7 +56,7 @@ export default function ConnectEditor({ asked, user, onNo, go = (url) => locatio
             <button type="button" className="btn-primary" disabled={busy} onClick={yes}>{busy && <Spinner />} {tr('Yes, connect it')}</button>
           </div>
         </div>
-        <p className="mt-3 text-center text-[11px] text-slate-500">{user.email}</p>
+        <p className="mt-3 text-center text-note text-slate-500">{user.email}</p>
       </div>
     </main>
   );

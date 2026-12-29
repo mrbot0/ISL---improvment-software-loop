@@ -9,7 +9,7 @@ import Period, { lastDays, usePeriod } from '../components/Period.jsx';
 import { t as tr } from '../i18n.js';
 
 const day = (ts) => when(ts, { dateStyle: 'medium' });
-const Line = ({ children }) => <p className="text-[12px] leading-relaxed text-slate-400">{children}</p>;
+const Line = ({ children }) => <p className="text-body leading-relaxed text-slate-400">{children}</p>;
 
 /**
  * Is ISL helping? One screen that answers, and sends to the page that owns each figure.
@@ -21,7 +21,7 @@ export default function Insight({ onNavigate }) {
   const [days] = usePeriod();
   const res = useResource(`health-index:${days}`, () => api.healthIndex(days), { interval: SAFETY_NET_MS, keep: true });
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Is it helping?')} subtitle={tr('What has changed in the code while ISL was working on it.')}><Period /></PageHeader>
       <Resource {...res} rows={5} isEmpty={(h) => h?.score == null}>
         {(h) => <Answer h={h} days={days} onNavigate={onNavigate} />}
@@ -35,12 +35,12 @@ export function verdict(h) {
   const first = h.trend?.[0];
   if (!first || h.trend.length < 2) return { tone: 'slate', text: tr('Too early to say: there is only one measurement of the code so far.') };
   const values = { from: first.score, to: h.score, date: day(first.ts) };
-  if (h.score > first.score) return { tone: 'emerald', text: tr('The code is healthier: from {from} to {to} points since {date}.', values) };
-  if (h.score < first.score) return { tone: 'rose', text: tr('The code is less healthy: from {from} to {to} points since {date}.', values) };
+  if (h.score > first.score) return { tone: 'good', text: tr('The code is healthier: from {from} to {to} points since {date}.', values) };
+  if (h.score < first.score) return { tone: 'bad', text: tr('The code is less healthy: from {from} to {to} points since {date}.', values) };
   return { tone: 'slate', text: tr('The health of the code is the same as on {date}: {to} points.', values) };
 }
 
-const EDGE = { emerald: 'border-emerald-700/60', rose: 'border-rose-700/60', slate: '' };
+const EDGE = { good: 'border-good', bad: 'border-bad', slate: '' };
 
 function Answer({ h, days, onNavigate }) {
   const { data: month } = useResource(`digest:${days * 24}`, () => api.digest(days * 24), { interval: SAFETY_NET_MS, keep: true });
@@ -61,15 +61,15 @@ function Answer({ h, days, onNavigate }) {
   return (
     <>
       <section className={`card p-4 ${EDGE[v.tone]}`} aria-label={tr('Is it helping?')}>
-        <p className="text-[13px] font-medium text-white">{v.text}</p>
+        <p className="text-lead font-medium text-white">{v.text}</p>
         {runs?.total > 0 && <Line>{runs.committed === 1 ? tr('In the last {days} days 1 run kept its changes, out of {m}.', { days, m: num(runs.total) }) : tr('In the last {days} days {n} runs kept their changes, out of {m}.', { days, n: num(runs.committed), m: num(runs.total) })}</Line>}
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label={tr('Codebase health')} value={h.score} sub={tr('out of 100')} accent={tone(h.score)} icon="health" />
-        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? `${num(month.landRate)}%` : '—'} sub={runs?.total ? lastDays(days) : tr('no run yet')} accent={runs?.total ? 'emerald' : 'slate'} icon="check" />
+        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? `${num(month.landRate)}%` : '—'} sub={runs?.total ? lastDays(days) : tr('no run yet')} accent={runs?.total ? 'good' : 'slate'} icon="check" />
         <Kpi label={tr('Lines the tests run')} value={measured ? `${num(measured.totals.pct)}%` : '—'} sub={measured ? tr('measured on {date}', { date: day(measured.measuredAt) }) : tr('never measured')} accent={measured ? tone(measured.totals.pct, 60, 30) : 'slate'} icon="ruler" />
-        <Kpi label={tr('Changes waiting for you')} value={waiting ?? '—'} sub={review?.stats ? tr('{n} approved, {m} refused so far', { n: num(review.stats.approved), m: num(review.stats.rejected) }) : null} accent={waiting ? 'amber' : 'slate'} icon="square-check" />
+        <Kpi label={tr('Changes waiting for you')} value={waiting ?? '—'} sub={review?.stats ? tr('{n} approved, {m} refused so far', { n: num(review.stats.approved), m: num(review.stats.rejected) }) : null} accent={waiting ? 'warn' : 'slate'} icon="square-check" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -87,7 +87,7 @@ function Answer({ h, days, onNavigate }) {
           {!cov ? null : measured ? (
             <Line>
               {tr('The tests run {n}% of the lines. {c}% of the important files are covered.', { n: num(measured.totals.pct), c: num(cov.criticalCoverage) })}
-              {measured.suiteGreen === false && <span className="text-amber-300"> {tr('Some tests failed while measuring, so the real figure is at least this one.')}</span>}
+              {measured.suiteGreen === false && <span className="text-warn"> {tr('Some tests failed while measuring, so the real figure is at least this one.')}</span>}
             </Line>
           ) : <Line>{tr('Nobody has measured how much of the code the tests run. A test mentions {n}% of the important files.', { n: num(cov.criticalCoverage) })}</Line>}
           {cov?.gaps?.[0] && <Line>{tr('First file to cover:')} <code className="break-all font-mono text-slate-300">{cov.gaps[0].file}</code></Line>}

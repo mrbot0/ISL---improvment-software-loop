@@ -29,7 +29,7 @@ export default function RoleUntil({ roles, value = '', until = null, usual = nul
       </Field>
       <button type="submit" className="btn-primary" disabled={busy || !ready}>{label}</button>
       {onCancel && <button type="button" className="btn-ghost" onClick={onCancel}>{tr('Cancel')}</button>}
-      {role && day && <p className="basis-full text-[11px] text-slate-500">{tr('After that day the usual role is back, also when it allows more.')}</p>}
+      {role && day && <p className="basis-full text-note text-slate-500">{tr('After that day the usual role is back, also when it allows more.')}</p>}
     </form>
   );
 }

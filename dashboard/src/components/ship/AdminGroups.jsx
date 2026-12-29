@@ -32,7 +32,7 @@ export default function AdminGroups({ me }) {
     <div className="space-y-3">
       {confirmUI}
       <div className="flex flex-wrap items-start gap-3">
-        <p className="min-w-0 max-w-3xl flex-1 basis-72 text-[12px] leading-relaxed text-slate-500">{tr('A role given to a group is of everybody in it. Several groups add up, and a role given to one person counts more than the ones of their groups.')}</p>
+        <p className="min-w-0 max-w-3xl flex-1 basis-72 text-body leading-relaxed text-slate-500">{tr('A role given to a group is of everybody in it. Several groups add up, and a role given to one person counts more than the ones of their groups.')}</p>
         <button type="button" className={adding ? 'btn-ghost' : 'btn-primary'} aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name={adding ? 'x' : 'plus'} /> {adding ? tr('Cancel') : tr('New group')}</button>
       </div>
       {adding && <NewGroup admin={admin} busy={busy === 'new'} onSave={async (body) => { if (await act('new', () => api.createGroup(body))) setAdding(false); }} />}
@@ -44,10 +44,10 @@ export default function AdminGroups({ me }) {
                 <button type="button" className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 p-3 text-left" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)}>
                   <Icon name={open === g.id ? 'chevron-down' : 'chevron-right'} />
                   <span className="min-w-0 flex-1 basis-48">
-                    <span className="block text-[13px] font-medium text-slate-200">{g.name}</span>
-                    <span className="block text-[11px] text-slate-500">{[g.description, tr(FROM[g.source])].filter(Boolean).join(' · ')}</span>
+                    <span className="block text-lead font-medium text-slate-200">{g.name}</span>
+                    <span className="block text-note text-slate-500">{[g.description, tr(FROM[g.source])].filter(Boolean).join(' · ')}</span>
                   </span>
-                  <span className="text-[12px] text-slate-400">{g.members.length === 1 ? tr('1 person') : tr('{n} people', { n: g.members.length })}</span>
+                  <span className="text-body text-slate-400">{g.members.length === 1 ? tr('1 person') : tr('{n} people', { n: g.members.length })}</span>
                 </button>
                 {open === g.id && <Group g={g} data={d} admin={admin} people={people.data || []} roles={roles.data?.roles || []} busy={!!busy} act={act} onDelete={() => remove(g)} />}
               </li>
@@ -85,11 +85,11 @@ function Group({ g, data, admin, people, roles, busy, act, onDelete }) {
   return (
     <div className="grid gap-4 border-t border-ink-800 p-4 lg:grid-cols-2">
       <section className="space-y-2">
-        <h4 className="text-[12px] font-medium text-slate-300">{tr('Who is in it')}</h4>
-        {!g.members.length && <p className="text-[12px] text-slate-500">{tr('Nobody yet.')}</p>}
+        <h4 className="text-body font-medium text-slate-300">{tr('Who is in it')}</h4>
+        {!g.members.length && <p className="text-body text-slate-500">{tr('Nobody yet.')}</p>}
         <ul className="max-h-64 divide-y divide-ink-800 overflow-y-auto">
           {g.members.map((m) => (
-            <li key={m.id} className="flex items-center gap-2 py-1.5 text-[12px]">
+            <li key={m.id} className="flex items-center gap-2 py-1.5 text-body">
               <span className="min-w-0 flex-1 truncate text-slate-300" title={m.email}>{nameOf(m)}{m.status === 'disabled' && <span className="text-slate-500"> ({tr('suspended')})</span>}</span>
               {g.source === 'here' && <button type="button" className="btn-ghost" disabled={busy} aria-label={tr('Take {who} out of the group', { who: nameOf(m) })} onClick={() => act('member', () => api.leaveGroup(g.id, m.id))}><Icon name="x" /></button>}
             </li>
@@ -108,18 +108,18 @@ function Group({ g, data, admin, people, roles, busy, act, onDelete }) {
         )}
       </section>
       <section className="space-y-2">
-        <h4 className="text-[12px] font-medium text-slate-300">{tr('What it opens')}</h4>
-        {!g.roles.length && !g.others && <p className="text-[12px] text-slate-500">{tr('Nothing yet: people in it have their usual role.')}</p>}
+        <h4 className="text-body font-medium text-slate-300">{tr('What it opens')}</h4>
+        {!g.roles.length && !g.others && <p className="text-body text-slate-500">{tr('Nothing yet: people in it have their usual role.')}</p>}
         <ul className="divide-y divide-ink-800">
           {g.roles.map((r) => (
-            <li key={r.projectId} className="flex flex-wrap items-center gap-2 py-1.5 text-[12px]">
+            <li key={r.projectId} className="flex flex-wrap items-center gap-2 py-1.5 text-body">
               <span className="min-w-0 flex-1 basis-32 text-slate-300">{here(r)}</span>
               <span className="text-slate-400">{roleName(r.role, r.roleName)}</span>
               {may(r) && <button type="button" className="btn-ghost" disabled={busy} aria-label={tr('Take away the role in {project}', { project: here(r) })} onClick={() => act('role', () => api.takeGroupRole(g.id, r.projectId))}><Icon name="x" /></button>}
             </li>
           ))}
         </ul>
-        {g.others > 0 && <p className="text-[11px] text-slate-500">{tr('And {n} more, in projects you do not see.', { n: g.others })}</p>}
+        {g.others > 0 && <p className="text-note text-slate-500">{tr('And {n} more, in projects you do not see.', { n: g.others })}</p>}
         {places.length > 0 && (
           <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (await act('role', () => api.giveGroupRole(g.id, where, role))) { setWhere(''); setRole(''); } }}>
             <Field label={tr('Project')} className="min-w-0 flex-1 basis-36">

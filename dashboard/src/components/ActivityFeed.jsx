@@ -5,7 +5,7 @@ import { Panel } from './metrics/parts.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
-const ok = 'text-emerald-300', bad = 'text-rose-300', wait = 'text-amber-300', plain = 'text-slate-500', news = 'text-sky-300';
+const ok = 'text-good', bad = 'text-bad', wait = 'text-warn', plain = 'text-slate-500', news = 'text-info';
 
 /** How a run ended, as a sentence. */
 function ended(e) {
@@ -71,7 +71,7 @@ const TELL = {
   'research.done': (e) => (e.state === 'done' ? ['check', ok, tr('{name} found the answer online', { name: e.agentName }), e.question] : e.state === 'stopped' ? null : ['search', wait, tr('Nobody found the answer online'), e.question]),
   'backlog.handed_over': (e) => ['list', news, tr('{from} left work for {to}', { from: e.from, to: e.to }), e.title],
   'search.unreadable': (e) => ['alert', wait, tr('{engine} could not be read', { engine: e.engine }), e.why],
-  'models.assigned': (e) => ['model', plain, tr('{agent} now works with {model}', { agent: e.agent, model: e.model }), e.reason],
+  'models.assigned': (e) => ['model', plain, e.model ? tr('{agent} now works with {model}', { agent: e.agent, model: e.model }) : tr('{agent} is back on the model set in Settings', { agent: e.agent }), e.reason],
   'context.pages': (e) => (e.read > 0 ? ['book', plain, e.read === 1 ? tr('1 page of the company was read') : tr('{n} pages of the company were read', { n: e.read })] : null),
   'context.built': () => ['book', plain, tr('The context of the project was rebuilt')],
   'config.changed': (e) => ['sliders', plain, e.what === 'rules' ? tr('A rule of the project was changed') : tr('A setting was changed'), typeof e.note === 'string' ? e.note : null],
@@ -90,16 +90,16 @@ export default function ActivityFeed({ events = [], short = 8 }) {
 
   return (
     <Panel title={tr('What happened lately')} level={2}>
-      {!rows.length ? <p className="text-[12px] text-slate-500">{tr('Nothing yet. Runs, tasks and decisions show up here as they happen.')}</p> : (
+      {!rows.length ? <p className="text-body text-slate-500">{tr('Nothing yet. Runs, tasks and decisions show up here as they happen.')}</p> : (
         <ul className={`space-y-2 ${all ? 'max-h-[60vh] overflow-y-auto' : ''}`}>
           {shown.map(({ key, ts, said: [icon, colour, sentence, detail] }) => (
-            <li key={key} className="flex gap-2.5 text-[12px] leading-relaxed">
+            <li key={key} className="flex gap-3 text-body leading-relaxed">
               <span className={`mt-0.5 shrink-0 ${colour}`}><Icon name={icon} /></span>
               <div className="min-w-0 flex-1">
                 <span className="break-words text-slate-300">{sentence}</span>
-                {detail && <div className="truncate text-[11px] text-slate-500" title={say(String(detail))}>{say(String(detail))}</div>}
+                {detail && <div className="truncate text-note text-slate-500" title={say(String(detail))}>{say(String(detail))}</div>}
               </div>
-              <time className="shrink-0 text-[11px] text-slate-500" dateTime={ts ? new Date(ts).toISOString() : undefined}>{ago(ts)}</time>
+              <time className="shrink-0 text-note text-slate-500" dateTime={ts ? new Date(ts).toISOString() : undefined}>{ago(ts)}</time>
             </li>
           ))}
         </ul>

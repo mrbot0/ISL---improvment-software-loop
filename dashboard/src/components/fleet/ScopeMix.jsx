@@ -2,8 +2,8 @@ import Switch from './Switch.jsx';
 import { t as tr } from '../../i18n.js';
 
 const BAR = {
-  ux: 'bg-violet-500', frontend: 'bg-sky-500', backend: 'bg-emerald-500', architecture: 'bg-teal-500',
-  security: 'bg-rose-500', performance: 'bg-amber-500', tests: 'bg-slate-500', docs: 'bg-slate-600', infra: 'bg-indigo-500',
+  ux: 'bg-cat-2', frontend: 'bg-cat-1', backend: 'bg-cat-3', architecture: 'bg-cat-6',
+  security: 'bg-cat-5', performance: 'bg-cat-4', tests: 'bg-cat-7', docs: 'bg-cat-8', infra: 'bg-slate-500',
 };
 const bar = (k) => BAR[k] || 'bg-slate-500';
 
@@ -32,9 +32,9 @@ export default function ScopeMix({ form, themes, actual, onChange }) {
   return (
     <section className="card">
       <div className="px-4 py-3">
-        <h3 className="text-[13px] font-medium text-slate-200">{tr('How the work is shared')}</h3>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('Give more weight to what matters more. The limit is the largest share a theme can take in one run.')}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
+        <h3 className="text-lead font-medium text-slate-200">{tr('How the work is shared')}</h3>
+        <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr('Give more weight to what matters more. The limit is the largest share a theme can take in one run.')}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-body text-slate-500">
           {tr('Start from:')}
           {PRESETS.map((p) => <button key={p.label} type="button" className="btn-ghost" onClick={() => onChange({ focus: { ...form.focus, ...p.focus }, caps: p.caps, exclude: [] })}>{tr(p.label)}</button>)}
         </div>
@@ -48,26 +48,26 @@ export default function ScopeMix({ form, themes, actual, onChange }) {
           const name = tr(themes[k].label);
           const on = !form.exclude.includes(k);
           return (
-            <li key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-[12px]">
+            <li key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-body">
               <Switch checked={on} onChange={(v) => include(k, v)} label={tr('Work on this: {theme}', { theme: name })} />
               <div className="min-w-0 flex-1 basis-48">
-                <h4 className="flex items-center gap-2 text-[12px] font-medium text-slate-200"><span className={`h-2 w-2 shrink-0 rounded-full ${on ? bar(k) : 'bg-ink-600'}`} />{name}</h4>
-                {themes[k].hint && <p className="text-[11px] text-slate-500">{tr(themes[k].hint)}</p>}
+                <h4 className="flex items-center gap-2 text-body font-medium text-slate-200"><span className={`h-2 w-2 shrink-0 rounded-full ${on ? bar(k) : 'bg-ink-600'}`} />{name}</h4>
+                {themes[k].hint && <p className="text-note text-slate-500">{tr(themes[k].hint)}</p>}
               </div>
-              <input type="range" min="0" max="50" value={form.focus[k] ?? 0} disabled={!on} onChange={(e) => onChange({ focus: { ...form.focus, [k]: Number(e.target.value) } })} className="w-24 accent-brand sm:w-28" aria-label={tr('Weight: {theme}', { theme: name })} />
+              <input type="range" min="0" max="50" value={form.focus[k] ?? 0} disabled={!on} onChange={(e) => onChange({ focus: { ...form.focus, [k]: Number(e.target.value) } })} className="w-24 accent-pick sm:w-28" aria-label={tr('Weight: {theme}', { theme: name })} />
               <span className="w-16 tabular-nums text-slate-300">
                 {pct(k)}%
-                {actual && <span className="block text-[11px] text-slate-500">{tr('so far {n}%', { n: actual[k] ?? 0 })}</span>}
+                {actual && <span className="block text-note text-slate-500">{tr('so far {n}%', { n: actual[k] ?? 0 })}</span>}
               </span>
-              <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <label className="flex items-center gap-2 text-note text-slate-500">
                 {tr('Limit %')}
-                <input type="number" min="1" max="100" placeholder="—" disabled={!on} value={form.caps[k] ?? ''} onChange={(e) => setCap(k, e.target.value)} className="input w-16 py-1 text-[12px]" aria-label={tr('Limit in percent: {theme}', { theme: name })} />
+                <input type="number" min="1" max="100" placeholder="—" disabled={!on} value={form.caps[k] ?? ''} onChange={(e) => setCap(k, e.target.value)} className="input w-16 py-1 text-body" aria-label={tr('Limit in percent: {theme}', { theme: name })} />
               </label>
             </li>
           );
         })}
       </ul>
-      {actual && <p className="border-t border-ink-800 px-4 py-2.5 text-[11px] text-slate-500">{tr('"So far" is the share of the changes already applied that went to each theme.')}</p>}
+      {actual && <p className="border-t border-ink-800 px-4 py-2.5 text-note text-slate-500">{tr('"So far" is the share of the changes already applied that went to each theme.')}</p>}
     </section>
   );
 }

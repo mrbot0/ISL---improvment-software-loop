@@ -28,7 +28,7 @@ import PhaseStrip from '../src/components/runs/PhaseStrip.jsx';
 import { Scores } from '../src/components/runs/ScoreRing.jsx';
 import TaskTimeline from '../src/components/runs/TaskTimeline.jsx';
 import { PROPOSAL_STATUS, REVIEW_STATUS, RISK, RunStatus, SEVERITY, Score, TRUST, Tag } from '../src/components/runs/pills.jsx';
-import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, SeverityPill, Skeleton, Spinner } from '../src/components/ui.jsx';
+import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Skeleton, Spinner } from '../src/components/ui.jsx';
 
 /**
  * Every shared piece of the interface, in every state it can be in.
@@ -125,7 +125,7 @@ export const PIECES = [
     empty: () => <DataTable id="catalogue-empty" name="Entries" rows={[]} columns={COLUMNS} />,
   } },
   { id: 'icons', title: 'Icons', from: 'src/components/Icon.jsx', states: {
-    all: () => <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">{ICON_NAMES.map((n) => <li key={n} className="flex items-center gap-2 text-[11px] text-slate-400"><span className="text-lg text-slate-200"><Icon name={n} /></span>{n}</li>)}</ul>,
+    all: () => <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">{ICON_NAMES.map((n) => <li key={n} className="flex items-center gap-2 text-note text-slate-400"><span className="text-title text-slate-200"><Icon name={n} /></span>{n}</li>)}</ul>,
   } },
   { id: 'logo', title: 'Logo', from: 'src/components/Logo.jsx', states: { whole: () => <Logo />, alone: () => row(<LogoMark />, <LogoMark size={48} tone="cream" />) } },
   { id: 'words', title: 'Words that say a state', from: 'src/components/runs/pills.jsx', states: {
@@ -134,17 +134,18 @@ export const PIECES = [
     'how serious': () => row(...Object.keys(SEVERITY).map((s) => <SeverityPill severity={s} />), ...Object.keys(RISK).map((s) => <Tag of={RISK} is={s} />)),
     'how trusted': () => row(...Object.keys(TRUST).map((s) => <Tag of={TRUST} is={s} />), ...Object.keys(REVIEW_STATUS).map((s) => <Tag of={REVIEW_STATUS} is={s} />)),
     marks: () => row(<Score value={92} />, <Score value={65} />, <Score value={31} />, <Churn additions={40} deletions={10} />, <State ok>On</State>, <State>Off</State>),
+    'the five meanings': () => row(...['good', 'warn', 'bad', 'info', 'quiet'].map((tone) => <Pill tone={tone}>{tone}</Pill>), <Pill icon="lock">closed</Pill>, <Pill asIs>gpt-oss</Pill>),
     counts: () => row(<Count n={3} tone="alert" />, <Count n={12} tone="warn" />, <Count n={250} />),
   } },
   { id: 'headings', title: 'Headings', from: 'src/components/ui.jsx', states: {
     page: () => <PageHeader title="Backlog" subtitle="What the agents will work on next."><button type="button" className="btn-primary">Add an entry</button></PageHeader>,
-    card: () => <section className="card"><CardHead title="Run by run"><span className="text-[11px] text-slate-500">the last 20</span></CardHead><p className="p-3 text-[12px]">What the card holds.</p></section>,
+    card: () => <section className="card"><CardHead title="Run by run"><span className="text-note text-slate-500">the last 20</span></CardHead><p className="p-3 text-body">What the card holds.</p></section>,
   } },
   { id: 'waiting', title: 'Nothing yet, waiting, broken', from: 'src/components/Resource.jsx', states: {
     waiting: () => <Resource loading />,
     empty: () => <Resource data={[]} emptyIcon="inbox" emptyTitle="Nothing here" emptyHint="It fills up when the first run ends." />,
     broken: () => <Resource error={new Error('The server did not answer')} refetch={none} />,
-    ready: () => <Resource data={['one']}>{(d) => <p className="text-[12px]">{d[0]}</p>}</Resource>,
+    ready: () => <Resource data={['one']}>{(d) => <p className="text-body">{d[0]}</p>}</Resource>,
     skeleton: () => <Skeleton rows={2} />,
     'empty with a text': () => <Empty>Choose a run on the left.</Empty>,
     'a page that crashed': () => <ErrorBoundary><Broken message="Cannot read the runs of null" /></ErrorBoundary>,
@@ -166,17 +167,17 @@ export const PIECES = [
     chips: () => <Held start="all">{(v, set) => <Chips label="Filter" value={v} onChange={set} options={[{ id: 'all', label: 'All', count: 26 }, { id: 'kept', label: 'Landed', count: 19 }, { id: 'none', label: 'No changes', count: 0 }]} />}</Held>,
     period: () => row(<Period />, <Period today onToday={none} />),
     segmented: () => <div className="max-w-sm"><Held start="dark">{(v, set) => <Segmented label="Theme" value={v} onChange={set} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />}</Held></div>,
-    tabs: () => <div className="h-40"><TabbedView label="Example" active="a" tabs={[{ id: 'a', label: 'Right now', icon: 'pulse', badge: { n: 3, tone: 'warn' }, render: () => <p className="text-[12px]">The first page</p> }, { id: 'b', label: 'Today', icon: 'calendar', render: () => <p className="text-[12px]">The second page</p> }]} /></div>,
+    tabs: () => <div className="h-40"><TabbedView label="Example" active="a" tabs={[{ id: 'a', label: 'Right now', icon: 'pulse', badge: { n: 3, tone: 'warn' }, render: () => <p className="text-body">The first page</p> }, { id: 'b', label: 'Today', icon: 'calendar', render: () => <p className="text-body">The second page</p> }]} /></div>,
     older: () => <><Older onMore={none} /><Older loading onMore={none} /></>,
   } },
   { id: 'charts', title: 'Charts', from: 'src/components/charts.jsx', states: {
-    lines: () => <AreaChart data={HISTORY} series={[{ key: 'score', accent: 'sky', label: 'Score' }]} max={100} label="Score, run by run" ends={['#1', '#24']} />,
+    lines: () => <AreaChart data={HISTORY} series={[{ key: 'score', accent: 'info', label: 'Score' }]} max={100} label="Score, run by run" ends={['#1', '#24']} />,
     'no figures': () => <AreaChart data={[]} series={[]} label="Score" />,
-    bars: () => <BarChart label="Average of each check" max={100} rows={[{ label: 'Review', value: 77, accent: 'sky' }, { label: 'Security', value: 90, accent: 'emerald' }, { label: 'Tests', value: 42, accent: 'rose' }]} />,
-    donut: () => <Donut label="How the runs ended" centerValue="26" centerLabel="runs" segments={[{ label: 'committed', value: 19, accent: 'emerald' }, { label: 'rolled back', value: 4, accent: 'amber' }, { label: 'error', value: 3, accent: 'rose' }]} />,
-    figure: () => <div className="grid max-w-md grid-cols-2 gap-3"><Kpi label="Runs that kept their changes" value="73%" sub="19 of 26" accent="emerald" icon="check" /><Kpi label="Average score" value="—" /></div>,
-    'small line': () => <Sparkline label="Score" data={HISTORY.map((h) => h.score)} accent="emerald" />,
-    panel: () => <MetricPanel title="Health over time" note="the last 30 days" onOpen={none} openLabel="Codebase health"><p className="text-[12px]">What the panel holds.</p></MetricPanel>,
+    bars: () => <BarChart label="Average of each check" max={100} rows={[{ label: 'Review', value: 77, accent: 'info' }, { label: 'Security', value: 90, accent: 'good' }, { label: 'Tests', value: 42, accent: 'bad' }]} />,
+    donut: () => <Donut label="How the runs ended" centerValue="26" centerLabel="runs" segments={[{ label: 'committed', value: 19, accent: 'good' }, { label: 'rolled back', value: 4, accent: 'warn' }, { label: 'error', value: 3, accent: 'bad' }]} />,
+    figure: () => <div className="grid max-w-md grid-cols-2 gap-3"><Kpi label="Runs that kept their changes" value="73%" sub="19 of 26" accent="good" icon="check" /><Kpi label="Average score" value="—" /></div>,
+    'small line': () => <Sparkline label="Score" data={HISTORY.map((h) => h.score)} accent="good" />,
+    panel: () => <MetricPanel title="Health over time" note="the last 30 days" onOpen={none} openLabel="Codebase health"><p className="text-body">What the panel holds.</p></MetricPanel>,
   } },
   { id: 'run', title: 'A run', from: 'src/components/runs', states: {
     marks: () => <Scores scores={SCORES} rule={RULE} phases={phases(8, 'ok')} />,

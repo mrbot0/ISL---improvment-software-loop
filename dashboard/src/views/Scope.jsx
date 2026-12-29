@@ -12,7 +12,7 @@ import { t as tr } from '../i18n.js';
 export default function Scope({ toast }) {
   const res = useResource('scope', api.scope, { interval: SAFETY_NET_MS });
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <Resource {...res} rows={6}>{(d) => <Editor data={d} toast={toast} />}</Resource>
     </div>
   );
@@ -78,15 +78,15 @@ function Editor({ data, toast }) {
   return (
     <>
       <PageHeader title={tr('Scope')} subtitle={tr('You decide what the agents spend their time on: which kind of work, how much of it, and with which directions.')}>
-        {dirty && <span role="status" className="text-[12px] text-amber-300">{tr('You have changes to save')}</span>}
+        {dirty && <span role="status" className="text-body text-warn">{tr('You have changes to save')}</span>}
         <button type="button" onClick={reset} disabled={busy} className="btn-ghost">{tr('Balanced mix')}</button>
         <button type="button" onClick={save} disabled={busy || !dirty} className="btn-primary">{tr('Save')}</button>
       </PageHeader>
 
       <section className="card flex items-center gap-4 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h3 className="text-[13px] font-medium text-slate-200">{tr('The mix is a rule')}</h3>
-          <p className="text-[12px] text-slate-500">{form.enforce ? tr('The planner must respect this mix of work') : tr('Only a suggestion: the planner is free to ignore this mix')}</p>
+          <h3 className="text-lead font-medium text-slate-200">{tr('The mix is a rule')}</h3>
+          <p className="text-body text-slate-500">{form.enforce ? tr('The planner must respect this mix of work') : tr('Only a suggestion: the planner is free to ignore this mix')}</p>
         </div>
         <Switch checked={form.enforce} onChange={(enforce) => change({ enforce })} label={tr('The mix is a rule')} />
       </section>
@@ -99,9 +99,9 @@ function Editor({ data, toast }) {
       </div>
 
       {data.brief && (
-        <details className="card px-4 py-3 text-[12px]">
+        <details className="card px-4 py-3 text-body">
           <summary className="cursor-pointer text-slate-400">{tr('The exact text the agents read')}</summary>
-          <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{data.brief}</pre>
+          <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap text-note leading-relaxed text-slate-300">{data.brief}</pre>
         </details>
       )}
     </>
@@ -110,8 +110,8 @@ function Editor({ data, toast }) {
 
 const Text = ({ title, hint, value, max, placeholder, onChange }) => (
   <label className="card block p-4">
-    <span className="block text-[13px] font-medium text-slate-200">{title}</span>
-    <span className="mb-2 mt-0.5 block text-[12px] leading-relaxed text-slate-500">{hint}</span>
-    <textarea value={value} maxLength={max} rows={6} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="input resize-y text-[12px]" />
+    <span className="block text-lead font-medium text-slate-200">{title}</span>
+    <span className="mb-2 mt-0.5 block text-body leading-relaxed text-slate-500">{hint}</span>
+    <textarea value={value} maxLength={max} rows={6} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="input resize-y text-body" />
   </label>
 );

@@ -206,7 +206,7 @@ describe('the models', () => {
 });
 
 describe('the managers', () => {
-  const brief = { name: 'Risk', role: 'r', icon: 'shield', accent: 'rose', status: 'alert', headline: '2 critical proposals are open.', stats: { critical: 2, loopRunning: true }, recommendations: ['Review them first'], models: [{ agent: 'security', model: 'qwen3.6', kind: 'kept', reason: 'r', advice: 'Install a larger model' }] };
+  const brief = { name: 'Risk', role: 'r', icon: 'shield', accent: 'bad', status: 'alert', headline: '2 critical proposals are open.', stats: { critical: 2, loopRunning: true }, recommendations: ['Review them first'], models: [{ agent: 'security', model: 'qwen3.6', kind: 'kept', reason: 'r', advice: 'Install a larger model' }] };
 
   it('says what each one decided, for whom, and what it needs from a person', async () => {
     api.modelAssignments = vi.fn().mockResolvedValue({ ...API_SHAPES.modelAssignments, history: [{ id: 1, ts: 2000, agent: 'security', decided_by: 'Risk', model: 'big:70b', reason: 'the last changes failed' }] });

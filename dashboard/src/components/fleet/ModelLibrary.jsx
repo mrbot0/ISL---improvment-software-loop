@@ -73,8 +73,8 @@ export default function ModelLibrary({ events, toast }) {
       <section className="card">
         <div className="flex flex-wrap items-start gap-3 px-4 py-3">
           <div className="min-w-0 flex-1 basis-72">
-            <h3 className="text-[13px] font-medium text-slate-200">{tr('Models on this machine')}</h3>
-            <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('Largest first. Larger is not always better: the results of the agents say which one works here.')}</p>
+            <h3 className="text-lead font-medium text-slate-200">{tr('Models on this machine')}</h3>
+            <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr('Largest first. Larger is not always better: the results of the agents say which one works here.')}</p>
           </div>
           <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => attempt('detect', () => api.detectModels())}>{busy === 'detect' ? <Spinner /> : <Icon name="refresh" />} {tr('Look again')}</button>
         </div>
@@ -87,14 +87,14 @@ export default function ModelLibrary({ events, toast }) {
                 {models.map((m) => {
                   const usedFor = work.filter((id) => sameModel(now[id], m.id));
                   return (
-                    <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[12px]">
+                    <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-body">
                       <div className="min-w-0 flex-1 basis-56">
                         <span className="block break-all font-mono text-slate-200">{m.id}</span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-note text-slate-500">
                           {[m.approved === false && tr('not approved by the company'), m.remote && tr('runs elsewhere'), m.paramsB && tr('{n} billion parameters', { n: m.paramsB }), m.sizeGB && `${m.sizeGB} GB`].filter(Boolean).join(' · ')}
                         </span>
                       </div>
-                      {usedFor.length > 0 && <span className="text-[11px] text-emerald-300">{tr('used for: {what}', { what: usedFor.map((id) => (WORK[id] ? tr(WORK[id].label) : id)).join(', ') })}</span>}
+                      {usedFor.length > 0 && <span className="text-note text-good">{tr('used for: {what}', { what: usedFor.map((id) => (WORK[id] ? tr(WORK[id].label) : id)).join(', ') })}</span>}
                       {m.context && <Reads model={m} disabled={!!busy} onChange={(n) => attempt(m.id, () => api.setModelConfig({ contexts: { [m.id]: n } }))} />}
                       <button type="button" className="btn-ghost" disabled={!!busy || !pulls.data || m.approved === false} onClick={() => setAsking({ model: m.id })} aria-label={tr('Use {model}', { model: m.id })}>
                         {busy === m.id ? <Spinner /> : null} {tr('Use it for…')}
@@ -109,7 +109,7 @@ export default function ModelLibrary({ events, toast }) {
       </section>
 
       <section className="card p-4">
-        <h3 className="text-[13px] font-medium text-slate-200">{tr('Download a model')}</h3>
+        <h3 className="text-lead font-medium text-slate-200">{tr('Download a model')}</h3>
         <Download busy={!!busy} onDownload={download} onUse={(model) => setAsking({ model, download: true })} />
         <Resource {...pulls} rows={2}>
           {(d) => <Pulls active={d.active} recent={d.recent} onStop={(model) => attempt(null, () => api.cancelPull(model))} />}
@@ -129,9 +129,9 @@ function Reads({ model, disabled, onChange }) {
   const { uses, max, chosen } = model.context;
   const sizes = [...new Set([...SIZES.filter((n) => !max || n <= max), chosen].filter(Boolean))].sort((a, b) => a - b);
   return (
-    <label className="flex items-center gap-1.5 text-[11px] text-slate-500" title={tr('How many tokens it reads at once. More takes more memory, and longer to start.')}>
+    <label className="flex items-center gap-2 text-note text-slate-500" title={tr('How many tokens it reads at once. More takes more memory, and longer to start.')}>
       {tr('Reads')}
-      <select className="input w-auto py-1 text-[11px]" value={chosen ?? ''} disabled={disabled} aria-label={tr('Tokens {model} reads at once', { model: model.id })} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}>
+      <select className="input w-auto py-1 text-note" value={chosen ?? ''} disabled={disabled} aria-label={tr('Tokens {model} reads at once', { model: model.id })} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}>
         <option value="">{tr('{n}, automatic', { n: compact(uses) })}</option>
         {sizes.map((n) => <option key={n} value={n}>{compact(n)}</option>)}
       </select>
@@ -144,9 +144,9 @@ function Download({ busy, onDownload, onUse }) {
   const model = name.trim();
   return (
     <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (model) { onDownload(model); setName(''); } }}>
-      <label className="min-w-0 flex-1 basis-60 text-[12px] text-slate-500">
+      <label className="min-w-0 flex-1 basis-60 text-body text-slate-500">
         {tr('Its exact name in the Ollama library, for example qwen3:14b')}
-        <input className="input mt-1 py-1.5 font-mono text-[12px]" value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} autoComplete="off" />
+        <input className="input mt-1 py-1.5 font-mono text-body" value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} autoComplete="off" />
       </label>
       <button type="submit" className="btn-ghost" disabled={busy || !model}><Icon name="download" /> {tr('Download only')}</button>
       <button type="button" className="btn-primary" disabled={busy || !model} onClick={() => onUse(model)}>{tr('Download and use…')}</button>
@@ -157,7 +157,7 @@ function Download({ busy, onDownload, onUse }) {
 function Pulls({ active = [], recent = [], onStop }) {
   if (!active.length && !recent.length) return null;
   return (
-    <ul className="mt-4 space-y-3 border-t border-ink-800 pt-3 text-[12px]">
+    <ul className="mt-4 space-y-3 border-t border-ink-800 pt-3 text-body">
       {active.map((p) => (
         <li key={p.model}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -167,13 +167,13 @@ function Pulls({ active = [], recent = [], onStop }) {
             <button type="button" className="btn-ghost" onClick={() => onStop(p.model)} aria-label={tr('Stop downloading {model}', { model: p.model })}>{tr('Stop')}</button>
           </div>
           <div role="progressbar" aria-label={p.model} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.pct ?? undefined} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
-            <div className="h-full rounded-full bg-sky-500 transition-[width] duration-300" style={{ width: `${p.pct ?? 2}%` }} />
+            <div className="h-full rounded-full bg-info transition-[width] duration-300" style={{ width: `${p.pct ?? 2}%` }} />
           </div>
         </li>
       ))}
       {recent.map((p) => (
         <li key={`${p.model}-${p.finishedAt}`} className="flex flex-wrap items-baseline gap-x-2 text-slate-400">
-          <span className={p.ok ? 'text-emerald-300' : 'text-rose-300'}><Icon name={p.ok ? 'check' : 'x'} /></span>
+          <span className={p.ok ? 'text-good' : 'text-bad'}><Icon name={p.ok ? 'check' : 'x'} /></span>
           <span className="break-all font-mono text-slate-300">{p.model}</span>
           <span>{p.ok ? tr('downloaded') : p.error}</span>
           <span className="text-slate-500">{ago(p.finishedAt)}</span>

@@ -6,7 +6,7 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { fileName, saveFile } from '../saving.js';
-import { Spinner } from '../ui.jsx';
+import { Pill, Spinner } from '../ui.jsx';
 import { useAction } from './hooks.js';
 import { Check, Note, Panel } from './parts.jsx';
 
@@ -34,7 +34,7 @@ function Key({ toast }) {
           <>
             <ul className="space-y-2">
               {d.keys.map((k) => (
-                <li key={k.id} className="flex flex-wrap items-center gap-2 text-[12px]">
+                <li key={k.id} className="flex flex-wrap items-center gap-2 text-body">
                   <span className="min-w-0 flex-1 basis-48"><span className="font-mono text-slate-200">{k.id}</span> <span className="text-slate-500">{k.current ? tr('in use since {day}', { day: day(k.createdAt) }) : tr('replaced')}</span></span>
                   <button type="button" className="btn-ghost" onClick={() => saveFile(`isl-${k.id}.pem`, k.pem)} aria-label={tr('Public key {id} (PEM)', { id: k.id })}><Icon name="download" /> {tr('Public key')}</button>
                   <button type="button" className="btn-ghost" onClick={() => saveFile(`isl-${k.id}.pub`, `${k.ssh}\n`)} aria-label={tr('Public key {id} for git', { id: k.id })}><Icon name="download" /> {tr('For git')}</button>
@@ -46,7 +46,7 @@ function Key({ toast }) {
               hint={tr('Put the public key first where the code is kept: GitHub and GitLab mark as not verified a commit signed with a key they do not know.')}
             />
             {d.mayChange ? <button type="button" className="btn-ghost" disabled={busy} onClick={change}>{busy ? <Spinner /> : <Icon name="key" />} {tr('Make a new key')}</button>
-              : <p className="text-[11px] text-slate-500">{tr('These are of the whole ISL: an administrator changes them.')}</p>}
+              : <p className="text-note text-slate-500">{tr('These are of the whole ISL: an administrator changes them.')}</p>}
           </>
         )}
       </Resource>
@@ -64,9 +64,9 @@ function Attestations({ toast }) {
         {(d) => (
           <ul className="max-h-80 divide-y divide-ink-800 overflow-y-auto">
             {d.attestations.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">
-                <span className="pill bg-ink-800 normal-case text-slate-300">{a.kind === 'release' ? tr('release') : tr('change')}</span>
-                <span className="min-w-0 flex-1 basis-48 break-words text-slate-200">{a.title || '—'} <span className="font-mono text-[11px] text-slate-500">{a.commitSha.slice(0, 7)} · {day(a.ts)}</span></span>
+              <li key={a.id} className="flex flex-wrap items-center gap-2 py-2 text-body">
+                <Pill tone="quiet">{a.kind === 'release' ? tr('release') : tr('change')}</Pill>
+                <span className="min-w-0 flex-1 basis-48 break-words text-slate-200">{a.title || '—'} <span className="font-mono text-note text-slate-500">{a.commitSha.slice(0, 7)} · {day(a.ts)}</span></span>
                 <button type="button" className="btn-ghost" disabled={busy} onClick={() => save(a)} aria-label={tr('Save the statement: {title}', { title: a.title || a.commitSha.slice(0, 7) })}><Icon name="download" /> {tr('Save')}</button>
               </li>
             ))}

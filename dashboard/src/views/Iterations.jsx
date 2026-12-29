@@ -98,9 +98,9 @@ function Pipeline({ control, actions, toast }) {
     <section className="card space-y-2 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 basis-40">
-          <h2 className="text-[13px] font-medium text-slate-200">{tr('Pipeline')}</h2>
-          <p className="text-[11px] text-slate-500">{runsToday(control)}</p>
-          {!control.running && <RunEstimate className="block text-[11px] text-slate-500" />}
+          <h2 className="text-lead font-medium text-slate-200">{tr('Pipeline')}</h2>
+          <p className="text-note text-slate-500">{runsToday(control)}</p>
+          {!control.running && <RunEstimate className="block text-note text-slate-500" />}
         </div>
         {control.running ? (
           <button type="button" onClick={() => press(actions.cancelCurrent)} className="btn-ghost">{tr('Cancel this run')}</button>
@@ -114,7 +114,7 @@ function Pipeline({ control, actions, toast }) {
         )}
       </div>
       {control.running && (
-        <p className="flex items-start gap-2 text-[11px] text-slate-500"><Spinner className="mt-0.5 shrink-0" /><span className="line-clamp-2 min-w-0 break-words">{thought || tr('A run is going')}</span></p>
+        <p className="flex items-start gap-2 text-note text-slate-500"><Spinner className="mt-0.5 shrink-0" /><span className="line-clamp-2 min-w-0 break-words">{thought || tr('A run is going')}</span></p>
       )}
     </section>
   );
@@ -127,21 +127,21 @@ function Restartable({ runs, busy, onOpen, onRestart }) {
   if (!runs.length) return null;
   return (
     <section className="card p-3">
-      <h2 className="mb-1.5 text-[12px] font-medium text-amber-300">{tr('Runs you can restart ({n})', { n: runs.length })}</h2>
+      <h2 className="mb-1.5 text-body font-medium text-warn">{tr('Runs you can restart ({n})', { n: runs.length })}</h2>
       <ul className="space-y-1">
         {runs.slice(0, SHOWN).map((r) => {
           const f = failureOf(r.failure);
           return (
-            <li key={r.id} className="flex items-center gap-2 text-[12px]">
-              <button type="button" onClick={() => onOpen(r.id)} className="font-mono text-[11px] text-slate-400 hover:text-white" aria-label={tr('Open run #{id}', { id: r.id })}>#{r.id}</button>
+            <li key={r.id} className="flex items-center gap-2 text-body">
+              <button type="button" onClick={() => onOpen(r.id)} className="font-mono text-note text-slate-400 hover:text-white" aria-label={tr('Open run #{id}', { id: r.id })}>#{r.id}</button>
               <span className={`min-w-0 flex-1 truncate ${f.tint}`} title={failureText(r.failure?.title)}><Icon name={f.icon} /> {tr(f.label)}</span>
-              {r.filesChanged > 0 && <span className="text-[11px] text-slate-500">{nFiles(r.filesChanged)}</span>}
+              {r.filesChanged > 0 && <span className="text-note text-slate-500">{nFiles(r.filesChanged)}</span>}
               <button type="button" onClick={() => onRestart(r.id)} disabled={busy} className="btn-ghost" aria-label={tr('Restart run #{id}', { id: r.id })}><Icon name="restart" /></button>
             </li>
           );
         })}
       </ul>
-      {runs.length > SHOWN && <p className="mt-1 text-[11px] text-slate-500">{tr('The others are under Problems.')}</p>}
+      {runs.length > SHOWN && <p className="mt-1 text-note text-slate-500">{tr('The others are under Problems.')}</p>}
     </section>
   );
 }

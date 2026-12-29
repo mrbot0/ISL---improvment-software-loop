@@ -13,7 +13,7 @@ export default function NoticeChoice() {
   const hour = (name, value) => setQuiet({ ...quiet, [name]: value || null });
   const silent = quiet.from && quiet.to;
   return (
-    <details className="card text-[12px]">
+    <details className="card text-body">
       <summary className="cursor-pointer px-4 py-2.5 text-slate-300">
         {tr('What to tell you, and when')}
         <span className="ml-2 text-slate-500">
@@ -23,14 +23,14 @@ export default function NoticeChoice() {
       <div className="space-y-4 border-t border-ink-800 px-4 py-3">
         <fieldset>
           <legend className="mb-1.5 text-slate-300">{tr('Tell me about')}</legend>
-          <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-3">
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
             {Object.entries(KIND).map(([kind, k]) => (
               <label key={kind} className="flex cursor-pointer items-center gap-2 text-slate-400">
-                <input type="checkbox" className="accent-brand" checked={!muted.includes(kind)} onChange={() => flip(kind)} /> {tr(k.label)}
+                <input type="checkbox" className="accent-pick" checked={!muted.includes(kind)} onChange={() => flip(kind)} /> {tr(k.label)}
               </label>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">{tr('What you leave out stays in this list, but it does not light up the bell.')}</p>
+          <p className="mt-2 text-note text-slate-500">{tr('What you leave out stays in this list, but it does not light up the bell.')}</p>
         </fieldset>
         <fieldset>
           <legend className="mb-1.5 text-slate-300">{tr('Hours of silence')}</legend>
@@ -39,7 +39,7 @@ export default function NoticeChoice() {
             <label className="flex items-center gap-2">{tr('to')} <input type="time" className="input w-auto" value={quiet.to || ''} onChange={(e) => hour('to', e.target.value)} /></label>
             {silent && <button type="button" className="btn-ghost" onClick={() => setQuiet({ ...quiet, from: null, to: null })}>{tr('No silence')}</button>}
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">{tr('In these hours no message pops up. You find everything here afterwards.')}</p>
+          <p className="mt-2 text-note text-slate-500">{tr('In these hours no message pops up. You find everything here afterwards.')}</p>
         </fieldset>
       </div>
     </details>

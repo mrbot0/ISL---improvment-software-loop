@@ -12,12 +12,12 @@ export default function Arrange({ panels, onChange, onReset, onClose }) {
   const move = (i, by) => { const next = [...panels]; [next[i], next[i + by]] = [next[i + by], next[i]]; say(next); };
   return (
     <section className="card p-4" aria-label={tr('Arrange this page')}>
-      <p className="text-[12px] text-slate-400">{tr('Choose what to see here and in which order. It follows your account on every computer.')}</p>
+      <p className="text-body text-slate-400">{tr('Choose what to see here and in which order. It follows your account on every computer.')}</p>
       <ol className="mt-3 divide-y divide-ink-800">
         {panels.map((p, i) => (
-          <li key={p.id} className="flex items-center gap-2 py-1.5 text-[13px]">
+          <li key={p.id} className="flex items-center gap-2 py-1.5 text-lead">
             <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-slate-200">
-              <input type="checkbox" className="accent-brand" checked={!p.off} onChange={() => say(panels.map((q) => (q.id === p.id ? { ...q, off: !q.off } : q)))} />
+              <input type="checkbox" className="accent-pick" checked={!p.off} onChange={() => say(panels.map((q) => (q.id === p.id ? { ...q, off: !q.off } : q)))} />
               <span className="truncate">{tr(p.title)}</span>
             </label>
             <button type="button" className="btn-ghost h-8 px-2" disabled={i === 0} onClick={() => move(i, -1)} aria-label={tr('Move "{title}" up', { title: tr(p.title) })}><Icon name="up" /></button>

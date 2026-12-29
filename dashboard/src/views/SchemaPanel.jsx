@@ -82,23 +82,23 @@ function Schemas({ files, models }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <section className={`card p-3 ${bad ? 'border-rose-900/50 bg-rose-950/10' : integrity?.checked ? 'border-emerald-900/40' : ''}`}>
+      <section className={`card p-3 ${bad ? 'border-bad bg-bad-soft' : integrity?.checked ? 'border-good' : ''}`}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-60" role="status">
-            <h3 className="text-[13px] font-semibold text-white">
+            <h3 className="text-lead font-semibold text-white">
               {!integrity ? tr('Does the database match the code?')
                 : !integrity.checked ? tr('It could not be checked')
                   : bad ? tr('The database does not have everything the code asks for')
                     : tr('The database has everything the code asks for')}
             </h3>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-0.5 text-note text-slate-500">
               {!integrity
                 ? tr('{n} models in {m} files. The same check runs after every commit.', { n: models, m: files.length })
                 : integrity.checked
                   ? tr('{n} models compared with the running database.', { n: integrity.models })
                   : say(integrity.reason)}
             </p>
-            {integrity?.database && <p className="font-mono text-[11px] text-slate-500">{integrity.container} · {integrity.database}</p>}
+            {integrity?.database && <p className="font-mono text-note text-slate-500">{integrity.container} · {integrity.database}</p>}
           </div>
           <button type="button" onClick={check} disabled={checking} className="btn-ghost" title={tr('It only reads: nothing in the database changes.')}>
             {checking ? <Spinner /> : <Icon name="search" />} {tr('Check now')}
@@ -106,7 +106,7 @@ function Schemas({ files, models }) {
         </div>
 
         {errors.length > 0 && (
-          <ul className="mt-2 space-y-1.5 border-t border-ink-800 pt-2 text-[11px]">
+          <ul className="mt-2 space-y-2 border-t border-ink-800 pt-2 text-note">
             {errors.map((d) => (
               <li key={`${d.file}-${d.model}`} className="text-slate-400">
                 {tr('{model} uses {fields}, and the table {table} does not have it. Every read of this model fails.', { model: d.model, fields: d.fields.join(', '), table: d.table })}
@@ -116,7 +116,7 @@ function Schemas({ files, models }) {
           </ul>
         )}
         {absent.length > 0 && (
-          <p className="mt-2 border-t border-ink-800 pt-2 text-[11px] text-slate-500">
+          <p className="mt-2 border-t border-ink-800 pt-2 text-note text-slate-500">
             {tr('Without a table in this database: {models}. It is normal for views and for models that live in another database.', { models: absent.map((d) => d.model).join(', ') })}
           </p>
         )}
@@ -128,11 +128,11 @@ function Schemas({ files, models }) {
             {files.map((f) => (
               <li key={f.path}>
                 <button type="button" aria-pressed={f.path === openFile} title={f.path} onClick={() => setOpenFile(f.path === openFile ? null : f.path)} className={`w-full rounded-lg px-2 py-1.5 text-left transition-colors ${f.path === openFile ? 'bg-ink-800' : 'hover:bg-ink-800/60'}`}>
-                  <span className="flex items-center gap-1.5 text-[12px] text-slate-200">
-                    {errors.some((d) => d.file === f.path) && <span className="text-rose-400"><Icon name="alert" label={tr('does not match')} /></span>}
+                  <span className="flex items-center gap-2 text-body text-slate-200">
+                    {errors.some((d) => d.file === f.path) && <span className="text-bad"><Icon name="alert" label={tr('does not match')} /></span>}
                     <span className="truncate">{schemaLabel(f.path)}</span>
                   </span>
-                  <span className="block text-[11px] text-slate-500">{f.models.length === 1 ? tr('1 model') : tr('{n} models', { n: f.models.length })}</span>
+                  <span className="block text-note text-slate-500">{f.models.length === 1 ? tr('1 model') : tr('{n} models', { n: f.models.length })}</span>
                 </button>
               </li>
             ))}
@@ -149,9 +149,9 @@ function Schemas({ files, models }) {
 function Source({ file, errors }) {
   return (
     <>
-      <h3 className="truncate border-b border-ink-800 px-3 py-2 font-mono text-[11px] text-slate-300" title={file.path}>{file.path}</h3>
+      <h3 className="truncate border-b border-ink-800 px-3 py-2 font-mono text-note text-slate-300" title={file.path}>{file.path}</h3>
       <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label={file.path}>
-        <table className="w-full text-[11px]">
+        <table className="w-full text-note">
           <tbody>
             {file.models.map((m) => {
               const missing = new Set(errors.filter((d) => d.model === m.model).flatMap((d) => d.fields));
@@ -164,7 +164,7 @@ function Source({ file, errors }) {
                   <td className="px-3 py-1.5">
                     <div className="flex flex-wrap gap-1">
                       {m.fields.map((f) => (
-                        <span key={f.field} className={`rounded px-1.5 py-0.5 font-mono ${missing.has(f.column) ? 'bg-rose-500/20 text-rose-300' : 'bg-ink-800 text-slate-400'}`} title={[f.type, f.optional && tr('optional'), f.column !== f.field && tr('column {name}', { name: f.column })].filter(Boolean).join(' · ')}>{f.field}</span>
+                        <span key={f.field} className={`rounded px-1.5 py-0.5 font-mono ${missing.has(f.column) ? 'bg-bad-soft text-bad' : 'bg-ink-800 text-slate-400'}`} title={[f.type, f.optional && tr('optional'), f.column !== f.field && tr('column {name}', { name: f.column })].filter(Boolean).join(' · ')}>{f.field}</span>
                       ))}
                       {!m.fields.length && <span className="text-slate-500">{tr('no simple fields')}</span>}
                     </div>
@@ -174,7 +174,7 @@ function Source({ file, errors }) {
             })}
           </tbody>
         </table>
-        <pre className="whitespace-pre-wrap break-words bg-ink-950/60 p-3 font-mono text-[11px] leading-relaxed text-slate-500">{file.source}</pre>
+        <pre className="whitespace-pre-wrap break-words bg-ink-950/60 p-3 font-mono text-note leading-relaxed text-slate-500">{file.source}</pre>
       </div>
     </>
   );

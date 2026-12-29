@@ -27,12 +27,12 @@ export default function TopBarInfo({ onNavigate }) {
   }
 
   return (
-    <div className="hidden items-center gap-1.5 xl:flex">
+    <div className="hidden items-center gap-2 xl:flex">
       {eff && (
         <button
           type="button"
           onClick={() => onNavigate('models')}
-          className="flex items-center gap-1.5 rounded-lg border border-ink-800 px-2 py-1 text-[11px] text-slate-400 hover:border-ink-700 hover:text-slate-200"
+          className="flex items-center gap-2 rounded-lg border border-ink-800 px-2 py-1 text-note text-slate-400 hover:border-ink-700 hover:text-slate-200"
           title={`${tr('Implement')}: ${eff.roles?.implement?.model}\n${tr('Review')}: ${eff.roles?.review?.model}\n${tr('Plan')}: ${eff.roles?.plan?.model}\n${tr('Embeddings')}: ${eff.embed?.model || tr('off')}`}
         >
           <span className="text-slate-600"><Icon name="model" /></span>
@@ -44,8 +44,8 @@ export default function TopBarInfo({ onNavigate }) {
         <button
           type="button"
           onClick={() => onNavigate('scope')}
-          className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
-            scope?.scope?.enforce ? 'border-ink-800 text-slate-400 hover:text-slate-200' : 'border-amber-800/50 bg-amber-500/10 text-amber-300'
+          className={`flex items-center gap-2 rounded-lg border px-2 py-1 text-note ${
+            scope?.scope?.enforce ? 'border-ink-800 text-slate-400 hover:text-slate-200' : 'border-warn bg-warn-soft text-warn'
           }`}
           title={scope?.scope?.enforce
             ? tr('The planner must respect this mix of work')

@@ -71,10 +71,10 @@ function Form({ data, onSaved }) {
                 <button type="button" className="btn-ghost" aria-label={name ? tr('Remove the limit for {name}', { name }) : tr('Remove this limit')} onClick={() => form.set({ rows: rows.filter((x) => x.id !== r.id) })}><Icon name="trash" /></button>
               </div>
               {now && (
-                <p className={`text-[11px] ${now.reached ? 'text-rose-300' : 'text-slate-500'}`}>
+                <p className={`text-note ${now.reached ? 'text-bad' : 'text-slate-500'}`}>
                   {now.reached && <><Icon name="alert" /> {tr('Reached.')} </>}
                   {tr('Used so far: {n} tokens', { n: count(now.used.tokens) })}{data.anyPrice && <> · {money(now.used.cost, data.currency)}</>}
-                  {data.anyPrice && r.cost !== '' && now.used.unpriced > 0 && <span className="text-amber-300"> {now.used.unpriced === 1 ? tr('1 call has no price: its cost is not included.') : tr('{n} calls have no price: their cost is not included.', { n: now.used.unpriced })}</span>}
+                  {data.anyPrice && r.cost !== '' && now.used.unpriced > 0 && <span className="text-warn"> {now.used.unpriced === 1 ? tr('1 call has no price: its cost is not included.') : tr('{n} calls have no price: their cost is not included.', { n: now.used.unpriced })}</span>}
                 </p>
               )}
             </li>
@@ -82,7 +82,7 @@ function Form({ data, onSaved }) {
         })}
       </ul>
       {!data.anyPrice && rows.some((r) => r.cost !== '') && <Note tone="warn" role="status">{tr('No model has a price yet, so a limit in money stops nothing. The prices are in the rules, under Costs.')}</Note>}
-      {twice && <p role="alert" className="text-[12px] text-amber-300">{tr('Two limits are for the same one and the same period: keep one.')}</p>}
+      {twice && <p role="alert" className="text-body text-warn">{tr('Two limits are for the same one and the same period: keep one.')}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-ghost" onClick={() => form.set({ rows: [...rows, { id: `new-${++fresh}`, of: 'person', who: '', period: 'month', tokens: '', cost: '' }] })}><Icon name="plus" /> {tr('Add a limit')}</button>
         <SaveButton busy={!!busy} dirty={form.dirty} disabled={!complete || twice} />
@@ -98,10 +98,10 @@ function WhoUsed({ data }) {
   return (
     <div className="space-y-2 border-t border-ink-800 pt-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h4 className="text-[13px] font-medium text-slate-200">{tr('Who used what')}</h4>
+        <h4 className="text-lead font-medium text-slate-200">{tr('Who used what')}</h4>
         <Chips label={tr('Period')} value={period} onChange={setPeriod} options={[{ id: 'day', label: tr('Today') }, { id: 'month', label: tr('This month') }]} />
       </div>
-      {!rows.length ? <p className="text-[12px] text-slate-500">{tr('Nothing was used yet.')}</p> : (
+      {!rows.length ? <p className="text-body text-slate-500">{tr('Nothing was used yet.')}</p> : (
         <div className="overflow-x-auto">
           <table className="table">
             <thead><tr><th scope="col">{tr('Who')}</th><th scope="col" className="num">{tr('Calls')}</th><th scope="col" className="num">{tr('Tokens')}</th>{data.anyPrice && <th scope="col" className="num">{tr('Cost')}</th>}</tr></thead>

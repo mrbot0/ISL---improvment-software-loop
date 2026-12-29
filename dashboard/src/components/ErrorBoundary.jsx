@@ -41,16 +41,16 @@ export class ErrorBoundary extends Component {
       return (
         <div className="grid h-full place-items-center p-8 text-center" role="alert">
           <div className="max-w-md">
-            <div className="text-3xl">{stale ? <Icon name="restart" /> : <Icon name="alert" />}</div>
-            <div className="mt-2 text-[14px] font-semibold text-white">
+            <div className="text-display">{stale ? <Icon name="restart" /> : <Icon name="alert" />}</div>
+            <div className="mt-2 text-lead font-semibold text-white">
               {stale ? tr('This page is from an older version') : tr('This page ran into an error')}
             </div>
-            <p className="mt-1 break-words text-[12px] text-slate-500">
+            <p className="mt-1 break-words text-body text-slate-500">
               {stale
                 ? tr('ISL was updated while this tab was open. Reload to get the new version: nothing is lost.')
                 : tr('The rest of ISL keeps working. If it happens again, this is what went wrong:')}
             </p>
-            {!stale && <p className="mt-1 break-words font-mono text-[11px] text-slate-400">{String(this.state.error?.message || this.state.error).slice(0, 240)}</p>}
+            {!stale && <p className="mt-1 break-words font-mono text-note text-slate-400">{String(this.state.error?.message || this.state.error).slice(0, 240)}</p>}
             <button type="button" onClick={this.reset} className="btn-primary mt-4">
               {stale ? tr('Reload the page') : tr('Reload view')}
             </button>

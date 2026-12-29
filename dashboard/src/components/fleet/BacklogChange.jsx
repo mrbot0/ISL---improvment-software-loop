@@ -23,7 +23,7 @@ export default function BacklogChange({ count, areas, onChange, onClose }) {
     if (done) onClose();
   };
   return (
-    <form onSubmit={submit} aria-label={tr('Change the chosen entries')} className="flex flex-wrap items-end gap-3 border-b border-ink-800 bg-ink-800/40 px-4 py-3 text-[12px] text-slate-400">
+    <form onSubmit={submit} aria-label={tr('Change the chosen entries')} className="flex flex-wrap items-end gap-3 border-b border-ink-800 bg-ink-800/40 px-4 py-3 text-body text-slate-400">
       <span role="status" className="self-center text-slate-200">{count === 1 ? tr('1 chosen') : tr('{n} chosen', { n: count })}</span>
       <label>{tr('Priority')}<input type="number" min="1" max="100" className="input mt-1 w-20" value={form.priority} onChange={set('priority')} /></label>
       <label>{tr('Part of the project')}<input className="input mt-1 w-40" list={list} maxLength={60} value={form.area} onChange={set('area')} /></label>

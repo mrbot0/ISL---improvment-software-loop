@@ -155,7 +155,7 @@ export function QualityGates({ toast, canWrite = true }) {
             <div className="grid gap-3 sm:grid-cols-2">
               {SWITCHES.map(([k, label, hint]) => <Check key={k} label={tr(label)} hint={tr(hint)} checked={form.value[k]} disabled={!canWrite} onChange={(on) => form.set({ [k]: on })} />)}
             </div>
-            <p className="text-[11px] text-slate-500">{tr('A change after which the application no longer starts is always undone: this cannot be switched off.')}</p>
+            <p className="text-note text-slate-500">{tr('A change after which the application no longer starts is always undone: this cannot be switched off.')}</p>
             {canWrite && <SaveButton busy={busy} dirty={form.dirty} disabled={form.value.minScore === ''} onClick={save} />}
           </>
         )}

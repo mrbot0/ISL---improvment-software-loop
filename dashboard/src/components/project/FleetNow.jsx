@@ -1,10 +1,10 @@
 import { t as tr } from '../../i18n.js';
-import { CardHead } from '../ui.jsx';
+import { CardHead, Pill } from '../ui.jsx';
 
 const TASKS = {
-  done: { label: 'Done', pill: 'bg-emerald-500/15 text-emerald-300' },
-  running: { label: 'Running', pill: 'bg-sky-500/15 text-sky-300' },
-  failed: { label: 'did not work', pill: 'bg-rose-500/15 text-rose-300' },
+  done: { label: 'Done', tone: 'good' },
+  running: { label: 'Running', tone: 'info' },
+  failed: { label: 'did not work', tone: 'bad' },
 };
 
 /** What each agent is told about the others before it starts: who is doing what, and what has just landed. */
@@ -24,18 +24,18 @@ export default function FleetNow({ snapshot: s }) {
         <div>
           <h4 className="stat-label">{run?.live ? tr('Run in progress') : tr('Last run')}</h4>
           {run?.title
-            ? <p className="mt-0.5 break-words text-[12px] text-slate-300"><span className="tabular-nums text-slate-500">#{run.id}</span> {run.title} <span className={`pill ${run.live ? 'bg-sky-500/15 text-sky-300' : 'bg-ink-800 text-slate-400'}`}>{run.live ? tr('Running') : tr((run.status || '').replace('_', ' '))}</span></p>
-            : <p className="mt-0.5 text-[12px] text-slate-400">{tr('No run has a plan yet.')}</p>}
+            ? <p className="mt-0.5 break-words text-body text-slate-300"><span className="tabular-nums text-slate-500">#{run.id}</span> {run.title} <Pill tone={run.live ? 'info' : 'quiet'}>{run.live ? tr('Running') : tr((run.status || '').replace('_', ' '))}</Pill></p>
+            : <p className="mt-0.5 text-body text-slate-400">{tr('No run has a plan yet.')}</p>}
         </div>
         {tasks.length > 0 && (
           <div>
             <h4 className="stat-label">{tr('Who did what')}</h4>
             <ul className="mt-1 space-y-1">
               {tasks.slice(0, 8).map((t, i) => (
-                <li key={i} className="flex items-start gap-2 text-[12px]">
+                <li key={i} className="flex items-start gap-2 text-body">
                   <span className="min-w-0 flex-1 break-words text-slate-300">{t.title}</span>
-                  {t.agent && <span className="text-[11px] text-slate-500">{t.agent}</span>}
-                  <span className={`pill ${TASKS[t.status]?.pill || 'bg-ink-800 text-slate-400'}`}>{TASKS[t.status] ? tr(TASKS[t.status].label) : tr('waiting its turn')}</span>
+                  {t.agent && <span className="text-note text-slate-500">{t.agent}</span>}
+                  <Pill tone={TASKS[t.status]?.tone || 'quiet'}>{TASKS[t.status] ? tr(TASKS[t.status].label) : tr('waiting its turn')}</Pill>
                 </li>
               ))}
             </ul>
@@ -45,7 +45,7 @@ export default function FleetNow({ snapshot: s }) {
           <div>
             <h4 className="stat-label">{tr('Landed changes')}</h4>
             <ul className="mt-1 space-y-1">
-              {s.recentlyLanded.map((c, i) => <li key={i} className="flex gap-2 text-[12px]"><code className="font-mono text-[11px] text-slate-500">{String(c.sha).slice(0, 8)}</code><span className="min-w-0 flex-1 break-words text-slate-300">{c.title}</span></li>)}
+              {s.recentlyLanded.map((c, i) => <li key={i} className="flex gap-2 text-body"><code className="font-mono text-note text-slate-500">{String(c.sha).slice(0, 8)}</code><span className="min-w-0 flex-1 break-words text-slate-300">{c.title}</span></li>)}
             </ul>
           </div>
         )}
@@ -57,6 +57,6 @@ export default function FleetNow({ snapshot: s }) {
 const Figure = ({ label, value }) => (
   <div className="rounded-lg border border-ink-800 bg-ink-950/40 p-2.5">
     <dt className="stat-label">{label}</dt>
-    <dd className="mt-0.5 text-lg font-semibold tabular-nums text-white">{value}</dd>
+    <dd className="mt-0.5 text-title font-semibold tabular-nums text-white">{value}</dd>
   </div>
 );

@@ -12,5 +12,5 @@ export const keptHint = (has, inVault) => {
 export default function VaultHint() {
   const { data } = useResource('vault', api.vault);
   if (!data?.usable) return null;
-  return <p className="text-[12px] text-slate-500">{tr('It can stay in the vault of the company: write where it is there, like {example}, instead of the secret.', { example: 'vault:team/github#token' })}</p>;
+  return <p className="text-body text-slate-500">{tr('It can stay in the vault of the company: write where it is there, like {example}, instead of the secret.', { example: 'vault:team/github#token' })}</p>;
 }

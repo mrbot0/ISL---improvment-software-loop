@@ -29,14 +29,14 @@ export default function CrossProject({ toast }) {
   return (
     <section className="card">
       <div className="px-4 py-3">
-        <h3 className="text-[13px] font-medium text-slate-200">{tr('Share with your other projects')}</h3>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr('What proved useful in one project can help another built with the same technologies. Nothing is copied until you ask.')}</p>
+        <h3 className="text-lead font-medium text-slate-200">{tr('Share with your other projects')}</h3>
+        <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr('What proved useful in one project can help another built with the same technologies. Nothing is copied until you ask.')}</p>
       </div>
       <Resource {...res} rows={2} isEmpty={(d) => !d?.pairs?.length} empty={tr('Nothing to share yet. A lesson must have been useful at least twice.')}>
         {(d) => (
           <ul className="divide-y divide-ink-800 border-t border-ink-800">
             {d.pairs.map((p) => (
-              <li key={`${p.from}:${p.to}`} className="flex flex-wrap items-start gap-3 px-4 py-3 text-[12px]">
+              <li key={`${p.from}:${p.to}`} className="flex flex-wrap items-start gap-3 px-4 py-3 text-body">
                 <div className="min-w-0 flex-1 basis-60">
                   <h4 className="font-medium text-slate-200">{p.fromName} → {p.toName}</h4>
                   <p className="text-slate-500">{tr('{n}% of the technologies in common', { n: p.similarity })}</p>

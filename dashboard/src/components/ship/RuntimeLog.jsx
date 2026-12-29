@@ -12,7 +12,7 @@ const LENGTHS = [200, 500, 1000];
 function Lines({ label, last, children }) {
   const box = useRef(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [last]);
-  return <div ref={box} tabIndex={0} role="region" aria-label={label} className="min-h-0 flex-1 overflow-auto bg-ink-950/60 p-2 font-mono text-[11px] leading-relaxed">{children}</div>;
+  return <div ref={box} tabIndex={0} role="region" aria-label={label} className="min-h-0 flex-1 overflow-auto bg-ink-950/60 p-2 font-mono text-note leading-relaxed">{children}</div>;
 }
 
 /** What the whole app is writing. */
@@ -21,13 +21,13 @@ export function AppLog({ lines = [], repairs = 0 }) {
   return (
     <div className="card flex h-full min-h-[320px] flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <h3 className="flex-1 text-[12px] font-medium text-slate-200">{label}</h3>
-        {repairs > 0 && <span className="text-[11px] text-amber-400">{tr('repair attempts: {n} of 3', { n: repairs })}</span>}
+        <h3 className="flex-1 text-body font-medium text-slate-200">{label}</h3>
+        {repairs > 0 && <span className="text-note text-warn">{tr('repair attempts: {n} of 3', { n: repairs })}</span>}
       </div>
       <Lines label={label} last={lines[lines.length - 1]?.ts}>
         {lines.length === 0 && <p className="grid h-full place-items-center text-slate-500">{tr('Nothing yet. Start the app to see what it writes.')}</p>}
         {lines.map((l, i) => (
-          <div key={i} className={`whitespace-pre-wrap break-words px-1 ${l.level === 'error' ? 'text-rose-300' : 'text-slate-400'}`}>
+          <div key={i} className={`whitespace-pre-wrap break-words px-1 ${l.level === 'error' ? 'text-bad' : 'text-slate-400'}`}>
             <span className="mr-2 text-slate-600">{new Date(l.ts).toLocaleTimeString(getLocale(), { hour12: false })}</span>{l.line}
           </div>
         ))}
@@ -46,8 +46,8 @@ export function ServiceLog({ name, onClose }) {
   return (
     <div className="card flex h-full min-h-[320px] flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <h3 className="min-w-0 flex-1 truncate text-[12px] font-medium text-slate-200">{label}</h3>
-        <select aria-label={tr('How many lines')} value={length} onChange={(e) => setLength(Number(e.target.value))} className="input w-auto py-1 text-[11px]">
+        <h3 className="min-w-0 flex-1 truncate text-body font-medium text-slate-200">{label}</h3>
+        <select aria-label={tr('How many lines')} value={length} onChange={(e) => setLength(Number(e.target.value))} className="input w-auto py-1 text-note">
           {LENGTHS.map((n) => <option key={n} value={n}>{tr('last {n} lines', { n })}</option>)}
         </select>
         <button type="button" className="btn-ghost" onClick={() => { setReading(true); res.refetch(); }} disabled={reading}>{reading ? <Spinner /> : <Icon name="refresh" />} {tr('Read again')}</button>
@@ -56,7 +56,7 @@ export function ServiceLog({ name, onClose }) {
       <Resource {...res} isEmpty={(d) => d?.ok !== false && !d?.output?.trim()} emptyTitle={tr('This service has written nothing')}>
         {(d) => (
           <Lines label={label} last={d.output}>
-            {d.ok === false && <p className="mb-2 font-sans text-amber-300">{tr('The log could not be read:')}</p>}
+            {d.ok === false && <p className="mb-2 font-sans text-warn">{tr('The log could not be read:')}</p>}
             <pre className="whitespace-pre-wrap break-words text-slate-400">{d.output}</pre>
           </Lines>
         )}

@@ -9,7 +9,7 @@ import { Resource } from '../Resource.jsx';
 import RoleUntil, { untilWords } from '../RoleUntil.jsx';
 import { SessionList } from '../Sessions.jsx';
 import { useToast } from '../Toast.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { ago, Pill, Spinner } from '../ui.jsx';
 import { useDraft } from '../rules/hooks.js';
 import { Check, Field, Note, Panel } from '../rules/parts.jsx';
 import PasswordDialog from './PasswordDialog.jsx';
@@ -76,18 +76,18 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
               )}
               <section className="card flex flex-wrap items-start gap-x-4 gap-y-3 p-4">
                 <div className="min-w-0 flex-1 basis-60">
-                  <h3 className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-white">
+                  <h3 className="flex flex-wrap items-center gap-2 text-head font-semibold text-white">
                     <span className="break-all">{u.name || u.email}</span>
-                    <span className={`pill ${(USER_STATUS[u.status] || USER_STATUS.disabled).pill}`}>{word(USER_STATUS, u.status)}</span>
-                    {self && <span className="text-[11px] font-normal text-slate-500">{tr('you')}</span>}
+                    <Pill tone={(USER_STATUS[u.status] || USER_STATUS.disabled).tone}>{word(USER_STATUS, u.status)}</Pill>
+                    {self && <span className="text-note font-normal text-slate-500">{tr('you')}</span>}
                   </h3>
-                  <p className="mt-0.5 text-[12px] text-slate-500">
+                  <p className="mt-0.5 text-body text-slate-500">
                     {[u.name && u.email, u.lastLogin ? tr('last signed in {time}', { time: ago(u.lastLogin) }) : tr('never signed in'), u.secondFactor ? tr('second factor on') : tr('no second factor')].filter(Boolean).join(' · ')}
                   </p>
-                  {u.status === 'pending' && !(u.invitedUntil > Date.now()) && <p className="text-[12px] text-amber-300">{tr('the code is no longer good')}</p>}
+                  {u.status === 'pending' && !(u.invitedUntil > Date.now()) && <p className="text-body text-warn">{tr('the code is no longer good')}</p>}
                 </div>
                 {d.may.change && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {u.status === 'disabled' ? <button type="button" disabled={off} onClick={() => change('status', () => api.updateUser(u.id, { status: 'active' }))} className="btn-primary">{tr('Give access again')}</button> : (
                       <>
                         {/* Not for a suspended account: a new password alone does not give access back. */}
@@ -115,16 +115,16 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
                   title={tr('Where they are signed in')}
                   action={d.may.change && d.sessions.length > 1 && <button type="button" className="btn-ghost" disabled={off} onClick={() => change('sessions', () => api.revokeUserSessions(u.id), tr('Signed out everywhere'))}>{tr('Sign out everywhere')}</button>}
                 >
-                  {d.sessions.length ? <SessionList sessions={d.sessions} busy={off} onEnd={d.may.change ? (s) => change('session', () => api.endPersonSession(u.id, s.id), tr('Signed out there')) : null} /> : <p className="text-[12px] text-slate-500">{tr('Nowhere now.')}</p>}
+                  {d.sessions.length ? <SessionList sessions={d.sessions} busy={off} onEnd={d.may.change ? (s) => change('session', () => api.endPersonSession(u.id, s.id), tr('Signed out there')) : null} /> : <p className="text-body text-slate-500">{tr('Nowhere now.')}</p>}
                 </Panel>
                 <Panel title={tr('Keys for scripts')}>
-                  {!d.keys.length && <p className="text-[12px] text-slate-500">{tr('No key yet')}</p>}
+                  {!d.keys.length && <p className="text-body text-slate-500">{tr('No key yet')}</p>}
                   <ul className="divide-y divide-ink-800">
                     {d.keys.map((k) => (
-                      <li key={k.id} className="flex items-center gap-3 py-2 text-[12px]">
+                      <li key={k.id} className="flex items-center gap-3 py-2 text-body">
                         <span className="min-w-0 flex-1">
-                          <span className="text-slate-200">{k.name} <span className="font-mono text-[11px] text-slate-500">…{k.endsWith}</span></span>
-                          <span className="block text-[11px] text-slate-500">{k.expired ? tr('ended {when}', { when: ago(k.expiresAt) }) : untilWords(k.expiresAt)} · {k.usedAt ? tr('last used {when}', { when: ago(k.usedAt) }) : tr('never used')}</span>
+                          <span className="text-slate-200">{k.name} <span className="font-mono text-note text-slate-500">…{k.endsWith}</span></span>
+                          <span className="block text-note text-slate-500">{k.expired ? tr('ended {when}', { when: ago(k.expiresAt) }) : untilWords(k.expiresAt)} · {k.usedAt ? tr('last used {when}', { when: ago(k.usedAt) }) : tr('never used')}</span>
                         </span>
                         {d.may.change && <button type="button" className="btn-ghost" disabled={off} onClick={() => change('key', () => api.removePersonKey(u.id, k.id), tr('Key removed: whatever used it no longer gets in'))} aria-label={tr('Remove the key {name}', { name: k.name })}><Icon name="trash" /></button>}
                       </li>
@@ -133,10 +133,10 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
                 </Panel>
               </div>
               <Panel title={tr('What they did last')}>
-                {!d.activity.length && <p className="text-[12px] text-slate-500">{tr('Nothing recorded yet')}</p>}
+                {!d.activity.length && <p className="text-body text-slate-500">{tr('Nothing recorded yet')}</p>}
                 <ul className="max-h-64 divide-y divide-ink-800 overflow-y-auto" tabIndex={d.activity.length ? 0 : undefined} aria-label={tr('What they did last')}>
                   {d.activity.map((a) => (
-                    <li key={a.id} className="flex flex-wrap items-baseline gap-x-3 py-1.5 text-[11px]">
+                    <li key={a.id} className="flex flex-wrap items-baseline gap-x-3 py-1.5 text-note">
                       <span className="w-24 shrink-0 text-slate-500" title={new Date(a.ts).toLocaleString(getLocale())}>{ago(a.ts)}</span>
                       <span className="font-mono text-slate-300">{a.action}</span>
                       <span className="min-w-0 break-all text-slate-500">{a.target}</span>
@@ -182,8 +182,8 @@ function Account({ data, lastAdmin, busy, onSave }) {
         </div>
         {value.role !== 'admin' && (
           <fieldset className="space-y-2">
-            <legend className="mb-2 text-[12px] text-slate-400">{tr('Also looks after')}</legend>
-            <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+            <legend className="mb-2 text-body text-slate-400">{tr('Also looks after')}</legend>
+            <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
               {Object.entries(RIGHTS).map(([id, [label, hint]]) => (
                 <Check key={id} label={tr(label)} hint={tr(hint)} checked={value.rights.includes(id)} disabled={!may.change || !may.rights.includes(id)} onChange={(on) => set({ rights: Object.keys(RIGHTS).filter((r) => (r === id ? on : value.rights.includes(r))) })} />
               ))}
@@ -205,13 +205,13 @@ function Belongs({ data, busy, onUntie }) {
   if (!groups.length && !company.length && !SOURCE[user.source]) return null;
   return (
     <Panel title={tr('In the company')}>
-      <dl className="grid gap-x-6 gap-y-3 text-[12px] sm:grid-cols-2">
+      <dl className="grid gap-x-6 gap-y-3 text-body sm:grid-cols-2">
         <div>
-          <dt className="text-[11px] text-slate-500">{tr('Groups')}</dt>
-          <dd className="mt-1 flex flex-wrap gap-1.5 text-slate-300">{groups.length ? groups.map((g) => <span key={g.id} className="pill bg-ink-800 text-slate-300">{g.name}</span>) : tr('none')}</dd>
+          <dt className="text-note text-slate-500">{tr('Groups')}</dt>
+          <dd className="mt-1 flex flex-wrap gap-2 text-slate-300">{groups.length ? groups.map((g) => <Pill key={g.id} asIs>{g.name}</Pill>) : tr('none')}</dd>
         </div>
         <div>
-          <dt className="text-[11px] text-slate-500">{tr('Account of the company')}</dt>
+          <dt className="text-note text-slate-500">{tr('Account of the company')}</dt>
           <dd className="mt-1 text-slate-300">
             {!company.length && (SOURCE[user.source] ? tr(SOURCE[user.source]) : tr('none'))}
             {company.map((c) => <span key={c.issuer} className="block">{hostOf(c.issuer)} <span className="text-slate-500">· {tr('since {date}', { date: new Date(c.linkedAt).toLocaleDateString(getLocale()) })}</span></span>)}
@@ -258,15 +258,15 @@ function Projects({ data, roles, busy, onGive }) {
   const [editing, setEditing] = useState(null);
   return (
     <Panel title={tr('In the projects')} subtitle={tr('A role given here is good for one project. Without one, people have the usual role of their kind of account.')}>
-      {!data.projects.length && <p className="text-[12px] text-slate-500">{tr('No project you can see.')}</p>}
+      {!data.projects.length && <p className="text-body text-slate-500">{tr('No project you can see.')}</p>}
       <ul className="divide-y divide-ink-800">
         {data.projects.map((p) => (
-          <li key={p.id} className="py-2 text-[12px]">
+          <li key={p.id} className="py-2 text-body">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="min-w-0 flex-1 basis-40">
                 <span className="font-medium text-slate-200">{p.name}</span>
-                {p.closed && <span className="pill ml-2 bg-ink-800 text-slate-400"><Icon name="lock" /> {tr('closed')}</span>}
-                <span className="block text-[11px] text-slate-500">{p.from === 'given' ? (p.until ? tr('given, {until}', { until: untilWords(p.until) }) : tr('given to this person')) : p.from === 'group' ? tr('from their groups: {names}', { names: (p.groups || []).join(', ') }) : tr(WHY[p.from])}</span>
+                {p.closed && <Pill icon="lock" className="ml-2">{tr('closed')}</Pill>}
+                <span className="block text-note text-slate-500">{p.from === 'given' ? (p.until ? tr('given, {until}', { until: untilWords(p.until) }) : tr('given to this person')) : p.from === 'group' ? tr('from their groups: {names}', { names: (p.groups || []).join(', ') }) : tr(WHY[p.from])}</span>
               </span>
               <span className={p.role ? 'text-slate-300' : 'text-slate-500'}>{roleName(p.role, p.roleName)}</span>
               {p.mayChange && editing !== p.id && <button type="button" className="btn-ghost" onClick={() => setEditing(p.id)} aria-label={tr('Change the role in {project}', { project: p.name })}>{tr('Change')}</button>}

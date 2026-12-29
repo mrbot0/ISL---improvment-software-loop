@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useFilter } from '../filters.js';
 import { invalidateResource, useResource } from '../hooks.js';
-import { Empty, Spinner, ago } from './ui.jsx';
+import { ago, Empty, Pill, Spinner } from './ui.jsx';
 import DiffViewer from './DiffViewer.jsx';
 import Chips from './runs/Chips.jsx';
 import { asEntry, asInstructions, useLineComments } from './lineComments.js';
@@ -103,14 +103,14 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
                 <button type="button" onClick={() => setSelected(item.id)} aria-current={item.id === selected || undefined} className={`block w-full px-3 py-2.5 text-left ${item.id === selected ? 'bg-ink-800/70' : 'hover:bg-ink-800/40'}`}>
                   <span className="flex items-center gap-2">
                     <Tag of={RISK} is={item.risk} />
-                    {isMine(item, user) && <span className="pill bg-amber-500/15 text-amber-300">{tr('yours')}</span>}
-                    {item.assignedTo && <span className={`pill min-w-0 truncate ${item.assignedTo === user?.id ? 'bg-sky-500/15 text-sky-300' : 'bg-slate-500/15 text-slate-300'}`}>{item.assignedTo === user?.id ? tr('for you') : tr('for {name}', { name: item.assignedName || '—' })}</span>}
-                    <span className="ml-auto text-[11px] text-slate-500">{ago(item.createdAt)}</span>
+                    {isMine(item, user) && <Pill tone="warn">{tr('yours')}</Pill>}
+                    {item.assignedTo && <Pill tone={item.assignedTo === user?.id ? 'info' : 'quiet'} className="min-w-0 truncate">{item.assignedTo === user?.id ? tr('for you') : tr('for {name}', { name: item.assignedName || '—' })}</Pill>}
+                    <span className="ml-auto text-note text-slate-500">{ago(item.createdAt)}</span>
                   </span>
-                  <span className="mt-1 line-clamp-2 text-[12px] font-medium text-slate-200">{item.title}</span>
-                  <span className="mt-0.5 line-clamp-2 text-[11px] text-slate-400">{reasons[0].text}{reasons.length > 1 && ` ${reasons.length === 2 ? tr('And 1 more reason.') : tr('And {n} more reasons.', { n: reasons.length - 1 })}`}</span>
-                  {item.assignedTo && item.dueAt && <span className={`mt-0.5 block text-[11px] ${item.dueAt <= Date.now() ? 'text-rose-300' : 'text-slate-500'}`}>{tr('To decide: {when}', { when: dueWords(item.dueAt) })}</span>}
-                  {refused[item.id] && <span className="mt-1 block text-[11px] text-rose-300"><Icon name="x" /> {refused[item.id]}</span>}
+                  <span className="mt-1 line-clamp-2 text-body font-medium text-slate-200">{item.title}</span>
+                  <span className="mt-0.5 line-clamp-2 text-note text-slate-400">{reasons[0].text}{reasons.length > 1 && ` ${reasons.length === 2 ? tr('And 1 more reason.') : tr('And {n} more reasons.', { n: reasons.length - 1 })}`}</span>
+                  {item.assignedTo && item.dueAt && <span className={`mt-0.5 block text-note ${item.dueAt <= Date.now() ? 'text-bad' : 'text-slate-500'}`}>{tr('To decide: {when}', { when: dueWords(item.dueAt) })}</span>}
+                  {refused[item.id] && <span className="mt-1 block text-note text-bad"><Icon name="x" /> {refused[item.id]}</span>}
                 </button>
               </li>
             );
@@ -121,7 +121,7 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
           <Change key={current.id} item={current} duty={duty} user={user} toast={toast} mine={isMine(current, user)} approved={iApproved(current, user)} refusal={refused[current.id]} busy={busy} onDecide={decide} note={notes[current.id] || ''} onNote={(text) => setNotes((all) => ({ ...all, [current.id]: text }))} />
         ) : (
           <div className="grid place-items-center gap-2 p-6 text-center" role="status">
-            <p className="text-[13px] text-slate-300">{tr('Somebody else decided the change you were reading.')}</p>
+            <p className="text-lead text-slate-300">{tr('Somebody else decided the change you were reading.')}</p>
             <button type="button" onClick={() => setSelected(waiting[0].id)} className="btn-primary">{tr('Go to the next one')}</button>
           </div>
         )}
@@ -137,45 +137,45 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
   const rules = item.policy?.matched || [];
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="space-y-2.5 border-b border-ink-800 px-4 py-3">
+      <div className="space-y-3 border-b border-ink-800 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <Tag of={RISK} is={item.risk} />
           <Tag of={TRUST} is={item.trustLevel} />
-          <span className="text-[11px] text-slate-500">
+          <span className="text-note text-slate-500">
             {[item.agent, nFiles(item.filesChanged ?? 0), `+${item.additions ?? 0}/−${item.deletions ?? 0}`].filter(Boolean).join(' · ')} {item.commitSha && <code className="font-mono">{item.commitSha.slice(0, 8)}</code>}
           </span>
         </div>
-        <h3 className="text-[14px] font-semibold text-white">{item.title}</h3>
+        <h3 className="text-lead font-semibold text-white">{item.title}</h3>
 
         <div>
-          <h4 className="text-[11px] text-slate-500">{tr('Why it is waiting')}</h4>
+          <h4 className="text-note text-slate-500">{tr('Why it is waiting')}</h4>
           <ul className="mt-0.5 space-y-1">
             {reasonsOf(item).map((r, i) => (
-              <li key={i} className="text-[12px] text-slate-300">{r.text}{r.detail && <span className="block break-words text-[11px] text-slate-500">{say(r.detail)}</span>}</li>
+              <li key={i} className="text-body text-slate-300">{r.text}{r.detail && <span className="block break-words text-note text-slate-500">{say(r.detail)}</span>}</li>
             ))}
           </ul>
-          {(item.policy?.blocked || item.manualRelease) && <p className="mt-1 text-[12px] text-rose-300">{tr('A rule keeps this change from ever being released on its own.')}</p>}
+          {(item.policy?.blocked || item.manualRelease) && <p className="mt-1 text-body text-bad">{tr('A rule keeps this change from ever being released on its own.')}</p>}
           {item.approvals?.required > 1 && (
-            <p className="mt-1 text-[12px] text-amber-300">
+            <p className="mt-1 text-body text-warn">
               {tr('Your rules ask for {n} approvals.', { n: item.approvals.required })} {item.approvals.missing === 1 ? tr('One is missing.') : tr('{n} are missing.', { n: item.approvals.missing })}
               {item.approvals.given.length > 0 && <> {tr('Approved so far by: {names}.', { names: item.approvals.given.map((g) => g.by).join(', ') })}</>}
             </p>
           )}
-          {rules.length > 0 && item.policy?.version != null && <p className="mt-1 text-[11px] text-slate-500">{tr('Version {n} of your rules', { n: item.policy.version })}</p>}
+          {rules.length > 0 && item.policy?.version != null && <p className="mt-1 text-note text-slate-500">{tr('Version {n} of your rules', { n: item.policy.version })}</p>}
         </div>
 
         <GivenTo item={item} duty={duty} user={user} toast={toast} />
 
-        {mine && !refused && <p className="rounded-lg border border-amber-900/50 bg-amber-950/30 px-2.5 py-1.5 text-[12px] text-amber-300">{tr('You started this change, so somebody else has to decide it.')}</p>}
-        {item.alone && started(item, user) && <p className="text-[12px] text-slate-400">{tr('You started this change. Nobody else can decide it in this project, so you may: the record will say that you did it alone.')}</p>}
-        {refused && <p role="alert" className="rounded-lg border border-rose-900/50 bg-rose-950/30 px-2.5 py-1.5 text-[12px] text-rose-300">{refused}</p>}
+        {mine && !refused && <p className="rounded-lg border border-warn bg-warn-soft px-2.5 py-1.5 text-body text-warn">{tr('You started this change, so somebody else has to decide it.')}</p>}
+        {item.alone && started(item, user) && <p className="text-body text-slate-400">{tr('You started this change. Nobody else can decide it in this project, so you may: the record will say that you did it alone.')}</p>}
+        {refused && <p role="alert" className="rounded-lg border border-bad bg-bad-soft px-2.5 py-1.5 text-body text-bad">{refused}</p>}
 
-        {approved && !refused && <p className="text-[12px] text-slate-400">{tr('You already approved it. The approvals still missing must come from other people.')}</p>}
+        {approved && !refused && <p className="text-body text-slate-400">{tr('You already approved it. The approvals still missing must come from other people.')}</p>}
 
         <label className="block">
-          <span className="mb-1 block text-[11px] font-medium text-slate-400">{tr('If you reject it, why? (optional)')}</span>
+          <span className="mb-1 block text-note font-medium text-slate-400">{tr('If you reject it, why? (optional)')}</span>
           <textarea className="input" rows={2} maxLength={1000} value={note} disabled={mine} onChange={(e) => onNote(e.target.value)} />
-          <span className="mt-1 block text-[11px] text-slate-500">{tr('The agent reads it before its next work, so say what to do instead.')}</span>
+          <span className="mt-1 block text-note text-slate-500">{tr('The agent reads it before its next work, so say what to do instead.')}</span>
         </label>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -184,11 +184,11 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
           {item.commitSha && <Preview commit={item.commitSha} />}
         </div>
         {comments.list.length > 0 && (
-          <p role="status" className="text-[12px] text-sky-300">
+          <p role="status" className="text-body text-info">
             {comments.list.length === 1 ? tr('1 comment on the lines.') : tr('{n} comments on the lines.', { n: comments.list.length })} {tr('If you reject the change, the agent reads them as the reason. If you approve it, they become an entry of the backlog.')}
           </p>
         )}
-        <p className="text-[11px] leading-relaxed text-slate-500">
+        <p className="text-note leading-relaxed text-slate-500">
           {tr('The change is already on the work branch. If you reject it, it is not released on its own and the agent learns to avoid it, but the code stays there until you undo it.')}
         </p>
       </div>

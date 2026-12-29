@@ -29,6 +29,13 @@ describe('ActivityFeed', () => {
     expect(screen.getByText(/Nothing yet/)).toBeInTheDocument();
   });
 
+  it('never says that an agent works with nothing', () => {
+    render(<ActivityFeed events={[at(1, { type: 'models.assigned', agent: 'tests', model: null }), at(2, { type: 'models.assigned', agent: 'docs', model: 'small:4b' })]} />);
+    expect(lines()[0]).toContain('docs now works with small:4b');
+    expect(lines()[1]).toContain('tests is back on the model set in Settings');
+    expect(document.body.textContent).not.toContain('null');
+  });
+
   it('shows the last few, and the rest on request', () => {
     render(<ActivityFeed events={Array.from({ length: 12 }, (_, i) => at(i, { type: 'iteration.started', iterationId: i }))} />);
     expect(lines()).toHaveLength(8);

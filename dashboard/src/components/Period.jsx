@@ -13,7 +13,7 @@ export const lastDays = (days) => tr('Last {n} days', { n: days });
 export default function Period({ today, onToday }) {
   const [days, setDays] = usePeriod();
   const button = (on, label, press) => (
-    <button key={label} type="button" aria-pressed={on} onClick={press} className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${on ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
+    <button key={label} type="button" aria-pressed={on} onClick={press} className={`rounded px-2.5 py-1 text-body transition-colors ${on ? 'bg-ink-700 font-medium text-white' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
   );
   return (
     <div role="group" aria-label={tr('Period')} className="flex flex-wrap rounded-lg border border-ink-700 p-0.5">

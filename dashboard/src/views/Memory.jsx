@@ -7,16 +7,16 @@ import CrossProject from '../components/fleet/CrossProject.jsx';
 import { useAgents } from '../components/fleet/useAgents.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
-import { Empty, PageHeader, ago } from '../components/ui.jsx';
+import { ago, Empty, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
 const KIND = {
-  lesson: { label: 'lesson', cls: 'bg-sky-500/15 text-sky-300' },
-  pitfall: { label: 'mistake to avoid', cls: 'bg-rose-500/15 text-rose-300' },
-  fix: { label: 'fix', cls: 'bg-emerald-500/15 text-emerald-300' },
-  pattern: { label: 'good pattern', cls: 'bg-violet-500/15 text-violet-300' },
-  insight: { label: 'observation', cls: 'bg-amber-500/15 text-amber-300' },
+  lesson: { label: 'lesson', tone: 'info' },
+  pitfall: { label: 'mistake to avoid', tone: 'bad' },
+  fix: { label: 'fix', tone: 'good' },
+  pattern: { label: 'good pattern', tone: 'info' },
+  insight: { label: 'observation', tone: 'warn' },
 };
 
 /** Who reads a memory, in words. */
@@ -54,7 +54,7 @@ export default function Memory({ toast }) {
   const chosen = scopes.includes(scope) ? scope : '';
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Memory')} subtitle={tr('What the fleet has learned from its mistakes and successes. The agents read it before every run.')}>
         <button type="button" className="btn-primary" aria-expanded={adding} onClick={() => setAdding((v) => !v)}><Icon name="plus" /> {tr('Teach something')}</button>
       </PageHeader>
@@ -69,9 +69,9 @@ export default function Memory({ toast }) {
             <section className="card">
               {scopes.length > 1 && (
                 <div className="border-b border-ink-800 px-4 py-3">
-                  <label className="flex items-center gap-2 text-[12px] text-slate-400">
+                  <label className="flex items-center gap-2 text-body text-slate-400">
                     {tr('Read by')}
-                    <select value={chosen} onChange={(e) => setScope(e.target.value)} className="input w-auto max-w-full py-1 text-[12px]">
+                    <select value={chosen} onChange={(e) => setScope(e.target.value)} className="input w-auto max-w-full py-1 text-body">
                       <option value="">{tr('anyone')} ({d.list.length})</option>
                       {scopes.map((s) => <option key={s} value={s}>{readers(s, nameOf)} ({d.list.filter((m) => m.scope === s).length})</option>)}
                     </select>
@@ -99,20 +99,20 @@ function Row({ memory: m, effect, who, onEdit, onPin, onDelete }) {
   return (
     <li className="flex flex-wrap items-start gap-3 px-4 py-3 sm:flex-nowrap">
       <div className="min-w-0 flex-1 basis-60">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-          <span className={`pill ${kind.cls}`}>{tr(kind.label)}</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-note text-slate-500">
+          <Pill tone={kind.tone}>{tr(kind.label)}</Pill>
           <span>{tr('read by {who}', { who })}</span>
           <span>{m.source === 'operator' ? tr('added by a person') : tr('learned by itself')}</span>
           {m.uses > 1 && <span>{tr('confirmed {n} times', { n: m.uses })}</span>}
           <span>{ago(m.updatedAt)}</span>
         </div>
-        <h3 className="mt-1 break-words text-[13px] font-medium text-slate-200">{say(m.title)}</h3>
-        {m.content && <p className="mt-0.5 break-words text-[12px] leading-relaxed text-slate-400">{say(m.content)}</p>}
+        <h3 className="mt-1 break-words text-lead font-medium text-slate-200">{say(m.title)}</h3>
+        {m.content && <p className="mt-0.5 break-words text-body leading-relaxed text-slate-400">{say(m.content)}</p>}
         {effect && <Effect effect={effect} />}
       </div>
-      <div className="flex gap-1.5">
+      <div className="flex gap-2">
         <button type="button" onClick={onEdit} className="btn-ghost" aria-label={tr('Correct: {title}', { title: m.title })} title={tr('Correct')}><Icon name="edit" /></button>
-        <button type="button" onClick={onPin} className={`btn-ghost ${m.pinned ? 'text-amber-300' : ''}`} aria-pressed={!!m.pinned} aria-label={tr('Always show it to the agents: {title}', { title: m.title })} title={tr('Always show it to the agents')}><Icon name="pin" /></button>
+        <button type="button" onClick={onPin} className={`btn-ghost ${m.pinned ? 'text-warn' : ''}`} aria-pressed={!!m.pinned} aria-label={tr('Always show it to the agents: {title}', { title: m.title })} title={tr('Always show it to the agents')}><Icon name="pin" /></button>
         <button type="button" onClick={onDelete} className="btn-ghost" aria-label={tr('Forget: {title}', { title: m.title })} title={tr('Forget')}><Icon name="trash" /></button>
       </div>
     </li>
@@ -122,10 +122,10 @@ function Row({ memory: m, effect, who, onEdit, onPin, onDelete }) {
 /** Whether the mistake a lesson is about has become rarer since it was taught. */
 function Effect({ effect: { verdict, before, after } }) {
   const pct = (side) => Math.round((side?.rate ?? 0) * 100);
-  if (verdict === 'learned') return <p className="mt-1 text-[12px] text-emerald-300">{tr('It worked: the mistake has not come back.')}</p>;
-  if (verdict === 'working') return <p className="mt-1 text-[12px] text-emerald-300">{tr('It is working: the mistake went from {before}% to {after}% of the runs.', { before: pct(before), after: pct(after) })}</p>;
-  if (verdict === 'too-early') return <p className="mt-1 text-[12px] text-slate-500">{tr('Too early to say whether it helps.')}</p>;
-  return <p className="mt-1 text-[12px] text-amber-300">{tr('It is not helping: the mistake is still in {after}% of the runs. Try to explain it better.', { after: pct(after) })}</p>;
+  if (verdict === 'learned') return <p className="mt-1 text-body text-good">{tr('It worked: the mistake has not come back.')}</p>;
+  if (verdict === 'working') return <p className="mt-1 text-body text-good">{tr('It is working: the mistake went from {before}% to {after}% of the runs.', { before: pct(before), after: pct(after) })}</p>;
+  if (verdict === 'too-early') return <p className="mt-1 text-body text-slate-500">{tr('Too early to say whether it helps.')}</p>;
+  return <p className="mt-1 text-body text-warn">{tr('It is not helping: the mistake is still in {after}% of the runs. Try to explain it better.', { after: pct(after) })}</p>;
 }
 
 /** Writing a memory, or correcting one that is there. */
@@ -142,8 +142,8 @@ function Teach({ agents, scopes, nameOf, memory = null, onAdd, onClose }) {
     if (done) onClose();
   };
   return (
-    <form onSubmit={submit} className={`space-y-3 p-4 text-[12px] text-slate-400 ${memory ? '' : 'card'}`}>
-      <h3 className="text-[13px] font-medium text-slate-200">{memory ? tr('Correct this memory') : tr('Teach something')}</h3>
+    <form onSubmit={submit} className={`space-y-3 p-4 text-body text-slate-400 ${memory ? '' : 'card'}`}>
+      <h3 className="text-lead font-medium text-slate-200">{memory ? tr('Correct this memory') : tr('Teach something')}</h3>
       {memory && memory.source !== 'operator' && <p>{tr('From now on these are your words: if the same thing happens again, the agents count it and do not rewrite it.')}</p>}
       <label className="block">
         {tr('What should they know?')}

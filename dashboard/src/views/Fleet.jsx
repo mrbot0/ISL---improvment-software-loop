@@ -61,9 +61,9 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Agents')} subtitle={tr('The specialists that improve your code. Open one to see how it is doing and what it may touch.')}>
-        {agents.length > 0 && <span className="text-[12px] text-slate-400">{tr('{n} of {m} take part in the work', { n: on, m: agents.length })}</span>}
+        {agents.length > 0 && <span className="text-body text-slate-400">{tr('{n} of {m} take part in the work', { n: on, m: agents.length })}</span>}
         <button type="button" className="btn-ghost" onClick={() => setAdding('plugin')}><Icon name="box" /> {tr('Agents of a plugin')}</button>
         <button type="button" className="btn-ghost" onClick={() => setAdding('one')}><Icon name="plus" /> {tr('New agent')}</button>
       </PageHeader>

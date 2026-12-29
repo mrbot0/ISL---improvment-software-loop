@@ -24,7 +24,7 @@ export function useTrial(text, enabled) {
 
 export function Trial({ trial, rules }) {
   const { answer: a, error, stale } = trial;
-  if (stale) return <p role="status" className="flex items-center gap-2 text-[12px] text-slate-500"><Spinner /> {tr('Trying the rules on the past changes…')}</p>;
+  if (stale) return <p role="status" className="flex items-center gap-2 text-body text-slate-500"><Spinner /> {tr('Trying the rules on the past changes…')}</p>;
   if (error) {
     return (
       <Note tone="bad" role="alert">
@@ -53,7 +53,7 @@ export function Trial({ trial, rules }) {
       {held.length > 0 && (
         <details>
           <summary className="cursor-pointer">{tr('Which ones')}</summary>
-          <ul className="mt-1 space-y-0.5">{held.slice(0, 20).map((r) => <li key={r.id} className="break-words">{r.title} <span className="text-slate-500">({r.matched.join(', ')})</span></li>)}</ul>
+          <ul className="mt-1 space-y-1">{held.slice(0, 20).map((r) => <li key={r.id} className="break-words">{r.title} <span className="text-slate-500">({r.matched.join(', ')})</span></li>)}</ul>
         </details>
       )}
     </Note>

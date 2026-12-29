@@ -40,7 +40,7 @@ const counted = (n, one, many) => (n > 0 ? (n === 1 ? tr(one) : tr(many, { n: nu
 export default function SinceLastVisit({ since, onNavigate }) {
   const res = useResource(`digest:since:${since}`, () => api.digestSince(since));
   return (
-    <Panel title={tr('Since your last visit')} note={when(since)} level={2} onOpen={() => onNavigate?.('digest')} openLabel={tr('Digest')}>
+    <Panel rank="quiet" title={tr('Since your last visit')} note={when(since)} level={2} onOpen={() => onNavigate?.('digest')} openLabel={tr('Digest')}>
       <Resource {...res} rows={2} isEmpty={(d) => !d?.counts}>
         {(d) => <Changes d={d} onNavigate={onNavigate} />}
       </Resource>
@@ -59,16 +59,16 @@ function Changes({ d, onNavigate }) {
     ['notifications', counted(arrived.warnings, '1 warning', '{n} warnings')],
     ['health', health?.delta ? tr('health {from} → {to}', { from: health.score - health.delta, to: health.score }) : null],
   ].filter(([, text]) => text);
-  if (!facts.length) return <p className="text-[12px] text-slate-400">{tr('Nothing has changed.')}</p>;
+  if (!facts.length) return <p className="text-body text-slate-400">{tr('Nothing has changed.')}</p>;
   return (
-    <div className="space-y-2.5 text-[12px]">
-      <ul className="flex flex-wrap gap-1.5">
+    <div className="space-y-3 text-body">
+      <ul className="flex flex-wrap gap-2">
         {facts.map(([to, text]) => <li key={to}><button type="button" onClick={() => onNavigate?.(to)} className="rounded-lg border border-ink-700 px-2.5 py-1 text-slate-200 transition-colors hover:bg-ink-800 hover:text-white">{text}</button></li>)}
       </ul>
       {d.highlights?.length > 0 && (
         <ul className="space-y-1">
           {d.highlights.slice(0, 4).map((h) => (
-            <li key={h.id}><button type="button" onClick={() => onNavigate?.(`iterations/${h.id}`)} className="max-w-full truncate text-left text-slate-400 hover:text-white"><span className="mr-1.5 font-mono text-[11px] text-slate-500">#{h.id}</span>{h.title}</button></li>
+            <li key={h.id}><button type="button" onClick={() => onNavigate?.(`iterations/${h.id}`)} className="max-w-full truncate text-left text-slate-400 hover:text-white"><span className="mr-1.5 font-mono text-note text-slate-500">#{h.id}</span>{h.title}</button></li>
           ))}
         </ul>
       )}

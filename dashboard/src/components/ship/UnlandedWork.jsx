@@ -56,8 +56,8 @@ export default function UnlandedWork({ base, onChanged }) {
   return (
     <section className="card p-4 sm:p-5">
       {confirmUI}
-      <h2 className="text-sm font-semibold text-white">{tr('Work that never reached {base}', { base })}</h2>
-      <p className="mt-1 text-[12px] text-slate-500">{tr('Changes that exist only on a work branch. You can read them, save them as a patch, or start again without losing them.')}</p>
+      <h2 className="text-lead font-semibold text-white">{tr('Work that never reached {base}', { base })}</h2>
+      <p className="mt-1 text-body text-slate-500">{tr('Changes that exist only on a work branch. You can read them, save them as a patch, or start again without losing them.')}</p>
       <div className="mt-3">
         <Resource {...res} isEmpty={(d) => !d} rows={2}>
           {(d) => (
@@ -82,12 +82,12 @@ export default function UnlandedWork({ base, onChanged }) {
 
 function Current({ state: d, base, busy, onRead, onAsk }) {
   const [all, setAll] = useState(false);
-  if (d.ok === false) return <p className="text-[12px] text-slate-400">{tr('There is no work branch yet: the first run creates it.')}</p>;
+  if (d.ok === false) return <p className="text-body text-slate-400">{tr('There is no work branch yet: the first run creates it.')}</p>;
   const files = d.files || [];
-  if (!files.length && !d.ahead) return <p className="text-[12px] text-slate-400">{tr('The work branch and {base} are the same. Nothing is missing.', { base })}</p>;
+  if (!files.length && !d.ahead) return <p className="text-body text-slate-400">{tr('The work branch and {base} are the same. Nothing is missing.', { base })}</p>;
   return (
     <>
-      <p className="text-[12px] text-slate-300">
+      <p className="text-body text-slate-300">
         {files.length === 0
           ? tr('Everything the work branch did is already on {base}.', { base })
           : files.length === 1 ? tr('1 file has work that is not on {base} yet.', { base }) : tr('{n} files have work that is not on {base} yet.', { n: files.length, base })}
@@ -114,7 +114,7 @@ function Preview({ preview: p, base, busy, onPark, onClose }) {
   return (
     <Note tone={files.length ? 'warn' : 'info'} role="status">
       <p className="font-medium">{tr('If you start again:')}</p>
-      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+      <ul className="mt-1 list-disc space-y-1 pl-4">
         <li>{p.commits === 1 ? tr('1 commit is set aside on a branch with today’s date.') : tr('{n} commits are set aside on a branch with today’s date.', { n: p.commits })}</li>
         <li>{tr('{branch} starts again from {base}.', { branch: p.wouldPark, base })}</li>
         <li>{tr('Nothing is deleted, and the files you are editing are not touched.')}</li>
@@ -133,10 +133,10 @@ function Parked({ items, reading, onRead }) {
   if (!items.length) return null;
   return (
     <div className="mt-4 border-t border-ink-800 pt-3">
-      <h3 className="text-[12px] font-medium text-slate-300">{tr('Set aside earlier')}</h3>
+      <h3 className="text-body font-medium text-slate-300">{tr('Set aside earlier')}</h3>
       <ul className="mt-1 divide-y divide-ink-800">
         {items.map((b) => (
-          <li key={b.branch} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[11px]">
+          <li key={b.branch} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-note">
             <span className="min-w-0 flex-1 basis-56">
               <code className="block break-all font-mono text-slate-300">{b.branch}</code>
               <span className="text-slate-500">

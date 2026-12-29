@@ -42,13 +42,13 @@ export default function Settings({ orchestrator, iteration, actions, theme, setT
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 pb-8">
+    <div className="page-narrow pb-8">
       <PageHeader title={tr('Settings')} subtitle={tr('Each group is saved by itself.')} />
       <Index unsaved={unsaved} />
       {GROUPS.map((g) => (
         <section key={g.id} id={`settings-${g.id}`} aria-labelledby={`settings-${g.id}-title`} className="card scroll-mt-4 p-4 sm:p-5">
-          <h3 id={`settings-${g.id}-title`} tabIndex={-1} className="text-[13px] font-semibold text-white focus:outline-none">{tr(g.title)}</h3>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{tr(g.text)}</p>
+          <h3 id={`settings-${g.id}-title`} tabIndex={-1} className="text-lead font-semibold text-white focus:outline-none">{tr(g.title)}</h3>
+          <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr(g.text)}</p>
           <div className="mt-4">{body[g.id]}</div>
         </section>
       ))}
@@ -63,11 +63,11 @@ function Index({ unsaved }) {
     document.getElementById(`settings-${id}-title`)?.focus({ preventScroll: true });
   };
   return (
-    <nav aria-label={tr('Groups of settings')} className="flex flex-wrap gap-1.5">
+    <nav aria-label={tr('Groups of settings')} className="flex flex-wrap gap-2">
       {GROUPS.map((g) => (
-        <button key={g.id} type="button" onClick={() => go(g.id)} className="rounded-lg border border-ink-700 px-2.5 py-1 text-[12px] text-slate-300 transition-colors hover:bg-ink-800 hover:text-white">
+        <button key={g.id} type="button" onClick={() => go(g.id)} className="rounded-lg border border-ink-700 px-2.5 py-1 text-body text-slate-300 transition-colors hover:bg-ink-800 hover:text-white">
           {tr(g.title)}
-          {unsaved[g.id] && <span className="ml-1.5 text-amber-300">· {tr('not saved')}</span>}
+          {unsaved[g.id] && <span className="ml-1.5 text-warn">· {tr('not saved')}</span>}
         </button>
       ))}
     </nav>
@@ -90,7 +90,7 @@ function Pace({ control, onSave, onDirty }) {
         <NumberField draft={draft} name="features" min={0} max={6} label={tr('Backlog items per run')} hint={tr('How many items each run takes from the backlog.')} />
       </div>
       {control?.workBranch && (
-        <p className="text-[12px] text-slate-500">
+        <p className="text-body text-slate-500">
           {tr('Accepted changes are saved on the branch {branch}. Your own branch is not touched.', { branch: control.workBranch })}
           {control.todayCount != null && <> {control.todayCount === 1 ? tr('1 run started today.') : tr('{n} runs started today.', { n: num(control.todayCount) })}</>}
         </p>
@@ -119,7 +119,7 @@ function Proposals({ fleet, onSave, onDirty }) {
           )}
         </Field>
       </div>
-      {fleet?.pending != null && <p className="text-[12px] text-slate-500">{fleet.pending === 1 ? tr('1 proposal is waiting for you now.') : tr('{n} proposals are waiting for you now.', { n: num(fleet.pending) })}</p>}
+      {fleet?.pending != null && <p className="text-body text-slate-500">{fleet.pending === 1 ? tr('1 proposal is waiting for you now.') : tr('{n} proposals are waiting for you now.', { n: num(fleet.pending) })}</p>}
     </DraftForm>
   );
 }
@@ -131,19 +131,19 @@ function Look({ theme, setTheme }) {
     <div className="-mx-2 space-y-3">
       <div>
         <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[{ value: 'system', label: tr('As the system') }, { value: 'dark', label: tr('Dark') }, { value: 'light', label: tr('Light') }]} />
-        <p className="px-2 text-[11px] text-slate-500">{tr('Dark or light background, or the one your computer uses at the moment.')}</p>
+        <p className="px-2 text-note text-slate-500">{tr('Dark or light background, or the one your computer uses at the moment.')}</p>
       </div>
       <div>
         <Segmented label={tr('Contrast')} value={contrast} onChange={setContrast} options={[{ value: 'normal', label: tr('Normal') }, { value: 'high', label: tr('High') }]} />
-        <p className="px-2 text-[11px] text-slate-500">{tr('With high contrast the words and the borders are stronger.')}</p>
+        <p className="px-2 text-note text-slate-500">{tr('With high contrast the words and the borders are stronger.')}</p>
       </div>
       <div>
         <Segmented label={tr('Colours')} value={palette} onChange={setPalette} options={[{ value: 'default', label: tr('Green and red') }, { value: 'colourblind', label: tr('Blue and orange') }]} />
-        <p className="px-2 text-[11px] text-slate-500">{tr('Blue for what is going well and orange for what is not: easier to tell apart for who does not see green and red.')}</p>
+        <p className="px-2 text-note text-slate-500">{tr('Blue for what is going well and orange for what is not: easier to tell apart for who does not see green and red.')}</p>
       </div>
       <div>
         <LanguageChoice value={locale} onChange={setLocale} />
-        <p className="px-2 text-[11px] text-slate-500">{tr('The language of the menus and of the messages. What the agents write stays as they wrote it.')}</p>
+        <p className="px-2 text-note text-slate-500">{tr('The language of the menus and of the messages. What the agents write stays as they wrote it.')}</p>
       </div>
     </div>
   );

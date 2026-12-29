@@ -1,8 +1,8 @@
 export const STATUS = {
   idle: { label: 'all quiet', cls: 'text-slate-500' },
-  watching: { label: 'watching', cls: 'text-sky-300' },
-  acting: { label: 'doing something', cls: 'text-violet-300' },
-  alert: { label: 'Needs attention', cls: 'text-amber-300' },
+  watching: { label: 'watching', cls: 'text-info' },
+  acting: { label: 'doing something', cls: 'text-cat-2' },
+  alert: { label: 'Needs attention', cls: 'text-warn' },
 };
 
 /** How far a manager may go without a person. */

@@ -11,8 +11,8 @@ export default function SkillForm({ skill = null, longest, busy, onSave, onClose
   const old = useResource(`skill-text:${skill?.name}:${skill?.updatedAt ?? ''}`, () => api.skillText(skill.name), { enabled: !!skill });
   return (
     <Overlay side wide label={title} onClose={onClose}>
-      <header className="border-b border-ink-800 px-5 py-4 text-[12px] leading-relaxed text-slate-400">
-        <h2 className="text-[13px] font-semibold text-white">{title}</h2>
+      <header className="border-b border-ink-800 px-5 py-4 text-body leading-relaxed text-slate-400">
+        <h2 className="text-lead font-semibold text-white">{title}</h2>
         <p className="mt-1">{tr('Something an agent should know, and does not need at every step: how a thing is done here, the rules of your trade, the steps of a piece of work.')}</p>
       </header>
       {skill ? <Resource {...old} rows={6}>{(d) => <Fields start={{ title: skill.title, about: skill.about, text: d.text }} {...{ longest, busy, onSave, onClose }} />}</Resource>
@@ -27,7 +27,7 @@ function Fields({ start, fresh = false, longest, busy, onSave, onClose }) {
   const headed = fresh && /^\s*---\r?\n[\s\S]*?\r?\n---/.test(form.text); // a whole SKILL.md says its name by itself
   const ready = form.text.trim().length >= 40 && (headed || (form.title.trim().length > 1 && form.about.trim().length >= 10));
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSave({ title: form.title.trim(), about: form.about.trim(), text: form.text }); }} className="flex min-h-0 flex-1 flex-col text-[12px] text-slate-400">
+    <form onSubmit={(e) => { e.preventDefault(); onSave({ title: form.title.trim(), about: form.about.trim(), text: form.text }); }} className="flex min-h-0 flex-1 flex-col text-body text-slate-400">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
         <label className="block">
           {tr('Name')}
@@ -40,7 +40,7 @@ function Fields({ start, fresh = false, longest, busy, onSave, onClose }) {
         </label>
         <label className="block">
           {tr('What the agent should know')}
-          <textarea required rows={18} maxLength={longest} spellCheck={false} className="input mt-1 resize-y font-mono text-[12px] leading-relaxed" value={form.text} onChange={set('text')} />
+          <textarea required rows={18} maxLength={longest} spellCheck={false} className="input mt-1 resize-y font-mono text-body leading-relaxed" value={form.text} onChange={set('text')} />
           <span className="mt-1 flex flex-wrap justify-between gap-2 text-slate-500">
             <span>{fresh ? tr('You can also paste a whole SKILL.md: name and line are read from its head.') : ''}</span>
             <span className="tabular-nums">{tr('{n} of {m} characters', { n: form.text.length, m: longest })}</span>

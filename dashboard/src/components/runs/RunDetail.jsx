@@ -41,7 +41,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-ink-800 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+        <div className="flex flex-wrap items-center gap-2 text-note text-slate-500">
           {back}
           <span className="font-mono">#{it.id}</span>
           <RunStatus status={it.status} />
@@ -53,10 +53,10 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
           <a href={`#/logs?run=${it.id}`} className="hover:text-slate-200 hover:underline">{tr('Its lines in the log')}</a>
           <span className="ml-auto">{ago(it.startedAt)}{it.durationMs ? ` · ${elapsed(it.durationMs)}` : ''}</span>
         </div>
-        <h2 className="mt-1 text-sm font-semibold text-white">{it.planTitle || tr('Run without a plan')}</h2>
+        <h2 className="mt-1 text-lead font-semibold text-white">{it.planTitle || tr('Run without a plan')}</h2>
         {it.commitSha && (
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-emerald-300">
-            <span>{tr('Committed on {branch}', { branch: it.branch })} <code className="font-mono">{it.commitSha.slice(0, 8)}</code></span>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-body text-good">
+            <span>{it.branch ? tr('Committed on {branch}', { branch: it.branch }) : tr('Committed')} <code className="font-mono">{it.commitSha.slice(0, 8)}</code></span>
             <Preview commit={it.commitSha} />
           </div>
         )}
@@ -78,7 +78,7 @@ export default function RunDetail({ id, runs, onRestart, restarting, onOpen, onB
         {/* A fixed height: inside a scrolling parent "fill what is left" is nothing, and the diff would vanish. */}
         <div className="h-[70vh] min-h-[320px] overflow-hidden bg-ink-950/60">
           {it.diff ? <DiffViewer diff={it.diff} comments={comments} /> : (
-            <div className="grid h-full place-items-center text-[12px] text-slate-500">{it.codeHidden ? tr('Your role in this project does not read the code.') : it.status === 'running' ? tr('The run is still going') : tr('No files were changed')}</div>
+            <div className="grid h-full place-items-center text-body text-slate-500">{it.codeHidden ? tr('Your role in this project does not read the code.') : it.status === 'running' ? tr('The run is still going') : tr('No files were changed')}</div>
           )}
         </div>
       </div>

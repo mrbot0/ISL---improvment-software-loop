@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
-import { ago } from '../ui.jsx';
+import { ago, Pill } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { RELEASE, word } from './words.js';
 import { t as tr } from '../../i18n.js';
@@ -60,23 +60,23 @@ export default function ReleaseWatch() {
     <section className="card p-4 sm:p-5">
       {confirmUI}
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold text-white">{tr('After the release')}</h2>
-        {d && <span className="text-[11px] text-slate-500">{d.deployments === 1 ? tr('1 release in {days} days', { days: d.windowDays }) : tr('{n} releases in {days} days', { n: d.deployments, days: d.windowDays })}</span>}
+        <h2 className="text-lead font-semibold text-white">{tr('After the release')}</h2>
+        {d && <span className="text-note text-slate-500">{d.deployments === 1 ? tr('1 release in {days} days', { days: d.windowDays }) : tr('{n} releases in {days} days', { n: d.deployments, days: d.windowDays })}</span>}
         <div className="flex-1" />
         <Period />
         <button type="button" onClick={() => change('check', api.doraCheck, () => tr('Releases checked'))} disabled={!!busy || !d} className="btn-ghost">{tr('Check now')}</button>
       </div>
-      <p className="mt-1 text-[12px] text-slate-500">{tr('Every release is watched for a while. If errors or anomalies grow, or the health score drops, ISL tells you. Connect Sentry or Datadog in the rules to count the errors of the running application too.')}</p>
+      <p className="mt-1 text-body text-slate-500">{tr('Every release is watched for a while. If errors or anomalies grow, or the health score drops, ISL tells you. Connect Sentry or Datadog in the rules to count the errors of the running application too.')}</p>
 
       <div className="mt-3">
         <Resource {...res} isEmpty={(x) => !x} rows={4}>
           {(x) => (
             <>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-body text-slate-400">
                 <label className="flex items-center gap-2">
                   {tr('Watch each release for')}
                   <select
-                    className="input w-auto py-1 text-[12px]"
+                    className="input w-auto py-1 text-body"
                     value={x.bakeWindowMinutes}
                     disabled={!!busy}
                     onChange={(e) => change('window', () => api.setDoraBakeWindow(Number(e.target.value)), (r) => tr('From the next release on: {time}', { time: duration(r.minutes) }))}
@@ -86,7 +86,7 @@ export default function ReleaseWatch() {
                 </label>
                 <label className="flex items-center gap-2">
                   {tr('If one goes wrong')}
-                  <select className="input w-auto py-1 text-[12px]" value={x.autoRevert} disabled={!!busy} onChange={(e) => chooseRevert(e.target.value)}>
+                  <select className="input w-auto py-1 text-body" value={x.autoRevert} disabled={!!busy} onChange={(e) => chooseRevert(e.target.value)}>
                     <option value="off">{tr('tell me, and propose to undo it')}</option>
                     <option value="branch">{tr('undo its last change on the work branch')}</option>
                     <option value="release">{tr('undo all of it on the main branch')}</option>
@@ -116,11 +116,11 @@ function Comparison({ metrics: d }) {
   const gap = d.comparison ? Math.abs(d.comparison.changeFailureRateDelta) : 0;
   return (
     <>
-      <table className="mt-3 w-full text-[12px]">
+      <table className="mt-3 w-full text-body">
         <thead>
-          <tr className="text-[11px] text-slate-500">
+          <tr className="text-note text-slate-500">
             <th scope="col" className="py-1 text-left font-medium">{tr('Typical values')}</th>
-            <th scope="col" className="py-1 text-right font-medium text-sky-400">ISL</th>
+            <th scope="col" className="py-1 text-right font-medium text-info">ISL</th>
             <th scope="col" className="py-1 text-right font-medium">{tr('People')}</th>
           </tr>
         </thead>
@@ -128,14 +128,14 @@ function Comparison({ metrics: d }) {
           {rows.map(([label, a, b]) => (
             <tr key={label} className="border-t border-ink-800">
               <th scope="row" className="py-1.5 text-left font-normal text-slate-400">{label}</th>
-              <td className="text-right tabular-nums text-sky-300">{a}</td>
+              <td className="text-right tabular-nums text-info">{a}</td>
               <td className="text-right tabular-nums text-slate-300">{b}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {d.comparison && (
-        <p className={`mt-2 rounded px-2 py-1 text-[11px] ${d.comparison.islIsSafer ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>
+        <p className={`mt-2 rounded px-2 py-1 text-note ${d.comparison.islIsSafer ? 'bg-good-soft text-good' : 'bg-bad-soft text-bad'}`}>
           {gap === 0
             ? tr('Changes made by ISL go wrong as often as those made by people.')
             : d.comparison.islIsSafer
@@ -144,7 +144,7 @@ function Comparison({ metrics: d }) {
         </p>
       )}
       {d.caveat && d.deployments > 0 && (
-        <p className="mt-2 text-[11px] text-amber-400">
+        <p className="mt-2 text-note text-warn">
           {d.unobserved > 0 ? tr('Too few releases to draw conclusions. Not checked, and left out of the count: {n}.', { n: d.unobserved }) : tr('Too few releases to draw conclusions.')}
         </p>
       )}
@@ -156,26 +156,26 @@ function Comparison({ metrics: d }) {
 const reasons = (text) => text.split('; ').map(say).join('; ');
 
 function Releases({ items, busy, onResolve, onUndo }) {
-  if (!items?.length) return <p className="mt-3 text-[11px] text-slate-500">{tr('Nothing has been released yet. The figures start with the first release.')}</p>;
+  if (!items?.length) return <p className="mt-3 text-note text-slate-500">{tr('Nothing has been released yet. The figures start with the first release.')}</p>;
   return (
     <ul className="mt-3 max-h-56 divide-y divide-ink-800 overflow-y-auto">
       {items.map((x, i) => (
-        <li key={x.id} className="py-1.5 text-[11px]">
+        <li key={x.id} className="py-1.5 text-note">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`pill ${RELEASE[x.bakeStatus]?.pill || 'bg-ink-800 text-slate-400'}`}>{word(RELEASE, x.bakeStatus)}</span>
+            <Pill tone={RELEASE[x.bakeStatus]?.tone || 'quiet'}>{word(RELEASE, x.bakeStatus)}</Pill>
             <code className="font-mono text-slate-500">{x.to}</code>
             <span className="text-slate-400">{x.commits === 1 ? tr('1 commit') : tr('{n} commits', { n: x.commits })}</span>
             <span className="text-slate-500">{tr('{n} by ISL', { n: x.islCommits })}</span>
             <span className="text-slate-500">{ago(x.ts, '')}</span>
             <div className="flex-1" />
-            {x.revertedSha && <span className="text-rose-300">{tr('undone by')} <code className="font-mono">{x.revertedSha}</code></span>}
+            {x.revertedSha && <span className="text-bad">{tr('undone by')} <code className="font-mono">{x.revertedSha}</code></span>}
             {x.undoes && <span className="text-slate-500">{tr('undoes an earlier release')}</span>}
             {!x.revertedSha && !x.undoes && (i === 0 || (x.bakeStatus === 'breached' && !x.resolvedAt)) && <button type="button" onClick={() => onUndo(x)} disabled={busy} className="btn-ghost">{tr('Undo the release')}</button>}
             {x.bakeStatus === 'breached' && !x.resolvedAt && <button type="button" onClick={() => onResolve(x.id)} disabled={busy} className="btn-ghost">{tr('Mark as solved')}</button>}
           </div>
-          {x.breachReason && <p className="mt-0.5 text-rose-400">{reasons(x.breachReason)}</p>}
+          {x.breachReason && <p className="mt-0.5 text-bad">{reasons(x.breachReason)}</p>}
           <Production seen={x.evidence?.production} />
-          {x.bakeStatus === 'unobserved' && !x.evidence?.production?.unread?.length && <p className="mt-0.5 text-amber-400">{tr('ISL could read no signal for this release, so it does not count as a good one.')}</p>}
+          {x.bakeStatus === 'unobserved' && !x.evidence?.production?.unread?.length && <p className="mt-0.5 text-warn">{tr('ISL could read no signal for this release, so it does not count as a good one.')}</p>}
           {x.agents?.length > 0 && <p className="mt-0.5 text-slate-500">{tr('Agents: {names}', { names: x.agents.join(', ') })}</p>}
         </li>
       ))}
@@ -194,7 +194,7 @@ function Production({ seen }) {
           {r.news.length > 0 && <ul className="ml-3 list-disc">{r.news.map((e) => <li key={e.url}><a className="break-words text-slate-300 underline decoration-ink-600 hover:text-white" href={e.url} target="_blank" rel="noopener noreferrer">{e.title}</a> · {tr('{n} times', { n: e.times })}</li>)}</ul>}
         </div>
       ))}
-      {seen.unread.map((r) => <p key={r.name} className="mt-0.5 text-amber-400">{tr('{name} did not say: {why}. This release does not count as a good one.', { name: r.name, why: say(r.why) })}</p>)}
+      {seen.unread.map((r) => <p key={r.name} className="mt-0.5 text-warn">{tr('{name} did not say: {why}. This release does not count as a good one.', { name: r.name, why: say(r.why) })}</p>)}
     </>
   );
 }

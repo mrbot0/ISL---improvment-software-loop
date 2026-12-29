@@ -26,7 +26,7 @@ export default function Security({ toast }) {
   );
   const { known } = useRights();
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Security')} subtitle={tr('Every change is checked before it is saved. A dangerous one is refused, whatever its score.')} />
       <Resource {...res} rows={5}>
         {(risk) => {
@@ -36,7 +36,7 @@ export default function Security({ toast }) {
               <div className="grid gap-3 sm:grid-cols-3">
                 <Figure label={tr('Dangerous changes refused')} value={risk.gateVetoes || 0} hint={tr('in the last {n} days', { n: risk.gateDays ?? 14 })} />
                 <Figure label={tr('Latest warnings')} value={findings.length} hint={tr('the last 12 at most')} />
-                <Figure label={tr('Critical proposals waiting')} value={risk.stats?.critical ?? 0} tone={risk.stats?.critical ? 'text-amber-400' : ''} />
+                <Figure label={tr('Critical proposals waiting')} value={risk.stats?.critical ?? 0} tone={risk.stats?.critical ? 'text-warn' : ''} />
               </div>
 
               <Panel title={tr('What the check found')}>
@@ -46,8 +46,8 @@ export default function Security({ toast }) {
                     <li key={`${f.kind}:${f.file}:${i}`} className="flex items-start gap-3 py-2">
                       <SeverityPill severity={f.severity} />
                       <div className="min-w-0 flex-1">
-                        <div className="break-words text-[12px] text-slate-200">{say(f.message)}</div>
-                        <div className="break-all text-[11px] text-slate-500">{f.kind}</div>
+                        <div className="break-words text-body text-slate-200">{say(f.message)}</div>
+                        <div className="break-all text-note text-slate-500">{f.kind}</div>
                       </div>
                     </li>
                   ))}
@@ -55,7 +55,7 @@ export default function Security({ toast }) {
               </Panel>
 
               <Panel title={tr('Always refused')} subtitle={tr('Weak encryption, code built from text and logs switched off do not stop a change, but they lower its score.')}>
-                <ul className="grid gap-1.5 text-[12px] text-slate-400 sm:grid-cols-2">
+                <ul className="grid gap-2 text-body text-slate-400 sm:grid-cols-2">
                   {REFUSED.map(([icon, text]) => <li key={icon} className="flex items-start gap-2"><span className="mt-px text-slate-500"><Icon name={icon} /></span>{tr(text)}</li>)}
                 </ul>
               </Panel>
@@ -87,11 +87,11 @@ function Injections({ toast }) {
         {(d) => (
           <ul className="divide-y divide-ink-800">
             {d.list.map((x) => (
-              <li key={x.id} className="flex items-start gap-3 py-2 text-[12px]">
+              <li key={x.id} className="flex items-start gap-3 py-2 text-body">
                 <div className="min-w-0 flex-1">
                   <div className="text-slate-200">{tr(ODD[x.kind] || x.kind)}</div>
                   <blockquote className="mt-0.5 break-words border-l-2 border-ink-700 pl-2 text-slate-400">{x.excerpt}</blockquote>
-                  <div className="mt-0.5 break-all text-[11px] text-slate-500">{x.where} · {ago(x.at)}</div>
+                  <div className="mt-0.5 break-all text-note text-slate-500">{x.where} · {ago(x.at)}</div>
                 </div>
                 {can('governance.write') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => away(x.id)}>{tr('I have seen it')}</button>}
               </li>
@@ -103,7 +103,7 @@ function Injections({ toast }) {
   );
 }
 
-const LEVELS = [['critical', 'Critical', 'text-rose-300'], ['high', 'High', 'text-amber-300'], ['moderate', 'Medium', 'text-sky-300'], ['low', 'Low', 'text-slate-300'], ['unrated', 'No severity given', 'text-slate-300']];
+const LEVELS = [['critical', 'Critical', 'text-bad'], ['high', 'High', 'text-warn'], ['moderate', 'Medium', 'text-info'], ['low', 'Low', 'text-slate-300'], ['unrated', 'No severity given', 'text-slate-300']];
 
 /** Known vulnerabilities in what the project depends on. Slow and on the network, so it runs when asked. */
 function Dependencies({ toast }) {
@@ -161,19 +161,19 @@ function Dependencies({ toast }) {
               <ul className="divide-y divide-ink-800">
                 {read.map((p) => (
                   <li key={`${p.dir}:${p.ecosystem}`} className="py-2">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-[12px]">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-body">
                       <span className="break-all font-mono text-slate-200">{name(p)}</span>
                       <span className="text-slate-500">{p.packages ? `${tr('{n} packages', { n: p.packages })} · ` : ''}{!p.vulnerabilities?.total ? tr('no problems') : p.vulnerabilities.total === 1 ? tr('1 problem') : tr('{n} problems', { n: p.vulnerabilities.total })}</span>
                     </div>
                     {(p.top || []).slice(0, 3).map((v, i) => (
-                      <div key={`${v.name}:${i}`} className="mt-1 flex items-start gap-2 text-[11px] text-slate-500"><SeverityPill severity={v.severity} /><span className="min-w-0 break-words"><span className="text-slate-300">{v.name}</span>{v.version ? ` ${v.version}` : ''}{v.title ? ` · ${v.title}` : ''}{v.fixedIn ? ` · ${tr('closed in {version}', { version: v.fixedIn })}` : ''}</span></div>
+                      <div key={`${v.name}:${i}`} className="mt-1 flex items-start gap-2 text-note text-slate-500"><SeverityPill severity={v.severity} /><span className="min-w-0 break-words"><span className="text-slate-300">{v.name}</span>{v.version ? ` ${v.version}` : ''}{v.title ? ` · ${v.title}` : ''}{v.fixedIn ? ` · ${tr('closed in {version}', { version: v.fixedIn })}` : ''}</span></div>
                     ))}
                   </li>
                 ))}
               </ul>
             )}
-            {scan.scannedAt && <p className="text-[11px] text-slate-500">{tr('Searched {when}', { when: ago(scan.scannedAt) })}</p>}
-            {data?.lookup && can('governance.write') && <button type="button" className="text-[11px] text-slate-500 underline hover:text-slate-300" disabled={busy} onClick={forbid}>{tr('Stop asking osv.dev')}</button>}
+            {scan.scannedAt && <p className="text-note text-slate-500">{tr('Searched {when}', { when: ago(scan.scannedAt) })}</p>}
+            {data?.lookup && can('governance.write') && <button type="button" className="text-note text-slate-500 underline hover:text-slate-300" disabled={busy} onClick={forbid}>{tr('Stop asking osv.dev')}</button>}
             {projects.some((p) => p.ecosystem === 'npm' || !p.ecosystem) && found > 0 && <SafeUpgrades toast={toast} />}
           </>
         )}
@@ -198,24 +198,24 @@ function SafeUpgrades({ toast }) {
     <div className="space-y-2 border-t border-ink-800 pt-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 basis-56">
-          <h4 className="text-[12px] font-medium text-slate-200">{tr('Safe updates')}</h4>
-          <p className="text-[11px] leading-relaxed text-slate-500">{tr('Only versions that promise to stay compatible. ISL tries them in a separate copy: your files are not touched.')}</p>
+          <h4 className="text-body font-medium text-slate-200">{tr('Safe updates')}</h4>
+          <p className="text-note leading-relaxed text-slate-500">{tr('Only versions that promise to stay compatible. ISL tries them in a separate copy: your files are not touched.')}</p>
         </div>
         {can('loop.run') && <button type="button" className="btn-ghost" disabled={busy || running} onClick={start}>{running ? <><Spinner /> {tr('Working it out…')}</> : r ? tr('Work it out again') : tr('Work out the updates')}</button>}
       </div>
       {r?.error && <Note tone="bad" role="alert">{r.error}</Note>}
       {r && !r.error && (
-        <div className="space-y-1.5 text-[12px]" role="status">
+        <div className="space-y-2 text-body" role="status">
           <p className="text-slate-300">
             {!r.totalClosed ? tr('No vulnerability can be closed this way.') : r.totalClosed === 1 ? tr('1 vulnerability can be closed.') : tr('{n} vulnerabilities can be closed.', { n: r.totalClosed })}{' '}
             {r.criticalClosed === 1 ? tr('1 of them is critical.') : r.criticalClosed > 1 ? tr('{n} of them are critical.', { n: r.criticalClosed }) : ''}
           </p>
-          <ul className="space-y-1 text-[11px] text-slate-500">
+          <ul className="space-y-1 text-note text-slate-500">
             {(r.projects || []).filter((p) => p.closed?.total || p.error).map((p) => (
               <li key={p.projectDir} className="break-words"><span className="font-mono text-slate-300">{p.projectDir}</span>: {p.error || tr('from {before} to {after}', { before: p.before?.total ?? '?', after: p.after?.total ?? '?' })}{p.changed?.length ? ` · ${p.changed.join(', ')}` : ''}</li>
             ))}
           </ul>
-          {r.totalClosed > 0 && <p className="text-[11px] text-amber-300">{tr('Nothing was installed or tested. Read the changes before you apply them.')}</p>}
+          {r.totalClosed > 0 && <p className="text-note text-warn">{tr('Nothing was installed or tested. Read the changes before you apply them.')}</p>}
         </div>
       )}
     </div>
@@ -225,7 +225,7 @@ function SafeUpgrades({ toast }) {
 const Figure = ({ label, value, hint, tone, flat }) => (
   <div className={flat ? 'rounded-lg bg-ink-800/40 px-3 py-2' : 'card p-3'}>
     <div className="stat-label">{label}</div>
-    <div className={flat ? `mt-0.5 text-lg font-semibold tabular-nums ${tone}` : `stat mt-1 ${tone || ''}`}>{value}</div>
-    {hint && <div className="mt-1 text-[11px] text-slate-500">{hint}</div>}
+    <div className={flat ? `mt-0.5 text-title font-semibold tabular-nums ${tone}` : `stat mt-1 ${tone || ''}`}>{value}</div>
+    {hint && <div className="mt-1 text-note text-slate-500">{hint}</div>}
   </div>
 );

@@ -86,10 +86,10 @@ export default function CodeEditor({ value, onChange, readOnly = false, label, p
   const first = fold ? 0 : Math.max(0, Math.floor(seen.top / LINE) - AROUND);
   const last = fold ? lines.length : Math.min(lines.length, Math.ceil((seen.top + seen.height) / LINE) + AROUND);
   const gutter = `${Math.max(3, String(lines.length).length) + 2}ch`;
-  const text = 'font-mono text-[12px]';
+  const text = 'font-mono text-body';
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1.5">
+    <div className="flex h-full min-h-0 flex-col gap-2">
       {finding && <Find finding={finding} set={setFinding} count={places.length} current={current} readOnly={readOnly}
         onGo={(at) => {
           const line = finding.what.match(/^:(\d+)$/);
@@ -125,15 +125,15 @@ export default function CodeEditor({ value, onChange, readOnly = false, label, p
           autoCapitalize="off"
           autoCorrect="off"
           wrap={fold ? 'soft' : 'off'}
-          className={`absolute inset-0 h-full w-full resize-none overflow-auto bg-transparent py-2 pr-3 ${text} text-transparent caret-slate-200 selection:bg-sky-500/30 selection:text-transparent focus:outline-none forced-colors:text-[CanvasText] ${fold ? 'break-words' : ''}`}
+          className={`absolute inset-0 h-full w-full resize-none overflow-auto bg-transparent py-2 pr-3 ${text} text-transparent caret-slate-200 selection:bg-info-soft selection:text-transparent focus:outline-none forced-colors:text-[CanvasText] ${fold ? 'break-words' : ''}`}
           style={{ tabSize: 2, lineHeight: `${LINE}px`, paddingLeft: `calc(${gutter} + 0.75rem)` }}
           aria-label={label || tr('Text of the file')}
           aria-describedby={readOnly ? undefined : id}
         />
       </div>
-      <div className="flex flex-wrap items-center gap-3 px-1 text-[11px] text-slate-500">
+      <div className="flex flex-wrap items-center gap-3 px-1 text-note text-slate-500">
         <button type="button" className="hover:text-slate-300" onClick={() => (finding ? setFinding(null) : openFind())} aria-expanded={!!finding}><Icon name="search" /> {readOnly ? tr('Find') : tr('Find and replace')}</button>
-        <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-brand" checked={fold} disabled={!canFold} onChange={(e) => setFolds(e.target.checked)} /> {tr('Fold long lines')}</label>
+        <label className="flex items-center gap-2"><input type="checkbox" className="accent-pick" checked={fold} disabled={!canFold} onChange={(e) => setFolds(e.target.checked)} /> {tr('Fold long lines')}</label>
         {!readOnly && <p id={id} className="ml-auto">{tr('Tab indents. To leave the editor press Escape, then Tab.')}</p>}
       </div>
     </div>
@@ -147,7 +147,7 @@ const Line = memo(function Line({ n, tokens, ranges, fold, gutter, left }) {
   return (
     <div className="relative" style={{ lineHeight: `${LINE}px`, minHeight: LINE, paddingLeft: `calc(${gutter} + 0.75rem)`, paddingRight: '0.75rem' }}>
       <span style={left ? { transform: `translateX(${-left}px)` } : undefined} className={`block text-slate-200 ${fold ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}`}>
-        {mark(tokens, ranges).map((tk, i) => <span key={i} className={`${TOKEN_CLASS[tk.t]} ${tk.hit === 'now' ? 'bg-amber-500/50' : tk.hit ? 'bg-amber-500/20' : ''}`}>{tk.v}</span>)}
+        {mark(tokens, ranges).map((tk, i) => <span key={i} className={`${TOKEN_CLASS[tk.t]} ${tk.hit === 'now' ? 'bg-warn' : tk.hit ? 'bg-warn-soft' : ''}`}>{tk.v}</span>)}
         {!tokens.length && '\u200b'}
       </span>
       <span className="absolute left-0 top-0 h-full border-r border-ink-800 bg-ink-900 pr-2 text-right text-slate-500" style={{ width: gutter }}>{n}</span>
@@ -171,17 +171,17 @@ function Find({ finding, set, count, current, readOnly, onGo, onReplace, onClose
   useEffect(() => { box.current?.focus(); box.current?.select(); }, []);
   const line = /^:\d+$/.test(finding.what);
   return (
-    <div role="search" className="flex flex-wrap items-center gap-2 text-[12px]" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <input ref={box} className="input w-48 py-1 font-mono text-[12px]" aria-label={tr('Text to find')} placeholder={tr('Text, or :12 for a line')} value={finding.what} spellCheck={false}
+    <div role="search" className="flex flex-wrap items-center gap-2 text-body" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <input ref={box} className="input w-48 py-1 font-mono text-body" aria-label={tr('Text to find')} placeholder={tr('Text, or :12 for a line')} value={finding.what} spellCheck={false}
         onChange={(e) => set({ ...finding, what: e.target.value, at: 0 })}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onGo(line ? 0 : current + (e.shiftKey ? -1 : 1)); } }} />
       <span role="status" className="min-w-[4.5rem] tabular-nums text-slate-500">{!finding.what || line ? '' : count ? tr('{n} of {of}', { n: current + 1, of: count }) : tr('not found')}</span>
       <button type="button" className="btn-ghost" aria-label={tr('The one before')} disabled={!count} onClick={() => onGo(current - 1)}><Icon name="chevron-up" /></button>
       <button type="button" className="btn-ghost" aria-label={tr('The next one')} disabled={!count} onClick={() => onGo(current + 1)}><Icon name="chevron-down" /></button>
-      <label className="flex items-center gap-1.5 text-slate-400"><input type="checkbox" className="accent-brand" checked={finding.exact} onChange={(e) => set({ ...finding, exact: e.target.checked, at: 0 })} /> {tr('Capital letters count')}</label>
+      <label className="flex items-center gap-2 text-slate-400"><input type="checkbox" className="accent-pick" checked={finding.exact} onChange={(e) => set({ ...finding, exact: e.target.checked, at: 0 })} /> {tr('Capital letters count')}</label>
       {!readOnly && (
         <>
-          <input className="input w-40 py-1 font-mono text-[12px]" aria-label={tr('Put this instead')} placeholder={tr('Put this instead')} value={finding.by} spellCheck={false} onChange={(e) => set({ ...finding, by: e.target.value })} />
+          <input className="input w-40 py-1 font-mono text-body" aria-label={tr('Put this instead')} placeholder={tr('Put this instead')} value={finding.by} spellCheck={false} onChange={(e) => set({ ...finding, by: e.target.value })} />
           <button type="button" className="btn-ghost" disabled={!count} onClick={() => onReplace(false)}>{tr('Replace')}</button>
           <button type="button" className="btn-ghost" disabled={!count} onClick={() => onReplace(true)}>{tr('Replace all')}</button>
         </>

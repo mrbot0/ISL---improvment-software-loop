@@ -7,15 +7,16 @@ import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { fileName, saveFile } from '../saving.js';
 import { Field, Panel } from './parts.jsx';
+import { Pill } from '../ui.jsx';
 
 const DAY = 86_400_000;
 const PERIODS = [[30, 'Last month'], [90, 'Last three months'], [180, 'Last six months'], [365, 'Last year']];
 export const STATES = {
-  met: ['Met, as far as ISL can see', 'bg-emerald-500/15 text-emerald-300'], partly: ['Partly met', 'bg-amber-500/15 text-amber-300'],
-  missing: ['Not met', 'bg-rose-500/15 text-rose-300'], yours: ['For the company', 'bg-ink-800 text-slate-400'],
+  met: ['Met, as far as ISL can see', 'good'], partly: ['Partly met', 'warn'],
+  missing: ['Not met', 'bad'], yours: ['For the company', 'quiet'],
 };
-const State = ({ of, n }) => <span className={`pill normal-case ${STATES[of][1]}`}>{say(STATES[of][0])}{n != null && `: ${n}`}</span>;
-const MARK = { true: ['check', 'text-emerald-300', 'yes'], false: ['x', 'text-amber-300', 'no'], null: ['dot', 'text-slate-500', null] };
+const State = ({ of, n }) => <Pill tone={STATES[of][1]}>{say(STATES[of][0])}{n != null && `: ${n}`}</Pill>;
+const MARK = { true: ['check', 'text-good', 'yes'], false: ['x', 'text-warn', 'no'], null: ['dot', 'text-slate-500', null] };
 
 /** What an auditor asks, control by control, with what ISL can prove of it. The words of the report are the server's: `say`. */
 export default function Controls() {
@@ -43,10 +44,10 @@ export default function Controls() {
           const f = d.frameworks.find((x) => x.id === which) ?? d.frameworks[0];
           return (
             <>
-              <div role="group" aria-label={say('Rule')} className="flex flex-wrap gap-1.5">
-                {d.frameworks.map((x) => <button key={x.id} type="button" aria-pressed={x.id === f.id} onClick={() => setWhich(x.id)} className={`rounded-lg px-2.5 py-1 text-[12px] ${x.id === f.id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{x.name}</button>)}
+              <div role="group" aria-label={say('Rule')} className="flex flex-wrap gap-2">
+                {d.frameworks.map((x) => <button key={x.id} type="button" aria-pressed={x.id === f.id} onClick={() => setWhich(x.id)} className={`rounded-lg px-2.5 py-1 text-body ${x.id === f.id ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>{x.name}</button>)}
               </div>
-              <div className="flex flex-wrap gap-1.5">{Object.entries(f.counts).filter(([, n]) => n).map(([s, n]) => <State key={s} of={s} n={n} />)}</div>
+              <div className="flex flex-wrap gap-2">{Object.entries(f.counts).filter(([, n]) => n).map(([s, n]) => <State key={s} of={s} n={n} />)}</div>
               <ul className="divide-y divide-ink-800">{f.controls.map((c) => <Control key={c.number} control={c} />)}</ul>
             </>
           );
@@ -60,14 +61,14 @@ function Control({ control: c }) {
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-        <h4 className="min-w-0 flex-1 basis-56 text-[13px] text-slate-200"><span className="mr-2 font-mono text-[12px] text-slate-500">{c.number}</span>{say(c.title)}</h4>
+        <h4 className="min-w-0 flex-1 basis-56 text-lead text-slate-200"><span className="mr-2 font-mono text-body text-slate-500">{c.number}</span>{say(c.title)}</h4>
         <State of={c.state} />
       </div>
-      {!c.facts.length ? <p className="mt-1 text-[12px] text-slate-500">{say('ISL cannot know this: the company has to show it.')}</p> : (
+      {!c.facts.length ? <p className="mt-1 text-body text-slate-500">{say('ISL cannot know this: the company has to show it.')}</p> : (
         <ul className="mt-1.5 space-y-1">
           {c.facts.map((f) => {
             const [icon, tone, word] = MARK[f.ok];
-            return <li key={f.text} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-400"><span className={`mt-0.5 ${tone}`}><Icon name={icon} label={word ? say(word) : undefined} /></span><span className="min-w-0">{say(f.text)}</span></li>;
+            return <li key={f.text} className="flex items-start gap-2 text-body leading-relaxed text-slate-400"><span className={`mt-0.5 ${tone}`}><Icon name={icon} label={word ? say(word) : undefined} /></span><span className="min-w-0">{say(f.text)}</span></li>;
           })}
         </ul>
       )}

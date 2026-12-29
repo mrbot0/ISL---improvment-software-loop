@@ -37,7 +37,7 @@ function Editor({ saved, onSaved }) {
     <section className="card">
       <CardHead title={tr('The look of the company')} level={3} />
       <form className="space-y-4 p-4" onSubmit={(e) => { e.preventDefault(); save({ name, color, plate, ...(logo === saved.logo ? {} : { logo }) }, tr('This is how everybody sees it now')); }}>
-        <p className="text-[12px] leading-relaxed text-slate-400">{tr('It takes the place of the name, the logo and the red of ISL, for everybody, from the page to sign in on. Emails and the app of the codes use the name too.')}</p>
+        <p className="text-body leading-relaxed text-slate-400">{tr('It takes the place of the name, the logo and the red of ISL, for everybody, from the page to sign in on. Emails and the app of the codes use the name too.')}</p>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block">
             <span className="stat-label">{tr('Name')}</span>
@@ -49,7 +49,7 @@ function Editor({ saved, onSaved }) {
               <input type="color" aria-label={tr('Choose the colour')} className="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-ink-700 bg-ink-900 p-1" value={good && color ? color : OF_ISL} onChange={(e) => setColor(e.target.value)} />
               <input id="look-colour" className="input w-32 font-mono" value={color ?? ''} maxLength={7} placeholder={OF_ISL} spellCheck={false} aria-invalid={!good} onChange={(e) => setColor(e.target.value.trim() || null)} />
             </div>
-            {!good && <p className="mt-1 text-[12px] text-rose-300">{tr('Write it like #1a73e8')}</p>}
+            {!good && <p className="mt-1 text-body text-bad">{tr('Write it like #1a73e8')}</p>}
           </div>
           <div className="space-y-2">
             <span className="stat-label">{tr('Logo')}</span>
@@ -59,8 +59,8 @@ function Editor({ saved, onSaved }) {
               {logo && <button type="button" className="btn-ghost" onClick={() => setLogo(null)}>{tr('Without a logo')}</button>}
               <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" aria-label={tr('Picture of the logo')} onChange={(e) => { pick(e.target.files[0]); e.target.value = ''; }} />
             </div>
-            <p className="text-[12px] text-slate-500">{tr('PNG, JPEG, WebP or SVG, 300 KB at most.')}</p>
-            {logo && <label className="flex min-h-[1.5rem] items-center gap-2 text-[12px] text-slate-300"><input type="checkbox" checked={plate} onChange={(e) => setPlate(e.target.checked)} /> {tr('On a white background: for a logo that is dark')}</label>}
+            <p className="text-body text-slate-500">{tr('PNG, JPEG, WebP or SVG, 300 KB at most.')}</p>
+            {logo && <label className="flex min-h-[1.5rem] items-center gap-2 text-body text-slate-300"><input type="checkbox" checked={plate} onChange={(e) => setPlate(e.target.checked)} /> {tr('On a white background: for a logo that is dark')}</label>}
           </div>
         </div>
         {color && good && <Trial hex={color} />}
@@ -84,10 +84,10 @@ function Trial({ hex }) {
         return (
           <figure key={theme}>
             <div className="flex items-center gap-4 rounded-lg border border-ink-700 p-4" style={{ backgroundColor: css(SURFACES[theme][900]) }}>
-              <span className="rounded-lg px-3 py-1.5 text-[12px] font-medium" style={{ backgroundColor: css(c.brand), color: css(c.onbrand) }}>{tr('A button')}</span>
-              <span className="text-[12px] underline underline-offset-2" style={{ color: css(c['brand-text']) }}>{tr('Words to click on')}</span>
+              <span className="rounded-lg px-3 py-1.5 text-body font-medium" style={{ backgroundColor: css(c.brand), color: css(c.onbrand) }}>{tr('A button')}</span>
+              <span className="text-body underline underline-offset-2" style={{ color: css(c['brand-text']) }}>{tr('Words to click on')}</span>
             </div>
-            <figcaption className="mt-1 text-[12px] text-slate-500">{title}{moved && ` · ${theme === 'dark' ? tr('made lighter, or it could not be seen') : tr('made darker, or it could not be seen')}`}</figcaption>
+            <figcaption className="mt-1 text-body text-slate-500">{title}{moved && ` · ${theme === 'dark' ? tr('made lighter, or it could not be seen') : tr('made darker, or it could not be seen')}`}</figcaption>
           </figure>
         );
       })}

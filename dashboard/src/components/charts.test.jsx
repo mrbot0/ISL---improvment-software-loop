@@ -6,7 +6,7 @@ const figure = () => screen.getByRole('img').getAttribute('aria-label');
 const drawnBadly = (c) => /NaN|Infinity|undefined/.test(c.innerHTML);
 
 describe('charts', () => {
-  const series = [{ key: 'score', accent: 'sky', label: 'Score' }];
+  const series = [{ key: 'score', accent: 'info', label: 'Score' }];
 
   it('says the real figures of a line', () => {
     const { container } = render(<AreaChart label="Health" data={[{ score: 40 }, { score: 72 }, { score: 61 }]} series={series} max={100} />);

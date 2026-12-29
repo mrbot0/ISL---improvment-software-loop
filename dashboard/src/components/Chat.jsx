@@ -150,10 +150,10 @@ export default function Chat({ onStateChange, onClose, view = null, onOpen }) {
     <section className="flex h-full min-h-0 flex-col bg-ink-950">
       {/* header */}
       <div className="flex items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <span className="grid h-6 w-6 place-items-center rounded-full bg-brand/20 text-[13px]"><Icon name="hat" /></span>
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-brand/20 text-lead"><Icon name="hat" /></span>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="text-xs font-semibold text-slate-200">Alfred</div>
-          <div className="truncate text-[11px] text-slate-500" title={thread ? threadTitle(thread) : undefined}>{thread ? threadTitle(thread) : tr('your assistant')}</div>
+          <div className="text-body font-semibold text-slate-200">Alfred</div>
+          <div className="truncate text-note text-slate-500" title={thread ? threadTitle(thread) : undefined}>{thread ? threadTitle(thread) : tr('your assistant')}</div>
         </div>
         <button type="button" onClick={startNew} disabled={streaming || (!thread && !messages.length && !listed)} className="btn-ghost h-7 px-2" aria-label={tr('New conversation')} title={tr('New conversation')}><Icon name="plus" /></button>
         <button type="button" onClick={() => setListed((v) => !v)} disabled={streaming} aria-pressed={listed} className="btn-ghost h-7 px-2" aria-label={tr('Your conversations')} title={tr('Your conversations')}><Icon name="list" /></button>
@@ -174,7 +174,7 @@ export default function Chat({ onStateChange, onClose, view = null, onOpen }) {
       <div ref={scroller} hidden={listed} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
         {!messages.length && !live && (
           <div className="space-y-2 pt-2">
-            <p className="text-center text-[12px] leading-relaxed text-slate-500">
+            <p className="text-center text-body leading-relaxed text-slate-500">
               {tr('Ask about the project, or say what to do: Alfred can start agents and research, handle proposals and steer the work.')}
             </p>
             {[...(watching ? [view.proposal ? 'Explain this proposal to me: is it worth approving?' : 'Explain this run to me: what did it do, and how did it go?'] : []), ...SUGGESTIONS].map((s) => (
@@ -182,7 +182,7 @@ export default function Chat({ onStateChange, onClose, view = null, onOpen }) {
                 key={s}
                 type="button"
                 onClick={() => submit(tr(s))}
-                className="block w-full rounded-lg border border-ink-800 px-2.5 py-2 text-left text-[12px] text-slate-400 transition-colors hover:border-ink-600 hover:text-slate-200"
+                className="block w-full rounded-lg border border-ink-800 px-2.5 py-2 text-left text-body text-slate-400 transition-colors hover:border-ink-600 hover:text-slate-200"
               >
                 {tr(s)}
               </button>
@@ -204,7 +204,7 @@ export default function Chat({ onStateChange, onClose, view = null, onOpen }) {
         })}
 
         {live && <Bubble message={{ role: 'assistant', content: live.content, meta: { tools: live.tools } }} streaming />}
-        {error && <p role="alert" className="rounded-lg bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-300">{say(error)}</p>}
+        {error && <p role="alert" className="rounded-lg bg-bad-soft px-2.5 py-1.5 text-note text-bad">{say(error)}</p>}
       </div>
 
       {/* attachment thumbnails */}
@@ -217,7 +217,7 @@ export default function Chat({ onStateChange, onClose, view = null, onOpen }) {
                 type="button"
                 aria-label={tr('Remove {name}', { name: a.name })}
                 onClick={() => setAttachments((list) => list.filter((_, j) => j !== i))}
-                className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-ink-800 text-[10px] text-slate-300 hover:bg-rose-900 hover:text-white"
+                className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-ink-800 text-note text-slate-300 hover:bg-bad-soft hover:text-white"
               >
                 <Icon name="x" />
               </button>
@@ -235,9 +235,9 @@ export default function Chat({ onStateChange, onClose, view = null, onOpen }) {
         className="border-t border-ink-800 p-2.5"
         hidden={listed}
       >
-        {thread?.shared && <p className="mb-2 text-[11px] text-slate-500">{tr('This one is from when everybody shared the same conversation: it can be read, and what you write starts one of yours.')}</p>}
+        {thread?.shared && <p className="mb-2 text-note text-slate-500">{tr('This one is from when everybody shared the same conversation: it can be read, and what you write starts one of yours.')}</p>}
         {subject && (
-          <p className="mb-2 flex items-center gap-1.5 text-[11px] text-slate-500">
+          <p className="mb-2 flex items-center gap-2 text-note text-slate-500">
             {watching ? <><Icon name="link" /> {tr('Alfred sees that you have this open: {what}', { what: subject })}</> : tr('Alfred does not look at what you have open.')}
             <button type="button" className="rounded px-1 text-slate-400 underline hover:text-slate-200" onClick={() => setLeftOut(watching ? subject : null)}>{watching ? tr('Leave it out') : tr('Show it')}</button>
           </p>

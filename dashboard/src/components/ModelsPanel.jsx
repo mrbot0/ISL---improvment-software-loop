@@ -89,7 +89,7 @@ function ModelChoice({ d, draft, toast, onDirty }) {
   // Installed, but not among the ones the company allows: seen, so that nobody looks for it, and not to be chosen.
   const refused = new Set((found?.models || []).filter((m) => m.approved === false).map((m) => m.id));
   const provider = (name, p) => (
-    <span key={name} className={`flex items-center gap-1.5 text-[12px] ${p?.ok ? 'text-emerald-300' : 'text-amber-300'}`}>
+    <span key={name} className={`flex items-center gap-2 text-body ${p?.ok ? 'text-good' : 'text-warn'}`}>
       <Icon name={p?.ok ? 'check' : 'alert'} /> {name}
       <span className="text-slate-500">{p?.ok ? (p.count === 1 ? tr('1 model') : p.count == null ? tr('reachable') : tr('{n} models', { n: num(p.count) })) : p?.error || tr('unreachable')}</span>
     </span>
@@ -109,7 +109,7 @@ function ModelChoice({ d, draft, toast, onDirty }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {found ? provider('Ollama', found.providers?.ollama) : <span className="text-[12px] text-slate-400">{tr('Nobody has looked for models yet.')}</span>}
+        {found ? provider('Ollama', found.providers?.ollama) : <span className="text-body text-slate-400">{tr('Nobody has looked for models yet.')}</span>}
         {found?.providers?.openaiCompat && provider(tr('Compatible server'), found.providers.openaiCompat)}
         <div className="flex-1" />
         <button type="button" onClick={detect} disabled={!!busy} className="btn-ghost"><Icon name="refresh" /> {busy === 'detect' ? tr('Looking…') : tr('Look for models')}</button>
@@ -128,7 +128,7 @@ function ModelChoice({ d, draft, toast, onDirty }) {
           {choice('embed', tr('Search by meaning'), `${tr('Used to find code by what it does. Without it the search goes by words.')} ${inUse(d.effective.embed)}`, found?.embedModels || [], tr('None: search by words'))}
         </div>
         <details className="rounded-lg border border-ink-800 px-3 py-2">
-          <summary className="cursor-pointer text-[12px] font-medium text-slate-300">{tr('A different model for each step')}</summary>
+          <summary className="cursor-pointer text-body font-medium text-slate-300">{tr('A different model for each step')}</summary>
           <div className="mt-3 grid gap-4 pb-1 sm:grid-cols-2">
             {STEPS.map((s) => choice(`step:${s.id}`, tr(s.label), `${tr(s.hint)} ${inUse(d.effective.roles?.[s.id])}`, answering))}
           </div>
@@ -137,20 +137,20 @@ function ModelChoice({ d, draft, toast, onDirty }) {
 
       {found?.models?.length > 0 && (
         <details className="rounded-lg border border-ink-800 px-3 py-2">
-          <summary className="cursor-pointer text-[12px] font-medium text-slate-300">{tr('Try the installed models ({n})', { n: found.models.length })}</summary>
+          <summary className="cursor-pointer text-body font-medium text-slate-300">{tr('Try the installed models ({n})', { n: found.models.length })}</summary>
           <ul className="mt-2 divide-y divide-ink-800">
             {found.models.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[12px]">
+              <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-body">
                 <span className="min-w-0 flex-1 basis-40 truncate text-slate-300" title={m.id}>{m.id}</span>
-                <span className="text-[11px] text-slate-500">{[m.embedding && tr('search by meaning'), m.approved === false && tr('not approved by the company'), m.remote && tr('runs elsewhere'), m.loaded && tr('in memory'), m.params, m.sizeGB != null && `${m.sizeGB} GB`].filter(Boolean).join(' · ')}</span>
-                {tested[m.id] && <span className={tested[m.id].ok ? 'text-emerald-300' : 'text-rose-300'}><Icon name={tested[m.id].ok ? 'check' : 'x'} /> {tested[m.id].ok ? `${num(tested[m.id].ms)} ms` : tr('no answer')}</span>}
+                <span className="text-note text-slate-500">{[m.embedding && tr('search by meaning'), m.approved === false && tr('not approved by the company'), m.remote && tr('runs elsewhere'), m.loaded && tr('in memory'), m.params, m.sizeGB != null && `${m.sizeGB} GB`].filter(Boolean).join(' · ')}</span>
+                {tested[m.id] && <span className={tested[m.id].ok ? 'text-good' : 'text-bad'}><Icon name={tested[m.id].ok ? 'check' : 'x'} /> {tested[m.id].ok ? `${num(tested[m.id].ms)} ms` : tr('no answer')}</span>}
                 <button type="button" onClick={() => test(m)} disabled={!!busy} className="btn-ghost" aria-label={tr('Try {model}', { model: m.id })}>{busy === m.id ? tr('Trying…') : tr('Try it')}</button>
               </li>
             ))}
           </ul>
         </details>
       )}
-      {found?.detectedAt && <p className="text-[11px] text-slate-500">{tr('Last looked for models: {when}', { when: when(found.detectedAt) })}</p>}
+      {found?.detectedAt && <p className="text-note text-slate-500">{tr('Last looked for models: {when}', { when: when(found.detectedAt) })}</p>}
     </div>
   );
 }

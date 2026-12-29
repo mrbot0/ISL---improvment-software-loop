@@ -59,10 +59,10 @@ function ConfirmDialog({ title = tr('Are you sure?'), message, confirmLabel = tr
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => { e.preventDefault(); if (allowed) onConfirm(); }}
       >
-        <div className="text-[14px] font-semibold text-white">{title}</div>
-        {message && <p id={id} className="mt-1.5 text-[12px] leading-relaxed text-slate-400">{message}</p>}
+        <div className="text-lead font-semibold text-white">{title}</div>
+        {message && <p id={id} className="mt-1.5 text-body leading-relaxed text-slate-400">{message}</p>}
         {typed && (
-          <label className="mt-3 block text-[12px] text-slate-400">
+          <label className="mt-3 block text-body text-slate-400">
             {tr('Type {word} to confirm', { word: typed })}
             <input data-autofocus className="input mt-1" value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" spellCheck={false} />
           </label>

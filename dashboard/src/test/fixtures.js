@@ -72,7 +72,7 @@ export const VIEW_PROPS = {
   // and an a11y audit reading empty elements.
   codeStats: {
     totalFiles: 40, totalLines: 5000, languages: 1,
-    byLanguage: [{ key: 'javascript', lang: 'JavaScript', accent: 'amber', family: 'script', files: 40, lines: 5000, pct: 100, pctAll: 100 }],
+    byLanguage: [{ key: 'javascript', lang: 'JavaScript', accent: 'warn', family: 'script', files: 40, lines: 5000, pct: 100, pctAll: 100 }],
   },
 
   agents: [{

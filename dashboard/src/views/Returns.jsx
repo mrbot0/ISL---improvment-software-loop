@@ -25,7 +25,7 @@ export default function Returns({ toast }) {
   const [days] = usePeriod();
   const res = useResource(`economics:${days}`, () => api.economics(days), { interval: SAFETY_NET_MS, keep: true });
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Economic return')} subtitle={tr('What the changes ISL kept would have cost by hand, and what they cost instead, in every project you can see.')}><Period /></PageHeader>
       <Resource {...res} rows={5} isEmpty={(d) => !d?.projects?.length} emptyIcon="chart" emptyTitle={tr('No project has worked yet')} emptyHint={tr('Open a project and start a run: the figures appear here.')}>
         {(d) => (
@@ -48,30 +48,30 @@ function InAll({ d }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={tr('Hours saved, estimated')} value={hours(s.hours)} sub={s.landed === 1 ? tr('1 change kept') : tr('{n} changes kept', { n: num(s.landed) })} accent={s.hours > 0 ? 'emerald' : 'slate'} icon="clock" />
+        <Kpi label={tr('Hours saved, estimated')} value={hours(s.hours)} sub={s.landed === 1 ? tr('1 change kept') : tr('{n} changes kept', { n: num(s.landed) })} accent={s.hours > 0 ? 'good' : 'slate'} icon="clock" />
         <Kpi label={tr('What they are worth')} value={cash(s.value, d.currency)} sub={tr('at {money} an hour', { money: cash(d.figures.hourly, d.currency) })} icon="chart" />
         <Kpi label={tr('What they cost')} value={cash(s.cost, d.currency)} sub={s.costPerChange == null ? tr('no change was kept') : tr('{money} for each change', { money: cash(s.costPerChange, d.currency) })} icon="cost" />
-        <Kpi label={tr('Changes undone later')} value={s.undoneShare == null ? '—' : `${s.undoneShare}%`} sub={tr('{n} of {m}', { n: num(s.undone), m: num(s.undone + s.landed) })} accent={s.undoneShare > 10 ? 'amber' : 'slate'} icon="undo" />
+        <Kpi label={tr('Changes undone later')} value={s.undoneShare == null ? '—' : `${s.undoneShare}%`} sub={tr('{n} of {m}', { n: num(s.undone), m: num(s.undone + s.landed) })} accent={s.undoneShare > 10 ? 'warn' : 'slate'} icon="undo" />
       </div>
-      {s.back != null && s.back > 0 && <p className="text-[12px] text-slate-400">{tr('For each {one} spent on the models, work worth {back} came back.', { one: cash(1, d.currency), back: cash(s.back, d.currency) })}</p>}
-      {s.unpriced > 0 && <p className="text-[12px] text-amber-300">{s.unpriced === 1 ? tr('1 call went to a paid model without a price: its cost is missing here.') : tr('{n} calls went to paid models without a price: their cost is missing here.', { n: num(s.unpriced) })} <a className="underline" href="#/governance">{tr('Set the prices')}</a></p>}
-      {d.unread.length > 0 && <p className="text-[12px] text-slate-500">{tr('Never opened, so not counted: {names}', { names: d.unread.map((p) => p.name).join(', ') })}</p>}
+      {s.back != null && s.back > 0 && <p className="text-body text-slate-400">{tr('For each {one} spent on the models, work worth {back} came back.', { one: cash(1, d.currency), back: cash(s.back, d.currency) })}</p>}
+      {s.unpriced > 0 && <p className="text-body text-warn">{s.unpriced === 1 ? tr('1 call went to a paid model without a price: its cost is missing here.') : tr('{n} calls went to paid models without a price: their cost is missing here.', { n: num(s.unpriced) })} <a className="underline" href="#/governance">{tr('Set the prices')}</a></p>}
+      {d.unread.length > 0 && <p className="text-body text-slate-500">{tr('Never opened, so not counted: {names}', { names: d.unread.map((p) => p.name).join(', ') })}</p>}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={tr('Worth and cost over time')}>
-          <AreaChart label={tr('Worth and cost over time')} data={line} series={[{ key: 'value', accent: 'emerald', label: tr('Worth') }, { key: 'cost', accent: 'amber', label: tr('Cost') }]} ends={ends} />
-          <p className="mt-2 flex gap-4 text-[11px] text-slate-400"><Key accent="bg-emerald-500">{tr('Worth')}</Key><Key accent="bg-amber-500">{tr('Cost')}</Key></p>
+          <AreaChart label={tr('Worth and cost over time')} data={line} series={[{ key: 'value', accent: 'good', label: tr('Worth') }, { key: 'cost', accent: 'warn', label: tr('Cost') }]} ends={ends} />
+          <p className="mt-2 flex gap-4 text-note text-slate-400"><Key accent="bg-good">{tr('Worth')}</Key><Key accent="bg-warn">{tr('Cost')}</Key></p>
         </Panel>
         <Panel title={tr('Quality over time')} note={tr('average of the projects')}>
           {scored.length > 1
             ? <AreaChart label={tr('Codebase health')} data={scored} series={[{ key: 'health', accent: tone(scored.at(-1).health), label: tr('Health') }]} max={100} ends={[day(scored[0].to), day(scored.at(-1).to)]} />
-            : <p className="text-[12px] text-slate-500">{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</p>}
+            : <p className="text-body text-slate-500">{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</p>}
         </Panel>
       </div>
     </>
   );
 }
 
-const Key = ({ accent, children }) => <span className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-sm ${accent}`} aria-hidden="true" />{children}</span>;
+const Key = ({ accent, children }) => <span className="inline-flex items-center gap-2"><span className={`h-2 w-2 rounded ${accent}`} aria-hidden="true" />{children}</span>;
 
 function ByProject({ d }) {
   return (
@@ -113,7 +113,7 @@ function Moved({ now, before }) {
 
 const Owed = ({ debt, currency }) => (
   <span title={cash(debt.money, currency)}>
-    {debt.letter && <span className={`mr-1.5 rounded px-1.5 py-0.5 text-[11px] font-semibold ${TONE_PILL[LETTER[debt.letter][0]]}`}>{debt.letter}</span>}{time(debt.minutes)}
+    {debt.letter && <span className={`mr-1.5 rounded px-1.5 py-0.5 text-note font-semibold ${TONE_PILL[LETTER[debt.letter][0]]}`}>{debt.letter}</span>}{time(debt.minutes)}
   </span>
 );
 
@@ -139,11 +139,11 @@ function Made({ d, toast }) {
     if (await act(() => api.setCompanyFigures(form.value), tr('Figures saved'), () => () => api.setCompanyFigures(saved).then(() => invalidateResource('economics:*')))) { invalidateResource('economics:*'); invalidateResource('debt'); }
   };
   return (
-    <Panel title={tr('How it is worked out')}>
-      <p className="max-w-3xl text-[12px] leading-relaxed text-slate-400">
+    <Panel rank="quiet" title={tr('How it is worked out')}>
+      <p className="max-w-3xl text-body leading-relaxed text-slate-400">
         {tr('Nobody wrote the same changes by hand to compare, so this is an estimate. Each change that was kept counts for {minutes} minutes, plus an hour for every {lines} lines it adds, and never more than {most} hours. {review} minutes are taken away for each one a person reviewed. A change that was undone counts for nothing, and what it cost stays.', { minutes: num(f.minutesPerChange), lines: num(f.linesPerHour), most: num(f.mostHours), review: num(f.reviewMinutes) })}
       </p>
-      {!f.chosen && <p className="mt-2 text-[12px] text-amber-300">{tr('These are the usual figures: nobody has put the ones of your company yet.')}</p>}
+      {!f.chosen && <p className="mt-2 text-body text-warn">{tr('These are the usual figures: nobody has put the ones of your company yet.')}</p>}
       {d.mayChange && !open && <button type="button" className="btn-ghost mt-3" onClick={() => setOpen(true)}>{tr('Put the figures of my company')}</button>}
       {d.mayChange && open && (
         <form className="mt-3 space-y-3 border-t border-ink-800 pt-3" onSubmit={save}>

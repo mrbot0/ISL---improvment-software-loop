@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { CardHead, Empty, PageHeader, Spinner, ago } from '../components/ui.jsx';
+import { ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import FlakyTests from '../components/ship/FlakyTests.jsx';
@@ -29,7 +29,7 @@ export default function Reliability({ managers, toast }) {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="page">
       <PageHeader title={tr('Reliability')} subtitle={tr('What goes wrong in the fleet, and what to do about it.')} />
       <Resource {...res} isEmpty={(d) => !d} rows={6}>
         {(d) => (
@@ -69,12 +69,12 @@ function Suggestions({ signals, busy, onAnalyse, onAct }) {
               return (
                 <li key={s.id} className="flex flex-wrap items-start gap-3 px-3 py-2.5">
                   <div className="min-w-0 flex-1 basis-64">
-                    <p className="text-[12px] text-slate-300">{say(s.recommendation)}</p>
-                    <p className="mt-0.5 break-words text-[11px] text-slate-500">
+                    <p className="text-body text-slate-300">{say(s.recommendation)}</p>
+                    <p className="mt-0.5 break-words text-note text-slate-500">
                       {[s.agentId && tr('Agent: {name}', { name: s.agentId }), s.confidence != null && tr('sure at {n}%', { n: s.confidence }), changes ? `${word(APPLY_TO, s.applyTo)} (${changes})` : tr('to be looked at by a person')].filter(Boolean).join(' · ')}
                     </p>
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-2">
                     <button type="button" disabled={!!busy} onClick={() => onAct(s.id, 'apply')} className={changes ? 'btn-primary' : 'btn-ghost'}>{busy === s.id ? <Spinner /> : <Icon name="check" />} {changes ? tr('Apply') : tr('Noted')}</button>
                     <button type="button" disabled={!!busy} onClick={() => onAct(s.id, 'dismiss')} className="btn-ghost">{tr('Dismiss')}</button>
                   </div>
@@ -88,8 +88,8 @@ function Suggestions({ signals, busy, onAnalyse, onAct }) {
 }
 
 const VERDICT = {
-  trial: { label: 'on trial', cls: 'text-sky-300' }, helped: { label: 'it helped', cls: 'text-emerald-300' }, same: { label: 'it changed nothing', cls: 'text-slate-400' },
-  worse: { label: 'it made things worse', cls: 'text-rose-300' }, unknown: { label: 'too little work to say', cls: 'text-slate-500' }, undone: { label: 'put back', cls: 'text-slate-500' },
+  trial: { label: 'on trial', cls: 'text-info' }, helped: { label: 'it helped', cls: 'text-good' }, same: { label: 'it changed nothing', cls: 'text-slate-400' },
+  worse: { label: 'it made things worse', cls: 'text-bad' }, unknown: { label: 'too little work to say', cls: 'text-slate-500' }, undone: { label: 'put back', cls: 'text-slate-500' },
 };
 
 /** A correction is on trial until there is enough work to compare: only what helped is taught to the agents. */
@@ -102,10 +102,10 @@ function Outcomes({ outcomes, busy, onUndo }) {
         {outcomes.map((o) => {
           const v = VERDICT[o.verdict] || VERDICT.unknown;
           return (
-            <li key={o.id} className="flex flex-wrap items-start gap-3 px-3 py-2.5 text-[12px]">
+            <li key={o.id} className="flex flex-wrap items-start gap-3 px-3 py-2.5 text-body">
               <div className="min-w-0 flex-1 basis-64">
                 <p className="text-slate-300">{say(o.what)}</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
+                <p className="mt-0.5 text-note text-slate-500">
                   <span className={v.cls}>{tr(v.label)}</span>
                   {o.before != null && ` · ${o.after != null ? tr('from {before}% to {after}%', { before: o.before, after: o.after }) : tr('it was at {before}%', { before: o.before })}`}
                   {` · ${ago(o.appliedAt)}`}
@@ -129,9 +129,9 @@ function Errors({ data: d }) {
           {d.clusters.length === 0 ? <Empty icon="check" title={tr('No errors')} hint={tr('Nothing has failed lately.')} /> : (
             <ul className="max-h-80 divide-y divide-ink-800 overflow-y-auto">
               {d.clusters.map((c) => (
-                <li key={c.signature} className="px-3 py-2 text-[11px]">
+                <li key={c.signature} className="px-3 py-2 text-note">
                   <div className="flex items-center gap-2 text-slate-500">
-                    <span className="font-medium text-rose-300">{c.count === 1 ? tr('once') : tr('{n} times', { n: c.count })}</span>
+                    <span className="font-medium text-bad">{c.count === 1 ? tr('once') : tr('{n} times', { n: c.count })}</span>
                     <span>{c.category}</span>
                     <span className="ml-auto">{ago(c.lastTs)}</span>
                   </div>
@@ -147,9 +147,9 @@ function Errors({ data: d }) {
           {d.anomalies.length === 0 ? <Empty icon="check" title={tr('No anomalies')} hint={tr('No agent is behaving strangely.')} /> : (
             <ul className="max-h-80 divide-y divide-ink-800 overflow-y-auto">
               {d.anomalies.map((a) => (
-                <li key={a.id} className="px-3 py-2 text-[11px]">
+                <li key={a.id} className="px-3 py-2 text-note">
                   <div className="flex items-center gap-2">
-                    <span className={`pill ${a.severity === 'critical' ? 'bg-rose-600/25 text-rose-200' : 'bg-amber-500/15 text-amber-300'}`}>{word(SEVERITY, a.severity)}</span>
+                    <Pill tone={a.severity === 'critical' ? 'bad' : 'warn'}>{word(SEVERITY, a.severity)}</Pill>
                     <span className="ml-auto text-slate-500">{ago(a.ts)}</span>
                   </div>
                   <p className="mt-1 text-slate-300">{say(a.message)}</p>
@@ -162,7 +162,7 @@ function Errors({ data: d }) {
       {d.byAgent.length > 0 && (
         <section className="card">
           <CardHead title={tr('Errors by agent, last 24 hours')} />
-          <ul className="flex flex-wrap gap-x-5 gap-y-1 p-3 text-[12px] text-slate-400">
+          <ul className="flex flex-wrap gap-x-6 gap-y-1 p-3 text-body text-slate-400">
             {d.byAgent.map((a) => <li key={a.agent}>{a.agent} <span className="font-medium tabular-nums text-slate-200">{a.count}</span></li>)}
           </ul>
         </section>
@@ -171,10 +171,10 @@ function Errors({ data: d }) {
   );
 }
 
-const TONES = { ok: 'text-emerald-400', warn: 'text-amber-400', bad: 'text-rose-400' };
+const TONES = { ok: 'text-good', warn: 'text-warn', bad: 'text-bad' };
 const Stat = ({ label, value, tone }) => (
   <div className="card p-3">
-    <dt className="text-[11px] text-slate-500">{label}</dt>
+    <dt className="text-note text-slate-500">{label}</dt>
     <dd className={`stat mt-1 ${TONES[tone] || 'text-white'}`}>{value}</dd>
   </div>
 );

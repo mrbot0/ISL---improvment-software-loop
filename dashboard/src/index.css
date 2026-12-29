@@ -7,11 +7,9 @@
  * Dark is the default; [data-theme="light"] remaps the same tokens.
  *
  * The brand red (#C8102E) is this console's own — the colour the ISL mark is drawn in —
- * and it is used the way a brand colour should be in an operations console: for the
- * primary action and the live identity, not for danger. Status keeps its conventional
- * palette — emerald for healthy, rose for broken — because an operator reads those in
- * a glance and we do not get to redefine what red means on a dashboard just to be
- * on-brand.
+ * and it marks two things only: the brand, and the main action of a page. What went wrong
+ * has a colour of its own, nearer to orange, and an icon: on a page where the button and
+ * the error are the same red, neither of them stands out.
  */
 :root,
 :root[data-theme='dark'] {
@@ -41,6 +39,31 @@
   --shadow: 0 0 0;
 
   /*
+   * WHAT A COLOUR MEANS. Five meanings and no more: it went well, take care, it broke, something to know, and grey for
+   * the rest. `--good` paints (a bar, a dot, and thinned, a panel or a border); `--good-word` is the same colour as words.
+   * The red of the brand is not among them: it marks the brand and the one main action of a page.
+   */
+  --good: 18 183 106;
+  --good-word: 108 233 166;
+  --warn: 247 160 24;
+  --warn-word: 253 203 110;
+  --bad: 240 78 52;
+  --bad-word: 255 162 143;
+  --info: 56 148 250;
+  --info-word: 140 200 255;
+  /* What tells things apart without judging them: a kind of agent, a line of a chart. */
+  --cat-1: 120 170 255;
+  --cat-2: 188 164 255;
+  --cat-3: 84 208 192;
+  --cat-4: 255 168 100;
+  --cat-5: 246 150 202;
+  --cat-6: 190 204 94;
+  --cat-7: 104 204 238;
+  --cat-8: 162 174 194;
+  --pick: 228 232 240; /* what is chosen, and where you are */
+  --focus: 132 180 255; /* where the keyboard is */
+
+  /*
    * ELEVATION SCALE.
    *
    * There was one shadow in the whole stylesheet (light mode only), so every surface sat at the
@@ -65,37 +88,38 @@
   --brand-muted: 236 200 208;
   --brand-text: 176 14 40;
   --cream: 245 233 207;
-  --ink-950: 247 245 240; /* page bg — a whisper of the brand cream */
+  --ink-950: 244 246 249; /* the page */
   --ink-900: 255 255 255; /* cards */
-  --ink-850: 250 248 244;
-  --ink-800: 240 237 231; /* hover / chips */
-  --ink-700: 219 214 205; /* borders */
-  --ink-600: 184 178 168;
-  --ink-500: 124 118 108;
+  --ink-850: 249 250 252;
+  --ink-800: 234 238 244; /* hover / chips */
+  --ink-700: 208 215 226; /* borders */
+  --ink-600: 168 178 194;
+  --ink-500: 108 118 136;
   --slate-200: 26 31 46; /* strongest text — brand ink */
   --slate-300: 42 49 68;
   --slate-400: 70 80 98;
-  --slate-500: 86 96 114;
-  --slate-600: 97 107 124;
+  --slate-500: 80 90 108;
+  --slate-600: 91 101 119;
   --slate-700: 180 186 196;
   --content-strong: 26 31 46;
-  /* Status colours as words, dark enough to read on white and on their own pale panel. */
-  --tint-emerald: 4 100 72;
-  --tint-amber: 140 62 10;
-  --tint-rose: 170 16 52;
-  --tint-sky: 3 85 137;
-  --tint-violet: 100 38 200;
-  --tint-teal: 14 98 92;
-  --tint-orange: 150 52 12;
-  --tint-indigo: 67 56 202;
-  --tint-cyan: 14 94 120;
-  --tint-fuchsia: 146 26 164;
-  /* And as panels and borders. */
-  --wash-emerald: 16 185 129;
-  --wash-amber: 245 158 11;
-  --wash-rose: 244 63 94;
-  --wash-sky: 14 165 233;
-  --wash-violet: 139 92 246;
+  --good: 18 160 94;
+  --good-word: 2 104 62;
+  --warn: 205 118 6;
+  --warn-word: 138 66 6;
+  --bad: 217 60 34;
+  --bad-word: 168 34 16;
+  --info: 37 118 220;
+  --info-word: 18 80 176;
+  --cat-1: 37 84 200;
+  --cat-2: 104 62 205;
+  --cat-3: 10 108 100;
+  --cat-4: 158 70 8;
+  --cat-5: 168 34 114;
+  --cat-6: 88 98 12;
+  --cat-7: 8 98 132;
+  --cat-8: 84 94 112;
+  --pick: 26 31 46;
+  --focus: 29 90 220;
   --shadow: 26 31 46;
   /* Light mode carries real shadows, so they are softer in spread but more present in opacity. */
   --elev-1: 0 1px 2px rgb(var(--shadow) / 0.06), 0 1px 1px rgb(var(--shadow) / 0.04);
@@ -127,9 +151,9 @@
   --ink-950: 255 255 255;
   --ink-900: 255 255 255;
   --ink-850: 250 250 250;
-  --ink-800: 235 233 228;
-  --ink-700: 142 138 130;
-  --ink-600: 96 92 85;
+  --ink-800: 230 234 240;
+  --ink-700: 130 138 152;
+  --ink-600: 84 92 106;
   --slate-200: 8 10 18;
   --slate-300: 18 22 34;
   --slate-400: 30 37 50;
@@ -145,32 +169,24 @@
  */
 :root[data-palette='colourblind'],
 :root[data-theme='dark'][data-palette='colourblind'] {
-  --tint-emerald: 86 180 233;
-  --tint-amber: 240 228 66;
-  --tint-rose: 255 138 76;
-  --tint-sky: 204 204 236;
-  --fill-emerald: 46 140 205;
-  --fill-amber: 222 208 56;
-  --fill-rose: 232 108 38;
-  --fill-sky: 160 160 206;
-  --wash-emerald: 12 74 118;
-  --wash-amber: 104 97 14;
-  --wash-rose: 134 60 14;
-  --wash-sky: 62 62 100;
+  --good: 46 140 205;
+  --good-word: 116 194 240;
+  --warn: 196 180 36;
+  --warn-word: 240 228 66;
+  --bad: 232 108 38;
+  --bad-word: 255 160 104;
+  --info: 160 160 206;
+  --info-word: 204 204 236;
 }
 :root[data-theme='light'][data-palette='colourblind'] {
-  --tint-emerald: 0 78 134;
-  --tint-amber: 92 78 0;
-  --tint-rose: 142 48 0;
-  --tint-sky: 68 68 112;
-  --fill-emerald: 0 114 178;
-  --fill-amber: 214 192 20;
-  --fill-rose: 213 94 0;
-  --fill-sky: 120 120 170;
-  --wash-emerald: 86 180 233;
-  --wash-amber: 226 210 40;
-  --wash-rose: 240 140 70;
-  --wash-sky: 150 150 200;
+  --good: 0 114 178;
+  --good-word: 0 78 134;
+  --warn: 150 132 0;
+  --warn-word: 92 78 0;
+  --bad: 213 94 0;
+  --bad-word: 142 48 0;
+  --info: 120 120 170;
+  --info-word: 68 68 112;
 }
 
 @layer base {
@@ -203,7 +219,7 @@
   /* The fallback, for anything the component-layer rule below does not name: <summary>, custom
      widgets, anything carrying a bare tabindex. */
   :focus-visible {
-    outline: 2px solid rgb(var(--brand-light));
+    outline: 2px solid rgb(var(--focus));
     outline-offset: 2px;
     border-radius: inherit;
   }
@@ -247,7 +263,7 @@
     background: rgb(var(--brand));
     padding: 0.5rem 0.75rem;
     color: white;
-    font-size: 12px;
+    font-size: 0.8125rem;
     transition: top 0.15s ease;
   }
   .skip-link:focus {
@@ -256,38 +272,48 @@
 }
 
 @layer components {
+  /*
+   * THREE LEVELS OF PANEL. When every box is the same, nothing says where to start reading.
+   *   .card         the usual one
+   *   .card-main    the one thing the page is about: at most one or two, on a surface that stands out
+   *   .card-quiet   what helps and is not the point: advice, a note, what has not happened yet
+   */
   .card {
-    @apply rounded-xl border border-ink-700/70 bg-ink-900/60 backdrop-blur;
-    box-shadow: var(--elev-1), inset 0 1px 0 rgb(255 255 255 / 0.04);
-    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
-  }
-  /* A subtle lift on hover reads as "this panel is alive" across every page. */
-  .card:hover {
-    @apply border-ink-600/70;
-    box-shadow: var(--elev-2), inset 0 1px 0 rgb(255 255 255 / 0.06);
-  }
-  :root[data-theme='light'] .card {
-    @apply bg-ink-900;
+    @apply rounded-xl border border-ink-700/80 bg-ink-900;
     box-shadow: var(--elev-1);
   }
-  :root[data-theme='light'] .card:hover {
+  .card-main {
+    @apply rounded-xl border border-ink-600/80 bg-ink-850;
     box-shadow: var(--elev-2);
+  }
+  :root[data-theme='light'] .card-main { @apply bg-ink-900; }
+  .card-quiet {
+    @apply rounded-xl border border-ink-800 bg-transparent;
+  }
+  :root[data-theme='light'] .card-quiet { @apply border-ink-700; }
+
+  /* TWO WIDTHS OF PAGE: one to work in, one to read and fill in. A third makes the content jump from page to page. */
+  .page {
+    @apply mx-auto max-w-6xl space-y-4;
+  }
+  .page-narrow {
+    @apply mx-auto max-w-4xl space-y-4;
   }
   /* The consistent page header every view can use: title + one-line context. */
   .page-title {
-    @apply text-lg font-semibold text-white;
+    @apply text-title font-semibold text-white;
   }
   .page-sub {
-    @apply text-[12px] text-slate-500;
+    @apply text-body text-slate-500;
   }
   /* The section header every enterprise panel shares. */
   .card-head {
-    @apply flex items-center gap-2 border-b border-ink-700/70 px-3 py-2;
+    @apply flex items-center gap-2 border-b border-ink-700/70 px-4 py-2.5;
   }
   /* Now rendered as a real <h2>/<h3> (see CardHead) so panels are navigable by heading. The margin
      reset keeps it looking exactly as it did when it was a <span>. */
   .card-title {
-    @apply m-0 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400;
+    @apply m-0 text-lead font-semibold text-slate-200;
   }
   /*
    * CONTROLS.
@@ -300,7 +326,7 @@
    * dense table row nudges its neighbours; a one-pixel drop is felt and costs no layout.
    */
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-body font-medium
            disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease,
                 box-shadow 0.15s ease, transform 0.08s ease;
@@ -323,7 +349,7 @@
     box-shadow: var(--elev-2), inset 0 1px 0 rgb(255 255 255 / 0.18);
   }
   .btn-danger {
-    @apply btn border border-rose-800/70 text-rose-300 hover:border-rose-700 hover:bg-rose-500/15;
+    @apply btn border border-bad text-bad hover:bg-bad-soft;
   }
   /*
    * A pill is a status, so it should read as a chip on the surface rather than as coloured text.
@@ -331,8 +357,7 @@
    * these are used with and needs no per-status rule.
    */
   .pill {
-    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase;
-    letter-spacing: 0.045em;
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-note font-medium;
     /* A hairline derived from the pill's OWN text colour, so one rule serves all twenty status
        tints without a per-status override. `currentColor` at low alpha is what makes each chip
        sit on the surface instead of floating as tinted text. */
@@ -343,18 +368,18 @@
     .pill { box-shadow: inset 0 0 0 1px rgb(var(--ink-600) / 0.35); }
   }
   .input {
-    @apply w-full rounded-lg border border-ink-700 bg-ink-950/70 px-3 py-2 text-sm text-slate-200
-           placeholder:text-slate-600 focus:border-brand/60 focus:outline-none;
+    @apply w-full rounded-lg border border-ink-700 bg-ink-950/70 px-3 py-2 text-lead text-slate-200
+           placeholder:text-slate-600 focus:outline-none;
   }
   /* A numeric KPI, the way a console should show one. */
   .stat {
-    @apply font-display text-2xl leading-none tracking-wide text-white;
+    @apply font-display text-figure leading-none tracking-wide text-white;
     /* Tabular figures: a KPI that ticks 9 → 10 must not shove the label sideways. Proportional
        digits are why live dashboards visibly twitch. */
     font-variant-numeric: tabular-nums;
   }
   .stat-label {
-    @apply text-[10px] uppercase tracking-[0.1em] text-slate-500;
+    @apply text-note text-slate-500;
   }
   /* Loading skeleton shimmer. */
   .skeleton {
@@ -387,26 +412,26 @@
   [role='button']:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid rgb(var(--brand-light));
+    outline: 2px solid rgb(var(--focus));
     outline-offset: 2px;
   }
 
   /* A quieter primary: the affirmative action on a panel that already has one. */
   .btn-secondary {
-    @apply btn border border-brand/40 bg-brand/10 text-brand-light hover:bg-brand/20;
+    @apply btn border border-ink-600 bg-ink-800 text-white hover:bg-ink-700;
   }
   /* Success/positive confirmation (approve, verify, promote). */
   .btn-success {
-    @apply btn border border-emerald-700/60 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20;
+    @apply btn border border-good bg-good-soft text-good;
   }
 
   /* Dense, scannable data table — the enterprise workhorse. */
   .table {
-    @apply w-full border-collapse text-[12px];
+    @apply w-full border-collapse text-body;
   }
   .table thead th {
-    @apply sticky top-0 z-10 border-b border-ink-700/70 bg-ink-900/95 px-3 py-2 text-left text-[10px]
-           font-semibold uppercase tracking-[0.08em] text-slate-500 backdrop-blur;
+    @apply sticky top-0 z-10 border-b border-ink-700/70 bg-ink-900/95 px-3 py-2 text-left text-note
+           font-medium text-slate-500 backdrop-blur;
   }
   .table tbody td {
     @apply border-b border-ink-800/60 px-3 py-2 text-slate-300;
@@ -416,6 +441,7 @@
   }
   /* Right-align numbers and give them tabular figures so columns line up. */
   .table .num,
+  .table thead th.num,
   .num {
     @apply text-right tabular-nums;
   }
@@ -423,7 +449,7 @@
   /* Compact mode: the same layout at higher information density, for big screens. */
   :root[data-density='compact'] .card-head { @apply py-1.5; }
   :root[data-density='compact'] .table tbody td { @apply py-1; }
-  :root[data-density='compact'] .stat { @apply text-xl; }
+  :root[data-density='compact'] .stat { @apply text-title; }
 
   /* Inline status dot — smaller and calmer than a pill when it's just a state. */
   .dot {
@@ -432,7 +458,7 @@
 
   /* A keyboard hint, used in the palette and tooltips. */
   kbd {
-    @apply rounded border border-ink-700 bg-ink-800 px-1 font-mono text-[10px] text-slate-400;
+    @apply rounded border border-ink-700 bg-ink-800 px-1 font-mono text-note text-slate-400;
   }
 
   /* Respect the OS "reduce motion" preference — accessibility, not decoration. */
@@ -445,13 +471,13 @@
 
 /* Unified-diff colouring, kept close to what git itself renders. */
 .diff-add {
-  @apply bg-emerald-500/10 text-emerald-300;
+  @apply bg-good-soft text-good;
 }
 .diff-del {
-  @apply bg-rose-500/10 text-rose-300;
+  @apply bg-bad-soft text-bad;
 }
 .diff-hunk {
-  @apply bg-sky-500/10 text-sky-300;
+  @apply bg-info-soft text-info;
 }
 .diff-meta {
   @apply text-slate-500;
@@ -467,9 +493,6 @@
 .diff-none { @apply bg-ink-800/30; }
 /* Over the number of its line, only while the pointer is there. */
 .diff-comment {
-  @apply absolute left-0 grid h-full w-10 place-items-center rounded bg-sky-600 text-white opacity-0 hover:opacity-100 focus:opacity-100;
+  @apply absolute left-0 grid h-full w-10 place-items-center rounded bg-info text-ink-950 opacity-0 hover:opacity-100 focus:opacity-100;
 }
 .group\/line:hover > .diff-comment { opacity: 1; }
-:root[data-theme='light'] .diff-add { @apply bg-emerald-500/10 text-emerald-700; }
-:root[data-theme='light'] .diff-del { @apply bg-rose-500/10 text-rose-700; }
-:root[data-theme='light'] .diff-hunk { @apply bg-sky-500/15 text-sky-700; }

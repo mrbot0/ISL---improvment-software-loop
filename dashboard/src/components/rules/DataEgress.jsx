@@ -83,7 +83,7 @@ function Rules({ data, toast, canWrite }) {
           <SaveButton busy={busy} dirty={names.dirty} onClick={() => save({ alsoHide: names.value.text.split('\n').map((s) => s.trim()).filter(Boolean) })} />
         </div>
       )}
-      {policy.maskPeople && !canWrite && policy.hiddenNames > 0 && <p className="pl-6 text-[11px] text-slate-500">{policy.hiddenNames === 1 ? tr('1 more word is hidden.') : tr('{n} more words are hidden.', { n: policy.hiddenNames })}</p>}
+      {policy.maskPeople && !canWrite && policy.hiddenNames > 0 && <p className="pl-6 text-note text-slate-500">{policy.hiddenNames === 1 ? tr('1 more word is hidden.') : tr('{n} more words are hidden.', { n: policy.hiddenNames })}</p>}
       <Check label={tr('Keep a copy of what is sent')} hint={tr('Useful for an audit, but it makes a second copy of your code inside ISL.')} checked={policy.capturePayloads} disabled={busy || !canWrite} onChange={(capturePayloads) => save({ capturePayloads })} />
     </Panel>
   );
@@ -100,13 +100,13 @@ function Preview({ toast, notShown }) {
         <Field label={tr('Text to try')}>
           <textarea className="input font-mono" rows={3} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); setAnswer(null); }} />
         </Field>
-        {notShown && <p className="text-[11px] text-slate-500">{tr('The words the company added are hidden too, but this page does not say which.')}</p>}
+        {notShown && <p className="text-note text-slate-500">{tr('The words the company added are hidden too, but this page does not say which.')}</p>}
         <button type="submit" className="btn-ghost" disabled={busy || !text.trim()}>{tr('Try')}</button>
       </form>
       {answer && (
         <div role="status">
-          <p className="mb-1 text-[12px] text-slate-400">{!answer.redactions ? tr('No secret was recognised in this text.') : answer.redactions === 1 ? tr('1 secret removed') : tr('{n} secrets removed', { n: answer.redactions })}{answer.masked > 0 && <> {answer.masked === 1 ? tr('1 personal value hidden.') : tr('{n} personal values hidden.', { n: answer.masked })}</>}</p>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-800 bg-ink-950/40 p-2 font-mono text-[11px] text-slate-300">{answer.redacted}</pre>
+          <p className="mb-1 text-body text-slate-400">{!answer.redactions ? tr('No secret was recognised in this text.') : answer.redactions === 1 ? tr('1 secret removed') : tr('{n} secrets removed', { n: answer.redactions })}{answer.masked > 0 && <> {answer.masked === 1 ? tr('1 personal value hidden.') : tr('{n} personal values hidden.', { n: answer.masked })}</>}</p>
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-800 bg-ink-950/40 p-2 font-mono text-note text-slate-300">{answer.redacted}</pre>
         </div>
       )}
     </Panel>
@@ -153,13 +153,13 @@ function Ledger({ data, toast, canWrite }) {
                 {d.entries.map((e) => (
                   <tr key={e.id}>
                     <td className="whitespace-nowrap tabular-nums">{dateTime(e.ts)}</td>
-                    <td className={e.decision === 'deny' ? 'text-rose-300' : ''} title={e.reason || undefined}>{e.decision === 'deny' ? tr('refused') : tr('sent')}</td>
+                    <td className={e.decision === 'deny' ? 'text-bad' : ''} title={e.reason || undefined}>{e.decision === 'deny' ? tr('refused') : tr('sent')}</td>
                     <td>{e.purpose}</td>
-                    <td className={`font-mono ${e.destination === 'remote' ? 'text-amber-300' : ''}`}>{e.host}</td>
+                    <td className={`font-mono ${e.destination === 'remote' ? 'text-warn' : ''}`}>{e.host}</td>
                     <td>{e.model || '—'}</td>
                     <td className="num whitespace-nowrap">{bytes(e.bytes)}</td>
                     <td>{e.tripwires?.length > 0
-                      ? <span className="text-rose-300" title={e.tripwires.join(', ')}>{tr('forbidden file')}</span>
+                      ? <span className="text-bad" title={e.tripwires.join(', ')}>{tr('forbidden file')}</span>
                       : !e.redactions ? '—' : e.redactions === 1 ? tr('1 removed') : tr('{n} removed', { n: e.redactions })}</td>
                     <td className="num">{e.masked || '—'}</td>
                   </tr>
@@ -169,7 +169,7 @@ function Ledger({ data, toast, canWrite }) {
           </div>
         )}
       </Resource>
-      {seals > 0 && <p className="text-[11px] text-slate-500">{tr('Older calls were sealed and are no longer in this list.')}</p>}
+      {seals > 0 && <p className="text-note text-slate-500">{tr('Older calls were sealed and are no longer in this list.')}</p>}
     </Panel>
   );
 }

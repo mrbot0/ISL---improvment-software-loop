@@ -12,7 +12,7 @@ import { getLocale, t as tr } from '../i18n.js';
 
 const ORDER = { debug: 0, info: 1, warn: 2, error: 3 };
 const LEVELS = Object.keys(ORDER);
-const LEVEL_CLS = { debug: 'text-slate-500', info: 'text-sky-300', warn: 'text-amber-300', error: 'text-rose-300' };
+const LEVEL_CLS = { debug: 'text-slate-500', info: 'text-info', warn: 'text-warn', error: 'text-bad' };
 const LEVEL_NAME = { debug: 'Detail', info: 'Info', warn: 'Warning', error: 'Error' };
 /** Each choice shows its level and everything more serious. */
 const SHOW = [
@@ -77,23 +77,23 @@ export default function Logs({ logs: live = [] }) {
   return (
     <div className="card flex h-full min-h-[20rem] flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <h2 className="mr-1 text-[13px] font-medium text-slate-200">{tr('Logs')}</h2>
-        <select aria-label={tr('How serious')} value={from} onChange={(e) => setFrom(Number(e.target.value))} className="input w-auto py-1 text-[12px]">
+        <h2 className="mr-1 text-lead font-medium text-slate-200">{tr('Logs')}</h2>
+        <select aria-label={tr('How serious')} value={from} onChange={(e) => setFrom(Number(e.target.value))} className="input w-auto py-1 text-body">
           {SHOW.map((s) => <option key={s.from} value={s.from}>{tr(s.label)} ({logs.filter((l) => (ORDER[l.level] ?? 1) >= s.from).length})</option>)}
         </select>
-        <select aria-label={tr('Written by')} value={source} onChange={(e) => setSource(e.target.value)} className="input w-auto max-w-[12rem] py-1 text-[12px]">
+        <select aria-label={tr('Written by')} value={source} onChange={(e) => setSource(e.target.value)} className="input w-auto max-w-[12rem] py-1 text-body">
           <option value="">{tr('Written by anyone')}</option>
           {sources.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={tr('Search in the log')} placeholder={tr('Search in the log')} className="input w-44 py-1 text-[12px]" />
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={tr('Search in the log')} placeholder={tr('Search in the log')} className="input w-44 py-1 text-body" />
         {run > 0 && <button type="button" onClick={() => setRun(0)} className="btn-ghost" aria-label={tr('Show the lines of every run')}>{tr('Run #{id}', { id: run })} <Icon name="x" /></button>}
         <div className="flex-1" />
         <button type="button" onClick={download} disabled={saving} className="btn-ghost" title={tr('The lines that match the filters, up to 10,000')}>{saving ? <Spinner /> : <Icon name="download" />} {tr('Download')}</button>
-        <label className="flex items-center gap-1.5 text-[12px] text-slate-400">
-          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="accent-emerald-500" />
+        <label className="flex items-center gap-2 text-body text-slate-400">
+          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="accent-good" />
           {tr('Follow new lines')}
         </label>
-        <span className="text-[12px] tabular-nums text-slate-500">{tr('{n} of {m}', { n: shown.length, m: logs.length })}</span>
+        <span className="text-body tabular-nums text-slate-500">{tr('{n} of {m}', { n: shown.length, m: logs.length })}</span>
       </div>
 
       <div
@@ -106,7 +106,7 @@ export default function Logs({ logs: live = [] }) {
           const el = scroller.current;
           if (el) setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
         }}
-        className="min-h-0 flex-1 overflow-auto bg-ink-950/50 p-2 font-mono text-[11px] leading-relaxed"
+        className="min-h-0 flex-1 overflow-auto bg-ink-950/50 p-2 font-mono text-note leading-relaxed"
       >
         <Older
           end={!live.length || (pages > 0 && !!past.data?.end)}
@@ -116,14 +116,14 @@ export default function Logs({ logs: live = [] }) {
           className="font-sans"
         />
         {!shown.length ? (
-          <p className="grid h-full place-items-center p-6 text-center font-sans text-[12px] text-slate-500">{logs.length ? tr('No line matches what you are looking for.') : tr('No line yet. They appear here as ISL works.')}</p>
+          <p className="grid h-full place-items-center p-6 text-center font-sans text-body text-slate-500">{logs.length ? tr('No line matches what you are looking for.') : tr('No line yet. They appear here as ISL works.')}</p>
         ) : shown.map((l, i) => (
           <div key={l.id ?? `${l.ts}-${i}`} className="flex flex-wrap gap-x-2 px-1 py-0.5 hover:bg-ink-800/40 sm:flex-nowrap">
             <span className="shrink-0 text-slate-500">{clock(l.ts)}</span>
             <span className={`w-14 shrink-0 ${LEVEL_CLS[l.level] || 'text-slate-500'}`}>{tr(LEVEL_NAME[l.level] || l.level)}</span>
             <span className="w-28 shrink-0 truncate text-slate-500" title={l.source}>{l.source}</span>
             <span className="min-w-0 basis-full whitespace-pre-wrap break-words text-slate-300 sm:flex-1 sm:basis-0">{l.message}</span>
-            {l.runId && !l.agentId && <a href={`#/iterations/${l.runId}`} className="shrink-0 text-slate-500 hover:text-sky-300 hover:underline" aria-label={tr('Open run #{id}', { id: l.runId })}>#{l.runId}</a>}
+            {l.runId && !l.agentId && <a href={`#/iterations/${l.runId}`} className="shrink-0 text-slate-500 hover:text-info hover:underline" aria-label={tr('Open run #{id}', { id: l.runId })}>#{l.runId}</a>}
           </div>
         ))}
       </div>

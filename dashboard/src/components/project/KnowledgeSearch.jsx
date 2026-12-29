@@ -3,14 +3,14 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import Icon from '../Icon.jsx';
-import { CardHead, Spinner } from '../ui.jsx';
+import { CardHead, Pill, Spinner } from '../ui.jsx';
 
 const KINDS = {
-  code: { label: 'code', pill: 'bg-sky-500/15 text-sky-300' },
-  memory: { label: 'lesson', pill: 'bg-amber-500/15 text-amber-300' },
-  change: { label: 'past change', pill: 'bg-emerald-500/15 text-emerald-300' },
-  page: { label: 'company page', pill: 'bg-violet-500/15 text-violet-300' },
-  research: { label: 'found online', pill: 'bg-indigo-500/15 text-indigo-300' },
+  code: { label: 'code', tone: 'info' },
+  memory: { label: 'lesson', tone: 'warn' },
+  change: { label: 'past change', tone: 'good' },
+  page: { label: 'company page', tone: 'quiet' },
+  research: { label: 'found online', tone: 'info' },
 };
 
 /** The search the agents use before they write: over the code, the lessons and the changes already made. */
@@ -63,22 +63,22 @@ export default function KnowledgeSearch({ toast }) {
           <input type="search" className="input" value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr('Search what ISL knows')} placeholder={tr('For example: where a payment is confirmed')} />
           <button type="submit" disabled={searching || !q.trim()} className="btn-ghost shrink-0">{searching ? <Spinner /> : <Icon name="search" />} {tr('Search')}</button>
         </form>
-        <p className="mt-1.5 text-[11px] text-slate-500">
+        <p className="mt-1.5 text-note text-slate-500">
           {stats?.byKind?.page > 0 && `${tr('It looks in the pages of the company too.')} `}
           {stats?.byKind?.research > 0 && `${tr('It looks in what was found online too.')} `}
           {stats?.embedded > 0 ? tr('It searches the code, the lessons and past changes, by words and by meaning.') : tr('It searches the code, the lessons and past changes, by the words you write.')}
         </p>
         {found && (
           <div role="status">
-            {!found.results?.length && <p className="mt-3 text-[12px] text-slate-400">{tr('Nothing found for "{q}".', { q: found.query })}</p>}
+            {!found.results?.length && <p className="mt-3 text-body text-slate-400">{tr('Nothing found for "{q}".', { q: found.query })}</p>}
             <ul className="mt-2 divide-y divide-ink-800">
               {(found.results || []).map((r) => (
-                <li key={r.id} className="flex items-start gap-3 py-2 text-[12px]">
-                  <span className={`pill ${(KINDS[r.kind] || KINDS.code).pill}`}>{KINDS[r.kind] ? tr(KINDS[r.kind].label) : r.kind}</span>
+                <li key={r.id} className="flex items-start gap-3 py-2 text-body">
+                  <Pill tone={(KINDS[r.kind] || KINDS.code).tone}>{KINDS[r.kind] ? tr(KINDS[r.kind].label) : r.kind}</Pill>
                   <div className="min-w-0 flex-1">
-                    {r.url ? <a className="break-words text-[11px] text-slate-300 underline decoration-ink-600 hover:text-white" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>
-                      : <div className="break-words font-mono text-[11px] text-slate-300">{r.title}{r.line > 0 && `:${r.line}`}{r.symbol && ` · ${r.symbol}`}</div>}
-                    <div className="break-words text-[11px] text-slate-500">{r.snippet}</div>
+                    {r.url ? <a className="break-words text-note text-slate-300 underline decoration-ink-600 hover:text-white" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>
+                      : <div className="break-words font-mono text-note text-slate-300">{r.title}{r.line > 0 && `:${r.line}`}{r.symbol && ` · ${r.symbol}`}</div>}
+                    <div className="break-words text-note text-slate-500">{r.snippet}</div>
                   </div>
                 </li>
               ))}

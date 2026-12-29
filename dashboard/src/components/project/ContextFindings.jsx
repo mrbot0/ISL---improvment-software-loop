@@ -3,7 +3,7 @@ import { api } from '../../api.js';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
-import { CardHead } from '../ui.jsx';
+import { CardHead, Pill } from '../ui.jsx';
 
 /** The kinds the documentation check can report (contextManager.js), and what a person does about each. */
 export const FINDING_KINDS = {
@@ -36,7 +36,7 @@ export default function ContextFindings({ findings, documents, onOpenDocument, o
   return (
     <section className="card">
       <CardHead title={tr('Problems in the documents')} level={3}>
-        <span className="text-[11px] tabular-nums text-slate-500">{open.length === 1 ? tr('1 to look at') : tr('{n} to look at', { n: open.length })}</span>
+        <span className="text-note tabular-nums text-slate-500">{open.length === 1 ? tr('1 to look at') : tr('{n} to look at', { n: open.length })}</span>
       </CardHead>
       <ul className="divide-y divide-ink-800">
         {open.map((f) => {
@@ -46,12 +46,12 @@ export default function ContextFindings({ findings, documents, onOpenDocument, o
             <li key={f.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
               <div className="min-w-0 flex-1 basis-60">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`pill ${f.severity === 'high' ? 'bg-amber-500/15 text-amber-300' : 'bg-slate-500/15 text-slate-300'}`}>{f.severity === 'high' ? tr('soon') : tr('when you can')}</span>
-                  {kind && <span className="text-[11px] text-slate-500">{tr(kind.label)}</span>}
+                  <Pill tone={f.severity === 'high' ? 'warn' : 'quiet'}>{f.severity === 'high' ? tr('soon') : tr('when you can')}</Pill>
+                  {kind && <span className="text-note text-slate-500">{tr(kind.label)}</span>}
                 </div>
-                <h4 className="mt-1 break-words text-[13px] font-medium text-slate-200">{say(f.message)}</h4>
-                {f.detail && <p className="mt-0.5 break-words text-[11px] text-slate-500">{say(f.detail)}</p>}
-                {kind && <p className="mt-1 text-[12px] leading-relaxed text-slate-400"><Icon name="bulb" /> {tr(kind.todo)}</p>}
+                <h4 className="mt-1 break-words text-lead font-medium text-slate-200">{say(f.message)}</h4>
+                {f.detail && <p className="mt-0.5 break-words text-note text-slate-500">{say(f.detail)}</p>}
+                {kind && <p className="mt-1 text-body leading-relaxed text-slate-400"><Icon name="bulb" /> {tr(kind.todo)}</p>}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 {doc && <button type="button" className="btn-ghost" aria-label={`${tr('Read the document')}: ${f.relPath}`} onClick={() => onOpenDocument(doc.id)}>{tr('Read the document')}</button>}
@@ -61,7 +61,7 @@ export default function ContextFindings({ findings, documents, onOpenDocument, o
           );
         })}
       </ul>
-      <p className="border-t border-ink-800 px-4 py-2 text-[11px] text-slate-500">{tr('If a problem is still there, the next check finds it again.')}</p>
+      <p className="border-t border-ink-800 px-4 py-2 text-note text-slate-500">{tr('If a problem is still there, the next check finds it again.')}</p>
     </section>
   );
 }

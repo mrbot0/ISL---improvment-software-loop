@@ -59,25 +59,26 @@ export default function ActivitySpotlight({ activeRun, iteration, onOpen }) {
       type="button"
       onClick={onOpen}
       title={tr('See this run step by step')}
-      className="flex w-full items-center gap-2 overflow-hidden border-b border-ink-800 bg-ink-900/70 px-3 py-1.5 text-left text-[11px] hover:bg-ink-800/70"
+      className="flex w-full items-center gap-2 overflow-hidden border-b border-ink-800 bg-ink-900/70 px-3 py-1.5 text-left text-note hover:bg-ink-800/70"
     >
       {/* A pulsing dot is the cheapest possible "this is alive" signal, and the one an operator
           reads without focusing on it. */}
       <span className="relative flex h-2 w-2 shrink-0">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-        <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-good opacity-60" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-good" />
       </span>
 
       <span className="shrink-0 font-mono text-slate-400" data-spotlight="run-id">{id != null ? `#${id}` : tr('Running')}</span>
 
       {/* Positional progress: which phase, out of the pipeline you can see. */}
-      <span className="hidden shrink-0 items-center gap-0.5 sm:flex">
+      <span className="hidden shrink-0 items-center gap-1 sm:flex">
         {PHASES.map((p, i) => (
           <span
             key={p}
+            data-phase={p}
             title={phaseLabel(p)}
-            className={`h-1.5 w-3 rounded-sm ${
-              phaseIdx < 0 ? 'bg-ink-700' : i < phaseIdx ? 'bg-emerald-600/70' : i === phaseIdx ? 'bg-emerald-400' : 'bg-ink-700'
+            className={`h-1.5 w-3 rounded ${
+              phaseIdx < 0 ? 'bg-ink-700' : i < phaseIdx ? 'bg-good' : i === phaseIdx ? 'bg-info' : 'bg-ink-700'
             }`}
           />
         ))}

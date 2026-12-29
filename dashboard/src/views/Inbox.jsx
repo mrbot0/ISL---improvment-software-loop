@@ -6,7 +6,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { dueWords } from '../components/runs/dueWords.js';
-import { PageHeader, ago } from '../components/ui.jsx';
+import { ago, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -23,9 +23,9 @@ const KINDS = {
 };
 
 const LEVELS = {
-  urgent: { label: 'urgent', pill: 'bg-rose-500/15 text-rose-300' },
-  soon: { label: 'soon', pill: 'bg-amber-500/15 text-amber-300' },
-  whenever: { label: 'when you can', pill: 'bg-slate-500/15 text-slate-300' },
+  urgent: { label: 'urgent', tone: 'bad' },
+  soon: { label: 'soon', tone: 'warn' },
+  whenever: { label: 'when you can', tone: 'quiet' },
 };
 
 /**
@@ -45,19 +45,19 @@ export default function Inbox({ toast, user, onNavigate }) {
   const shown = chosen === 'all' ? items : items.filter((i) => i.kind === chosen);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="page-narrow">
       <PageHeader title={tr('Needs you')} subtitle={tr('Everything that needs a person, in one place. Sorted by urgency.')} />
 
       {res.data?.unavailable?.length > 0 && (
-        <p role="alert" className="rounded-lg border border-amber-900/50 bg-amber-950/30 px-3 py-2 text-[12px] text-amber-300">
+        <p role="alert" className="rounded-lg border border-warn bg-warn-soft px-3 py-2 text-body text-warn">
           {tr('This list is incomplete. Could not read: {what}.', { what: res.data.unavailable.join(', ') })}
         </p>
       )}
 
       {present.length > 1 && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('Filter')}>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Filter')}>
           {['all', ...present].map((k) => (
-            <button key={k} type="button" aria-pressed={chosen === k} onClick={() => setKind(k)} className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${chosen === k ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>
+            <button key={k} type="button" aria-pressed={chosen === k} onClick={() => setKind(k)} className={`rounded-lg px-2.5 py-1 text-body transition-colors ${chosen === k ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'}`}>
               {k === 'all' ? tr('All') : tr(KINDS[k].label)} <span className="tabular-nums text-slate-500">{k === 'all' ? items.length : items.filter((i) => i.kind === k).length}</span>
             </button>
           ))}
@@ -107,14 +107,14 @@ function Entry({ item, user, toast, onNavigate, onAnswered }) {
     <li className="flex flex-wrap items-start gap-3 px-4 py-3 sm:flex-nowrap">
       <span className="mt-0.5 text-slate-500"><Icon name={kind.icon} /></span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-          <span className={`pill ${level.pill}`}>{tr(level.label)}</span>
+        <div className="flex flex-wrap items-center gap-2 text-note text-slate-500">
+          <Pill tone={level.tone}>{tr(level.label)}</Pill>
           <span>{tr(kind.label)}</span>
           {item.at && <span>{ago(item.at)}</span>}
-          {item.forUser && <span className={item.forUser === user?.id ? 'text-sky-300' : ''}>{item.forUser === user?.id ? tr('for you') : tr('for {name}', { name: item.forName })}{item.dueAt && `, ${dueWords(item.dueAt)}`}</span>}
+          {item.forUser && <span className={item.forUser === user?.id ? 'text-info' : ''}>{item.forUser === user?.id ? tr('for you') : tr('for {name}', { name: item.forName })}{item.dueAt && `, ${dueWords(item.dueAt)}`}</span>}
         </div>
-        <h3 className="mt-1 break-words text-[13px] font-medium text-slate-200">{title}</h3>
-        {item.detail && <p className="mt-0.5 break-words text-[12px] leading-relaxed text-slate-400">{say(item.detail)}</p>}
+        <h3 className="mt-1 break-words text-lead font-medium text-slate-200">{title}</h3>
+        {item.detail && <p className="mt-0.5 break-words text-body leading-relaxed text-slate-400">{say(item.detail)}</p>}
         {item.kind === 'question' && (
           <form onSubmit={send} className="mt-2 flex gap-2">
             <input className="input flex-1" aria-label={`${tr('Your answer')}: ${title}`} placeholder={tr('Your answer')} value={answer} onChange={(e) => setAnswer(e.target.value)} />

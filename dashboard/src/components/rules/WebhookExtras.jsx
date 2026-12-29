@@ -35,7 +35,7 @@ export function MailServer({ mail, busy, onSave }) {
   };
   return (
     <details className="border-t border-ink-800 pt-3">
-      <summary className="cursor-pointer text-[12px] text-slate-300">{tr('Mail server')} <span className="text-slate-500">{mail.host || tr('not set up: no email leaves')}</span></summary>
+      <summary className="cursor-pointer text-body text-slate-300">{tr('Mail server')} <span className="text-slate-500">{mail.host || tr('not set up: no email leaves')}</span></summary>
       <form className="mt-3 space-y-3" onSubmit={submit}>
         <div className="flex flex-wrap gap-3">
           <Field label={tr('Server')} className="min-w-0 flex-1 basis-48"><input {...text('host', { placeholder: 'smtp.example.com' })} /></Field>
@@ -81,7 +81,7 @@ export function DigestTime({ digest, busy, canWrite, onSave }) {
         <Field label={tr('Hour')} className="basis-24"><select className="input" value={value.hour} disabled={!canWrite} onChange={(e) => set({ hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>)}</select></Field>
       )}
       {canWrite && <SaveButton busy={busy} dirty={dirty} />}
-      <p className="basis-full text-[11px] text-slate-500" role="status">
+      <p className="basis-full text-note text-slate-500" role="status">
         {on && !digest.listeners ? tr('No address asks for the summary yet: choose it in one of them.') : digest.sent ? tr('Sent the last time {when}.', { when: ago(digest.sent) }) : tr('It goes to the addresses that ask for it.')}
       </p>
     </form>
