@@ -5,6 +5,7 @@ import { useLive } from '../live.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import AgentCard from '../components/AgentCard.jsx';
 import AgentPanel from '../components/fleet/AgentPanel.jsx';
+import Steps from '../components/Steps.jsx';
 import FindAgents from '../components/fleet/FindAgents.jsx';
 import ImportPlugin from '../components/fleet/ImportPlugin.jsx';
 import NewAgent from '../components/fleet/NewAgent.jsx';
@@ -65,7 +66,7 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
       <PageHeader title={tr('Agents')} subtitle={tr('The specialists that improve your code. Open one to see how it is doing and what it may touch.')}>
         {agents.length > 0 && <span className="text-body text-slate-400">{tr('{n} of {m} take part in the work', { n: on, m: agents.length })}</span>}
         <button type="button" className="btn-ghost" onClick={() => setAdding('plugin')}><Icon name="box" /> {tr('Agents of a plugin')}</button>
-        <button type="button" className="btn-ghost" onClick={() => setAdding('one')}><Icon name="plus" /> {tr('New agent')}</button>
+        <button type="button" className="btn-ghost" data-key="n" onClick={() => setAdding('one')}><Icon name="plus" /> {tr('New agent')}</button>
       </PageHeader>
 
       {!agents.length && <div className="card"><Empty icon="agents" title={tr('No agents in this project')} hint={tr('They are created when the project is opened. Reload the page in a moment.')} /></div>}
@@ -94,6 +95,7 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
       {opened && (
         <AgentPanel
           key={opened.id}
+          steps={<Steps ids={shown.map((a) => a.id)} current={opened.id} onGo={setOpenId} />}
           agent={opened}
           {...stateOf(opened.id)}
           thought={thinking(opened.id)}

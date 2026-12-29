@@ -45,7 +45,7 @@ export default function Inbox({ toast, user, onNavigate }) {
   const shown = chosen === 'all' ? items : items.filter((i) => i.kind === chosen);
 
   return (
-    <div className="page-narrow">
+    <div className="page">
       <PageHeader title={tr('Needs you')} subtitle={tr('Everything that needs a person, in one place. Sorted by urgency.')} />
 
       {res.data?.unavailable?.length > 0 && (

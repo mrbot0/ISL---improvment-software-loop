@@ -6,6 +6,7 @@ import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 import Icon from './Icon.jsx';
 import Menu, { MenuItem, MenuLine } from './Menu.jsx';
+import WorkingOn from './WorkingOn.jsx';
 
 /**
  * Is everything ISL depends on there? One word in the top bar, the reasons one click away.
@@ -37,7 +38,6 @@ export default function HealthWidget({ wsStatus, repo, onNavigate }) {
         <>
           <dl className="space-y-1 px-2 py-1.5">
             <Row label={tr('Model server')} ok={ollamaOk} value={ollamaOk ? tr('reachable') : health?.ollama?.error || tr('unreachable')} />
-            <Row label={tr('Model')} value={health?.ollama?.model || '—'} mono />
             <Row label={tr('Live connection')} ok={online} value={online ? tr('connected') : tr('disconnected')} />
             <Row label={tr('Isolation')} value={health?.isolation?.partial ? tr('in a container') : tr('on this machine')} title={say(health?.isolation?.detail)} />
             <Row label={tr('Improving branch')} ok={baseline ? baselineOk : undefined} value={baseline?.baseBranch || '—'} mono />
@@ -47,6 +47,7 @@ export default function HealthWidget({ wsStatus, repo, onNavigate }) {
           {baseline?.warning && <p className="mx-2 mb-1.5 rounded-lg border border-bad bg-bad-soft p-2 text-note leading-relaxed text-bad">{say(baseline.warning)}</p>}
           {repo?.dirty && <TreeCleaner />}
           <MenuLine />
+          <WorkingOn onGo={(to) => { close(); onNavigate?.(to); }} />
           <MenuItem icon="server" label={tr('Open System')} onClick={() => { close(); onNavigate?.('system'); }} />
         </>
       )}

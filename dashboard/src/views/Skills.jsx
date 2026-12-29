@@ -5,6 +5,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import ImportSkills from '../components/fleet/ImportSkills.jsx';
 import SkillForm from '../components/fleet/SkillForm.jsx';
 import SkillPanel, { opened } from '../components/fleet/SkillPanel.jsx';
+import Steps from '../components/Steps.jsx';
 import { GROUPS, fromWhere, groupOf, pickSkills } from '../components/fleet/skillWords.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
@@ -39,7 +40,7 @@ export default function Skills({ isAdmin, toast }) {
     <div className="page">
       <PageHeader title={tr('Skills')} subtitle={tr('What an agent can open while it works, when what it already knows is not enough. Each one reads a line about its skills, and opens the one it needs.')}>
         {isAdmin && mayChange && <button type="button" className="btn-ghost" onClick={() => setDoing('import')}><Icon name="folder" /> {tr('Skills from a folder')}</button>}
-        {mayChange && <button type="button" className="btn-primary" onClick={() => setDoing('write')}><Icon name="plus" /> {tr('New skill')}</button>}
+        {mayChange && <button type="button" className="btn-primary" data-key="n" onClick={() => setDoing('write')}><Icon name="plus" /> {tr('New skill')}</button>}
       </PageHeader>
       <Resource {...res} rows={6}>
         {(d) => {
@@ -70,7 +71,7 @@ export default function Skills({ isAdmin, toast }) {
               </section>
               {open && !doing && (
                 <SkillPanel
-                  key={open.name} skill={open} agents={d.agents} most={d.most} busy={busy} onClose={() => setOpenName(null)}
+                  key={open.name} steps={<Steps ids={shown.map((s) => s.name)} current={open.name} onGo={setOpenName} />} skill={open} agents={d.agents} most={d.most} busy={busy} onClose={() => setOpenName(null)}
                   onSwitch={mayChange ? (on) => change(() => api.updateSkill(open.name, { on }), on ? tr('The agents can open it') : tr('Switched off: nobody can open it')) : null}
                   onGive={mayChange ? (a, yes) => change(() => api.updateSkill(open.name, { agents: { [a.id]: yes } }), yes ? tr('{name} has it now', { name: a.name }) : tr('{name} does not have it any more', { name: a.name })) : null}
                   onEdit={() => setDoing('change')} onDelete={() => remove(open)}

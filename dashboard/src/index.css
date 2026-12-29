@@ -294,10 +294,10 @@
 
   /* TWO WIDTHS OF PAGE: one to work in, one to read and fill in. A third makes the content jump from page to page. */
   .page {
-    @apply mx-auto max-w-6xl space-y-4;
+    @apply mx-auto max-w-6xl space-y-4 2xl:max-w-[104rem];
   }
   .page-narrow {
-    @apply mx-auto max-w-4xl space-y-4;
+    @apply mx-auto max-w-4xl space-y-4 2xl:max-w-5xl;
   }
   /* The consistent page header every view can use: title + one-line context. */
   .page-title {
@@ -482,6 +482,21 @@
   /* A keyboard hint, used in the palette and tooltips. */
   kbd {
     @apply rounded border border-ink-700 bg-ink-800 px-1 font-mono text-note text-slate-400;
+  }
+
+  /* The letter a button answers to (pageKeys.js), where there is a keyboard and nobody turned the letters off. */
+  @media (min-width: 1024px) and (hover: hover) {
+    :root[data-keys='on'] [data-key]:not(:disabled)::after {
+      content: attr(data-key) / '';
+      @apply ml-0.5 rounded border px-1 font-mono text-note leading-none;
+      border-color: color-mix(in srgb, currentColor 40%, transparent);
+    }
+  }
+  /* The setting somebody was looking for: it is lit for a moment, to be found on a full page. */
+  .arrived {
+    @apply rounded-lg;
+    outline: 2px solid rgb(var(--focus));
+    outline-offset: 6px;
   }
 
   /* Respect the OS "reduce motion" preference — accessibility, not decoration. */

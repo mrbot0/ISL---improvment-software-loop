@@ -9,7 +9,7 @@ import { Resource } from '../Resource.jsx';
 import { t as tr } from '../../i18n.js';
 
 /** One landed change, over the page: how the agent went about it, and the diff. */
-export default function CommitDrawer({ commit, onClose }) {
+export default function CommitDrawer({ steps, commit, onClose }) {
   const trapRef = useFocusTrap(true, onClose);
   const comments = useLineComments(`run:${commit.id}`);
   const res = useResource(`commit:${commit.id}`, () => api.commitDetail(commit.id));
@@ -27,6 +27,7 @@ export default function CommitDrawer({ commit, onClose }) {
         <div className="flex items-center gap-2 border-b border-ink-800 px-4 py-3">
           <code className="font-mono text-note text-slate-500">{commit.sha?.slice(0, 8)}</code>
           <h2 className="min-w-0 flex-1 truncate text-lead font-semibold text-slate-200">{commit.title || tr('Change from run #{id}', { id: commit.id })}</h2>
+          {steps}
           <button type="button" onClick={onClose} className="btn-ghost" aria-label={tr('Close')}><Icon name="x" /></button>
         </div>
         <Resource {...res} rows={8}>

@@ -242,8 +242,8 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
         </label>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={blocked || approved} data-review="approve" onClick={() => onDecide(item, 'approve', comments)} className="btn-primary">{deciding === 'approve' ? <Spinner /> : <Icon name="check" />} {tr('Approve')}</button>
-          <button type="button" disabled={blocked} data-review="reject" onClick={() => onDecide(item, 'reject', comments)} className="btn-danger">{deciding === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
+          <button type="button" disabled={blocked || approved} data-review="approve" data-key="a" data-key-focus="" onClick={() => onDecide(item, 'approve', comments)} className="btn-primary">{deciding === 'approve' ? <Spinner /> : <Icon name="check" />} {tr('Approve')}</button>
+          <button type="button" disabled={blocked} data-review="reject" data-key="x" data-key-focus="" onClick={() => onDecide(item, 'reject', comments)} className="btn-danger">{deciding === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
           {item.commitSha && <Preview commit={item.commitSha} />}
         </div>
         {comments.list.length > 0 && (

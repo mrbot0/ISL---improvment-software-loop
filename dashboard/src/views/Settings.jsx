@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ModelsPanel from '../components/ModelsPanel.jsx';
 import { Segmented } from '../components/Menu.jsx';
 import ScheduleGrid from '../components/ScheduleGrid.jsx';
@@ -8,19 +8,12 @@ import LanguageChoice from '../components/LanguageChoice.jsx';
 import WritingLanguage from '../components/metrics/WritingLanguage.jsx';
 import { num } from '../components/metrics/parts.jsx';
 import { PageHeader } from '../components/ui.jsx';
+import Sections from '../components/Sections.jsx';
 import { t as tr, useLocale } from '../i18n.js';
 import { useLook } from '../hooks.js';
+import { SETTINGS_PARTS } from '../sections.js';
 
-/** The groups, in the order a person sets ISL up. `text` says what the group is for, in one sentence. */
-const GROUPS = [
-  { id: 'pace', title: 'Pace and size of the work', text: 'How often ISL starts a run, and how much each run takes on.' },
-  { id: 'models', title: 'Models', text: 'Which model does which part of the work. A change applies from the next call, without a restart.' },
-  { id: 'window', title: 'Quiet hours', text: 'Heavier upkeep that is better done when nobody is working. Off until you turn it on.' },
-  { id: 'score', title: 'How a run is judged', text: 'How the score of a run is made, and how low is too low.' },
-  { id: 'proposals', title: 'Proposals of single agents', text: 'An agent you start by hand does not commit anything: it leaves a proposal that waits for you.' },
-  { id: 'words', title: 'What the agents write', text: 'The language of what they leave for you to read. It is the same for everybody in the project.' },
-  { id: 'look', title: 'Appearance', text: 'How ISL looks to you. It follows your account on every computer.' },
-];
+const PARTS = SETTINGS_PARTS.flatMap((g) => g.items);
 
 /**
  * Everything that can be set, in one column. Each group saves by itself and sends only what was changed
@@ -29,6 +22,8 @@ const GROUPS = [
 export default function Settings({ orchestrator, iteration, actions, theme, setTheme, toast }) {
   const control = iteration?.controller || orchestrator;
   const [unsaved, setUnsaved] = useState({});
+  const [current, go] = useGroupInSight();
+  const groups = SETTINGS_PARTS.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, note: unsaved[it.id] && tr('not saved') })) }));
   const mark = (id) => (dirty) => setUnsaved((u) => (!!u[id] === dirty ? u : { ...u, [id]: dirty }));
 
   const body = {
@@ -42,36 +37,44 @@ export default function Settings({ orchestrator, iteration, actions, theme, setT
   };
 
   return (
-    <div className="page-narrow pb-8">
+    <div className="page pb-8">
       <PageHeader title={tr('Settings')} subtitle={tr('Each group is saved by itself.')} />
-      <Index unsaved={unsaved} />
-      {GROUPS.map((g) => (
-        <section key={g.id} id={`settings-${g.id}`} aria-labelledby={`settings-${g.id}-title`} className="card scroll-mt-4 p-4 sm:p-5">
-          <h3 id={`settings-${g.id}-title`} tabIndex={-1} className="text-lead font-semibold text-white focus:outline-none">{tr(g.title)}</h3>
-          <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr(g.text)}</p>
-          <div className="mt-4">{body[g.id]}</div>
-        </section>
-      ))}
+      <Sections label={tr('Groups of settings')} groups={groups} current={current} onGo={go}>
+        {PARTS.map((g) => (
+          <section key={g.id} id={`settings-${g.id}`} aria-labelledby={`settings-${g.id}-title`} className="card scroll-mt-4 p-4 sm:p-5">
+            <h3 id={`settings-${g.id}-title`} tabIndex={-1} className="text-lead font-semibold text-white focus:outline-none">{tr(g.label)}</h3>
+            <p className="mt-0.5 text-body leading-relaxed text-slate-500">{tr(g.text)}</p>
+            <div className="mt-4">{body[g.id]}</div>
+          </section>
+        ))}
+      </Sections>
     </div>
   );
 }
 
-/** Buttons and not links: the address after `#` is the page, and a link would leave it. */
-function Index({ unsaved }) {
+/**
+ * The group one is reading, from what is at the top of the page, and how to go to another. All of them stay on the page:
+ * what was typed in one and not saved is still there after looking at another.
+ */
+function useGroupInSight() {
+  const [current, setCurrent] = useState(PARTS[0].id);
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const seen = new Set();
+    const eye = new IntersectionObserver((changes) => {
+      for (const c of changes) { const id = c.target.id.replace('settings-', ''); if (c.isIntersecting) seen.add(id); else seen.delete(id); }
+      const first = PARTS.find((g) => seen.has(g.id));
+      if (first) setCurrent(first.id);
+    }, { rootMargin: '-15% 0px -60% 0px' });
+    PARTS.forEach((g) => eye.observe(document.getElementById(`settings-${g.id}`)));
+    return () => eye.disconnect();
+  }, []);
   const go = (id) => {
     document.getElementById(`settings-${id}`)?.scrollIntoView?.({ block: 'start' });
     document.getElementById(`settings-${id}-title`)?.focus({ preventScroll: true });
+    setCurrent(id);
   };
-  return (
-    <nav aria-label={tr('Groups of settings')} className="flex flex-wrap gap-2">
-      {GROUPS.map((g) => (
-        <button key={g.id} type="button" onClick={() => go(g.id)} className="rounded-lg border border-ink-700 px-2.5 py-1 text-body text-slate-300 transition-colors hover:bg-ink-800 hover:text-white">
-          {tr(g.title)}
-          {unsaved[g.id] && <span className="ml-1.5 text-warn">· {tr('not saved')}</span>}
-        </button>
-      ))}
-    </nav>
-  );
+  return [current, go];
 }
 
 function Pace({ control, onSave, onDirty }) {

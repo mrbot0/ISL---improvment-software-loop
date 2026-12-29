@@ -17,11 +17,22 @@ export const whereNow = () => { const { path, query } = parts(); return [path, q
 /** What a filter is now, for who needs it before the first drawing. */
 export const filterNow = (name) => parts().query.get(name) || '';
 
+// The browser says nothing when the address is only replaced, and the path at the top has to know.
+const readers = new Set();
+const tell = () => readers.forEach((f) => f());
+/** Called at every change of the address, filters included. */
+export function onAddress(f) {
+  if (!readers.size) window.addEventListener('hashchange', tell);
+  readers.add(f);
+  return () => { readers.delete(f); if (!readers.size) window.removeEventListener('hashchange', tell); };
+}
+
 const write = (name, text) => {
   const { path, query } = parts();
   if (text === null) query.delete(name); else query.set(name, text);
   const q = query.toString();
   history.replaceState(history.state, '', `#/${path}${q ? `?${q}` : ''}`);
+  tell();
 };
 
 /** Like `useState`, with the value in the address under `name`. The type of `initial` (text, number, yes or no) is kept. */

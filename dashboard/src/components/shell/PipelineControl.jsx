@@ -27,9 +27,9 @@ export default function PipelineControl({ control, busy, canRun = true, guard, a
         <span className="max-w-[11rem] truncate">{state}</span>
       </span>
       {looping ? (
-        <button type="button" disabled={busy || !canRun} onClick={() => guard(actions.stopLoop)} className="btn-danger h-8 rounded-r-none md:rounded-l-none"><Icon name="stop" /> {tr('Stop')}</button>
+        <button type="button" disabled={busy || !canRun} onClick={() => guard(actions.stopLoop)} className="btn-danger h-8 rounded-r-none md:rounded-l-none"><Icon name="stop" /> <span className="sr-only sm:not-sr-only">{tr('Stop')}</span></button>
       ) : (
-        <button type="button" disabled={busy || !canRun} onClick={() => guard(actions.startLoop)} className="btn-primary h-8 rounded-r-none md:rounded-l-none"><Icon name="play" /> {tr('Start')}</button>
+        <button type="button" disabled={busy || !canRun} onClick={() => guard(actions.startLoop)} className="btn-primary h-8 rounded-r-none md:rounded-l-none"><Icon name="play" /> <span className="sr-only sm:not-sr-only">{tr('Start')}</span></button>
       )}
       <Menu
         align="right"

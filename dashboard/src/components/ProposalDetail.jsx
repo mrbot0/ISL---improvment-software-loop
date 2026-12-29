@@ -111,7 +111,7 @@ function Proposal({ id, onChanged }) {
         {isIdea ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-body text-slate-500">{tr('If it is of no use, take it off the list.')}</span>
-            <button type="button" className="btn-danger" disabled={!!busy} data-review="reject" onClick={() => act('reject', () => api.reject(p.id, 'dismissed research idea'))}>{busy === 'reject' && <Spinner />} {tr('Discard the idea')}</button>
+            <button type="button" className="btn-danger" disabled={!!busy} data-review="reject" data-key="x" data-key-focus="" onClick={() => act('reject', () => api.reject(p.id, 'dismissed research idea'))}>{busy === 'reject' && <Spinner />} {tr('Discard the idea')}</button>
           </div>
         ) : decided ? (
           p.status !== 'applied' && <div className="flex justify-end"><Recheck busy={busy} onClick={() => act('reverify', () => api.reverify(p.id))} /></div>
@@ -119,8 +119,8 @@ function Proposal({ id, onChanged }) {
           <div className="flex flex-wrap items-center gap-2">
             <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr('Note (optional)')} aria-label={tr('Note (optional)')} className="input min-w-0 flex-1 basis-48" />
             <Recheck busy={busy} onClick={() => act('reverify', () => api.reverify(p.id))} />
-            <button type="button" className="btn-danger" disabled={!!busy} data-review="reject" onClick={reject}>{busy === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
-            <button type="button" className="btn-primary" disabled={!!busy} data-review="approve" onClick={approve}>
+            <button type="button" className="btn-danger" disabled={!!busy} data-review="reject" data-key="x" data-key-focus="" onClick={reject}>{busy === 'reject' ? <Spinner /> : <Icon name="x" />} {tr('Reject')}</button>
+            <button type="button" className="btn-primary" disabled={!!busy} data-review="approve" data-key="a" data-key-focus="" onClick={approve}>
               {busy === 'approve' ? <Spinner /> : <Icon name="check" />} {p.verification?.ok ? tr('Approve') : tr('Approve anyway')}
             </button>
           </div>

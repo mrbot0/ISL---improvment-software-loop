@@ -308,6 +308,9 @@ const PREF_SCHEMA = {
     .slice(0, 30).map((x) => ({ name: x.name.trim().slice(0, 60), to: x.to })) : null),
   // Which panels the first page shows, and in which order.
   home: (v) => (v && typeof v === 'object' ? { order: ids(v.order), hidden: ids(v.hidden) } : null),
+  // The groups of the menu that are closed, and whether a letter alone does something.
+  menu: (v) => (v && typeof v === 'object' ? { closed: ids(v.closed) } : null),
+  keys: (v) => (typeof v === 'boolean' ? v : null),
   // How each table is arranged: order of the rows, columns hidden, moved, widened or kept in sight, groups.
   tables: (v) => (v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter(([k, t]) => COLUMN.test(k) && t && typeof t === 'object').slice(-80).map(([k, t]) => [k, tableOf(t)])) : null),

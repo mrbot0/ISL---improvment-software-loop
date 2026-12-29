@@ -7,7 +7,8 @@ import { API_SHAPES } from '../../test/shapes.js';
 const { api } = vi.hoisted(() => ({ api: {} }));
 vi.mock('../../api.js', () => ({ api }));
 
-import Admin, { TABS } from '../../views/Admin.jsx';
+import Admin from '../../views/Admin.jsx';
+import { SECTIONS_OF } from '../../sections.js';
 import Cloud from '../../views/Cloud.jsx';
 import Reliability from '../../views/Reliability.jsx';
 import Repair from '../../views/Repair.jsx';
@@ -97,7 +98,7 @@ describe('the pages read well in Italian and work without a mouse', () => {
     });
   }
 
-  for (const [id, label] of TABS) {
+  for (const { id, label } of SECTIONS_OF.admin) {
     it(`Admin, ${id}`, async () => {
       const { container } = render(<Admin {...VIEW_PROPS} user={user} />);
       await settle();

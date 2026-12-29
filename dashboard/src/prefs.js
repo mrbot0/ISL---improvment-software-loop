@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { api } from './api.js';
+import { forgetRecent } from './recent.js';
 
 /**
  * What a person has chosen about their dashboard, the same on every computer they use.
@@ -25,7 +26,7 @@ export function openPrefs(user) {
   } catch { /* nothing kept, or nothing readable */ }
 }
 export function takePrefs(fromServer) { prefs = { ...prefs, ...fromServer }; store(); tell(); }
-export function forgetPrefs() { owner = null; prefs = {}; try { localStorage.removeItem(KEY); } catch { /* private mode */ } tell(); }
+export function forgetPrefs() { owner = null; prefs = {}; forgetRecent(); try { localStorage.removeItem(KEY); } catch { /* private mode */ } tell(); }
 
 const subscribe = (f) => { readers.add(f); return () => readers.delete(f); };
 

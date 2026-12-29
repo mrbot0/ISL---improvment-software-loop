@@ -56,7 +56,7 @@ export default function Memory({ toast }) {
   return (
     <div className="page">
       <PageHeader title={tr('Memory')} subtitle={tr('What the fleet has learned from its mistakes and successes. The agents read it before every run.')}>
-        <button type="button" className="btn-primary" aria-expanded={adding} onClick={() => setAdding((v) => !v)}><Icon name="plus" /> {tr('Teach something')}</button>
+        <button type="button" className="btn-primary" data-key="n" aria-expanded={adding} onClick={() => setAdding((v) => !v)}><Icon name="plus" /> {tr('Teach something')}</button>
       </PageHeader>
 
       {adding && <Teach agents={agents} scopes={scopes} nameOf={nameOf} onClose={() => setAdding(false)} onAdd={(m) => change(() => api.addMemory(m), tr('Saved: the agents read it from the next run'))} />}

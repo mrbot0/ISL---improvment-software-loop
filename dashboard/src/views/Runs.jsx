@@ -43,7 +43,7 @@ export default function Runs({ toast }) {
     }
   };
 
-  if (!data) return <div className="page-narrow"><Resource {...res} rows={4} emptyTitle={tr('No runs yet')} /></div>;
+  if (!data) return <div className="page"><Resource {...res} rows={4} emptyTitle={tr('No runs yet')} /></div>;
 
   // Changing the filter leaves the previous answer here until the new one arrives.
   const runs = (data.runs || []).filter((r) => !filter || r.status === filter);
@@ -63,7 +63,7 @@ export default function Runs({ toast }) {
   const clearAll = () => act(() => api.dismissAllRuns(), total === 1 ? tr('1 run is off the list') : tr('{n} runs are off the list', { n: total }));
 
   return (
-    <div className="page-narrow">
+    <div className="page">
       {confirmUI}
       <PageHeader title={tr('Runs that ended badly')} subtitle={total > 0 ? nRuns(total) : undefined}>
         {data.busy && <span className="flex items-center gap-2 text-body text-info"><Spinner /> {tr('A run is going')}</span>}

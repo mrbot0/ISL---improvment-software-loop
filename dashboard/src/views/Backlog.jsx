@@ -97,7 +97,7 @@ export default function Backlog({ toast }) {
       {confirmUI}
       <PageHeader title={tr('Backlog')} subtitle={tr('What the agents will work on next. The higher the priority, the sooner they take it.')}>
         {busy && <span role="status" className="flex items-center gap-2 text-body text-slate-400"><Spinner /> {busy}</span>}
-        <button type="button" className="btn-primary" aria-expanded={adding} onClick={() => setAdding((v) => !v)}><Icon name="plus" /> {tr('Add an entry')}</button>
+        <button type="button" className="btn-primary" data-key="n" aria-expanded={adding} onClick={() => setAdding((v) => !v)}><Icon name="plus" /> {tr('Add an entry')}</button>
         <Menu trigger={<Icon name="more" />} label={tr('Other ways to fill or tidy the backlog')} align="right" panelClass="w-80" disabled={!!busy || !data}>
           {(close) => {
             const item = (fn) => () => { close(); fn(); };
