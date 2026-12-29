@@ -131,7 +131,7 @@ test('what is not connected well says so', async () => {
 test('the environment is opened before anything reads it, and the code under test never sees it', async () => {
   v.holds = { isl: { master: 'a master key of the company', db: 'postgres' } };
   connect({ ISL_VAULT: 'hashicorp', VAULT_ADDR: v.address, VAULT_TOKEN: 'written-token' });
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => OURS.test(k))), PATH: '/bin', ISL_SECRET_KEY: 'vault:isl#master', SHOP_NAME: 'vault:isl#db', IDENTITY_HEADER: 'machine' };
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => OURS.test(k))), PATH: '/bin', ISL_SECRET_KEY: 'vault:isl#master', ISL_DATABASE_KEY: 'the key of the databases', SHOP_NAME: 'vault:isl#db', IDENTITY_HEADER: 'machine' };
   await openEnvironment(env, { waitMs: 50 });
   assert.equal(env.ISL_SECRET_KEY, 'a master key of the company');
   assert.deepEqual(environmentInVault(env), [{ name: 'ISL_SECRET_KEY', reference: 'vault:isl#master' }, { name: 'SHOP_NAME', reference: 'vault:isl#db' }]);
@@ -147,7 +147,7 @@ test('the environment is opened before anything reads it, and the code under tes
   assert.equal(opensIsl(' a master key of the company ', null, env), true);
   const seen = projectEnv({}, env);
   assert.equal(seen.PATH, '/bin');
-  for (const name of ['ISL_SECRET_KEY', 'SHOP_NAME', 'VAULT_TOKEN', 'VAULT_ADDR', 'ISL_FROM_VAULT', 'IDENTITY_HEADER']) assert.ok(!(name in seen), name);
+  for (const name of ['ISL_SECRET_KEY', 'ISL_DATABASE_KEY', 'SHOP_NAME', 'VAULT_TOKEN', 'VAULT_ADDR', 'ISL_FROM_VAULT', 'IDENTITY_HEADER']) assert.ok(!(name in seen), name);
   assert.equal(projectEnv({}, { ...env, ISL_PROJECT_ENV: 'SHOP_NAME' }).SHOP_NAME, 'postgres', 'unless the operator gives it, by name');
 
   v.off = true;

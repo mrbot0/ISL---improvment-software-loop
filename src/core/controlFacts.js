@@ -8,6 +8,7 @@ import { coverageGateMode } from '../iteration/changedLineCoverage.js';
 import { copiedMode } from '../iteration/copiedCode.js';
 import { allowedNetworks } from '../platform/network.js';
 import { backupSettings, listBackups } from '../platform/backups.js';
+import { databasesNow } from '../platform/closeDatabases.js';
 import { passwordRules } from '../platform/passwordRules.js';
 import { pdb, verifyAuditChain, verifyEgressChain } from '../platform/platformDb.js';
 import { retentionSettings } from '../platform/retention.js';
@@ -173,7 +174,10 @@ export const TOPICS = {
   },
   secrets: () => [
     fact(true, 'Passwords are kept as fingerprints, and the keys of other services are encrypted'),
-    fact(false, 'The databases of ISL are not encrypted: the disk of this computer has to be'),
+    ...(databasesNow().key ? [
+      fact(true, 'The databases of ISL and their backups are encrypted with a key of the company'),
+      ...(databasesNow().missed.length ? [fact(false, `Databases that could not be encrypted yet: ${databasesNow().missed.length}`)] : []),
+    ] : [fact(false, 'The databases of ISL are not encrypted: the disk of this computer has to be')]),
   ],
   incidents: ({ from, to }) => {
     const r = db.prepare("SELECT COUNT(*) AS n, SUM(bake_status = 'breached') AS bad, SUM(bake_status = 'breached' AND resolved_at IS NULL) AS open FROM deployments WHERE ts BETWEEN ? AND ?").get(from, to);

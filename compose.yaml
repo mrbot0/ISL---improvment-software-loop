@@ -1,6 +1,7 @@
 # ISL, and the PostgreSQL that keeps a copy of its data for the other machines. Write in a file .env next to this one:
 #
 #   ISL_SECRET_KEY=…       at least 16 characters, the same on every machine. Without it the copy cannot be opened: keep it elsewhere too
+#   ISL_DATABASE_KEY=…     if the databases have to be encrypted on the disk: the same on every machine, and kept elsewhere too
 #   POSTGRES_PASSWORD=…    letters and digits only: it is part of an address
 #   ADMIN_EMAIL=…          the first administrator. The code for the first sign-in is in: docker compose logs isl
 #   ISL_PROJECTS=…         the folder with the projects ISL looks after, on this machine: ISL sees it as /projects

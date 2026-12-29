@@ -48,6 +48,22 @@ describe('the page of the secrets', () => {
     expect(screen.getByText('There is nothing called team/jira in the vault')).toBeTruthy();
   });
 
+  it('says whether who takes the disk away can read it, and what to do', async () => {
+    secrets();
+    show(<AdminSecrets />);
+    expect(await screen.findByText(/Write a key in ISL_DATABASE_KEY/)).toBeTruthy();
+    cleanup(); invalidateResource('*');
+    secrets({ databases: { key: 'vault', before: true, missed: ['projects/shop/agents.db'] } });
+    show(<AdminSecrets />);
+    expect(await screen.findByText(/with a key in the vault of the company/)).toBeTruthy();
+    expect(screen.getByText(/could not be written again.*projects\/shop\/agents\.db/)).toBeTruthy();
+    expect(screen.queryByText(/can be taken away/)).toBeNull();
+    cleanup(); invalidateResource('*');
+    secrets({ databases: { key: 'environment', before: true, missed: [] } });
+    show(<AdminSecrets />);
+    expect(await screen.findByText(/ISL_DATABASE_KEY_BEFORE can be taken away/)).toBeTruthy();
+  });
+
   it('reads them again, and says when something could not be read', async () => {
     const asked = secrets();
     answers('readSecrets', { ...API_SHAPES.secrets, secrets: [{ ...API_SHAPES.secrets.secrets[0], error: 'no' }] });

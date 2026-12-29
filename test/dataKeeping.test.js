@@ -168,8 +168,10 @@ test('the list of the calls goes to a file that can still be read, and the chain
   cleanUp({ by: 'test' });
   assert.equal(pdb.prepare('SELECT COUNT(*) n FROM egress_ledger').get().n, 1);
   assert.equal(verifyEgressChain().ok, true);
-  const [file] = fs.readdirSync(path.join(DATA_DIR, 'archive')).filter((f) => f.endsWith('.gz'));
-  const kept = zlib.gunzipSync(fs.readFileSync(path.join(DATA_DIR, 'archive', file))).toString().trim().split('\n').map(JSON.parse);
+  const [file] = fs.readdirSync(path.join(DATA_DIR, 'archive')).filter((f) => /\.(gz|db)$/.test(f)).map((f) => path.join(DATA_DIR, 'archive', f));
+  assert.equal(file.endsWith('.db'), !!process.env.ISL_DATABASE_KEY, 'encrypted when the databases are');
+  const text = file.endsWith('.db') ? execFileSync(process.execPath, ['tools/archive.mjs', file], { encoding: 'utf8' }) : zlib.gunzipSync(fs.readFileSync(file)).toString();
+  const kept = text.trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(kept.map((r) => r.purpose), ['old 0', 'old 1', 'old 2']);
 });
 

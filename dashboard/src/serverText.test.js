@@ -60,7 +60,7 @@ const NOTIFIERS = [
 ];
 
 /** Mistakes of the program or of an agent, never of the person at the page. */
-const NOT_FOR_PEOPLE = [/openProjectDb\(\)/, /^a job needs a kind$/, /^refusing to write/, /^fix looks truncated/, /^no id_token$/];
+const NOT_FOR_PEOPLE = [/openProjectDb\(\)/, /^a job needs a kind$/, /^refusing to write/, /^fix looks truncated/, /^no id_token$/, /^(it is in use|it was not written well|another program has it open)$/];
 
 /** Kept with the figures but not one of them: the card leaves out what is not a number, a word or a yes. */
 const LISTS = new Set(['bestAgent', 'clouds', 'docTypes', 'graph', 'hotFiles', 'models', 'ranked', 'terraformProviders', 'topCluster', 'weakest', 'worstAgent']);

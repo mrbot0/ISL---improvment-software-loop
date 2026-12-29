@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { constants as SQL } from 'node:sqlite';
 import { PLATFORM_DB_PATH, projectDbPath } from '../config.js';
+import { databaseKey } from '../closedDatabase.js';
 import { openDatabase } from '../sqlite.js';
 import { listProjects } from './projects.js';
 
@@ -160,7 +161,7 @@ export function runQuery(dbId, sql) {
   if (/\b(attach|detach|insert|update|delete|drop|alter|create|replace|reindex|vacuum)\b/i.test(words)) throw httpError(400, 'That query contains a write/DDL keyword and was blocked.');
   return withDb(dbId, (db) => {
     if (tableNames(db).some((t) => columnsOf(db, t).some((c) => c.hidden))) {
-      if (typeof db.setAuthorizer !== 'function') throw httpError(400, 'This database holds passwords or keys, and hiding them in a free query needs Node 24.10 or later. The tables can still be opened.');
+      if (typeof db.setAuthorizer !== 'function') throw httpError(400, databaseKey() ? 'This database holds passwords or keys, and in an encrypted one they cannot be hidden in a free query. The tables can still be opened.' : 'This database holds passwords or keys, and hiding them in a free query needs Node 24.10 or later. The tables can still be opened.');
       // SQLite joins these columns without asking the guard: FULL JOIN ... USING (token) brought tokens out.
       if (/\b(natural|using)\b/i.test(words)) throw httpError(400, 'Write the join with ON: NATURAL and USING are not allowed in a database that holds passwords or keys.');
     }

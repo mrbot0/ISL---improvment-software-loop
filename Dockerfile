@@ -16,7 +16,9 @@ RUN apt-get update \
  && mkdir -p /data /projects && chown node:node /data /projects && chmod 700 /data
 WORKDIR /isl
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# Without its scripts, as .npmrc says; and what npm may leave out without a word has to be there.
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
+ && node -e "new (require('better-sqlite3-multiple-ciphers'))(':memory:').close()"
 # They stay of root: what runs here cannot change ISL itself.
 COPY . .
 COPY --from=pages /isl/dashboard/dist dashboard/dist

@@ -23,6 +23,7 @@ import { makeImplementerTools } from '../src/iteration/sandboxTools.js';
 import { deployStatus, promoteToMain, vulnerabilityHold } from '../src/iteration/promote.js';
 import { audit, listAudit, pdb, verifyAuditChain } from '../src/platform/platformDb.js';
 import { mountGovernanceRoutes } from '../src/platform/routes/governanceRoutes.js';
+import { openDatabase } from '../src/sqlite.js';
 import { tempDir } from './tempDir.js';
 
 /** The rules an operator saves, one by one: who applies them and what they say. */
@@ -286,6 +287,14 @@ test('the cost of a landed change counts the changes of the same period, and the
   setBudget({ softTokens: null, hardTokens: null }, 't');
 });
 
+/** The rows a file of the archive holds: lines, or a database where the databases are encrypted. */
+const linesOf = (file) => {
+  if (!file.endsWith('.db')) return fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const d = openDatabase(file, { readOnly: true });
+  try { return d.prepare('SELECT record FROM records ORDER BY n').all().map((r) => JSON.parse(r.record)); } finally { d.close(); }
+};
+const closed = !!process.env.ISL_DATABASE_KEY;
+
 test('sealing the record keeps the old rows in a file, and says where', async () => {
   audit('one', { actor: 'ann@example.com', detail: { n: 1 } });
   audit('two');
@@ -293,8 +302,8 @@ test('sealing the record keeps the old rows in a file, and says where', async ()
   const { body } = await call('audit/seal', {});
   assert.equal(body.sealed, true);
   assert.equal(path.dirname(body.file), path.join(DATA_DIR, 'archive'));
-  assert.equal(path.basename(body.file), `audit-${before.at(-1).id}-${before[0].id}.jsonl`);
-  const kept = fs.readFileSync(body.file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(path.basename(body.file), `audit-${before.at(-1).id}-${before[0].id}.jsonl${closed ? '.db' : ''}`);
+  const kept = linesOf(body.file);
   assert.equal(kept.length, body.archived);
   assert.deepEqual(kept.at(-1), { ...before[0] });
   assert.equal(verifyAuditChain().ok, true);
@@ -325,13 +334,14 @@ test('sealing deletes nothing when the copy cannot be written, or is written sho
   audit('seven');
   const files = () => fs.readdirSync(path.join(DATA_DIR, 'archive')).length;
   const had = files();
-  const full = t.mock.method(fs, 'fsyncSync', () => { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); });
+  const full = t.mock.method(fs, closed ? 'renameSync' : 'fsyncSync', () => { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); });
   const failed = await call('audit/seal', {});
   full.mock.restore();
   assert.match(failed.body.error, /no space left/);
   assert.equal(files(), had, 'no half file is left');
   assert.deepEqual(listAudit(10).map((a) => a.action), ['seven', 'six']);
 
+  if (closed) return; // SQLite writes that file, and notices by itself
   // A disk that is nearly full may take a part of what it is given and say so only in the answer.
   const { writeSync } = fs;
   const short = t.mock.method(fs, 'writeSync', (fd, text) => writeSync(fd, String(text).slice(0, 10)));

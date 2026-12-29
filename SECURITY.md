@@ -56,6 +56,9 @@ Beyond that:
 - `.data/secret.key` opens what is encrypted in the databases: the key ISL signs with, the addresses and keys of webhooks and of
   the systems that receive the record, the secret of the company
   sign-in, the tokens of the trackers, the password of the mail server and the second factors. It is not in the backups, on purpose. Whoever has both the databases and the key reads everything.
+- Without `ISL_DATABASE_KEY` everything else in the databases is in clear text on the disk: people, plans, code, the record. With it, the
+  databases and their backups are encrypted (AES-256); the pictures of the pages, the log and the code of the projects are not, so encrypt the
+  disk too where it can be taken away.
 - The keys for scripts act as the person who made them, never with more than they may do, and never to approve, change a rule
   or touch an account. Give each program its own, for as little as it needs, and take away the ones nobody uses.
 - The tokens of the services you connect (GitHub, GitLab, Azure DevOps, Bitbucket, Jira, Sentry, Datadog, ServiceNow, Confluence, Notion, SharePoint) and the password

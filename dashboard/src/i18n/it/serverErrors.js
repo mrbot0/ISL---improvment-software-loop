@@ -487,4 +487,5 @@ export default {
   'PostgreSQL does not answer ({0})': 'PostgreSQL non risponde ({0})',
   'This PostgreSQL does not encrypt the connection: turn it on there, or write sslmode=disable if nobody else is on that network': 'Questo PostgreSQL non cifra la connessione: attivalo lì, o scrivi sslmode=disable se su quella rete non c’è nessun altro',
   'sslrootcert cannot be read: {0}': 'sslrootcert non si può leggere: {0}', 'The certificate of PostgreSQL is not good: {0}': 'Il certificato di PostgreSQL non va bene: {0}',
+  'This database holds passwords or keys, and in an encrypted one they cannot be hidden in a free query. The tables can still be opened.': 'Questo database contiene password o chiavi, e in uno cifrato non si possono nascondere in una query libera. Le tabelle si possono comunque aprire.',
 };

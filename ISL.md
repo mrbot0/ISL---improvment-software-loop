@@ -10,7 +10,7 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-29:** 395 backend modules (~69,400 lines), 49 dashboard views and 219
+**Scale, as of 2026-12-29:** 397 backend modules (~69,700 lines), 49 dashboard views and 219
 components (~37,200 lines), 490 HTTP endpoints, 87 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
@@ -244,7 +244,7 @@ place, so the leak is structurally impossible rather than a bug to remember.
 
 | Layer | Choice | Why |
 |---|---|---|
-| Runtime | Node 22+ (ESM) | `node:sqlite` built in — no native module to compile |
+| Runtime | Node 22+ (ESM) | `node:sqlite` built in — no native module to compile. Encrypted databases (§24) take an optional package, that brings its programs ready |
 | HTTP | express 4 | Thin; the routes are the interesting part |
 | Realtime | `ws` | One socket, one event stream, no polling |
 | Database | `node:sqlite` (`DatabaseSync`) | Zero-install, synchronous, transactional; a control plane's data is small and its reads are hot |
@@ -1459,7 +1459,26 @@ vault:github-token             a secret that holds one value
   nor the way into it, unless its name is in `ISL_PROJECT_ENV`. Where the way in is the identity of the machine, any
   program on it can ask for that identity: let the code under test run only in containers there (§8.1).
 
-**Changing the key of the databases.** Write the new one in `ISL_SECRET_KEY` and leave the old one where it is: the file
+**Encrypting the databases.** The key above closes the passwords and the tokens. The rest of what ISL remembers, the people, the
+plans, the changes with their code, the record, is in clear text in the databases, unless there is an `ISL_DATABASE_KEY`: a sentence of at least 16
+characters, in `.env` or in the vault. At the next start ISL writes all of them again, encrypted (`platform/closeDatabases.js`), and
+from then on every page is encrypted before it reaches the disk, the journal too (`closedDatabase.js`: AES-256, each page signed, the format
+of SQLCipher 4). The backups made before are encrypted as well, and so are what was put aside and the old records in
+`archive/`, that become databases: `npm run archive -- <file>` reads one. The old files are written over before they are taken away.
+
+- **Without the key nothing opens, not even a backup.** Keep a copy of it away from this machine.
+- **To change it**, write the new one in `ISL_DATABASE_KEY` and the old one in `ISL_DATABASE_KEY_BEFORE`. **To go back** to clear text, only the old
+  one in `ISL_DATABASE_KEY_BEFORE`. *Admin → Passwords and keys* says when that line can be taken away.
+- A database that another program has open stays as it is until the next start, and the page says which one.
+- It takes an optional package, `better-sqlite3-multiple-ciphers` (MIT), that `npm install` brings for Linux, macOS and Windows and that is not
+  loaded without a key. If it is not there, ISL does not start and says so, instead of going on in clear text.
+- **What it costs**: reading a whole database takes two or three times as long, which is not noticed in the pages. In
+  the *Databases* page a free query is refused in a database that holds passwords, because there they cannot be hidden; the tables open.
+- **What stays in clear text**: whatever is not a database. The pictures of the pages, the log, the `record-late-*.json` of a program that was
+  stopped abruptly, the code of the projects. And on a solid-state disk what was there before can survive being written over. Where that
+  matters, encrypt the disk too. Whoever can read the memory or the environment of ISL while it works reads everything.
+
+**Changing the key of the secrets.** Write the new one in `ISL_SECRET_KEY` and leave the old one where it is: the file
 `secret.key`, or `ISL_SECRET_KEY_BEFORE`. At the next start every secret in every database is closed again with the new one
 (`platform/keptSecrets.js`), once, and it is written in the record. The old key is used for that, once, and nothing else: a
 key is often changed because somebody else has it, and what they close with it is not believed. A database that could
@@ -2199,6 +2218,7 @@ and `npm run serve`. The first one brings its data there. The others start with 
   `ISL_COPY_FROM` answers: `here` or `postgres`.
 - **Turning ISL off from the page** turns it off on every machine.
 - **Changing the key**: turn ISL off, write the new `ISL_SECRET_KEY` and the old one as `ISL_SECRET_KEY_BEFORE` on every machine, start.
+- **With encrypted databases** (§24) the machines have the same `ISL_DATABASE_KEY` too: one that does not have it says so, and does not take the turn.
 
 What it does not do: **the projects themselves are not copied.** Their folders have to be on a disk that every machine sees at the same
 path, or the machine that goes on does not find them. The people reach ISL through one address: put in front something that
@@ -2221,6 +2241,8 @@ Environment (`.env`), all optional:
 | `ISL_TRUST_PROXY` | — | Behind a reverse proxy: how many there are, or their addresses |
 | `ISL_SECRET_KEY` | — | Encrypts the secrets in the databases. Empty: a key ISL makes, in `secret.key` in the data folder |
 | `ISL_SECRET_KEY_BEFORE` | — | The key of before, when it changes: it only opens, until everything is closed with the new one |
+| `ISL_DATABASE_KEY` | — | Encrypts the databases and their backups on the disk (§24). Empty: they are in clear text |
+| `ISL_DATABASE_KEY_BEFORE` | — | The key of before, when it changes or goes away |
 | `ISL_VAULT` | — | The vault of the company: `hashicorp`, `azure` or `aws` (below) |
 | `ISL_VAULT_ADDRESS` | — | Its address, always https: `https://vault.example.com:8200`, `https://name.vault.azure.net`; with AWS only for a private endpoint |
 | `ISL_POSTGRES` | — | Several machines take turns (§37): `postgres://user:password@host/database`. The connection is encrypted and the certificate checked: `?sslrootcert=file` for one of your own, `?sslmode=disable` only on a network where nobody else listens |
@@ -2439,6 +2461,7 @@ src/
   ollama.js              THE model choke point (egress firewall + cost meter)
   openaiProvider.js      OpenAI-compatible adapter
   sqlite.js migrations.js  opening a database, and bringing an older one here
+  closedDatabase.js        an encrypted one, that answers like the SQLite of Node
   bus.js logger.js glob.js files.js languages.js  primitives
   orchestrator.js apply.js chat.js summary.js doctor.js
   tools/         index · codeTools · libraryDocs · measure
@@ -2482,7 +2505,7 @@ src/
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
                  projectsOverview · apiDescription · prometheus · look · routes/{openRoutes,trackerRoutes,deviceRoutes,lookRoutes}
                  editors · changeFiles · vscodeExtension · zip · routes/editorRoutes
-                 keptSecrets (all of them, and what is done when the key changes) · vaultGate · routes/secretRoutes
+                 keptSecrets (all of them, and what is done when the key changes) · closeDatabases (encrypting them at the start) · vaultGate · routes/secretRoutes
                  machines (what ISL knows of the others) · routes/machineRoutes
                  campaigns · campaignsDb · economics · routes/{campaignRoutes,portfolioRoutes}
   keep/          several machines: keeper (the program that keeps the turn and starts the server) · store · postgres · copy ·
@@ -2547,6 +2570,8 @@ ISL_Frontend_improvment.MD   the dashboard roadmap and its implementation log
 | "ISL_POSTGRES is written, so this machine takes turns with others" | The server was started by hand. Use `npm run serve`. |
 | ISL stops and starts again on another machine, with nobody asking | PostgreSQL did not answer for twenty seconds. The log of that moment says it; a longer `ISL_TURN_S`, the same everywhere, waits more. |
 | A secret "closed with a key that is lost" | The key it was closed with is not here any more. Put it in `ISL_SECRET_KEY_BEFORE` and start again, or write the secret again. |
+| "is encrypted with another key", or "ISL_DATABASE_KEY is not written" | The databases were encrypted with a key that is not in `.env` any more. Put it back: nothing else opens them. |
+| "An encrypted database needs the package …" | It is optional, so an installation without it goes on. Run `npm install` in the folder of ISL, with the file `.npmrc` that comes with it: without that, npm tries to compile it and leaves it out where there is no compiler. |
 | Webhook address "cannot be read" | `ISL_SECRET_KEY` or `secret.key` changed. Put the old one back, or add the webhook again. |
 | GitHub says a commit is "Unverified" | ISL signs the commits and GitHub does not know its key. Add the public key *For git* (Policy → Record) as a signing key of the account that pushes, or turn the signature off. |
 | The record does not reach a system | *Admin → Send the record* says what it answered. "Self-signed certificate" means that ISL does not know who made it: start it with `NODE_EXTRA_CA_CERTS`. |

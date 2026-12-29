@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DATA_DIR, PLATFORM_DB_PATH, TEAM_OF } from '../config.js';
 import { PLATFORM_STEPS, migrate } from '../migrations.js';
 import { openDatabase } from '../sqlite.js';
+import { closeDatabases } from './closeDatabases.js';
 import { applyPendingRestore } from './restore.js';
 import { appendChained, patientWriter, verifyChain, sealChain, checkpointDDL } from './hashChain.js';
 
@@ -23,6 +24,8 @@ fs.mkdirSync(path.dirname(PLATFORM_DB_PATH), { recursive: true });
 // A backup somebody asked to bring back takes the place of the databases now, before anything opens them.
 // The team of one project never does it: the main server has them open.
 export const restoredAtStart = TEAM_OF ? null : applyPendingRestore();
+// The key of the databases can be new, and what came back from a backup can be older than it.
+if (!TEAM_OF) closeDatabases();
 
 export const pdb = openDatabase(PLATFORM_DB_PATH, { lasting: true });
 migrate(pdb, PLATFORM_STEPS, 'The database of the platform');

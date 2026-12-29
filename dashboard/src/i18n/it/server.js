@@ -1068,4 +1068,6 @@ export default {
   'the identity of its Kubernetes account': 'l’identità del suo account Kubernetes', 'an application of the company': 'un’applicazione dell’azienda',
   'the identity of the machine': 'l’identità della macchina', 'an access key': 'una chiave di accesso', 'the role of its Kubernetes account': 'il ruolo del suo account Kubernetes',
   'the role of its container': 'il ruolo del suo container', 'the role of the machine': 'il ruolo della macchina',
+  'The databases of ISL and their backups are encrypted with a key of the company': 'I database di ISL e i loro backup sono cifrati con una chiave dell’azienda',
+  'Databases that could not be encrypted yet: {0}': 'Database che non si sono ancora potuti cifrare: {0}',
 };

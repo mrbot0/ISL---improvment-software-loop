@@ -515,4 +515,5 @@ export default {
   'PostgreSQL has older data than those of this folder: perhaps it was brought back from a backup. Say which are the good ones with ISL_COPY_FROM: here, or postgres.': 'PostgreSQL ha dati più vecchi di quelli di questa cartella: forse è tornato da un backup. Di’ quali sono quelli buoni con ISL_COPY_FROM: here, oppure postgres.',
   'The copy in PostgreSQL is closed with another key: ISL_SECRET_KEY has to be the same on every machine.': 'La copia in PostgreSQL è chiusa con un’altra chiave: ISL_SECRET_KEY deve essere la stessa su ogni macchina.',
   'The data were written by a newer version of ISL: update ISL on this machine.': 'I dati sono stati scritti da una versione più nuova di ISL: aggiorna ISL su questa macchina.',
+  'The databases are encrypted with a key that this machine does not have: ISL_DATABASE_KEY has to be the same on every machine.': 'I database sono cifrati con una chiave che questa macchina non ha: ISL_DATABASE_KEY deve essere la stessa su ogni macchina.',
 };

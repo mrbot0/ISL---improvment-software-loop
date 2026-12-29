@@ -6,6 +6,7 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { canClose, databaseKey, databaseKeyBefore, markOf } from '../closedDatabase.js';
 import { AGENTS_ROOT, DATA_DIR, PLATFORM_DB_PATH, server as serverCfg } from '../config.js';
 import { SHUTDOWN_EXIT_CODE } from '../core/shutdownCode.js';
 import { PLATFORM_STEPS, PROJECT_STEPS } from '../migrations.js';
@@ -88,7 +89,7 @@ async function lastCopy(store, isl) {
   const old = boxes.before && note?.key !== boxes.now.id && readCopy(row, { box: boxes.before, isl });
   return old ? { ...old, box: boxes.before } : false;
 }
-const choose = (isl, copy) => whichData({ isl, copy, note, schema, hasData: fs.existsSync(PLATFORM_DB_PATH), from: (process.env.ISL_COPY_FROM || '').trim() });
+const choose = (isl, copy) => whichData({ isl, copy, note, schema, keys: [databaseKey(), databaseKeyBefore()].filter(Boolean).map(markOf), hasData: fs.existsSync(PLATFORM_DB_PATH), from: (process.env.ISL_COPY_FROM || '').trim() });
 
 async function makeLike(copy, store, isl) {
   if ((note.open || note.isl !== isl) && fs.existsSync(PLATFORM_DB_PATH)) {
@@ -149,7 +150,7 @@ async function waitForTurn() {
 /** @returns {Promise<'handed over' | 'off' | 'left' | 'lost' | 'broken'>} */
 async function work({ epoch, isl, version, from, taken }) {
   const mine = { id: me.id, epoch };
-  const copy = copier({ dir: DATA_DIR, box: boxes.now, isl, schema, folder: note.folder });
+  const copy = copier({ dir: DATA_DIR, box: boxes.now, isl, schema, folder: note.folder, databases: markOf(databaseKey()) });
   let good = taken; // when the turn was certainly ours
   let ends = null; let endsAt = 0; // why ISL has to stop, and since when
   let child = null; let up = false;
@@ -269,6 +270,7 @@ async function main() {
   const key = (process.env.ISL_SECRET_KEY || '').trim();
   if (key.length < 16) throw new Error('With ISL_POSTGRES every machine needs the same ISL_SECRET_KEY, at least 16 characters: write it in .env, or say where it is in the vault');
   const before = (process.env.ISL_SECRET_KEY_BEFORE || '').trim();
+  if (databaseKey() || databaseKeyBefore()) canClose();
   boxes.now = boxFor(key);
   boxes.before = before ? boxFor(before) : null;
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });

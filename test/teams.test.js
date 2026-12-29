@@ -87,10 +87,13 @@ test('two teams never have the same project, or the same folder', async () => {
 test('the team comes back with ISL, and goes home when it is told', async () => {
   await server.stop();
   const port = String(server.port);
-  const again = spawn(process.execPath, [path.join(ROOT, 'src/server.js')], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, NODE_TEST_CONTEXT: undefined, ISL_DATA_DIR: server.data, PORT: port, ISL_HOST: '127.0.0.1', AUTOSTART_LOOP: 'false', ITERATION_AUTOSTART: 'false' } });
+  const again = spawn(process.execPath, [path.join(ROOT, 'src/server.js')], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_TEST_CONTEXT: undefined, ISL_DATA_DIR: server.data, PORT: port, ISL_HOST: '127.0.0.1', AUTOSTART_LOOP: 'false', ITERATION_AUTOSTART: 'false' } });
+  let said = '';
+  for (const s of [again.stdout, again.stderr]) s.on('data', (t) => { said += t; });
   try {
-    for (let i = 0; i < 150 && (await ask('/api/state', { project: lamp }).catch(() => ({}))).body?.project !== lamp; i++) await new Promise((r) => { setTimeout(r, 200); });
-    assert.equal((await ask('/api/state', { project: lamp })).body.project, lamp);
+    let now;
+    for (const end = Date.now() + 90_000; Date.now() < end && now !== lamp; await new Promise((r) => { setTimeout(r, 200); })) now = (await ask('/api/state', { project: lamp }).catch(() => null))?.body?.project;
+    assert.equal(now, lamp, `the team is not back:\n${said.slice(-3000)}`);
     assert.equal((await ask(`/api/projects/${lamp}/team`, { method: 'DELETE' })).status, 200);
     assert.equal((await ask('/api/state', { project: lamp })).body.noTeam, true);
     assert.deepEqual((await ask('/api/projects')).body.teams, []);
