@@ -18,7 +18,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 const css = fs.readFileSync(path.join(SRC, 'index.css'), 'utf8');
 const theme = tailwind.theme.extend;
 /** Where a pattern is still used, as "File.jsx: what". */
-const using = (pattern, which = () => true) => sourceFiles.filter(which).flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(pattern)].map((m) => `${path.basename(f)}: ${m[0].trim().slice(0, 140)}`));
+const using = (pattern, which = () => true) => sourceFiles.filter(which).flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(pattern)].map((m) => `${path.basename(f)}: ${m[0].trim().slice(0, 400)}`));
 const sourceFiles = ['views', 'components']
   .flatMap((dir) => fs.readdirSync(path.join(SRC, dir), { recursive: true }).map((f) => path.join(SRC, dir, f)))
   .filter((f) => f.endsWith('.jsx') && !f.includes('.test.'));
@@ -75,6 +75,30 @@ describe('the few names of the look', () => {
     // These four are not lists of rows: a matrix, a heat map, two texts side by side, a source with its line numbers.
     const own = ['Table.jsx', 'AdminRoles.jsx', 'CompetenceHeatmap.jsx', 'Compare.jsx', 'SchemaPanel.jsx'];
     expect(using(/<table\b/g, (f) => !own.includes(path.basename(f)))).toEqual([]);
+  });
+
+  it('keeps two sizes of icon', () => {
+    expect(using(/<Icon\b[^>]*\bsize=(?!"big")[^ >]+/g)).toEqual([]);
+  });
+
+  it('has one card for a number, and one way to put them in a row', () => {
+    expect(using(/^(?:const|function) (?:Figure|Stat|Tile|Kpi)\b[^\n]*/gm, (f) => path.basename(f) !== 'charts.jsx')).toEqual([]);
+    expect(using(/className=[^\n]*(?<![\w-])stat(?![\w-])/g)).toEqual([]);
+    const alone = sourceFiles.filter((f) => { const s = fs.readFileSync(f, 'utf8'); return s.includes('<Kpi ') && !s.includes('<Figures>'); });
+    expect(alone.map((f) => path.basename(f))).toEqual([]);
+  });
+
+  it('moves with two lengths and named movements', () => {
+    expect(using(/\b(?:duration-(?!slow\b)[\w[\]]+|transition-all|animate-(?!fadeIn|fromSide|rise|slideIn|spin|ping|pulse)[\w[\]]+)/g)).toEqual([]);
+    expect(theme.transitionDuration).toEqual({ DEFAULT: '150ms', slow: '220ms' });
+    for (const [name, said] of Object.entries(theme.animation)) expect(['150ms', '220ms'], name).toContain(said.split(' ')[1]);
+  });
+
+  it('never says only that there is nothing', () => {
+    // Why there is nothing, or what to do: a title alone leaves who reads where they were. A tick says that it is well so.
+    const mute = using(/<Empty\b[^\n]*?\/>/g).filter((s) => !/hint=|action=|icon="check"/.test(s));
+    const bare = using(/<Resource\b(?:[^>]|=>)*?emptyTitle=(?:[^>]|=>)*>/g).filter((s) => !/emptyHint=|emptyAction=|emptyIcon="check"/.test(s));
+    expect([...mute, ...bare]).toEqual([]);
   });
 
   it('keeps two widths of page', () => {
@@ -148,7 +172,8 @@ describe('data display', () => {
     // Every live figure here changes while you watch it. Proportional digits make a count going
     // 9 → 10 shove its neighbours, and no column of scores ever lines up.
     expect(css).toMatch(/font-variant-numeric:\s*tabular-nums/);
-    expect(css, 'the KPI value must not jitter').toMatch(/\.stat\s*\{[^}]*tabular-nums/s);
+    const kpi = fs.readFileSync(path.join(SRC, 'components/charts.jsx'), 'utf8').split('export function Kpi')[1];
+    expect(kpi, 'the KPI value must not jitter').toMatch(/tabular-nums[^\n]*\n?[^\n]*\{value\}/);
   });
 });
 

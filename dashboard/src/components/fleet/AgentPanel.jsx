@@ -35,7 +35,7 @@ export default function AgentPanel({ steps, agent, isRunning, isQueued, thought,
   return (
     <Overlay side wide={!!reading} label={agent.name} onClose={onClose}>
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
-        <span className={`mt-0.5 ${meta.tint}`}><Icon name={meta.icon} size="1.25rem" /></span>
+        <span className={`mt-0.5 ${meta.tint}`}><Icon name={meta.icon} size="big" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="text-lead font-semibold text-white">{agent.name}</h2>
           {row && <p className="text-body text-slate-500">{tr('Looked after by {manager}', { manager: row.manager })}</p>}

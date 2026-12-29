@@ -61,18 +61,14 @@ export default function Now({ control, activeRun, events, onNavigate }) {
   const agent = control.fleet?.current?.agentId; // started by hand, outside a run
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div className={`grid gap-4 ${run || agent ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : ''}`}>
       {run
         ? <NowRunning run={run} title={runs.find((r) => r.id === run.id)?.planTitle} />
         : agent ? <AgentWorking agent={agent} /> : (
-          <section className="card p-4">
+          <section className="card flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
             <h2 className="flex items-center gap-2 text-lead font-medium text-white"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${state.colour}`} aria-hidden="true" />{state.title}</h2>
-            <p className="mt-1 text-body leading-relaxed text-slate-400">{state.text}</p>
-            {today > 0 && (
-              <p className="mt-3 text-body text-slate-500">
-                {runsToday(control)}
-              </p>
-            )}
+            <p className="min-w-0 flex-1 basis-72 text-body leading-relaxed text-slate-400">{state.text}</p>
+            {today > 0 && <p className="text-body text-slate-500">{runsToday(control)}</p>}
           </section>
         )}
 
@@ -91,7 +87,7 @@ export default function Now({ control, activeRun, events, onNavigate }) {
                   <span className="shrink-0 font-mono text-note text-slate-500">#{r.id}</span>
                   <span className="min-w-0 flex-1 truncate text-slate-300" title={r.planTitle || undefined}>{r.planTitle || tr('Run without a plan')}</span>
                   <Score value={r.scores?.total} />
-                  <RunStatus status={r.status} />
+                  <span className="flex shrink-0 justify-end sm:w-32"><RunStatus status={r.status} /></span>
                   <span className="hidden w-16 shrink-0 text-right text-note text-slate-500 sm:inline">{ago(r.finishedAt || r.startedAt)}</span>
                 </li>
               ))}

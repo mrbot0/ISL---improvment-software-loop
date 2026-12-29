@@ -42,7 +42,7 @@ export default {
   // Admin: the roles
   'A role says what somebody may do in a project. It is given in the page of a person, or in Policy, Roles. The five that come with ISL do not change: copy the one that is closest, and tick what is missing.': 'Un ruolo dice cosa può fare qualcuno in un progetto. Si assegna nella scheda di una persona, oppure in Policy, Ruoli. I cinque di ISL non cambiano: copia quello più vicino e spunta ciò che manca.',
   'made here': 'creato qui', 'allows {n} things of {all}': 'permette {n} cose su {all}', 'given to nobody': 'non ce l\'ha nessuno', '1 person has it': 'ce l\'ha 1 persona', '{n} people have it': 'ce l\'hanno {n} persone',
-  'Copy {name}': 'Copia {name}', 'Change {name}': 'Modifica {name}', 'Delete {name}': 'Elimina {name}', 'Delete the role {name}?': 'Eliminare il ruolo {name}?', 'Nobody has it now. This cannot be undone.': 'Adesso non ce l\'ha nessuno. Non si può annullare.',
+  'Change {name}': 'Modifica {name}', 'Delete the role {name}?': 'Eliminare il ruolo {name}?', 'Nobody has it now. This cannot be undone.': 'Adesso non ce l\'ha nessuno. Non si può annullare.',
   'What each role may do': 'Cosa può fare ogni ruolo', 'What it allows': 'Cosa permette', 'A new role, from “{role}”': 'Un ruolo nuovo, partendo da “{role}”',
   '1 person has it: the change is good for them at once.': 'Ce l\'ha 1 persona: la modifica vale subito per lei.', '{n} people have it: the change is good for them at once.': 'Ce l\'hanno {n} persone: la modifica vale subito per loro.',
   'For example: release manager': 'Per esempio: responsabile dei rilasci', 'What it is for (optional)': 'A cosa serve (facoltativo)', 'Something else that is ticked needs it': 'Serve a un\'altra cosa spuntata', 'Create the role': 'Crea il ruolo',

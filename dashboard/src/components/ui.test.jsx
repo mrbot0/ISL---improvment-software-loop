@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { PageHeader, Empty, SeverityPill, Skeleton, ago } from './ui.jsx';
+import Skeleton from './Skeletons.jsx';
+import { PageHeader, Empty, SeverityPill, ago } from './ui.jsx';
 
 describe('ui kit', () => {
   it('PageHeader renders title + subtitle + actions', () => {

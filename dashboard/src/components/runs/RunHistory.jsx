@@ -33,7 +33,7 @@ export default function RunHistory({ runs, shown, day, loading, onAnyDay, filter
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {!runs.length && day ? (
-          <Empty icon="calendar" title={loading ? tr('Loading…') : tr('No run ended that day')} />
+          <Empty icon="calendar" title={loading ? tr('Loading…') : tr('No run ended that day')} hint={loading ? null : tr('Choose another day on the chart, or take the day off to see them all.')} />
         ) : !runs.length ? (
           <Empty icon="refresh" title={tr('No runs yet')} hint={tr('Start the pipeline, or run it once: the run shows up here with its plan, its scores and its changes.')} />
         ) : !shown.length ? (

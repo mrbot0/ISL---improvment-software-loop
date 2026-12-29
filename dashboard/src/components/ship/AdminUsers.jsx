@@ -66,7 +66,7 @@ export default function AdminUsers({ me, onChanged }) {
           </div>
           {inviting && <Invite me={me} onDone={(person) => { setInviting(false); setInvited(person); changed(); }} />}
 
-          <Resource {...res} emptyTitle={tr('No users')}>
+          <Resource {...res}>
             {() => (
               <Table id="accounts" className="card" name={tr('People')} rows={users} onOpen={(u) => setOpen(u.id)} actions={admin && [
                 { label: tr('Suspend'), icon: 'pause', when: (u) => u.status !== 'disabled' && u.id !== me?.id, run: suspend },

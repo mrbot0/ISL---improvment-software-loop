@@ -17,6 +17,9 @@ vi.mock('../../api.js', () => ({ api }));
 
 import Backlog from '../../views/Backlog.jsx';
 import Fleet from '../../views/Fleet.jsx';
+import { takePrefs } from '../../prefs.js';
+import { AGENT_META, AREAS } from '../ui.jsx';
+import { areaOf } from './trades.js';
 import Managers from '../../views/Managers.jsx';
 import Memory from '../../views/Memory.jsx';
 import Models from '../../views/Models.jsx';
@@ -51,6 +54,29 @@ describe('the agents', () => {
     fireEvent.click(name);
     return screen.findByRole('dialog', { name: 'Implementer' });
   };
+
+  it('are rows when they are many, to compare them and to turn many on or off together', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...agent, id: `a${i}`, name: `Agent ${i}`, enabled: i > 1, custom: { theme: i ? 'backend' : 'security' } }));
+    const updateAgent = vi.fn().mockResolvedValue({});
+    const { container } = fleet({ agents: many, actions: { ...actions, updateAgent } });
+    const table = await screen.findByRole('table', { name: 'Agents' });
+    expect(within(table).getAllByRole('row')[1].textContent).toMatch(/Agent 0.*Security/);
+    expect(within(table).getAllByRole('row')[3].textContent).toMatch(/Agent 2.*Backend & API/);
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select: Agent 0' }));
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select: Agent 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Turn on/ }));
+    await waitFor(() => expect(updateAgent.mock.calls).toEqual([['a0', { enabled: true }], ['a1', { enabled: true }]]));
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    expect(screen.queryByRole('table', { name: 'Agents' })).toBeNull();
+    takePrefs({});
+  });
+
+  it('have one colour for each field of work, the same everywhere', () => {
+    for (const { area, tint } of Object.values(AGENT_META)) expect(tint).toBe(AREAS[area].tint);
+    expect(areaOf({ id: 'mine', custom: { theme: 'tests' } }).tint).toBe(AREAS.tests.tint);
+    expect(areaOf({ id: 'somebody-new' }).id).toBe('backend');
+  });
 
   it('opens one in a panel with its manager, its model and how its changes went, and gives the focus back', async () => {
     fleet();

@@ -115,7 +115,7 @@ export default {
   'Set password': 'Imposta la password',
   'Password changed': 'Password cambiata',
   'Invite someone': 'Invita qualcuno',
-  'No users': 'Nessun utente',
+
   'Last sign-in': 'Ultimo accesso',
   you: 'tu',
   'The last administrator must stay one.': 'L\'ultimo amministratore deve restare tale.',
@@ -136,7 +136,7 @@ export default {
   'This is your account: you will have to sign in again here too.': 'È il tuo account: dovrai entrare di nuovo anche qui.',
   'Every browser of this person has to sign in again.': 'Questa persona dovrà entrare di nuovo su ogni browser.',
   'Signed out everywhere': 'Uscita fatta su tutti i dispositivi',
-  'Nobody is signed in': 'Nessuno è collegato',
+
   'since {time}': 'da {time}',
   'ends {date}': 'scade il {date}',
   'Sign {email} out': 'Fai uscire {email}',
@@ -151,10 +151,10 @@ export default {
   'Another name for {page}': 'Un altro nome per {page}',
   'Another name': 'Un altro nome',
   'Always visible': 'Sempre visibile',
-  'No databases': 'Nessun database',
+
   'not created yet': 'non ancora creato',
   Tables: 'Tabelle',
-  'No tables': 'Nessuna tabella',
+
   'Ask in SQL (read only)': 'Chiedi in SQL (sola lettura)',
   'Run the query': 'Esegui la query',
   'First {n} rows': 'Prime {n} righe',
@@ -177,7 +177,7 @@ export default {
   'New password, again': 'Nuova password, di nuovo',
 
   // The app on this computer
-  'Nothing to show': 'Niente da mostrare',
+
   'The app on this computer': 'L\'app su questo computer',
   'app stopped': 'app ferma',
   'app starting': 'app in avvio',
@@ -263,7 +263,7 @@ export default {
   'Last score': 'Ultimo punteggio',
   'Times it did not start': 'Volte in cui non è partita',
   'Repaired by the agent': 'Riparata dall\'agente',
-  'Over the last runs': 'Nelle ultime esecuzioni',
+
   'What is checked': 'Che cosa si controlla',
   'at every run, before it lands': 'a ogni esecuzione, prima che entri nel codice',
   'counts for {n}%': 'vale il {n}%',
@@ -700,4 +700,8 @@ export default {
   'Suspend {n} people?': 'Sospendere {n} persone?',
   'They are signed out at once and cannot get in until somebody gives them access again. What they did stays.': 'Vengono fatte uscire subito e non entrano finché qualcuno non ridà loro l’accesso. Quello che hanno fatto resta.',
   'They have access again': 'Hanno di nuovo accesso', 'Looks after': 'Si occupa di', 'everything': 'tutto',
+  // Empty pages and menus
+  'The question was answered, and nothing matches it.': 'La domanda ha avuto risposta, e niente corrisponde.', 'They are made from the Projects page.': 'Si creano dalla pagina Progetti.',
+  'A new role that starts from this one': 'Un ruolo nuovo che parte da questo', 'What was kept so far has been released.': 'Quello che è stato accettato finora è già rilasciato.',
+  'It may have just started. Read again in a moment.': 'Forse è appena partito. Rileggi tra un momento.',
 };

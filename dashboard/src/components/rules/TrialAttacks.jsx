@@ -39,7 +39,7 @@ export default function TrialAttacks({ toast }) {
       title={tr('Trial attacks')}
       subtitle={tr('ISL starts a copy of the application and tries on it what an attacker would try first. It lists only what it has seen happen.')}
       action={can('loop.run') && d && (
-        <button type="button" className={last ? 'btn-ghost' : 'btn-primary'} disabled={busy || d.going} onClick={run}>
+        <button type="button" className="btn-ghost" disabled={busy || d.going} onClick={run}>
           {d.going ? <><Spinner /> {tr('Trying…')}</> : last ? tr('Try again') : tr('Try now')}
         </button>
       )}

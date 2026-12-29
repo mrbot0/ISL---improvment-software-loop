@@ -4,6 +4,7 @@ import { useResource } from '../hooks.js';
 import { useLive } from '../live.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import AgentCard from '../components/AgentCard.jsx';
+import AgentTable from '../components/fleet/AgentTable.jsx';
 import AgentPanel from '../components/fleet/AgentPanel.jsx';
 import Steps from '../components/Steps.jsx';
 import FindAgents from '../components/fleet/FindAgents.jsx';
@@ -11,14 +12,20 @@ import ImportPlugin from '../components/fleet/ImportPlugin.jsx';
 import NewAgent from '../components/fleet/NewAgent.jsx';
 import { pickAgents, pluginsOf } from '../components/fleet/trades.js';
 import Icon from '../components/Icon.jsx';
+import { Segmented } from '../components/Menu.jsx';
 import { Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { usePref } from '../prefs.js';
 
-/** The agents: a card each, and a side panel with everything about the one that is opened. */
+const MANY = 24; // beyond this a card each is a page nobody reads to the end
+
+/** The agents: a card or a row each, and a side panel with everything about the one that is opened. */
 export default function Fleet({ agents, orchestrator, metrics, runs, actions, toast }) {
   const [openId, setOpenId] = useState(null);
   const [adding, setAdding] = useState(null); // 'one' | 'plugin'
   const [wanted, setWanted] = useState({ text: '', trade: 'all', from: '' });
+  const [chosen, setAs] = usePref('fleetAs', null);
+  const as = chosen ?? (agents.length > MANY ? 'rows' : 'cards');
   const live = useLive();
   const thinking = (id) => live[`agent:${id}`]?.thinks.slice(-280);
   const close = useCallback(() => setOpenId(null), []);
@@ -45,6 +52,16 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
   };
   const stateOf = (id) => ({ isRunning: fleet?.current?.agentId === id, isQueued: !!fleet?.queued?.includes(id) });
   const run = (agent, instruction) => attempt(() => actions.runAgent(agent.id, instruction), tr('{name} is in the queue and starts as soon as it can', { name: agent.name }));
+  const about = (a) => ({
+    ...stateOf(a.id),
+    model: assignments?.agents.find((m) => m.agent === a.id)?.model,
+    record: network?.agents.find((n) => n.agent === a.id),
+    toReview: metrics?.byAgent?.find((m) => m.agentId === a.id)?.pending,
+    lastRun: runs?.find((r) => r.agentId === a.id),
+  });
+  const turnMany = (some, enabled) => attempt(async () => {
+    for (const a of some) await actions.updateAgent(a.id, { enabled });
+  }, enabled ? tr('{n} agents take part in the work again', { n: some.length }) : tr('{n} agents no longer take part in the work', { n: some.length }));
   const update = (agent, patch, done) => attempt(() => actions.updateAgent(agent.id, patch), done);
 
   const remove = (agent) => attempt(async () => {
@@ -70,25 +87,24 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
       </PageHeader>
 
       {!agents.length && <div className="card"><Empty icon="agents" title={tr('No agents in this project')} hint={tr('They are created when the project is opened. Reload the page in a moment.')} /></div>}
-      {agents.length > 0 && <FindAgents wanted={wanted} onChange={(p) => setWanted((w) => ({ ...w, ...p }))} agents={agents} shown={shown.length} />}
+      {agents.length > 0 && <FindAgents wanted={wanted} onChange={(p) => setWanted((w) => ({ ...w, ...p }))} agents={agents} shown={shown.length} rows={as === 'rows'}>
+        <Segmented label={tr('Show as')} value={as} onChange={setAs} options={[{ value: 'cards', label: tr('Cards') }, { value: 'rows', label: tr('Rows') }]} />
+      </FindAgents>}
       {agents.length > 0 && !shown.length && <div className="card"><Empty icon="search" title={tr('No agent like this')} hint={tr('Try with fewer words, or with all the kinds.')} /></div>}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {as === 'rows' && shown.length > 0 && <AgentTable agents={shown} about={about} onOpen={setOpenId} onToggle={(a, enabled) => update(a, { enabled })} onToggleMany={turnMany} />}
+      {as === 'cards' && <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {shown.map((a) => (
           <AgentCard
             key={a.id}
             agent={a}
-            {...stateOf(a.id)}
+            {...about(a)}
             liveThought={thinking(a.id)}
-            model={assignments?.agents.find((m) => m.agent === a.id)?.model}
-            record={network?.agents.find((n) => n.agent === a.id)}
-            toReview={metrics?.byAgent?.find((m) => m.agentId === a.id)?.pending}
-            lastRun={runs?.find((r) => r.agentId === a.id)}
             onOpen={() => setOpenId(a.id)}
             onRun={() => run(a)}
             onToggle={(enabled) => update(a, { enabled })}
           />
         ))}
-      </div>
+      </div>}
 
       {adding === 'one' && <NewAgent toast={toast} onClose={() => setAdding(null)} onCreated={() => { setAdding(null); actions.refetch?.(); }} />}
       {adding === 'plugin' && <ImportPlugin start={plugins[0]?.root} toast={toast} onClose={() => setAdding(null)} onDone={() => { setAdding(null); actions.refetch?.(); }} />}

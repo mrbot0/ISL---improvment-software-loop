@@ -9,6 +9,7 @@ import { useAction } from '../components/ship/useAction.js';
 import { FINDING_KIND, SEVERITY, word } from '../components/ship/words.js';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import { Figures, Kpi } from '../components/charts.jsx';
 
 const CLOUDS = { gcp: 'GCP', aws: 'AWS' };
 const LEVEL = { high: 'bad', medium: 'warn', low: 'quiet' };
@@ -37,18 +38,18 @@ export default function Cloud({ toast }) {
   return (
     <div className="page">
       <PageHeader title={tr('Where it is released')} subtitle={tr('What ISL found in the project about cloud and infrastructure, and how to release it there.')} />
-      <Resource {...res} isEmpty={(d) => !d?.detection} emptyIcon="cloud" emptyTitle={tr('Nothing to show')} rows={4}>
+      <Resource {...res} shape="page" isEmpty={(d) => !d?.detection} emptyIcon="cloud" rows={4}>
         {(d) => {
           const { terraform = {}, clouds = [] } = d.detection;
           const findings = d.terraformFindings || [];
           return (
             <div className="space-y-4">
-              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Stat label={tr('Cloud found')} value={clouds.length ? clouds.map((c) => c.toUpperCase()).join(' + ') : '—'} />
-                <Stat label={tr('Terraform files')} value={terraform.fileCount ?? terraform.files?.length ?? 0} />
-                <Stat label={tr('Resources described')} value={terraform.resourceCount ?? 0} />
-                <Stat label={tr('To put right')} value={findings.length} warn={findings.length > 0} />
-              </dl>
+              <Figures>
+                <Kpi label={tr('Cloud found')} value={clouds.length ? clouds.map((c) => c.toUpperCase()).join(' + ') : '—'} />
+                <Kpi label={tr('Terraform files')} value={terraform.fileCount ?? terraform.files?.length ?? 0} />
+                <Kpi label={tr('Resources described')} value={terraform.resourceCount ?? 0} />
+                <Kpi label={tr('To put right')} value={findings.length} accent={findings.length > 0 ? 'warn' : 'slate'} />
+              </Figures>
               <div role="group" aria-label={tr('Sections')} className="flex gap-1">
                 {[['terraform', 'Terraform'], ...Object.entries(CLOUDS)].map(([id, label]) => (
                   <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`rounded-lg px-3 py-1.5 text-body ${tab === id ? 'bg-ink-800 text-white' : 'text-slate-400 hover:bg-ink-900'}`}>{label}</button>
@@ -152,10 +153,3 @@ function Part({ title, items, ordered }) {
     </div>
   );
 }
-
-const Stat = ({ label, value, warn }) => (
-  <div className="card p-3">
-    <dt className="text-note text-slate-500">{label}</dt>
-    <dd className={`stat mt-1 ${warn ? 'text-warn' : 'text-white'}`}>{value}</dd>
-  </div>
-);

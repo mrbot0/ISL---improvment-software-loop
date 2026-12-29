@@ -18,6 +18,7 @@ import Reliability from '../../views/Reliability.jsx';
 import Glossary from '../project/Glossary.jsx';
 import Contracts from '../project/Contracts.jsx';
 import BacklogGoal from '../fleet/BacklogGoal.jsx';
+import { choose, others } from '../../test/menus.js';
 
 const now = Date.now();
 const rights = (...mine) => ({ you: { role: 'operator', capabilities: mine } });
@@ -51,12 +52,12 @@ describe('an advice', () => {
 
   it('is refused only with a reason, and put off for the days chosen', async () => {
     show(<Advice advice={advice} />);
-    fireEvent.click(screen.getByRole('button', { name: 'No, thanks' }));
+    await choose(/Try 3 together/, 'No, thanks');
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/Why not/), { target: { value: 'the model is shared' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(api.decideAdvice).toHaveBeenCalledWith(4, { decision: 'close', reason: 'the model is shared' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
+    await choose(/Try 3 together/, 'Later');
     fireEvent.change(screen.getByLabelText('Say it again in'), { target: { value: '30' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(api.decideAdvice).toHaveBeenCalledWith(4, { decision: 'postpone', days: 30 }));
@@ -65,14 +66,14 @@ describe('an advice', () => {
   it('offers the agent that can look into it, to who may start one', async () => {
     const asks = { ...advice, action: null, helper: { id: 'debugging-rca', name: 'Debugging RCA' } };
     show(<Advice advice={asks} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Have Debugging RCA look into it' }));
+    await choose(/Try 3 together/, 'Have Debugging RCA look into it');
     await waitFor(() => expect(api.decideAdvice).toHaveBeenCalledWith(4, { decision: 'ask' }));
     cleanup();
     act(() => invalidateResource('*'));
     api.roles = vi.fn().mockResolvedValue(rights('scope.write'));
     show(<Advice advice={asks} />);
     await screen.findByRole('button', { name: 'I did it' });
-    expect(screen.queryByRole('button', { name: /look into it/ })).toBeNull();
+    expect((await others(/Try 3 together/)).queryByRole('button', { name: /look into it/ })).toBeNull();
   });
 
   it('has no buttons for who may not decide, and only the way there when there is nothing to do for you', async () => {

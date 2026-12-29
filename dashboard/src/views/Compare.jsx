@@ -49,7 +49,7 @@ export default function Compare({ onNavigate }) {
   return (
     <div className="page">
       <PageHeader title={tr('Compare')} subtitle={tr('Pick two runs to see what changed between them.')} />
-      <Resource {...list} isEmpty={() => runs.length < 2} emptyIcon="compare" emptyTitle={tr('Not enough runs yet')} emptyHint={tr('Two finished runs are needed for a comparison.')} rows={4}>
+      <Resource {...list} shape="page" isEmpty={() => runs.length < 2} emptyIcon="compare" emptyTitle={tr('Not enough runs yet')} emptyHint={tr('Two finished runs are needed for a comparison.')} rows={4}>
         {() => (
           <>
             <div className="flex flex-wrap items-end gap-2">

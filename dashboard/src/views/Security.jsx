@@ -9,6 +9,7 @@ import { useAction, useRights, useRunning } from '../components/rules/hooks.js';
 import { Note, Panel } from '../components/rules/parts.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import { Figures, Kpi } from '../components/charts.jsx';
 
 const REFUSED = [
   ['key', 'Secrets written in the code: keys, tokens, passwords'],
@@ -28,16 +29,16 @@ export default function Security({ toast }) {
   return (
     <div className="page">
       <PageHeader title={tr('Security')} subtitle={tr('Every change is checked before it is saved. A dangerous one is refused, whatever its score.')} />
-      <Resource {...res} rows={5}>
+      <Resource {...res} shape="page" rows={5}>
         {(risk) => {
           const findings = risk.gateFindings || [];
           return (
             <>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Figure label={tr('Dangerous changes refused')} value={risk.gateVetoes || 0} hint={tr('in the last {n} days', { n: risk.gateDays ?? 14 })} />
-                <Figure label={tr('Latest warnings')} value={findings.length} hint={tr('the last 12 at most')} />
-                <Figure label={tr('Critical proposals waiting')} value={risk.stats?.critical ?? 0} tone={risk.stats?.critical ? 'text-warn' : ''} />
-              </div>
+              <Figures>
+                <Kpi flat label={tr('Dangerous changes refused')} value={risk.gateVetoes || 0} sub={tr('in the last {n} days', { n: risk.gateDays ?? 14 })} />
+                <Kpi flat label={tr('Latest warnings')} value={findings.length} sub={tr('the last 12 at most')} />
+                <Kpi flat label={tr('Critical proposals waiting')} value={risk.stats?.critical ?? 0} accent={risk.stats?.critical ? 'warn' : 'slate'} />
+              </Figures>
 
               <Panel title={tr('What the check found')}>
                 {!findings.length && <Empty icon="check" title={tr('Nothing found')} hint={tr('No dangerous change in the last {n} days.', { n: risk.gateDays ?? 14 })} />}
@@ -103,7 +104,7 @@ function Injections({ toast }) {
   );
 }
 
-const LEVELS = [['critical', 'Critical', 'text-bad'], ['high', 'High', 'text-warn'], ['moderate', 'Medium', 'text-info'], ['low', 'Low', 'text-slate-300'], ['unrated', 'No severity given', 'text-slate-300']];
+const LEVELS = [['critical', 'Critical', 'bad'], ['high', 'High', 'warn'], ['moderate', 'Medium', 'info'], ['low', 'Low', 'slate'], ['unrated', 'No severity given', 'slate']];
 
 /** Known vulnerabilities in what the project depends on. Slow and on the network, so it runs when asked. */
 function Dependencies({ toast }) {
@@ -136,9 +137,9 @@ function Dependencies({ toast }) {
     <Panel
       title={tr('Known vulnerabilities in the dependencies')}
       subtitle={tr('Compares the packages of the project with the public lists of known vulnerabilities. It needs the network.')}
-      action={can('loop.run') && <button type="button" className={scan ? 'btn-ghost' : 'btn-primary'} disabled={busy || running} onClick={start}>{running ? <><Spinner /> {tr('Searching…')}</> : scan ? tr('Search again') : tr('Search now')}</button>}
+      action={can('loop.run') && <button type="button" className="btn-ghost" disabled={busy || running} onClick={start}>{running ? <><Spinner /> {tr('Searching…')}</> : scan ? tr('Search again') : tr('Search now')}</button>}
     >
-      <Resource {...res} isEmpty={() => !scan} emptyIcon="box" emptyTitle={tr('Not searched yet')}>
+      <Resource {...res} isEmpty={() => !scan} emptyIcon="box" emptyTitle={tr('Not searched yet')} emptyHint={tr('What is found is listed here, with where it is and what to do.')}>
         {() => (
           <>
             {!scan.projects?.length && <Note>{tr('No list of dependencies that ISL can read was found, so nothing can be said about them.')}</Note>}
@@ -153,9 +154,9 @@ function Dependencies({ toast }) {
             {loose.length > 0 && <Note>{tr('In {names} some versions are not written exactly, so they could not be looked up. A lock file solves it.', { names: loose.map(name).join(', ') })}</Note>}
             {unread.length > 0 && <Note tone="warn" role="status">{tr('Could not be checked: {names}.', { names: unread.map(name).join(', ') })}</Note>}
             {found > 0 && (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {LEVELS.filter(([k]) => k !== 'unrated' || scan.totals.unrated > 0).map(([k, label, tone]) => <Figure key={k} label={tr(label)} value={scan.totals[k] || 0} tone={scan.totals[k] ? tone : 'text-slate-500'} flat />)}
-              </div>
+              <Figures>
+                {LEVELS.filter(([k]) => k !== 'unrated' || scan.totals.unrated > 0).map(([k, label, tone]) => <Kpi flat key={k} label={tr(label)} value={scan.totals[k] || 0} accent={scan.totals[k] ? tone : 'slate'} />)}
+              </Figures>
             )}
             {read.length > 0 && (
               <ul className="divide-y divide-ink-800">
@@ -221,11 +222,3 @@ function SafeUpgrades({ toast }) {
     </div>
   );
 }
-
-const Figure = ({ label, value, hint, tone, flat }) => (
-  <div className={flat ? 'rounded-lg bg-ink-800/40 px-3 py-2' : 'card p-3'}>
-    <div className="stat-label">{label}</div>
-    <div className={flat ? `mt-0.5 text-title font-semibold tabular-nums ${tone}` : `stat mt-1 ${tone || ''}`}>{value}</div>
-    {hint && <div className="mt-1 text-note text-slate-500">{hint}</div>}
-  </div>
-);

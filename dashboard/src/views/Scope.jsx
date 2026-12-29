@@ -13,7 +13,7 @@ export default function Scope({ toast }) {
   const res = useResource('scope', api.scope, { interval: SAFETY_NET_MS });
   return (
     <div className="page">
-      <Resource {...res} rows={6}>{(d) => <Editor data={d} toast={toast} />}</Resource>
+      <Resource {...res} shape="page" rows={6}>{(d) => <Editor data={d} toast={toast} />}</Resource>
     </div>
   );
 }

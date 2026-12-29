@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { AreaChart, Kpi } from '../components/charts.jsx';
+import { AreaChart, Figures, Kpi } from '../components/charts.jsx';
 import { Panel, TONE_PILL, TONE_TEXT, num, tone } from '../components/metrics/parts.jsx';
 import { LETTER, cash, hours, time } from '../components/metrics/worth.js';
 import Period from '../components/Period.jsx';
@@ -27,7 +27,7 @@ export default function Returns({ toast }) {
   return (
     <div className="page">
       <PageHeader title={tr('Economic return')} subtitle={tr('What the changes ISL kept would have cost by hand, and what they cost instead, in every project you can see.')}><Period compared /></PageHeader>
-      <Resource {...res} rows={5} isEmpty={(d) => !d?.projects?.length} emptyIcon="chart" emptyTitle={tr('No project has worked yet')} emptyHint={tr('Open a project and start a run: the figures appear here.')}>
+      <Resource {...res} shape="page" rows={5} isEmpty={(d) => !d?.projects?.length} emptyIcon="chart" emptyTitle={tr('No project has worked yet')} emptyHint={tr('Open a project and start a run: the figures appear here.')}>
         {(d) => (
           <>
             <InAll d={d} />
@@ -49,12 +49,12 @@ function InAll({ d }) {
   const at = (o) => stretch(o.from, o.to);
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Figures>
         <Kpi label={tr('Hours saved, estimated')} value={hours(s.hours)} sub={s.landed === 1 ? tr('1 change kept') : tr('{n} changes kept', { n: num(s.landed) })} accent={s.hours > 0 ? 'good' : 'slate'} icon="clock" change={{ now: s.hours, before: was.hours, better: 'up', format: hours }} />
         <Kpi label={tr('What they are worth')} value={cash(s.value, d.currency)} sub={tr('at {money} an hour', { money: cash(d.figures.hourly, d.currency) })} icon="chart" change={{ now: s.value, before: was.value, better: 'up', format: money }} />
         <Kpi label={tr('What they cost')} value={cash(s.cost, d.currency)} sub={s.costPerChange == null ? tr('no change was kept') : tr('{money} for each change', { money: cash(s.costPerChange, d.currency) })} icon="cost" change={{ now: s.cost, before: was.cost, format: money }} />
-        <Kpi label={tr('Changes undone later')} value={s.undoneShare == null ? '—' : `${s.undoneShare}%`} sub={tr('{n} of {m}', { n: num(s.undone), m: num(s.undone + s.landed) })} accent={s.undoneShare > 10 ? 'warn' : 'slate'} icon="undo" change={{ now: s.undoneShare, before: was.undoneShare, better: 'down', points: true, format: (v) => `${num(v)}%` }} />
-      </div>
+        <Kpi label={tr('Changes undone later')} value={s.undoneShare ?? '—'} unit={s.undoneShare == null ? null : '%'} sub={tr('{n} of {m}', { n: num(s.undone), m: num(s.undone + s.landed) })} accent={s.undoneShare > 10 ? 'warn' : 'slate'} icon="undo" change={{ now: s.undoneShare, before: was.undoneShare, better: 'down', points: true, format: (v) => `${num(v)}%` }} />
+      </Figures>
       {s.back != null && s.back > 0 && <p className="text-body text-slate-400">{tr('For each {one} spent on the models, work worth {back} came back.', { one: cash(1, d.currency), back: cash(s.back, d.currency) })}</p>}
       {s.unpriced > 0 && <p className="text-body text-warn">{s.unpriced === 1 ? tr('1 call went to a paid model without a price: its cost is missing here.') : tr('{n} calls went to paid models without a price: their cost is missing here.', { n: num(s.unpriced) })} <a className="underline" href="#/governance">{tr('Set the prices')}</a></p>}
       {d.unread.length > 0 && <p className="text-body text-slate-500">{tr('Never opened, so not counted: {names}', { names: d.unread.map((p) => p.name).join(', ') })}</p>}

@@ -14,7 +14,7 @@ export default function HandbookPage({ steps, page, section, nameOf, onClose }) 
   return (
     <Overlay side wide label={page.title} onClose={onClose}>
       <header className="flex items-start gap-3 border-b border-ink-800 px-5 py-4">
-        <span className="mt-0.5 text-info"><Icon name={page.shelf === 'security' ? 'shield' : 'book'} size="1.25rem" /></span>
+        <span className="mt-0.5 text-info"><Icon name={page.shelf === 'security' ? 'shield' : 'book'} size="big" /></span>
         <div className="min-w-0 flex-1 text-body leading-relaxed text-slate-400">
           <h2 className="break-words text-lead font-semibold text-white">{page.title}</h2>
           <p>{page.about}</p>

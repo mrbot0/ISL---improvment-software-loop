@@ -44,7 +44,7 @@ export default function Research({ agents = [], toast, onNavigate }) {
       <PageHeader title={tr('Online research')} subtitle={tr('Four agents look online for the others and for you: what they answer always has the pages it comes from.')}>
         {d && !d.closed && mayAsk && !asking && <button type="button" className="btn-primary" onClick={() => setAsking({})}><Icon name="search" /> {tr('Ask a question')}</button>}
       </PageHeader>
-      <Resource {...res} rows={4}>
+      <Resource {...res} shape="page" rows={4}>
         {(desk) => (
           <>
             {desk.closed && (

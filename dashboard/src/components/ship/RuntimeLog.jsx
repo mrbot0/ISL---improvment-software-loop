@@ -53,7 +53,7 @@ export function ServiceLog({ name, onClose }) {
         <button type="button" className="btn-ghost" onClick={() => { setReading(true); res.refetch(); }} disabled={reading}>{reading ? <Spinner /> : <Icon name="refresh" />} {tr('Read again')}</button>
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('All services')}</button>
       </div>
-      <Resource {...res} isEmpty={(d) => d?.ok !== false && !d?.output?.trim()} emptyTitle={tr('This service has written nothing')}>
+      <Resource {...res} isEmpty={(d) => d?.ok !== false && !d?.output?.trim()} emptyTitle={tr('This service has written nothing')} emptyHint={tr('It may have just started. Read again in a moment.')}>
         {(d) => (
           <Lines label={label} last={d.output}>
             {d.ok === false && <p className="mb-2 font-sans text-warn">{tr('The log could not be read:')}</p>}

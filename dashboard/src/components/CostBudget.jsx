@@ -10,6 +10,7 @@ import { count, money } from './rules/amounts.js';
 import { useAction } from './rules/hooks.js';
 import { Field, Note, Panel } from './rules/parts.jsx';
 import CostRates from './rules/CostRates.jsx';
+import { Figures, Kpi } from './charts.jsx';
 
 /**
  * What the models consumed in this period, and the limits on it. A hard limit is the one setting here that
@@ -35,10 +36,10 @@ export default function CostBudget({ toast, canWrite = true }) {
         </div>
       )}
     >
-      <Resource {...res} isEmpty={(d) => !d?.state?.budget} emptyIcon="cost" emptyTitle={tr('No figures yet')}>
+      <Resource {...res} isEmpty={(d) => !d?.state?.budget} emptyIcon="cost" emptyTitle={tr('No figures yet')} emptyHint={tr('The figures start with the first call to a model.')}>
         {(d) => (
           <>
-            <Figures state={d.state} />
+            <Spent state={d.state} />
             <CompanyLimits limits={d.limits} currency={d.state.currency} />
             {editing === 'limits' && <Limits budget={d.state.budget} toast={toast} onSaved={res.refetch} onClose={() => setEditing(null)} />}
             {editing === 'prices' && <CostRates rates={d.rates} used={d.breakdown?.byModel} toast={toast} onSaved={res.refetch} onClose={() => setEditing(null)} />}
@@ -55,7 +56,7 @@ export default function CostBudget({ toast, canWrite = true }) {
   );
 }
 
-function Figures({ state: s }) {
+function Spent({ state: s }) {
   const { budget } = s;
   const noPrice = s.calls > 0 && s.unpricedCalls >= s.calls;
   const cost = (n) => (noPrice ? '—' : money(n, s.currency));
@@ -69,15 +70,7 @@ function Figures({ state: s }) {
     <>
       {s.hardBreached && <Note tone="bad" role="alert"><p className="font-medium">{tr('The limit is reached: the runs wait.')}</p><p>{budget.period === 'month' ? tr('Raise the limit, or wait for next month.') : tr('Raise the limit, or wait for tomorrow.')}</p></Note>}
       {!s.hardBreached && s.softBreached && <Note tone="warn" role="alert">{tr('The warning level is reached. Runs go on.')}</Note>}
-      <div className="grid gap-2 sm:grid-cols-3">
-        {tiles.map(([label, value, sub]) => (
-          <div key={label} className="rounded-lg bg-ink-800/40 px-3 py-2">
-            <div className="stat-label">{label}</div>
-            <div className="mt-0.5 text-title font-semibold tabular-nums text-white">{value}</div>
-            <div className="text-note text-slate-500">{sub}</div>
-          </div>
-        ))}
-      </div>
+      <Figures>{tiles.map(([label, value, sub]) => <Kpi flat key={label} label={label} value={value} sub={sub} />)}</Figures>
       <p className="text-note text-slate-500">
         {budget.period === 'month' ? tr('Counted since the first of the month.') : tr('Counted since midnight.')}{' '}
         {s.unpricedCalls === 1 ? tr('1 call has no price: its cost is not included.') : s.unpricedCalls > 1 ? tr('{n} calls have no price: their cost is not included.', { n: s.unpricedCalls }) : ''}

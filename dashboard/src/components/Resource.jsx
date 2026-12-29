@@ -1,4 +1,7 @@
-import { Empty, Skeleton } from './ui.jsx';
+import { useContext } from 'react';
+import Skeleton, { PageShape } from './Skeletons.jsx';
+import { Empty } from './ui.jsx';
+import Stale from './runs/Stale.jsx';
 import { t as tr } from '../i18n.js';
 
 /**
@@ -32,13 +35,17 @@ export function Resource({
   emptyTitle = null,
   emptyHint = null,
   emptyIcon = null,
+  emptyAction = null,
+  shape = 'lines',
   isEmpty = defaultIsEmpty,
   rows = 3,
   children,
 }) {
-  // ERROR FIRST. Stale data with a failed refresh is still a failure the operator should see: the
-  // numbers on screen are no longer the truth, and silently showing them is how someone acts on a
-  // reading that stopped being live ten minutes ago.
+  const page = useContext(PageShape);
+  // What was already read stays, with a line that says it may be old: taking it away would leave somebody with
+  // nothing because of one answer that did not come, and showing it in silence would let them act on it.
+  // Who is told that this is not for them any more is not left with it.
+  if (error && data != null && !isEmpty(data) && ![401, 403].includes(error.status)) return <div className="space-y-3"><Stale error={error} refetch={refetch} />{typeof children === 'function' ? children(data) : children}</div>;
   if (error) {
     return (
       <div role="alert" className="rounded-lg border border-bad bg-bad-soft px-3 py-2.5 text-note text-bad">
@@ -56,10 +63,10 @@ export function Resource({
   // A skeleton, not a spinner: it hints at the shape of what is coming, so the panel does not jump
   // when it arrives. Only on the FIRST load — a background refresh with data already on screen must
   // not blank the page out, which is the whole point of the cache paint.
-  if (loading && data == null) return <Skeleton rows={rows} />;
+  if (loading && data == null) return <Skeleton shape={shape === 'page' ? page : shape} rows={rows} />;
 
   if (isEmpty(data)) {
-    return <Empty icon={emptyIcon} title={emptyTitle} hint={emptyHint}>{empty}</Empty>;
+    return <Empty icon={emptyIcon} title={emptyTitle || (empty ? null : tr('Nothing to show yet'))} hint={emptyHint || (empty || emptyTitle ? null : tr('As soon as there is something, it shows up here by itself.'))} action={emptyAction}>{empty}</Empty>;
   }
 
   return typeof children === 'function' ? children(data) : children;

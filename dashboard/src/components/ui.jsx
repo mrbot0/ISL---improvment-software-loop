@@ -1,30 +1,47 @@
 import Icon from './Icon.jsx';
 import { getLocale, t as tr } from '../i18n.js';
 
-export const AGENT_META = {
-  security: { icon: 'shield', tint: 'text-cat-5' },
-  tests: { icon: 'flask', tint: 'text-cat-7' },
-  performance: { icon: 'bolt', tint: 'text-cat-4' },
-  quality: { icon: 'broom', tint: 'text-cat-2' },
-  frontend: { icon: 'person', tint: 'text-cat-1' },
-  services: { icon: 'link', tint: 'text-cat-3' },
-  workbench: { icon: 'wrench', tint: 'text-cat-4' },
-  research: { icon: 'globe', tint: 'text-cat-1' },
-  resilience: { icon: 'health', tint: 'text-cat-6' },
-  compliance: { icon: 'clipboard', tint: 'text-cat-3' },
-  docs: { icon: 'edit', tint: 'text-cat-8' },
-  infra: { icon: 'rocket', tint: 'text-cat-8' },
-  refactor: { icon: 'bricks', tint: 'text-cat-2' },
-  ux: { icon: 'spark', tint: 'text-cat-5' },
-  database: { icon: 'database', tint: 'text-cat-7' },
-  dependencies: { icon: 'box', tint: 'text-cat-2' },
-  observability: { icon: 'pulse', tint: 'text-cat-6' },
-  i18n: { icon: 'globe', tint: 'text-cat-3' },
-  privacy: { icon: 'lock', tint: 'text-cat-5' },
-  api: { icon: 'code', tint: 'text-cat-1' },
-  upgrade: { icon: 'up', tint: 'text-cat-1' },
-  debugger: { icon: 'target', tint: 'text-cat-4' },
+/**
+ * The fields of work, each with its colour: the same agent has the same colour in the list, on its page and in a run. What is
+ * close has the same one, so there are as many as the eye tells apart.
+ */
+export const AREAS = {
+  ux: { label: 'UX & design', tint: 'text-cat-5' },
+  frontend: { label: 'Frontend', tint: 'text-cat-5' },
+  backend: { label: 'Backend & API', tint: 'text-cat-1' },
+  architecture: { label: 'Architecture', tint: 'text-cat-2' },
+  security: { label: 'Security', tint: 'text-cat-4' },
+  performance: { label: 'Performance', tint: 'text-cat-6' },
+  tests: { label: 'Tests', tint: 'text-cat-3' },
+  infra: { label: 'Infra & deploy', tint: 'text-cat-7' },
+  docs: { label: 'Docs', tint: 'text-cat-8' },
+  research: { label: 'Online research', tint: 'text-cat-8' },
 };
+const SIGNS = {
+  security: ['shield', 'security'],
+  tests: ['flask', 'tests'],
+  performance: ['bolt', 'performance'],
+  quality: ['broom', 'architecture'],
+  frontend: ['person', 'frontend'],
+  services: ['link', 'backend'],
+  workbench: ['wrench', 'infra'],
+  research: ['globe', 'research'],
+  resilience: ['health', 'backend'],
+  compliance: ['clipboard', 'security'],
+  docs: ['edit', 'docs'],
+  infra: ['rocket', 'infra'],
+  refactor: ['bricks', 'architecture'],
+  ux: ['spark', 'ux'],
+  database: ['database', 'backend'],
+  dependencies: ['box', 'infra'],
+  observability: ['pulse', 'infra'],
+  i18n: ['globe', 'frontend'],
+  privacy: ['lock', 'security'],
+  api: ['code', 'backend'],
+  upgrade: ['up', 'architecture'],
+  debugger: ['target', 'tests'],
+};
+export const AGENT_META = Object.fromEntries(Object.entries(SIGNS).map(([id, [icon, area]]) => [id, { icon, area, tint: AREAS[area].tint }]));
 
 const PILLS = {
   good: ['bg-good-soft text-good', 'check'], warn: ['bg-warn-soft text-warn', 'alert'], bad: ['bg-bad-soft text-bad', 'x'],
@@ -131,12 +148,17 @@ export const ITER_STATUS = {
  * emptiness deserves an explanation — "nothing here" is rarely the whole story,
  * and an operator staring at a blank panel wants to know whether that is good news.
  */
-export const Empty = ({ children, icon, title, hint }) => (
+/**
+ * There is nothing to show: why, and what to do about it. `action` is the button that starts things, `{ label, onClick, icon }`;
+ * who reads may not have the right to press it, and then it is left out by who calls.
+ */
+export const Empty = ({ children, icon, title, hint, action }) => (
   <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-2 px-6 py-6 text-center">
-    {icon && <div className="text-figure text-slate-600"><Icon name={icon} /></div>}
+    {icon && <div className="text-slate-600"><Icon name={icon} size="big" /></div>}
     {title && <div className="text-lead font-medium text-slate-400">{title}</div>}
-    {hint && <div className="max-w-md text-note leading-relaxed text-slate-600">{hint}</div>}
-    {children && <div className="text-body text-slate-600">{children}</div>}
+    {hint && <div className="max-w-md text-body leading-relaxed text-slate-500">{hint}</div>}
+    {children && <div className="text-body text-slate-500">{children}</div>}
+    {action && <button type="button" className="btn-ghost mt-1" onClick={action.onClick}>{action.icon && <Icon name={action.icon} />} {action.label}</button>}
   </div>
 );
 
@@ -182,15 +204,3 @@ export const CardHead = ({ title, level = 2, children, className = '' }) => {
     </div>
   );
 };
-
-/**
- * A skeleton placeholder — better perceived performance than a spinner because it hints
- * at the shape of the content that's loading. `rows` stacked bars, or pass a className.
- */
-export const Skeleton = ({ rows = 3, className = '' }) => (
-  <div className={`space-y-2 ${className}`} aria-hidden="true">
-    {Array.from({ length: rows }).map((_, i) => (
-      <div key={i} className="skeleton h-8 w-full" style={{ opacity: 1 - i * 0.12 }} />
-    ))}
-  </div>
-);

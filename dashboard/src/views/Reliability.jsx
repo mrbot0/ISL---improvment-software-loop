@@ -10,6 +10,7 @@ import { useAction } from '../components/ship/useAction.js';
 import { APPLY_TO, SEVERITY, word } from '../components/ship/words.js';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import { Figures, Kpi } from '../components/charts.jsx';
 
 /** How the fleet is failing, and what can be done about it. */
 export default function Reliability({ managers, toast }) {
@@ -31,15 +32,15 @@ export default function Reliability({ managers, toast }) {
   return (
     <div className="page">
       <PageHeader title={tr('Reliability')} subtitle={tr('What goes wrong in the fleet, and what to do about it.')} />
-      <Resource {...res} isEmpty={(d) => !d} rows={6}>
+      <Resource {...res} shape="page" isEmpty={(d) => !d} rows={6}>
         {(d) => (
           <div className="space-y-4">
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label={tr('Reliability')} value={health == null ? '—' : `${health}/100`} tone={health == null ? undefined : health >= 80 ? 'ok' : health >= 50 ? 'warn' : 'bad'} />
-              <Stat label={tr('Errors in 24 hours')} value={d.errors24h} tone={d.errors24h ? 'warn' : 'ok'} />
-              <Stat label={tr('Open anomalies')} value={d.anomalies.length} tone={d.anomalies.length ? 'bad' : 'ok'} />
-              <Stat label={tr('Suggestions')} value={d.signals.length} tone={d.signals.length ? 'warn' : 'ok'} />
-            </dl>
+            <Figures>
+              <Kpi label={tr('Reliability')} value={health ?? '—'} unit={health == null ? null : '/ 100'} accent={health == null ? 'slate' : health >= 80 ? 'good' : health >= 50 ? 'warn' : 'bad'} />
+              <Kpi label={tr('Errors in 24 hours')} value={d.errors24h} accent={d.errors24h ? 'warn' : 'good'} />
+              <Kpi label={tr('Open anomalies')} value={d.anomalies.length} accent={d.anomalies.length ? 'bad' : 'good'} />
+              <Kpi label={tr('Suggestions')} value={d.signals.length} accent={d.signals.length ? 'warn' : 'good'} />
+            </Figures>
             <Suggestions signals={d.signals} busy={busy} onAnalyse={analyse} onAct={act} />
             <Outcomes outcomes={d.outcomes || []} busy={busy} onUndo={(id) => act(id, 'undo')} />
           </div>
@@ -170,11 +171,3 @@ function Errors({ data: d }) {
     </>
   );
 }
-
-const TONES = { ok: 'text-good', warn: 'text-warn', bad: 'text-bad' };
-const Stat = ({ label, value, tone }) => (
-  <div className="card p-3">
-    <dt className="text-note text-slate-500">{label}</dt>
-    <dd className={`stat mt-1 ${TONES[tone] || 'text-white'}`}>{value}</dd>
-  </div>
-);

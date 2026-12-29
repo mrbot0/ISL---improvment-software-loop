@@ -66,7 +66,7 @@ export default {
   'ISL is not allowed to read this folder.': 'ISL non ha il permesso di leggere questa cartella.',
   'This folder does not answer.': 'Questa cartella non risponde.',
   'ISL could not read this folder.': 'ISL non è riuscito a leggere questa cartella.',
-  'No folders to show': 'Nessuna cartella da mostrare',
+
   'There are no folders in here.': 'Qui dentro non ci sono cartelle.',
 
   /* context */
@@ -440,4 +440,7 @@ export default {
   'On the branch of the agents. What the reviewers write on it becomes a correction.': 'Sul ramo degli agenti. Quello che i revisori ci scrivono diventa una correzione.',
   'Without a token ISL only copies it: it sends nothing back.': 'Senza token ISL lo copia soltanto: non rimanda indietro niente.',
   'If the repository is still empty, ISL sends it the base branch. The token is kept encrypted.': 'Se il repository è ancora vuoto, ISL ci manda il ramo di partenza. Il token viene conservato cifrato.',
+  // Empty pages
+  'This part has not changed anything yet.': 'Questa parte non ha ancora cambiato niente.',
+  'When an agent writes a change that needs your yes, it is listed here.': 'Quando un agente scrive una modifica che aspetta il tuo sì, compare qui.',
 };

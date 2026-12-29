@@ -11,6 +11,7 @@ import AdminMenu from './AdminMenu.jsx';
 import AdminUsers from './AdminUsers.jsx';
 import { navCatalog } from '../../nav.js';
 import { invalidateResource } from '../../hooks.js';
+import { choose, others } from '../../test/menus.js';
 import { setLocale } from '../../i18n.js';
 import AdminRoles from './AdminRoles.jsx';
 import { RIGHTS } from '../../rights.js';
@@ -231,7 +232,7 @@ describe('the roles a company makes', () => {
 
   it('begin from a copy, and what is ticked brings what it needs', async () => {
     render(<AdminRoles me={{ role: 'admin' }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy Release manager' }));
+    await choose('Release manager', /^Copy/);
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Helper' } });
     const reads = screen.getByLabelText('read the code and the changes');
     expect(reads.checked).toBe(false);
@@ -244,9 +245,9 @@ describe('the roles a company makes', () => {
 
   it('are only read by who is not an administrator, and the ones of ISL are never changed', async () => {
     const { unmount } = render(<AdminRoles me={{ role: 'admin' }} />);
-    await screen.findByRole('button', { name: 'Change Release manager' });
-    expect(screen.queryByRole('button', { name: 'Change Can look' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete Release manager' })).toBeNull(); // somebody has it
+    const names = async (of) => (await others(of)).getAllByRole('button').map((b) => b.querySelector('.font-medium').textContent);
+    expect(await names('Release manager')).toEqual(['Change', 'Copy']); // and not Delete: somebody has it
+    expect(await names('Can look')).toEqual(['Copy']);
     unmount();
     render(<AdminRoles me={{ role: 'user', rights: ['users.manage'] }} />);
     await screen.findByRole('table');

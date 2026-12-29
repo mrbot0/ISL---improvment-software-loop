@@ -119,18 +119,19 @@ const FILLED = new Set(['play', 'stop', 'dot']);
 
 export const ICON_NAMES = Object.keys(PATHS);
 
+/** Two sizes: the one of the words beside it, and `size="big"` for the sign of a whole panel or page. */
 export default function Icon({ name, label, className = '', size }) {
   const d = PATHS[name];
   if (!d) return null;
   return (
     <svg
       viewBox="0 0 24 24"
-      width={size ?? '1.25em'}
-      height={size ?? '1.25em'}
+      width={size === 'big' ? '1.75rem' : '1.25em'}
+      height={size === 'big' ? '1.75rem' : '1.25em'}
       className={`inline-block shrink-0 align-[-0.25em] ${className}`}
       fill={FILLED.has(name) ? 'currentColor' : 'none'}
       stroke="currentColor"
-      strokeWidth="1.75"
+      strokeWidth={name === 'more' ? 3 : 1.75}
       strokeLinecap="round"
       strokeLinejoin="round"
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}

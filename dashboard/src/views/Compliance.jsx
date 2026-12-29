@@ -12,6 +12,7 @@ import TeamRules from '../components/rules/TeamRules.jsx';
 import { cutShort } from '../components/project/contextJob.js';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import { Figures, Kpi } from '../components/charts.jsx';
 
 const TABS = [['report', 'Where the code breaks them'], ['rules', 'The rules'], ['interface', 'Interface']];
 
@@ -66,7 +67,7 @@ function Report({ codeStats, events, toast }) {
   const score = last?.score;
 
   return (
-    <Resource {...res} rows={5} isEmpty={(d) => !d?.findings} emptyTitle={tr('No figures yet')}>
+    <Resource {...res} shape="page" rows={5} isEmpty={(d) => !d?.findings}>
       {(d) => (
         <div className="space-y-3">
           <Panel
@@ -75,12 +76,12 @@ function Report({ codeStats, events, toast }) {
             action={can('loop.run') && <button type="button" className="btn-primary" disabled={busy || !!waiting} onClick={run}>{waiting ? <><Spinner /> {tr('Checking…')}</> : <><Icon name="play" /> {tr('Check now')}</>}</button>}
           >
             {cut && <Note tone="warn">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</Note>}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Figure label={tr('Score')} value={score ?? '—'} tone={score == null ? '' : score >= 80 ? 'text-good' : score >= 60 ? 'text-warn' : 'text-bad'} />
-              <Figure label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} tone={d.openViolations ? 'text-warn' : ''} />
-              <Figure label={tr('Files read')} value={last?.filesChecked ?? '—'} />
-              <Figure label={tr('Last check')} value={last?.ts ? ago(last.ts) : tr('never')} />
-            </div>
+            <Figures>
+              <Kpi flat label={tr('Score')} value={score ?? '—'} accent={score == null ? 'slate' : score >= 80 ? 'good' : score >= 60 ? 'warn' : 'bad'} />
+              <Kpi flat label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} accent={d.openViolations ? 'warn' : 'slate'} />
+              <Kpi flat label={tr('Files read')} value={last?.filesChecked ?? '—'} />
+              <Kpi flat label={tr('Last check')} value={last?.ts ? ago(last.ts) : tr('never')} />
+            </Figures>
             {languages.length > 0 ? (
               <ul className="flex flex-wrap gap-2">
                 {languages.map((l) => {
@@ -120,13 +121,6 @@ function Report({ codeStats, events, toast }) {
   );
 }
 
-const Figure = ({ label, value, tone }) => (
-  <div className="rounded-lg bg-ink-800/40 px-3 py-2">
-    <div className="stat-label">{label}</div>
-    <div className={`mt-0.5 text-title font-semibold tabular-nums ${tone || 'text-white'}`}>{value}</div>
-  </div>
-);
-
 const KINDS = [
   ['click-non-interactive', 'Clickable things a keyboard cannot reach'],
   ['img-no-alt', 'Images without a description'],
@@ -150,12 +144,12 @@ function Interface({ toast }) {
       subtitle={tr('Looks for what stops a person who uses a keyboard, a screen reader or another language. It reads JSX, TSX, Vue and Svelte files.')}
       action={files.length > 0 && can('backlog.write') && <button type="button" className="btn-primary" disabled={busy} onClick={seed}>{busy ? <Spinner /> : <Icon name="plus" />} {files.length === 1 ? tr('Add the file to the backlog') : tr('Add the worst {n} files to the backlog', { n: Math.min(5, files.length) })}</button>}
     >
-      <Resource {...res} rows={4} isEmpty={(d) => d?.scanned == null} emptyTitle={tr('No figures yet')}>
+      <Resource {...res} rows={4} isEmpty={(d) => d?.scanned == null}>
         {(d) => (!d.scanned ? <Note>{tr('No interface file of these kinds was found in the project, so there is nothing to check here.')}</Note> : (
           <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {KINDS.map(([k, label]) => <Figure key={k} label={tr(label)} value={d.totals?.[k] || 0} tone={d.totals?.[k] ? 'text-warn' : 'text-slate-500'} />)}
-            </div>
+            <Figures>
+              {KINDS.map(([k, label]) => <Kpi flat key={k} label={tr(label)} value={d.totals?.[k] || 0} accent={d.totals?.[k] ? 'warn' : 'slate'} />)}
+            </Figures>
             {!files.length && <Empty icon="check" title={tr('No problems found')} hint={d.scanned === 1 ? tr('1 file read.') : tr('{n} files read.', { n: d.scanned })} />}
             {files.length > 0 && (
               <ul className="max-h-96 divide-y divide-ink-800 overflow-y-auto">

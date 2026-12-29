@@ -50,7 +50,7 @@ function Comparison({ base, head }) {
 
   return (
     <div className="mt-2 space-y-3" aria-live="polite">
-      <Resource {...res} rows={2} isEmpty={(d) => !d?.diff} emptyTitle={tr('The server gave no comparison')}>
+      <Resource {...res} rows={2} isEmpty={(d) => !d?.diff} emptyTitle={tr('The server gave no comparison')} emptyHint={tr('The two versions of the code could not be compared.')}>
         {({ diff }) => (!diff.worst ? <p className="text-body text-good"><Icon name="check" /> {tr('No difference for whoever uses this code from outside.')}</p> : (
           <div className="space-y-2">
             {GROUPS.filter((g) => diff[g.key].length).map((g) => (

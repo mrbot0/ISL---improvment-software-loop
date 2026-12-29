@@ -65,7 +65,7 @@ export default function Inbox({ toast, user, onNavigate }) {
       )}
 
       <Resource
-        {...res}
+        {...res} shape="page"
         isEmpty={(d) => !d?.items?.length}
         emptyIcon="check"
         emptyTitle={tr('Nothing is waiting for you')}

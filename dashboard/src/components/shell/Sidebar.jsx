@@ -98,7 +98,7 @@ function Group({ title, first, narrow, shut, onTurn, waits, children }) {
         <button type="button" aria-expanded={!shut} onClick={onTurn} className="flex w-full items-center gap-2 rounded px-2 pb-1 text-left text-note font-medium text-slate-500 hover:text-slate-300">
           <span className="flex-1 truncate">{tr(title)}</span>
           {shut && waits && <Count {...waits} />}
-          <Icon name={shut ? 'chevron-right' : 'chevron-down'} size="0.9em" />
+          <Icon name={shut ? 'chevron-right' : 'chevron-down'} />
         </button>
       </h2>
       {items.length > 0 && <ul className="space-y-1">{items}</ul>}

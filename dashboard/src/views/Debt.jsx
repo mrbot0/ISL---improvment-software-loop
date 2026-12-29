@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { AreaChart, BarChart, Kpi } from '../components/charts.jsx';
+import { AreaChart, BarChart, Figures, Kpi } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
 import { openRunsOf, useMoments } from '../components/charts/moments.js';
 import { Panel, TONE_PILL, num, when } from '../components/metrics/parts.jsx';
@@ -37,7 +37,7 @@ export default function Debt({ toast }) {
   return (
     <div className="page">
       <PageHeader title={tr('Technical debt')} subtitle={tr('How long it would take to put right what the checks have found, and where it is worth starting.')}><Period /></PageHeader>
-      <Resource {...res} rows={5} isEmpty={(d) => !d?.lines} emptyIcon="health" emptyTitle={tr('There is no code to look at')} emptyHint={tr('Open a project with some code in it.')}>
+      <Resource {...res} shape="page" rows={5} isEmpty={(d) => !d?.lines} emptyIcon="health" emptyTitle={tr('There is no code to look at')} emptyHint={tr('Open a project with some code in it.')}>
         {(d) => <Owed d={d} period={period} toast={toast} />}
       </Resource>
     </div>
@@ -50,18 +50,18 @@ function Owed({ d, period, toast }) {
   const trend = d.trend.map((t) => ({ ...t, hours: t.minutes / 60 }));
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Figures>
         <Kpi label={tr('Time to put it right')} value={time(d.minutes)} icon="clock" change={trend.length > 1 ? { now: d.minutes, before: trend[0].minutes, better: 'down', format: time } : null} />
         <Kpi label={tr('In money')} value={cash(d.money, d.currency)} sub={tr('at {money} an hour', { money: cash(d.hourly, d.currency) })} icon="cost" />
         <Kpi label={tr('Compared with the code')} value={d.letter ?? '—'} sub={share ? tr(share) : tr('too little was measured to say')} accent={accent} icon="health" />
         <Kpi label={tr('Lines of code')} value={num(d.lines)} sub={tr('tests not counted')} icon="book" />
-      </div>
+      </Figures>
       {d.unknown.length > 0 && (
         <ul className="space-y-1 text-body text-warn">{d.unknown.map((k) => <li key={k}>{tr(MISSING[k])}</li>)}</ul>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title={tr('What it is made of')}>
-          <BarChart label={tr('What it is made of')} format={time} rows={Object.entries(d.kinds).sort((a, b) => b[1] - a[1]).map(([k, m]) => ({ label: tr(KINDS[k][0]), value: m, accent: 'warn' }))} />
+        <Panel className="flex flex-col" title={tr('What it is made of')}>
+          <BarChart tall label={tr('What it is made of')} format={time} rows={Object.entries(d.kinds).sort((a, b) => b[1] - a[1]).map(([k, m]) => ({ label: tr(KINDS[k][0]), value: m, accent: 'warn' }))} />
         </Panel>
         <Panel title={tr('How it moved')}>
           {trend.length > 1

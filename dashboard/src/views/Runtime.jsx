@@ -34,7 +34,7 @@ export default function Runtime() {
 
   const act = async (name, fn) => { await run(name, fn); refetch(); };
 
-  if (!rt) return <div className="p-4"><Resource {...res} rows={4} emptyTitle={tr('Nothing to show')} /></div>;
+  if (!rt) return <div className="p-4"><Resource {...res} shape="page" rows={4} /></div>;
 
   const st = RUNTIME_STATE[rt.state] || RUNTIME_STATE.stopped;
   const engine = rt.docker?.running;

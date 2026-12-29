@@ -16,7 +16,7 @@ export default function AdminData() {
   const res = useResource('admin:databases', api.databases);
   const [db, setDb] = useState('platform');
   return (
-    <Resource {...res} isEmpty={(d) => !d?.databases?.length} emptyIcon="database" emptyTitle={tr('No databases')}>
+    <Resource {...res} isEmpty={(d) => !d?.databases?.length} emptyIcon="database">
       {(d) => (
         <div className="space-y-3">
           <label className="flex flex-wrap items-center gap-2 text-body text-slate-400">
@@ -52,7 +52,7 @@ function Tables({ db }) {
     <div className="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)]">
       <div className="card max-h-[60vh] overflow-y-auto">
         <CardHead title={tr('Tables')} />
-        <Resource {...tables} isEmpty={(d) => !d?.tables?.length} emptyTitle={tr('No tables')}>
+        <Resource {...tables} isEmpty={(d) => !d?.tables?.length}>
           {(d) => (
             <ul className="divide-y divide-ink-800">
               {d.tables.map((t) => (
@@ -120,7 +120,7 @@ function Grid({ title, columns, hidden = [], rows, plain = false }) {
   return (
     <div className="card overflow-hidden">
       <CardHead title={title} />
-      {rows.length === 0 ? <Empty title={tr('No rows')} /> : (
+      {rows.length === 0 ? <Empty title={tr('No rows')} hint={tr('The question was answered, and nothing matches it.')} /> : (
         <Table key={columns.join()} plain={plain} keep={false} id="query" name={title} maxHeight="55vh" rows={rows} rowKey={(_, i) => i} columns={columns.map((c, i) => ({ key: `c${i}`, label: c, value: (r) => (typeof r[c] === 'number' ? r[c] : text(r, c)), render: (r) => <span className="block max-w-[320px] truncate font-mono text-note" title={text(r, c)}>{text(r, c)}</span> }))} />
       )}
     </div>

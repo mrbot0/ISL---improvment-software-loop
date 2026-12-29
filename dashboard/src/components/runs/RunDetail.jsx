@@ -35,7 +35,7 @@ export default function RunDetail({ steps, id, runs, onRestart, restarting, onOp
   const [replaying, setReplaying] = useState(false);
   const back = <button type="button" onClick={onBack} className="btn-ghost lg:hidden"><Icon name="chevron-right" className="rotate-180" /> {tr('All runs')}</button>;
 
-  if (!it) return <div className="space-y-3 p-4">{back}<Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id })} /></div>;
+  if (!it) return <div className="space-y-3 p-4">{back}<Resource {...res} rows={6} emptyTitle={tr('Run #{id} was not found', { id })} emptyHint={tr('It may belong to another project, or be an old one that was cleaned away.')} /></div>;
   const landed = it.status === 'committed' || it.status === 'promoted';
 
   return (

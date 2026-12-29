@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { AreaChart, BarChart, Donut, Kpi } from '../components/charts.jsx';
+import { AreaChart, BarChart, Donut, Figures, Kpi } from '../components/charts.jsx';
 import { CHECKS, Panel, RUN_ACCENT, TONE_TEXT, kept, num, percent, tone, took } from '../components/metrics/parts.jsx';
 import { runStatus } from '../components/runs/states.js';
 import { Resource } from '../components/Resource.jsx';
@@ -52,7 +52,7 @@ export default function Analytics({ metrics }) {
   return (
     <div className="page">
       <PageHeader title={tr('Run analytics')} subtitle={tr('How many runs keep their changes, how they score, and what holds them back.')}><Period compared /></PageHeader>
-      <Resource {...res} rows={4} isEmpty={(d) => !Array.isArray(d) || !d.some((i) => i.status !== 'running')} emptyIcon="chart" emptyTitle={tr('No run ended in this period')} emptyHint={tr('Choose a longer one. After the first runs you will see here how many keep their changes, how they score and how long they take.')}>
+      <Resource {...res} shape="page" rows={4} isEmpty={(d) => !Array.isArray(d) || !d.some((i) => i.status !== 'running')} emptyIcon="chart" emptyTitle={tr('No run ended in this period')} emptyHint={tr('Choose a longer one. After the first runs you will see here how many keep their changes, how they score and how long they take.')}>
         {(d) => <RunFigures s={summarise(d)} before={d.length < MOST && earlier?.length < MOST ? summarise(earlier) : null} period={period} />}
       </Resource>
       {agents.length > 0 && <Agents agents={agents} />}
@@ -69,12 +69,12 @@ function RunFigures({ s, before, period }) {
   const last = s.scored.length;
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={tr('Runs that kept their changes')} value={`${percent(s.kept, s.done.length)}%`} sub={tr('{n} of {m}', { n: num(s.kept), m: num(s.done.length) })} accent="good" icon="check" change={was && { now: share(s), before: share(was), better: 'up', points: true, format: (v) => `${v}%` }} />
-        <Kpi label={tr('Average score')} value={s.mean ?? '—'} sub={s.mean == null ? tr('no run has a score yet') : tr('out of 100')} accent={tone(s.mean)} icon="target" change={was && { now: s.mean, before: was.mean, better: 'up', points: true }} />
+      <Figures>
+        <Kpi label={tr('Runs that kept their changes')} value={percent(s.kept, s.done.length)} unit="%" sub={tr('{n} of {m}', { n: num(s.kept), m: num(s.done.length) })} accent="good" icon="check" change={was && { now: share(s), before: share(was), better: 'up', points: true, format: (v) => `${v}%` }} />
+        <Kpi label={tr('Average score')} value={s.mean ?? '—'} unit={s.mean == null ? null : '/ 100'} sub={s.mean == null ? tr('no run has a score yet') : null} accent={tone(s.mean)} icon="target" change={was && { now: s.mean, before: was.mean, better: 'up', points: true }} />
         <Kpi label={tr('Typical duration')} value={s.time == null ? '—' : took(s.time)} sub={tr('half of the runs take less')} accent="slate" icon="clock" change={was && { now: s.time, before: was.time, better: 'down', format: took }} />
         <Kpi label={tr('Weakest check')} value={weakest ? tr(weakest.label) : '—'} sub={weakest ? tr('{n} out of 100 on average', { n: weakest.value }) : null} accent={weakest ? tone(weakest.value) : 'slate'} icon="alert" />
-      </div>
+      </Figures>
       <Panel title={tr('Score, run by run')} note={last > 1 ? tr('the last {n} runs', { n: last }) : null}>
         <AreaChart data={s.scored.map((i) => ({ id: i.id, t: i.finishedAt || i.startedAt, score: i.scores.total }))} series={[{ key: 'score', accent: 'info', label: tr('Score') }]} max={100} label={tr('Score, run by run')} at={(d) => `#${d.id}`} goal={gates?.bar == null ? null : { value: gates.bar, label: tr('Lowest to be kept') }} marks={last ? moments.filter((m) => m.t >= (s.scored[0].finishedAt || 0)) : []} onPoint={(d) => { location.hash = `#/iterations/${d.id}`; }} pointHint={tr('Press to open the run')} />
       </Panel>
@@ -82,8 +82,8 @@ function RunFigures({ s, before, period }) {
         <Panel title={tr('How the runs ended')}>
           <Donut label={tr('How the runs ended')} segments={s.outcomes.map(([status, n]) => ({ label: runStatus(status), value: n, accent: RUN_ACCENT[status] }))} centerLabel={s.done.length === 1 ? tr('run') : tr('runs')} />
         </Panel>
-        <Panel title={tr('Average score of each check')}>
-          <BarChart label={tr('Average score of each check')} rows={s.checks.map((c) => ({ label: tr(c.label), value: c.value, accent: c.accent }))} max={100} />
+        <Panel className="flex flex-col" title={tr('Average score of each check')}>
+          <BarChart tall label={tr('Average score of each check')} rows={s.checks.map((c) => ({ label: tr(c.label), value: c.value, accent: 'info' }))} max={100} />
         </Panel>
       </div>
     </>

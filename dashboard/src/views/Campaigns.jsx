@@ -38,7 +38,7 @@ export default function Campaigns({ toast }) {
         {projects.length > 0 && !creating && <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> {tr('New campaign')}</button>}
       </PageHeader>
       {creating && <NewCampaign projects={projects} toast={toast} onClose={() => setCreating(false)} />}
-      <Resource {...res} rows={3} isEmpty={(d) => !d?.campaigns?.length} emptyIcon="projects" emptyTitle={tr('No campaign yet')} emptyHint={tr('A library to update everywhere, a rule to follow, a service that changes together with who uses it: start one, and follow it here.')}>
+      <Resource {...res} shape="page" rows={3} isEmpty={(d) => !d?.campaigns?.length} emptyIcon="projects" emptyTitle={tr('No campaign yet')} emptyHint={tr('A library to update everywhere, a rule to follow, a service that changes together with who uses it: start one, and follow it here.')}>
         {(d) => <ul className="space-y-3">{d.campaigns.map((c, i) => <Campaign key={c.id} c={c} toast={toast} first={i === 0} />)}</ul>}
       </Resource>
     </div>

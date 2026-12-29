@@ -17,13 +17,13 @@ export { AreaChart } from './charts/Lines.jsx';
 export { accentRgb };
 
 /** Horizontal bars, one per row. `max` is the end of the scale, `format` how a figure is written. */
-export function BarChart({ rows = [], label, max, format = shown, className = '', saved = true }) {
+export function BarChart({ rows = [], label, max, format = shown, className = '', saved = true, tall }) {
   if (!rows.length) return <NoData className={className} />;
   const top = max ?? Math.max(1, ...rows.map((r) => figure(r.value)));
   const said = (r) => tr('{name}: {value}', { name: r.label, value: format(r.value) });
   return (
-    <div className={className}>
-    <div role="img" aria-label={sentences(label, ...rows.map(said))} className="space-y-2">
+    <div className={`${tall ? 'flex flex-1 flex-col' : ''} ${className}`}>
+    <div role="img" aria-label={sentences(label, ...rows.map(said))} className={tall ? 'flex flex-1 flex-col justify-around gap-2' : 'space-y-2'}>
       {rows.map((r) => (
         <div key={r.label} className="flex items-center gap-2 text-body">
           <span className="w-28 shrink-0 truncate text-slate-400 sm:w-40" title={r.label}>{r.label}</span>
@@ -133,20 +133,24 @@ export function Change({ now, before, better, points = false, format = shown }) 
   );
 }
 
-/** A figure with its name, a line that says what it means and, when there is a period before, how it moved. */
-export function Kpi({ label, value, sub, accent = 'slate', icon, spark, change }) {
+/** The figures at the top of a page: as many in a row as there is room for, all of the same width. */
+export const Figures = ({ children }) => <dl className="figures">{children}</dl>;
+
+/**
+ * One figure: its name, the value with its `unit` beside it, smaller, how it moved and a line that says what it means.
+ * It is the only card for a number, so what one learns to read on a page is read the same on the others. It goes in `Figures`.
+ * `flat` is for the ones inside a panel, which has its own edge.
+ */
+export function Kpi({ label, value, unit, sub, accent = 'slate', icon, spark, change, flat }) {
   return (
-    <div className="card min-w-0 p-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-note text-slate-400">{label}</span>
-        {icon && <span className="text-lead text-slate-500"><Icon name={icon} /></span>}
-      </div>
-      <div className="mt-1 flex items-end justify-between gap-2">
-        <div className="truncate text-figure font-semibold tabular-nums text-white" style={accent === 'slate' ? undefined : { color: accentRgb(accent) }}>{value}</div>
+    <div className={flat ? 'min-w-0 rounded-lg bg-ink-800/40 px-3 py-2' : 'card min-w-0 p-3.5'}>
+      <dt className="flex items-center justify-between gap-2 text-note text-slate-400">{label}{icon && <span className="text-lead text-slate-500"><Icon name={icon} /></span>}</dt>
+      <dd className="mt-1 flex items-end justify-between gap-2">
+        <div className={`truncate font-semibold tabular-nums text-white ${flat ? 'text-title' : 'text-figure'}`} style={accent === 'slate' ? undefined : { color: accentRgb(accent) }}><span>{value}</span>{unit && <span className="ml-1 text-body font-normal text-slate-500">{unit}</span>}</div>
         {spark?.length > 1 && <Sparkline data={spark} accent={accent} label={label} />}
-      </div>
-      {sub && <div className="mt-0.5 text-note text-slate-500">{sub}</div>}
-      {change && <div className="mt-0.5 text-note"><Change {...change} /></div>}
+      </dd>
+      {change && <dd className="mt-0.5 text-note"><Change {...change} /></dd>}
+      {sub && <dd className="mt-0.5 text-note text-slate-500">{sub}</dd>}
     </div>
   );
 }

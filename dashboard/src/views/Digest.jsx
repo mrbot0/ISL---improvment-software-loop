@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { Kpi } from '../components/charts.jsx';
+import { Figures, Kpi } from '../components/charts.jsx';
 import { Panel, num, tone } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader, ago } from '../components/ui.jsx';
@@ -19,7 +19,7 @@ export default function Digest() {
   return (
     <div className="page">
       <PageHeader title={tr('Digest')} subtitle={tr('What landed in a period, in plain language.')}><Period today={today} onToday={setToday} compared /></PageHeader>
-      <Resource {...res} rows={5} isEmpty={(d) => !d?.counts}>
+      <Resource {...res} shape="page" rows={5} isEmpty={(d) => !d?.counts}>
         {(d) => <InShort d={d} period={today ? tr('Last 24 hours') : period.name} />}
       </Resource>
     </div>
@@ -44,12 +44,12 @@ function InShort({ d, period }) {
       </section>
 
       {c.total > 0 && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label={tr('Runs that kept their changes')} value={`${num(d.landRate)}%`} accent="good" icon="check" change={was && { now: d.landRate, before: was.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` }} />
-          <Kpi label={tr('Average score')} value={d.avgScore ?? '—'} sub={d.avgScore == null ? tr('no change has a score') : tr('of the changes that landed')} accent={tone(d.avgScore)} icon="target" change={was && { now: d.avgScore, before: was.avgScore, better: 'up', points: true }} />
+        <Figures>
+          <Kpi label={tr('Runs that kept their changes')} value={num(d.landRate)} unit="%" accent="good" icon="check" change={was && { now: d.landRate, before: was.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` }} />
+          <Kpi label={tr('Average score')} value={d.avgScore ?? '—'} unit={d.avgScore == null ? null : '/ 100'} sub={d.avgScore == null ? tr('no change has a score') : tr('of the changes that landed')} accent={tone(d.avgScore)} icon="target" change={was && { now: d.avgScore, before: was.avgScore, better: 'up', points: true }} />
           <Kpi label={tr('Undone')} value={num(c.blocked)} sub={tr('the checks did not accept them')} accent={c.blocked ? 'warn' : 'slate'} icon="undo" change={was && { now: c.blocked, before: was.blocked, better: 'down' }} />
           <Kpi label={tr('Ended early')} value={num(c.interrupted + c.errored)} sub={tr('interrupted, or stopped by an error')} accent={c.errored ? 'bad' : 'slate'} icon="alert" change={was && { now: c.interrupted + c.errored, before: was.early, better: 'down' }} />
-        </div>
+        </Figures>
       )}
 
       <Panel title={tr('What landed')}>

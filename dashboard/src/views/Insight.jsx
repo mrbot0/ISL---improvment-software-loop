@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { AreaChart, BarChart, Kpi } from '../components/charts.jsx';
+import { AreaChart, BarChart, Figures, Kpi } from '../components/charts.jsx';
 import { HEALTH_PARTS, Panel, compact, num, tone, took, when } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader } from '../components/ui.jsx';
@@ -25,7 +25,7 @@ export default function Insight({ onNavigate }) {
   return (
     <div className="page">
       <PageHeader title={tr('Is it helping?')} subtitle={tr('What has changed in the code while ISL was working on it.')}><Period compared /></PageHeader>
-      <Resource {...res} rows={5} isEmpty={(h) => h?.score == null}>
+      <Resource {...res} shape="page" rows={5} isEmpty={(h) => h?.score == null}>
         {(h) => <Answer h={h} period={period} onNavigate={onNavigate} />}
       </Resource>
     </div>
@@ -69,12 +69,12 @@ function Answer({ h, period, onNavigate }) {
         {runs?.total > 0 && <Line>{runs.committed === 1 ? tr('{period}: 1 run kept its changes, out of {m}.', { period: period.name, m: num(runs.total) }) : tr('{period}: {n} runs kept their changes, out of {m}.', { period: period.name, n: num(runs.committed), m: num(runs.total) })}</Line>}
       </section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label={tr('Codebase health')} value={h.end ?? h.score} sub={tr('out of 100')} accent={tone(h.end ?? h.score)} icon="health" change={trend.length > 1 ? { now: h.end ?? h.score, before: trend[0].score, better: 'up', points: true } : null} />
-        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? `${num(month.landRate)}%` : '—'} sub={runs?.total ? period.name : tr('no run yet')} accent={runs?.total ? 'good' : 'slate'} icon="check" change={runs?.total ? { now: month.landRate, before: month.before?.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` } : null} />
-        <Kpi label={tr('Lines the tests run')} value={measured ? `${num(measured.totals.pct)}%` : '—'} sub={measured ? tr('measured on {date}', { date: day(measured.measuredAt) }) : tr('never measured')} accent={measured ? tone(measured.totals.pct, 60, 30) : 'slate'} icon="ruler" />
+      <Figures>
+        <Kpi label={tr('Codebase health')} value={h.end ?? h.score} unit="/ 100" accent={tone(h.end ?? h.score)} icon="health" change={trend.length > 1 ? { now: h.end ?? h.score, before: trend[0].score, better: 'up', points: true } : null} />
+        <Kpi label={tr('Runs that kept their changes')} value={runs?.total ? num(month.landRate) : '—'} unit={runs?.total ? '%' : null} sub={runs?.total ? period.name : tr('no run yet')} accent={runs?.total ? 'good' : 'slate'} icon="check" change={runs?.total ? { now: month.landRate, before: month.before?.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` } : null} />
+        <Kpi label={tr('Lines the tests run')} value={measured ? num(measured.totals.pct) : '—'} unit={measured ? '%' : null} sub={measured ? tr('measured on {date}', { date: day(measured.measuredAt) }) : tr('never measured')} accent={measured ? tone(measured.totals.pct, 60, 30) : 'slate'} icon="ruler" />
         <Kpi label={tr('Changes waiting for you')} value={waiting ?? '—'} sub={review?.stats ? tr('{n} approved, {m} refused so far', { n: num(review.stats.approved), m: num(review.stats.rejected) }) : null} accent={waiting ? 'warn' : 'slate'} icon="square-check" />
-      </div>
+      </Figures>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={tr('Health over time')} onOpen={go('health')} openLabel={tr('Codebase health')}>
@@ -83,8 +83,8 @@ function Answer({ h, period, onNavigate }) {
             : <Line>{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</Line>}
         </Panel>
 
-        <Panel title={tr('What the health is made of')}>
-          <BarChart label={tr('What the health is made of')} rows={Object.entries(h.components || {}).map(([k, value]) => ({ label: tr(HEALTH_PARTS[k] || k), value, accent: tone(value) }))} max={100} />
+        <Panel className="flex flex-col" title={tr('What the health is made of')}>
+          <BarChart tall label={tr('What the health is made of')} rows={Object.entries(h.components || {}).map(([k, value]) => ({ label: tr(HEALTH_PARTS[k] || k), value, accent: tone(value) }))} max={100} />
         </Panel>
 
         <Panel title={tr('Tests')} onOpen={go('health')} openLabel={measured ? tr('What is missing') : tr('Measure')}>

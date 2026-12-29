@@ -15,7 +15,7 @@ export default function Decisions() {
     <div className="page">
       <PageHeader title={tr('Routing decisions')} subtitle={tr('Who does best where, learned from how the changes went. Each new task goes to the agent most likely to finish it.')} />
       <Resource
-        {...res}
+        {...res} shape="page"
         rows={5}
         isEmpty={(d) => !d?.agents?.some((a) => a.attempts > 0)}
         emptyIcon="agents"

@@ -25,7 +25,7 @@ export default function PartChange({ campaign, part, toast, onClose }) {
   };
   return (
     <Dialog wide="page" title={`${part.name}: ${campaign.title}`} onClose={onClose}>
-      <Resource {...res} rows={6} isEmpty={(d) => !d?.diff && !d?.review} emptyTitle={tr('No diff to show')}>
+      <Resource {...res} rows={6} isEmpty={(d) => !d?.diff && !d?.review} emptyTitle={tr('No diff to show')} emptyHint={tr('This part has not changed anything yet.')}>
         {({ diff, review }) => (
           <div className="mt-3 space-y-3">
             {review && (

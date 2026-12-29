@@ -36,7 +36,7 @@ export default function Handbook({ toast }) {
   return (
     <div className="page">
       <PageHeader title={tr('Handbook')} subtitle={tr('What the agents know about languages, security and their trade. The parts that fit the work go in front of them when they start; the rest they can open while they work. It is written in English, the language the models read best.')} />
-      <Resource {...res} rows={8}>
+      <Resource {...res} shape="page" rows={8}>
         {(d) => {
           const here = d.pages.filter((p) => p.here);
           const on = shelf ?? (here.length > 2 ? 'here' : 'all');

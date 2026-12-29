@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { axe } from 'vitest-axe';
 import { setLocale } from '../../i18n.js';
 import { invalidateResource } from '../../hooks.js';
+import { choose, others } from '../../test/menus.js';
 
 const api = vi.hoisted(() => ({}));
 vi.mock('../../api.js', () => ({ api }));
@@ -29,7 +30,7 @@ const add = async (kind = 'A software that exists already') => {
   fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
   fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${kind}`) }));
 };
-const edit = async (name) => fireEvent.click(await screen.findByRole('button', { name: `Edit: ${name}` }));
+const edit = (name) => choose(name, 'Edit');
 
 beforeEach(() => {
   setLocale('en');
@@ -78,7 +79,8 @@ describe('editing a project', () => {
     api.projects.mockResolvedValue({ list: [project('shop', { mayChange: false }), project('blog', { mayChange: false }), project('mine')], active: project('shop'), access: { role: 'operator' } });
     show({ user: { id: 2, role: 'user', rights: ['projects.manage'] } });
     expect(await screen.findByRole('button', { name: 'New project' })).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /^(Edit|Archive):/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Edit: mine', 'Archive: mine']);
+    expect(screen.getAllByRole('button', { name: /^Other actions:/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Other actions: mine']);
+    expect((await others('mine')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit', 'Archive']);
     expect(screen.queryByText('Where others can add projects')).toBeNull();
     // The folder of the open project may be out of their reach: they start from the ones they choose among.
     await add();
@@ -291,9 +293,8 @@ describe('where others can add projects', () => {
 describe('archiving', () => {
   it('happens at once, and can be undone', async () => {
     show();
-    expect(await screen.findByRole('button', { name: 'Edit: shop' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Archive: shop' })).toBeNull(); // the open one
-    fireEvent.click(screen.getByRole('button', { name: 'Archive: blog' }));
+    expect((await others('shop')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit']); // the open one
+    await choose('blog', 'Archive');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Project archived', { type: 'success', undo: expect.any(Function) }));
     expect(api.archiveProject).toHaveBeenCalledWith('blog');
     await toast.mock.calls[0][1].undo();

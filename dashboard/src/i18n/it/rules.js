@@ -421,7 +421,7 @@ export default {
   'Remove this rule?': 'Togliere questa regola?',
   'Rule removed': 'Regola tolta',
   'Rule added': 'Regola aggiunta',
-  'No rules': 'Nessuna regola',
+
   'Programming language': 'Linguaggio di programmazione',
   'All languages': 'Tutti i linguaggi',
   'Every language': 'Tutti i linguaggi',
@@ -575,8 +575,7 @@ export default {
   '{n} messages to try again': '{n} messaggi da ritentare',
   'What was sent to {name}': 'Cosa è stato mandato a {name}',
   'Try {name}': 'Prova {name}',
-  'Switch on {name}': 'Accendi {name}',
-  'Switch off {name}': 'Spegni {name}',
+
   'One that does not arrive is tried again five times in about fifteen hours. The last hundred are kept.': 'Uno che non arriva viene ritentato cinque volte in circa quindici ore. Si tengono gli ultimi cento.',
   'Nothing was sent there yet.': 'Lì non è ancora stato mandato nulla.',
   '{n} attempts': '{n} tentativi',
@@ -786,4 +785,9 @@ export default {
   'Its token is in the vault: {where}': 'Il suo token è nel vault: {where}',
   'How much of the handbook the agents read first': 'Quanto del manuale leggono prima gli agenti',
   'Prices': 'Prezzi', 'this machine': 'questa macchina', 'another machine': 'un’altra macchina',
+  // Empty pages and menus
+  'What somebody changes is written here, with who did it and when.': 'Quello che qualcuno cambia viene scritto qui, con chi lo ha fatto e quando.',
+  'What is found is listed here, with where it is and what to do.': 'Quello che si trova compare qui, con il punto in cui è e che cosa fare.',
+  'It is called when one of the things chosen for it happens.': 'Viene chiamato quando succede una delle cose scelte per lui.', 'Look now': 'Controlla ora', 'Switch off': 'Spegni',
+  'Switch on': 'Accendi', 'What was sent': 'Che cosa è partito',
 };

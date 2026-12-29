@@ -8,7 +8,8 @@ import { Resource } from '../components/Resource.jsx';
 import FileEditor from '../components/project/FileEditor.jsx';
 import FileSearch from '../components/project/FileSearch.jsx';
 import { useFileDrafts } from '../components/project/drafts.js';
-import { CardHead, Empty, PageHeader, Skeleton } from '../components/ui.jsx';
+import Skeleton from '../components/Skeletons.jsx';
+import { CardHead, Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 
 /** Git's letters, in words. Two letters mean the change is partly staged: the first that says something wins. */
@@ -109,7 +110,7 @@ function Changed({ status, modified, onOpen, onSeeWork }) {
     <section className="card">
       <CardHead title={tr('Changed and not committed')} level={3}>{branch && <code className="font-mono text-note text-slate-500">{branch}</code>}</CardHead>
       <div className="p-1.5">
-        <Resource {...status} isEmpty={(d) => !d?.modified?.length} emptyIcon="check" emptyTitle={tr('Nothing is waiting for a commit')} emptyHint={tr('Files you or a tool change show up here, with the difference.')}>
+        <Resource {...status} shape="page" isEmpty={(d) => !d?.modified?.length} emptyIcon="check" emptyTitle={tr('Nothing is waiting for a commit')} emptyHint={tr('Files you or a tool change show up here, with the difference.')}>
           {() => <ul>{modified.map((f) => <li key={f.path}><FileRow path={f.path} note={tr(changeOf(f.code))} tone={changeOf(f.code) === 'deleted' ? 'text-bad' : 'text-warn'} onClick={() => onOpen(f.path)} /></li>)}</ul>}
         </Resource>
       </div>
@@ -128,7 +129,7 @@ function Drafted({ proposals, onOpen }) {
   return (
     <section className="card">
       <CardHead title={tr('Written by an agent, waiting for you')} level={3} />
-      {!waiting.length ? <Empty title={tr('No proposal is waiting')} /> : (
+      {!waiting.length ? <Empty title={tr('No proposal is waiting')} hint={tr('When an agent writes a change that needs your yes, it is listed here.')} /> : (
         <ul className="p-1.5">
           {waiting.map((p) => (
             <li key={p.id}>

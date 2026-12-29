@@ -86,7 +86,7 @@ export default function Context({ toast, events }) {
           {cut && <p className="rounded-lg border border-warn bg-warn-soft px-3 py-2 text-body text-warn">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</p>}
         </div>
 
-        <Resource {...res} data={context} rows={6}>
+        <Resource {...res} data={context} shape="page" rows={6}>
           {(c) => (
             <>
               <ContextQuestions questions={c.questions || []} answers={answers} onSaved={res.refetch} toast={toast} />

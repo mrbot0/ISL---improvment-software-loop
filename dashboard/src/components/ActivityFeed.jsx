@@ -78,7 +78,7 @@ const TELL = {
 };
 
 /** What happened lately, newest first. */
-export default function ActivityFeed({ events = [], short = 8 }) {
+export default function ActivityFeed({ events = [], short = 5 }) {
   const [all, setAll] = useState(false);
   const rows = [];
   for (let i = events.length - 1; i >= 0; i--) {

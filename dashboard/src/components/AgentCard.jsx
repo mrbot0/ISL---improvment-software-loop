@@ -18,7 +18,7 @@ export default function AgentCard({ agent, isRunning, isQueued, liveThought, mod
   return (
     <article className={`card relative flex flex-col p-4 ${isRunning ? 'border-good' : ''}`}>
       <div className="flex items-start gap-3">
-        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-ink-800 ${meta.tint} ${isRunning ? 'animate-pulseRing' : ''}`}><Icon name={meta.icon} /></span>
+        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-ink-800 ${meta.tint} ${isRunning ? 'animate-pulse' : ''}`}><Icon name={meta.icon} /></span>
         <div className="min-w-0 flex-1">
           <h3 className="text-lead font-medium text-slate-200">
             <button type="button" aria-haspopup="dialog" onClick={onOpen} className="text-left after:absolute after:inset-0 after:rounded-xl hover:text-white">{agent.name}</button>

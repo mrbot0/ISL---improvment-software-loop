@@ -882,4 +882,8 @@ export default {
   'no agent has read it yet in this project': 'nessun agente l’ha ancora letta in questo progetto', 'who reviews the changes': 'chi rivede le modifiche',
   'read {n} times, opened on purpose {m}; the last {when}: {names}': 'letta {n} volte, di cui {m} aperta apposta; l’ultima {when}: {names}', 'From the handbook': 'Dal manuale',
   'Chosen by the language of the files, its trade and what is in the code.': 'Scelto dal linguaggio dei file, dal suo mestiere e da quello che c’è nel codice.',
+  // The agents as rows
+  'Area': 'Area', 'What it does': 'Che cosa fa', 'Changes landed': 'Modifiche accettate', 'Takes part': 'Partecipa',
+  '{n} agents take part in the work again': '{n} agenti partecipano di nuovo al lavoro', '{n} agents no longer take part in the work': '{n} agenti non partecipano più al lavoro',
+  'Show as': 'Mostra come', 'Cards': 'Schede', 'Rows': 'Righe', 'When the instructions change, the ones before are kept here.': 'Quando le istruzioni cambiano, quelle di prima restano qui.',
 };

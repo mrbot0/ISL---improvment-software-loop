@@ -167,7 +167,7 @@ function Pulls({ active = [], recent = [], onStop }) {
             <button type="button" className="btn-ghost" onClick={() => onStop(p.model)} aria-label={tr('Stop downloading {model}', { model: p.model })}>{tr('Stop')}</button>
           </div>
           <div role="progressbar" aria-label={p.model} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.pct ?? undefined} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
-            <div className="h-full rounded-full bg-info transition-[width] duration-300" style={{ width: `${p.pct ?? 2}%` }} />
+            <div className="h-full rounded-full bg-info transition-[width] duration-slow" style={{ width: `${p.pct ?? 2}%` }} />
           </div>
         </li>
       ))}

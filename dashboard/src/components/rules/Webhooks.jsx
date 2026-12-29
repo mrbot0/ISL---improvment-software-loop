@@ -12,6 +12,7 @@ import { useAction } from './hooks.js';
 import { Note, Panel } from './parts.jsx';
 import WebhookForm, { KINDS, nameOf, titleOf } from './WebhookForm.jsx';
 import { DigestTime, Inside, MailServer } from './WebhookExtras.jsx';
+import More from '../More.jsx';
 
 export default function Webhooks({ toast, canWrite = true, mayConfigure = false }) {
   const res = useResource('governance-webhooks', () => api.webhooks(), { interval: SAFETY_NET_MS });
@@ -59,7 +60,6 @@ export default function Webhooks({ toast, canWrite = true, mayConfigure = false 
 function Address({ hook: h, busy, canWrite, onTest, onEdit, onRemove, onHistory, onSwitch }) {
   const name = titleOf(h);
   const off = h.enabled === false;
-  const button = (icon, label, onClick, more = {}) => <button type="button" className="btn-ghost" disabled={busy} onClick={onClick} aria-label={label} title={label} {...more}><Icon name={icon} /></button>;
   return (
     <div className="flex flex-wrap items-start gap-3 text-body">
       <div className="min-w-0 flex-1 basis-56">
@@ -75,11 +75,15 @@ function Address({ hook: h, busy, canWrite, onTest, onEdit, onRemove, onHistory,
         </div>
       </div>
       <div className="flex gap-1">
-        {button('list', tr('What was sent to {name}', { name }), onHistory)}
-        {canWrite && button('play', tr('Try {name}', { name }), onTest)}
-        {canWrite && button('power', off ? tr('Switch on {name}', { name }) : tr('Switch off {name}', { name }), onSwitch, { 'aria-pressed': !off })}
-        {canWrite && button('edit', tr('Correct {name}', { name }), onEdit)}
-        {canWrite && button('trash', tr('Remove {name}', { name: h.url || h.inVault || h.id }), onRemove)}
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onHistory} aria-label={tr('What was sent to {name}', { name })}><Icon name="list" /> {tr('What was sent')}</button>
+        {canWrite && (
+          <More of={name} actions={[
+            { label: tr('Try it'), icon: 'play', disabled: busy, onClick: onTest },
+            { label: tr('Correct'), icon: 'edit', disabled: busy, onClick: onEdit },
+            { label: off ? tr('Switch on') : tr('Switch off'), icon: 'power', disabled: busy, onClick: onSwitch },
+            { label: tr('Remove'), icon: 'trash', disabled: busy, onClick: onRemove, danger: true },
+          ]} />
+        )}
       </div>
     </div>
   );
@@ -98,7 +102,7 @@ function History({ hook, canWrite, toast, onClose }) {
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         <Note>{tr('One that does not arrive is tried again five times in about fifteen hours. The last hundred are kept.')}</Note>
-        <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyTitle={tr('Nothing was sent there yet.')}>
+        <Resource {...res} isEmpty={(d) => !d?.list?.length} emptyTitle={tr('Nothing was sent there yet.')} emptyHint={tr('It is called when one of the things chosen for it happens.')}>
           {(d) => (
             <ul className="divide-y divide-ink-800">
               {d.list.map((m) => (

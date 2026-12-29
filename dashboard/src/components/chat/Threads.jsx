@@ -38,7 +38,7 @@ export default function Threads({ current, onOpen, onGone }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="p-3"><input type="search" className="input py-1.5 text-body" value={find} onChange={(e) => setFind(e.target.value)} aria-label={tr('Search in the conversations')} placeholder={tr('Search in the conversations')} /></div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        <Resource {...res} rows={4} isEmpty={(d) => !d?.length} emptyIcon="chat" emptyTitle={q ? tr('No conversation has these words') : tr('No conversation yet')}>
+        <Resource {...res} rows={4} isEmpty={(d) => !d?.length} emptyIcon="chat" emptyTitle={q ? tr('No conversation has these words') : tr('No conversation yet')} emptyHint={q ? tr('Try with fewer words, or with others.') : tr('What you ask and what is answered stays here, to be found again.')}>
           {(list) => (
             <ul className="space-y-1">
               {list.map((t) => (

@@ -38,7 +38,7 @@ describe('ActivityFeed', () => {
 
   it('shows the last few, and the rest on request', () => {
     render(<ActivityFeed events={Array.from({ length: 12 }, (_, i) => at(i, { type: 'iteration.started', iterationId: i }))} />);
-    expect(lines()).toHaveLength(8);
+    expect(lines()).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'Show all (12)' }));
     expect(lines()).toHaveLength(12);
   });

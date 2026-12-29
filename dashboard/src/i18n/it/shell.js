@@ -243,7 +243,7 @@ export default {
   aligned: 'allineato',
   'Tools found': 'Strumenti trovati',
   '{n} folders': '{n} cartelle', '1 folder': '1 cartella',
-  'Getting ISL working': 'Per iniziare', '{n} of {m} done': '{n} fatti su {m}', 'Do not show this again': 'Non mostrare più', Dismiss: 'Nascondi', optional: 'facoltativo',
+  'Getting ISL working': 'Per iniziare', '{n} of {m} done': 'fatti: {n} su {m}', 'Do not show this again': 'Non mostrare più', Dismiss: 'Nascondi', optional: 'facoltativo',
   'These build on each other: skipping one does not break ISL, it makes it work on a codebase it does not understand.': 'Ogni passo si appoggia sul precedente: saltarne uno non blocca ISL, ma lo fa lavorare su un codice che non capisce.',
   'Point ISL at a codebase': 'Indica a ISL un codice', 'Everything else is relative to this. A project is a folder on disk that ISL reads, analyses and improves.': 'Tutto il resto dipende da questo. Un progetto è una cartella sul disco che ISL legge, analizza e migliora.',
   'Build the context': 'Costruisci il contesto', 'ISL reads the repository and writes down what it is: languages, layout, services, hotspots. Without this the agents plan against a codebase they have never seen.': 'ISL legge il repository e annota che cos’è: linguaggi, struttura, servizi, punti critici. Senza, gli agenti pianificano su un codice mai visto.',
@@ -422,4 +422,9 @@ export default {
   'Rules and record': 'Regole e registro', 'Projects and data': 'Progetti e dati', 'What everybody sees': 'Quello che vedono tutti', 'Where ISL runs': 'Dove gira ISL',
   'What a change must pass': 'Che cosa deve superare una modifica', 'Who, and how much': 'Chi, e quanto', 'What goes out and comes in': 'Che cosa esce e che cosa entra',
   'What is kept': 'Che cosa si conserva', 'The work': 'Il lavoro', 'Words and look': 'Parole e aspetto',
+  // Pieces used everywhere
+  'Other actions: {what}': 'Altre azioni: {what}', 'Other actions': 'Altre azioni', 'Nothing to show yet': 'Ancora niente da mostrare',
+  'As soon as there is something, it shows up here by itself.': 'Appena c’è qualcosa, compare qui da solo.', 'Try with fewer words, or with others.': 'Prova con meno parole, o con altre.',
+  'What you ask and what is answered stays here, to be found again.': 'Quello che chiedi e le risposte restano qui, per ritrovarle.',
+  'With a key a script or another program uses ISL in your name, without your password.': 'Con una chiave uno script o un altro programma usa ISL a tuo nome, senza la tua password.',
 };

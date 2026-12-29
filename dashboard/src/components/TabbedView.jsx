@@ -1,6 +1,7 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
-import { Count, Spinner } from './ui.jsx';
+import { Arriving } from './Skeletons.jsx';
+import { Count } from './ui.jsx';
 import Icon from './Icon.jsx';
 
 /**
@@ -91,12 +92,13 @@ export default function TabbedView({ tabs, active, onTabChange, label }) {
       </div>
 
       <div
+        key={tab?.id} // a new page comes in, it does not take the place of the old one word by word
         role="tabpanel"
         id={`panel-${tab?.id}`}
         aria-labelledby={`tab-${tab?.id}`}
         // Focusable so a keyboard user landing here from the tablist has somewhere to be.
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-auto p-4 sm:p-5"
+        className="min-h-0 flex-1 animate-fadeIn overflow-auto p-4 sm:p-5"
       >
         {/* A boundary per panel, keyed by tab. App's boundary is keyed by page, so without this one
             a crash in a single tab would take the tablist with it and leave no way to switch away
@@ -109,9 +111,9 @@ export default function TabbedView({ tabs, active, onTabChange, label }) {
           * arrow key did nothing. Keeping the fallback here means only the panel is ever replaced.
           */}
         <ErrorBoundary key={tab?.id}>
-          <Suspense fallback={<div className="grid h-full place-items-center py-8 text-slate-500"><Spinner /></div>}>
+          <Arriving shape={tab?.shape}>
             <TabPanel render={tab?.render} />
-          </Suspense>
+          </Arriving>
         </ErrorBoundary>
       </div>
     </div>

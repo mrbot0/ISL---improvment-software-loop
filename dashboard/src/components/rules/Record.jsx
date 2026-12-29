@@ -68,7 +68,7 @@ function Trail({ toast, canWrite }) {
       {chain?.unchainedLegacy > 0 && <p className="text-note text-slate-500">{tr('{n} older entries were written before this protection existed: nothing can be said about them.', { n: chain.unchainedLegacy })}</p>}
       <Resource {...res} isEmpty={() => false}>
         {() => (
-          <Table id="record" name={tr('What was done, and by whom')} maxHeight="24rem" rows={res.rows} more={res.more} empty={<Empty icon="report" title={tr('Nothing recorded yet')} />} columns={[
+          <Table id="record" name={tr('What was done, and by whom')} maxHeight="24rem" rows={res.rows} more={res.more} empty={<Empty icon="report" title={tr('Nothing recorded yet')} hint={tr('What somebody changes is written here, with who did it and when.')} />} columns={[
             { key: 'when', label: tr('When'), filter: 'date', value: (e) => new Date(e.ts), render: (e) => dateTime(e.ts), className: 'whitespace-nowrap tabular-nums' },
             { key: 'what', label: tr('What'), filter: 'text', value: (e) => e.action },
             { key: 'who', label: tr('Who'), filter: 'text', value: (e) => e.actor, className: 'break-words' },
