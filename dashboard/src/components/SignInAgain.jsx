@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { t as tr } from '../i18n.js';
-import { onSignInAgain, signInAgain } from '../signInAgain.js';
+import { onSignInAgain, signInAgain, stillThem } from '../signInAgain.js';
 import { letGo } from '../unsaved.js';
 import { useAsked } from './Asks.jsx';
 import Dialog from './Dialog.jsx';
@@ -21,8 +21,7 @@ export default function SignInAgain({ user, onEnter, onLeave }) {
   if (!asked) return null;
   const soon = !!asked.what?.soon;
   const back = (said) => {
-    // Somebody else at the same computer: nothing of what is on this page is theirs.
-    if (said.user.id !== user.id) { letGo(); location.reload(); return; }
+    if (!stillThem(user.id, said.user.id)) return;
     onEnter(said);
     close(true);
   };

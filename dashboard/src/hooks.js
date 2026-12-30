@@ -6,6 +6,7 @@ import { forgetPrefs, openPrefs, takePrefs, usePref } from './prefs.js';
 import { turnOffPush } from './push.js';
 import { leaving, letGo } from './unsaved.js';
 import { lookingAs, stopLooking } from './lookingAs.js';
+import { stillThem } from './signInAgain.js';
 
 /**
  * Authentication gate. Resolves the current user from the session cookie on
@@ -16,8 +17,10 @@ export function useAuth() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
   const [endsAt, setEndsAt] = useState(null); // when the session ends by itself
-  /** Who is in, as the server said it, from the page to sign in or from a box over this one. */
-  const enter = useCallback(({ user: who, endsIn }) => { setUser(who); setEndsAt(endsIn == null ? null : Date.now() + endsIn); }, []);
+  const shown = useRef(null);
+  shown.current = user?.id;
+  /** Who is in, as the server said it: from the page to sign in, from a box over this one, or asked again meanwhile. */
+  const enter = useCallback(({ user: who, endsIn }) => { if (!stillThem(shown.current, who.id)) return; setUser(who); setEndsAt(endsIn == null ? null : Date.now() + endsIn); }, []);
 
   const refresh = useCallback(async () => {
     try {

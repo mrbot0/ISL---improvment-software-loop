@@ -4,7 +4,7 @@ import { axe } from 'vitest-axe';
 import { useState } from 'react';
 import { api } from './api.js';
 import { changesIn, formOf, read } from './formReading.js';
-import { invalidateResource } from './hooks.js';
+import { invalidateResource, useAuth } from './hooks.js';
 import { provide, setLocale } from './i18n.js';
 import { lookAs, lookingAs, stopLooking } from './lookingAs.js';
 import { signInAgain } from './signInAgain.js';
@@ -247,6 +247,28 @@ describe('a session that ends', () => {
     fireEvent.click(button('Leave, and lose what is not saved'));
     await waitFor(() => expect(back).toBe(false));
     expect(leave).toHaveBeenCalled();
+  });
+
+  it('starts the page over for somebody else, from the box and when who is in is asked again', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', Object.assign(Object.create(null), { hash: '', pathname: '/', search: '', origin: 'http://localhost', reload }));
+    const other = { id: 'u2', name: 'Bob', email: 'bob@example.test' };
+    let who = user;
+    network = () => said(200, { user: who, endsIn: 60_000 });
+    let auth;
+    const Page = () => { auth = useAuth(); return <><p>{auth.user?.name}</p><SignInAgain user={auth.user ?? user} onEnter={auth.enter} onLeave={vi.fn()} /></>; };
+    render(<Page />);
+    await screen.findByText('Ann');
+    await act(() => auth.lookAgain());
+    expect(reload).not.toHaveBeenCalled();
+    who = other; // from another tab
+    await act(() => auth.lookAgain());
+    expect([reload.mock.calls.length, screen.queryByText('Bob')]).toEqual([1, null]);
+    let back = 'waiting';
+    act(() => { signInAgain().then((r) => { back = r; }); });
+    fireEvent.change(await screen.findByLabelText('Your password'), { target: { value: 'word' } });
+    await act(async () => { fireEvent.click(button('Go on')); });
+    expect([reload.mock.calls.length, back, screen.queryByText('Bob')]).toEqual([2, 'waiting', null]); // what Ann had asked is not asked again as Bob
   });
 
   it('through the company, a small window signs in and this page goes on by itself', async () => {
