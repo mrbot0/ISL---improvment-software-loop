@@ -17,10 +17,14 @@ export function useAuth() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
   const [endsAt, setEndsAt] = useState(null); // when the session ends by itself
-  const shown = useRef(null);
-  shown.current = user?.id;
+  const last = useRef(null); // also after they have left: what was read for them is still here
+  if (user) last.current = user.id;
   /** Who is in, as the server said it: from the page to sign in, from a box over this one, or asked again meanwhile. */
-  const enter = useCallback(({ user: who, endsIn }) => { if (!stillThem(shown.current, who.id)) return; setUser(who); setEndsAt(endsIn == null ? null : Date.now() + endsIn); }, []);
+  const enter = useCallback(({ user: who, endsIn }) => {
+    if (!stillThem(last.current, who.id)) { setUser(null); return; }
+    setUser(who);
+    setEndsAt(endsIn == null ? null : Date.now() + endsIn);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {

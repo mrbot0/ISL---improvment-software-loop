@@ -263,12 +263,14 @@ describe('a session that ends', () => {
     expect(reload).not.toHaveBeenCalled();
     who = other; // from another tab
     await act(() => auth.lookAgain());
-    expect([reload.mock.calls.length, screen.queryByText('Bob')]).toEqual([1, null]);
+    expect([reload.mock.calls.length, screen.queryByText('Bob'), screen.queryByText('Ann')]).toEqual([1, null, null]);
+    await act(() => auth.login('bob@example.test', 'word')); // after Ann has gone: what was read for her is still in the page
+    expect([reload.mock.calls.length, screen.queryByText('Bob')]).toEqual([2, null]);
     let back = 'waiting';
     act(() => { signInAgain().then((r) => { back = r; }); });
     fireEvent.change(await screen.findByLabelText('Your password'), { target: { value: 'word' } });
     await act(async () => { fireEvent.click(button('Go on')); });
-    expect([reload.mock.calls.length, back, screen.queryByText('Bob')]).toEqual([2, 'waiting', null]); // what Ann had asked is not asked again as Bob
+    expect([reload.mock.calls.length, back, screen.queryByText('Bob')]).toEqual([3, 'waiting', null]); // what Ann had asked is not asked again as Bob
   });
 
   it('through the company, a small window signs in and this page goes on by itself', async () => {
