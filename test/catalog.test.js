@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { findBrowser, openBrowser } from '../src/core/browser.js';
-import { buildCatalogue, changes, look, report } from '../tools/catalog.mjs';
+import { buildCatalogue, look } from '../tools/catalog.mjs';
+import { changes, report } from '../tools/pictures.mjs';
 import { tempDir } from './tempDir.js';
 
 /** The catalogue of the components, in a real browser: every state can be read, and a change of look is seen. */

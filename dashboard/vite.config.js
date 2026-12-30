@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
+import { wordsInPieces } from './wordsInPieces.js';
 
 const API = process.env.AGENTS_API || 'http://localhost:7878';
 
@@ -15,8 +17,10 @@ const ownOrigin = (proxy) => {
   proxy.on('proxyReqWs', rewrite);
 };
 
+const src = fileURLToPath(new URL('./src', import.meta.url));
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [wordsInPieces({ src, languages: { it: `${src}/italian.js` } }), react()],
   server: {
     port: 5273,
     proxy: {

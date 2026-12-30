@@ -39,6 +39,7 @@ import SignInAgain from './components/SignInAgain.jsx';
 import Asks from './components/Asks.jsx';
 import Banners from './components/Banners.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
+import { opened, start as startReports } from './browserReports.js';
 import { applyDashboardConfig } from './nav.js';
 import { pageOf } from './pages.js';
 import { placesOf, usePlace } from './places.js';
@@ -167,6 +168,9 @@ function Dashboard({ user, theming, endsAt, onLook, onLogout, onUnauthorized }) 
 
   // The notifications of the system: a press on one opens its page, and a browser that rang for somebody else stops.
   useEffect(() => onPushLink(go), [go]);
+  // What breaks or keeps somebody waiting here, for who looks after ISL.
+  useEffect(() => startReports(api.tellReports), [user.id]);
+  useEffect(() => { if (wanted) opened(wanted); }, [wanted, user.id]);
   useEffect(() => { turnOffPush({ keepMine: true }).catch(() => { /* it is tried again the next time */ }); }, [user.id]);
 
   // The administrator's landing page, only for someone who arrived without a link to somewhere else.

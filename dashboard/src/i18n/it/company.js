@@ -203,4 +203,16 @@ export default {
   'Where the numbers come from': 'Da dove vengono i numeri', 'Vulnerabilities': 'Vulnerabilità',
   'Where a panel is about one project, it is {name}.': 'Dove un riquadro parla di un solo progetto, è {name}.',
   'Activity': 'Attività',
+  // In the browsers of who uses ISL
+  'In the browsers of who uses ISL': 'Nei browser di chi usa ISL', 'Something broke': 'Si è rotto qualcosa', 'The page took long to open': 'La pagina ci ha messo molto ad aprirsi',
+  'An answer took long': 'Una risposta ci ha messo molto', 'The page stood still': 'La pagina è rimasta ferma', 'not collected': 'non si raccoglie',
+  'nothing went wrong': 'niente è andato storto', '1 page error': '1 errore di pagina', '{n} page errors': '{n} errori di pagina',
+  'no errors, but somebody waited': 'nessun errore, ma qualcuno ha aspettato', 'Stop collecting': 'Smetti di raccogliere', 'Collect them': 'Raccogli',
+  'The pages say it by themselves: what broke, where, and how long somebody waited. What was written there and who it was are left out. It is kept for {n} days.': 'Lo dicono le pagine da sole: che cosa si è rotto, dove, e quanto si è aspettato. Che cosa c’era scritto e chi era restano fuori. Si tiene per {n} giorni.',
+  'Put away': 'Metti via', 'Put away: if it happens again it comes back.': 'Messo via: se succede di nuovo ritorna.',
+  'Put away: those that happen again come back.': 'Messi via: quelli che succedono di nuovo ritornano.', 'Longest wait': 'Attesa più lunga', 'First time': 'Prima volta',
+  'Last time': 'Ultima volta', 'Browsers': 'Browser', 'another one': 'un altro',
+  'If this address is also in “Speed of the server”, it is the server that takes long. Otherwise it is the network between it and that person.': 'Se questo indirizzo è anche in «Velocità del server», è il server che ci mette molto. Altrimenti è la rete tra il server e quella persona.',
+  'It counts from the click until there is something to read: the files of the page, the network and the answers of the server.': 'Si conta dal clic fino a quando c’è qualcosa da leggere: i file della pagina, la rete e le risposte del server.',
+  'For this long the page did not answer to a click or to a key. A very long list, or a computer that was busy with something else.': 'Per questo tempo la pagina non ha risposto né ai clic né ai tasti. Una lista molto lunga, o un computer occupato con altro.',
 };

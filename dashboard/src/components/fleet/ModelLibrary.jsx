@@ -9,6 +9,7 @@ import { Ago, Empty, Spinner } from '../ui.jsx';
 import { sameModel } from './modelWords.js';
 import UseModel, { WORK } from './UseModel.jsx';
 import { t as tr } from '../../i18n.js';
+import { say } from '../../serverText.js';
 
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round((n || 0) / 1e6)} MB`);
 const refreshModels = () => ['models-installed', 'models', 'model-pulls', 'model-assignments'].forEach(invalidateResource);
@@ -81,7 +82,7 @@ export default function ModelLibrary({ events, toast }) {
         <Resource {...installed} rows={3}>
           {(d) => {
             const models = (d.detected?.models || []).filter((m) => m.chat !== false && !m.embedding).sort((a, b) => (b.paramsB ?? 0) - (a.paramsB ?? 0));
-            if (!models.length) return <Empty icon="model" title={tr('No model to talk to')} hint={provider?.ok === false ? provider.error : tr('Download one below, or check that Ollama is running.')} />;
+            if (!models.length) return <Empty icon="model" title={tr('No model to talk to')} hint={provider?.ok === false ? say(provider.error) : tr('Download one below, or check that Ollama is running.')} />;
             return (
               <ul className="divide-y divide-ink-800 border-t border-ink-800">
                 {models.map((m) => {
@@ -175,7 +176,7 @@ function Pulls({ active = [], recent = [], onStop }) {
         <li key={`${p.model}-${p.finishedAt}`} className="flex flex-wrap items-baseline gap-x-2 text-slate-400">
           <span className={p.ok ? 'text-good' : 'text-bad'}><Icon name={p.ok ? 'check' : 'x'} /></span>
           <span className="break-all font-mono text-slate-300">{p.model}</span>
-          <span>{p.ok ? tr('downloaded') : p.error}</span>
+          <span>{p.ok ? tr('downloaded') : say(p.error)}</span>
           <span className="text-slate-500"><Ago ts={p.finishedAt} /></span>
         </li>
       ))}

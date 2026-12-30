@@ -8,11 +8,14 @@ import { lookingAs, saysAsWho, stopLooking } from './lookingAs.js';
 import { sending } from './unsaved.js';
 import { keep } from './failures.js';
 import { refused } from './fieldErrors.js';
-import { t as tr } from './i18n.js';
+import { timed } from './browserReports.js';
+import { serverSays, t as tr } from './i18n.js';
 
 const json = async (res) => {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    // Who is not in yet has nothing to be told: the words of the server are many, and this answer is the one of every first visit.
+    if (body.error !== 'Not authenticated') await serverSays().catch(() => {});
     const err = new Error(say(body.error || body.reason) || `HTTP ${res.status}`);
     err.raw = body.error; // as the server wrote it, for the code that has to recognise it
     err.status = res.status;
@@ -35,7 +38,7 @@ const json = async (res) => {
 };
 
 /** What the browser says when nobody answers is in its own words, and different in each. */
-const ask = (url, options) => fetch(url, options).catch((e) => { throw e.name === 'AbortError' ? e : keep(Object.assign(new Error(tr('ISL does not answer')), { unreachable: true, cause: e })); });
+const ask = (url, options) => timed(url, options, () => fetch(url, options)).catch((e) => { throw e.name === 'AbortError' ? e : keep(Object.assign(new Error(tr('ISL does not answer')), { unreachable: true, cause: e })); });
 
 /** The project the page is showing: a click on its rows is about that one, whatever was opened meanwhile. */
 let shown = null;
@@ -370,6 +373,11 @@ export const api = {
   revokeUserSessions: (id) => post(`/api/admin/users/${id}/revoke-sessions`),
   adminSystem: () => get('/api/admin/system'),
   slowRequests: () => get('/api/admin/slow-requests'),
+  /** Apart from the others: it is the page that speaks and not the person, so it asks nobody to sign in, and it arrives also while the page closes. */
+  tellReports: (reports, leaving) => fetch('/api/browser-reports', { method: 'POST', keepalive: leaving, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reports }) }).then((r) => (r.ok ? r.json() : null)),
+  browserReports: () => get('/api/admin/browser-reports'),
+  wantReports: (on) => put('/api/admin/browser-reports', { on }),
+  forgetReports: (ids) => post('/api/admin/browser-reports/forget', { ids }),
 
   // Copies of the databases, and how long things are kept
   backups: () => get('/api/admin/backups'),

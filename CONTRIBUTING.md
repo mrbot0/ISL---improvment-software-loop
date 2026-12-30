@@ -89,7 +89,7 @@ cd dashboard && npx vitest run  # dashboard — vitest + testing-library
 npm run test:all                # both
 npm run check:routes            # does every endpoint the dashboard calls exist on the server?
 npm run catalog --prefix dashboard   # every shared component in every state, on its own page
-npm run check:look -- --against origin/main   # which of those states look different from another commit
+npm run check:look -- --against origin/main   # which components and which pages look different from another commit
 ```
 
 Some tests open a **real browser**: the Edge, Chrome or Chromium of the machine, without a window and
@@ -112,8 +112,12 @@ Dates are only written by `dashboard/src/dates.js`, and `dates.test.js` fails on
 the shared files has to be there, or `dashboard/src/catalog.test.jsx` fails; `test/catalog.test.js`
 measures every state in the browser. No reference picture is kept in the repository, because two
 machines draw letters in two ways: `check:look` builds the catalogue of the other commit and yours,
-photographs both on the same machine and writes a page with before, after and difference. On a pull
-request the same page is attached to the workflow as `what-looks-different`.
+photographs both on the same machine and writes a page with before, after and difference. It does the
+same with **every page**, on a desk in the light and in the dark and on a phone: it starts the whole ISL
+of both commits over a copy of the same data, with the clock of the browser standing still, so what differs is
+what somebody changed. `--only pages` or `--only pieces` does half of it. On a pull request the report is
+attached to the workflow as `what-looks-different`: a difference is only shown, and a page that is
+empty, breaks or never stops loading fails the check.
 
 `npm run check:routes` reports in two directions. `MISSING`: the dashboard calls a route the server
 does not serve — always a defect, and an insidious one, because the client's error path renders an

@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import { reportError } from '../browserReports.js';
 import { isStaleChunkError, reloadForNewBuild } from '../lazyView.js';
 import { t as tr } from '../i18n.js';
 import { CopyCode } from './Failure.jsx';
@@ -26,6 +27,7 @@ export class ErrorBoundary extends Component {
   componentDidCatch(error, info) {
     // eslint-disable-next-line no-console
     console.error('A view crashed and was contained by the error boundary:', error, info?.componentStack);
+    reportError(error, info?.componentStack);
     // Recover without making the operator read a stack trace about a build they did not know changed.
     // Guarded against looping: if the fresh page fails the same way, the error is shown instead.
     if (isStaleChunkError(error)) reloadForNewBuild();

@@ -2049,7 +2049,9 @@ it; written again in other words, it comes back. It is not an email: nobody is c
 **More languages.** An administrator adds one in *Administration → Languages*: a model translates it, or a file brings
 it in. What is missing stays in English.
 
-**Languages.** The English sentence is the key; Italian lives in `src/i18n/it/`, one file per area.
+**Languages.** The English sentence is the key; Italian lives in `src/i18n/it/`, one file per area. What is served is cut otherwise: the
+build finds which sentences each page says and sends them together with that page (`dashboard/wordsInPieces.js`), so that whoever only signs in
+does not download those of sixty pages. Nobody has to say which page needs what.
 `untranslated.test.js` parses every component and fails on a sentence that does not go through `t()` or has no
 Italian. The server writes English too, and its sentences are translated where they are shown: `serverText.js` finds
 the one that matches in `i18n/it/server.js`, `serverErrors.js` and `serverReasons.js`, whatever was filled in. `serverText.test.js` reads the
@@ -2305,6 +2307,12 @@ tab, and that whatever it calls by its name is on the pages with that very name,
 told only to who can open it. Whoever has just arrived is not told: to them everything is new. To add an entry, write it at the top of
 `news.js` with the day as its `id`, and its Italian in `i18n/it/help.js`.
 
+**What goes wrong in the browser** — an error nobody caught, a page that took more than four seconds to open, an answer that kept somebody
+waiting as long, a page that stood still: the pages say it by themselves (`browserReports.js`), together, every ten seconds and when they are
+left. *Status* shows them to who looks after ISL, with how many times and to how many people. What was written on the page is not
+sent; the words of an error can quote a piece of it, so what is between quotes is taken out, with keys, addresses of email and whatever follows
+the `?` of an address. In place of who it was there is a mark, made with a key of this ISL, only to count people. They are kept for 30 days, and can be turned off.
+
 **`OnboardingTour`** — **checks reality instead of tracking progress**: each step asks the API whether
 it is already done, so someone who set everything up before ever seeing it gets a completed checklist,
 not a tutorial for work they finished. Who runs the fleet gets the steps of the project, who looks after ISL those of the company
@@ -2510,6 +2518,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `history` | 1 | what was changed in the agents, the rules and the projects, before and after |
 | `boards` | 4 | the dashboards one may see, new, change, delete |
 | `look` | 5 | the name, the logos and the colours of the company, its page to sign in on, and which ISL this is |
+| `browser-reports` | 4 | what broke or was slow in the browsers: the pages tell it, who looks after ISL reads it, puts it away, turns it off |
 | `company-notices` | 5 | the messages of the company to everybody: the ones of now, all of them, write, change, take away |
 | `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
 | `skills` | 7 | what the agents can open: the list, one text, write, change, delete, look into a folder, bring in |
@@ -2708,7 +2717,7 @@ src/
                  signIn · passwords · loginGuard · secondFactor · totp · secretBox · securityHeaders
                  backups · restore · retention · archive · housekeeping · routes/authRoutes · routes/peopleRoutes · routes/dataRoutes
                  groups · sso (OpenID Connect) · jwt · scim · network · passwordRules · personalData · routes/companyRoutes
-                 routes/managerRoutes · compression · slowRequests
+                 routes/managerRoutes · compression · slowRequests · browserReports · routes/browserReportRoutes
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
                  projectsOverview · apiDescription · prometheus · look · companyNotices · lookAs (as a role sees it) · routes/{openRoutes,trackerRoutes,deviceRoutes,lookRoutes}
                  editors · changeFiles · vscodeExtension · zip · routes/editorRoutes
@@ -2752,6 +2761,8 @@ dashboard/src/
 dashboard/tailwind.config.js   the few names views may use: seven sizes, four status colours and the greys, eight colours
                           for categories. design-system.test.js refuses anything else, and measures every contrast
 dashboard/catalog/        every shared component in every state, on one page
+dashboard/wordsInPieces.js     the Italian, cut where the pages are cut
+tools/look.mjs            how every component and every page looks, beside another commit: catalog.mjs · pages.mjs · pictures.mjs
 dashboard/public/sw.js    the notifications that arrive with the page closed
 editors/vscode/           the extension for Visual Studio Code: extension.js, and what it is made of in lib/
 

@@ -453,6 +453,8 @@ export const HELP = {
         'It is written beside it. Without a model server no agent works; without a container engine the tests run on this machine.'],
       ['Should I allow only isolated runs?',
         'Yes, if you do not trust the code being improved: its tests run with your permissions otherwise.'],
+      ['A colleague says that ISL is slow. Where do I look?',
+        'Under “In the browsers of who uses ISL”: which page, how long and how many people. If the same address is also in “Speed of the server”, it is the server.'],
     ],
     words: [], see: ['reliability', 'logs', 'settings'],
   },
