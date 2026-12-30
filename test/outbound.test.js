@@ -15,7 +15,7 @@ openProjectDb(path.join(tempDir('outbound'), 'project.db'));
 const serve = async (answer) => {
   const seen = [];
   const server = http.createServer((req, res) => { let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => { seen.push({ url: req.url, headers: req.headers, body }); answer(req, res); }); });
-  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', r); });
   return { seen, host: `127.0.0.1:${server.address().port}`, close: () => server.close() };
 };
 

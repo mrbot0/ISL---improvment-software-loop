@@ -37,7 +37,7 @@ before(async () => {
   app.use(express.json(), (req, _res, next) => { req.user = user; next(); });
   const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => res.status(e.status || 500).json({ error: e.message }));
   mountManagerRoutes(app, { wrap, managers: () => managers, setManagerEnabled, refresh: () => {} });
-  server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
+  server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); s.keepAliveTimeout = 0; });
   server.keepAliveTimeout = 0; // on a busy machine a connection could be closed right while it is used again
   base = `http://127.0.0.1:${server.address().port}/api`;
 });

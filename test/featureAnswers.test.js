@@ -27,7 +27,7 @@ const app = express();
 app.use(express.json());
 mountFeatureRoutes(app, {});
 let server, base;
-before(async () => { server = app.listen(0, '127.0.0.1'); await new Promise((r) => { server.once('listening', r); }); base = `http://127.0.0.1:${server.address().port}`; });
+before(async () => { server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0; await new Promise((r) => { server.once('listening', r); }); base = `http://127.0.0.1:${server.address().port}`; });
 after(() => { server.close(); closeProjectDb(); try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* the next run empties it */ } });
 const post = async (url, body) => { const r = await fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
 

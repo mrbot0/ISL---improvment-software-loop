@@ -38,7 +38,7 @@ const app = express();
 app.use(rejectForeignOrigin, express.json(), attachUser, requireSession, enforceAccess);
 mountPlatformRoutes(app, {});
 let server, base;
-before(async () => { server = app.listen(0, '127.0.0.1'); await new Promise((r) => { server.once('listening', r); }); base = `http://127.0.0.1:${server.address().port}`; });
+before(async () => { server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0; await new Promise((r) => { server.once('listening', r); }); base = `http://127.0.0.1:${server.address().port}`; });
 after(() => { server.close(); closeProjectDb(); try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* the next run empties it */ } });
 
 let count = 0;

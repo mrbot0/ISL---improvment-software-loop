@@ -55,7 +55,7 @@ before(async () => {
   const app = express();
   app.use(express.json(), (req, _res, next) => { req.user = { id: 'a', email: 'a@example.test', role: 'admin' }; next(); });
   mountManagerRoutes(app, { wrap: (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => res.status(e.status || 500).json({ error: e.message })), managers: () => managers, setManagerEnabled, refresh: () => {} });
-  server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
+  server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); s.keepAliveTimeout = 0; });
   server.keepAliveTimeout = 0;
   base = `http://127.0.0.1:${server.address().port}/api`;
 });

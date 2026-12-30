@@ -23,7 +23,7 @@ const service = http.createServer((req, res) => {
   const parts = [];
   req.on('data', (d) => parts.push(d)).on('end', () => { got.push({ url: req.url, headers: req.headers, body: Buffer.concat(parts) }); res.writeHead(typeof answers === 'function' ? answers() : answers).end(); });
 });
-await new Promise((r) => { service.listen(0, '127.0.0.1', r); });
+await new Promise((r) => { service.keepAliveTimeout = 0; service.listen(0, '127.0.0.1', r); });
 const at = `127.0.0.1:${service.address().port}`;
 setInsideHosts([at]);
 const theirs = pushServices.accepts;

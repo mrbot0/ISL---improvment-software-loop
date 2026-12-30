@@ -28,7 +28,7 @@ before(async () => {
   app.use(express.static(dist));
   app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   server = http.createServer(app);
-  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', r); });
   base = server.address().port;
 });
 after(() => { server.closeAllConnections(); server.close(); });

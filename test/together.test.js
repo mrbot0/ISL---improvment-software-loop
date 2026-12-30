@@ -34,7 +34,7 @@ before(async () => {
   setActiveProjectConfig(resolveProjectConfig(shop));
   fs.mkdirSync(path.dirname(placeOf(shop.id)), { recursive: true });
   openProjectDb(placeOf(shop.id)); // where ISL looks for it when somebody asks to be forgotten
-  server = app.listen(0, '127.0.0.1');
+  server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0;
   await new Promise((r) => { server.once('listening', r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
