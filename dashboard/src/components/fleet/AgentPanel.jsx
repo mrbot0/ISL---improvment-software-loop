@@ -3,6 +3,10 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { AgentState } from '../AgentCard.jsx';
+import AlsoHere from '../AlsoHere.jsx';
+import { HistoryList } from '../ChangeHistory.jsx';
+import { Thread } from '../Comments.jsx';
+import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { ago } from '../ui.jsx';
@@ -39,7 +43,9 @@ export default function AgentPanel({ steps, agent, isRunning, isQueued, thought,
         <div className="min-w-0 flex-1">
           <h2 className="text-lead font-semibold text-white">{agent.name}</h2>
           {row && <p className="text-body text-slate-500">{tr('Looked after by {manager}', { manager: row.manager })}</p>}
+          <AlsoHere about={`agent:${agent.id}`} />
         </div>
+        <CopyLink to={`fleet?agent=${encodeURIComponent(agent.id)}`} />
         {steps}
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>
@@ -115,6 +121,9 @@ export default function AgentPanel({ steps, agent, isRunning, isQueued, thought,
           <Instructions agent={agent} onUpdate={onUpdate} toast={toast} />
           <WhatItReads agent={agent} />
         </Part>
+
+        <Part title={tr('What was changed')}><HistoryList about={`agent:${agent.id}`} /></Part>
+        <Part title={tr('Comments')}><Thread about={`agent:${agent.id}`} /></Part>
         {onRemove && (
           <Part title={agent.custom?.plugin ? tr('Where it comes from') : tr('This agent was added here')}>
             {agent.custom?.plugin?.ours && <Quiet>{tr('It was written for ISL, and comes with it.')}</Quiet>}

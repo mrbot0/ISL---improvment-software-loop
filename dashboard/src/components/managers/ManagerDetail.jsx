@@ -5,6 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Overlay from '../fleet/Overlay.jsx';
 import { useAgents } from '../fleet/useAgents.js';
 import { Resource } from '../Resource.jsx';
+import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
 import { ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
@@ -23,6 +24,7 @@ export default function ManagerDetail({ steps, name, onClose }) {
     <Overlay side wide label={name} onClose={onClose}>
       <header className="flex items-center gap-3 border-b border-ink-800 px-4 py-3">
         <h2 className="flex-1 text-lead font-semibold text-white">{name}</h2>
+        <CopyLink to={`managers?manager=${encodeURIComponent(name)}`} />
         {steps}
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>

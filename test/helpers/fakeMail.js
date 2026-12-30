@@ -27,7 +27,7 @@ export async function startFakeMail({ offers = [], cert = null, refuse = null } 
     });
   };
   const server = net.createServer((s) => { serve(s, false); s.write('220 fake\r\n'); });
-  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', r); });
   return { ...got, got, port: server.address().port, close: () => server.close() };
 }
 /** The text of a message, as a person reads it. */

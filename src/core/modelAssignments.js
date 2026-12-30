@@ -275,6 +275,14 @@ export function reviewAssignments(manager, { memoryBytes = os.totalmem() } = {})
 export const pinModel = (agent, model, { by = 'operator' } = {}) => chooseModels({ agents: [agent], way: model ? 'fixed' : 'manager', models: model ? [model] : [], by });
 
 export const WAYS = Object.freeze(['manager', 'among', 'fixed']);
+/** What people decided about the models, and not what the managers picked: read once for all the agents. */
+export function choicesFor() {
+  const { pins, allowed, auto, duels } = read();
+  return {
+    of: (agent) => ({ way: pins[agent] ? 'fixed' : allowed[agent]?.length ? 'among' : 'manager', models: pins[agent] ? [pins[agent]] : allowed[agent] ?? [] }),
+    all: { managersChoose: auto, twoOnTrial: duels },
+  };
+}
 /**
  * A person says which models some agents may use: `manager` every one there is, `among` only the ones named, and their
  * manager picks between those; `fixed` always the same one. All the agents or none: half a choice is hard to notice.

@@ -20,7 +20,7 @@ openProjectDb(path.join(tempDir('connect'), 'project.db'));
 const listen = async (t, answer = () => 200) => {
   const seen = [];
   const server = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { seen.push({ url: req.url, headers: req.headers, body: JSON.parse(b) }); res.statusCode = answer(seen.length); res.end(); }); });
-  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', r); });
   const host = `127.0.0.1:${server.address().port}`;
   setInsideHosts([host]);
   t.after(() => { server.close(); for (const h of listWebhooks()) removeWebhook(h.id); });

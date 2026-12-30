@@ -51,7 +51,7 @@ async function wire(url) {
     const b = net.connect({ host, port }); open.add(a); open.add(b);
     for (const [x, y] of [[a, b], [b, a]]) { x.pipe(y); x.on('error', () => y.destroy()); x.on('close', () => { y.destroy(); open.delete(x); }); }
   });
-  await new Promise((r) => { door.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { door.keepAliveTimeout = 0; door.listen(0, '127.0.0.1', r); });
   doors.push(door);
   const through = new URL(url); through.hostname = '127.0.0.1'; through.port = String(door.address().port);
   return { url: through, cut() { cut = true; for (const s of open) s.destroy(); }, mend() { cut = false; } };

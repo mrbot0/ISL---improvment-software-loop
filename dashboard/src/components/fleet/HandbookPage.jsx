@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
+import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { ago } from '../ui.jsx';
@@ -20,6 +21,7 @@ export default function HandbookPage({ steps, page, section, nameOf, onClose }) 
           <p>{page.about}</p>
           <p className="mt-1 text-note text-slate-500">{howUsed(page.used, nameOf)}</p>
         </div>
+        <CopyLink to={`handbook?page=${encodeURIComponent(page.id)}`} />
         {steps}
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>

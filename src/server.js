@@ -98,7 +98,8 @@ import { survey } from './iteration/surveyor.js';
 import { baselineStatus, deployStatus, promoteToMain } from './iteration/promote.js';
 import { checkBakeWindows } from './deploy/dora.js';
 import { isolationStatus, setIsolationRequired, setVerificationImage } from './sandbox/container.js';
-import { collectInbox } from './platform/inbox.js';
+import { keepHistory } from './platform/changeHistory.js';
+import { followPresence } from './platform/presence.js';
 import { runtimeController } from './runtime/controller.js';
 import { checkSchemaIntegrity, findSchemaFiles, parsePrismaModels } from './runtime/schemaAgent.js';
 import { restartService, rebuildService, serviceLogs, startService, stopService } from './runtime/compose.js';
@@ -155,6 +156,7 @@ app.use(requireFreshPassword);
 app.use(rejectOtherProject);
 app.use(refuseNoTeam);
 app.use(throughTheVault);
+app.use(keepHistory);
 
 // Managers are created at boot (below); this holder lets the project-switch route
 // re-prime them without a forward reference.
@@ -213,9 +215,6 @@ app.get('/api/health', wrap(async (req, res) => {
     isolation: isolationStatus(),
   });
 }));
-
-// What is waiting for a person, gathered from every page that has something to decide.
-app.get('/api/inbox', wrap((_req, res) => ok(res, collectInbox())));
 
 /* Where the tests of the project run: which image, and whether running outside a container is allowed. */
 app.put('/api/isolation', wrap((req, res) => {
@@ -851,7 +850,7 @@ const httpServer = http.createServer(app);
 // request that has just arrived, and whoever pressed a button is told that ISL does not answer.
 httpServer.keepAliveTimeout = 75_000;
 httpServer.headersTimeout = 80_000;
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 }); // a page only says which thing it has open
 /** What Express would say of a request that is not one of its own, by the same rule about proxies: where it comes from, and if it came over https. */
 const asExpress = (req) => Object.create(express.request, { app: { value: app }, headers: { value: req.headers }, socket: { value: req.socket }, connection: { value: req.socket } });
 httpServer.on('upgrade', (req, socket, head) => {
@@ -890,6 +889,7 @@ wss.on('connection', (ws, req) => {
   const missed = asked.has('after') ? missedSince(asked.get('boot'), asked.get('after')) : null;
   ws.send(JSON.stringify({ type: 'hello', ts: Date.now(), state: can(ACTIVE_PROJECT_ID, ws.user, 'project.read') ? controller.state() : null, boot, seq: lastSeq() - (missed?.length ?? 0), missed: missed?.length ?? null }));
   missed?.forEach((event) => tell(ws, event));
+  followPresence(ws, () => wss.clients);
 });
 
 const tell = (ws, event) => {

@@ -20,7 +20,7 @@ app.use(express.json(), attachUser, requireSession, enforceAccess);
 mountPlatformRoutes(app, {});
 let server, base, shop, boss;
 before(async () => {
-  server = app.listen(0, '127.0.0.1');
+  server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0;
   await new Promise((r) => { server.once('listening', r); });
   base = `http://127.0.0.1:${server.address().port}`;
   shop = createProject({ name: 'Shop', codePath: tempDir('shop') });

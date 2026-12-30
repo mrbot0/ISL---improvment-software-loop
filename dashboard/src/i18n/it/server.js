@@ -1072,4 +1072,8 @@ export default {
   'Databases that could not be encrypted yet: {0}': 'Database che non si sono ancora potuti cifrare: {0}',
   '{model} is not installed: {other} works in its place': '{model} non è installato: al suo posto lavora {other}',
   '{model} is not installed: the code is searched by words': '{model} non è installato: il codice si cerca per parole',
+  // More than one person at the same work
+  '{0} asks to open a page': '{0} chiede di aprire una pagina', '{0} gave you something to look after': '{0} ti ha affidato una cosa',
+  '{0} named you in a comment': '{0} ti ha chiamato in un commento', 'You can open the page you asked for': 'Puoi aprire la pagina che avevi chiesto',
+  'Your request to open a page was refused': 'La tua richiesta di aprire una pagina è stata rifiutata',
 };

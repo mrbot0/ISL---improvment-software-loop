@@ -97,7 +97,7 @@ test('an objective can be linked to any area of the project', async () => {
   app.use(express.json());
   mountFeatureRoutes(app);
   const server = http.createServer(app);
-  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  await new Promise((ok) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', ok); });
   try {
     const url = `http://127.0.0.1:${server.address().port}/api/goal`;
     const post = async (body) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();

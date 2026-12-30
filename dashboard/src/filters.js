@@ -27,7 +27,8 @@ export function onAddress(f) {
   return () => { readers.delete(f); if (!readers.size) window.removeEventListener('hashchange', tell); };
 }
 
-const write = (name, text) => {
+/** Puts something in the address, or takes it out with null. */
+export const putInAddress = (name, text) => {
   const { path, query } = parts();
   if (text === null) query.delete(name); else query.set(name, text);
   const q = query.toString();
@@ -49,7 +50,7 @@ export function useFilter(name, initial = '', longest = 200) {
   now.current = value;
   const home = useRef(page(parts().path));
 
-  const show = useCallback((v) => write(name, v === initial ? null : typeof v === 'boolean' ? (v ? '1' : '0') : String(v)), [name, initial]);
+  const show = useCallback((v) => putInAddress(name, v === initial ? null : typeof v === 'boolean' ? (v ? '1' : '0') : String(v)), [name, initial]);
   const set = useCallback((next) => {
     const v = typeof next === 'function' ? next(now.current) : next;
     now.current = v;

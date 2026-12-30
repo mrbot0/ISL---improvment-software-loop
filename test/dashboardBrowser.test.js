@@ -64,9 +64,9 @@ function watchRefusals() {
     return answer;
   };
 }
-async function visitor({ language = 'en', role = 'admin', rights, inProject, lands = 'nav', ...options } = {}) {
+async function visitor({ name = 'Visitor', language = 'en', role = 'admin', rights, inProject, lands = 'nav', ...options } = {}) {
   const who = { email: `visitor${++people}@example.test`, password: randomBytes(12).toString('hex') };
-  const made = await fetch(`${server.base}/api/admin/users`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.base, cookie: server.cookie }, body: JSON.stringify({ ...who, name: 'Visitor', role, rights }) });
+  const made = await fetch(`${server.base}/api/admin/users`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.base, cookie: server.cookie }, body: JSON.stringify({ ...who, name, role, rights }) });
   assert.ok(made.ok, `an account for a visitor: ${made.status}`);
   if (inProject) await asAdmin('PUT', `/api/admin/users/${(await made.json()).id}/roles/${await projectId()}`, { role: inProject });
   const page = await browser.page({ allow: (u) => u.host === new URL(server.base).host, ...options });
@@ -245,6 +245,48 @@ test('a dashboard is shared with everybody, fills the monitor of a wall, and its
   assert.deepEqual(left, { seen: 0, scrolls: 0 });
   assert.deepEqual(page.errors, []);
   await page.close();
+});
+
+test('two people on the same run see each other, talk about it, and one opens to the other a page that was closed', { skip }, async () => {
+  const press = (page, words, inside = 'body') => page.evaluate((w, where) => [...document.querySelector(where).querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(w)).click(), words, inside);
+  const reads = (page, words, inside = 'body') => page.until((w, where) => [...document.querySelectorAll(where)].some((e) => e.textContent.includes(w)), { ms: 20_000, args: [words, inside] });
+  const { id: passing } = await asAdmin('POST', '/api/admin/roles', { name: 'Passer-by', capabilities: ['project.read'] });
+  const [ann, bob] = await Promise.all([visitor({ name: 'Ann' }), visitor({ name: 'Bob Marsh', role: 'user', inProject: passing, width: 390, height: 844, touch: true })]);
+  const run = await ann.evaluate(async () => (await (await fetch('/api/iterations')).json())[0].id);
+  for (const page of [ann, bob]) await page.evaluate((id) => { location.hash = `#/iterations/${id}`; }, run);
+  await Promise.all([reads(ann, 'Bob Marsh is looking at this too', '[role=status]'), reads(bob, 'Ann is looking at this too', '[role=status]')]);
+
+  // A name is offered after an @, and taken with the keyboard.
+  await press(ann, 'Comments', 'main');
+  await ann.until(() => !!document.querySelector('main textarea'));
+  await ann.evaluate(() => document.querySelector('main textarea').focus());
+  await ann.type('Is this the price of last year? @bo');
+  await ann.until(() => document.querySelector('[role=listbox] [role=option]')?.textContent === 'Bob Marsh');
+  await ann.key('Enter');
+  await ann.type('can you look');
+  await press(ann, 'Send', 'main');
+  await reads(bob, '@Bob Marsh can you look', 'main li'); // without loading the page again
+  assert.deepEqual((await bob.evaluate(measurePage, { phone: true })).problems.map(tell), []);
+  await bob.evaluate(() => { location.hash = '#/notifications'; });
+  await reads(bob, 'Ann named you in a comment');
+
+  // A page that a role does not open is asked for, and opens by itself.
+  await bob.evaluate(() => { location.hash = '#/explorer'; });
+  await reads(bob, 'Your role in this project does not open this page.', 'main');
+  await press(bob, 'Ask to open it', 'main');
+  await bob.until(() => !!document.querySelector('main form'));
+  await press(bob, 'Send the request', 'main');
+  await reads(bob, 'Whoever can say yes has your request', 'main');
+  await ann.evaluate(() => { location.hash = '#/inbox'; });
+  await reads(ann, 'Bob Marsh asks to open a page', 'main');
+  await press(ann, 'Answer it: Bob Marsh', 'main');
+  await ann.until(() => !!document.querySelector('[role=dialog] input[type=radio]'));
+  await ann.evaluate(() => document.querySelector('[role=dialog] input[type=radio]').click()); // the first is the one that allows least
+  await press(ann, 'Give this role', '[role=dialog]');
+  await bob.until(() => !document.querySelector('main').textContent.includes('Your role in this project') && !document.querySelector('main .skeleton'), { ms: 20_000 });
+  assert.equal(await ann.evaluate(() => document.querySelector('main').textContent.includes('Bob Marsh asks')), false);
+  assert.deepEqual([ann.errors, bob.errors], [[], []]);
+  await Promise.all([ann.close(), bob.close()]);
 });
 
 test('a closed project does not show itself to who has no role in it', { skip }, async () => {

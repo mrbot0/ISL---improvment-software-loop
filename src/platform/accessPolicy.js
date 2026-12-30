@@ -21,7 +21,12 @@ const RULES = [
   // Their own account, and requests that are POST only because they carry a body.
   [/^\/api\/(auth|preferences|notifications)(\/|$)/, SELF],
   // Which panels stand beside which: what is in them is asked for apart, with the rights of whoever looks.
-  [/^\/api\/boards(\/|$)/, SELF],
+  [/^\/api\/(boards|team-views)(\/|$)/, SELF],
+  // Asking for a role is for who has not got it, and who answers is asked for the right to give that one.
+  [/^\/api\/access-requests(\/|$)/, SELF],
+  // Whoever sees the project can say something about it, and put off what waits for them.
+  [/^\/api\/(comments(\/[^/]+)?|inbox\/later)$/, 'project.read'],
+  [/^\/api\/inbox\/give$/, 'project.read'], // the route asks for more, by what is given
   // Works only with the token given to whoever made the change, so it asks for nothing that change did not.
   [/^\/api\/undo\/[^/]+$/, SELF],
   [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|attestations\/verify|eval\/compare)$/, 'project.read'],
@@ -74,7 +79,7 @@ const RULES = [
 ];
 
 /** Reads about the person and about ISL, not about a project. */
-const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'boards', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'openapi\\.json', 'editor/vscode\\.vsix', 'vault'].join('|') + ')$');
+const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'boards', 'team-views', 'access-requests', 'history', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'openapi\\.json', 'editor/vscode\\.vsix', 'vault'].join('|') + ')$');
 const THE_RECORD = /^\/api\/governance\/(audit(\/.*)?|egress\/ledger)$/;
 const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|controls)(\/.*)?$/;
 /**
@@ -83,7 +88,7 @@ const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|control
  */
 const RECORD_READS = new RegExp('^/api/(' + [
   'projects/active', 'notifications', 'state', 'control(/.*)?',
-  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'copied-code', 'change-budget', 'mutation-check', 'attacks', 'auto-promote', 'review-queue', 'inbox',
+  'governance(/(?!injections).*)?', 'autonomy', 'coverage-gate', 'scope-gate', 'copied-code', 'change-budget', 'mutation-check', 'attacks', 'auto-promote', 'review-queue', 'inbox(/people)?', 'comments(/counts)?',
   'agents', 'calibration', 'handbook(/.*)?', 'writing-language', 'managers(/.*)?', 'models(/.*)?', 'toolchain', 'schedule', 'scope', 'goal', 'kpi', 'metrics(/prometheus)?', 'impact', 'project-map', 'dependency-graph', 'decisions',
   'iterations(/\\d+)?', 'similar-changes', 'runs(/problems)?', 'plans', 'proposals', 'backlog(/.*)?', 'summary/commits', 'digest', 'changelog', 'report',
   'compliance', 'bestpractices', 'dependencies(/remediate)?', 'coverage(/measured)?', 'structural', 'debt', 'flaky', 'health-index', 'timeline', 'reliability', 'regression/.*',
@@ -163,7 +168,7 @@ const CLOSED_TO_YOU = 'this project is open only to who was given a role in it';
  * now is them. Who may do what, the way back to an old copy of the data, and taking copies away ask for the password
  * again when it was last typed more than a quarter of an hour ago. So does connecting an editor, which stays connected.
  */
-const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders|company-rules|approved-models|limits|forwarding)(\/|$)/, /^\/api\/governance\/(roles|signing)(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/auth\/editor$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/];
+const WEIGHTY = [/^\/api\/admin\/(users|roles|groups|security|sso|scim|project-folders|company-rules|approved-models|limits|forwarding)(\/|$)/, /^\/api\/governance\/(roles|signing)(\/|$)/, /^\/api\/projects\/[^/]+\/closed$/, /^\/api\/auth\/editor$/, /^\/api\/admin\/backups\/(?!settings$)[^/]+(\/restore)?$/, /^\/api\/access-requests\/[^/]+\/answer$/];
 export const asksForPassword = (method, path) => !isRead(method) && WEIGHTY.some((re) => re.test(normalPath(path)));
 
 export function requireFreshPassword(req, res, next) {
@@ -221,7 +226,7 @@ export function eventFor(user, event) {
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
 /** What is not about a project: the account, the people, the projects themselves, the models of this computer, and stopping. */
-const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|boards|notifications\/devices|projects|languages|look)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
+const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|boards|team-views|notifications\/devices|projects|languages|look)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
 
 /** The page says which project it was showing. If another one was opened meanwhile, the click was not about this one. */
 export function rejectOtherProject(req, res, next) {

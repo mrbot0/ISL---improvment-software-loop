@@ -5,6 +5,7 @@ import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
+import { placeOf } from '../inbox/place.js';
 import { Panel, num } from './parts.jsx';
 import { Pill } from '../ui.jsx';
 
@@ -13,7 +14,7 @@ const LEVEL = { urgent: ['urgent', 'bad'], soon: ['soon', 'warn'], whenever: ['w
 /** Second question: does it need me? The three most urgent things, and the way to the rest. */
 export default function NeedsYou({ onNavigate }) {
   const res = useResource('inbox', api.inbox, { interval: SAFETY_NET_MS });
-  const items = res.data?.items || [];
+  const items = (res.data?.items || []).filter((i) => !i.later);
   const missing = res.data?.unavailable || [];
   const rest = items.length - 3;
   return (
@@ -29,7 +30,7 @@ export default function NeedsYou({ onNavigate }) {
               const [label, accent] = LEVEL[item.level] || LEVEL.whenever;
               return (
                 <li key={item.id}>
-                  <button type="button" onClick={() => onNavigate?.(item.to || 'inbox')} className="flex w-full items-start gap-3 py-2 text-left text-body text-slate-300 hover:text-white">
+                  <button type="button" onClick={() => onNavigate?.(item.kind === 'access' ? 'inbox' : placeOf(item))} className="flex w-full items-start gap-3 py-2 text-left text-body text-slate-300 hover:text-white">
                     <Pill tone={accent} className="mt-0.5 shrink-0">{tr(label)}</Pill>
                     <span className="line-clamp-2 min-w-0 flex-1 break-words">{item.key ? tr(item.key, item.vars) : say(item.title)}</span>
                     <span className="mt-0.5 shrink-0 text-slate-500"><Icon name="chevron-right" /></span>

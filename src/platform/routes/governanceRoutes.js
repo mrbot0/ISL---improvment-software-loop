@@ -3,6 +3,7 @@ import {
   getProtectedPaths, setProtectedPaths, protectedPathsSaved, protectedViolations,
   scanRepoSecrets,
 } from '../../core/governance.js';
+import { normalPath } from '../accessPolicy.js';
 import { companyRules } from '../../core/companyRules.js';
 import { allLimits, limitsOf, limitsIn, withUse } from '../../core/spendingLimits.js';
 import { masker } from '../../core/mask.js';
@@ -79,7 +80,8 @@ const ONLY_ASKS = /\/(check|seal|preview|simulate)$/;
 
 /** A rule that changes is announced: the other open pages show it, and what was worked out with the old one is dropped. */
 export function announceRuleChanges(req, res, next) {
-  if (req.method !== 'GET' && RULE_ADDRESS.test(req.path) && !ONLY_ASKS.test(req.path)) {
+  const at = normalPath(req.path);
+  if (req.method !== 'GET' && RULE_ADDRESS.test(at) && !ONLY_ASKS.test(at)) {
     // Before the answer leaves: whoever made the change asks again as soon as it arrives.
     const send = res.json.bind(res);
     res.json = (body) => { if (res.statusCode < 400) emit('config.changed', { what: 'rules' }); return send(body); };

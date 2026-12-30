@@ -12,16 +12,22 @@ export const KIND = {
   compliance: { label: 'Best practices', icon: 'clipboard', view: 'compliance' },
   context: { label: 'Context', icon: 'book', view: 'context' },
   deploy: { label: 'Cloud', icon: 'cloud', view: 'cloud' },
+  comment: { label: 'Comments', icon: 'chat', view: 'inbox' },
+  inbox: { label: 'Given to you', icon: 'users', view: 'inbox' },
+  access: { label: 'Access', icon: 'lock', view: 'inbox' },
 };
 const SUBJECT = { iteration: 'iterations' };
 
 /**
  * The tab where something can be done about it. The server writes a tab ("review", "#context") or a
- * subject with its number ("iteration:206"); without a link the kind decides.
+ * subject with its number ("iteration:206"), or a tab with one of its things ("backlog?entry=12"); without a link the
+ * kind decides.
  */
 export function targetOf(n) {
-  const [link, number] = String(n.link || '').trim().replace(/^#\/?/, '').split(':');
+  const [path, thing] = String(n.link || '').trim().replace(/^#\/?/, '').split('?');
+  const [link, number] = path.split(':');
   const id = SUBJECT[link] || link;
+  if (MERGED_ROUTES[id] && thing) return `${id}?${thing}`;
   if (MERGED_ROUTES[id]) return id === 'iterations' && /^\d+$/.test(number || '') ? `${id}/${number}` : id;
   return KIND[n.kind]?.view || null;
 }

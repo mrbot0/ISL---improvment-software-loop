@@ -3,6 +3,7 @@ import { AGENT_META, Churn, Empty, Spinner, ago } from './ui.jsx';
 import Icon from './Icon.jsx';
 import Chips from './runs/Chips.jsx';
 import DecideTogether from './DecideTogether.jsx';
+import Said, { useCommentCounts } from './Said.jsx';
 import { useReviewKeys } from './runs/reviewKeys.js';
 import { PROPOSAL_STATUS, SEVERITY, Tag } from './runs/pills.jsx';
 import { t as tr } from '../i18n.js';
@@ -20,6 +21,7 @@ const byUrgency = (a, b) => (b.status === 'verified') - (a.status === 'verified'
 
 export default function ProposalList({ proposals = [], counts, tab: wanted, onTab, loading = false, onOpen, selectedId, after }) {
   const [own, setOwn] = useState('review');
+  const said = useCommentCounts('proposal');
   const tab = wanted ?? own;
   const group = GROUPS.find((g) => g.id === tab);
   const inGroup = (g) => proposals.filter((p) => g.holds.includes(p.status));
@@ -69,7 +71,7 @@ export default function ProposalList({ proposals = [], counts, tab: wanted, onTa
                       <Tag of={SEVERITY} is={p.severity} />
                       {p.status !== 'idea' && <Churn additions={p.additions ?? 0} deletions={p.deletions ?? 0} />}
                       {p.status !== 'idea' && p.paths?.[0] && <code className="min-w-0 truncate font-mono text-note text-slate-500">{p.paths[0]}</code>}
-                      <span className="ml-auto shrink-0 text-note text-slate-500">{ago(p.createdAt)}</span>
+                      <span className="ml-auto flex shrink-0 items-center gap-2 text-note text-slate-500"><Said n={said[p.id]} />{ago(p.createdAt)}</span>
                     </span>
                   </span>
                 </button>

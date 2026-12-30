@@ -36,7 +36,7 @@ initCoreSchema();
 const app = express();
 app.use(express.json());
 mountFeatureRoutes(app);
-const server = app.listen(0, '127.0.0.1');
+const server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0;
 server.keepAliveTimeout = 0; // the git commands below block this process for seconds, and an idle connection would be cut
 await new Promise((r) => { server.once('listening', r); });
 const call = async (url, method = 'GET') => {

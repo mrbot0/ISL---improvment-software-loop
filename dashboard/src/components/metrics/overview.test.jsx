@@ -73,7 +73,7 @@ describe('does it need me', () => {
     expect(screen.queryByText('Problem 4')).toBeNull();
     fireEvent.click(screen.getByText('Problem 1'));
     fireEvent.click(screen.getByRole('button', { name: /See all 5/ }));
-    expect(go.mock.calls).toEqual([['runs'], ['inbox']]);
+    expect(go.mock.calls).toEqual([['iterations/1'], ['inbox']]); // the very run, not the list of them
   });
 
   it('does not promise that nothing is waiting when part of the list is missing', async () => {

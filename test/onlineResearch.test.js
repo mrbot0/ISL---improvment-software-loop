@@ -53,12 +53,12 @@ let user = { id: 'admin', email: 'a@example.test', role: 'admin' };
 let server, engine, base;
 before(async () => {
   engine = http.createServer((_req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ results: [{ title: 'Inside', content: 'x', url: 'http://127.0.0.1:1/secret' }] })); });
-  await new Promise((ok) => { engine.listen(0, '127.0.0.1', ok); });
+  await new Promise((ok) => { engine.keepAliveTimeout = 0; engine.listen(0, '127.0.0.1', ok); });
   process.env.ISL_SEARXNG_URL = `http://127.0.0.1:${engine.address().port}`;
   const app = express();
   app.use(express.json(), (req, _res, next) => { req.user = user; next(); });
   mountResearchRoutes(app, { wrap: (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => res.status(e.status || 500).json({ error: e.message })) });
-  server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
+  server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); s.keepAliveTimeout = 0; });
   server.keepAliveTimeout = 0;
   base = `http://127.0.0.1:${server.address().port}/api/research`;
 });

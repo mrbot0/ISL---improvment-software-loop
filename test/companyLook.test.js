@@ -23,7 +23,7 @@ const put = async (body, as = boss) => { const r = await call('PUT', '/api/look'
 const picture = (type, bytes) => `data:${type};base64,${Buffer.from(bytes).toString('base64')}`;
 const SVG = '<?xml version="1.0"?><!-- made by hand --><svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
 
-before(async () => { server = app.listen(0, '127.0.0.1'); await new Promise((r) => { server.once('listening', r); }); base = `http://127.0.0.1:${server.address().port}`; });
+before(async () => { server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0; await new Promise((r) => { server.once('listening', r); }); base = `http://127.0.0.1:${server.address().port}`; });
 after(() => { server.close(); server.closeAllConnections(); });
 
 test('it starts as ISL, everybody reads it and only who administers changes it', async () => {

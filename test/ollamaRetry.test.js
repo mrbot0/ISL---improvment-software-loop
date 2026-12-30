@@ -41,7 +41,7 @@ before(async () => {
     res.write(line({ message: { content: 'answer' }, done: true, prompt_eval_count: 11, eval_count: 22 }));
     res.end();
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise((r) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', r); });
   port = server.address().port;
 
   // The host is read from the environment when config loads, so it must be set before the import.

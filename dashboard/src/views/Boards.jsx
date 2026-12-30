@@ -12,10 +12,11 @@ import { Resource } from '../components/Resource.jsx';
 import { useAction } from '../components/rules/hooks.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import { PageHeader, Pill } from '../components/ui.jsx';
+import { copyLink } from '../components/CopyLink.jsx';
+import { NOBODY_ELSE } from '../components/ShareWith.jsx';
 import { useFilter } from '../filters.js';
 import { t as tr } from '../i18n.js';
 
-const NOBODY = { everyone: false, roles: [], groups: [] };
 
 /**
  * The dashboards one has put together, and the ones that others share. Which one is open is in the address, so it can be
@@ -65,7 +66,8 @@ export default function Boards({ context, online, toast }) {
                 <button type="button" className="btn-ghost" onClick={() => { setWanted(board.id); setWall(true); }}><Icon name="screen" /> {tr('Full screen')}</button>
                 <More of={board.name} actions={[
                   board.mayChange && { label: tr('Change the dashboard'), icon: 'edit', onClick: () => setEditing(board) },
-                  { label: tr('Make a copy of my own'), icon: 'copy', onClick: () => setEditing({ name: tr('{name}, copy', { name: board.name }), panels: board.panels, shared: NOBODY }) },
+                  { label: tr('Make a copy of my own'), icon: 'copy', onClick: () => setEditing({ name: tr('{name}, copy', { name: board.name }), panels: board.panels, shared: NOBODY_ELSE }) },
+                  { label: tr('Copy the link'), icon: 'link', onClick: () => copyLink(`boards?board=${board.id}`, toast) },
                   board.mayChange && { label: tr('Delete'), icon: 'trash', danger: true, disabled: busy, onClick: remove },
                 ]} />
               </div>

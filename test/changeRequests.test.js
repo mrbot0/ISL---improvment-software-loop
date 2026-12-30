@@ -275,7 +275,7 @@ test('who may only connect tools cannot switch off the register that holds the r
   let user = { id: 1, role: 'viewer', email: 'bo@example.test' };
   app.use(express.json(), (req, _, next) => { req.user = user; next(); });
   mountTrackerRoutes(app, { wrap: (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((err) => res.status(err.status ?? 400).json({ error: err.message })) });
-  const server = app.listen(0, '127.0.0.1');
+  const server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0;
   await new Promise((r) => { server.once('listening', r); });
   const call = async (method, id = '', body = {}) => (await fetch(`http://127.0.0.1:${server.address().port}/api/governance/trackers${id}`, { method, headers: { 'content-type': 'application/json' }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) })).status;
   try {

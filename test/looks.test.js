@@ -45,7 +45,7 @@ const kinds = (l) => l.problems.map((p) => p.kind).sort();
 test('a page reaches itself and nothing else, not even another program of this machine', { skip: none }, async () => {
   let visits = 0;
   const other = http.createServer((_q, r) => { visits++; r.end('secret'); });
-  await new Promise((r) => { other.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { other.keepAliveTimeout = 0; other.listen(0, '127.0.0.1', r); });
   other.unref(); // when something here fails, the file still ends
   const at = `127.0.0.1:${other.address().port}`;
   fs.writeFileSync(path.join(path.dirname(repo), 'secret.txt'), 'out of the folder');
@@ -57,7 +57,7 @@ test('a page reaches itself and nothing else, not even another program of this m
   assert.equal(why, null);
   // The gate alone, without the rules sent with the page: what the page starts is held too.
   const bare = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(q.url === '/' ? `<p>x</p><script>window.open('http://${at}/w'); new Worker(URL.createObjectURL(new Blob(["fetch('http://${at}/k', { mode: 'no-cors' }).catch(() => {})"])));</script>` : ''); });
-  await new Promise((r) => { bare.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { bare.keepAliveTimeout = 0; bare.listen(0, '127.0.0.1', r); });
   bare.unref();
   const browser = await openBrowser();
   const tab = await browser.page({ allow: (u) => u.port === String(bare.address().port) });

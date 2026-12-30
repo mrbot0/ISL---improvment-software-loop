@@ -44,7 +44,7 @@ before(async () => {
   const app = express();
   app.use(express.json(), (req, _res, next) => { req.user = user; next(); });
   mountSkillRoutes(app, { wrap: (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => res.status(e.status || 500).json({ error: e.message })) });
-  await new Promise((ok) => { server = app.listen(0, '127.0.0.1', ok); });
+  await new Promise((ok) => { server = app.listen(0, '127.0.0.1', ok); server.keepAliveTimeout = 0; });
   base = `http://127.0.0.1:${server.address().port}/api/skills`;
 });
 after(async () => { server.close(); await model.close(); closeProjectDb(); });

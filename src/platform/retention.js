@@ -5,6 +5,7 @@ import { PROJECT_STEPS, versionOf } from '../migrations.js';
 import { openDatabase } from '../sqlite.js';
 import { sealToFile } from './archive.js';
 import { listBackups } from './backups.js';
+import { trimHistory } from './changeHistory.js';
 import { audit, getPlatformSetting, pdb, sealEgressSegment, setPlatformSetting } from './platformDb.js';
 import { listProjects } from './projects.js';
 import { placeOf } from './restore.js';
@@ -105,6 +106,7 @@ export function cleanUp({ now = Date.now(), by = 'system', busy = false } = {}) 
     } finally { own?.close(); }
   }
   try {
+    rows += trimHistory();
     if (has(pdb, 'model_usage')) rows += trim(pdb, 'model_usage', '1', 200_000, settings.recordDays, now);
     const last = settings.callDays && pdb.prepare('SELECT MAX(id) AS id FROM egress_ledger WHERE ts < ?').get(now - settings.callDays * DAY).id;
     if (last) {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, connectEvents, showing } from './api.js';
 import { startFrom, tell } from './live.js';
+import { othersAre } from './looking.js';
 import { mergeFlowEvents } from './components/runs/flowEvents.js';
 
 const MAX_EVENTS = 500;
@@ -76,12 +77,15 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
     let wasOffline = false;
     const onStatus = (status) => {
       setWsStatus(status);
+      if (status !== 'online') othersAre(null); // nobody knows any more
       // On (re)connect, pull a fresh snapshot: while the socket was down we missed
       // every event, so the cached view is stale until we resync once.
       if (status === 'online' && wasOffline) refetch();
       wasOffline = status !== 'online';
     };
     return connectEvents((evt) => {
+      if (evt.type === 'presence') return othersAre(evt);
+
       /**
        * CURRENT-RUN STATE, tracked here rather than derived from the event log.
        *
@@ -134,6 +138,7 @@ export function useDashboardStore({ onUnauthorized, onEvent } = {}) {
         evt.type.startsWith('iteration.') ||
         evt.type.startsWith('deploy.') ||
         evt.type === 'agent.finished' ||
+        evt.type === 'notice.added' ||
         evt.type === 'config.changed'
       ) {
         refetchSoon();

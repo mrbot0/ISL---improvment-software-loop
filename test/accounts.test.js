@@ -14,7 +14,7 @@ app.use(express.json(), attachUser, requireSession, enforceAccess);
 mountPlatformRoutes(app, {});
 
 let server, base;
-before(async () => { server = app.listen(0, '127.0.0.1'); await new Promise((r) => { server.once('listening', r); }); base = `http://127.0.0.1:${server.address().port}`; });
+before(async () => { server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0; await new Promise((r) => { server.once('listening', r); }); base = `http://127.0.0.1:${server.address().port}`; });
 after(() => server.close());
 
 const secret = () => randomBytes(9).toString('hex');

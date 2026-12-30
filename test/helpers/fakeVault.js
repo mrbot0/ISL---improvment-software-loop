@@ -48,7 +48,7 @@ export async function fakeVault(holds = {}) {
     }
     return json(res, 404, {});
   });
-  await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
+  await new Promise((done) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', done); });
   v.address = `http://127.0.0.1:${server.address().port}`;
   v.close = () => new Promise((done) => { server.closeAllConnections(); server.close(done); });
   return v;

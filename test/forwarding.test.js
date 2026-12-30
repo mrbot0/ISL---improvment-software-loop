@@ -24,11 +24,11 @@ const web = http.createServer((req, res) => {
   const parts = [];
   req.on('data', (c) => parts.push(c)).on('end', () => { const seen = { url: req.url, headers: req.headers, body: Buffer.concat(parts).toString() }; got.push(seen); const [status, text] = answer(seen); res.writeHead(status, { 'content-type': 'application/json' }); res.end(text); });
 });
-await new Promise((r) => { web.listen(0, '127.0.0.1', r); });
+await new Promise((r) => { web.keepAliveTimeout = 0; web.listen(0, '127.0.0.1', r); });
 const at = `http://127.0.0.1:${web.address().port}`;
 const lines = [];
 const wire = net.createServer((s) => { const parts = []; s.on('data', (c) => parts.push(c)).on('end', () => { let rest = Buffer.concat(parts); while (rest.length) { const gap = rest.indexOf(32); const n = Number(rest.subarray(0, gap)); lines.push(rest.subarray(gap + 1, gap + 1 + n).toString()); rest = rest.subarray(gap + 1 + n); } }).on('error', () => {}); });
-await new Promise((r) => { wire.listen(0, '127.0.0.1', r); });
+await new Promise((r) => { wire.keepAliveTimeout = 0; wire.listen(0, '127.0.0.1', r); });
 after(() => { web.close(); web.closeAllConnections(); wire.close(); closeProjectDb(); });
 beforeEach(() => { for (const d of listForwarding()) removeForwarding(d.id, 'boss'); got.length = 0; lines.length = 0; answer = () => [200, '{}']; });
 const bodies = () => got.map((g) => JSON.parse(g.body));

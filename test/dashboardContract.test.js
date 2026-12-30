@@ -84,10 +84,10 @@ test('every address the dashboard calls is one the server answers', () => {
 });
 
 test('the answers the dashboard is tested with are the ones the server sends', { skip }, async () => {
-  const NEED_A_RUN = ['iteration', 'compareConfigs', 'conversation']; // a run, or an evaluation set: an empty project has neither
+  const NEED_A_RUN = ['iteration', 'compareConfigs', 'conversation', 'inboxPeople']; // a run, an evaluation set or something that waits: an empty project has none
   const ARGUMENTS = {
     validatePath: [project], refactorPlan: ['src/index.js'], fileRead: ['src/index.js'], fileDiff: ['src/index.js'], filesTree: [''], filesSearch: ['index'], browseFolders: [''],
-    agentPrompts: ['quality'], agentInstructions: ['quality'], conversations: [{ iteration: 1 }],
+    agentPrompts: ['quality'], comments: ['agent:quality'], commentCounts: ['run'], history: ['rules'], agentInstructions: ['quality'], conversations: [{ iteration: 1 }],
     similarChanges: ['add'], contractDiff: ['HEAD'], dbTables: ['platform'], dbRows: ['platform', 'users'], simulatePolicy: [API_SHAPES.policy.policy], digest: [{ days: 1 }],
     blastRadius: ['src/index.js'], compareModels: [{ days: 30 }], managersHistory: [{ days: 30 }],
     manager: ['Quality'], askManager: ['Quality', 'which_check_fails'], tryThreshold: ['passRate', 80], skillText: ['tdd-cycle'], handbookPage: ['python'], searchHandbook: ['asyncio'], setHandbook: [{ inFront: 'much' }], connectEditor: [{ challenge: 'x'.repeat(43), name: 'desk' }],

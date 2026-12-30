@@ -13,6 +13,7 @@ import { useAction, useRights } from '../components/rules/hooks.js';
 import Chips from '../components/runs/Chips.jsx';
 import { Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { useOpened } from '../opened.js';
 import { say } from '../serverText.js';
 
 /** What the agents can open while they work: all the skills there are, who has each one, and the ones written here. */
@@ -21,7 +22,7 @@ export default function Skills({ isAdmin, toast }) {
   const { can } = useRights();
   const mayChange = can('agents.write');
   const [wanted, setWanted] = useState({ text: '', group: 'all', agent: '' });
-  const [openName, setOpenName] = useState(null);
+  const [openName, setOpenName] = useOpened('skill');
   const [doing, setDoing] = useState(null); // 'write' | 'change' | 'import'
   const [busy, act] = useAction(toast);
   const want = (p) => setWanted((w) => ({ ...w, ...p }));

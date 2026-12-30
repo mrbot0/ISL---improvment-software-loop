@@ -2,6 +2,7 @@ import { useFilter } from '../filters.js';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
+import { HistoryButton } from '../components/ChangeHistory.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import Sections from '../components/Sections.jsx';
 import CostBudget from '../components/CostBudget.jsx';
@@ -56,7 +57,9 @@ export default function Governance({ toast, user }) {
 
   return (
     <div className="page">
-      <PageHeader title={tr('Policy')} subtitle={tr('What a change must pass, who decides, and what may leave this machine.')} />
+      <PageHeader title={tr('Policy')} subtitle={tr('What a change must pass, who decides, and what may leave this machine.')}>
+        <HistoryButton about="rules" parts title={tr('What was changed in the rules')} />
+      </PageHeader>
       {cost?.state?.hardBreached && current !== 'cost' && (
         <Note tone="bad" role="alert">
           <p>{tr('The fleet is not starting new runs: the spending limit is reached.')}</p>

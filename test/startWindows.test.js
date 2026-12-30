@@ -36,14 +36,14 @@ async function start(dir, port) {
 
 async function listening(t, answer) {
   const s = http.createServer(answer);
-  await new Promise((r) => { s.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { s.keepAliveTimeout = 0; s.listen(0, '127.0.0.1', r); });
   t.after(() => { s.closeAllConnections(); s.close(); });
   return s.address().port;
 }
 
 test('ISL is started by the supervisor, and how it ended is told to who clicked', windows, async (t) => {
   const free = http.createServer();
-  await new Promise((r) => { free.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { free.keepAliveTimeout = 0; free.listen(0, '127.0.0.1', r); });
   const { port } = free.address();
   await new Promise((r) => { free.close(r); });
   const r = await start(folder(t), port);

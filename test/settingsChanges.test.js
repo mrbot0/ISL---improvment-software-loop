@@ -30,7 +30,7 @@ initCoreSchema();
 const app = express();
 app.use(express.json(), (req, _res, next) => { req.user = { id: 'a', email: 'admin@test', role: 'admin' }; next(); });
 mountFeatureRoutes(app);
-const server = app.listen(0, '127.0.0.1');
+const server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0;
 await new Promise((r) => { server.once('listening', r); });
 const call = async (method, url, body) => {
   const res = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });

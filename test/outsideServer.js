@@ -90,7 +90,7 @@ export function outside(name) {
     },
     release: () => git(['merge', '-q', '--ff-only', 'agents/auto-improve']),
   };
-  before(async () => { await new Promise((r) => { server.listen(0, '127.0.0.1', r); }); w.host = `127.0.0.1:${server.address().port}`; setInsideHosts([w.host]); });
+  before(async () => { await new Promise((r) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', r); }); w.host = `127.0.0.1:${server.address().port}`; setInsideHosts([w.host]); });
   after(() => server.close());
   return w;
 }

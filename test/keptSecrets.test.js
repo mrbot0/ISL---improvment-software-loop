@@ -21,7 +21,7 @@ const MASTER = randomBytes(20).toString('hex');
 before(async () => {
   vault = await fakeVault({ isl: { master: MASTER }, 'team/chat': { sign: 'first signing key' } });
   chat = http.createServer(async (req, res) => { let body = ''; for await (const p of req) body += p; heard.push({ at: req.url, signature: req.headers['x-isl-signature'], body }); res.end('ok'); });
-  await new Promise((done) => { chat.listen(0, '127.0.0.1', done); });
+  await new Promise((done) => { chat.keepAliveTimeout = 0; chat.listen(0, '127.0.0.1', done); });
   vault.holds['team/chat'].url = `http://127.0.0.1:${chat.address().port}/room/very-secret-room`;
   isl = await realServer(dir, smallProject(dir), { ISL_VAULT: 'hashicorp', VAULT_ADDR: vault.address, VAULT_TOKEN: 'written-token', ISL_SECRET_KEY: 'vault:isl#master' });
 });

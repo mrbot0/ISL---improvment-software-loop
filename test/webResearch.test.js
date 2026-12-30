@@ -67,7 +67,7 @@ test('the search engine of the operator comes first', async () => {
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ results: [{ title: u.searchParams.get('q'), content: 'words', url: 'https://example.com' }, { title: 'bad', content: '', url: 'javascript:alert(1)' }] }));
   });
-  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', r); });
   try {
     const env = { ISL_SEARXNG_URL: `http://127.0.0.1:${server.address().port}/s/`, ISL_BRAVE_SEARCH_KEY: 'k' };
     const list = engines(env);

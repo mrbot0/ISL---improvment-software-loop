@@ -40,7 +40,7 @@ export async function startFakeModel({ answer = () => '{}', embedding = () => [1
       }
     });
   });
-  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  await new Promise((r) => { server.keepAliveTimeout = 0; server.listen(0, '127.0.0.1', r); });
   process.env.OLLAMA_HOST = `http://127.0.0.1:${server.address().port}`;
   process.env.ISL_LLM_PROVIDER = 'ollama';
   model.close = () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); });

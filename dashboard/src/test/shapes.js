@@ -14,12 +14,18 @@ export const API_SHAPES = {
   // Every kind of entry, so each branch of the list renders.
   inbox: {
     items: [
-      { id: 'release:3', kind: 'release', level: 'urgent', key: 'Release {to} went wrong', vars: { to: 'abc1234' }, title: 'Release abc1234 went wrong', detail: 'errors doubled', at: now, to: 'deploy' },
-      { id: 'question:7', kind: 'question', level: 'soon', title: 'Which browsers must be supported?', detail: null, at: now, to: 'context' },
-      { id: 'anomaly:slow', kind: 'anomaly', level: 'whenever', title: 'the model is slow', detail: 'seen 4 times', at: now, to: 'reliability' },
+      { id: 'release:3', kind: 'release', level: 'urgent', key: 'Release {to} went wrong', vars: { to: 'abc1234' }, title: 'Release abc1234 went wrong', detail: 'errors doubled', at: now, to: 'deploy', givenBy: null, note: null, later: null, mayGive: true },
+      { id: 'question:7', kind: 'question', level: 'soon', title: 'Which browsers must be supported?', detail: null, at: now, to: 'context', givenBy: null, note: null, later: null, mayGive: true },
+      { id: 'anomaly:slow', kind: 'anomaly', level: 'whenever', title: 'the model is slow', detail: 'seen 4 times', at: now, to: 'reliability', givenBy: null, note: null, later: null, mayGive: true },
     ],
     counts: { urgent: 1, soon: 1, whenever: 1 }, unavailable: [],
   },
+  inboxPeople: { people: [{ id: 'u1', name: 'Ann' }] },
+  comments: { list: [], people: [{ id: 'u1', name: 'Ann' }] },
+  commentCounts: { counts: {} },
+  teamViews: { views: [], mayShareWith: { roles: [{ id: 'viewer', name: 'Viewer', builtIn: true }], groups: [] } },
+  accessRequests: { mine: [] },
+  history: { list: [], more: false },
   chatThreads: [],
   iterations: [
     { id: 4, status: 'rolled_back', planTitle: 'Improve y', startedAt: now, finishedAt: now, scores: { total: 51 }, filesChanged: 1 },

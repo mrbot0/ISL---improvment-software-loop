@@ -17,7 +17,7 @@ const lamp = createProject({ name: 'Lamp', codePath: folder }).id;
 const app = express();
 app.use(toTheirTeam);
 app.use((_req, res) => res.json({ here: true }));
-const server = app.listen(0, '127.0.0.1');
+const server = app.listen(0, '127.0.0.1'); server.keepAliveTimeout = 0;
 await new Promise((r) => { server.once('listening', r); });
 const ask = (url, options = {}) => fetch(`http://127.0.0.1:${server.address().port}${url}`, { ...options, headers: { 'x-isl-project': lamp, ...options.headers } });
 after(async () => { await stopTeams(); server.close(); });

@@ -3,6 +3,9 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { Resource } from '../Resource.jsx';
+import AlsoHere from '../AlsoHere.jsx';
+import Comments from '../Comments.jsx';
+import CopyLink from '../CopyLink.jsx';
 import DiffViewer from '../DiffViewer.jsx';
 import { useLineComments } from '../lineComments.js';
 import { SendComments } from '../LineComments.jsx';
@@ -52,8 +55,10 @@ export default function RunDetail({ steps, id, runs, onRestart, restarting, onOp
             : <button type="button" className="hover:text-slate-200 hover:underline" onClick={() => setReplaying(true)}>{tr('Watch it again')}</button>}
           <a href={`#/logs?run=${it.id}`} className="hover:text-slate-200 hover:underline">{tr('Its lines in the log')}</a>
           <span className="ml-auto">{ago(it.startedAt)}{it.durationMs ? ` · ${elapsed(it.durationMs)}` : ''}</span>
+          <CopyLink to={`iterations/${it.id}`} />
           {steps}
         </div>
+        <AlsoHere about={`run:${it.id}`} className="mt-1" />
         <h2 className="mt-1 text-lead font-semibold text-white">{it.planTitle || tr('Run without a plan')}</h2>
         {it.commitSha && (
           <div className="mt-1 flex flex-wrap items-center gap-2 text-body text-good">
@@ -65,6 +70,7 @@ export default function RunDetail({ steps, id, runs, onRestart, restarting, onOp
 
       {/* Everything below the header scrolls together: with only the diff scrolling, a tall panel above it could not be reached. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <Comments about={`run:${it.id}`} />
         <FailureCard it={it} onRestart={onRestart} busy={restarting} />
         <Scores scores={it.scores} rule={it.scoreRule} phases={it.phases} />
         <GateRecord gates={it.gates} detail={it.gateDetail} />

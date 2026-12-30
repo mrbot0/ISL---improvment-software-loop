@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import AskAccess from '../AskAccess.jsx';
 import Icon from '../Icon.jsx';
 import { Logo } from '../Logo.jsx';
 import { Spinner } from '../ui.jsx';
@@ -34,6 +35,7 @@ export const ClosedToYou = ({ projects, onShow, onLogout, children }) => (
           <div className="mt-2 flex flex-wrap justify-center gap-2">{projects.map((p) => <button key={p.id} type="button" className="btn-ghost" onClick={() => onShow(p.id)}>{p.name}</button>)}</div>
         </>
       )}
+      <AskAccess page="overview" need="project.read" />
       <button type="button" className="btn-primary mt-5" onClick={onLogout}>{tr('Sign out')}</button>
     </div>
     {children && <div className="mt-8">{children}</div>}
