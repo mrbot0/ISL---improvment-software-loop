@@ -1,7 +1,6 @@
-import { hasRight } from '../rights.js';
 import { requireAuth } from '../authMiddleware.js';
 import { answerRequest, askForAccess, myRequests, requestsFor } from '../accessRequests.js';
-import { COMPANY, historyOf } from '../changeHistory.js';
+import { historyOf } from '../changeHistory.js';
 import { addComment, changeComment, commentCounts, commentsOn, removeComment } from '../comments.js';
 import { giveItem, inboxOf, putOff, whoCanHave } from '../inboxCare.js';
 import { listBefore, listLimit } from '../limits.js';
@@ -31,8 +30,5 @@ export function mountTogetherRoutes(app, { wrap, projectShown }) {
   app.post('/api/access-requests', requireAuth, wrap((req, res) => res.status(201).json(askForAccess(req.user, req.body ?? {}))));
   app.post('/api/access-requests/:id/answer', requireAuth, wrap((req, res) => res.json(answerRequest(req.user, req.params.id, req.body ?? {}))));
 
-  app.get('/api/history', requireAuth, wrap((req, res) => {
-    if (req.query.about === `rules:${COMPANY}` && !hasRight(req.user, 'company.rules')) return res.status(403).json({ error: 'You need the right to change the rules of the company.' });
-    return res.json(historyOf(req.user, req.query.about, { before: listBefore(req.query.before), limit: listLimit(req.query.limit, 30) }));
-  }));
+  app.get('/api/history', requireAuth, wrap((req, res) => res.json(historyOf(req.user, req.query.about, { before: listBefore(req.query.before), limit: listLimit(req.query.limit, 30) }))));
 }

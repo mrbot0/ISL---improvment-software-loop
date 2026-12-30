@@ -87,8 +87,15 @@ test('an agent, a project and the company too; what failed or changed nothing le
   assert.ok((await call('PATCH', `/api/projects/${id}`, { description: 'Sells shoes' })).status < 300);
   assert.deepEqual((await history(`project:${id}`)).list[0].changes.map((c) => [c.what, c.to]), [['description', 'Sells shoes']]);
   assert.equal((await call('GET', '/api/history?about=rules:company', null, other.cookie)).status, 403);
+  // Written as a list it was not the same to who checked, and was the same to who read.
+  for (const about of ['about[]=rules:company', 'about=rules:company&about=rules:company', 'about[x]=rules:company']) assert.equal((await call('GET', `/api/history?${about}`, null, other.cookie)).status, 400, about);
   assert.ok((await call('POST', '/api/governance/egress', { webSearch: false })).status < 300);
   assert.deepEqual((await history('rules:company')).list[0].changes.map((c) => c.what), ['whatLeaves.webSearch']);
+  // The router takes these addresses too: what goes through them must not go by unseen.
+  assert.ok((await call('POST', '/api/governance/egress/', { webSearch: true })).status < 300);
+  assert.ok((await call('PATCH', '/api/agents/quality/', { enabled: true })).status < 300);
+  assert.equal((await history('rules:company')).list.length, 2);
+  assert.deepEqual((await history(about)).list[0].changes.map((c) => c.what), ['enabled']);
 });
 
 test('who has the same thing open is told of the others, by name, and of nobody when they go', async () => {
