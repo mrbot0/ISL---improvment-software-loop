@@ -11,6 +11,7 @@ import { usePref } from '../../prefs.js';
 import Filter, { Find } from './Filter.jsx';
 import { MOST } from './usePages.js';
 import { ANY, arranged, filtered, grouped, kindOf, readFilters, sorted, totalOf, worth, writeFilters } from './shape.js';
+import { dayAndHour } from '../../dates.js';
 
 const FEW = 3; // rows one reads at a glance: nothing to look for
 const NARROWEST = 64;
@@ -328,4 +329,4 @@ export default function Table({ id, name, rows = [], columns: all, rowKey = (r, 
   );
 }
 
-const show = (v) => (v == null || v === '' ? '—' : v instanceof Date ? v.toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : typeof v === 'number' ? v.toLocaleString(getLocale(), { maximumFractionDigits: 2 }) : String(v));
+const show = (v) => (v == null || v === '' ? '—' : v instanceof Date ? dayAndHour(v) : typeof v === 'number' ? v.toLocaleString(getLocale(), { maximumFractionDigits: 2 }) : String(v));

@@ -9,6 +9,7 @@ import { RunStatus } from '../components/runs/pills.jsx';
 import { runStatus } from '../components/runs/states.js';
 import { PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import Pick from '../components/Pick.jsx';
 
 const SCORES = [
   ['total', 'Score'], ['review', 'Review'], ['security', 'Security'], ['regression', 'Regression'], ['test', 'Tests'], ['workbench', 'Boot check'],
@@ -68,9 +69,7 @@ export default function Compare({ onNavigate }) {
 const Picker = ({ label, runs, value, onChange }) => (
   <label className="min-w-0 flex-1 basis-56">
     <span className="stat-label">{label}</span>
-    <select className="input mt-1 w-full" value={value ?? ''} onChange={(e) => onChange(Number(e.target.value))}>
-      {runs.map((r) => <option key={r.id} value={r.id}>#{r.id} · {runStatus(r.status)} · {r.planTitle || tr('no plan')}</option>)}
-    </select>
+    <Pick className="input mt-1 w-full" value={value ?? ''} onChange={onChange} options={runs.map((r) => ({ value: r.id, label: `#${r.id} · ${runStatus(r.status)} · ${r.planTitle || tr('no plan')}` }))} />
   </label>
 );
 

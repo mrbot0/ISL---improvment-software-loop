@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { audit, pdb } from './platformDb.js';
 import { NOBODY, checkedShare, inWords, isShared, reaches } from './sharing.js';
 import { getUser, whenSomebodyLeaves } from './users.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE DASHBOARDS PEOPLE PUT TOGETHER.
@@ -41,7 +42,7 @@ function checkedPanels(asked) {
 }
 function checkedName(asked) {
   const name = String(asked ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  if (!name) throw fail('Give the dashboard a name.');
+  if (!name) throw ofField('name', fail('Give the dashboard a name.'));
   return name;
 }
 

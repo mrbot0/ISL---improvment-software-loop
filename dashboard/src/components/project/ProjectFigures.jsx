@@ -1,6 +1,6 @@
 import { t as tr } from '../../i18n.js';
 import { TONE_TEXT, num, tone } from '../metrics/parts.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, filled } from '../ui.jsx';
 
 const ENDED = { committed: 'its change was kept', promoted: 'its change was kept', rolled_back: 'its change was undone', rejected: 'its change was refused', error: 'it broke half way', empty: 'it found nothing to change', interrupted: 'it was interrupted', running: 'it was interrupted' };
 
@@ -24,7 +24,7 @@ export default function ProjectFigures({ f }) {
       )}
       {f.runs && <Fact label={tr('In the last 7 days')}>{f.runs.total === 0 ? tr('no runs') : tr('{landed} of {total} runs kept their changes', { landed: f.runs.landed, total: f.runs.total })}</Fact>}
       <Fact label={tr('Now')}>
-        {f.working ? <span className="text-info">{tr('working')}</span> : f.last ? tr('last run {time}: {how}', { time: ago(f.last.at), how: tr(ENDED[f.last.status] || 'it ended') }) : tr('no run yet')}
+        {f.working ? <span className="text-info">{tr('working')}</span> : f.last ? filled(tr('last run {time}: {how}'), { time: <Ago ts={f.last.at} />, how: tr(ENDED[f.last.status] || 'it ended') }) : tr('no run yet')}
       </Fact>
       {f.backlog != null && <Fact label={tr('Still to do')}>{f.backlog === 1 ? tr('1 entry') : tr('{n} entries', { n: num(f.backlog) })}</Fact>}
       <Fact label={tr('Waiting for you')}>{waiting.length ? <span className="text-warn">{waiting.join(', ')}</span> : tr('nothing')}</Fact>

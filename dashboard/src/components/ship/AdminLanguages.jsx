@@ -8,7 +8,7 @@ import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
 import { useAction } from '../rules/hooks.js';
-import { CardHead, Empty, Spinner, ago } from '../ui.jsx';
+import { Ago, CardHead, Empty, Spinner } from '../ui.jsx';
 
 /** Every sentence of the dashboard, in English: the language that has all of them says which they are. */
 const sentences = () => import('../../italian.js').then(({ default: d }) => ({ pages: Object.keys(d.pages), server: Object.keys(d.server) }));
@@ -55,7 +55,7 @@ function Language({ language: l, all, total, onDone }) {
         <div className="min-w-0 flex-1 basis-60">
           <h4 className="text-lead font-medium text-slate-200">{l.name} <span className="font-mono text-note text-slate-500">{l.code}</span></h4>
           <p className="text-note text-slate-500">
-            {l.working ? tr('{n} sentences left of {total}', { n: l.working.left, total: l.working.total }) : missing ? tr('{n} sentences still in English', { n: missing }) : tr('Complete')} · {ago(l.updatedAt)}
+            {l.working ? tr('{n} sentences left of {total}', { n: l.working.left, total: l.working.total }) : missing ? tr('{n} sentences still in English', { n: missing }) : tr('Complete')} · <Ago ts={l.updatedAt} />
           </p>
         </div>
         {l.working

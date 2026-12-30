@@ -4,7 +4,7 @@ import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
-import { Empty, PageHeader, SeverityPill, Spinner, ago } from '../components/ui.jsx';
+import { Ago, Empty, PageHeader, SeverityPill, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { useAction, useRights } from '../components/rules/hooks.js';
 import { Note, Panel } from '../components/rules/parts.jsx';
@@ -80,7 +80,7 @@ function Report({ codeStats, events, toast }) {
               <Kpi flat about="rules-score" at={last?.ts} label={tr('Score')} value={score ?? '—'} accent={score == null ? 'slate' : score >= 80 ? 'good' : score >= 60 ? 'warn' : 'bad'} />
               <Kpi flat about="rules-broken" label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} accent={d.openViolations ? 'warn' : 'slate'} />
               <Kpi flat about="files-read" at={last?.ts} label={tr('Files read')} value={last?.filesChecked ?? '—'} />
-              <Kpi flat about="last-check" label={tr('Last check')} value={last?.ts ? ago(last.ts) : tr('never')} />
+              <Kpi flat about="last-check" label={tr('Last check')} value={<Ago ts={last?.ts} />} />
             </Figures>
             {languages.length > 0 ? (
               <ul className="flex flex-wrap gap-2">

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useFocusTrap } from '../useFocusTrap.js';
 import { useResource } from '../hooks.js';
 import { api } from '../api.js';
-import { AGENT_META, ago, Churn, Pill, Spinner } from './ui.jsx';
+import { AGENT_META, Ago, Churn, Pill, Spinner } from './ui.jsx';
 import AlsoHere from './AlsoHere.jsx';
 import Comments from './Comments.jsx';
 import CopyLink from './CopyLink.jsx';
@@ -74,7 +74,7 @@ function Proposal({ id, onChanged }) {
               {tr('{n}% sure', { n: p.confidence })}
             </Pill>
           )}
-          <span className="ml-auto flex items-center gap-2 text-note text-slate-500">{!isIdea && <Churn additions={p.additions ?? 0} deletions={p.deletions ?? 0} />} {ago(p.createdAt)} <CopyLink to={`proposals?proposal=${p.id}`} /></span>
+          <span className="ml-auto flex items-center gap-2 text-note text-slate-500">{!isIdea && <Churn additions={p.additions ?? 0} deletions={p.deletions ?? 0} />} <Ago ts={p.createdAt} /> <CopyLink to={`proposals?proposal=${p.id}`} /></span>
         </div>
         <AlsoHere about={`proposal:${p.id}`} className="mt-1" />
         <h2 className="mt-2 text-head font-semibold text-white">{p.title}</h2>

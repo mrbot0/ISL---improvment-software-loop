@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { Resource } from '../components/Resource.jsx';
-import { ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
+import { Ago, CardHead, dotted, Empty, filled, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import DiffViewer from '../components/DiffViewer.jsx';
 import Icon from '../components/Icon.jsx';
@@ -68,11 +68,11 @@ export default function Repair({ toast }) {
           <p className={`text-lead font-medium ${last.error || broken ? 'text-bad' : findings.some((f) => f.ok && !f.skipped) ? 'text-good' : 'text-slate-300'}`}>{last.error || last.summary}</p>
           {last.checkedAt && (
             <p className="mt-0.5 text-note text-slate-500">
-              {[
-                tr('checked {time}', { time: ago(last.checkedAt) }),
+              {dotted([
+                filled(tr('checked {time}'), { time: <Ago ts={last.checkedAt} /> }),
                 last.commit && tr('at commit {sha}', { sha: String(last.commit).slice(0, 8) }),
                 last.dirty && (last.uncommittedFiles === 1 ? tr('with 1 file not committed') : tr('with {n} files not committed', { n: last.uncommittedFiles })),
-              ].filter(Boolean).join(' · ')}
+              ])}
             </p>
           )}
         </section>

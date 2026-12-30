@@ -431,7 +431,6 @@ export default {
   Title: 'Titolo',
   'What the code must do, or must not do': 'Cosa deve fare il codice, o cosa non deve fare',
   'Why (optional)': 'Perché (facoltativo)',
-  'There is already a rule with this title for this language. Choose another title.': 'Per questo linguaggio c’è già una regola con questo titolo. Scegli un altro titolo.',
   Speed: 'Velocità',
   'Easy to maintain': 'Facilità di manutenzione',
   Style: 'Stile',
@@ -790,4 +789,7 @@ export default {
   'What is found is listed here, with where it is and what to do.': 'Quello che si trova compare qui, con il punto in cui è e che cosa fare.',
   'It is called when one of the things chosen for it happens.': 'Viene chiamato quando succede una delle cose scelte per lui.', 'Look now': 'Controlla ora', 'Switch off': 'Spegni',
   'Switch on': 'Accendi', 'What was sent': 'Che cosa è partito',
+  // Of whose clock the hours are
+  'The hour is the one of the machine where ISL runs ({zone}).': 'L’ora è quella della macchina su cui gira ISL ({zone}).',
+  'These are the hours of the machine where ISL runs: there it is {hour} ({zone}).': 'Queste sono le ore della macchina su cui gira ISL: lì sono le {hour} ({zone}).',
 };

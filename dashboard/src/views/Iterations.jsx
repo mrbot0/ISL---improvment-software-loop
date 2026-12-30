@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useFilter } from '../filters.js';
-import { addDays, dayStart, stretch } from '../components/period.js';
+import { stretch } from '../components/period.js';
 import { runsToday } from '../runsToday.js';
 import { RunEstimate } from '../runEstimate.jsx';
 import { useResource } from '../hooks.js';
@@ -19,6 +19,7 @@ import { failureText } from '../components/runs/failureWords.js';
 import { filterRuns } from '../components/runs/history.js';
 import { nFiles } from '../components/runs/words.js';
 import { t as tr } from '../i18n.js';
+import { addDays, dayStart } from '../dates.js';
 
 export { filterRuns };
 

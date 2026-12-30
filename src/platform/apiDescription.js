@@ -103,7 +103,7 @@ export function apiDescription({ version = '0.0.0' } = {}) {
     paths,
     components: {
       securitySchemes: { key: { type: 'http', scheme: 'bearer' }, session: { type: 'apiKey', in: 'cookie', name: 'isl_session' } },
-      schemas: { Refusal: { type: 'object', properties: { error: { type: 'string' } }, required: ['error'], description: 'The field error says what went wrong, in English.' } },
+      schemas: { Refusal: { type: 'object', properties: { error: { type: 'string' }, field: { type: 'string' } }, required: ['error'], description: 'error says what went wrong, in English, and field which part of the request it is about, when it is about one. The header x-isl-request has the code that is in the log of ISL beside a fault of its own.' } },
       responses: { SignIn: refusal('Sign in, or send a key that is still good.'), NotAllowed: refusal('This person, or this key, may not do it.'), Refused: refusal('It was not done. The text says why.') },
     },
   });

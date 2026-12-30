@@ -408,7 +408,7 @@ describe('other tools', () => {
 describe('the places a message goes to', () => {
   const mail = { host: '', port: 587, security: 'starttls', user: '', from: '', hasPassword: false };
   const hook = { id: 1, kind: 'slack', name: 'Team chat', url: 'https://hooks.slack.com/…', events: ['promotion'], enabled: true, settings: { language: 'it' }, waiting: 2, lastStatus: 'HTTP 503', lastAt: at };
-  const answer = { hooks: [hook], events: ['promotion', 'warning', 'digest'], kinds: [], insideHosts: [], mailReady: false, mail, digest: { every: 'never', hour: 8, weekday: 1, sent: null, listeners: 0 } };
+  const answer = { hooks: [hook], events: ['promotion', 'warning', 'digest'], kinds: [], insideHosts: [], mailReady: false, mail, digest: { every: 'never', zone: 'Europe/Rome', hour: 8, weekday: 1, sent: null, listeners: 0 } };
 
   it('is tried, switched off, corrected and shows what it was sent', async () => {
     serve({ webhooks: answer, testWebhook: { status: 'failed', answer: 'HTTP 503' }, updateWebhook: {}, languages: { languages: [] }, webhookDeliveries: { list: [{ id: 9, at, event: 'promotion', title: 'Shop: released', status: 'failed', tries: 6, answer: 'HTTP 503' }] }, resendDelivery: { status: 'sent' } });
@@ -694,11 +694,20 @@ describe('Best practices', () => {
   });
 
   it('says when a rule with that title is already there, and keeps the text', async () => {
-    serve({ addPractice: Object.assign(new Error('taken'), { status: 409 }) });
-    render(<TeamRules codeStats={stats} toast={vi.fn()} />);
+    serve({ addPractice: Object.assign(new Error('There is already a rule with this title'), { status: 409 }) });
+    const toast = vi.fn();
+    render(<TeamRules codeStats={stats} toast={toast} />);
     await fill('Ours');
-    expect(await screen.findByRole('alert')).toHaveTextContent('There is already a rule with this title');
+    await waitFor(() => expect(toast.mock.calls.at(-1)?.[0]).toMatch(/already a rule with this title/)); // under the field when it comes from the server: `fieldErrors.test.jsx`
     expect(screen.getByLabelText('Title')).toHaveValue('Ours');
+  });
+
+  it('makes one of the team from any other, with a name of its own', async () => {
+    render(<TeamRules codeStats={stats} toast={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Duplicate From the catalogue' }));
+    expect(screen.getByLabelText('Title')).toHaveValue('From the catalogue 2');
+    fireEvent.click(within(screen.getByLabelText('Title').closest('form')).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(H.api.addPractice.mock.calls.at(-1)[0]).toMatchObject({ title: 'From the catalogue 2' }));
   });
 
   it('removes only the rules of the team', async () => {

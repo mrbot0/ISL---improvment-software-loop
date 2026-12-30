@@ -4,7 +4,7 @@ import { useResource } from '../hooks.js';
 import { useOpened } from '../opened.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
-import { Churn, Empty, Spinner, ago } from '../components/ui.jsx';
+import { Ago, Churn, dotted, Empty, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import CommitDrawer from '../components/runs/CommitDrawer.jsx';
 import Steps from '../components/Steps.jsx';
@@ -91,7 +91,7 @@ export default function Summary({ toast }) {
                   <button type="button" onClick={() => setOpenId(c.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-body font-medium text-slate-200 hover:text-white">{c.title || tr('Run without a plan')}</span>
                     <span className="block text-note text-slate-500">
-                      {[<code key="sha" className="font-mono">{c.sha}</code>, ago(c.finishedAt), c.improvements > 0 && nImprovements(c.improvements), c.features > 0 && nFeatures(c.features)].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && ' · '}{x}</span>)}
+                      {dotted([<code key="sha" className="font-mono">{c.sha}</code>, <Ago ts={c.finishedAt} />, c.improvements > 0 && nImprovements(c.improvements), c.features > 0 && nFeatures(c.features)])}
                       {c.rolledBack && <span className="text-warn"> · {tr('rolled back')}</span>}
                     </span>
                   </button>

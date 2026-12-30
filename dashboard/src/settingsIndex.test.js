@@ -8,7 +8,7 @@ import { SETTINGS, panelOf, settingsFor } from './settingsIndex.js';
 /** The files where something is set. A new one goes here, or in the search nobody finds what is in it. */
 const DRAW = [
   'views/Settings.jsx', 'components/metrics/ScoreForm.jsx', 'components/metrics/WritingLanguage.jsx', 'components/CostBudget.jsx',
-  'components/LanguageChoice.jsx', 'components/ScheduleGrid.jsx', 'components/ModelsPanel.jsx',
+  'components/LanguageChoice.jsx', 'components/ZoneChoice.jsx', 'components/ScheduleGrid.jsx', 'components/ModelsPanel.jsx',
   ...['rules', 'ship'].flatMap((d) => fs.readdirSync(path.join(__dirname, 'components', d)).filter((f) => f.endsWith('.jsx') && !f.includes('.test.') && f !== 'Person.jsx' /* what is known of one person, after choosing them */).map((f) => `components/${d}/${f}`)),
 ];
 const known = new Set([...SETTINGS.flatMap((s) => [s.panel, ...s.words]), ...Object.values(SECTIONS_OF).flat().map((p) => p.label)]);

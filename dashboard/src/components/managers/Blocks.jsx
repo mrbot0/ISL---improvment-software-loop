@@ -3,11 +3,12 @@ import { said } from '../charts/moments.js';
 import Table from '../table/Table.jsx';
 import { t as tr, getLocale } from '../../i18n.js';
 import { say } from '../../serverText.js';
+import { when } from '../../dates.js';
 
 const ACCENTS = ['info', 'cat-2', 'cat-3'];
 /** The names of columns and figures are words of a page; everything else is a sentence of the server. */
 const word = (s) => { const own = tr(s); return own === s ? say(s) : own; };
-const day = (t) => new Date(t).toLocaleDateString(getLocale(), { day: 'numeric', month: 'short' });
+const day = (t) => when(t, { day: 'numeric', month: 'short' });
 
 /** What is behind what a manager says: curves, tables and figures, drawn without knowing which manager they are of. */
 export default function Blocks({ blocks, nameOf }) {

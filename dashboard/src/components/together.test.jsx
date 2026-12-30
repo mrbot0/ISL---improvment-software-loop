@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import { API_SHAPES, mockApi } from '../test/fixtures.js';
+import { pick } from '../test/pick.js';
 import { invalidateResource } from '../hooks.js';
 import { linksAreAbout } from '../links.js';
 import { othersAre, talkOver } from '../looking.js';
@@ -321,7 +322,7 @@ describe('what was changed', () => {
     expect(screen.getByText('+ 40')).toBeInTheDocument();
     expect(screen.getByText('It was changed. Your role does not read these words.')).toBeInTheDocument();
     await usable();
-    fireEvent.change(screen.getByLabelText('Which part'), { target: { value: 'checks' } });
+    pick('Which part', 'Checks');
     await waitFor(() => expect(api.history).toHaveBeenCalledWith('rules:checks', undefined));
   });
 

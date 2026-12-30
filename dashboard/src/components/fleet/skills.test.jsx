@@ -78,9 +78,9 @@ describe('the skills', () => {
     const add = within(form).getByRole('button', { name: 'Add the skill' });
     const text = within(form).getByLabelText(/What the agent should know/);
     fireEvent.change(text, { target: { value: 'An amount is an integer of cents, and is rounded once.' } });
-    expect(add.disabled).toBe(true);
+    fireEvent.click(add); // it has no name and no line
+    expect(api.createSkill).not.toHaveBeenCalled();
     fireEvent.change(text, { target: { value: '---\nname: amounts\ndescription: Before a price.\n---\n\nAn amount is an integer of cents.' } });
-    expect(add.disabled).toBe(false);
     expect((await axe(form)).violations).toEqual([]);
     fireEvent.click(add);
     await waitFor(() => expect(toast).toHaveBeenCalledWith('There is already a skill with this name.', { type: 'error' }));

@@ -1,6 +1,6 @@
 import { useAgents } from '../components/fleet/useAgents.js';
 import Icon from '../components/Icon.jsx';
-import { AGENT_META, ago, Empty, PageHeader, Pill } from '../components/ui.jsx';
+import { AGENT_META, Ago, Empty, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 
 const IMPORTANCE = {
@@ -34,7 +34,7 @@ function Plan({ plan: p, agent }) {
         <span className="flex items-center gap-2 text-slate-300"><Icon name={AGENT_META[p.agentId]?.icon || 'agents'} /> {agent}</span>
         {p.criticality && <Pill tone={importance?.tone || 'quiet'}>{importance ? tr(importance.label) : p.criticality}</Pill>}
         {p.status && <span>{STATUS[p.status] ? tr(STATUS[p.status]) : p.status}</span>}
-        <span>{ago(p.createdAt)}</span>
+        <span><Ago ts={p.createdAt} /></span>
         {p.proposalId && <a href="#/proposals" className="text-white underline underline-offset-2">{tr('became proposal #{id}', { id: p.proposalId })}</a>}
       </div>
       <h3 className="mt-1.5 break-words text-lead font-medium text-slate-200">{p.title}</h3>

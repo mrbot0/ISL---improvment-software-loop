@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { t as tr } from '../../i18n.js';
 import Dialog from '../Dialog.jsx';
-import { addDays, dayText } from '../period.js';
 import { morningOf } from './when.js';
+import { addDays, dayText } from '../../dates.js';
 
 const FURTHEST = 89; // days: the server goes no further than three months
 

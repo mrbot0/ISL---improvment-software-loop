@@ -6,6 +6,7 @@ import { notify, notifyOnce } from '../db_iteration.js';
 import { audit, getUserPrefs } from './platformDb.js';
 import { can, sodCheck } from './rbac.js';
 import { listUsers } from './users.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * WHO IS EXPECTED TO DECIDE ON A CHANGE, AND BY WHEN.
@@ -26,7 +27,7 @@ export const reviewDuty = () => ({ automatic: false, hours: 48, ...(getSetting('
 
 const hoursFrom = (v) => {
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1 || n > 720) throw bad('Write how many hours there are to decide, from 1 to 720.');
+  if (!Number.isInteger(n) || n < 1 || n > 720) throw ofField('hours', bad('Write how many hours there are to decide, from 1 to 720.'));
   return n;
 };
 export function setReviewDuty(patch = {}, actor = 'system') {

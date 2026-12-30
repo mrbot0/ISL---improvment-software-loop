@@ -12,7 +12,7 @@ import { SendComments } from '../LineComments.jsx';
 import Icon from '../Icon.jsx';
 import { GateRecord } from '../GateRecord.jsx';
 import { Preview } from '../ship/Previews.jsx';
-import { ago } from '../ui.jsx';
+import { Ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import ContractImpact from './ContractImpact.jsx';
 import FailureCard from './FailureCard.jsx';
@@ -54,7 +54,7 @@ export default function RunDetail({ steps, id, runs, onRestart, restarting, onOp
             ? <a href="#/flow" className="hover:text-slate-200 hover:underline">{tr('Follow it live')}</a>
             : <button type="button" className="hover:text-slate-200 hover:underline" onClick={() => setReplaying(true)}>{tr('Watch it again')}</button>}
           <a href={`#/logs?run=${it.id}`} className="hover:text-slate-200 hover:underline">{tr('Its lines in the log')}</a>
-          <span className="ml-auto">{ago(it.startedAt)}{it.durationMs ? ` · ${elapsed(it.durationMs)}` : ''}</span>
+          <span className="ml-auto"><Ago ts={it.startedAt} />{it.durationMs ? ` · ${elapsed(it.durationMs)}` : ''}</span>
           <CopyLink to={`iterations/${it.id}`} />
           {steps}
         </div>

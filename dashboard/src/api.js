@@ -6,6 +6,9 @@ import { signInAgain } from './signInAgain.js';
 import { saveAllTheSame } from './meanwhile.js';
 import { lookingAs, saysAsWho, stopLooking } from './lookingAs.js';
 import { sending } from './unsaved.js';
+import { keep } from './failures.js';
+import { refused } from './fieldErrors.js';
+import { t as tr } from './i18n.js';
 
 const json = async (res) => {
   const body = await res.json().catch(() => ({}));
@@ -13,6 +16,8 @@ const json = async (res) => {
     const err = new Error(say(body.error || body.reason) || `HTTP ${res.status}`);
     err.raw = body.error; // as the server wrote it, for the code that has to recognise it
     err.status = res.status;
+    err.code = res.headers?.get?.('x-isl-request') ?? null; // in the log of ISL, beside what happened
+    if (body.field) err.field = body.field;
     if (Array.isArray(body.errors)) err.errors = body.errors;
     if (body.needsCode) err.needsCode = true;
     if (body.needsPassword) err.needsPassword = true;
@@ -24,10 +29,13 @@ const json = async (res) => {
     if (body.mustEnrol || body.mustChangePassword) window.dispatchEvent(new Event('isl:enrol'));
     // The team this page was looking at went home: where it can be opened again is what is left to show.
     if (body.noTeam && shownTeam()) location.replace(addressOf(null, '#/projects'));
-    throw err;
+    throw keep(err);
   }
   return body;
 };
+
+/** What the browser says when nobody answers is in its own words, and different in each. */
+const ask = (url, options) => fetch(url, options).catch((e) => { throw e.name === 'AbortError' ? e : keep(Object.assign(new Error(tr('ISL does not answer')), { unreachable: true, cause: e })); });
 
 /** The project the page is showing: a click on its rows is about that one, whatever was opened meanwhile. */
 let shown = null;
@@ -35,7 +43,7 @@ export const showing = (project) => { shown = project ?? null; };
 const about = () => { const id = shown || shownTeam(); return id ? { 'x-isl-project': id } : {}; };
 
 /** As it is: also when the session has ended, for who has to know just that. */
-const look = (url) => fetch(url, { headers: { ...(shownTeam() && { 'x-isl-project': shownTeam() }), ...saysAsWho() } }).then(json);
+const look = (url) => ask(url, { headers: { ...(shownTeam() && { 'x-isl-project': shownTeam() }), ...saysAsWho() } }).then(json);
 /** The session ended with the page open: the page stays, they sign in again over it, and what was asked is asked again. */
 const get = (url) => look(url).catch(async (e) => { if (e.ended && (await signInAgain())) return look(url); throw e; });
 
@@ -43,7 +51,7 @@ const A_TRIAL = /\/(preview|simulate|check|look|try|validate-path)$/; // it send
 const send = (method) => async (url, body) => {
   const from = sending();
   let { writing } = from;
-  const go = () => fetch(url, {
+  const go = () => ask(url, {
     method,
     headers: { 'content-type': 'application/json', ...about(), ...saysAsWho(), ...(writing && { 'x-isl-writing': writing }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -62,7 +70,11 @@ const send = (method) => async (url, body) => {
       const answer = await go();
       if (!A_TRIAL.test(url)) from.arrived();
       return answer;
-    } catch (e) { if (times > 3 || !(await settled(e))) throw e; }
+    } catch (e) {
+      if (times <= 3 && await settled(e)) continue;
+      if (e.field && refused(from.form, body, e.field, e.message)) e.there = Date.now(); // under the field it is about
+      throw e;
+    }
   }
 };
 
@@ -228,7 +240,8 @@ export const api = {
   repairFromError: (body) => post('/api/backlog/from-error', body),
   libraries: () => get('/api/backlog/libraries'),
   planUpgrade: (body) => post('/api/backlog/upgrade', body),
-  createAgent: (body) => post('/api/agents', body),
+  createAgent: (body) => post('/api/agents', body), // `from`: the one it starts from
+  agentToCopy: (id) => get(`/api/agents/${id}/copy`),
   deleteAgent: (id) => del(`/api/agents/${id}`),
   lookAtPlugin: (folder) => post('/api/agents/plugins/look', { folder }),
   importPlugin: (folder) => post('/api/agents/plugins', { folder }),
@@ -668,13 +681,13 @@ export const api = {
  * The server speaks NDJSON so partial lines must be buffered across chunks.
  */
 export async function* chatStream(message, { signal, images = [], thread, instead, view } = {}) {
-  const res = await fetch('/api/chat', {
+  const res = await ask('/api/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...about(), ...saysAsWho() },
     body: JSON.stringify({ message, images, thread, instead, view }),
     signal,
   });
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `HTTP ${res.status}`);
+  if (!res.ok) await json(res); // which throws
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

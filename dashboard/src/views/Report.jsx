@@ -5,7 +5,6 @@ import { PANELS, panelOf } from '../components/boards/panels.jsx';
 import { usePrint } from '../components/boards/usePrint.js';
 import Icon from '../components/Icon.jsx';
 import { Logo } from '../components/Logo.jsx';
-import { when } from '../components/metrics/parts.jsx';
 import { ABOUT } from '../components/numbers.js';
 import Period from '../components/Period.jsx';
 import { usePeriod } from '../components/period.js';
@@ -16,6 +15,7 @@ import { useFilter } from '../filters.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { t as tr } from '../i18n.js';
+import { when } from '../dates.js';
 
 const ALL = PANELS.filter((p) => p.paper);
 /** What a report starts with, before one ticks anything else. */

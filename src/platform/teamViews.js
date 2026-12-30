@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { audit, pdb } from './platformDb.js';
 import { checkedShare, inWords, isShared, NOBODY, reaches } from './sharing.js';
 import { getUser } from './users.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * PAGES WITH THEIR FILTERS, UNDER A NAME, FOR MORE THAN ONE PERSON.
@@ -44,7 +45,7 @@ export function listTeamViews(user, projectId) {
 /** The same name again, from the same person, is the same view put right. */
 export function saveTeamView(user, { name: asked, to, shared } = {}) {
   const name = String(asked ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  if (!name) throw fail('Give this view a name.');
+  if (!name) throw ofField('name', fail('Give this view a name.'));
   if (!ADDRESS.test(String(to ?? ''))) throw fail('This is not the address of a page.');
   const was = pdb.prepare('SELECT * FROM team_views WHERE owner_id = ? AND name = ? COLLATE NOCASE').get(user.id, name);
   const s = checkedShare(user, shared, was ? share(was) : undefined);

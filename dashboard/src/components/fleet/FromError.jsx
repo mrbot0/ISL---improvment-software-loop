@@ -27,7 +27,7 @@ export default function FromError({ onDone, onClose, toast }) {
     <form onSubmit={submit} className="space-y-3">
       <label className="block">
         {tr('The whole error, with the lines that say where it happened')}
-        <textarea autoFocus required rows={8} maxLength={12000} spellCheck={false} className="input mt-1 resize-y font-mono text-body" value={error} onChange={(e) => setError(e.target.value)} />
+        <textarea autoFocus required rows={8} minLength={15} maxLength={12000} spellCheck={false} className="input mt-1 resize-y font-mono text-body" value={error} onChange={(e) => setError(e.target.value)} />
       </label>
       <label className="block">
         {tr('What you were doing when it happened (optional)')}
@@ -36,7 +36,7 @@ export default function FromError({ onDone, onClose, toast }) {
       <p className="leading-relaxed text-slate-500">{tr('The agent looks for the cause, shows it with a test that fails, then corrects it. Passwords and keys in the text are removed before it is saved.')}</p>
       <div className="flex justify-end gap-3">
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
-        <button type="submit" className="btn-primary" disabled={busy || error.trim().length < 15}>{tr('Look for the cause')}</button>
+        <button type="submit" className="btn-primary" disabled={busy}>{tr('Look for the cause')}</button>
       </div>
     </form>
   );

@@ -8,6 +8,7 @@ import { getProject } from '../platform/projects.js';
 import { readFigures } from '../platform/prometheus.js';
 import { openSecret, referenceIn, seal } from '../platform/secretBox.js';
 import { KINDS } from './forwardFormats.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE RECORD GOES WHERE THE COMPANY LOOKS.
@@ -84,25 +85,25 @@ function clean(body, old) {
   const kind = old?.kind ?? body.kind;
   if (!Object.hasOwn(KINDS, kind)) throw bad(`kind must be one of ${Object.keys(KINDS).join(', ')}`);
   const name = String(body.name ?? old?.name ?? '').trim().slice(0, 60);
-  if (!name) throw bad('Give it a name.');
+  if (!name) throw ofField('name', bad('Give it a name.'));
   let url;
   try { url = new URL(String(body.address ?? old?.address ?? '').trim()); } catch { url = null; }
-  if (!url?.hostname || !KINDS[kind].schemes.includes(url.protocol)) throw bad(`The address must start with ${KINDS[kind].schemes.map((s) => `${s}//`).join(' or ')}`);
-  if (url.username || url.password) throw bad('Write the key in its field, not in the address.');
+  if (!url?.hostname || !KINDS[kind].schemes.includes(url.protocol)) throw ofField('address', bad(`The address must start with ${KINDS[kind].schemes.map((s) => `${s}//`).join(' or ')}`));
+  if (url.username || url.password) throw ofField('address', bad('Write the key in its field, not in the address.'));
   const sends = STREAMS.filter((s) => (body.sends ?? old?.sends ?? []).includes(s) && (s in LEDGERS || KINDS[kind][s]));
   if (!sends.length) throw bad('Choose what to send.');
   const header = String(body.header ?? old?.header ?? '').trim();
-  if (header && !/^[\w-]{1,60}$/.test(header)) throw bad('This is not the name of a header.');
+  if (header && !/^[\w-]{1,60}$/.test(header)) throw ofField('header', bad('This is not the name of a header.'));
   const typed = String(body.key ?? '').trim();
-  if (/[^\x20-\x7e]/.test(typed)) throw bad('The key holds a character that no key has.');
+  if (/[^\x20-\x7e]/.test(typed)) throw ofField('key', bad('The key holds a character that no key has.'));
   // Or whoever changes the address would be sent the key of the old one, or read it on the way.
   const was = old && new URL(old.address);
   if (was && old.key && !typed) {
-    if (was.host !== url.host) throw bad('The address leads to another computer: write the key again.');
-    if (inTheClear(url.href) && !inTheClear(old.address)) throw bad('With this address the key would be sent without encryption: write it again.');
+    if (was.host !== url.host) throw ofField('key', bad('The address leads to another computer: write the key again.'));
+    if (inTheClear(url.href) && !inTheClear(old.address)) throw ofField('key', bad('With this address the key would be sent without encryption: write it again.'));
   }
   const key = typed ? seal(typed) : old?.key ?? null;
-  if (kind === 'splunk' && !key) throw bad('Splunk wants a key.');
+  if (kind === 'splunk' && !key) throw ofField('key', bad('Splunk wants a key.'));
   return { kind, name, address: url.href, sends, header: header || null, key, on: body.on ?? old?.on ?? true };
 }
 

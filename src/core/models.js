@@ -1,3 +1,4 @@
+import { whyNoAnswer } from './unreachable.js';
 import { chat } from '../ollama.js';
 import { classifyHost, noteRemoteModels, remoteHostOf } from './egress.js';
 import { contextInfo, noteModel, noteRemote, setChosenContexts } from './modelContext.js';
@@ -101,7 +102,7 @@ async function detectOllama() {
       };
     }));
   } catch (e) {
-    out.error = e.message;
+    out.error = whyNoAnswer(e);
   }
   return out;
 }
@@ -135,7 +136,7 @@ async function detectOpenAICompat() {
     }));
     for (const m of out.models) noteRemote(placeOf(m.id).name, m.contextLength);
   } catch (e) {
-    out.error = e.message;
+    out.error = whyNoAnswer(e);
   }
   return out;
 }

@@ -3,6 +3,7 @@ import { takeOut } from '../platform/undo.js';
 import { SEED_PRACTICES } from './seed.js';
 import { EXTENDED_PRACTICES } from './seedExtended.js';
 import { DEPTH_PRACTICES } from './seedDepth.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * The best-practices knowledge base — a shared, cross-language reference that
@@ -96,7 +97,7 @@ export function addPractice(p) {
   const r = pdb
     .prepare('INSERT OR IGNORE INTO best_practices (language, category, title, rule, severity, rationale, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(p.language, p.category, p.title, p.rule, p.severity || 'medium', p.rationale || null, p.source || 'custom');
-  if (!r.changes) throw Object.assign(new Error(`there is already a practice called "${p.title}" for ${p.language}`), { status: 409 });
+  if (!r.changes) throw ofField('title', Object.assign(new Error('There is already a rule with this title for this language. Choose another title.'), { status: 409 }));
   return Number(r.lastInsertRowid);
 }
 

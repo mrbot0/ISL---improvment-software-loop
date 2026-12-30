@@ -6,7 +6,7 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
-import { CardHead, Spinner, ago } from '../ui.jsx';
+import { Ago, CardHead, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -58,7 +58,7 @@ export default function RegressionHunt() {
                 <li key={c.sha} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-body sm:flex-nowrap">
                   <code className="font-mono text-note text-slate-500">{c.shortSha}</code>
                   <span className="min-w-0 flex-1 truncate text-slate-300" title={plain(c.title)}>{plain(c.title)}</span>
-                  <span className="text-note text-slate-500">{ago(c.ts, '')}</span>
+                  <span className="text-note text-slate-500"><Ago ts={c.ts} none="" /></span>
                   <button type="button" disabled={!!busy} onClick={() => undo(c)} aria-label={tr('Undo {sha}', { sha: c.shortSha })} className="btn-ghost shrink-0">{busy === c.sha ? <Spinner /> : <Icon name="undo" />} {tr('Undo')}</button>
                 </li>
               ))}

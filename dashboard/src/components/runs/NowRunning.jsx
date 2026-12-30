@@ -1,6 +1,6 @@
 import { accentRgb } from '../charts.jsx';
 import { GatePills } from '../GateRecord.jsx';
-import { AGENT_META, Spinner, ago } from '../ui.jsx';
+import { AGENT_META, Ago, Spinner } from '../ui.jsx';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -75,7 +75,7 @@ export function LastRun({ run, looping }) {
           <p className="mt-1.5 text-body leading-snug text-slate-200">{run.planTitle || tr('Run without a plan')}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2"><GatePills gates={run.gates} /></div>
           <div className="mt-2 flex justify-between text-note text-slate-500">
-            <span>{ago(run.finishedAt || run.startedAt)}</span>
+            <span><Ago ts={run.finishedAt || run.startedAt} /></span>
             <span>{run.filesChanged ? nFiles(run.filesChanged) : tr('No files')}</span>
           </div>
         </>

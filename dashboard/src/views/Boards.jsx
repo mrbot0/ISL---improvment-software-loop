@@ -16,6 +16,7 @@ import { copyLink } from '../components/CopyLink.jsx';
 import { NOBODY_ELSE } from '../components/ShareWith.jsx';
 import { useFilter } from '../filters.js';
 import { t as tr } from '../i18n.js';
+import Pick from '../components/Pick.jsx';
 
 
 /**
@@ -57,9 +58,7 @@ export default function Boards({ context, online, toast }) {
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="flex min-w-0 items-center gap-2 text-body text-slate-400"><span className="sr-only">{tr('Dashboard')}</span>
-                  <select className="input w-auto max-w-full py-1.5 font-medium" value={board.id} onChange={(e) => setWanted(e.target.value)}>
-                    {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </select>
+                  <Pick className="input w-auto max-w-full py-1.5 font-medium" value={board.id} onChange={setWanted} options={boards.map((b) => ({ value: b.id, label: b.name }))} />
                 </label>
                 <SharedWith b={board} />
                 <span className="flex-1" />

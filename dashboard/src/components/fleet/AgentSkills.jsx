@@ -7,6 +7,7 @@ import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { useAction, useRights } from '../rules/hooks.js';
+import Pick from '../Pick.jsx';
 
 /** The skills of one agent, in its panel: which it has, one more, one less. What is in each is in the page of the skills. */
 export default function AgentSkills({ agent, toast }) {
@@ -36,10 +37,7 @@ export default function AgentSkills({ agent, toast }) {
             </ul>
             {!mayChange ? null : full ? <p className="text-note text-slate-500">{tr('It has {n} already: with more it would not choose well.', { n: d.most })}</p> : (
               <span className="flex gap-2">
-                <select className="input py-1.5 text-body" aria-label={tr('Give it a skill')} value={adding} onChange={(e) => setAdding(e.target.value)}>
-                  <option value="">{tr('Give it a skill')}…</option>
-                  {others.map((s) => <option key={s.name} value={s.name}>{s.title}</option>)}
-                </select>
+                <Pick className="input py-1.5 text-body" aria-label={tr('Give it a skill')} value={adding} onChange={setAdding} options={[{ value: '', label: `${tr('Give it a skill')}…` }, ...others.map((s) => ({ value: s.name, label: s.title, hint: s.name }))]} />
                 <button type="button" className="btn-ghost shrink-0" disabled={busy || !adding} onClick={() => give(adding, true)}><Icon name="plus" /> {tr('Give')}</button>
               </span>
             )}

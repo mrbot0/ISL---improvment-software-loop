@@ -5,6 +5,7 @@ import { t as tr } from '../../i18n.js';
 import Dialog from '../Dialog.jsx';
 import { Resource } from '../Resource.jsx';
 import { useAction } from '../rules/hooks.js';
+import Pick from '../Pick.jsx';
 
 /** Whose one of the things that wait is. A change to approve goes only to who can decide on it: the server says who. */
 export default function GiveItem({ item, title, user, toast, onClose }) {
@@ -26,10 +27,7 @@ export default function GiveItem({ item, title, user, toast, onClose }) {
         {({ people }) => (
           <form className="mt-3 space-y-3" onSubmit={(e) => give(e, to)}>
             <label className="block text-body text-slate-400">{tr('Person')}
-              <select data-autofocus required className="input mt-1" value={to} onChange={(e) => setTo(e.target.value)}>
-                <option value="" disabled>{tr('Choose a person')}</option>
-                {people.map((p) => <option key={p.id} value={p.id}>{p.id === user?.id ? tr('{name} (you)', { name: p.name }) : p.name}</option>)}
-              </select>
+              <Pick data-autofocus required className="input mt-1" value={to} onChange={setTo} placeholder={tr('Choose a person')} options={people.map((p) => ({ value: p.id, label: p.id === user?.id ? tr('{name} (you)', { name: p.name }) : p.name }))} />
             </label>
             {!isReview && (
               <label className="block text-body text-slate-400">{tr('A word for them (optional)')}

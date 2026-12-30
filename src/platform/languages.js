@@ -5,6 +5,7 @@ import { DATA_DIR } from '../config.js';
 import { log } from '../logger.js';
 import { extractJson } from '../iteration/llm.js';
 import { chat } from '../ollama.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * LANGUAGES OF THE DASHBOARD beyond the two it comes with.
@@ -22,8 +23,8 @@ const BATCH = 25;
 
 const no = (message, status = 400) => Object.assign(new Error(message), { status });
 const fileOf = (code) => {
-  if (!/^[a-z]{2}$/.test(code)) throw no('A language is written with its two letters, for example es');
-  if (BUILT_IN.has(code)) throw no('This language comes with ISL and is not changed here');
+  if (!/^[a-z]{2}$/.test(code)) throw ofField('code', no('A language is written with its two letters, for example es'));
+  if (BUILT_IN.has(code)) throw ofField('code', no('This language comes with ISL and is not changed here'));
   return path.join(DIR, `${code}.json`);
 };
 
@@ -64,7 +65,7 @@ export function languageWords(code) {
   return { pages: pack.pages || {}, server: pack.server || {} };
 }
 
-const nameFrom = (name) => { const n = String(name || '').trim().slice(0, 40); if (!n) throw no('Write the name of the language'); return n; };
+const nameFrom = (name) => { const n = String(name || '').trim().slice(0, 40); if (!n) throw ofField('name', no('Write the name of the language')); return n; };
 
 /** A list written by a person. Sentences that do not fit are left out and counted, not a reason to refuse the rest. */
 export function saveLanguage(code, { name, pages = {}, server = {} } = {}) {

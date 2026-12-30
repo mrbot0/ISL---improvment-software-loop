@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
+import { exact } from '../dates.js';
+import { t as tr } from '../i18n.js';
 import Icon from './Icon.jsx';
-import { getLocale, t as tr } from '../i18n.js';
 
 /**
  * The fields of work, each with its colour: the same agent has the same colour in the list, on its page and in a run. What is
@@ -82,10 +84,20 @@ export const Churn = ({ additions, deletions }) => (
   </span>
 );
 
-/** How long ago something happened, with the exact moment for who needs it. */
-export const When = ({ ts }) => (Number(ts) > 0
-  ? <time className="whitespace-nowrap" dateTime={new Date(ts).toISOString()} title={new Date(ts).toLocaleString(getLocale(), { dateStyle: 'full', timeStyle: 'medium' })}>{ago(ts)}</time>
-  : '—');
+/**
+ * How long ago something happened, also in the middle of a sentence (`filled`): the exact moment, with its time zone, is one step away.
+ * `none` is what is said when it never did.
+ */
+export const Ago = ({ ts, none, className = '' }) => (Number(ts) > 0
+  ? <time className={`whitespace-nowrap ${className}`} dateTime={new Date(Number(ts)).toISOString()} title={exact(ts)}>{ago(ts)}</time>
+  : ago(ts, none));
+/** The same for a cell of a table, where what never happened is a dash. */
+export const When = ({ ts }) => (Number(ts) > 0 ? <Ago ts={ts} /> : '—');
+
+/** A sentence with pieces of the page in it: `filled(tr('read {when}'), { when: <Ago ts={at} /> })`. */
+export const filled = (text, parts) => text.split(/\{(\w+)\}/).map((piece, i) => (i % 2 ? <Fragment key={i}>{piece in parts ? parts[piece] : `{${piece}}`}</Fragment> : piece));
+/** One after the other on a line, with a dot between them. What is not there is left out. */
+export const dotted = (parts) => parts.filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>);
 
 export function ago(ts, fallback = 'never') {
   /*

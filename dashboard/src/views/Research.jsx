@@ -8,7 +8,7 @@ import { metaOf } from '../components/fleet/trades.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { useAction, useRights } from '../components/rules/hooks.js';
-import { ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
+import { Ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -114,7 +114,7 @@ function Note({ n, who, by, first, busy, onStop, onDelete, onAgain, onBacklog })
             <Pill tone={tone}>{tr(word)}</Pill>
             {who && <span>{who.name}</span>}
             <span>{n.iterationId ? tr('asked by {name} in run {id}', { name: by, id: n.iterationId }) : tr('asked by {name}', { name: by })}</span>
-            <span>{ago(n.doneAt ?? n.askedAt)}</span>
+            <span><Ago ts={n.doneAt ?? n.askedAt} /></span>
             {n.depth === 'deep' && <span>{tr('A thorough study')}</span>}
             {n.used > 0 && <span>{n.used === 1 ? tr('used again once') : tr('used again {n} times', { n: n.used })}</span>}
           </div>

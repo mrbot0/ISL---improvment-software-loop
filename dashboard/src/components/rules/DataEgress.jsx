@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { invalidateResource, useResource } from '../../hooks.js';
+import { dayAndHour } from '../../dates.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
@@ -11,7 +12,7 @@ import { Empty, Spinner } from '../ui.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
 import { useAction, useDraft } from './hooks.js';
 import { Check, Choices, Field, Kept, Note, Panel, SaveButton, State } from './parts.jsx';
-import { ChainState, dateTime } from './Record.jsx';
+import { ChainState } from './Record.jsx';
 
 const MODES = {
   'local-only': ['Only models on this machine', 'Any call to a model on another machine is refused.'],
@@ -151,7 +152,7 @@ function Ledger({ data, toast, canWrite }) {
           <Table id="calls" name={tr('Calls to the models')} maxHeight="24rem" rows={calls.rows} more={calls.more}
             empty={<Empty icon="shield" title={tr('No calls yet')} hint={tr('Every call an agent makes to a model is written here, with its size and its fingerprint.')} />}
             columns={[
-              { key: 'when', label: tr('When'), filter: 'date', value: (e) => new Date(e.ts), render: (e) => dateTime(e.ts), className: 'whitespace-nowrap tabular-nums' },
+              { key: 'when', label: tr('When'), filter: 'date', value: (e) => new Date(e.ts), render: (e) => dayAndHour(e.ts), className: 'whitespace-nowrap tabular-nums' },
               { key: 'decision', label: tr('Outcome'), filter: 'choice', choices: [{ id: 'allow', label: tr('sent') }, { id: 'deny', label: tr('refused') }], value: (e) => (e.decision === 'deny' ? tr('refused') : tr('sent')), render: (e) => <span className={e.decision === 'deny' ? 'text-bad' : ''} title={e.reason || undefined}>{e.decision === 'deny' ? tr('refused') : tr('sent')}</span> },
               { key: 'purpose', label: tr('Purpose'), filter: 'text' },
               { key: 'destination', label: tr('Where'), filter: 'choice', choices: [{ id: 'local', label: tr('this machine') }, { id: 'remote', label: tr('another machine') }], value: (e) => (e.destination === 'remote' ? tr('another machine') : tr('this machine')), render: (e) => <span className={e.destination === 'remote' ? 'text-warn' : ''}>{e.destination === 'remote' ? tr('another machine') : tr('this machine')}</span> },

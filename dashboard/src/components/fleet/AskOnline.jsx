@@ -40,7 +40,7 @@ export default function AskOnline({ researchers, start = null, busy, onAsk, onCl
         <Chips label={tr('How deep')} value={form.depth} onChange={set('depth')} options={[{ id: 'quick', label: tr('A quick look') }, { id: 'deep', label: tr('A thorough study') }]} />
         <div className="flex-1" />
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
-        <button type="submit" className="btn-primary" disabled={busy || form.question.trim().length < 10}>{tr('Ask')}</button>
+        <button type="submit" className="btn-primary" disabled={busy}>{tr('Ask')}</button>
       </div>
     </form>
   );

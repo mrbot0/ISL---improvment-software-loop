@@ -5,6 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 import Edits from '../Edits.jsx';
+import Pick from '../Pick.jsx';
 
 const MEASURE = { coverage: 'code covered by tests', health: 'health of the project', passRate: 'changes that pass the checks', compliance: 'good practices followed', backlog: 'entries left in the backlog' };
 
@@ -71,10 +72,7 @@ export default function BacklogGoal({ areas, toast }) {
         {choices.length > 0 && (
           <label className="text-body text-slate-400">
             {tr('Mostly in')}
-            <select className="input mt-1 w-auto py-1.5" value={draft.area} onChange={(e) => setDraft({ ...draft, area: e.target.value })}>
-              <option value="">{tr('the whole project')}</option>
-              {choices.map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
+            <Pick className="input mt-1 w-auto py-1.5" value={draft.area} onChange={(v) => setDraft({ ...draft, area: v })} options={[{ value: '', label: tr('the whole project') }, ...choices.map((a) => ({ value: a, label: a }))]} />
           </label>
         )}
         {goal?.measures?.length > 0 && (

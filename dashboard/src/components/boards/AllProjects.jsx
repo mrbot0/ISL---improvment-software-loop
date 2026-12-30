@@ -5,7 +5,7 @@ import { cash } from '../metrics/worth.js';
 import { usePeriod } from '../period.js';
 import { Resource } from '../Resource.jsx';
 import Table from '../table/Table.jsx';
-import { Pill, ago } from '../ui.jsx';
+import { Ago, Pill } from '../ui.jsx';
 import { STATE, stateOf, useAllProjects } from './projects.js';
 
 const Unknown = () => <span className="text-slate-500">—</span>;
@@ -34,7 +34,7 @@ export function ProjectsTable({ data, actions, onOpen, plain }) {
       { key: 'undoneShare', label: tr('Undone'), num: true, render: (p) => (p.undoneShare == null ? <Unknown /> : `${p.undoneShare}%`) },
       { key: 'cost', label: tr('Cost'), num: true, total: 'sum', render: (p) => (p.cost == null ? <Unknown /> : cash(p.cost, money?.currency)), format: (n) => cash(n, money?.currency) },
       { key: 'backlog', label: tr('Still to do'), num: true, total: 'sum', off: plain, render: (p) => (p.backlog == null ? <Unknown /> : num(p.backlog)) },
-      { key: 'last', label: tr('Last run'), num: true, off: plain, filter: 'date', value: (p) => p.last?.at ?? null, render: (p) => (p.last ? ago(p.last.at) : <Unknown />) },
+      { key: 'last', label: tr('Last run'), num: true, off: plain, filter: 'date', value: (p) => p.last?.at ?? null, render: (p) => (p.last ? <Ago ts={p.last.at} /> : <Unknown />) },
     ]} />
   );
 }

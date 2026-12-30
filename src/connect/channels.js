@@ -5,6 +5,7 @@ import { appendEgress, audit, getPlatformSetting, setPlatformSetting } from '../
 import { nameOfHere } from '../platform/look.js';
 import { openSecret, referenceIn, seal } from '../platform/secretBox.js';
 import { isAddress, sendMail } from './smtp.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE PLACES A MESSAGE CAN GO TO, and how each of them wants it written.
@@ -44,13 +45,13 @@ export const KINDS = Object.freeze({
 export function placeOf(kind, { url = '', token = '', chat = '', to = '' } = {}) {
   if (!Object.hasOwn(KINDS, kind)) throw bad('unknown kind of address');
   if (kind === 'telegram') {
-    if (!/^\d{5,}:[\w-]{20,}$/.test(token.trim())) throw bad('This is not the key of a Telegram bot: it looks like 123456789:ABC…');
-    if (!/^(-?\d{3,}|@\w{4,})$/.test(String(chat).trim())) throw bad('Write the chat as a number, or as @name for a public channel');
+    if (!/^\d{5,}:[\w-]{20,}$/.test(token.trim())) throw ofField('token', bad('This is not the key of a Telegram bot: it looks like 123456789:ABC…'));
+    if (!/^(-?\d{3,}|@\w{4,})$/.test(String(chat).trim())) throw ofField('chat', bad('Write the chat as a number, or as @name for a public channel'));
     return { url: `https://api.telegram.org/bot${token.trim()}/sendMessage`, settings: { chat: String(chat).trim() } };
   }
   if (kind === 'email') {
     const list = [...new Set((Array.isArray(to) ? to : String(to).split(/[\s,;]+/)).map((a) => a.trim()).filter(Boolean))];
-    if (!list.length || list.length > 20 || !list.every(isAddress)) throw bad('Write from one to twenty email addresses');
+    if (!list.length || list.length > 20 || !list.every(isAddress)) throw ofField('to', bad('Write from one to twenty email addresses'));
     return { url: `mailto:${list.join(',')}`, settings: {} };
   }
   return { url: String(url).trim(), settings: {} };
@@ -77,14 +78,14 @@ export function setMailServer(patch = {}, actor = 'system') {
   for (const k of ['host', 'user', 'from']) if (patch[k] !== undefined) next[k] = String(patch[k]).trim().slice(0, 200);
   if (patch.port !== undefined) next.port = Number(patch.port);
   if (patch.security !== undefined) next.security = patch.security;
-  if (next.host && !/^(?:\[[\da-f:.]+\]|[a-z\d](?:[a-z\d.-]*[a-z\d])?)$/i.test(next.host)) throw bad('This is not the name of a mail server');
-  if (!Number.isInteger(next.port) || next.port < 1 || next.port > 65_535) throw bad('The port is a number from 1 to 65535');
+  if (next.host && !/^(?:\[[\da-f:.]+\]|[a-z\d](?:[a-z\d.-]*[a-z\d])?)$/i.test(next.host)) throw ofField('host', bad('This is not the name of a mail server'));
+  if (!Number.isInteger(next.port) || next.port < 1 || next.port > 65_535) throw ofField('port', bad('The port is a number from 1 to 65535'));
   if (!['tls', 'starttls', 'none'].includes(next.security)) throw bad('unknown kind of encryption');
-  if (next.host && !isAddress(next.from)) throw bad('Write the address the messages are sent from');
+  if (next.host && !isAddress(next.from)) throw ofField('from', bad('Write the address the messages are sent from'));
   // Another server, or another user, must not receive the password of the one before.
   const moved = next.host !== before.host || next.user !== before.user || next.port !== before.port;
   const password = patch.password ? seal(String(patch.password)) : moved || patch.password === '' ? null : kept;
-  if (next.security === 'none' && password) throw bad('a password is never sent without encryption: choose TLS or STARTTLS');
+  if (next.security === 'none' && password) throw ofField('security', bad('a password is never sent without encryption: choose TLS or STARTTLS'));
   setPlatformSetting(MAIL, { ...next, password });
   audit('mail.server_changed', { actor, detail: { ...next, password: password ? 'set' : 'none' } });
   return mailServer();

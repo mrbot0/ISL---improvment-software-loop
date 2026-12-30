@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
 import { goToTheCompany } from '../../signInWord.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import OnceOnly from '../OnceOnly.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
 import VaultHint, { keptHint } from '../VaultHint.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, filled, Spinner } from '../ui.jsx';
 import { useDraft } from '../rules/hooks.js';
 import { Check, Field, Note, Panel, State } from '../rules/parts.jsx';
 import { useAction } from './useAction.js';
 import Edits from '../Edits.jsx';
+import { day } from '../../dates.js';
 
 /** How people of the company get in: with its own sign-in, from its directory, from its network, and with which passwords. */
 export default function AdminCompany() {
@@ -143,7 +144,7 @@ function Directory() {
             {d.on && (
               <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                 <div><dt className="text-note text-slate-500">{tr('Address to give it')}</dt><dd className="select-all break-all font-mono text-slate-300">{d.address}</dd></div>
-                <div><dt className="text-note text-slate-500">{tr('Its key')}</dt><dd className="text-slate-300">…{d.endsWith} · {d.usedAt ? tr('last used {when}', { when: ago(d.usedAt) }) : tr('never used')} · {tr('made on {date}', { date: new Date(d.createdAt).toLocaleDateString(getLocale()) })}</dd></div>
+                <div><dt className="text-note text-slate-500">{tr('Its key')}</dt><dd className="text-slate-300">…{d.endsWith} · {d.usedAt ? filled(tr('last used {when}'), { when: <Ago ts={d.usedAt} /> }) : tr('never used')} · {tr('made on {date}', { date: day(d.createdAt) })}</dd></div>
               </dl>
             )}
             <div className="flex flex-wrap items-end justify-between gap-3">

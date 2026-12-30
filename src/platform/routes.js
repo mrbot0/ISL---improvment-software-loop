@@ -43,14 +43,7 @@ import { keepTeam } from './campaigns.js';
 import { asNobody } from '../core/whoAsks.js';
 import { VERSION } from '../core/version.js';
 import { mountPeopleRoutes } from './routes/peopleRoutes.js';
-
-/** The version that is running, from the one place that states it. */
-
-const wrap = (fn) => (req, res) => {
-  new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
-    res.status(err.status ?? 400).json({ error: err.message, ...(err.needsPassword ? { needsPassword: true } : {}) });
-  });
-};
+import { wrap } from './answers.js';
 
 /**
  * Mount the platform control surface: authentication, the project registry and

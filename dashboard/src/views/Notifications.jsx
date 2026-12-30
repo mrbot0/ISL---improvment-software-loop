@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { pageOf } from '../pages.js';
-import { ago, Empty, PageHeader, Pill } from '../components/ui.jsx';
+import { Ago, Empty, PageHeader, Pill } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import Chips from '../components/runs/Chips.jsx';
 import PushChoice from '../components/runs/PushChoice.jsx';
@@ -11,6 +11,8 @@ import { useFilter } from '../filters.js';
 import { Ticked, useTicks } from '../components/table/Ticked.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { say } from '../serverText.js';
+import { dayAndHour } from '../dates.js';
+import Pick from '../components/Pick.jsx';
 
 export { targetOf };
 
@@ -85,10 +87,7 @@ export default function Notifications({ notifications, actions, onNavigate }) {
         />
         <div className="ml-auto flex items-center gap-3">
           {kinds.length > 1 && (
-            <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label={tr('About')} className="input w-auto">
-              <option value="all">{tr('About anything')}</option>
-              {kinds.map((k) => <option key={k} value={k}>{KIND[k] ? tr(KIND[k].label) : k}</option>)}
-            </select>
+            <Pick value={kind} onChange={setKind} aria-label={tr('About')} className="input w-auto" options={[{ value: 'all', label: tr('About anything') }, ...kinds.map((k) => ({ value: k, label: KIND[k] ? tr(KIND[k].label) : k }))]} />
           )}
           <label className="flex cursor-pointer items-center gap-2 text-body text-slate-400">
             <input type="checkbox" checked={onlyUnread} onChange={(e) => setOnlyUnread(e.target.checked)} className="accent-pick" /> {tr('Only unread')}
@@ -125,10 +124,10 @@ export default function Notifications({ notifications, actions, onNavigate }) {
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-slate-500"><Icon name={KIND[n.kind]?.icon || 'dot'} /></span>
                       <span className={`min-w-0 flex-1 basis-48 break-words text-lead font-medium ${s.text}`}>{say(n.title)}</span>
-                      {n.count > 1 && <Pill tone="quiet" title={tr('The first one: {when}', { when: ago(n.first) })}>×{n.count}<span className="sr-only"> {tr('{n} equal notifications', { n: n.count })}</span></Pill>}
+                      {n.count > 1 && <Pill tone="quiet" title={tr('The first one: {when}', { when: dayAndHour(n.first) })}>×{n.count}<span className="sr-only"> {tr('{n} equal notifications', { n: n.count })}</span></Pill>}
                       {quiet.kinds?.includes(n.kind) && <Pill tone="quiet">{tr('left out')}</Pill>}
                       {isNew(n) && <Pill tone="info">{tr('unread')}</Pill>}
-                      <span className="shrink-0 text-note text-slate-500">{ago(n.ts)}</span>
+                      <span className="shrink-0 text-note text-slate-500"><Ago ts={n.ts} /></span>
                     </div>
                     {n.body && <p className="mt-0.5 break-words text-body text-slate-400">{say(n.body)}</p>}
                     {target && onNavigate && (

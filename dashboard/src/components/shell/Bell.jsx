@@ -3,7 +3,7 @@ import { t as tr } from '../../i18n.js';
 import Icon from '../Icon.jsx';
 import Menu, { MenuLine } from '../Menu.jsx';
 import { targetOf } from '../runs/noticeTarget.js';
-import { Count, ago } from '../ui.jsx';
+import { Ago, Count } from '../ui.jsx';
 
 const FEW = 6;
 const DOT = { critical: 'bg-bad', error: 'bg-bad', warn: 'bg-warn', warning: 'bg-warn' };
@@ -27,7 +27,7 @@ export default function Bell({ notifications, onNavigate, onRead }) {
                   <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read ? 'bg-ink-700' : DOT[n.severity] || 'bg-info'}`} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className={`line-clamp-2 ${n.read ? 'text-slate-400' : 'text-slate-200'}`}>{!n.read && <span className="sr-only">{tr('To read')}: </span>}{say(n.title)}</span>
-                    <span className="block text-note text-slate-500">{ago(n.ts ?? n.createdAt)}</span>
+                    <span className="block text-note text-slate-500"><Ago ts={n.ts ?? n.createdAt} /></span>
                   </span>
                 </button>
               </li>

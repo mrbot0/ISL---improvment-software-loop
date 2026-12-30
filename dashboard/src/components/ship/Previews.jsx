@@ -4,7 +4,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { useRights } from '../rules/hooks.js';
 import { Note } from '../rules/parts.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -69,7 +69,7 @@ function Running({ mayClose }) {
               <div className="min-w-0 flex-1 basis-56">
                 <p className="break-words text-slate-200">{p.title}</p>
                 <p className="text-note text-slate-500">
-                  <code className="font-mono">{p.commit.slice(0, 8)}</code> · {p.by} · {ago(p.openedAt)}{p.parts.length > 0 && <> · {p.parts.map((x) => tr(PART[x])).join(', ')}</>}
+                  <code className="font-mono">{p.commit.slice(0, 8)}</code> · {p.by} · <Ago ts={p.openedAt} />{p.parts.length > 0 && <> · {p.parts.map((x) => tr(PART[x])).join(', ')}</>}
                 </p>
               </div>
               {p.state === 'starting' && <span role="status" className="flex items-center gap-2 text-slate-400"><Spinner /> {tr('Getting it ready…')}</span>}

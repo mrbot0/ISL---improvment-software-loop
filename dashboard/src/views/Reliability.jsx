@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
+import { Ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
 import FlakyTests from '../components/ship/FlakyTests.jsx';
@@ -109,7 +109,7 @@ function Outcomes({ outcomes, busy, onUndo }) {
                 <p className="mt-0.5 text-note text-slate-500">
                   <span className={v.cls}>{tr(v.label)}</span>
                   {o.before != null && ` · ${o.after != null ? tr('from {before}% to {after}%', { before: o.before, after: o.after }) : tr('it was at {before}%', { before: o.before })}`}
-                  {` · ${ago(o.appliedAt)}`}
+                  {' · '}<Ago ts={o.appliedAt} />
                 </p>
               </div>
               {o.undo && o.verdict !== 'undone' && <button type="button" disabled={!!busy} onClick={() => onUndo(o.id)} className="btn-ghost">{busy === o.id ? <Spinner /> : <Icon name="undo" />} {tr('Put it back as it was')}</button>}
@@ -134,7 +134,7 @@ function Errors({ data: d }) {
                   <div className="flex items-center gap-2 text-slate-500">
                     <span className="font-medium text-bad">{c.count === 1 ? tr('once') : tr('{n} times', { n: c.count })}</span>
                     <span>{c.category}</span>
-                    <span className="ml-auto">{ago(c.lastTs)}</span>
+                    <span className="ml-auto"><Ago ts={c.lastTs} /></span>
                   </div>
                   <p className="mt-1 line-clamp-2 break-words text-slate-300">{c.sample}</p>
                   {c.agents?.length > 0 && <p className="mt-0.5 text-slate-500">{tr('Agents: {names}', { names: c.agents.join(', ') })}</p>}
@@ -151,7 +151,7 @@ function Errors({ data: d }) {
                 <li key={a.id} className="px-3 py-2 text-note">
                   <div className="flex items-center gap-2">
                     <Pill tone={a.severity === 'critical' ? 'bad' : 'warn'}>{word(SEVERITY, a.severity)}</Pill>
-                    <span className="ml-auto text-slate-500">{ago(a.ts)}</span>
+                    <span className="ml-auto text-slate-500"><Ago ts={a.ts} /></span>
                   </div>
                   <p className="mt-1 text-slate-300">{say(a.message)}</p>
                 </li>

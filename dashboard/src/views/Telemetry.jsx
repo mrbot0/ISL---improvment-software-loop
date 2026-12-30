@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { AreaChart, BarChart, Figures, Kpi } from '../components/charts.jsx';
-import { Panel, compact, num, took, when } from '../components/metrics/parts.jsx';
+import { Panel, compact, num, took } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { AGENT_META, PageHeader, When } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
@@ -11,6 +11,7 @@ import { usePeriod } from '../components/period.js';
 import { openRunsOf, shiftedOnto, useMoments } from '../components/charts/moments.js';
 import Table from '../components/table/Table.jsx';
 import { getLocale, t as tr } from '../i18n.js';
+import { day } from '../dates.js';
 
 /** What a call to a model was made for. The name is the one the server records with the call. */
 const PURPOSE = {
@@ -78,7 +79,7 @@ function Usage({ d, period }) {
       {u.cost != null && u.unpriced > 0 && <p className="text-body text-warn">{tr('{n} of {m} calls went to a model without a price: the cost above does not include them.', { n: num(u.unpriced), m: num(u.calls) })}</p>}
       <Panel title={tr('Tokens, day by day')} note={period.name}>
         <AreaChart
-          label={tr('Tokens, day by day')} data={u.byDay} series={[{ key: 'tokens', accent: 'info', label: tr('Tokens') }]} format={compact} at={(x) => when(x.t, { dateStyle: 'medium' })}
+          label={tr('Tokens, day by day')} data={u.byDay} series={[{ key: 'tokens', accent: 'info', label: tr('Tokens') }]} format={compact} at={(x) => day(x.t)}
           span={{ from: period.from, to: u.byDay.at(-1).t }} before={shiftedOnto(period, was.byDay)} marks={moments}
           goal={!month && tokenCap ? { value: tokenCap, label: tr('Limit of a day') } : null} onPoint={openRunsOf} pointHint={tr('Press to see the runs of that day')}
         />

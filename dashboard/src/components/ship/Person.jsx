@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
 import { RIGHTS, roleName } from '../../rights.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
@@ -9,13 +9,14 @@ import { Resource } from '../Resource.jsx';
 import RoleUntil, { untilWords } from '../RoleUntil.jsx';
 import { SessionList } from '../Sessions.jsx';
 import { useToast } from '../Toast.jsx';
-import { ago, Pill, Spinner } from '../ui.jsx';
+import { Ago, dotted, filled, Pill, Spinner } from '../ui.jsx';
 import { useDraft } from '../rules/hooks.js';
 import { Check, Field, Note, Panel } from '../rules/parts.jsx';
 import PasswordDialog from './PasswordDialog.jsx';
 import { useAction } from './useAction.js';
 import { ROLE, USER_STATUS, WHAT_KIND, word } from './words.js';
 import Edits from '../Edits.jsx';
+import { day } from '../../dates.js';
 
 /** One account: who they are, what they open and why, where they are signed in, and what they did last. */
 export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited }) {
@@ -83,7 +84,7 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
                     {self && <span className="text-note font-normal text-slate-500">{tr('you')}</span>}
                   </h3>
                   <p className="mt-0.5 text-body text-slate-500">
-                    {[u.name && u.email, u.lastLogin ? tr('last signed in {time}', { time: ago(u.lastLogin) }) : tr('never signed in'), u.secondFactor ? tr('second factor on') : tr('no second factor')].filter(Boolean).join(' · ')}
+                    {dotted([u.name && u.email, u.lastLogin ? filled(tr('last signed in {time}'), { time: <Ago ts={u.lastLogin} /> }) : tr('never signed in'), u.secondFactor ? tr('second factor on') : tr('no second factor')])}
                   </p>
                   {u.status === 'pending' && !(u.invitedUntil > Date.now()) && <p className="text-body text-warn">{tr('the code is no longer good')}</p>}
                 </div>
@@ -125,7 +126,7 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
                       <li key={k.id} className="flex items-center gap-3 py-2 text-body">
                         <span className="min-w-0 flex-1">
                           <span className="text-slate-200">{k.name} <span className="font-mono text-note text-slate-500">…{k.endsWith}</span></span>
-                          <span className="block text-note text-slate-500">{k.expired ? tr('ended {when}', { when: ago(k.expiresAt) }) : untilWords(k.expiresAt)} · {k.usedAt ? tr('last used {when}', { when: ago(k.usedAt) }) : tr('never used')}</span>
+                          <span className="block text-note text-slate-500">{k.expired ? filled(tr('ended {when}'), { when: <Ago ts={k.expiresAt} /> }) : untilWords(k.expiresAt)} · {k.usedAt ? filled(tr('last used {when}'), { when: <Ago ts={k.usedAt} /> }) : tr('never used')}</span>
                         </span>
                         {d.may.change && <button type="button" className="btn-ghost" disabled={off} onClick={() => change('key', () => api.removePersonKey(u.id, k.id), tr('Key removed: whatever used it no longer gets in'))} aria-label={tr('Remove the key {name}', { name: k.name })}><Icon name="trash" /></button>}
                       </li>
@@ -138,7 +139,7 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
                 <ul className="max-h-64 divide-y divide-ink-800 overflow-y-auto" tabIndex={d.activity.length ? 0 : undefined} aria-label={tr('What they did last')}>
                   {d.activity.map((a) => (
                     <li key={a.id} className="flex flex-wrap items-baseline gap-x-3 py-1.5 text-note">
-                      <span className="w-24 shrink-0 text-slate-500" title={new Date(a.ts).toLocaleString(getLocale())}>{ago(a.ts)}</span>
+                      <span className="w-24 shrink-0 text-slate-500"><Ago ts={a.ts} /></span>
                       <span className="font-mono text-slate-300">{a.action}</span>
                       <span className="min-w-0 break-all text-slate-500">{a.target}</span>
                     </li>
@@ -215,7 +216,7 @@ function Belongs({ data, busy, onUntie }) {
           <dt className="text-note text-slate-500">{tr('Account of the company')}</dt>
           <dd className="mt-1 text-slate-300">
             {!company.length && (SOURCE[user.source] ? tr(SOURCE[user.source]) : tr('none'))}
-            {company.map((c) => <span key={c.issuer} className="block">{hostOf(c.issuer)} <span className="text-slate-500">· {tr('since {date}', { date: new Date(c.linkedAt).toLocaleDateString(getLocale()) })}</span></span>)}
+            {company.map((c) => <span key={c.issuer} className="block">{hostOf(c.issuer)} <span className="text-slate-500">· {tr('since {date}', { date: day(c.linkedAt) })}</span></span>)}
             {company.length > 0 && may.administer && <button type="button" className="btn-ghost mt-1" disabled={busy} onClick={onUntie}>{tr('Untie')}</button>}
           </dd>
         </div>

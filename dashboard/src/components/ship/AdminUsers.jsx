@@ -15,7 +15,8 @@ import { Check } from '../rules/parts.jsx';
 import Person from './Person.jsx';
 import { useAction } from './useAction.js';
 import { ROLE, USER_STATUS, WHAT_KIND, word } from './words.js';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
+import { day } from '../../dates.js';
 
 /** Who may use ISL, and as what. The list finds a person; everything about them is on their page. */
 export default function AdminUsers({ me, onChanged }) {
@@ -41,7 +42,7 @@ export default function AdminUsers({ me, onChanged }) {
       {invited && (
         <Dialog stay title={tr('Invitation for {email}', { email: invited.email })} message={tr('Give this code to {email}. With it, and only once, they choose the password of the account. It is not shown again: if it is lost, make a new one.', { email: invited.email })} onClose={() => setInvited(null)}>
           <OnceOnly label={tr('Invitation code')} lines={[invited.inviteCode]} />
-          <p className="mt-2 text-note text-slate-500">{tr('It is good until {date}.', { date: new Date(invited.invitedUntil).toLocaleDateString(getLocale(), { dateStyle: 'medium' }) })}</p>
+          <p className="mt-2 text-note text-slate-500">{tr('It is good until {date}.', { date: day(invited.invitedUntil) })}</p>
           <div className="mt-4 flex justify-end"><button type="button" className="btn-primary" onClick={() => setInvited(null)}>{tr('Close')}</button></div>
         </Dialog>
       )}

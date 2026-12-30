@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { Resource } from '../Resource.jsx';
-import { Empty, ago } from '../ui.jsx';
+import { Ago, Empty, filled } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { useAction } from './hooks.js';
 import { Check, Note, Panel, SaveButton, State } from './parts.jsx';
@@ -61,7 +61,7 @@ function Editor({ data, toast, canWrite, onSaved }) {
 
       <div className="flex flex-wrap items-center gap-3">
         {canWrite && <SaveButton busy={busy} dirty={dirty} about="rules:approvals" onUndo={() => setDraft(toDraft(policy))} disabled={!complete || !tried} onClick={save} />}
-        {policy.updatedAt && <span className="text-note text-slate-500">{tr('Version {n}, saved by {who}, {when}', { n: policy.version, who: policy.updatedBy || '—', when: ago(policy.updatedAt) })}</span>}
+        {policy.updatedAt && <span className="text-note text-slate-500">{filled(tr('Version {n}, saved by {who}, {when}'), { n: policy.version, who: policy.updatedBy || '—', when: <Ago ts={policy.updatedAt} /> })}</span>}
       </div>
     </>
   );

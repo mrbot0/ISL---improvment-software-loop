@@ -152,11 +152,11 @@ async function deliver(device, message, { urgent = false, tries = 0, wait = TRY_
 /** Who has to be told about this, on which devices. */
 export function devicesFor({ kind, severity, forUser = null }, { projectId = ACTIVE_PROJECT_ID, now = new Date() } = {}) {
   const people = new Map();
-  const personOf = (id) => { if (!people.has(id)) { const u = getUser(id); people.set(id, u && u.status === 'active' && roleFor(projectId, u) ? { ...u, quiet: getUserPrefs(id).quiet } : null); } return people.get(id); };
+  const personOf = (id) => { if (!people.has(id)) { const u = getUser(id); people.set(id, u && u.status === 'active' && roleFor(projectId, u) ? { ...u, quiet: getUserPrefs(id).quiet, zone: getUserPrefs(id).zone } : null); } return people.get(id); };
   return pdb.prepare('SELECT * FROM push_devices').all().filter((d) => {
     if (forUser && d.user_id !== forUser) return false;
     const who = personOf(d.user_id);
-    return who && (d.everything || forUser || loud(severity)) && !(who.quiet?.kinds || []).includes(kind) && !isSilent(who.quiet, now, d.time_zone);
+    return who && (d.everything || forUser || loud(severity)) && !(who.quiet?.kinds || []).includes(kind) && !isSilent(who.quiet, now, who.zone || d.time_zone);
   });
 }
 

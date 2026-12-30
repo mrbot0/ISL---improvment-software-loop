@@ -9,11 +9,12 @@ import Helping from '../metrics/Helping.jsx';
 import Languages from '../metrics/Languages.jsx';
 import NeedsYou from '../metrics/NeedsYou.jsx';
 import Now from '../metrics/Now.jsx';
-import { Panel, compact, kept, num, tone, when } from '../metrics/parts.jsx';
+import { Panel, compact, kept, num, tone } from '../metrics/parts.jsx';
 import { cash, hours, time } from '../metrics/worth.js';
-import { addDays, dayStart, dayText, stretch, usePeriod } from '../period.js';
+import { stretch, usePeriod } from '../period.js';
 import { Resource } from '../Resource.jsx';
 import AllProjects from './AllProjects.jsx';
+import { addDays, day, dayStart, dayText } from '../../dates.js';
 
 /**
  * WHAT A DASHBOARD CAN BE MADE OF.
@@ -23,7 +24,6 @@ import AllProjects from './AllProjects.jsx';
  * An id never changes: it is written in the dashboards people have made. `paper` is for what still says something once printed,
  * `every` for what is about all the projects and not about the open one.
  */
-const day = (ts) => when(ts, { dateStyle: 'medium' });
 const Soon = () => <p className="text-body text-slate-500">{tr('The line appears after the second measurement. ISL takes one after each run that changes the code.')}</p>;
 const inPeriod = (key, ask) => (period) => useResource(`${key}:${period.key}`, () => ask(period.query), { interval: SAFETY_NET_MS, keep: true }); // the keys the pages use
 const useHealth = inPeriod('health-index', api.healthIndex);

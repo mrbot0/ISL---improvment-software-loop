@@ -8,12 +8,6 @@ export const num = (n) => Number(n ?? 0).toLocaleString(getLocale());
 export const compact = (n) => new Intl.NumberFormat(getLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(Number(n) || 0);
 export const percent = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
 
-/** A date, or nothing at all: an unusable timestamp must not read "Invalid Date". */
-export function when(ts, options = { dateStyle: 'medium', timeStyle: 'short' }) {
-  const d = new Date(ts ?? NaN);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(getLocale(), options);
-}
-
 /** Milliseconds as the two largest units. The unit symbols are the same in every language. */
 export function took(ms) {
   const s = Math.round((ms || 0) / 1000);

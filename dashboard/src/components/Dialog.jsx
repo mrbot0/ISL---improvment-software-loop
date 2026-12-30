@@ -13,7 +13,7 @@ export default function Dialog({ title, message, onClose, wide = false, stay = f
   const away = stay ? undefined : () => leaving(onClose, trap.current);
   const trap = useFocusTrap(true, away);
   return createPortal(
-    <div ref={trap} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-asks={asks || undefined} onClick={away} className={`fixed inset-0 z-[80] grid place-items-center overflow-y-auto p-4 ${cover ? 'bg-ink-950' : 'bg-black/50 backdrop-blur-sm'}`}>
+    <div ref={trap} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} data-asks={asks || undefined} onClick={away} className={`fixed inset-0 grid place-items-center overflow-y-auto p-4 ${cover ? 'z-[100] bg-ink-950' : 'z-[80] bg-black/50 backdrop-blur-sm'}`}>
       <div onClick={(e) => e.stopPropagation()} className={`card w-full p-4 ${wide === 'page' ? 'max-w-5xl' : wide ? 'max-w-lg' : 'max-w-sm'}`} style={{ boxShadow: 'var(--elev-3)' }}>
         <h2 className="text-lead font-semibold text-white">{title}</h2>
         {message && <p className="mt-1.5 text-body leading-relaxed text-slate-400">{message}</p>}

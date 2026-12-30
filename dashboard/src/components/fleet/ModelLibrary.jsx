@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { compact } from '../metrics/parts.jsx';
-import { Empty, Spinner, ago } from '../ui.jsx';
+import { Ago, Empty, Spinner } from '../ui.jsx';
 import { sameModel } from './modelWords.js';
 import UseModel, { WORK } from './UseModel.jsx';
 import { t as tr } from '../../i18n.js';
@@ -176,7 +176,7 @@ function Pulls({ active = [], recent = [], onStop }) {
           <span className={p.ok ? 'text-good' : 'text-bad'}><Icon name={p.ok ? 'check' : 'x'} /></span>
           <span className="break-all font-mono text-slate-300">{p.model}</span>
           <span>{p.ok ? tr('downloaded') : p.error}</span>
-          <span className="text-slate-500">{ago(p.finishedAt)}</span>
+          <span className="text-slate-500"><Ago ts={p.finishedAt} /></span>
         </li>
       ))}
     </ul>

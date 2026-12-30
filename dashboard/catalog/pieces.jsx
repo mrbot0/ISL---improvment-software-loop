@@ -8,6 +8,7 @@ import ChangeHistory, { HistoryButton, HistoryList } from '../src/components/Cha
 import Comments, { Thread } from '../src/components/Comments.jsx';
 import CopyLink from '../src/components/CopyLink.jsx';
 import Dialog from '../src/components/Dialog.jsx';
+import { CopyCode, Remedy } from '../src/components/Failure.jsx';
 import DiffViewer from '../src/components/DiffViewer.jsx';
 import Edits, { TheirChanges } from '../src/components/Edits.jsx';
 import Icon, { ICON_NAMES } from '../src/components/Icon.jsx';
@@ -17,6 +18,7 @@ import Older from '../src/components/Older.jsx';
 import OnceOnly from '../src/components/OnceOnly.jsx';
 import OtherProject from '../src/components/OtherProject.jsx';
 import Period from '../src/components/Period.jsx';
+import Pick from '../src/components/Pick.jsx';
 import Commented from '../src/components/Said.jsx';
 import Sections from '../src/components/Sections.jsx';
 import ShareWith, { NOBODY_ELSE } from '../src/components/ShareWith.jsx';
@@ -44,13 +46,14 @@ import Table from '../src/components/table/Table.jsx';
 import { PROPOSAL_STATUS, REVIEW_STATUS, RISK, RunStatus, SEVERITY, Score, TRUST, Tag } from '../src/components/runs/pills.jsx';
 import More from '../src/components/More.jsx';
 import Skeleton from '../src/components/Skeletons.jsx';
-import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Spinner, When } from '../src/components/ui.jsx';
+import { Ago, CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Spinner, When } from '../src/components/ui.jsx';
 import Differences from '../src/components/rules/Differences.jsx';
 import { othersAre } from '../src/looking.js';
 import { saveAllTheSame } from '../src/meanwhile.js';
 import { ADMIN_PARTS } from '../src/sections.js';
 import { signInAgain } from '../src/signInAgain.js';
 import { leaving } from '../src/unsaved.js';
+import { tell } from '../src/fieldErrors.js';
 
 /**
  * Every shared piece of the interface, in every state it can be in.
@@ -97,6 +100,19 @@ const LONG = 'Read the list of orders one page at a time instead of loading all 
 function Held({ start, children }) {
   const [v, set] = useState(start);
   return children(v, set);
+}
+/** Fields with what is wrong written under them: alone, in a row with something else, one of our lists. */
+function Wrong() {
+  const box = useRef(null);
+  const [day, setDay] = useState('30');
+  useEffect(() => { ['This cannot be empty.', 'Not more than 365.', 'Choose one.'].forEach((why, i) => tell(box.current.querySelectorAll('input')[i], why)); }, []);
+  return (
+    <form ref={box} className="max-w-sm space-y-3">
+      <Field label="Name"><input className="input" /></Field>
+      <Field label="How long it lasts" hint="Then it stops by itself."><span className="flex items-center gap-2"><input className="input w-24" value={day} onChange={(e) => setDay(e.target.value)} /> days</span></Field>
+      <Field label="Agent"><Pick value="" onChange={none} placeholder="Choose an agent" options={MANY} /></Field>
+    </form>
+  );
 }
 /** Presses the first button inside, once: some states exist only after somebody has done something. */
 function Pressed({ children, find = 'button' }) {
@@ -162,6 +178,8 @@ const PHASES = ['research', 'plan', 'implement', 'review', 'security', 'regressi
 const phases = (last, status) => PHASES.slice(0, last).map((phase, i) => ({ id: i, phase, status: i === last - 1 ? status : 'ok', score: i > 2 ? 80 + i : null, summary: 'done' }));
 const SCORES = { review: 88, security: 90, regression: 58, test: 85, workbench: null, total: 74 };
 const RULE = { weights: { review: 20, security: 20, regression: 30, test: 15, workbench: 15 }, floors: { review: 70 }, bar: 60 };
+const MANY = [['security', 'Security Auditor'], ['tests', 'Test Writer'], ['ux', 'UX Reviewer'], ['backend', 'Backend Reviewer'], ['data', 'Data Keeper'], ['docs', 'Documentation Writer'], ['speed', 'Performance Reviewer'], ['release', 'Release Manager'], ['access', 'Accessibility Reviewer'], ['long', LONG]]
+  .map(([value, label], i) => ({ value, label, hint: `${value}-agent`, group: i < 5 ? 'Reviewers' : 'Others', disabled: value === 'data' }));
 const AGENT = { id: 'security', name: 'Security Auditor', description: 'Finds secrets, missing checks and unsafe calls.', enabled: true };
 const card = (props) => <div className="max-w-sm"><AgentCard agent={AGENT} onOpen={none} onRun={none} onToggle={none} {...props} /></div>;
 const failure = (kind, title) => ({ id: 7, resumable: kind !== 'infrastructure', restarts: 1, filesChanged: 3, additions: 40, deletions: 10, failure: { kind, title, explanation: 'Two tests that passed before this change do not pass any more.', remedy: 'Read the output of the tests, then restart.', resumeFrom: 'implement' } });
@@ -186,7 +204,7 @@ export const PIECES = [
     'without tools': () => <Table plain name="Entries" rows={PEOPLE.slice(0, 3)} columns={COLUMNS} />,
     empty: () => <Table id="catalogue-empty" name="Entries" rows={[]} columns={COLUMNS} />,
   } },
-  { id: 'when', title: 'How long ago', from: 'src/components/ui.jsx', states: { known: () => <When ts={NOW - 3 * 3600e3} />, never: () => <When ts={null} /> } },
+  { id: 'when', title: 'How long ago', from: 'src/components/ui.jsx', states: { known: () => <When ts={NOW - 3 * 3600e3} />, never: () => <When ts={null} />, 'in a sentence': () => <p className="text-body">Read <Ago ts={NOW - 26 * 3600e3} /> by Ann</p> } },
   { id: 'icons', title: 'Icons', from: 'src/components/Icon.jsx', states: {
     all: () => <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">{ICON_NAMES.map((n) => <li key={n} className="flex items-center gap-2 text-note text-slate-400"><span className="text-title text-slate-200"><Icon name={n} /></span>{n}</li>)}</ul>,
   } },
@@ -208,6 +226,10 @@ export const PIECES = [
     waiting: () => <Resource loading />,
     empty: () => <Resource data={[]} emptyIcon="inbox" emptyTitle="Nothing here" emptyHint="It fills up when the first run ends." />,
     broken: () => <Resource error={new Error('The server did not answer')} refetch={none} />,
+    'broken, with what can be done': () => <Resource error={Object.assign(new Error('Your role in this project does not allow this.'), { status: 403 })} refetch={none} />,
+    'broken by a fault of ISL': () => <Resource error={Object.assign(new Error('Something went wrong inside ISL. The log says what.'), { status: 500, code: 'K7PM-2XQD' })} refetch={none} />,
+    'what can be done, by itself': () => <p className="text-body text-bad">ISL does not answer<Remedy error={Object.assign(new Error('ISL does not answer'), { unreachable: true })} /></p>,
+    'a code to copy': () => <CopyCode text="K7PM-2XQD" label="Copy the code K7PM-2XQD" />,
     ready: () => <Resource data={['one']}>{(d) => <p className="text-body">{d[0]}</p>}</Resource>,
     ...Object.fromEntries(['lines', 'list', 'table', 'cards', 'figures', 'form'].map((shape) => [`waiting: ${shape}`, () => <Skeleton shape={shape} rows={3} />])),
     'other actions': () => <More of="Shop" actions={[{ label: 'Correct', icon: 'edit', onClick: none }, { label: 'Switch off', icon: 'power', onClick: none, hint: 'It stays here, and is not used' }, { label: 'Remove', icon: 'trash', onClick: none, danger: true }]} />,
@@ -224,6 +246,9 @@ export const PIECES = [
     'choices, disabled': () => <Choices legend="Mode" value="a" disabled onChange={none} options={[{ value: 'a', label: 'Off' }, { value: 'b', label: 'On' }]} />,
     checks: () => <Held start>{(v, set) => <div className="space-y-2"><Check label="Repair by itself" hint="Three times at most." checked={v} onChange={set} /><Check label="Not now" checked={false} disabled onChange={none} /></div>}</Held>,
     switches: () => <Held start>{(v, set) => row(<Switch checked={v} onChange={set} label="Turn off" />, <Switch checked={false} onChange={none} label="Turn on" />, <Switch checked disabled onChange={none} label="Cannot change" />)}</Held>,
+    'not right': () => <Wrong />,
+    'one out of many': () => <Held start="security">{(v, set) => <div className="max-w-sm"><Field label="Agent"><Pick value={v} onChange={set} options={MANY} /></Field></div>}</Held>,
+    'one out of a few': () => <Held start="">{(v, set) => <div className="max-w-sm"><Field label="Agent"><Pick value={v} onChange={set} placeholder="Choose an agent" options={MANY.slice(0, 4)} /></Field></div>}</Held>,
     saving: () => row(<SaveButton dirty />, <SaveButton dirty busy />, <SaveButton />),
     'shown once': () => <div className="max-w-sm"><OnceOnly label="Codes" lines={['AAAA-1111', 'BBBB-2222', 'CCCC-3333', 'DDDD-4444']} /></div>,
   } },

@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { getLocale, t as tr } from '../i18n.js';
+import { t as tr } from '../i18n.js';
 import { roleName } from '../rights.js';
 import { Field } from './rules/parts.jsx';
+import { day as dayOf, dayText } from '../dates.js';
+import Pick from './Pick.jsx';
 
-const pad = (n) => String(n).padStart(2, '0');
-const dayOf = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-export const untilWords = (ts) => tr('until {when}', { when: new Date(ts).toLocaleDateString(getLocale(), { dateStyle: 'medium' }) });
+export const untilWords = (ts) => tr('until {when}', { when: dayOf(ts) });
 
 /**
  * A role and, for who is only passing through, the last day it is good for. With `usual`, the choice of having none of
@@ -13,19 +13,16 @@ export const untilWords = (ts) => tr('until {when}', { when: new Date(ts).toLoca
  */
 export default function RoleUntil({ roles, value = '', until = null, usual = null, busy, label, onSave, onCancel, children }) {
   const [role, setRole] = useState(value);
-  const [day, setDay] = useState(until ? dayOf(until) : '');
-  const ready = usual ? role !== value || (role && day !== (until ? dayOf(until) : '')) : role;
+  const [day, setDay] = useState(until ? dayText(until) : '');
+  const ready = usual ? role !== value || (role && day !== (until ? dayText(until) : '')) : role;
   return (
     <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); onSave(role || null, role && day ? day : null); }}>
       {children}
       <Field label={tr('Role')} className="min-w-0 flex-1 basis-44">
-        <select className="input" value={role} onChange={(e) => setRole(e.target.value)}>
-          {usual ? <option value="">{usual}</option> : <option value="" disabled>{tr('Choose a role')}</option>}
-          {roles.map((r) => <option key={r.id} value={r.id}>{roleName(r.id, r.name)}</option>)}
-        </select>
+        <Pick className="input" value={role} onChange={setRole} placeholder={tr('Choose a role')} options={[...(usual ? [{ value: '', label: usual }] : []), ...roles.map((r) => ({ value: r.id, label: roleName(r.id, r.name) }))]} />
       </Field>
       <Field label={tr('Until (optional)')} className="min-w-0 basis-40">
-        <input type="date" className="input" min={dayOf(Date.now())} value={role ? day : ''} disabled={!role} onChange={(e) => setDay(e.target.value)} />
+        <input type="date" className="input" min={dayText(Date.now())} value={role ? day : ''} disabled={!role} onChange={(e) => setDay(e.target.value)} />
       </Field>
       <button type="submit" className="btn-primary" disabled={busy || !ready}>{label}</button>
       {onCancel && <button type="button" className="btn-ghost" onClick={onCancel}>{tr('Cancel')}</button>}

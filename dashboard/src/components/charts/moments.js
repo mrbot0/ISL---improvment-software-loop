@@ -3,8 +3,7 @@ import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { t as tr } from '../../i18n.js';
 import { useAgents } from '../fleet/useAgents.js';
-import { when } from '../metrics/parts.jsx';
-import { dayText } from '../period.js';
+import { day, dayText } from '../../dates.js';
 
 /** What a rule that changed is called. The server sends one of these names. */
 export const RULE = {
@@ -27,7 +26,7 @@ export function said(c, nameOf = (id) => id) {
   }
 }
 
-export const marksOf = (changes = [], nameOf) => changes.map((c) => ({ t: c.t, kind: c.kind, text: said(c, nameOf), day: when(c.t, { dateStyle: 'medium' }) }));
+export const marksOf = (changes = [], nameOf) => changes.map((c) => ({ t: c.t, kind: c.kind, text: said(c, nameOf), day: day(c.t) }));
 
 /** The releases and the changes of models and rules in a period, to stand on its charts. Without them a chart is a chart all the same. */
 export function useMoments(period) {

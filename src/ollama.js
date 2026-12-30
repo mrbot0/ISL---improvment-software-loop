@@ -1,3 +1,4 @@
+import { whyNoAnswer } from './core/unreachable.js';
 import { ollama as cfg, llm, lookAgain, mayBeReplaced, standInFor } from './config.js';
 import { openaiChat, retryAfter } from './openaiProvider.js';
 import { guardEgress, locateModel } from './core/egress.js';
@@ -124,7 +125,7 @@ export async function health() {
       host: cfg.host,
     };
   } catch (err) {
-    return { ok: false, error: err.message, host: cfg.host };
+    return { ok: false, error: whyNoAnswer(err), host: cfg.host };
   }
 }
 

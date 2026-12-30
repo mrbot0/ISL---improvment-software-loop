@@ -1,11 +1,9 @@
 import { accentRgb } from '../charts.jsx';
-import { ago, Pill } from '../ui.jsx';
+import { Pill } from '../ui.jsx';
 import Icon from '../Icon.jsx';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
-
-/** An unusable timestamp shows nothing rather than "Invalid Date". */
-const clock = (ts) => (Number(ts) > 0 ? new Date(Number(ts)).toLocaleTimeString(getLocale(), { hour12: false }) : '');
+import { clock, exact } from '../../dates.js';
 
 /** What happened, newest first. Clock times: during a run most lines are seconds apart, and "just now" on each one orders nothing. */
 export default function Timeline({ steps }) {
@@ -19,7 +17,7 @@ export default function Timeline({ steps }) {
           <div className="flex items-baseline gap-2">
             <span className="min-w-0 break-words text-body text-slate-200">{s.text}</span>
             {count > 1 && <Pill title={tr('{n} of these in a row', { n: count })}>×{count}</Pill>}
-            <time className="ml-auto shrink-0 font-mono text-note tabular-nums text-slate-500" title={ago(e.ts)}>{clock(e.ts)}</time>
+            <time className="ml-auto shrink-0 font-mono text-note tabular-nums text-slate-500" title={exact(e.ts)}>{clock(e.ts)}</time>
           </div>
           {s.sub && <div className="truncate text-note text-slate-500" title={say(s.sub)}>{say(s.sub)}</div>}
         </li>

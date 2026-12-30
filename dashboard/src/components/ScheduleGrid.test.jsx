@@ -6,7 +6,7 @@ const api = vi.hoisted(() => ({ schedule: vi.fn(), setSchedule: vi.fn(), runSche
 vi.mock('../api.js', () => ({ api }));
 const { default: ScheduleGrid, isOpen } = await import('./ScheduleGrid.jsx');
 
-const SCHEDULE = { enabled: true, startHour: 22, endHour: 5, days: [1, 2], tasks: { deps: true, coverage: false }, inWindow: false, lastRuns: { deps: '2026-3-9' }, nextWindow: null };
+const SCHEDULE = { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, enabled: true, startHour: 22, endHour: 5, days: [1, 2], tasks: { deps: true, coverage: false }, inWindow: false, lastRuns: { deps: '2026-3-9' }, nextWindow: null };
 beforeEach(() => { vi.clearAllMocks(); invalidateResource('schedule'); api.schedule.mockResolvedValue(SCHEDULE); api.setSchedule.mockResolvedValue({}); });
 
 describe('ScheduleGrid', () => {

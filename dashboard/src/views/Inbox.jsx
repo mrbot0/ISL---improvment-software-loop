@@ -10,12 +10,13 @@ import AnswerAccess, { pageName } from '../components/inbox/AnswerAccess.jsx';
 import GiveItem from '../components/inbox/GiveItem.jsx';
 import PutOff from '../components/inbox/PutOff.jsx';
 import { placeOf } from '../components/inbox/place.js';
-import { daysToMonday, longDay, morningIn } from '../components/inbox/when.js';
+import { daysToMonday, morningIn } from '../components/inbox/when.js';
 import { Resource } from '../components/Resource.jsx';
 import { dueWords } from '../components/runs/dueWords.js';
-import { ago, PageHeader, Pill } from '../components/ui.jsx';
+import { Ago, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import { longDay } from '../dates.js';
 
 const KINDS = {
   model: { icon: 'model', label: 'Models' },
@@ -161,7 +162,7 @@ function Entry({ item, user, toast, onNavigate, onAnswered }) {
         <div className="flex flex-wrap items-center gap-2 text-note text-slate-500">
           <Pill tone={level.tone}>{tr(level.label)}</Pill>
           <span>{tr(kind.label)}</span>
-          {item.at && <span>{ago(item.at)}</span>}
+          {item.at && <span><Ago ts={item.at} /></span>}
           {item.forUser && <span className={item.forUser === user?.id ? 'text-info' : ''}>{item.forUser === user?.id ? tr('for you') : tr('for {name}', { name: item.forName })}{item.dueAt && `, ${dueWords(item.dueAt)}`}</span>}
           {item.givenBy && <span>{tr('given by {name}', { name: item.givenBy })}</span>}
           {item.later && <span>{tr('comes back on {day}', { day: longDay(item.later) })}</span>}

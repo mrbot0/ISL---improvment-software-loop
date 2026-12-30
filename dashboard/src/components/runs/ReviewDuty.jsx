@@ -8,6 +8,8 @@ import { useAction, useDraft, useRights } from '../rules/hooks.js';
 import { Check, Field, Panel, SaveButton, State } from '../rules/parts.jsx';
 import { Spinner } from '../ui.jsx';
 import { dueWords } from './dueWords.js';
+import { dayText } from '../../dates.js';
+import Pick from '../Pick.jsx';
 
 const TIMES = [[24, '1 working day'], [48, '2 working days'], [72, '3 working days'], [120, '5 working days']];
 const Times = ({ value }) => (
@@ -45,10 +47,7 @@ export function GivenTo({ item, duty, user, toast }) {
       {open && (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); give({ to, hours: Number(hours) }); }}>
           <Field label={tr('Who decides')} className="min-w-0 flex-1 basis-44">
-            <select className="input" value={to} onChange={(e) => setTo(e.target.value)}>
-              <option value="" disabled>{tr('Choose')}</option>
-              {able.map((p) => <option key={p.id} value={p.id}>{p.id === user?.id ? tr('{name} (you)', { name: p.name }) : p.away ? tr('{name} (away now)', { name: p.name }) : p.name}</option>)}
-            </select>
+            <Pick className="input" value={to} onChange={setTo} placeholder={tr('Choose')} options={able.map((p) => ({ value: p.id, label: p.id === user?.id ? tr('{name} (you)', { name: p.name }) : p.away ? tr('{name} (away now)', { name: p.name }) : p.name }))} />
           </Field>
           <Field label={tr('Time to decide')} className="basis-40">
             <select className="input" value={hours} onChange={(e) => setHours(e.target.value)}><Times value={duty?.hours} /></select>
@@ -77,10 +76,7 @@ export function GiveTogether({ items, duty, user, onClose, onGive }) {
       ) : (
         <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); setBusy(true); onGive({ to, hours: Number(hours) }, able.find((p) => p.id === to).name); }}>
           <Field label={tr('Who decides')}>
-            <select data-autofocus className="input" value={to} onChange={(e) => setTo(e.target.value)}>
-              <option value="" disabled>{tr('Choose')}</option>
-              {able.map((p) => <option key={p.id} value={p.id}>{nameOf(p)}</option>)}
-            </select>
+            <Pick data-autofocus className="input" value={to} onChange={setTo} placeholder={tr('Choose')} options={able.map((p) => ({ value: p.id, label: nameOf(p) }))} />
           </Field>
           <Field label={tr('Time to decide')}><select className="input" value={hours} onChange={(e) => setHours(e.target.value)}><Times value={duty?.hours} /></select></Field>
           <div className="flex justify-end gap-2">
@@ -114,8 +110,7 @@ export function DutySettings({ duty, toast }) {
   );
 }
 
-const pad = (n) => String(n).padStart(2, '0');
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const today = () => dayText(Date.now());
 
 /** When this person is not there, and who decides in their place. It holds in every project. */
 export function Away({ people, user, toast }) {
@@ -145,11 +140,7 @@ export function Away({ people, user, toast }) {
           <Field label={tr('First day away')} className="basis-40"><input type="date" className="input" value={from} onChange={(e) => form.set({ from: e.target.value })} /></Field>
           <Field label={tr('Last day away')} className="basis-40"><input type="date" className="input" min={from || undefined} value={until} onChange={(e) => form.set({ until: e.target.value })} /></Field>
           <Field label={tr('Your substitute')} className="min-w-0 flex-1 basis-48">
-            <select className="input" value={substitute} onChange={(e) => form.set({ substitute: e.target.value })}>
-              <option value="">{tr('Nobody')}</option>
-              {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              {substitute && !others.some((p) => p.id === substitute) && <option value={substitute}>{tr('Somebody who cannot decide in this project')}</option>}
-            </select>
+            <Pick className="input" value={substitute} onChange={(v) => form.set({ substitute: v })} options={[{ value: '', label: tr('Nobody') }, ...others.map((p) => ({ value: p.id, label: p.name })), ...(substitute && !others.some((p) => p.id === substitute) ? [{ value: substitute, label: tr('Somebody who cannot decide in this project') }] : [])]} />
           </Field>
         </div>
         {half && <p role="alert" className="text-body text-warn">{tr('Write both the first and the last day.')}</p>}

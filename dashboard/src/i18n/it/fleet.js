@@ -886,4 +886,8 @@ export default {
   'Area': 'Area', 'What it does': 'Che cosa fa', 'Changes landed': 'Modifiche accettate', 'Takes part': 'Partecipa',
   '{n} agents take part in the work again': '{n} agenti partecipano di nuovo al lavoro', '{n} agents no longer take part in the work': '{n} agenti non partecipano più al lavoro',
   'Show as': 'Mostra come', 'Cards': 'Schede', 'Rows': 'Righe', 'When the instructions change, the ones before are kept here.': 'Quando le istruzioni cambiano, quelle di prima restano qui.',
+  // One that starts from another
+  'Duplicate {name}': 'Duplica {name}', 'Duplicate': 'Duplica', 'Duplicate: a new agent that starts from this one': 'Duplica: un agente nuovo che parte da questo',
+  'A new agent that starts from this one, with the same skills. What you change here does not touch the first.': 'Un agente nuovo che parte da questo, con le stesse skill. Ciò che cambi qui non tocca il primo.',
+  'Duplicate: a rule of your team that starts from this one': 'Duplica: una regola del tuo gruppo che parte da questa',
 };

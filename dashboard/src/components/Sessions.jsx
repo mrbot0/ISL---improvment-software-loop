@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
-import { getLocale, t as tr } from '../i18n.js';
+import { t as tr } from '../i18n.js';
 import Dialog from './Dialog.jsx';
 import { Resource } from './Resource.jsx';
 import { useToast } from './Toast.jsx';
-import { ago, Pill } from './ui.jsx';
+import { Ago, dotted, filled, Pill } from './ui.jsx';
+import { day } from '../dates.js';
 
 const BROWSERS = [[/Edg\//, 'Edge'], [/OPR\//, 'Opera'], [/Firefox\//, 'Firefox'], [/Chrome\//, 'Chrome'], [/Safari\//, 'Safari']];
 const SYSTEMS = [[/iPhone|iPad/, 'iOS'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS/, 'macOS'], [/Linux/, 'Linux']];
@@ -21,7 +22,7 @@ export const SessionList = ({ sessions, busy, onEnd }) => (
         <span className="min-w-0 flex-1">
           <span className="text-slate-200" title={s.agent || undefined}>{browserName(s.agent)}</span>
           {s.current && <Pill tone="good" className="ml-2">{tr('this one')}</Pill>}
-          <span className="block text-note text-slate-500">{[s.ip, tr('since {time}', { time: ago(s.createdAt) }), tr('ends {date}', { date: new Date(s.expiresAt).toLocaleDateString(getLocale(), { dateStyle: 'medium' }) })].filter(Boolean).join(' · ')}</span>
+          <span className="block text-note text-slate-500">{dotted([s.ip, filled(tr('since {time}'), { time: <Ago ts={s.createdAt} /> }), tr('ends {date}', { date: day(s.expiresAt) })])}</span>
         </span>
         {onEnd && !s.current && <button type="button" className="btn-ghost" disabled={busy} onClick={() => onEnd(s)} aria-label={tr('Sign out of {place}', { place: browserName(s.agent) })}>{tr('Sign out')}</button>}
       </li>

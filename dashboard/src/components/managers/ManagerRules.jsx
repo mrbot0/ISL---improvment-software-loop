@@ -10,6 +10,7 @@ import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 import Thresholds from './Thresholds.jsx';
 import { FREEDOM } from './words.js';
+import Pick from '../Pick.jsx';
 
 /** Who comes first, who may act alone, who looks after which agent, and how many days they judge. */
 export default function ManagerRules({ onClose }) {
@@ -57,7 +58,7 @@ export default function ManagerRules({ onClose }) {
                     <li key={agent}>
                       <label className="flex items-center gap-2 text-body text-slate-300">
                         <span className="min-w-0 flex-1">{nameOf(agent)}</span>
-                        <select className="input w-auto py-1" disabled={locked} value={manager} onChange={(e) => save({ agents: { [agent]: e.target.value } })}>{d.order.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+                        <Pick className="input w-auto py-1" disabled={locked} value={manager} onChange={(v) => save({ agents: { [agent]: v } })} options={d.order.map((n) => ({ value: n, label: n }))} />
                       </label>
                     </li>
                   ))}

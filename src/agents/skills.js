@@ -6,6 +6,7 @@ import { TEAM, aboutSkill, findSkills, idOf, nice, pagesOf, plainGuide, readGuid
 import { SKILL_LINES } from './skillLines.js';
 import { customAgents, specialist } from './specialists.js';
 import { TEAM_NAME, TRADE_GUIDES } from './teamWork.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE SKILLS: WHAT AN AGENT CAN OPEN WHILE IT WORKS, BESIDE WHAT IT ALWAYS KNOWS.
@@ -225,12 +226,12 @@ export function readSkill(name) {
 
 function checked({ title, about, text }) {
   const s = { title: line(title, 80), about: line(about, 200), text: String(text ?? '').replace(/\r\n?/g, '\n').trim() };
-  if (idOf(s.title).length < 2) throw bad('Give the skill a name.');
-  if (s.about.length < 10) throw bad('Say in one line when it is needed: the agents choose from that line.');
-  if (s.text.length < 40) throw bad('Write what an agent should know, in at least a couple of lines.');
+  if (idOf(s.title).length < 2) throw ofField('title', bad('Give the skill a name.'));
+  if (s.about.length < 10) throw ofField('about', bad('Say in one line when it is needed: the agents choose from that line.'));
+  if (s.text.length < 40) throw ofField('text', bad('Write what an agent should know, in at least a couple of lines.'));
   return s;
 }
-const notTooLong = (s) => { if (s.text.length > LONGEST_SKILL) throw bad(`A skill can have ${LONGEST_SKILL} characters at most: what comes after is not read. Make two of it.`); return s; };
+const notTooLong = (s) => { if (s.text.length > LONGEST_SKILL) throw ofField('text', bad(`A skill can have ${LONGEST_SKILL} characters at most: what comes after is not read. Make two of it.`)); return s; };
 
 /** A name that no skill has. */
 function freeName(wanted, all, taken = new Set()) {
@@ -252,7 +253,7 @@ export function createSkill(body = {}, by = 'operator') {
   const s = notTooLong(checked(headed ? { title: body.title || nice(String(head.name ?? '')), about: body.about || head.description, text: rest } : body));
   const all = whatThereIs();
   s.name = idOf(s.title);
-  if (whereIs(s.name, all)) throw bad('There is already a skill with this name.');
+  if (whereIs(s.name, all)) throw ofField('title', bad('There is already a skill with this name.'));
   return inOneWrite(() => {
     add(s, by);
     if (body.agents) giveTo(s.name, body.agents, all);
@@ -298,6 +299,13 @@ export function deleteSkill(name) {
   if (!itself.deleted) throw bad(LINES.has(name) ? 'This skill comes with its agents: you can switch it off, or write another one.' : 'This skill is not there any more.', LINES.has(name) ? 400 : 404);
   const rest = ['skill_choices', 'skill_openings'].map((t) => takeOut(db, t, 'skill = ?', name));
   return { deleted: itself.deleted, putBack: () => inOneWrite(() => [itself, ...rest].forEach((r) => r.putBack())) };
+}
+
+/** What was given to one agent, and what was taken away from it, for another that starts from there. */
+export function sameSkills(from, to) {
+  const all = whatThereIs();
+  const [had, has] = [from, to].map((id) => new Set([...skillsOf(id, all).values()].map((s) => s.skill)));
+  for (const s of had) if (!has.has(s)) choose(s, to, 1);
 }
 
 /** An agent goes: what was chosen for it does not wait for the next one with its name. */

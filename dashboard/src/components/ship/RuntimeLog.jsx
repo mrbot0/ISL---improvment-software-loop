@@ -4,7 +4,8 @@ import { useResource } from '../../hooks.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { Spinner } from '../ui.jsx';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
+import { clock } from '../../dates.js';
 
 const LENGTHS = [200, 500, 1000];
 
@@ -28,7 +29,7 @@ export function AppLog({ lines = [], repairs = 0 }) {
         {lines.length === 0 && <p className="grid h-full place-items-center text-slate-500">{tr('Nothing yet. Start the app to see what it writes.')}</p>}
         {lines.map((l, i) => (
           <div key={i} className={`whitespace-pre-wrap break-words px-1 ${l.level === 'error' ? 'text-bad' : 'text-slate-400'}`}>
-            <span className="mr-2 text-slate-600">{new Date(l.ts).toLocaleTimeString(getLocale(), { hour12: false })}</span>{l.line}
+            <span className="mr-2 text-slate-600">{clock(l.ts)}</span>{l.line}
           </div>
         ))}
       </Lines>

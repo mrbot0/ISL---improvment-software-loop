@@ -7,7 +7,7 @@ import { say } from '../../serverText.js';
 import { Panel, TONE_TEXT, took, tone } from '../metrics/parts.jsx';
 import { Resource } from '../Resource.jsx';
 import Table from '../table/Table.jsx';
-import { ago } from '../ui.jsx';
+import { Ago } from '../ui.jsx';
 
 const AT_ONCE = 4;
 
@@ -57,7 +57,7 @@ function Board({ d, toast }) {
       )}
       {d.board.length > 0 && (
         <Table id="bench" name={tr('The same exercises for every model')} rows={d.board} rowKey={(b) => b.model} columns={[
-          { key: 'model', label: tr('Model'), main: true, filter: 'text', render: (b) => <><span className="break-all font-mono">{b.model}</span><span className="block text-note text-slate-500">{ago(b.at)}{!b.installed && ` · ${tr('not here any more')}`}</span></> },
+          { key: 'model', label: tr('Model'), main: true, filter: 'text', render: (b) => <><span className="break-all font-mono">{b.model}</span><span className="block text-note text-slate-500"><Ago ts={b.at} />{!b.installed && ` · ${tr('not here any more')}`}</span></> },
           { key: 'average', label: tr('Average mark'), num: true, render: (b) => <><span className={TONE_TEXT[tone(b.average)]}>{b.average ?? '—'}</span>{b.before != null && b.before !== b.average && <span className="block text-note text-slate-500">{tr('it was {n}', { n: b.before })}</span>}</> },
           ...d.exercises.map((e) => ({ key: e.id, label: say(e.title), num: true, value: (b) => markOf(b, e)?.mark, render: (b) => <Mark m={markOf(b, e)} /> })),
           { key: 'ms', label: tr('Time'), num: true, render: (b) => took(b.ms) },

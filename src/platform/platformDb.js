@@ -281,6 +281,7 @@ export function setPlatformSetting(key, value) {
 const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(x)))].slice(0, 60) : []);
 const day = (v) => (typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? v : null);
 const hour = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+const knownZone = (v) => { try { return typeof v === 'string' && v.length < 60 && !!new Intl.DateTimeFormat('en', { timeZone: v }); } catch { return false; } };
 const COLUMN = /^[a-z][\w.-]{0,40}$/i;
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const columnsIn = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && COLUMN.test(x)))].slice(0, 60) : undefined);
@@ -297,6 +298,7 @@ const PREF_SCHEMA = {
   palette: (v) => (['default', 'colourblind'].includes(v) ? v : null),
   density: (v) => (['comfortable', 'compact'].includes(v) ? v : null),
   locale: (v) => (typeof v === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(v) ? v : null),
+  zone: (v) => (v === '' || knownZone(v) ? v : null), // of the hours this person reads; empty is the one of the computer in front of them
   defaultView: (v) => (typeof v === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(v) ? v : null),
   // Dismissing the first-run tour is a preference like any other: per user, and it must not come
   // back on another machine. Only `true` is storable — "un-dismiss" is not a thing the UI offers,

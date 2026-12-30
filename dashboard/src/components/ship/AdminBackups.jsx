@@ -7,16 +7,16 @@ import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
 import { Field, Note, Panel, SaveButton } from '../rules/parts.jsx';
 import { useDraft } from '../rules/hooks.js';
-import { Empty, Spinner, ago } from '../ui.jsx';
+import { Ago, Empty, filled, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { BACKUP_KIND, word } from './words.js';
 import { getLocale, t as tr } from '../../i18n.js';
+import { when } from '../../dates.js';
 
 const size = (n) => {
   const [value, unit] = n >= 1 << 30 ? [n / (1 << 30), 'GB'] : n >= 1 << 20 ? [n / (1 << 20), 'MB'] : [n / 1024, 'kB'];
   return `${value.toLocaleString(getLocale(), { maximumFractionDigits: value < 10 ? 1 : 0 })} ${unit}`;
 };
-const when = (ts) => new Date(ts).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Copies of what ISL remembers, how to go back to one, and how long things are kept. */
 export default function AdminBackups({ me }) {
@@ -154,7 +154,7 @@ function Keeping({ d, refetch }) {
         ))}
         <div className="flex items-center justify-between gap-3 pt-1 text-slate-500"><dt>{tr('Backups')}</dt><dd className="tabular-nums">{size(backups)}</dd></div>
       </dl>
-      {last && <p className="text-note text-slate-500">{tr('Last cleaning: {when}, {n} rows', { when: ago(last.at), n: last.rows })}{last.problems?.length ? ` · ${last.problems.join(' · ')}` : ''}</p>}
+      {last && <p className="text-note text-slate-500">{filled(tr('Last cleaning: {when}, {n} rows'), { when: <Ago ts={last.at} />, n: last.rows })}{last.problems?.length ? ` · ${last.problems.join(' · ')}` : ''}</p>}
     </Panel>
   );
 }

@@ -557,6 +557,8 @@ in the page.
   one or the one for trying things
 - **What somebody is writing is not lost**: leaving a page asks first, a session that ends is taken up again over the page, and who
   saves over somebody else is told
+- **An error says where and what to do**: under the field it is about, with the remedy, and with a code that whoever looks after ISL
+  finds in the log beside what happened. Dates are in the time zone of who reads them
 - **What ISL gave back, in hours and money**, with the figures of your company, and the **technical debt** area by area
 - **People and customers are hidden** from the models on other machines: addresses, telephones, cards, accounts and the
   names you write become made-up ones, and come back in the answer

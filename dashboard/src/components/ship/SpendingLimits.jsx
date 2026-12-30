@@ -13,6 +13,7 @@ import { Field, Note, Panel, SaveButton } from '../rules/parts.jsx';
 import Chips from '../runs/Chips.jsx';
 import Table from '../table/Table.jsx';
 import { useAction } from './useAction.js';
+import Pick from '../Pick.jsx';
 
 const OF = { person: 'Person', group: 'Group', project: 'Project' };
 
@@ -59,10 +60,7 @@ function Form({ data, onSaved }) {
                   <select className="input" value={r.of} onChange={(e) => set(r.id, { of: e.target.value, who: '' })}>{Object.entries(OF).map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}</select>
                 </Field>
                 <Field label={tr('Which one')} className="min-w-0 flex-1 basis-44">
-                  <select className="input" value={r.who} onChange={(e) => set(r.id, { who: e.target.value })}>
-                    <option value="" disabled>{tr('Choose')}</option>
-                    {data.who[r.of].map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </select>
+                  <Pick className="input" value={r.who} onChange={(v) => set(r.id, { who: v })} placeholder={tr('Choose')} options={data.who[r.of].map((x) => ({ value: x.id, label: x.name }))} />
                 </Field>
                 <Field label={tr('Count for each')} className="basis-28">
                   <select className="input" value={r.period} onChange={(e) => set(r.id, { period: e.target.value })}><option value="day">{tr('Day')}</option><option value="month">{tr('Month')}</option></select>

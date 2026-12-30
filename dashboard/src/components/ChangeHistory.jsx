@@ -9,7 +9,8 @@ import { Resource } from './Resource.jsx';
 import Overlay from './fleet/Overlay.jsx';
 import { useAgents } from './fleet/useAgents.js';
 import Differences, { PARTS } from './rules/Differences.jsx';
-import { ago } from './ui.jsx';
+import { Ago } from './ui.jsx';
+import Pick from './Pick.jsx';
 
 /** What the history names and the file of the settings leaves out. */
 const NAMES = { ...PARTS, models: 'Models', budget: 'Costs', containers: 'Containers', goal: 'Goal of the project', company: 'Company rules' };
@@ -43,7 +44,7 @@ export function HistoryList({ about }) {
                 <p className="text-body text-slate-300">
                   {many && <span className="font-medium text-slate-200">{named(c)} · </span>}
                   {c.what === 'added' ? tr('Added by {name}', { name: c.by }) : c.what === 'removed' ? tr('Deleted by {name}', { name: c.by }) : tr('Changed by {name}', { name: c.by })}
-                  <span className="text-note text-slate-500"> · <time dateTime={new Date(c.at).toISOString()}>{ago(c.at)}</time></span>
+                  <span className="text-note text-slate-500"> · <time dateTime={new Date(c.at).toISOString()}><Ago ts={c.at} /></time></span>
                 </p>
                 <Differences changes={c.changes.slice(0, FEW)} />
                 {c.changes.length > FEW && (
@@ -74,10 +75,7 @@ export default function ChangeHistory({ about, title, parts = false, onClose }) 
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {parts && (
-          <select className="input w-auto max-w-full py-1 text-body" aria-label={tr('Which part')} value={part} onChange={(e) => setPart(e.target.value)}>
-            <option value="">{tr('All the rules')}</option>
-            {RULES_PARTS.map((p) => <option key={p} value={p}>{tr(NAMES[p])}</option>)}
-          </select>
+          <Pick className="input w-auto max-w-full py-1 text-body" aria-label={tr('Which part')} value={part} onChange={setPart} options={[{ value: '', label: tr('All the rules') }, ...RULES_PARTS.map((p) => ({ value: p, label: tr(NAMES[p]) }))]} />
         )}
         <HistoryList key={shown} about={shown} />
       </div>

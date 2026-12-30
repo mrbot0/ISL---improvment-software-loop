@@ -332,6 +332,40 @@ test('what is being written is not lost: leaving asks first, and a session that 
   await page.close();
 });
 
+test('what goes wrong in a panel is said above it, away from its buttons, and stays while it has a code to copy', { skip }, async () => {
+  for (const [width, height] of [[1280, 860], [390, 844]]) {
+    const page = await visitor({ role: 'admin', lands: 'main', width, height });
+    await page.goto(`${server.base}/#/fleet`);
+    const press = (words) => page.evaluate((w) => { [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === w).click(); }, words);
+    await page.until(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'New agent'));
+    await press('New agent');
+    await page.until(() => document.querySelectorAll('[role=dialog] [required]').length === 3);
+    await page.evaluate(() => {
+      const real = window.fetch;
+      window.fetch = async (u, o) => (o?.method === 'POST' ? new Response('{"error":"Something went wrong inside ISL. The log says what."}', { status: 500, headers: { 'x-isl-request': 'ABCD-2345' } }) : real(u, o));
+    });
+    for (const at of [0, 1, 2]) {
+      await page.evaluate((i) => document.querySelectorAll('[role=dialog] [required]')[i].focus(), at);
+      await page.type('Looks at how amounts are rounded, and at refunds without an order');
+    }
+    await press('Add the agent');
+    await page.until(() => !!document.querySelector('.toasts [role=alert]'));
+    await page.settle();
+    const seen = await page.evaluate(() => {
+      const [toast, add] = [document.querySelector('.toasts [role=alert]'), [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === 'Add the agent')];
+      const [t, b] = [toast, add].map((e) => e.getBoundingClientRect());
+      return {
+        onTop: toast.contains(document.elementFromPoint(t.x + t.width / 2, t.y + t.height / 2)),
+        inside: t.x >= 0 && t.y >= 0 && t.right <= innerWidth && t.bottom <= innerHeight,
+        overTheButton: !(t.right <= b.x || b.right <= t.x || t.bottom <= b.y || b.bottom <= t.y),
+        code: toast.textContent.includes('ABCD-2345'),
+      };
+    });
+    assert.deepEqual({ ...seen }, { onTop: true, inside: true, overTheButton: false, code: true }, `${width}px`);
+    await page.close();
+  }
+});
+
 test('a message of the company comes to every page by itself, and a role is tried on without changing anything', { skip }, async () => {
   const [page, phone] = await Promise.all([visitor({ name: 'Ann' }), visitor({ role: 'user', width: 390, height: 844, touch: true })]);
   const reads = (where, words, inside = 'body') => where.until((w, at) => [...document.querySelectorAll(at)].some((e) => e.textContent.includes(w)), { ms: 20_000, args: [words, inside] });

@@ -4,6 +4,7 @@ import { getLocale, t as tr } from '../../i18n.js';
 import { Check, Field } from './parts.jsx';
 import VaultHint from '../VaultHint.jsx';
 import Edits from '../Edits.jsx';
+import Pick from '../Pick.jsx';
 
 export const EVENTS = {
   'iteration.committed': 'A change was applied',
@@ -84,7 +85,7 @@ export default function WebhookForm({ hook = null, events, mailReady, busy, onSa
         )}
         {kind !== 'webhook' && (
           <Field label={tr('Language')} className="basis-32">
-            <select className="input" value={language} onChange={(e) => setLanguage(e.target.value)}>{spoken.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select>
+            <Pick className="input" value={language} onChange={setLanguage} options={spoken} />
           </Field>
         )}
       </div>

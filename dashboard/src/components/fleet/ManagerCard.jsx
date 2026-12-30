@@ -1,7 +1,7 @@
 import { accentRgb } from '../charts.jsx';
 import Icon from '../Icon.jsx';
 import Switch from './Switch.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, filled } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import Advice from '../managers/Advice.jsx';
@@ -126,7 +126,7 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
                 ? tr('{agent} now works with {model}', { agent: nameOf(decision.agents[0]), model: decision.model })
                 : tr('{agent} is back on the model set in Settings', { agent: nameOf(decision.agents[0]) })
               : say(decision.title)}
-            <span className="text-slate-500"> · {decision.at ? ago(decision.at) : tr('still in force')}</span>
+            <span className="text-slate-500"> · {decision.at ? <Ago ts={decision.at} /> : tr('still in force')}</span>
             {decision.reason && <span className="block text-slate-500">{say(decision.reason)}</span>}
             {!decision.byModel && decision.agents.length > 0 && <span className="block text-slate-500">{tr('About: {agents}', { agents: decision.agents.map(nameOf).join(', ') })}</span>}
           </>
@@ -160,7 +160,7 @@ export default function ManagerCard({ brief, agents, models = [], decision, name
               <li key={`${q.to}:${q.question}`}>
                 {q.to}: {say(q.question)}
                 <span className={`block ${q.status === 'unanswered' ? 'text-warn' : 'text-slate-500'}`}>
-                  {q.status === 'unanswered' ? (q.answer ? tr('Not answered: {why}', { why: say(q.answer) }) : tr('Not answered')) : tr('Waiting for the answer, asked {time}', { time: ago(q.at) })}
+                  {q.status === 'unanswered' ? (q.answer ? tr('Not answered: {why}', { why: say(q.answer) }) : tr('Not answered')) : filled(tr('Waiting for the answer, asked {time}'), { time: <Ago ts={q.at} /> })}
                 </span>
               </li>
             ))}
@@ -189,7 +189,7 @@ const Row = ({ label, children }) => (
 function Figures({ stats }) {
   const entries = Object.entries(stats || {}).filter(([k, v]) => v != null && v !== '' && typeof v !== 'object' && !NOT_FIGURES.has(k));
   if (!entries.length) return null;
-  const show = (k, v) => (typeof v === 'boolean' ? (v ? tr('yes') : tr('no')) : k === 'lastRunAt' || k === 'lastReleaseAt' ? ago(v) : typeof v === 'number' ? v.toLocaleString() : v);
+  const show = (k, v) => (typeof v === 'boolean' ? (v ? tr('yes') : tr('no')) : k === 'lastRunAt' || k === 'lastReleaseAt' ? <Ago ts={v} /> : typeof v === 'number' ? v.toLocaleString() : v);
   return (
     <details className="mt-auto border-t border-ink-800 pt-3 text-body">
       <summary className="cursor-pointer text-slate-500">{tr('Its figures')}</summary>

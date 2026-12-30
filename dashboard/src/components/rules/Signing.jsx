@@ -1,7 +1,7 @@
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
@@ -9,8 +9,7 @@ import { fileName, saveFile } from '../saving.js';
 import { Pill, Spinner } from '../ui.jsx';
 import { useAction } from './hooks.js';
 import { Check, Note, Panel } from './parts.jsx';
-
-const day = (ts) => new Date(ts).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
+import { day } from '../../dates.js';
 
 /** The signature of ISL: who receives something checks it with the public key, and whoever changed it cannot sign again. */
 export default function Signing({ toast }) {

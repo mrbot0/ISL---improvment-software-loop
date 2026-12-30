@@ -6,7 +6,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import Icon from './Icon.jsx';
 import { useAction } from './rules/hooks.js';
 import { useToast } from './Toast.jsx';
-import { ago } from './ui.jsx';
+import { Ago, filled } from './ui.jsx';
 
 /**
  * On a page that one's role does not open: asks for it, and says what became of the request. Who can say yes finds it
@@ -26,10 +26,10 @@ export default function AskAccess({ page, need }) {
     invalidateResource('access-requests');
   };
 
-  if (last?.status === 'waiting') return <p role="status" className="mt-3 text-body text-info"><Icon name="clock" /> {tr('You asked to open it: {when}. Whoever can say yes has your request in front of them.', { when: ago(last.at) })}</p>;
+  if (last?.status === 'waiting') return <p role="status" className="mt-3 text-body text-info"><Icon name="clock" /> {filled(tr('You asked to open it: {when}. Whoever can say yes has your request in front of them.'), { when: <Ago ts={last.at} /> })}</p>;
   return (
     <div className="mx-auto mt-3 max-w-md space-y-3 text-body">
-      {last?.status === 'refused' && <p className="text-warn">{last.answer ? tr('Your request was refused, {when}: {why}', { when: ago(last.decidedAt), why: last.answer }) : tr('Your request was refused, {when}.', { when: ago(last.decidedAt) })}</p>}
+      {last?.status === 'refused' && <p className="text-warn">{last.answer ? filled(tr('Your request was refused, {when}: {why}'), { when: <Ago ts={last.decidedAt} />, why: last.answer }) : filled(tr('Your request was refused, {when}.'), { when: <Ago ts={last.decidedAt} /> })}</p>}
       {!writing ? <button type="button" className="btn-ghost" onClick={() => setWriting(true)}><Icon name="lock" /> {last?.status === 'refused' ? tr('Ask again') : tr('Ask to open it')}</button> : (
         <form onSubmit={send} className="space-y-3 text-left">
           <label className="block text-slate-400">{tr('Why do you need it? (optional)')}

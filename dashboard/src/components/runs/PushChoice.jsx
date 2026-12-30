@@ -7,7 +7,7 @@ import { markOfThis, turnOffPush, turnOnPush, whyNotPush } from '../../push.js';
 import { say } from '../../serverText.js';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, filled, Spinner } from '../ui.jsx';
 
 const WHY = {
   address: 'It works only when ISL is opened with an https address, or on the computer where it runs.',
@@ -63,7 +63,7 @@ export default function PushChoice() {
                       <div className="min-w-0 flex-1 basis-40">
                         <div className="text-slate-200">{d.name}{d === mine && <span className="ml-2 text-slate-500">{tr('this browser')}</span>}</div>
                         <div className="text-note text-slate-500">
-                          {d.lastAt ? (d.lastAnswer === 'sent' ? tr('last message {when}', { when: ago(d.lastAt) }) : tr('the last message did not arrive: {why}', { why: say(d.lastAnswer) })) : tr('no message yet')}
+                          {d.lastAt ? (d.lastAnswer === 'sent' ? filled(tr('last message {when}'), { when: <Ago ts={d.lastAt} /> }) : tr('the last message did not arrive: {why}', { why: say(d.lastAnswer) })) : tr('no message yet')}
                         </div>
                       </div>
                       <select className="input w-auto" aria-label={tr('What to tell {name}', { name: d.name })} value={d.everything ? 'all' : 'loud'} disabled={busy} onChange={(e) => act(() => api.changePushDevice(d.id, { everything: e.target.value === 'all' }))()}>

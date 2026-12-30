@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { getLocale, t as tr } from '../../i18n.js';
-import { ago } from '../ui.jsx';
+import { t as tr } from '../../i18n.js';
+import { Ago, filled } from '../ui.jsx';
 import { useDraft } from './hooks.js';
 import { Field, SaveButton } from './parts.jsx';
 import VaultHint, { keptHint } from '../VaultHint.jsx';
+import { weekday, zone, zoneName } from '../../dates.js';
 
 const INSIDE_EXAMPLE = 'chat.local, 192.168.1.20:8065';
 
@@ -61,7 +62,6 @@ export function MailServer({ mail, busy, onSave }) {
 }
 
 const DAYS = [1, 2, 3, 4, 5, 6, 0];
-const dayName = (d) => new Date(Date.UTC(2026, 2, 1 + d)).toLocaleDateString(getLocale(), { weekday: 'long', timeZone: 'UTC' }); // the 1st of March 2026 is a Sunday
 
 /** When the summary leaves by itself. The hour is the one of the machine where ISL runs. */
 export function DigestTime({ digest, busy, canWrite, onSave }) {
@@ -75,14 +75,15 @@ export function DigestTime({ digest, busy, canWrite, onSave }) {
         </select>
       </Field>
       {value.every === 'week' && (
-        <Field label={tr('Day')} className="basis-32"><select className="input" value={value.weekday} disabled={!canWrite} onChange={(e) => set({ weekday: Number(e.target.value) })}>{DAYS.map((d) => <option key={d} value={d}>{dayName(d)}</option>)}</select></Field>
+        <Field label={tr('Day')} className="basis-32"><select className="input" value={value.weekday} disabled={!canWrite} onChange={(e) => set({ weekday: Number(e.target.value) })}>{DAYS.map((d) => <option key={d} value={d}>{weekday(d, 'long')}</option>)}</select></Field>
       )}
       {on && (
         <Field label={tr('Hour')} className="basis-24"><select className="input" value={value.hour} disabled={!canWrite} onChange={(e) => set({ hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>)}</select></Field>
       )}
       {canWrite && <SaveButton busy={busy} dirty={dirty} onUndo={undo} />}
       <p className="basis-full text-note text-slate-500" role="status">
-        {on && !digest.listeners ? tr('No address asks for the summary yet: choose it in one of them.') : digest.sent ? tr('Sent the last time {when}.', { when: ago(digest.sent) }) : tr('It goes to the addresses that ask for it.')}
+        {on && !digest.listeners ? tr('No address asks for the summary yet: choose it in one of them.') : digest.sent ? filled(tr('Sent the last time {when}.'), { when: <Ago ts={digest.sent} /> }) : tr('It goes to the addresses that ask for it.')}
+        {on && digest.zone !== zone() && ` ${tr('The hour is the one of the machine where ISL runs ({zone}).', { zone: zoneName(digest.zone) })}`}
       </p>
     </form>
   );

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pdb, audit, getPlatformSetting } from './platformDb.js';
 import { ACTIVE_PROJECT_ID, DEFAULT_PROJECT, projectDataDir } from '../config.js';
+import { ofField } from '../core/ofField.js';
 
 const now = () => Date.now();
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -54,19 +55,19 @@ export function getProject(id) {
 
 const NOT_FULL = 'Give the full path of the folder.';
 /** The folder of a project, in full: half a path means another folder when ISL is started from another place. */
-const fullPath = (p) => { if (!path.isAbsolute(p)) throw fail(400, NOT_FULL); return p; };
+const fullPath = (p) => { if (!path.isAbsolute(p)) throw ofField('codePath', fail(400, NOT_FULL)); return p; };
 /** The name of a branch goes into git commands, where `--output=x` is an order to write a file. */
 export const branchName = (name) => {
-  if (name && !/^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/.test(name)) throw fail(400, `"${name}" cannot be the name of a branch`);
+  if (name && !/^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/.test(name)) throw ofField('baseBranch', fail(400, `"${name}" cannot be the name of a branch`));
   return name || null;
 };
 
 export function createProject({ name, codePath, baseBranch = null, description = '', color = 'brand', createdBy = 'system', kind = null, brief = null }) {
-  if (!name?.trim()) throw new Error('Project name is required');
+  if (!name?.trim()) throw ofField('name', new Error('Project name is required'));
   if (!codePath?.trim()) throw new Error('Code path is required');
   const abs = fullPath(codePath.trim());
-  if (!fs.existsSync(abs)) throw new Error(`Code path does not exist: ${abs}`);
-  if (!fs.statSync(abs).isDirectory()) throw new Error(`Code path is not a directory: ${abs}`);
+  if (!fs.existsSync(abs)) throw ofField('codePath', new Error(`Code path does not exist: ${abs}`));
+  if (!fs.statSync(abs).isDirectory()) throw ofField('codePath', new Error(`Code path is not a directory: ${abs}`));
   const id = slugify(name);
   pdb.prepare(
     `INSERT INTO projects (id, name, code_path, base_branch, description, color, kind, brief, created_by, created_at, updated_at)
@@ -81,12 +82,12 @@ export function updateProject(id, patch = {}, actor = 'system') {
   const cur = getProject(id);
   if (!cur) throw fail(404, `Unknown project: ${id}`);
   const name = String(patch.name ?? cur.name).trim();
-  if (!name) throw fail(400, 'Project name is required');
+  if (!name) throw ofField('name', fail(400, 'Project name is required'));
   const codePath = String(patch.codePath || cur.codePath).trim();
   if (codePath !== cur.codePath) {
     fullPath(codePath);
-    if (!fs.existsSync(codePath)) throw fail(400, `Code path does not exist: ${codePath}`);
-    if (!fs.statSync(codePath).isDirectory()) throw fail(400, `Code path is not a directory: ${codePath}`);
+    if (!fs.existsSync(codePath)) throw ofField('codePath', fail(400, `Code path does not exist: ${codePath}`));
+    if (!fs.statSync(codePath).isDirectory()) throw ofField('codePath', fail(400, `Code path is not a directory: ${codePath}`));
   }
   if (patch.archived && !cur.archived && id === ACTIVE_PROJECT_ID) throw fail(409, 'This project is open: open another one before you archive it');
   if ((patch.archived || codePath !== cur.codePath) && teamsWanted().includes(id)) throw fail(409, 'This project has a team of its own at work: send the team home first.');

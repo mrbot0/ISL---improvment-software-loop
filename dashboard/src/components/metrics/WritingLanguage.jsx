@@ -4,6 +4,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { Resource } from '../Resource.jsx';
 import { Field } from './draft.jsx';
 import { t as tr } from '../../i18n.js';
+import Pick from '../Pick.jsx';
 
 export const LANGUAGES = { it: 'Italiano', en: 'English', es: 'Español', fr: 'Français', de: 'Deutsch', pt: 'Português', nl: 'Nederlands', pl: 'Polski' }; // each in its own language
 const nameOf = (l) => LANGUAGES[l] || l;
@@ -26,10 +27,7 @@ export default function WritingLanguage({ toast }) {
       {(d) => (
         <Field label={tr('The agents write in')} hint={tr('Titles, summaries and reasons. Code, comments and documents keep the language they already have.')}>
           {(ids) => (
-            <select {...ids} className="input max-w-xs" value={d.chosen ?? ''} onChange={(e) => choose(e.target.value)}>
-              <option value="">{tr('The language of the people who use ISL ({language})', { language: nameOf(d.readers) })}</option>
-              {d.languages.map((l) => <option key={l} value={l}>{nameOf(l)}</option>)}
-            </select>
+            <Pick {...ids} className="input max-w-xs" value={d.chosen ?? ''} onChange={choose} options={[{ value: '', label: tr('The language of the people who use ISL ({language})', { language: nameOf(d.readers) }) }, ...d.languages.map((l) => ({ value: l, label: nameOf(l) }))]} />
           )}
         </Field>
       )}

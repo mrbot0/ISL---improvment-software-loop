@@ -7,9 +7,10 @@ import CrossProject from '../components/fleet/CrossProject.jsx';
 import { useAgents } from '../components/fleet/useAgents.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
-import { ago, Empty, PageHeader, Pill } from '../components/ui.jsx';
+import { Ago, Empty, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
+import Pick from '../components/Pick.jsx';
 
 const KIND = {
   lesson: { label: 'lesson', tone: 'info' },
@@ -71,10 +72,7 @@ export default function Memory({ toast }) {
                 <div className="border-b border-ink-800 px-4 py-3">
                   <label className="flex items-center gap-2 text-body text-slate-400">
                     {tr('Read by')}
-                    <select value={chosen} onChange={(e) => setScope(e.target.value)} className="input w-auto max-w-full py-1 text-body">
-                      <option value="">{tr('anyone')} ({d.list.length})</option>
-                      {scopes.map((s) => <option key={s} value={s}>{readers(s, nameOf)} ({d.list.filter((m) => m.scope === s).length})</option>)}
-                    </select>
+                    <Pick value={chosen} onChange={setScope} className="input w-auto max-w-full py-1 text-body" options={[{ value: '', label: `${tr('anyone')} (${d.list.length})` }, ...scopes.map((s) => ({ value: s, label: `${readers(s, nameOf)} (${d.list.filter((m) => m.scope === s).length})` }))]} />
                   </label>
                 </div>
               )}
@@ -104,7 +102,7 @@ function Row({ memory: m, effect, who, onEdit, onPin, onDelete }) {
           <span>{tr('read by {who}', { who })}</span>
           <span>{m.source === 'operator' ? tr('added by a person') : tr('learned by itself')}</span>
           {m.uses > 1 && <span>{tr('confirmed {n} times', { n: m.uses })}</span>}
-          <span>{ago(m.updatedAt)}</span>
+          <span><Ago ts={m.updatedAt} /></span>
         </div>
         <h3 className="mt-1 break-words text-lead font-medium text-slate-200">{say(m.title)}</h3>
         {m.content && <p className="mt-0.5 break-words text-body leading-relaxed text-slate-400">{say(m.content)}</p>}
@@ -156,7 +154,7 @@ function Teach({ agents, scopes, nameOf, memory = null, onAdd, onClose }) {
       <div className="flex flex-wrap items-end gap-3">
         <label>
           {tr('Who reads it')}
-          <select className="input mt-1 w-auto max-w-full" value={form.scope} onChange={set('scope')}>{choices.map((s) => <option key={s} value={s}>{readers(s, nameOf)}</option>)}</select>
+          <Pick className="input mt-1 w-auto max-w-full" value={form.scope} onChange={(scope) => setForm((f) => ({ ...f, scope }))} options={choices.map((s) => ({ value: s, label: readers(s, nameOf) }))} />
         </label>
         <label>
           {tr('What it is')}

@@ -2,6 +2,7 @@ import { useContext } from 'react';
 import Skeleton, { PageShape } from './Skeletons.jsx';
 import { Empty } from './ui.jsx';
 import Stale from './runs/Stale.jsx';
+import { Remedy } from './Failure.jsx';
 import { t as tr } from '../i18n.js';
 
 /**
@@ -50,7 +51,7 @@ export function Resource({
     return (
       <div role="alert" className="rounded-lg border border-bad bg-bad-soft px-3 py-2.5 text-note text-bad">
         <div className="font-medium">{tr('resource.failed')}</div>
-        <div className="mt-0.5 text-bad">{String(error.message || error)}</div>
+        <div className="mt-0.5 text-bad">{String(error.message || error)}<Remedy error={error} /></div>
         {refetch && (
           <button onClick={refetch} className="btn-ghost mt-1.5 text-note">
             {tr('resource.retry')}

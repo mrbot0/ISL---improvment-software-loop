@@ -5,7 +5,7 @@ import { useResource } from '../hooks.js';
 import { t as tr } from '../i18n.js';
 import { useUnsaved } from '../unsaved.js';
 import Icon from './Icon.jsx';
-import { ago } from './ui.jsx';
+import { Ago } from './ui.jsx';
 import { Note } from './rules/parts.jsx';
 import Differences from './rules/Differences.jsx';
 
@@ -89,7 +89,7 @@ export function TheirChanges({ list }) {
     <ul className="space-y-2 text-slate-300">
       {list.slice(0, 5).map((c) => (
         <li key={c.id}>
-          <p className="text-note">{tr('Changed by {name}', { name: c.by })} · {ago(c.at)}</p>
+          <p className="text-note">{tr('Changed by {name}', { name: c.by })} · <Ago ts={c.at} /></p>
           <Differences changes={c.changes.slice(0, FEW)} />
         </li>
       ))}

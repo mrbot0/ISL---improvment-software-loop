@@ -60,7 +60,7 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
 
                 <Block title={tr('Model server')} icon="model" ok={h.ollama?.ok} state={h.ollama?.ok ? tr('reachable') : tr('unreachable')} action={<button type="button" className="btn-ghost" onClick={() => onNavigate('model-shelf')}>{tr('Models')}</button>}>
                   <Fact label={tr('Model')} value={h.ollama?.model} />
-                  {h.ollama?.error && <p className="text-body text-bad">{h.ollama.error}</p>}
+                  {h.ollama?.error && <p className="text-body text-bad">{say(h.ollama.error)}</p>}
                   {!h.ollama?.ok && <p className="text-body text-slate-400">{tr('Without it no agent can work. Start Ollama, or choose another provider in Settings.')}</p>}
                 </Block>
 

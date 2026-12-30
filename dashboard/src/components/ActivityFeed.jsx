@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ago } from './ui.jsx';
+import { Ago } from './ui.jsx';
 import Icon from './Icon.jsx';
 import { Panel } from './metrics/parts.jsx';
 import { t as tr } from '../i18n.js';
@@ -99,7 +99,7 @@ export default function ActivityFeed({ events = [], short = 5 }) {
                 <span className="break-words text-slate-300">{sentence}</span>
                 {detail && <div className="truncate text-note text-slate-500" title={say(String(detail))}>{say(String(detail))}</div>}
               </div>
-              <time className="shrink-0 text-note text-slate-500" dateTime={ts ? new Date(ts).toISOString() : undefined}>{ago(ts)}</time>
+              <time className="shrink-0 text-note text-slate-500" dateTime={ts ? new Date(ts).toISOString() : undefined}><Ago ts={ts} /></time>
             </li>
           ))}
         </ul>

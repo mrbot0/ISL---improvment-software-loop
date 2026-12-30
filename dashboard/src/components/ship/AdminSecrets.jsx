@@ -5,7 +5,7 @@ import { say } from '../../serverText.js';
 import { Note, Panel, State } from '../rules/parts.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, filled, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 
 const WHAT = {
@@ -69,7 +69,7 @@ export default function AdminSecrets() {
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-lead text-slate-200">{d.vault.kind ?? tr('Not clear which one')}</span>
-                  {d.vault.error ? <State>{tr('no answer')}</State> : d.vault.okAt ? <State ok>{tr('it answered {when}', { when: ago(d.vault.okAt) })}</State> : <span className="text-body text-slate-500">{tr('nothing asked yet')}</span>}
+                  {d.vault.error ? <State>{tr('no answer')}</State> : d.vault.okAt ? <State ok>{filled(tr('it answered {when}'), { when: <Ago ts={d.vault.okAt} /> })}</State> : <span className="text-body text-slate-500">{tr('nothing asked yet')}</span>}
                 </div>
                 {d.vault.address && <p className="break-all font-mono text-note text-slate-500">{d.vault.address}</p>}
                 {d.vault.as && <p className="text-body text-slate-400">{tr('ISL gets in with {how}.', { how: say(d.vault.as) })}</p>}

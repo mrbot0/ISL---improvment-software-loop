@@ -47,8 +47,8 @@ describe('online research', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ask a question' }));
     const form = screen.getByRole('form', { name: 'Ask a question' });
     const send = within(form).getByRole('button', { name: 'Ask' });
-    fireEvent.change(within(form).getByLabelText('What do you want to know?'), { target: { value: 'Too short' } });
-    expect(send.disabled).toBe(true);
+    fireEvent.click(send); // nothing was asked yet
+    expect(api.askOnline).not.toHaveBeenCalled();
     fireEvent.change(within(form).getByLabelText('What do you want to know?'), { target: { value: ' Which queue keeps the order? ' } });
     fireEvent.change(within(form).getByLabelText('Who looks'), { target: { value: 'all' } });
     fireEvent.click(within(form).getByRole('button', { name: 'A thorough study' }));

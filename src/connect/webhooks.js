@@ -9,6 +9,7 @@ import { isInVault, isLost, openSecret, referenceIn, seal, unseal } from '../pla
 import { takeOut } from '../platform/undo.js';
 import { LOST_KEY, placeOf, send, shortAddress } from './channels.js';
 import { sayIn } from './say.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * WHO IS TOLD WHEN SOMETHING HAPPENS.
@@ -83,7 +84,7 @@ const named = (name) => String(name || '').trim().slice(0, 60) || null;
 
 /** The address, and how it is kept: an address that is in the vault stays there. The key of a bot is only a part of one. */
 function placeAt(kind, where) {
-  if (isInVault(where.token)) throw bad('For Telegram write the key of the bot itself');
+  if (isInVault(where.token)) throw ofField('token', bad('For Telegram write the key of the bot itself'));
   return isInVault(where.url) ? { ...placeOf(kind, { ...where, url: openSecret(where.url) }), kept: where.url } : placeOf(kind, where);
 }
 

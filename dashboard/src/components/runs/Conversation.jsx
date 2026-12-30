@@ -5,8 +5,9 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Overlay from '../fleet/Overlay.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { ago } from '../ui.jsx';
+import { Ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
+import Pick from '../Pick.jsx';
 
 const STATUS = { running: 'in progress', done: 'finished', error: 'stopped with an error', cancelled: 'stopped by a person', left: 'left behind: the code had changed' };
 const LONG = 900;
@@ -28,9 +29,7 @@ export default function Conversation({ run = null, iteration = null, task = null
             {d.conversations.length > 1 && (
               <label className="block text-body text-slate-400">
                 <span className="mb-1 block">{tr('Which one')}</span>
-                <select className="input py-1.5 text-body" value={c.id} onChange={(e) => setChosen(Number(e.target.value))}>
-                  {d.conversations.map((x) => <option key={x.id} value={x.id}>{x.agentId}{x.title ? ` · ${x.title}` : ''}</option>)}
-                </select>
+                <Pick className="input py-1.5 text-body" value={c.id} onChange={setChosen} options={d.conversations.map((x) => ({ value: x.id, label: `${x.agentId}${x.title ? ` · ${x.title}` : ''}` }))} />
               </label>
             )}
             <Messages key={c.id} about={c} />
@@ -50,7 +49,7 @@ function Messages({ about }) {
           <p className="flex flex-wrap gap-x-3 text-note text-slate-500">
             <span>{tr(STATUS[c.status] || c.status)}</span>
             {c.model && <span className="font-mono">{c.model}</span>}
-            <span>{ago(c.startedAt)}</span>
+            <span><Ago ts={c.startedAt} /></span>
           </p>
           <ol className="space-y-3">
             {c.messages.map((m, i) => <Message key={m.seq} m={m} newStep={m.step > 0 && m.step !== c.messages[i - 1]?.step} />)}

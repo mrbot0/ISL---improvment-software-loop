@@ -1,3 +1,6 @@
+import { addDays, dayStart } from '../../dates.js';
+import { plain } from '../../words.js';
+
 /** What a table does with its rows before drawing them: filters, order, groups, totals. No page in here, only data. */
 
 /** What a cell is worth: for the order, the filters and the files. `render` is only what it looks like. */
@@ -5,7 +8,6 @@ export const worth = (col, row) => (col.value ? col.value(row) : row[col.key]);
 /** The same for a filter kept in an address: the word on the page changes with the language, this does not. */
 const known = (col, row) => (col.raw ? col.raw(row) : worth(col, row));
 const empty = (v) => v == null || v === '';
-const plain = (s) => String(s).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** How a column is filtered, when it does not say: numbers by size, few repeated words by choice, the rest by text. */
 export function kindOf(col, rows) {
@@ -31,10 +33,8 @@ export function choicesOf(col, rows) {
   return [...found.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** Midnight here of a day written as 2026-12-29, or of the one after: an hour is missing or doubled twice a year. */
-const midnight = (day, after = 0) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d + after).getTime(); };
 /** "2026-12-01..2026-12-29" as two moments: the last day is whole, and an end that is not there is no limit. */
-export const moments = (text) => { const [from, to] = text.split('..'); return [from ? midnight(from) : null, to ? midnight(to, 1) : null]; };
+export const moments = (text) => { const [from, to] = text.split('..'); return [from ? dayStart(from) : null, to ? addDays(dayStart(to), 1) : null]; };
 
 /** "10", ">10", "<=5", "10-20" → a test on a number, or nothing when it cannot be understood. */
 export function numberTest(text) {

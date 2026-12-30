@@ -5,6 +5,7 @@ import { SAFETY_NET_MS, keysForEvent } from './liveKeys.js';
 import { api } from './api.js';
 import { linksAreAbout, useLinkProject } from './links.js';
 import { useOpened } from './opened.js';
+import { useZone } from './dates.js';
 import { isSilent } from './quiet.js';
 import { onPushLink, turnOffPush } from './push.js';
 import { showTeam, shownTeam } from './team.js';
@@ -102,6 +103,7 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
   useLook();
   const [density, toggleDensity, setDensity] = useDensity();
   const [locale, setLocale] = useLocale(); // re-render on language change
+  useZone(); // and when the hours are read in another place
   const [collapsed, setCollapsed] = useLocalStorage('isl.sidebar', false);
   const [openId, setOpenId] = useOpened('proposal');
   const [chatOpen, setChatOpen] = useState(false);

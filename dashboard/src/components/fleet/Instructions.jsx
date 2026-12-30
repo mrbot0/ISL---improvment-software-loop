@@ -3,7 +3,7 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { Resource } from '../Resource.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, filled } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import Edits from '../Edits.jsx';
 
@@ -60,7 +60,7 @@ export default function Instructions({ agent, onUpdate, toast }) {
                     <span className="text-slate-200">{tr('Version {n}', { n: v.version })}</span>
                     {v.active && <span className="text-good">{tr('in use')}</span>}
                     {trial?.after.version === v.version && <span className="text-info">{tr('being tried')}</span>}
-                    <span className="text-slate-500">{v.by === 'isl' ? tr('comes with ISL') : v.from ? tr('from {name}', { name: v.from }) : tr('written here')} · {ago(v.createdAt)}</span>
+                    <span className="text-slate-500">{v.by === 'isl' ? tr('comes with ISL') : v.from ? tr('from {name}', { name: v.from }) : tr('written here')} · <Ago ts={v.createdAt} /></span>
                     <span className="ml-auto flex gap-2">
                       <button type="button" className="btn-ghost" aria-expanded={read === v.version} onClick={() => setRead((r) => (r === v.version ? null : v.version))} aria-label={tr('Read version {n}', { n: v.version })}>{tr('Read')}</button>
                       {!v.active && <button type="button" className="btn-ghost" disabled={busy} onClick={() => restore(v)} aria-label={tr('Use version {n}', { n: v.version })}>{tr('Use this version')}</button>}
@@ -88,7 +88,7 @@ function Trial({ trial, busy, onEnd }) {
   );
   return (
     <section className="space-y-2 rounded-lg border border-info px-3 py-2 text-body" aria-label={tr('Instructions being tried')}>
-      <p className="text-slate-300">{tr('New instructions are being tried since {when}: half of the runs follow them.', { when: ago(trial.since) })}</p>
+      <p className="text-slate-300">{filled(tr('New instructions are being tried since {when}: half of the runs follow them.'), { when: <Ago ts={trial.since} /> })}</p>
       <dl className="flex flex-wrap gap-3">{side(tr('New ones'), trial.after)}{side(tr('Those in use'), trial.before)}</dl>
       <p className="text-note text-slate-500">{tr('With {n} decisions on each side, the ones with more accepted proposals stay by themselves.', { n: trial.needed })}</p>
       <div className="flex flex-wrap gap-2">

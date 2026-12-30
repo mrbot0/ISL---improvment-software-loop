@@ -12,6 +12,7 @@ import { openReadOnly } from './projectsOverview.js';
 import { can } from './rbac.js';
 import { askTeam, listTeams, startTeam, stopTeam, teamsWorking } from './teams.js';
 import { getUser } from './users.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * ONE PIECE OF WORK IN MANY PROJECTS.
@@ -128,7 +129,7 @@ const text = (v, most) => String(v ?? '').trim().slice(0, most);
 
 export function startCampaign(user, body = {}) {
   const title = text(body.title, 160);
-  if (title.length < 4) throw fail(400, 'Say in a few words what has to be done.');
+  if (title.length < 4) throw ofField('title', fail(400, 'Say in a few words what has to be done.'));
   const asked = Array.isArray(body.parts) ? body.parts : [];
   const parts = [...new Map(asked.map((p) => [String(p?.projectId ?? ''), { projectId: String(p?.projectId ?? ''), text: text(p?.text, 2000) }])).values()];
   if (!parts.length) throw fail(400, 'Choose the projects.');

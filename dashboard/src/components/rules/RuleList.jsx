@@ -2,7 +2,8 @@ import { useId, useState } from 'react';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 import { Check, Field } from './parts.jsx';
-import { CONDITION_TYPES, READY_RULES, asList, emptyValue, gapOf, newRule, typeOf } from './policyDraft.js';
+import { CONDITION_TYPES, READY_RULES, asList, emptyValue, gapOf, newRule, typeOf, withACopy } from './policyDraft.js';
+import Pick from '../Pick.jsx';
 
 export const OUTCOMES = {
   allow: ['Change nothing', 'ISL decides as it does today.'],
@@ -31,6 +32,7 @@ export default function RuleList({ rules, outcomes, conditions, known, disabled,
             known={known}
             disabled={disabled}
             onChange={(rule) => onChange(rules.map((x) => (x.key === r.key ? { key: r.key, rule } : x)))}
+            onDuplicate={() => onChange(withACopy(rules, r.key))}
             onRemove={() => onChange(rules.filter((x) => x.key !== r.key))}
           />
         ))}
@@ -38,17 +40,14 @@ export default function RuleList({ rules, outcomes, conditions, known, disabled,
       {!disabled && (
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn-ghost" onClick={() => onChange([...rules, newRule(rules)])}><Icon name="plus" /> {tr('Add a rule')}</button>
-          <select className="input sm:w-72" aria-label={tr('Add a ready-made rule')} value="" onChange={(e) => onChange([...rules, newRule(rules, READY_RULES.find((r) => r.id === e.target.value))])}>
-            <option value="" disabled>{tr('Add a ready-made rule')}</option>
-            {READY_RULES.map((r) => <option key={r.id} value={r.id}>{tr(r.label)}</option>)}
-          </select>
+          <Pick className="input sm:w-72" aria-label={tr('Add a ready-made rule')} value="" onChange={(v) => onChange([...rules, newRule(rules, READY_RULES.find((r) => r.id === v))])} placeholder={tr('Add a ready-made rule')} options={READY_RULES.map((r) => ({ value: r.id, label: tr(r.label) }))} />
         </div>
       )}
     </>
   );
 }
 
-function Rule({ rule, gap, outcomes, conditions, known, disabled, onChange, onRemove }) {
+function Rule({ rule, gap, outcomes, conditions, known, disabled, onChange, onDuplicate, onRemove }) {
   const when = rule.when || {};
   const used = Object.keys(when);
   const free = Object.keys(conditions).filter((c) => !used.includes(c));
@@ -69,6 +68,7 @@ function Rule({ rule, gap, outcomes, conditions, known, disabled, onChange, onRe
             {Object.keys(outcomes).map((o) => <option key={o} value={o}>{OUTCOMES[o] ? tr(OUTCOMES[o][0]) : o}</option>)}
           </select>
         </Field>
+        {!disabled && <button type="button" className="btn-ghost" onClick={onDuplicate} aria-label={tr('Duplicate {name}', { name: rule.id })} title={tr('Duplicate')}><Icon name="copy" /></button>}
         {!disabled && <button type="button" className="btn-ghost" onClick={onRemove} aria-label={tr('Remove the rule {name}', { name: rule.id })}><Icon name="trash" /></button>}
       </div>
       <p className="text-note leading-relaxed text-slate-500">{outcome ? tr(outcome[1]) : outcomes[rule.then]}</p>
@@ -83,10 +83,7 @@ function Rule({ rule, gap, outcomes, conditions, known, disabled, onChange, onRe
         ))}
         {!used.length && <Check label={tr('Every change, with no conditions')} checked={rule.matchAll} disabled={disabled} onChange={(on) => set({ matchAll: on || undefined })} />}
         {!disabled && !rule.matchAll && free.length > 0 && (
-          <select className="input sm:w-64" aria-label={tr('Add a condition')} value="" onChange={(e) => setCondition(e.target.value, emptyValue(e.target.value))}>
-            <option value="" disabled>{tr('Add a condition')}</option>
-            {free.map((c) => <option key={c} value={c}>{labelOf(c)}</option>)}
-          </select>
+          <Pick className="input sm:w-64" aria-label={tr('Add a condition')} value="" onChange={(v) => setCondition(v, emptyValue(v))} placeholder={tr('Add a condition')} options={free.map((c) => ({ value: c, label: labelOf(c) }))} />
         )}
       </div>
 
