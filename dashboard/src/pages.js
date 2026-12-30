@@ -9,7 +9,8 @@
  *   - a page's id is the id of its FIRST tab, so `#/runs` and "the default tab of runs" are one URL;
  *   - an id never changes. Bookmarks, notifications and links inside the views point at tab ids, and
  *     moving a tab to another page is invisible to them;
- *   - labels are English and double as translation keys (see `i18n.js`).
+ *   - labels are English and double as translation keys (see `i18n.js`);
+ *   - `desk` is for a page one uses sitting down: it does not take one of the few places at the bottom of a phone.
  *
  * The order follows what an operator does: see where things stand and what waits for them, steer the
  * work, look after the fleet, understand the project, judge quality, ship, administer.
@@ -34,6 +35,14 @@ export const PAGES = [
           tab('review', 'Review queue', 'square-check', 'risky or low-trust changes that wait for a decision'),
           tab('proposals', 'Proposals', 'proposal', 'changes drafted by single agents, and ideas from research'),
           tab('notifications', 'Notifications', 'bell', 'what happened while you were away'),
+        ],
+      },
+      {
+        id: 'portfolio', label: 'Management', icon: 'compass', desk: true, tabs: [
+          tab('portfolio', 'All the projects', 'projects', 'how each project is, which ones need somebody, and two or more beside each other'),
+          tab('boards', 'Dashboards', 'chart', 'pages made of the figures you choose, to share or to leave on a monitor'),
+          tab('returns', 'Economic return', 'cost', 'hours saved, cost of a change and quality, in every project'),
+          tab('report', 'Report to print', 'report', 'the figures of a period on paper, with the logo of the company'),
         ],
       },
     ],
@@ -91,7 +100,6 @@ export const PAGES = [
       { id: 'projects', label: 'Projects', icon: 'projects', tabs: [
         tab('projects', 'Projects', 'projects', 'the codebases ISL can improve'),
         tab('campaigns', 'Campaigns', 'list', 'the same work in many projects, or one change they make together'),
-        tab('returns', 'Economic return', 'cost', 'hours saved, cost of a change and quality, in every project'),
       ] },
       {
         id: 'context', label: 'Codebase', icon: 'book', tabs: [

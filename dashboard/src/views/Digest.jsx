@@ -45,10 +45,10 @@ function InShort({ d, period }) {
 
       {c.total > 0 && (
         <Figures>
-          <Kpi label={tr('Runs that kept their changes')} value={num(d.landRate)} unit="%" accent="good" icon="check" change={was && { now: d.landRate, before: was.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` }} />
-          <Kpi label={tr('Average score')} value={d.avgScore ?? '—'} unit={d.avgScore == null ? null : '/ 100'} sub={d.avgScore == null ? tr('no change has a score') : tr('of the changes that landed')} accent={tone(d.avgScore)} icon="target" change={was && { now: d.avgScore, before: was.avgScore, better: 'up', points: true }} />
-          <Kpi label={tr('Undone')} value={num(c.blocked)} sub={tr('the checks did not accept them')} accent={c.blocked ? 'warn' : 'slate'} icon="undo" change={was && { now: c.blocked, before: was.blocked, better: 'down' }} />
-          <Kpi label={tr('Ended early')} value={num(c.interrupted + c.errored)} sub={tr('interrupted, or stopped by an error')} accent={c.errored ? 'bad' : 'slate'} icon="alert" change={was && { now: c.interrupted + c.errored, before: was.early, better: 'down' }} />
+          <Kpi about="kept-share" label={tr('Runs that kept their changes')} value={num(d.landRate)} unit="%" accent="good" icon="check" change={was && { now: d.landRate, before: was.landRate, better: 'up', points: true, format: (v) => `${num(v)}%` }} />
+          <Kpi about="score-landed" label={tr('Average score')} value={d.avgScore ?? '—'} unit={d.avgScore == null ? null : '/ 100'} sub={d.avgScore == null ? tr('no change has a score') : tr('of the changes that landed')} accent={tone(d.avgScore)} icon="target" change={was && { now: d.avgScore, before: was.avgScore, better: 'up', points: true }} />
+          <Kpi about="undone-runs" label={tr('Undone')} value={num(c.blocked)} sub={tr('the checks did not accept them')} accent={c.blocked ? 'warn' : 'slate'} icon="undo" change={was && { now: c.blocked, before: was.blocked, better: 'down' }} />
+          <Kpi about="early-runs" label={tr('Ended early')} value={num(c.interrupted + c.errored)} sub={tr('interrupted, or stopped by an error')} accent={c.errored ? 'bad' : 'slate'} icon="alert" change={was && { now: c.interrupted + c.errored, before: was.early, better: 'down' }} />
         </Figures>
       )}
 
@@ -76,8 +76,8 @@ function InShort({ d, period }) {
         </Panel>
         <Panel title={tr('Security')} note={tr('now')}>
           <div className="space-y-1 text-body text-slate-400">
-            {/* The server counts these from its own start, not from the start of the period. */}
-            {blocked > 0 && <p>{blocked === 1 ? tr('1 unsafe change was stopped since ISL was started.') : tr('{n} unsafe changes were stopped since ISL was started.', { n: num(blocked) })}</p>}
+            {/* The server counts these over the days its managers judge, whatever the period of the page. */}
+            {blocked > 0 && <p>{blocked === 1 ? tr('1 unsafe change was stopped in the last {days} days.', { days: d.gate?.days ?? 14 }) : tr('{n} unsafe changes were stopped in the last {days} days.', { n: num(blocked), days: d.gate?.days ?? 14 })}</p>}
             <p>{!cves
               ? tr('The dependencies have never been checked for vulnerabilities.')
               : cves.total === 0 ? tr('No known vulnerability in the dependencies.')

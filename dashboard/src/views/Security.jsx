@@ -35,9 +35,9 @@ export default function Security({ toast }) {
           return (
             <>
               <Figures>
-                <Kpi flat label={tr('Dangerous changes refused')} value={risk.gateVetoes || 0} sub={tr('in the last {n} days', { n: risk.gateDays ?? 14 })} />
-                <Kpi flat label={tr('Latest warnings')} value={findings.length} sub={tr('the last 12 at most')} />
-                <Kpi flat label={tr('Critical proposals waiting')} value={risk.stats?.critical ?? 0} accent={risk.stats?.critical ? 'warn' : 'slate'} />
+                <Kpi flat about="refused" label={tr('Dangerous changes refused')} value={risk.gateVetoes || 0} sub={tr('in the last {n} days', { n: risk.gateDays ?? 14 })} />
+                <Kpi flat about="warnings" label={tr('Latest warnings')} value={findings.length} sub={tr('the last 12 at most')} />
+                <Kpi flat about="critical-proposals" label={tr('Critical proposals waiting')} value={risk.stats?.critical ?? 0} accent={risk.stats?.critical ? 'warn' : 'slate'} />
               </Figures>
 
               <Panel title={tr('What the check found')}>
@@ -155,7 +155,7 @@ function Dependencies({ toast }) {
             {unread.length > 0 && <Note tone="warn" role="status">{tr('Could not be checked: {names}.', { names: unread.map(name).join(', ') })}</Note>}
             {found > 0 && (
               <Figures>
-                {LEVELS.filter(([k]) => k !== 'unrated' || scan.totals.unrated > 0).map(([k, label, tone]) => <Kpi flat key={k} label={tr(label)} value={scan.totals[k] || 0} accent={scan.totals[k] ? tone : 'slate'} />)}
+                {LEVELS.filter(([k]) => k !== 'unrated' || scan.totals.unrated > 0).map(([k, label, tone]) => <Kpi flat about="vulnerabilities" at={scan.scannedAt} key={k} label={tr(label)} value={scan.totals[k] || 0} accent={scan.totals[k] ? tone : 'slate'} />)}
               </Figures>
             )}
             {read.length > 0 && (

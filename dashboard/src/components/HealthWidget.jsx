@@ -32,7 +32,7 @@ export default function HealthWidget({ wsStatus, repo, onNavigate }) {
       label={`${tr('System status')}: ${word}`}
       className="btn-ghost h-8 px-2"
       panelClass="w-80"
-      trigger={<><span className={`h-2 w-2 rounded-full ${tone}`} aria-hidden="true" /><span className="hidden lg:inline">{word}</span></>}
+      trigger={<><span className={`h-2 w-2 rounded-full ${tone}`} aria-hidden="true" /><span className="hidden whitespace-nowrap lg:inline">{word}</span></>}
     >
       {(close) => (
         <>

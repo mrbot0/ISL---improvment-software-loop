@@ -490,4 +490,11 @@ export default {
   'This database holds passwords or keys, and in an encrypted one they cannot be hidden in a free query. The tables can still be opened.': 'Questo database contiene password o chiavi, e in uno cifrato non si possono nascondere in una query libera. Le tabelle si possono comunque aprire.',
   'A notification can be put aside, kept as unread, or put back': 'Una notifica si può togliere, tenere come non letta o rimettere al suo posto',
   'Say which notifications': 'Indica quali notifiche',
+  // boards.js, sharing.js
+  'A dashboard needs its panels.': 'A un cruscotto servono i suoi riquadri.', 'A dashboard holds 24 panels at most.': 'Un cruscotto contiene al massimo 24 riquadri.',
+  'Choose at least one panel.': 'Scegli almeno un riquadro.', 'Give the dashboard a name.': 'Dai un nome al cruscotto.', 'This dashboard is no longer there.': 'Questo cruscotto non c’è più.',
+  'Only who made this dashboard can change it. You can make a copy of your own.': 'Solo chi ha fatto questo cruscotto può cambiarlo. Puoi fartene una copia.',
+  'You have 50 dashboards already: delete one you no longer use.': 'Hai già 50 cruscotti: eliminane uno che non usi più.',
+  'Somebody changed this dashboard in the meantime. Open it again to see how it is now.': 'Nel frattempo qualcuno ha cambiato questo cruscotto. Riaprilo per vedere com’è adesso.',
+  'One of these roles is no longer there.': 'Uno di questi ruoli non c’è più.', 'One of these groups is no longer there.': 'Uno di questi gruppi non c’è più.',
 };

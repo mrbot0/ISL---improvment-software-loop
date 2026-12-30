@@ -143,6 +143,10 @@ export const api = {
   // Per-user preferences: scoped to the session server-side, never by a user id in the request.
   preferences: () => get('/api/preferences'),
   savePreferences: (body) => put('/api/preferences', body),
+  boards: () => get('/api/boards'),
+  createBoard: (body) => post('/api/boards', body),
+  saveBoard: (id, body) => put(`/api/boards/${id}`, body),
+  deleteBoard: (id) => del(`/api/boards/${id}`),
   readNotifications: () => post('/api/notifications/read'),
   markNotifications: (ids, mark) => post('/api/notifications/mark', { ids, mark }), // 'away', 'unread', or null to take the mark away
   pushDevices: () => get('/api/notifications/devices'),

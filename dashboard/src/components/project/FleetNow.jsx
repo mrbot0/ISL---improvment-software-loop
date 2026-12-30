@@ -18,9 +18,9 @@ export default function FleetNow({ snapshot: s }) {
       <CardHead title={tr('What every agent is told')} level={3} />
       <div className="space-y-4 p-4">
         <Figures>
-          <Kpi flat label={tr('Pieces of code to improve')} value={s.backlog?.functions ?? 0} />
-          <Kpi flat label={tr('Features to build')} value={s.backlog?.features ?? 0} />
-          <Kpi flat label={tr('Problems in the documents')} value={s.contextFindings ?? 0} />
+          <Kpi flat about="to-improve" label={tr('Pieces of code to improve')} value={s.backlog?.functions ?? 0} />
+          <Kpi flat about="to-build" label={tr('Features to build')} value={s.backlog?.features ?? 0} />
+          <Kpi flat about="document-problems" label={tr('Problems in the documents')} value={s.contextFindings ?? 0} />
         </Figures>
         <div>
           <h4 className="stat-label">{run?.live ? tr('Run in progress') : tr('Last run')}</h4>

@@ -77,10 +77,10 @@ function Report({ codeStats, events, toast }) {
           >
             {cut && <Note tone="warn">{tr('The check did not finish: {why}. What was found before is still listed.', { why: say(cut) })}</Note>}
             <Figures>
-              <Kpi flat label={tr('Score')} value={score ?? '—'} accent={score == null ? 'slate' : score >= 80 ? 'good' : score >= 60 ? 'warn' : 'bad'} />
-              <Kpi flat label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} accent={d.openViolations ? 'warn' : 'slate'} />
-              <Kpi flat label={tr('Files read')} value={last?.filesChecked ?? '—'} />
-              <Kpi flat label={tr('Last check')} value={last?.ts ? ago(last.ts) : tr('never')} />
+              <Kpi flat about="rules-score" at={last?.ts} label={tr('Score')} value={score ?? '—'} accent={score == null ? 'slate' : score >= 80 ? 'good' : score >= 60 ? 'warn' : 'bad'} />
+              <Kpi flat about="rules-broken" label={tr('Rules broken')} value={d.openViolations ?? d.findings.length} accent={d.openViolations ? 'warn' : 'slate'} />
+              <Kpi flat about="files-read" at={last?.ts} label={tr('Files read')} value={last?.filesChecked ?? '—'} />
+              <Kpi flat about="last-check" label={tr('Last check')} value={last?.ts ? ago(last.ts) : tr('never')} />
             </Figures>
             {languages.length > 0 ? (
               <ul className="flex flex-wrap gap-2">
@@ -148,7 +148,7 @@ function Interface({ toast }) {
         {(d) => (!d.scanned ? <Note>{tr('No interface file of these kinds was found in the project, so there is nothing to check here.')}</Note> : (
           <>
             <Figures>
-              {KINDS.map(([k, label]) => <Kpi flat key={k} label={tr(label)} value={d.totals?.[k] || 0} accent={d.totals?.[k] ? 'warn' : 'slate'} />)}
+              {KINDS.map(([k, label]) => <Kpi flat about="everybody-can-use" key={k} label={tr(label)} value={d.totals?.[k] || 0} accent={d.totals?.[k] ? 'warn' : 'slate'} />)}
             </Figures>
             {!files.length && <Empty icon="check" title={tr('No problems found')} hint={d.scanned === 1 ? tr('1 file read.') : tr('{n} files read.', { n: d.scanned })} />}
             {files.length > 0 && (

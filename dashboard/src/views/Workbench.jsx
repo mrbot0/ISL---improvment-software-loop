@@ -45,10 +45,10 @@ export default function Workbench({ iteration, managers, events, toast }) {
           </div>
           <div className="min-w-0 flex-[4] basis-96">
             <Figures>
-              <Kpi flat label={tr('Last score')} value={stats.lastBootScore ?? '—'} spark={trend.length > 2 ? trend : null} />
-              <Kpi flat label={tr('Average score')} value={stats.avgBootScore ?? '—'} />
-              <Kpi flat label={tr('Times it did not start')} value={stats.bootFailures ?? 0} accent={stats.bootFailures ? 'bad' : 'slate'} />
-              <Kpi flat label={tr('Repaired by the agent')} value={stats.autoHealed ?? 0} accent={stats.autoHealed ? 'warn' : 'slate'} />
+              <Kpi flat about="start-score" label={tr('Last score')} value={stats.lastBootScore ?? '—'} spark={trend.length > 2 ? trend : null} />
+              <Kpi flat about="start-mean" label={tr('Average score')} value={stats.avgBootScore ?? '—'} />
+              <Kpi flat about="start-failed" label={tr('Times it did not start')} value={stats.bootFailures ?? 0} accent={stats.bootFailures ? 'bad' : 'slate'} />
+              <Kpi flat about="start-repaired" label={tr('Repaired by the agent')} value={stats.autoHealed ?? 0} accent={stats.autoHealed ? 'warn' : 'slate'} />
             </Figures>
           </div>
         </div>

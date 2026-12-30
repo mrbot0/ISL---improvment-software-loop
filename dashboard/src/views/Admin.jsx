@@ -63,10 +63,10 @@ function People({ user }) {
     <>
       {n && (
         <Figures>
-          <Kpi label={tr('Users')} value={n.total} />
-          <Kpi label={tr('Administrators')} value={n.admins} />
-          <Kpi label={tr('Invited, never signed in')} value={n.pending} accent={n.pending > 0 ? 'warn' : 'slate'} />
-          <Kpi label={tr('Projects')} value={overview.data.projects} />
+          <Kpi about="users" label={tr('Users')} value={n.total} />
+          <Kpi about="administrators" label={tr('Administrators')} value={n.admins} />
+          <Kpi about="invited" label={tr('Invited, never signed in')} value={n.pending} accent={n.pending > 0 ? 'warn' : 'slate'} />
+          <Kpi about="projects" label={tr('Projects')} value={overview.data.projects} />
         </Figures>
       )}
       <AdminUsers me={user} onChanged={overview.refetch} />

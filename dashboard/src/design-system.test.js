@@ -72,8 +72,8 @@ describe('the few names of the look', () => {
   });
 
   it('has one table', () => {
-    // These four are not lists of rows: a matrix, a heat map, two texts side by side, a source with its line numbers.
-    const own = ['Table.jsx', 'AdminRoles.jsx', 'CompetenceHeatmap.jsx', 'Compare.jsx', 'SchemaPanel.jsx'];
+    // The others are not lists of rows: a matrix, a heat map, two texts side by side, a source with its line numbers, projects in columns.
+    const own = ['Table.jsx', 'AdminRoles.jsx', 'CompetenceHeatmap.jsx', 'Compare.jsx', 'SchemaPanel.jsx', 'Compared.jsx'];
     expect(using(/<table\b/g, (f) => !own.includes(path.basename(f)))).toEqual([]);
   });
 

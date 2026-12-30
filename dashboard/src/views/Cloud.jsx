@@ -45,10 +45,10 @@ export default function Cloud({ toast }) {
           return (
             <div className="space-y-4">
               <Figures>
-                <Kpi label={tr('Cloud found')} value={clouds.length ? clouds.map((c) => c.toUpperCase()).join(' + ') : '—'} />
-                <Kpi label={tr('Terraform files')} value={terraform.fileCount ?? terraform.files?.length ?? 0} />
-                <Kpi label={tr('Resources described')} value={terraform.resourceCount ?? 0} />
-                <Kpi label={tr('To put right')} value={findings.length} accent={findings.length > 0 ? 'warn' : 'slate'} />
+                <Kpi about="clouds" label={tr('Cloud found')} value={clouds.length ? clouds.map((c) => c.toUpperCase()).join(' + ') : '—'} />
+                <Kpi about="terraform-files" label={tr('Terraform files')} value={terraform.fileCount ?? terraform.files?.length ?? 0} />
+                <Kpi about="resources" label={tr('Resources described')} value={terraform.resourceCount ?? 0} />
+                <Kpi about="cloud-findings" label={tr('To put right')} value={findings.length} accent={findings.length > 0 ? 'warn' : 'slate'} />
               </Figures>
               <div role="group" aria-label={tr('Sections')} className="flex gap-1">
                 {[['terraform', 'Terraform'], ...Object.entries(CLOUDS)].map(([id, label]) => (

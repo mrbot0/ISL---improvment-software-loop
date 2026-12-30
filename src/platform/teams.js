@@ -157,7 +157,7 @@ export const teamsWorking = () => [...teams].filter(([, t]) => t.working).map(([
 
 /* ------------------------------------ what is passed on ------------------------------------ */
 
-const HERE = /^\/api\/(?:(?:auth|admin|preferences|projects|languages|notifications\/devices)(?:\/|$)|control\/shutdown$)/;
+const HERE = /^\/api\/(?:(?:auth|admin|preferences|boards|projects|languages|notifications\/devices)(?:\/|$)|control\/shutdown$)/;
 const UNDO = /^\/api\/undo\/([^/]+)$/;
 
 /** The project a page is showing, when it is not the one open here. */

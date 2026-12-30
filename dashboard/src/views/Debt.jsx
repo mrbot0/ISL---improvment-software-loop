@@ -51,10 +51,10 @@ function Owed({ d, period, toast }) {
   return (
     <>
       <Figures>
-        <Kpi label={tr('Time to put it right')} value={time(d.minutes)} icon="clock" change={trend.length > 1 ? { now: d.minutes, before: trend[0].minutes, better: 'down', format: time } : null} />
-        <Kpi label={tr('In money')} value={cash(d.money, d.currency)} sub={tr('at {money} an hour', { money: cash(d.hourly, d.currency) })} icon="cost" />
-        <Kpi label={tr('Compared with the code')} value={d.letter ?? '—'} sub={share ? tr(share) : tr('too little was measured to say')} accent={accent} icon="health" />
-        <Kpi label={tr('Lines of code')} value={num(d.lines)} sub={tr('tests not counted')} icon="book" />
+        <Kpi about="debt-time" label={tr('Time to put it right')} value={time(d.minutes)} icon="clock" change={trend.length > 1 ? { now: d.minutes, before: trend[0].minutes, better: 'down', format: time } : null} />
+        <Kpi about="debt-money" label={tr('In money')} value={cash(d.money, d.currency)} sub={tr('at {money} an hour', { money: cash(d.hourly, d.currency) })} icon="cost" />
+        <Kpi about="debt-letter" label={tr('Compared with the code')} value={d.letter ?? '—'} sub={share ? tr(share) : tr('too little was measured to say')} accent={accent} icon="health" />
+        <Kpi about="lines" label={tr('Lines of code')} value={num(d.lines)} sub={tr('tests not counted')} icon="book" />
       </Figures>
       {d.unknown.length > 0 && (
         <ul className="space-y-1 text-body text-warn">{d.unknown.map((k) => <li key={k}>{tr(MISSING[k])}</li>)}</ul>

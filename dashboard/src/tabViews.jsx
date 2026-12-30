@@ -22,6 +22,10 @@ const v = {
   Review: lazyView(() => import('./views/Review.jsx')),
   Proposals: lazyView(() => import('./views/Proposals.jsx')),
   Notifications: lazyView(() => import('./views/Notifications.jsx')),
+  Portfolio: lazyView(() => import('./views/Portfolio.jsx')),
+  Boards: lazyView(() => import('./views/Boards.jsx')),
+  Returns: lazyView(() => import('./views/Returns.jsx')),
+  Report: lazyView(() => import('./views/Report.jsx')),
   Runs: lazyView(() => import('./views/Runs.jsx')),
   Iterations: lazyView(() => import('./views/Iterations.jsx')),
   Flow: lazyView(() => import('./views/Flow.jsx')),
@@ -41,7 +45,6 @@ const v = {
   Decisions: lazyView(() => import('./views/Decisions.jsx')),
   Projects: lazyView(() => import('./views/Projects.jsx')),
   Campaigns: lazyView(() => import('./views/Campaigns.jsx')),
-  Returns: lazyView(() => import('./views/Returns.jsx')),
   Context: lazyView(() => import('./views/Context.jsx')),
   Explorer: lazyView(() => import('./views/Explorer.jsx')),
   Services: lazyView(() => import('./views/Services.jsx')),
@@ -70,10 +73,13 @@ const full = (node) => <div className="h-full">{node}</div>;
 
 /** What each page looks like, for the moment before it is there. The ones not named are a list. */
 export const SHAPES = {
-  overview: 'figures', insight: 'figures', digest: 'figures', summary: 'figures', returns: 'figures', debt: 'figures', health: 'figures', analytics: 'figures', telemetry: 'figures', reliability: 'figures', cloud: 'figures',
+  overview: 'figures', portfolio: 'figures', boards: 'figures', report: 'form', insight: 'figures', digest: 'figures', summary: 'figures', returns: 'figures', debt: 'figures', health: 'figures', analytics: 'figures', telemetry: 'figures', reliability: 'figures', cloud: 'figures',
   fleet: 'cards', managers: 'cards', skills: 'cards', handbook: 'cards', campaigns: 'cards', models: 'table', system: 'cards', logs: 'lines', runtime: 'form',
   scope: 'form', governance: 'form', kpi: 'form', settings: 'form', admin: 'table', deploy: 'form', repair: 'form', context: 'form',
 };
+
+/** What the panels of a dashboard need besides what they ask for themselves. */
+const panelsOf = (c) => ({ control: c.control, activeRun: c.activeRun, events: c.events, codeStats: c.codeStats, project: c.activeProject, onNavigate: c.go });
 
 export const TAB_VIEWS = {
   overview: (c) => <v.Overview orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} events={c.events} codeStats={c.codeStats} project={c.project} onNavigate={c.go} />,
@@ -87,6 +93,11 @@ export const TAB_VIEWS = {
   review: (c) => <v.Review toast={c.toast} user={c.user} />,
   proposals: (c) => full(<v.Proposals proposals={c.proposals} counts={c.metrics?.proposalsByStatus} onOpen={c.openProposal} selectedId={c.openProposalId} />),
   notifications: (c) => <v.Notifications notifications={c.notifications} actions={c.actions} onNavigate={c.go} />,
+
+  portfolio: (c) => <v.Portfolio onSwitch={c.switchProject} onNavigate={c.go} toast={c.toast} />,
+  boards: (c) => <v.Boards context={panelsOf(c)} online={c.wsStatus === 'online'} toast={c.toast} />,
+  returns: (c) => <v.Returns toast={c.toast} />,
+  report: (c) => <v.Report project={c.activeProject} user={c.user} context={panelsOf(c)} />,
 
   runs: (c) => <v.Runs control={c.control} toast={c.toast} />,
   iterations: (c) => full(<v.Iterations openId={c.item} onNavigate={c.go} iteration={c.iteration} control={c.control} actions={c.actions} toast={c.toast} />),
@@ -110,7 +121,6 @@ export const TAB_VIEWS = {
 
   projects: (c) => <v.Projects user={c.user} activeId={c.activeProject?.id} events={c.events} onSwitch={c.switchProject} onNavigate={c.go} toast={c.toast} />,
   campaigns: (c) => <v.Campaigns toast={c.toast} />,
-  returns: (c) => <v.Returns toast={c.toast} />,
   context: (c) => <v.Context toast={c.toast} events={c.events} />,
   explorer: (c) => full(<v.Explorer proposals={c.proposals} onOpenProposal={c.openProposal} toast={c.toast} />),
   services: (c) => full(<v.Services managers={c.managers} />),

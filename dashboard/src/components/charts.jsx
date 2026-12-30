@@ -1,3 +1,4 @@
+import About from './About.jsx';
 import Icon from './Icon.jsx';
 import { SaveChart } from './Saved.jsx';
 import { describe } from './charts/Lines.jsx';
@@ -139,12 +140,13 @@ export const Figures = ({ children }) => <dl className="figures">{children}</dl>
 /**
  * One figure: its name, the value with its `unit` beside it, smaller, how it moved and a line that says what it means.
  * It is the only card for a number, so what one learns to read on a page is read the same on the others. It goes in `Figures`.
- * `flat` is for the ones inside a panel, which has its own edge.
+ * `flat` is for the ones inside a panel, which has its own edge. `about` is where the number comes from (`numbers.js`), and
+ * `at` when it was measured, if it is not worked out now.
  */
-export function Kpi({ label, value, unit, sub, accent = 'slate', icon, spark, change, flat }) {
+export function Kpi({ label, value, unit, sub, accent = 'slate', icon, spark, change, flat, about, at }) {
   return (
     <div className={flat ? 'min-w-0 rounded-lg bg-ink-800/40 px-3 py-2' : 'card min-w-0 p-3.5'}>
-      <dt className="flex items-center justify-between gap-2 text-note text-slate-400">{label}{icon && <span className="text-lead text-slate-500"><Icon name={icon} /></span>}</dt>
+      <dt className="flex items-center justify-between gap-2 text-note text-slate-400"><span className="flex min-w-0 items-center gap-1">{label}<About of={about} name={label} at={at} /></span>{icon && <span className="text-lead text-slate-500"><Icon name={icon} /></span>}</dt>
       <dd className="mt-1 flex items-end justify-between gap-2">
         <div className={`truncate font-semibold tabular-nums text-white ${flat ? 'text-title' : 'text-figure'}`} style={accent === 'slate' ? undefined : { color: accentRgb(accent) }}><span>{value}</span>{unit && <span className="ml-1 text-body font-normal text-slate-500">{unit}</span>}</div>
         {spark?.length > 1 && <Sparkline data={spark} accent={accent} label={label} />}

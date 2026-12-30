@@ -133,6 +133,9 @@ const named = (roles) => {
  */
 export const roleFor = (projectId, user) => (user ? named(held(projectId, user).roles).role : null);
 
+/** All of them, for what is shared with a role: somebody in two groups has both. */
+export const rolesIn = (projectId, user) => (user ? held(projectId, user).roles : []);
+
 /** With a key (`user.limits`, see `keys.js`) the answer is what the person AND the key may do. */
 export function can(projectId, user, capability) {
   if (!user || !together(held(projectId, user).roles).includes(capability)) return false;

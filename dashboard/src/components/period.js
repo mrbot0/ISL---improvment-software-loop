@@ -33,7 +33,7 @@ export function periodOf(chosen, now = Date.now()) {
     chosen: own ?? days, from, to, end, days: Math.max(1, Math.round((to - from) / DAY)),
     key: `${dayText(from)}..${dayText(to - 1)}`,
     query: { from, to },
-    name: own ? stretch(from, to) : lastDays(days),
+    name: own ? stretch(from, to) : lastDays(days), dates: stretch(from, to),
     before: { from: from - (end - from), to: from, name: stretch(from - (end - from), from) },
   };
 }
