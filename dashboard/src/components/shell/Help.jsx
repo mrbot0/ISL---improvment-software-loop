@@ -2,10 +2,14 @@ import Icon from '../Icon.jsx';
 import Menu, { MenuItem, MenuLine } from '../Menu.jsx';
 import { t as tr } from '../../i18n.js';
 
-/** Help, always in the same place: what this page is for, its keys, and somebody to ask. */
-export default function Help({ page, tab, onShortcuts, onChat }) {
+/** Help, always in the same place: what this page is for, its questions, what is new, the keys, and somebody to ask. */
+export default function Help({ page, tab, news, onPage, onNews, onShortcuts, onChat }) {
+  const label = news ? tr('Help: there is something new') : tr('Help');
   return (
-    <Menu align="right" className="btn-ghost h-8 px-2" panelClass="w-72" label={tr('Help')} trigger={<Icon name="help" />}>
+    <Menu
+      align="right" className="btn-ghost h-8 px-2" panelClass="w-72" label={label}
+      trigger={<span className="relative"><Icon name="help" />{news && <NewDot className="absolute -right-1 -top-0.5" />}</span>}
+    >
       {(close) => (
         <>
           {tab && (
@@ -20,6 +24,8 @@ export default function Help({ page, tab, onShortcuts, onChat }) {
             </div>
           )}
           <MenuLine />
+          {tab && <MenuItem icon="book" label={tr('Help with this page')} hint={tr('What can be done here, and what its words mean.')} onClick={() => { close(); onPage(); }} />}
+          <MenuItem icon="bulb" label={<>{tr('What is new')}{news && <NewDot className="ml-2 inline-block align-middle" />}</>} onClick={() => { close(); onNews(); }} />
           <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
           {onChat && <MenuItem icon="chat" label={tr('Ask Alfred')} hint={tr('He knows this project and what is on the page.')} onClick={() => { close(); onChat(); }} />}
         </>
@@ -27,3 +33,6 @@ export default function Help({ page, tab, onShortcuts, onChat }) {
     </Menu>
   );
 }
+
+/** Something new that has not been read. What it means is said beside it, in words. */
+export const NewDot = ({ className = '' }) => <span className={`h-2 w-2 rounded-full bg-info ${className}`} aria-hidden="true" />;

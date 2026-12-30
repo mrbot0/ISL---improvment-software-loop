@@ -15,7 +15,7 @@ import { t as tr } from '../i18n.js';
  * `useId()` keeps the gradient ids unique so several marks on one page never collide.
  */
 export function LogoMark({ size = 28, tone = 'brand', className = '', animated = false, wide = false }) {
-  const { name, logo, plate } = useCompanyLook();
+  const { name, logo, logoDark, plate } = useCompanyLook();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const gid = `isl-g-${uid}`;
   const glow = `isl-glow-${uid}`;
@@ -23,8 +23,10 @@ export function LogoMark({ size = 28, tone = 'brand', className = '', animated =
   const c1 = isCream ? 'rgb(var(--cream))' : 'rgb(var(--brand))';
   const c2 = isCream ? 'rgb(var(--brand))' : 'rgb(var(--cream))';
 
-  if (logo) {
-    return <img src={logo} alt={name || 'ISL'} className={`rounded object-contain ${plate ? 'p-0.5' : ''} ${className}`} style={{ height: size, maxWidth: size * (wide ? 5 : 1.4), ...(plate && { backgroundColor: '#fff' }) }} />;
+  if (logo || logoDark) {
+    const picture = (src, white, only = '') => <img src={src} alt={name || 'ISL'} className={`rounded object-contain ${white ? 'p-0.5' : ''} ${only} ${className}`} style={{ height: size, maxWidth: size * (wide ? 5 : 1.4), ...(white && { backgroundColor: '#fff' }) }} />;
+    // The page knows its theme from an attribute, and changes it without drawing again: so both are there and one is seen.
+    return logo && logoDark ? <>{picture(logo, false, 'only-light')}{picture(logoDark, false, 'only-dark')}</> : picture(logo ?? logoDark, logo && plate);
   }
 
   return (
@@ -75,9 +77,9 @@ const WORDMARK = ['IS', 'L']; // the last letter is red
 
 /** The full lockup: mark + wordmark, in the brand's display face. */
 export function Logo({ size = 28, subtitle = 'Improvement Loop', className = '', animated = false }) {
-  const { name, logo } = useCompanyLook();
+  const { name, logo, logoDark } = useCompanyLook();
   // A logo that has no name beside it says it by itself: many have it drawn in.
-  if (logo && !name) return <div className={className}><LogoMark size={size} wide /></div>;
+  if ((logo || logoDark) && !name) return <div className={className}><LogoMark size={size} wide /></div>;
   return (
     <div className={`flex min-w-0 items-center gap-3 ${className}`}>
       <LogoMark size={size} animated={animated} wide />

@@ -43,6 +43,8 @@ import { applyDashboardConfig } from './nav.js';
 import { pageOf } from './pages.js';
 import { placesOf, usePlace } from './places.js';
 import { recentOf, visited } from './recent.js';
+import { useNews } from './whatsNew.js';
+import { lazyView } from './lazyView.js';
 import { settingsFor } from './settingsIndex.js';
 import { usePageKeys } from './pageKeys.js';
 import { useArrival } from './arrive.js';
@@ -58,6 +60,7 @@ import { backWhereOneWas, forgetTheWord, signInWord } from './signInWord.js';
  */
 export default function App() {
   const auth = useAuth();
+  const theming = useTheme(); // from here, and not inside: the page to sign in on has a theme too
   // Back from the sign-in of the company: with a word, when there is something to say about it.
   const [word, setWord] = useState(() => { const w = signInWord(); if (!w) backWhereOneWas(); return w; });
   const [asked, notNow] = useAskedByAnEditor();
@@ -69,7 +72,7 @@ export default function App() {
   if (auth.user.mustChangePassword) return <MustChange user={auth.user} onDone={auth.refresh} onLogout={auth.logout} />;
   return (
     <>
-      {asked ? <ConnectEditor asked={asked} user={auth.user} onNo={notNow} /> : <Dashboard user={auth.user} endsAt={auth.endsAt} onLook={auth.lookAgain} onLogout={() => leaving(auth.logout)} onUnauthorized={() => auth.setUser(null)} />}
+      {asked ? <ConnectEditor asked={asked} user={auth.user} onNo={notNow} /> : <Dashboard user={auth.user} theming={theming} endsAt={auth.endsAt} onLook={auth.lookAgain} onLogout={() => leaving(auth.logout)} onUnauthorized={() => auth.setUser(null)} />}
       <PasswordAgain user={auth.user} />
       <SignInAgain user={auth.user} onEnter={auth.enter} onLeave={() => auth.setUser(null)} />
       <Asks />
@@ -77,9 +80,12 @@ export default function App() {
   );
 }
 
+// Read by few, and not often: they come when somebody asks for them.
+const PageHelp = lazyView(() => import('./components/shell/PageHelp.jsx'));
+const WhatsNew = lazyView(() => import('./components/shell/WhatsNew.jsx'));
 const NO_PROJECTS = { list: [], active: null, access: null };
 
-function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
+function Dashboard({ user, theming, endsAt, onLook, onLogout, onUnauthorized }) {
   const toast = useToast();
   /*
    * Called once for each event as it arrives. It says what the event made stale (`liveKeys.js`), so
@@ -99,7 +105,7 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
   });
   const { control, proposals, managers, events, wsStatus, iteration, notifications, repo, ready, error, activeRun } = store;
   const [view, setView] = useHashRoute('overview');
-  const { theme, shown: shownTheme, toggle: toggleTheme, setTheme } = useTheme();
+  const { theme, shown: shownTheme, toggle: toggleTheme, setTheme } = theming;
   useLook();
   const [density, toggleDensity, setDensity] = useDensity();
   const [locale, setLocale] = useLocale(); // re-render on language change
@@ -110,6 +116,7 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [aside, setAside] = useState(null); // 'help' | 'news'
   const [busy, setBusy] = useState(false);
   const [confirm, confirmUI] = useConfirm();
   const actions = { ...store.actions, runIteration: () => startRun({ run: store.actions.runIteration, confirm }) };
@@ -169,6 +176,12 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
     landed.current = true;
     if (!location.hash.replace(/^#\/?/, '') && config.defaultView && config.defaultView !== 'overview') go(config.defaultView);
   }, [config, go]);
+
+  const canOpen = useCallback((id) => pages.some((p) => p.tabs.some((t) => t.id === id)), [pages]);
+  const news = useNews(user, canOpen);
+  const openNews = () => { setAside('news'); news.read(); };
+  const helpTab = page?.tabs.find((t) => t.id === wanted);
+  const openHelp = () => { if (helpTab) setAside('help'); };
 
   const title = page ? tr(page.label) : '';
   const place = usePlace() || 'overview';
@@ -263,10 +276,11 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
       c: () => { if (can('chat.use')) setChatOpen((o) => !o); },
       t: toggleTheme,
       '?': () => setShortcutsOpen(true),
+      h: openHelp,
       escape: () => { setPaletteOpen(false); setOpenId(null); setChatOpen(false); setDrawerOpen(false); },
       ...Object.fromEntries(pages.slice(0, 9).map((n, i) => [String(i + 1), () => go(n.id)])),
     },
-    [toggleTheme, pages, go, can],
+    [toggleTheme, pages, go, can, helpTab],
   );
 
   /* ── what waits for attention, by tab ── */
@@ -311,7 +325,7 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
     // `iterations/206`: the part after the tab names one thing inside it.
     item: /^\d+$/.test(view.split('/')[1] || '') ? Number(view.split('/')[1]) : null,
     ...store, user, theme, setTheme, toast, go, switchProject, reloadConfig,
-    activeProject: projects.active, openProposal: setOpenId, openProposalId: openId && Number(openId),
+    activeProject: projects.active, can, openProposal: setOpenId, openProposalId: openId && Number(openId),
   };
 
   return (
@@ -330,7 +344,7 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
         onChat={can('chat.use') ? () => { setDrawerOpen(false); setChatOpen((o) => !o); } : null}
         chatOpen={chatOpen}
         switcher={{ projects: projects.list, active: projects.active, atWork: [projects.open, ...(projects.teams || []).map((t) => t.id)], busy, onSwitch: (id) => leaving(() => guard(() => switchProject(id), tr('Project switched'))), onManage: () => go('projects') }}
-        account={{ user, role: projects.access && roleName(projects.access.role, projects.access.roleName), theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts: () => setShortcutsOpen(true), onLogout, onShutdown: hasRight(user, 'platform.settings') ? requestShutdown : null, shuttingDown }}
+        account={{ user, role: projects.access && roleName(projects.access.role, projects.access.roleName), theme, setTheme, density, setDensity, locale, setLocale, wsStatus, news: news.fresh, onHelp: helpTab && openHelp, onNews: openNews, onShortcuts: () => setShortcutsOpen(true), onLogout, onShutdown: hasRight(user, 'platform.settings') ? requestShutdown : null, shuttingDown }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -346,7 +360,7 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
           onNavigate={go}
           notifications={notifications}
           onRead={() => guard(actions.readNotifications)}
-          help={{ page, tab: page?.tabs.find((t) => t.id === wanted), onShortcuts: () => setShortcutsOpen(true), onChat: can('chat.use') ? () => setChatOpen(true) : null }}
+          help={{ page, tab: helpTab, news: news.fresh, onPage: openHelp, onNews: openNews, onShortcuts: () => setShortcutsOpen(true), onChat: can('chat.use') ? () => setChatOpen(true) : null }}
           pipeline={{ control, busy, guard, actions, onExport: exportReport }}
         />
 
@@ -406,7 +420,7 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
         onClose={() => setPaletteOpen(false)}
         nav={pages}
         tabs={Object.fromEntries(pages.flatMap((p) => p.tabs.filter((t) => t.id !== p.id).map((t) => [t.id, t.label])))}
-        actions={paletteActions({ can, control, actions, guard, theme: shownTheme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true) })}
+        actions={paletteActions({ can, control, actions, guard, theme: shownTheme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts: () => setShortcutsOpen(true), openHelp: helpTab && openHelp, openNews })}
         data={{ proposals, iterations: iteration?.recent }}
         recent={paletteOpen ? recentOf(user.id).filter((to) => to !== place) : undefined}
         settings={settings}
@@ -422,6 +436,10 @@ function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
 
       {openId && !linked && <ProposalDetail id={Number(openId)} onClose={() => setOpenId(null)} onChanged={actions.refetch} />}
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
+      <Suspense fallback={null}>
+        {aside === 'help' && helpTab && <PageHelp tab={helpTab} canOpen={canOpen} onChat={can('chat.use') ? () => setChatOpen(true) : null} onShortcuts={() => setShortcutsOpen(true)} onClose={() => setAside(null)} />}
+        {aside === 'news' && <WhatsNew list={news.list} onClose={() => setAside(null)} />}
+      </Suspense>
       {confirmUI}
     </div>
   );
@@ -444,7 +462,7 @@ export function toastFor(e) {
   return null;
 }
 
-function paletteActions({ can, control, actions, guard, theme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts }) {
+function paletteActions({ can, control, actions, guard, theme, toggleTheme, density, toggleDensity, exportReport, onLogout, openShortcuts, openHelp, openNews }) {
   const act = (label, hint, fn, done, needs = 'loop.run') => can(needs) && { label: tr(label), hint: tr(hint), run: () => guard(fn, done && tr(done)) };
   return [
     act(control?.looping ? 'Stop the pipeline' : 'Start the pipeline', 'pipeline', control?.looping ? actions.stopLoop : actions.startLoop),
@@ -468,6 +486,8 @@ function paletteActions({ can, control, actions, guard, theme, toggleTheme, dens
     { label: tr('Export a report'), hint: tr('JSON, everything on this project'), run: exportReport },
     { label: tr(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'), hint: tr('Theme'), run: toggleTheme },
     { label: tr(density === 'compact' ? 'Switch to comfortable density' : 'Switch to compact density'), hint: tr('Density'), run: toggleDensity },
+    openHelp && { label: tr('Help with this page'), hint: 'H', run: openHelp },
+    { label: tr('What is new'), hint: tr('Help'), run: openNews },
     { label: tr('Keyboard shortcuts'), hint: '?', run: openShortcuts },
     { label: tr('Sign out'), hint: tr('Your account'), run: onLogout },
   ].filter(Boolean);

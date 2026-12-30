@@ -435,8 +435,8 @@ export default {
   'Today': 'Oggi',
   'What happened since yesterday, what is stuck, and what comes next.': 'Cosa è successo da ieri, cosa è fermo e cosa viene dopo.',
   'what happened since yesterday, what is stuck, and what comes next': 'cosa è successo da ieri, cosa è fermo e cosa viene dopo',
-  '1 change landed': '1 modifica arrivata in fondo',
-  '{n} changes landed': '{n} modifiche arrivate in fondo',
+  '1 change landed': '1 modifica applicata',
+  '{n} changes landed': '{n} modifiche applicate',
   '1 run came to nothing': '1 esecuzione finita nel nulla',
   '{n} runs came to nothing': '{n} esecuzioni finite nel nulla',
   '1 entry of the backlog is done': '1 voce del backlog finita',
@@ -585,8 +585,8 @@ export default {
   // the pages of figures
   'No run ended in this period': 'In questo periodo non è finita nessuna esecuzione',
   'Choose a longer one. After the first runs you will see here how many keep their changes, how they score and how long they take.': 'Scegline uno più lungo. Dopo le prime esecuzioni vedrai qui quante tengono le modifiche, che punteggio hanno e quanto durano.',
-  '{period}: no change landed.': '{period}: nessuna modifica è entrata.', '{period}: 1 change landed.': '{period}: è entrata 1 modifica.',
-  '{period}: {n} changes landed.': '{period}: sono entrate {n} modifiche.', 'not measured in this period': 'non misurato in questo periodo', 'out of 100, on {date}': 'su 100, il {date}',
+  '{period}: no change landed.': '{period}: nessuna modifica applicata.', '{period}: 1 change landed.': '{period}: 1 modifica applicata.',
+  '{period}: {n} changes landed.': '{period}: {n} modifiche applicate.', 'not measured in this period': 'non misurato in questo periodo', 'out of 100, on {date}': 'su 100, il {date}',
   '{period}: 1 run kept its changes, out of {m}.': '{period}: 1 esecuzione su {m} ha tenuto le sue modifiche.',
   '{period}: {n} runs kept their changes, out of {m}.': '{period}: {n} esecuzioni su {m} hanno tenuto le loro modifiche.',
   'Close to the spending limit. Runs go on until it is reached.': 'Il limite di spesa è vicino. Le esecuzioni continuano finché non viene raggiunto.',
@@ -667,4 +667,5 @@ export default {
   'The average of the starts checked in the last 20 runs.': 'La media degli avvii controllati nelle ultime 20 esecuzioni.',
   'How many times the application did not start after a change, since ISL began to count.': 'Quante volte l’applicazione non è partita dopo una modifica, da quando ISL ha cominciato a contare.',
   'How many times an agent put right by itself an application that did not start.': 'Quante volte un agente ha sistemato da solo un’applicazione che non partiva.',
+  'Nothing starts by itself: it waits for somebody who can start it.': 'Non parte niente da solo: aspetta qualcuno che possa avviarlo.',
 };

@@ -190,7 +190,7 @@ export default {
   'No run in this period': 'Nessuna esecuzione in questo periodo', 'The line appears with the first run.': 'La linea compare con la prima esecuzione.',
   'In all the projects one can see': 'In tutti i progetti che si possono vedere', 'What the models consume': 'Quanto consumano i modelli',
   'How long it would take to put right what was found': 'Quanto ci vorrebbe a sistemare quello che è stato trovato', 'to put it right': 'per sistemarlo',
-  'The last changes that were kept': 'Le ultime modifiche tenute', 'No change landed in this period': 'Nessuna modifica entrata in questo periodo',
+  'The last changes that were kept': 'Le ultime modifiche tenute', 'No change landed in this period': 'Nessuna modifica applicata in questo periodo',
   'Choose a longer one, or start a run.': 'Scegline uno più lungo, o avvia un’esecuzione.',
   'Vulnerabilities known now, and unsafe changes stopped': 'Le vulnerabilità note adesso e le modifiche pericolose fermate',
   'No unsafe change was stopped in the last {n} days.': 'Negli ultimi {n} giorni non è stata fermata nessuna modifica pericolosa.',

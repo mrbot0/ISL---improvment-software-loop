@@ -528,4 +528,11 @@ export default {
   'It ends before it begins.': 'Finisce prima di cominciare.', 'Somebody has changed this while you were writing.': 'Qualcuno lo ha cambiato mentre scrivevi.',
   // Somebody else that ISL asked
   'The service that was asked cannot be reached.': 'Il servizio a cui ci si è rivolti non è raggiungibile.',
+  // The look
+  'The picture has to be a PNG, JPEG, WebP or SVG picture': 'L’immagine deve essere PNG, JPEG, WebP o SVG',
+  'The picture is too heavy: 1000 KB at most': 'L’immagine pesa troppo: al massimo 1000 KB',
+  'The message is too long: 600 characters at most.': 'Il messaggio è troppo lungo: al massimo 600 caratteri.',
+  'There can be four links at most.': 'I collegamenti possono essere al massimo quattro.',
+  'Each link has a name, 40 characters at most.': 'Ogni collegamento ha un nome, al massimo 40 caratteri.',
+  'Write an address that begins with https://, or one of email.': 'Scrivi un indirizzo che comincia con https://, o uno di posta.', 'There is no picture': 'Non c’è nessuna immagine',
 };

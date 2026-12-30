@@ -81,7 +81,9 @@ describe('the pipeline control', () => {
   it('is switched off for a role that may only look, and the bar says why', () => {
     render(<Topbar places={[{ label: 'Runs', to: 'runs' }]} help={{}} access={{ role: 'viewer', capabilities: ['project.read', 'code.read'] }} wsStatus="online" repo={{}} onNavigate={noop} pipeline={props} />);
     expect(screen.getByText('View only').closest('[title]').title).toContain('Can look');
-    expect(screen.getByRole('button', { name: 'Stop' }).disabled).toBe(true);
+    const stop = screen.getByRole('button', { name: 'Stop' });
+    expect(stop.disabled).toBe(true);
+    expect(stop.className).toContain('hidden sm:inline-flex'); // on a phone it would push the rest off the screen
   });
 });
 

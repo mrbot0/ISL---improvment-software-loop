@@ -120,7 +120,7 @@ function Page({ page, on, badge, narrow, onGo }) {
           on ? 'bg-ink-800 font-medium text-white' : 'text-slate-400 hover:bg-ink-900 hover:text-slate-200'
         }`}
       >
-        {on && <span className={`absolute inset-y-1.5 w-0.5 rounded-full bg-brand ${narrow ? '-left-2' : '-left-3'}`} aria-hidden="true" />}
+        {on && <span className={`absolute inset-y-1.5 w-0.5 rounded-full bg-here ${narrow ? '-left-2' : '-left-3'}`} aria-hidden="true" />}
         <span className={on ? 'text-white' : 'text-slate-500'}><Icon name={page.icon} /></span>
         {!narrow && <span className="flex-1 truncate text-left">{label}</span>}
         {badge && <Count {...badge} className={narrow ? 'absolute right-0.5 top-0.5' : ''} />}

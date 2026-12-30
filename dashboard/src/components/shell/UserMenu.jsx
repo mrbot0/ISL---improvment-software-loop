@@ -5,6 +5,7 @@ import Menu, { MenuItem, MenuLine, Segmented } from '../Menu.jsx';
 import { useToast } from '../Toast.jsx';
 import PasswordDialog from '../ship/PasswordDialog.jsx';
 import Keys from '../Keys.jsx';
+import { NewDot } from './Help.jsx';
 import MySessions from '../Sessions.jsx';
 import YourEditor from '../YourEditor.jsx';
 import { SecondFactorDialog } from '../SecondFactor.jsx';
@@ -17,7 +18,7 @@ import { useInstall } from '../../install.js';
  * Shutting ISL down is here, last and separate, and not near the loop's Stop: one pauses the work and is
  * undone with a click, the other needs a terminal on the machine to be undone.
  */
-export default function UserMenu({ user, role, theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts, onLogout, onShutdown, shuttingDown, collapsed }) {
+export default function UserMenu({ user, role, theme, setTheme, density, setDensity, locale, setLocale, wsStatus, news, onHelp, onNews, onShortcuts, onLogout, onShutdown, shuttingDown, collapsed }) {
   const online = wsStatus === 'online';
   const name = user.name || user.email;
   const toast = useToast();
@@ -80,6 +81,11 @@ export default function UserMenu({ user, role, theme, setTheme, density, setDens
           <Segmented label={tr('Density')} value={density} onChange={setDensity} options={[{ value: 'comfortable', label: tr('Comfortable') }, { value: 'compact', label: tr('Compact') }]} />
           <LanguageChoice value={locale} onChange={setLocale} />
           <MenuLine />
+          {/* On a phone there is no room for the question mark at the top. */}
+          <div className="sm:hidden">
+            {onHelp && <MenuItem icon="help" label={tr('Help with this page')} onClick={() => { close(); onHelp(); }} />}
+            <MenuItem icon="bulb" label={<>{tr('What is new')}{news && <NewDot className="ml-2 inline-block align-middle" />}</>} onClick={() => { close(); onNews(); }} />
+          </div>
           <MenuItem icon="keyboard" label={tr('Keyboard shortcuts')} onClick={() => { close(); onShortcuts(); }} />
           {user.hasPassword !== false && <MenuItem icon="key" label={tr('Change password')} onClick={() => { close(); setChanging(true); }} />}
           <MenuItem icon="shield" label={tr('Second factor')} onClick={() => { close(); setFactor(true); }} />

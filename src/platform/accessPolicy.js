@@ -79,7 +79,7 @@ const RULES = [
 ];
 
 /** Reads about the person and about ISL, not about a project. */
-const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'boards', 'team-views', 'access-requests', 'history', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'company-notices(/all)?', 'openapi\\.json', 'editor/vscode\\.vsix', 'vault'].join('|') + ')$');
+const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'boards', 'team-views', 'access-requests', 'history', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/(logo|logo-dark|sign-in))?', 'company-notices(/all)?', 'openapi\\.json', 'editor/vscode\\.vsix', 'vault'].join('|') + ')$');
 const THE_RECORD = /^\/api\/governance\/(audit(\/.*)?|egress\/ledger)$/;
 const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|controls)(\/.*)?$/;
 /**
@@ -128,7 +128,7 @@ export const hasRule = (path) => RULES.some(([re]) => re.test(normalPath(path)))
 /** Reachable without a session: signing in, and the liveness probe. */
 const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/options', '/api/auth/sso/start', '/api/auth/sso/callback', '/api/auth/sso/code', '/api/auth/editor/token', '/api/health', '/api/ready']);
 /** The page to sign in has to be read by whoever has not signed in: the words of a language are only words, and the look of the company is there to be seen. */
-export const isPublicPath = (method, path) => PUBLIC_API.has(path) || (method === 'GET' && /^\/api\/(?:languages(\/(?:[a-z]{2}|:code))?|look(?:\/logo)?)$/.test(path));
+export const isPublicPath = (method, path) => PUBLIC_API.has(path) || (method === 'GET' && /^\/api\/(?:languages(\/(?:[a-z]{2}|:code))?|look(?:\/(?:logo|logo-dark|sign-in))?)$/.test(path));
 const isPublic = (req, path) => isPublicPath(req.method, path);
 
 /** Signed in, and still nothing else is open to them: what the page has to have them do first, or null. */

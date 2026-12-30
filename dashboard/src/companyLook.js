@@ -2,13 +2,14 @@ import { useSyncExternalStore } from 'react';
 import { api } from './api.js';
 
 /**
- * WHAT THE COMPANY LOOKS LIKE: its name, its logo and one colour, in place of those of ISL.
+ * WHAT THE COMPANY LOOKS LIKE: its name, its logo and its colours, in place of those of ISL.
  *
- * The colour is somebody's brand and was not chosen for this page. So it is used as it is wherever it can be seen, and moved
+ * Two colours at most: the first marks the brand and the main action of a page, the second what is chosen and where one is.
+ * A colour is somebody's brand and was not chosen for this page. So it is used as it is wherever it can be seen, and moved
  * only as far as it takes where it cannot: a yellow gets darker on the white theme, a navy blue lighter on the dark one.
  * Every value that comes out of here reaches the contrast the ones of ISL reach.
  */
-const NONE = { name: null, color: null, logo: null, plate: false, place: null };
+const NONE = { name: null, color: null, accent: null, logo: null, logoDark: null, plate: false, place: null, signIn: null };
 let look = NONE;
 const listeners = new Set();
 const listen = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -33,11 +34,15 @@ function until(c, to, all, least) {
   return to;
 }
 
-/** The colours of one theme that come from the one of the company. */
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const awayFrom = (theme) => (theme.startsWith('dark') ? WHITE : BLACK);
+/** A colour where it shows a state, or where a button ends: 3 to 1 with everything it may be on. */
+export const seen = (hex, theme) => until(rgb(hex), awayFrom(theme), Object.values(SURFACES[theme]), 3);
+
+/** The colours of one theme that come from the first of the company. */
 export function coloursFor(hex, theme) {
-  const own = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const s = SURFACES[theme], all = Object.values(s), away = theme.startsWith('dark') ? WHITE : BLACK;
-  const brand = until(own, away, all, 3); // what shows a state, or where a button ends
+  const s = SURFACES[theme], all = Object.values(s), away = awayFrom(theme);
+  const brand = seen(hex, theme);
   const on = contrast(brand, WHITE) >= 4.5 ? WHITE : BLACK;
   const over = [mix(brand, WHITE, 0.12), mix(brand, BLACK, 0.12)].find((c) => contrast(c, on) >= 4.5 && worst(c, all) >= 3) ?? brand;
   // As words it stands on every surface, and on a pale panel of itself.
@@ -49,14 +54,18 @@ const SELECTORS = {
   dark: ':root,:root[data-theme="dark"]', light: ':root[data-theme="light"]',
   darkHigh: ':root[data-contrast="high"],:root[data-theme="dark"][data-contrast="high"]', lightHigh: ':root[data-theme="light"][data-contrast="high"]',
 };
-const sheetFor = (hex) => Object.entries(SELECTORS).map(([theme, at]) => `${at}{${Object.entries(coloursFor(hex, theme)).map(([k, v]) => `--${k}:${v.join(' ')}`).join(';')}}`).join('\n');
+const sheetFor = ({ color, accent }) => Object.entries(SELECTORS).map(([theme, at]) => {
+  const own = { ...(color && coloursFor(color, theme)), ...(accent && { pick: seen(accent, theme), here: seen(accent, theme) }) };
+  return `${at}{${Object.entries(own).map(([k, v]) => `--${k}:${v.join(' ')}`).join(';')}}`;
+}).join('\n');
 
 /** Put it on, from now, in this page. */
 export function wear(next) {
   look = { ...NONE, ...next };
   let sheet = document.getElementById('company-look');
-  if (look.color && !sheet) { sheet = document.createElement('style'); sheet.id = 'company-look'; }
-  if (sheet) { sheet.textContent = look.color ? sheetFor(look.color) : ''; document.head.append(sheet); } // the last one, after those of ISL
+  const coloured = look.color || look.accent;
+  if (coloured && !sheet) { sheet = document.createElement('style'); sheet.id = 'company-look'; }
+  if (sheet) { sheet.textContent = coloured ? sheetFor(look) : ''; document.head.append(sheet); } // the last one, after those of ISL
   const icon = document.querySelector('link[rel="icon"]');
   if (icon) { icon.dataset.own ??= icon.getAttribute('href'); icon.setAttribute('href', look.logo ?? icon.dataset.own); if (look.logo) icon.removeAttribute('type'); }
   listeners.forEach((fn) => fn());

@@ -66,6 +66,10 @@ test('the groups of the menu that are closed are kept, and the letters that act 
   assert.deepEqual(getUserPrefs(ada.id).menu, { closed: ['fleet'] });
   assert.equal(getUserPrefs(ada.id).keys, false);
   setUserPrefs(ada.id, { menu: 'all', keys: 'yes' });
+  setUserPrefs(ada.id, { news: '2026-12-30', toured: ['summary', '<b>'] });
+  assert.deepEqual([getUserPrefs(ada.id).news, getUserPrefs(ada.id).toured], ['2026-12-30', ['summary']], 'what one was told of, and what one has had a look at');
+  setUserPrefs(ada.id, { news: 'yesterday' });
+  assert.equal(getUserPrefs(ada.id).news, '2026-12-30', 'what is not a day is not kept');
   assert.equal(getUserPrefs(ada.id).keys, false);
 });
 
