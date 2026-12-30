@@ -2025,12 +2025,18 @@ plain JavaScript, with no library and no step to build it, and it speaks English
 a commit that joins two branches is read here. An approval given from an editor says so in the record.
 `test/editors.test.js` runs the real extension against a real server, with an imitation of the editor around it.
 
-**The look of the company.** *Administration → Look* puts the name, the logo and one colour of the company in place of those of ISL, for
+**The look of the company.** *Administration → Look* puts the name, the logo and the colours of the company in place of those of ISL, for
 everybody, from the page to sign in on (`platform/look.js`). The name is also the one of the installed app, of the emails and in the app of the codes.
 The colour was not chosen for these pages, so it is used as it is wherever it can be seen, and moved only as far as it takes where it cannot:
 yellow gets darker on the light theme, navy lighter on the dark one, and what is written on it is white or black. The page shows both before
 saving, and a test asks of fifty colours the contrast that the colours of ISL reach (`companyLook.js`). Green, amber and red keep saying
-how something went. Whoever opens the page to sign in sees name and logo, so there should be nothing private in them.
+how something went. A second colour, if there is one, marks what is chosen and the page one is on; without it they are black or white, as
+the theme. The logo can be two, one for each theme.
+
+The page to sign in on (`SignInFrame.jsx`) can carry a message, up to four links (`https` or an address of email) and a picture that fills
+half of a wide screen. *See how it comes out* shows it full size before saving. Whoever opens the address of ISL sees all of this without
+an account, so there should be nothing private in it. Each picture is kept in a setting of its own and answered from an address of its own
+(`/api/look/logo`, `/api/look/logo-dark`, `/api/look/sign-in`).
 
 **Which ISL this is.** Who has more than one gives each a label (*Production*, *Test*) with a colour, in the same page. It stands beside the
 place where one is, on every page and on the one to sign in. `ISL_ENVIRONMENT=Test` says it on the computer instead, and wins: a copy
@@ -2291,9 +2297,19 @@ arithmetic is apart from the drawing, in `charts/scale.js`.
 **`ScheduleGrid`** — see §31. Membership is recomputed client-side with the same rule the server
 uses, so what is painted is what will fire.
 
+**The help of a page** — `H`, or the question mark at the top, opens beside the page what one asks oneself there, what its words mean and
+where to go next (`pageHelp.js`, `PageHelp.jsx`). It names only the pages this person can open. `help.test.jsx` asks for the help of every
+tab, and that whatever it calls by its name is on the pages with that very name, in English and in Italian.
+
+**What is new** — after an update a dot on the question mark says that there is something to read. Each thing leads to where it is, and is
+told only to who can open it. Whoever has just arrived is not told: to them everything is new. To add an entry, write it at the top of
+`news.js` with the day as its `id`, and its Italian in `i18n/it/help.js`.
+
 **`OnboardingTour`** — **checks reality instead of tracking progress**: each step asks the API whether
 it is already done, so someone who set everything up before ever seeing it gets a completed checklist,
-not a tutorial for work they finished. Shows only when a non-optional step is missing; dismissal is
+not a tutorial for work they finished. Who runs the fleet gets the steps of the project, who looks after ISL those of the company
+(people, ways in, copies, look), who only approves or follows their own: what to look at, done once it has been opened. It shows when a
+step that is needed is missing, and in the first thirty days of an account also for those that are only useful; dismissal is
 persisted server-side.
 
 **`Notifications`** — a durable feed with severity/kind filters and an action link on every item. The
@@ -2493,7 +2509,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `access-requests` · `team-views` | 3 each | ask for a page and answer · the views of the team |
 | `history` | 1 | what was changed in the agents, the rules and the projects, before and after |
 | `boards` | 4 | the dashboards one may see, new, change, delete |
-| `look` | 3 | the name, the logo and the colour of the company, and which ISL this is |
+| `look` | 5 | the name, the logos and the colours of the company, its page to sign in on, and which ISL this is |
 | `company-notices` | 5 | the messages of the company to everybody: the ones of now, all of them, write, change, take away |
 | `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
 | `skills` | 7 | what the agents can open: the list, one text, write, change, delete, look into a folder, bring in |

@@ -20,7 +20,7 @@ export default function Topbar({ places, project, access, wsStatus, repo, onMenu
       <Crumbs project={project} places={places} />
       <PlaceLabel />
       {!canRun && (
-        <Pill icon="lock" title={tr('Your role in this project is “{role}”: it does not start or stop the fleet.', { role: roleName(access.role, access.roleName) })}>{tr('View only')}</Pill>
+        <Pill icon="lock" title={tr('Your role in this project is “{role}”: it does not start or stop the fleet.', { role: roleName(access.role, access.roleName) })}><span className="sr-only sm:not-sr-only">{tr('View only')}</span></Pill>
       )}
       <div className="flex-1" />
       <Search onOpen={onSearch} />

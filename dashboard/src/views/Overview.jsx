@@ -15,13 +15,13 @@ import { t as tr } from '../i18n.js';
  * The first thing a person sees. Three questions in order: is it working right now, does it need me, is
  * it helping. Then what happened lately. Everything else has a page of its own.
  */
-export default function Overview({ orchestrator, iteration, activeRun, events, codeStats, project, onNavigate }) {
+export default function Overview({ orchestrator, iteration, activeRun, events, codeStats, project, user, mayRun, onNavigate }) {
   const [home, setHome] = usePref('home', {});
   const [arranging, setArranging] = useState(false);
   const since = useLastVisit(project);
   const panels = arranged([
     { id: 'since', title: 'Since your last visit', wide: true, body: since && <SinceLastVisit since={since} onNavigate={onNavigate} /> },
-    { id: 'now', title: 'What ISL is doing now', wide: true, body: <Now control={iteration?.controller || orchestrator} activeRun={activeRun} events={events} onNavigate={onNavigate} /> },
+    { id: 'now', title: 'What ISL is doing now', wide: true, body: <Now control={iteration?.controller || orchestrator} activeRun={activeRun} events={events} mayRun={mayRun} onNavigate={onNavigate} /> },
     { id: 'needs-you', title: 'Needs you', body: <NeedsYou onNavigate={onNavigate} /> },
     { id: 'helping', title: 'Is it helping?', body: <Helping onNavigate={onNavigate} /> },
     { id: 'activity', title: 'Activity', body: <ActivityFeed events={events} /> },
@@ -29,7 +29,7 @@ export default function Overview({ orchestrator, iteration, activeRun, events, c
   ], home);
   return (
     <div className="page">
-      <OnboardingTour onNavigate={onNavigate} />
+      <OnboardingTour user={user} onNavigate={onNavigate} />
       {arranging && <Arrange panels={panels} onChange={setHome} onReset={() => setHome({ order: [], hidden: [] })} onClose={() => setArranging(false)} />}
       <div className="grid gap-4 lg:grid-cols-2">
         {panels.filter((p) => !p.off && p.body).map((p) => <div key={p.id} className={`min-w-0 [&>*]:h-full ${p.wide ? 'lg:col-span-2' : ''}`}>{p.body}</div>)}

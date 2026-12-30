@@ -32,14 +32,14 @@ export function currentRun(control, events = []) {
 }
 
 /** Why nothing is running, in one sentence, and what makes it go on. */
-function standing(control) {
-  if (!control.looping) return { colour: 'bg-slate-600', title: tr('ISL is stopped'), text: tr('Nothing starts by itself. Press Start, at the top, when you want it to work.') };
+function standing(control, mayRun) {
+  if (!control.looping) return { colour: 'bg-slate-600', title: tr('ISL is stopped'), text: mayRun ? tr('Nothing starts by itself. Press Start, at the top, when you want it to work.') : tr('Nothing starts by itself: it waits for somebody who can start it.') };
   if (control.maxPerDay != null && control.todayCount >= control.maxPerDay) return { colour: 'bg-warn', title: tr('Finished for today'), text: tr('The runs allowed for today are finished. It goes on by itself tomorrow.') };
   return { colour: 'bg-good', title: tr('ISL is on, waiting for the next run'), text: tr('A new run starts by itself, {n} seconds after the last one.', { n: num(control.intervalSeconds) }) };
 }
 
 /** First question of the first page: is it working right now? */
-export default function Now({ control, activeRun, events, onNavigate }) {
+export default function Now({ control, activeRun, events, mayRun = true, onNavigate }) {
   const { data } = useResource('iterations', () => api.iterations(250), { interval: SAFETY_NET_MS });
   const [, tick] = useState(0);
   const running = !!(activeRun || control?.running);
@@ -57,7 +57,7 @@ export default function Now({ control, activeRun, events, onNavigate }) {
   // Three in a row can be chance; the last five all undone is a pattern somebody should look at.
   const wasted = last.length === SHORT && !last.some(kept);
   const today = control.todayCount;
-  const state = standing(control);
+  const state = standing(control, mayRun);
   const agent = control.fleet?.current?.agentId; // started by hand, outside a run
 
   return (

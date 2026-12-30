@@ -18,6 +18,8 @@ export default function PipelineControl({ control, busy, canRun = true, guard, a
   const restartable = control?.restartable || [];
   const id = control?.current ?? null;
   const waiting = control?.waiting?.length ?? 0;
+  // On a phone there is no room for a button that does nothing: who cannot press it finds the state in the menu beside.
+  const room = canRun ? '' : 'hidden sm:inline-flex';
   const state = control?.stuck ? tr('A run does not end') : running ? (id != null ? tr('Running #{id}', { id }) : tr('Running')) : looping ? tr('Waiting for the next run') : tr('Stopped');
 
   return (
@@ -27,14 +29,14 @@ export default function PipelineControl({ control, busy, canRun = true, guard, a
         <span className="max-w-[11rem] truncate">{state}</span>
       </span>
       {looping ? (
-        <button type="button" disabled={busy || !canRun} onClick={() => guard(actions.stopLoop)} className="btn-danger h-8 rounded-r-none md:rounded-l-none"><Icon name="stop" /> <span className="sr-only sm:not-sr-only">{tr('Stop')}</span></button>
+        <button type="button" disabled={busy || !canRun} onClick={() => guard(actions.stopLoop)} className={`btn-danger h-8 rounded-r-none md:rounded-l-none ${room}`}><Icon name="stop" /> <span className="sr-only sm:not-sr-only">{tr('Stop')}</span></button>
       ) : (
-        <button type="button" disabled={busy || !canRun} onClick={() => guard(actions.startLoop)} className="btn-primary steps-back h-8 rounded-r-none md:rounded-l-none"><Icon name="play" /> <span className="sr-only sm:not-sr-only">{tr('Start')}</span></button>
+        <button type="button" disabled={busy || !canRun} onClick={() => guard(actions.startLoop)} className={`btn-primary steps-back h-8 rounded-r-none md:rounded-l-none ${room}`}><Icon name="play" /> <span className="sr-only sm:not-sr-only">{tr('Start')}</span></button>
       )}
       <Menu
         align="right"
         label={tr('More pipeline actions')}
-        className="btn-ghost relative h-8 rounded-l-none border-l-0 px-1.5"
+        className={`btn-ghost relative h-8 px-1.5 ${canRun ? 'rounded-l-none border-l-0' : 'sm:rounded-l-none sm:border-l-0'}`}
         panelClass="w-80"
         trigger={<><Icon name="chevron-down" />{restartable.length > 0 && !running && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-warn" aria-hidden="true" />}</>}
       >

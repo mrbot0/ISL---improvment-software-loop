@@ -40,6 +40,7 @@ export default {
         },
         cream: v('cream'),
         pick: v('pick'),
+        here: 'rgb(var(--here, var(--brand)) / <alpha-value>)', // the page one is on, in the menu: the second colour of the company, when it has one
         ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`cat-${n}`, v(`cat-${n}`)])),
         ink: {
           950: v('ink-950'),

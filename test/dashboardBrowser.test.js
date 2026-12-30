@@ -395,6 +395,53 @@ test('a message of the company comes to every page by itself, and a role is trie
   }
 });
 
+test('the page to sign in on is the one of the company, and every page explains itself', { skip }, async () => {
+  const size = [{ width: 1280, height: 800 }, { width: 390, height: 844, touch: true }];
+  const drawing = (w, h, colour) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${colour}"/></svg>`).toString('base64')}`;
+  await asAdmin('PUT', '/api/look', {
+    color: '#0f766e', accent: '#f59e0b', logo: drawing(200, 48, '#0b2545'), logoDark: drawing(200, 48, '#ffffff'), picture: drawing(1200, 1400, '#0f766e'),
+    text: 'Use the account of the company.', links: [{ label: 'Help desk', url: 'help@example.org' }],
+  });
+  try {
+    for (const theme of ['light', 'dark']) for (const { width, height, touch } of size) {
+      const page = await browser.page({ allow: (u) => u.host === new URL(server.base).host, width, height, touch });
+      await page.goto(`${server.base}/api/health`);
+      await page.evaluate((t) => localStorage.setItem('isl.theme', JSON.stringify(t)), theme);
+      await page.goto(`${server.base}/`);
+      await page.until(() => !!document.querySelector('form') && [...document.images].every((i) => i.complete || !i.offsetWidth));
+      const seen = await page.evaluate(() => ({
+        said: document.body.innerText.includes('Use the account of the company.'),
+        desk: [...document.querySelectorAll('a')].find((a) => a.textContent === 'Help desk')?.getAttribute('href'),
+        pictures: [...document.images].filter((i) => i.offsetWidth && i.naturalWidth).map((i) => new URL(i.src).pathname).sort(),
+      }));
+      const logo = theme === 'dark' ? '/api/look/logo-dark' : '/api/look/logo';
+      assert.deepEqual(seen, { said: true, desk: 'mailto:help@example.org', pictures: touch ? [logo] : [logo, '/api/look/sign-in'] }, `${theme}, ${width} wide`);
+      assert.deepEqual((await page.evaluate(measurePage, { phone: !!touch })).problems.map(tell), [], `${theme}, ${width} wide`);
+      assert.deepEqual(page.errors, []);
+      await page.close();
+    }
+  } finally {
+    await asAdmin('PUT', '/api/look', { color: null, accent: null, logo: null, logoDark: null, picture: null, text: null, links: [] });
+  }
+
+  // With H at a desk; on a phone, where there is no question mark at the top, from the menu of one's account.
+  for (const { width, height, touch } of size) {
+    const page = await visitor({ role: 'user', inProject: 'viewer', width, height, touch });
+    await page.evaluate(() => { location.hash = '#/review'; });
+    await page.until(() => !!document.querySelector('main h1, main h2') && !document.querySelector('main .skeleton'));
+    if (touch) {
+      const press = (name) => page.until((n) => { const b = [...document.querySelectorAll('button')].find((x) => x.checkVisibility() && `${x.getAttribute('aria-label')} ${x.textContent}`.includes(n)); b?.click(); return !!b; }, { args: [name] });
+      for (const name of ['Open menu', 'Your account', 'Help with this page']) await press(name);
+    } else await page.key('h');
+    await page.until(() => !!document.querySelector('[role=dialog][aria-label="Help with this page"] h3'));
+    assert.deepEqual((await page.evaluate(measurePage, { phone: !!touch })).problems.map(tell), [], `${width} wide`);
+    await page.evaluate(() => document.querySelector('[role=dialog][aria-label="Help with this page"] a[href="#/governance"]').click());
+    await page.until(() => location.hash.startsWith('#/governance') && !document.querySelector('[role=dialog]'));
+    assert.deepEqual([page.errors, await page.evaluate(() => window.__refused)], [[], []]);
+    await page.close();
+  }
+});
+
 test('a closed project does not show itself to who has no role in it', { skip }, async () => {
   const id = await projectId();
   await asAdmin('PUT', `/api/projects/${id}/closed`, { closed: true });

@@ -15,7 +15,7 @@ const there = (el) => !el.disabled && !el.closest('[inert], [hidden]') && (el.ch
 const first = (selector) => [...(layer()?.querySelectorAll(selector) ?? [])].find(there);
 
 /** Letters of the application: a page cannot take them. */
-export const TAKEN = ['c', 't', '?', ...'123456789'];
+export const TAKEN = ['c', 't', 'h', '?', ...'123456789'];
 
 export function pressKey(letter) {
   if (letter === '/') {

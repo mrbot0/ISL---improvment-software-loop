@@ -19,7 +19,7 @@
   --brand-dark: 156 11 35; /* #9C0B23 */
   --brand-muted: 120 30 48;
   --brand-text: 246 98 116; /* the brand as words: the red itself is too dark to read here */
-  --onbrand: 255 255 255; /* words on the brand. `companyLook.js` changes these six when the company has a colour */
+  --onbrand: 255 255 255; /* words on the brand. `companyLook.js` changes these six when the company has a colour, and `--pick` when it has a second one */
   --cream: 245 233 207; /* #F5E9CF */
   --ink-950: 12 13 18;
   --ink-900: 18 20 27;
@@ -579,6 +579,10 @@
  * On paper there is nothing to press: what is around the page goes, and so do the buttons. The page is not in a window that
  * scrolls any more, and a panel is not cut between two sheets. `usePrint` puts the light theme on.
  */
+/* A logo for each theme. */
+:root[data-theme='light'] .only-dark,
+:root:not([data-theme='light']) .only-light { display: none; }
+
 @media print {
   @page { size: A4; margin: 14mm; }
   html, body, #root, #root :has(main), main, main :has(.page) {

@@ -79,10 +79,10 @@ export const SHAPES = {
 };
 
 /** What the panels of a dashboard need besides what they ask for themselves. */
-const panelsOf = (c) => ({ control: c.control, activeRun: c.activeRun, events: c.events, codeStats: c.codeStats, project: c.activeProject, onNavigate: c.go });
+const panelsOf = (c) => ({ control: c.control, activeRun: c.activeRun, events: c.events, codeStats: c.codeStats, project: c.activeProject, mayRun: c.can('loop.run'), onNavigate: c.go });
 
 export const TAB_VIEWS = {
-  overview: (c) => <v.Overview orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} events={c.events} codeStats={c.codeStats} project={c.project} onNavigate={c.go} />,
+  overview: (c) => <v.Overview orchestrator={c.control} iteration={c.iteration} activeRun={c.activeRun} events={c.events} codeStats={c.codeStats} project={c.project} user={c.user} mayRun={c.can('loop.run')} onNavigate={c.go} />,
   today: () => <v.Today />,
   insight: (c) => <v.Insight onNavigate={c.go} />,
   digest: () => <v.Digest />,

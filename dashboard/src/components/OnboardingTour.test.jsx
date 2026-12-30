@@ -13,10 +13,19 @@ const apiMock = {
   knowledge: vi.fn(),
   scope: vi.fn(),
   state: vi.fn(),
+  users: vi.fn(),
+  adminSecurity: vi.fn(),
+  backups: vi.fn(),
+  look: vi.fn(),
 };
 vi.mock('../api.js', () => ({ api: apiMock }));
 
-const { default: OnboardingTour } = await import('./OnboardingTour.jsx');
+const { default: OnboardingTour, STEPS, stepsFor } = await import('./OnboardingTour.jsx');
+const { pageOf } = await import('../pages.js');
+const { API_SHAPES } = await import('../test/shapes.js');
+const { ROLE_CAPS } = await import('../../../src/platform/capabilities.js');
+const { forgetPrefs } = await import('../prefs.js');
+const { visited } = await import('../recent.js');
 
 const allDone = () => {
   apiMock.preferences.mockResolvedValue({ prefs: {} });
@@ -26,11 +35,13 @@ const allDone = () => {
   apiMock.context.mockResolvedValue({ profile: { summary: 'a shop' }, questions: [], pending: 0 });
   apiMock.knowledge.mockResolvedValue({ query: 'probe', results: [], stats: { embedded: 500, documents: 500 } });
   apiMock.scope.mockResolvedValue({ chosen: true, themes: {} });
+  for (const name of ['users', 'adminSecurity', 'backups', 'look']) apiMock[name].mockResolvedValue(API_SHAPES[name]);
   apiMock.state.mockResolvedValue({ iteration: { controller: { looping: true, todayCount: 3 } } });
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  forgetPrefs();
   allDone();
 });
 
@@ -99,5 +110,49 @@ describe('OnboardingTour', () => {
     render(<OnboardingTour onNavigate={onNavigate} />);
     fireEvent.click(await screen.findByText(/Build the context/));
     expect(onNavigate).toHaveBeenCalledWith('context');
+  });
+
+  describe('the first days of each role', () => {
+    const NOW = Date.now();
+    const who = (role, more = {}) => ({ id: 'u9', role: 'user', rights: [], createdAt: NOW, ...more, caps: ROLE_CAPS[role] });
+    const groups = (u) => [...new Set(stepsFor(u, u.caps).map((s) => s.group))];
+    const enter = (u) => { apiMock.projects.mockResolvedValue({ list: [{ id: 'p1' }], access: { capabilities: u.caps } }); return render(<OnboardingTour user={u} onNavigate={go} />); };
+    const go = vi.fn();
+
+    it('gives each one the steps that are theirs, on pages that exist', () => {
+      expect(groups(who('operator'))).toEqual(['project']);
+      expect(groups(who('approver'))).toEqual(['project', 'decide']);
+      expect([...new Set(stepsFor(who('viewer'), ['project.read', 'code.read', 'review.decide']).map((s) => s.group))]).toEqual(['decide', 'follow']); // a role of the company
+      expect(groups(who('viewer'))).toEqual(['follow']);
+      expect(groups(who('owner', { role: 'admin' }))).toEqual(['project', 'company']);
+      expect(stepsFor(who('viewer', { rights: ['data.manage'] }), ROLE_CAPS.viewer).filter((s) => s.group === 'company').map((s) => s.id)).toEqual(['backups']);
+      for (const s of STEPS) expect(pageOf(s.view.split('?')[0]), s.id).toBeTruthy();
+    });
+
+    it('who follows is shown where to look, and a page that was opened is done', async () => {
+      visited('u9', 'today');
+      enter(who('viewer'));
+      expect(await screen.findByText('Your first days here')).toBeTruthy();
+      expect(screen.getByText('1 of 4 done')).toBeTruthy();
+      expect(apiMock.state).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Read what was changed'));
+      expect(go).toHaveBeenCalledWith('summary');
+      expect(apiMock.savePreferences).toHaveBeenCalledWith({ toured: ['summary'] }); // also on another computer
+    });
+
+    it('who looks after ISL sees how far the company is', async () => {
+      apiMock.users.mockResolvedValue([{ id: 'u9' }]);
+      enter(who('owner', { role: 'admin' }));
+      expect(await screen.findByText('Invite who works with you')).toBeTruthy();
+      expect(screen.getByText('The company')).toBeTruthy();
+      expect(screen.getByText('6 of 9 done')).toBeTruthy(); // the project, and the copies
+    });
+
+    it('does not call back who has been here for months for what is only useful', async () => {
+      const { container } = enter(who('viewer', { createdAt: NOW - 90 * 86_400_000 }));
+      await waitFor(() => expect(apiMock.projects).toHaveBeenCalled());
+      await new Promise((r) => { setTimeout(r, 20); });
+      expect(container).toBeEmptyDOMElement();
+    });
   });
 });

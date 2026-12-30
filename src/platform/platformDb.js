@@ -304,6 +304,8 @@ const PREF_SCHEMA = {
   // back on another machine. Only `true` is storable — "un-dismiss" is not a thing the UI offers,
   // and accepting `false` would let a stale client resurrect it.
   tourDismissed: (v) => (v === true ? true : null),
+  toured: ids, // the steps of the first tour that are done by having had a look
+  news: (v) => (DATE.test(v) ? v : null), // the last thing that is new this person was told of
   // Pages with their filters, under the names the person gave them. They become links, so the shape is strict.
   views: (v) => (Array.isArray(v) ? v
     .filter((x) => typeof x?.name === 'string' && x.name.trim() && typeof x.to === 'string' && /^[a-z][a-z0-9-]*(\/[a-z0-9-]+)*(\?[\w.~%+*=&:-]*)?$/i.test(x.to) && x.to.length <= 600)

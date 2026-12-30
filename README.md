@@ -505,8 +505,9 @@ that project.
 
 ## The dashboard
 
-React + Vite behind a login, in English, Italian and the languages you add, with the name, the logo and the colour of your
-company if you like, dark and light, from a phone to a large screen. It can be installed as an app, and tell you things with the page closed. Fifteen pages,
+React + Vite behind a login, in English, Italian and the languages you add, with the name, the logo, the colours and the
+sign-in page of your company if you like, dark and light, from a phone to a large screen. Every page explains itself (`H`), and an update says
+what is new. It can be installed as an app, and tell you things with the page closed. Fifteen pages,
 each with one question to answer:
 
 - **Overview** — what is happening right now, and whether it is helping

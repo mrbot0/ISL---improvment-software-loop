@@ -171,7 +171,7 @@ function Security({ onNavigate }) {
 
 export const PANELS = [
   { id: 'figures', title: 'The main figures', paper: true, wide: true, hint: 'Health, runs that kept their changes, hours saved, cost', draw: (c) => <MainFigures project={c.project} /> },
-  { id: 'now', title: 'What ISL is doing now', wide: true, hint: 'The run at work, or the last ones', draw: (c) => <Now control={c.control} activeRun={c.activeRun} events={c.events} onNavigate={c.onNavigate} /> },
+  { id: 'now', title: 'What ISL is doing now', wide: true, hint: 'The run at work, or the last ones', draw: (c) => <Now control={c.control} activeRun={c.activeRun} events={c.events} mayRun={c.mayRun} onNavigate={c.onNavigate} /> },
   { id: 'projects', title: 'All the projects', paper: true, every: true, wide: true, hint: 'How each one is, and which one needs somebody', draw: (c) => <AllProjects onNavigate={c.onNavigate} /> },
   { id: 'needs-you', title: 'Needs you', hint: 'The three most urgent things that wait for whoever looks', draw: (c) => <NeedsYou onNavigate={c.onNavigate} /> },
   { id: 'helping', title: 'Is it helping?', hint: 'What stayed in the code in a week, in words', draw: (c) => <Helping onNavigate={c.onNavigate} /> },

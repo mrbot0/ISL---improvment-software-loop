@@ -66,6 +66,7 @@ const SHORTCUTS = [
   ['C', 'Alfred, your assistant'],
   ['T', 'Theme'],
   ['← →', 'Move between the tabs of a page'],
+  ['H', 'Help with this page'],
   ['?', 'Keyboard shortcuts'],
   ['Esc', 'Close'],
 ];
