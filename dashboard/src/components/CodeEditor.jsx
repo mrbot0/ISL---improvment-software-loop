@@ -115,6 +115,7 @@ export default function CodeEditor({ value, onChange, readOnly = false, label, p
           </div>
         </div>
         <textarea
+          data-not-lost // it has a draft of its own (`project/drafts.js`)
           ref={area}
           value={local}
           onChange={(e) => change(e.target.value)}

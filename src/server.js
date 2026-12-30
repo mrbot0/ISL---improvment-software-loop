@@ -119,6 +119,7 @@ import { mountPlatformRoutes } from './platform/routes.js';
 import { mountFeatureRoutes } from './platform/featureRoutes.js';
 import { holdByHand, mountManagerRoutes } from './platform/routes/managerRoutes.js';
 import { attachUser, userFromCookieHeader } from './platform/authMiddleware.js';
+import { lookAsRole, seenAs } from './platform/lookAs.js';
 import { companyLook } from './platform/look.js';
 import { asPerson } from './core/whoAsks.js';
 import { doPart } from './iteration/campaignPart.js';
@@ -146,6 +147,7 @@ app.use(smallAnswers);
 app.use(rejectForeignOrigin);
 app.use(express.json({ limit: '4mb', type: ['application/json', 'application/scim+json'] }));
 app.use(attachUser);
+app.use(lookAsRole);
 app.use((req, _res, next) => asPerson(req.user?.id, next)); // what this request sets off is on their account: see whoAsks.js
 
 // Everything under /api requires a session, except the auth handshake and the health probe; then the
@@ -860,12 +862,13 @@ httpServer.on('upgrade', (req, socket, head) => {
 });
 
 /** Who is behind a socket. A session that still has something to do first is told nothing. */
-const liveUser = (ws) => { const user = userFromCookieHeader(ws.cookie, { secure: ws.overHttps }); return heldBack(user) ? null : user; };
+const liveUser = (ws) => { const user = userFromCookieHeader(ws.cookie, { secure: ws.overHttps }); return heldBack(user) ? null : seenAs(user, ws.asRole); };
 
 wss.on('connection', (ws, req) => {
   // Gate the live socket behind the same session cookie the REST API uses.
   ws.cookie = req.headers?.cookie;
   ws.overHttps = req.overHttps;
+  ws.asRole = new URL(req.url, 'http://isl').searchParams.get('as'); // looked at as another role, it hears what that role would
   // An error in here would leave the socket open, and the heartbeat below writes to every open one.
   try { ws.user = sameOrigin(req.headers) ? liveUser(ws) : null; } catch { ws.user = null; }
   if (!ws.user) {

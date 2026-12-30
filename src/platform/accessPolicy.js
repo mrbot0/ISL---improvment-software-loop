@@ -31,7 +31,7 @@ const RULES = [
   [/^\/api\/undo\/[^/]+$/, SELF],
   [/^\/api\/governance\/(egress\/preview|policy\/simulate|protected\/check|evidence\/verify|attestations\/verify|eval\/compare)$/, 'project.read'],
   // About ISL and not about a project: guarded on the route itself, by `requireAdmin` or `requireRight`.
-  [/^\/api\/(admin|control\/shutdown|languages|look)(\/|$)/, SELF],
+  [/^\/api\/(admin|control\/shutdown|languages|look|company-notices)(\/|$)/, SELF],
   // Switching re-points the whole fleet. The handler also asks for this in the project being OPENED.
   [/^\/api\/projects\/active$/, 'loop.run'],
   [/^\/api\/projects(\/|$)/, SELF],
@@ -79,7 +79,7 @@ const RULES = [
 ];
 
 /** Reads about the person and about ISL, not about a project. */
-const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'boards', 'team-views', 'access-requests', 'history', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'openapi\\.json', 'editor/vscode\\.vsix', 'vault'].join('|') + ')$');
+const ABOUT_ISL = new RegExp('^/api/(' + ['auth(/.*)?', 'admin(/.*)?', 'preferences', 'boards', 'team-views', 'access-requests', 'history', 'notifications/devices', 'projects(/(?!active$).*)?', 'dashboard-config', 'health', 'languages(/.*)?', 'look(/logo)?', 'company-notices(/all)?', 'openapi\\.json', 'editor/vscode\\.vsix', 'vault'].join('|') + ')$');
 const THE_RECORD = /^\/api\/governance\/(audit(\/.*)?|egress\/ledger)$/;
 const THE_EVIDENCE = /^\/api\/governance\/(evidence|attestations|signing|controls)(\/.*)?$/;
 /**
@@ -226,7 +226,7 @@ export function eventFor(user, event) {
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
 /** What is not about a project: the account, the people, the projects themselves, the models of this computer, and stopping. */
-const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|boards|team-views|notifications\/devices|projects|languages|look)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
+const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|boards|team-views|notifications\/devices|projects|languages|look|company-notices)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
 
 /** The page says which project it was showing. If another one was opened meanwhile, the click was not about this one. */
 export function rejectOtherProject(req, res, next) {

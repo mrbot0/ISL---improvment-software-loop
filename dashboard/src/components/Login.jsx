@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { backWhereOneWas, forgetTheWord, goToTheCompany, signInWord, WORDS } from '../signInWord.js';
 import { Spinner } from './ui.jsx';
+import { PlaceLabel } from './Banners.jsx';
 import { Logo } from './Logo.jsx';
 import { t as tr, useLocale } from '../i18n.js';
 
@@ -63,11 +64,12 @@ export default function Login({ onLogin, onEntered }) {
   return (
     <main className="grid min-h-screen place-items-center bg-ink-950 px-4 py-8">
       <div className="w-full max-w-sm">
-        <div className="mb-6 flex justify-center">
+        <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
           <Logo size={34} subtitle={tr('Improvement Software Loop')} />
+          <PlaceLabel />
         </div>
 
-        <form onSubmit={submit} className="card space-y-4 p-6">
+        <form onSubmit={submit} data-not-lost className="card space-y-4 p-6">
           <h1 className="text-title font-semibold text-white">{TITLE[step]}</h1>
 
           {company && (

@@ -5,6 +5,7 @@ import { useToast } from '../Toast.jsx';
 import { ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
+import Edits from '../Edits.jsx';
 
 /** The numbers behind the alarms. Before one is changed, it can be tried on what has already happened. */
 export default function Thresholds({ thresholds, onSaved }) {
@@ -41,6 +42,7 @@ function Threshold({ t, onSaved }) {
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {changed && <button type="button" className="btn-ghost" disabled={busy} onClick={async () => setTried(await act(() => api.tryThreshold(t.key, value)) ?? null)}>{tr('Try it on the past')}</button>}
         {changed && <button type="submit" className="btn-primary" disabled={busy}>{tr('Save')}</button>}
+        <Edits dirty={text !== String(t.value)} about="rules:managers" parts={[`thresholds.${t.key}`]} onUndo={() => { setDraft(null); setTried(null); }} />
         {!changed && t.value !== t.usual && can('governance.write') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => save(null)}>{tr('Back to {value}', { value: t.usual })}</button>}
       </div>
       {tried && (

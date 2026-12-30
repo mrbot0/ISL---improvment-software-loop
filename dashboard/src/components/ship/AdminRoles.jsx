@@ -11,6 +11,8 @@ import { Spinner } from '../ui.jsx';
 import { Field, Note } from '../rules/parts.jsx';
 import { useAction } from './useAction.js';
 import More from '../More.jsx';
+import Edits from '../Edits.jsx';
+import { lookAs } from '../../lookingAs.js';
 
 /** The roles that can be given in the projects: the ones of ISL, and the ones made here by copying one and ticking. */
 export default function AdminRoles({ me }) {
@@ -53,6 +55,7 @@ export default function AdminRoles({ me }) {
                   </div>
                   {admin && (
                     <More of={roleName(r.id, r.name)} actions={[
+                      { label: tr('Look at ISL as this role'), icon: 'eye', hint: tr('You see ISL as somebody with this role and no other right. Nothing can be changed until you go back.'), onClick: () => lookAs(r.id) },
                       !r.builtIn && { label: tr('Change'), icon: 'edit', disabled: !!busy, onClick: () => setEditing(r) },
                       { label: tr('Copy'), icon: 'copy', hint: tr('A new role that starts from this one'), disabled: !!busy, onClick: () => setEditing({ from: r.id, name: '', description: '', capabilities: r.capabilities }) },
                       !r.builtIn && !r.held && { label: tr('Delete'), icon: 'trash', disabled: !!busy, onClick: () => remove(r), danger: true },
@@ -127,7 +130,8 @@ function Editor({ role, data, busy, onSave, onCancel }) {
           </fieldset>
         ))}
       </div>
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
+        {role.id && <Edits />}
         <button type="button" className="btn-ghost" onClick={onCancel}>{tr('Cancel')}</button>
         <button type="submit" className="btn-primary" disabled={busy || !v.name.trim()}>{busy && <Spinner />} {role.id ? tr('Save') : tr('Create the role')}</button>
       </div>

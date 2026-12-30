@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { leaving } from '../../unsaved.js';
 import { useFocusTrap } from '../../useFocusTrap.js';
 
 let sides = 0; // how many side panels are open now
@@ -13,8 +14,11 @@ export default function Overlay({ label, side = false, wide = false, onClose, ch
   // fleet: with an unstable callback the focus would jump while somebody is typing.
   const latest = useRef(onClose);
   latest.current = onClose;
-  const close = useCallback(() => latest.current(), []);
+  // Esc and a press outside are easy to do without meaning to: when something was written in it, they ask.
+  const box = useRef(null);
+  const close = useCallback(() => leaving(() => latest.current(), box.current), []);
   const ref = useFocusTrap(true, close);
+  useEffect(() => { box.current = ref.current; }, [ref]);
   // Going from one thing to the next, the panel is already there: only what is in it changes, and nothing slides in.
   const [still] = useState(() => side && sides > 0);
   useEffect(() => { if (!side) return undefined; sides++; return () => { sides--; }; }, [side]);

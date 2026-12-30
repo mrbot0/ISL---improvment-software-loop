@@ -59,7 +59,7 @@ export default function KnowledgeSearch({ toast }) {
         )}
       </CardHead>
       <div className="p-4">
-        <form onSubmit={search} className="flex gap-2">
+        <form role="search" onSubmit={search} className="flex gap-2">
           <input type="search" className="input" value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr('Search what ISL knows')} placeholder={tr('For example: where a payment is confirmed')} />
           <button type="submit" disabled={searching || !q.trim()} className="btn-ghost shrink-0">{searching ? <Spinner /> : <Icon name="search" />} {tr('Search')}</button>
         </form>

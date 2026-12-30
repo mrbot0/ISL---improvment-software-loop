@@ -6,6 +6,7 @@ import { Resource } from '../Resource.jsx';
 import { Empty, Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { TRUST, Tag } from './pills.jsx';
+import Edits from '../Edits.jsx';
 
 /** What each agent earned with its past work, and so which of its changes wait. */
 export function TrustLedger({ trust = [] }) {
@@ -105,6 +106,7 @@ export function ChangeLimits({ draft, onDraft, toast }) {
       {typed.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button type="submit" disabled={saving || wrong} className="btn-primary">{saving && <Spinner />} {tr('Save')}</button>
+          <Edits about="rules:checks" parts={['changeSize']} />
           <button type="button" disabled={saving} onClick={() => onDraft({})} className="btn-ghost">{tr('Cancel')}</button>
           {wrong && <span role="alert" className="text-body text-bad">{tr('Every limit must be a number above zero.')}</span>}
         </div>

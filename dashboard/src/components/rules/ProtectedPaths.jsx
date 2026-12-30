@@ -44,7 +44,7 @@ export default function ProtectedPaths({ toast, canWrite = true }) {
               <textarea className="input font-mono" rows={8} value={text} disabled={!canWrite} spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
             </Field>
             <div className="flex flex-wrap items-center gap-3">
-              {canWrite && <SaveButton busy={busy} dirty={dirty || builtIn} label={builtIn ? tr('Save as my list') : undefined} onClick={() => store(toList(text))} />}
+              {canWrite && <SaveButton busy={busy} dirty={dirty || builtIn} edited={dirty} about="rules:protectedPaths" onUndo={() => setDraft(null)} label={builtIn ? tr('Save as my list') : undefined} onClick={() => store(toList(text))} />}
               {canWrite && !builtIn && <button type="button" className="btn-ghost" disabled={busy} onClick={reset}>{tr('Go back to the built-in list')}</button>}
               <span className="text-note text-slate-500">{count === 1 ? tr('1 pattern saved') : tr('{n} patterns saved', { n: count })}</span>
             </div>
@@ -67,7 +67,7 @@ function TryPath({ toast, dirty }) {
     if (r) setAnswer({ file, rule: r.violations?.[0]?.rule });
   };
   return (
-    <form onSubmit={check} className="space-y-2 border-t border-ink-800 pt-3">
+    <form onSubmit={check} data-not-lost className="space-y-2 border-t border-ink-800 pt-3">
       <div className="flex flex-wrap items-end gap-2">
         <Field label={tr('Try a path')} className="min-w-0 flex-1 basis-56" hint={dirty ? tr('The answer is about the saved list, not about your edits.') : tr('From the root of the project, for example src/index.js')}>
           <input className="input font-mono" value={path} spellCheck={false} onChange={(e) => setPath(e.target.value)} />

@@ -109,7 +109,7 @@ export function DutySettings({ duty, toast }) {
       <Field label={tr('Time to decide')} hint={tr('Saturday and Sunday do not count. When it is over, the change goes to the substitute, or to the next person.')} className="max-w-xs">
         <select className="input" value={form.value.hours} disabled={!mayWrite} onChange={(e) => form.set({ hours: Number(e.target.value) })}><Times value={duty.hours} /></select>
       </Field>
-      {mayWrite && <SaveButton busy={busy} dirty={form.dirty} onClick={save} />}
+      {mayWrite && <SaveButton busy={busy} dirty={form.dirty} onUndo={form.undo} onClick={save} />}
     </Panel>
   );
 }
@@ -155,7 +155,7 @@ export function Away({ people, user, toast }) {
         {half && <p role="alert" className="text-body text-warn">{tr('Write both the first and the last day.')}</p>}
         {backwards && <p role="alert" className="text-body text-warn">{tr('The last day comes before the first.')}</p>}
         <div className="flex flex-wrap gap-2">
-          <SaveButton busy={busy} dirty={form.dirty} disabled={half || backwards} />
+          <SaveButton busy={busy} dirty={form.dirty} onUndo={form.undo} disabled={half || backwards} />
           {saved?.from && <button type="button" className="btn-ghost" disabled={busy} onClick={() => store(saved.substitute ? { from: null, until: null, substitute: saved.substitute } : null)}>{tr('I am back')}</button>}
         </div>
       </form>

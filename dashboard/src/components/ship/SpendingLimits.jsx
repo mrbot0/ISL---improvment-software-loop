@@ -86,7 +86,7 @@ function Form({ data, onSaved }) {
       {twice && <p role="alert" className="text-body text-warn">{tr('Two limits are for the same one and the same period: keep one.')}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-ghost" onClick={() => form.set({ rows: [...rows, { id: `new-${++fresh}`, of: 'person', who: '', period: 'month', tokens: '', cost: '' }] })}><Icon name="plus" /> {tr('Add a limit')}</button>
-        <SaveButton busy={!!busy} dirty={form.dirty} disabled={!complete || twice} />
+        <SaveButton busy={!!busy} dirty={form.dirty} onUndo={form.undo} disabled={!complete || twice} />
       </div>
     </form>
   );

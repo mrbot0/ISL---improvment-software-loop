@@ -25,7 +25,7 @@ const ENCRYPTION = { starttls: 'STARTTLS (587)', tls: 'TLS (465)', none: 'None: 
 
 /** The server the emails are sent through. The password goes in and is never shown again. */
 export function MailServer({ mail, busy, onSave }) {
-  const { value, dirty, set } = useDraft(mail);
+  const { value, dirty, set, undo } = useDraft(mail);
   const [password, setPassword] = useState('');
   const text = (key, more = {}) => ({ className: 'input', value: value[key] ?? '', onChange: (e) => set({ [key]: e.target.value }), ...more });
   const submit = async (e) => {
@@ -54,7 +54,7 @@ export function MailServer({ mail, busy, onSave }) {
           </Field>
         </div>
         <VaultHint />
-        <SaveButton busy={busy} dirty={dirty || !!password} />
+        <SaveButton busy={busy} dirty={dirty || !!password} onUndo={() => { undo(); setPassword(''); }} />
       </form>
     </details>
   );
@@ -65,7 +65,7 @@ const dayName = (d) => new Date(Date.UTC(2026, 2, 1 + d)).toLocaleDateString(get
 
 /** When the summary leaves by itself. The hour is the one of the machine where ISL runs. */
 export function DigestTime({ digest, busy, canWrite, onSave }) {
-  const { value, dirty, set } = useDraft({ every: digest.every, hour: digest.hour, weekday: digest.weekday });
+  const { value, dirty, set, undo } = useDraft({ every: digest.every, hour: digest.hour, weekday: digest.weekday });
   const on = value.every !== 'never';
   return (
     <form className="flex flex-wrap items-end gap-3 border-t border-ink-800 pt-3" onSubmit={(e) => { e.preventDefault(); onSave(value); }}>
@@ -80,7 +80,7 @@ export function DigestTime({ digest, busy, canWrite, onSave }) {
       {on && (
         <Field label={tr('Hour')} className="basis-24"><select className="input" value={value.hour} disabled={!canWrite} onChange={(e) => set({ hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>)}</select></Field>
       )}
-      {canWrite && <SaveButton busy={busy} dirty={dirty} />}
+      {canWrite && <SaveButton busy={busy} dirty={dirty} onUndo={undo} />}
       <p className="basis-full text-note text-slate-500" role="status">
         {on && !digest.listeners ? tr('No address asks for the summary yet: choose it in one of them.') : digest.sent ? tr('Sent the last time {when}.', { when: ago(digest.sent) }) : tr('It goes to the addresses that ask for it.')}
       </p>

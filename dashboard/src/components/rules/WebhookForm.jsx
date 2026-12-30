@@ -3,6 +3,7 @@ import { useLanguages } from '../LanguageChoice.jsx';
 import { getLocale, t as tr } from '../../i18n.js';
 import { Check, Field } from './parts.jsx';
 import VaultHint from '../VaultHint.jsx';
+import Edits from '../Edits.jsx';
 
 export const EVENTS = {
   'iteration.committed': 'A change was applied',
@@ -96,8 +97,9 @@ export default function WebhookForm({ hook = null, events, mailReady, busy, onSa
           ))}
         </div>
       </fieldset>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary" disabled={busy || (!hook && !needed) || !chosen.length}>{hook ? tr('Save') : tr('Add')}</button>
+        {hook && <Edits />}
         {onCancel && <button type="button" className="btn-ghost" onClick={onCancel}>{tr('Cancel')}</button>}
       </div>
     </form>

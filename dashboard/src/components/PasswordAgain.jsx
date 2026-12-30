@@ -21,7 +21,7 @@ export default function PasswordAgain({ user }) {
   const Way = user.company ? ThroughTheCompany : WithThePassword;
   return (
     <Dialog
-      title={tr('Is it still you?')}
+      asks title={tr('Is it still you?')}
       message={user.company ? tr('This changes who may do what. Show again that it is you: for a quarter of an hour it is not asked any more.') : tr('This changes who may do what. Type your password again: for a quarter of an hour it is not asked any more.')}
       onClose={() => close(false)}
     >
@@ -46,7 +46,7 @@ function useConfirming(onDone) {
 function WithThePassword({ user, onDone, onCancel }) {
   const { value, setValue, error, busy, send } = useConfirming(onDone);
   return (
-    <form onSubmit={send('password')} className="mt-3 space-y-3">
+    <form onSubmit={send('password')} data-not-lost className="mt-3 space-y-3">
       <input type="text" name="username" autoComplete="username" value={user.email} readOnly hidden />
       <Field label={tr('Your password')}><input type="password" className="input" required data-autofocus autoComplete="current-password" value={value} onChange={(e) => setValue(e.target.value)} /></Field>
       {error && <Note tone="bad" role="alert">{error}</Note>}
@@ -83,7 +83,7 @@ function ThroughTheCompany({ user, onDone, onCancel }) {
       {waiting && <p role="status" className="flex items-center gap-2 text-body text-slate-400"><Spinner /> {tr('Waiting for you in the other window…')}</p>}
       {blocked && <Note tone="warn" role="alert">{tr('The browser did not let the window open: allow it for this page and try again.')}</Note>}
       {user.secondFactor && (
-        <form onSubmit={send('code')} className="space-y-3 border-t border-ink-800 pt-3">
+        <form onSubmit={send('code')} data-not-lost className="space-y-3 border-t border-ink-800 pt-3">
           <Field label={tr('Or the code of your second factor')}><input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={12} placeholder="000000" value={value} onChange={(e) => setValue(e.target.value)} /></Field>
           {error && <Note tone="bad" role="alert">{error}</Note>}
           <div className="flex justify-end"><button type="submit" className="btn-ghost" disabled={busy || !value.trim()}>{busy && <Spinner />} {tr('Go on')}</button></div>

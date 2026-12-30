@@ -41,7 +41,7 @@ export function useDraft(saved) {
   const dirty = draft != null && !same(draft, saved);
   useEffect(() => { if (draft != null && !dirty) setDraft(null); }, [draft, dirty]);
   const value = draft ?? saved;
-  return { value, dirty, set: (patch) => setDraft({ ...value, ...patch }), replace: setDraft };
+  return { value, dirty, set: (patch) => setDraft({ ...value, ...patch }), replace: setDraft, undo: () => setDraft(null) };
 }
 
 /** For a job that goes on after its request was answered: ask often while it runs, and not at all otherwise. */

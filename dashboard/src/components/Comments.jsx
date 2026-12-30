@@ -134,7 +134,7 @@ function Write({ start = '', keep, people, label, send, onSend, onCancel }) {
   };
 
   return (
-    <form onSubmit={go} className="relative space-y-2">
+    <form onSubmit={go} data-not-lost={keep ? true : undefined} className="relative space-y-2">
       <textarea
         ref={box} rows={2} maxLength={LONGEST} className="input resize-y" value={text} aria-label={label} placeholder={tr('Write a comment. With @ you call somebody.')}
         aria-autocomplete="list" aria-controls={offered.length ? id : undefined} aria-activedescendant={offered.length ? `${id}-${at}` : undefined}

@@ -62,7 +62,7 @@ export default function Report({ project, user, context }) {
                 {data?.boards.length > 0 && <optgroup label={tr('Dashboards')}>{data.boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</optgroup>}
               </select>
             </Field>
-            <Field label={tr('A few words at the top')} hint={tr('Not kept: they are only on this report.')}><textarea className="input min-h-[4.5rem]" maxLength={2000} value={words} onChange={(e) => setWords(e.target.value)} /></Field>
+            <Field label={tr('A few words at the top')} hint={tr('Not kept: they are only on this report.')}><textarea data-not-lost className="input min-h-[4.5rem]" maxLength={2000} value={words} onChange={(e) => setWords(e.target.value)} /></Field>
           </div>
           <fieldset className="min-w-0">
             <legend className="text-note font-medium text-slate-400">{tr('What goes in it')}</legend>

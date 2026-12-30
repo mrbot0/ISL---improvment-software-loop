@@ -6,6 +6,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { say } from '../../serverText.js';
 import { Resource } from '../Resource.jsx';
 import { CardHead } from '../ui.jsx';
+import Edits from '../Edits.jsx';
 
 /** Which pages of the project are opened and photographed at every run that touches its interface. */
 export default function PagesToLookAt({ toast }) {
@@ -35,6 +36,7 @@ function Pages({ d, toast, onSaved }) {
       </label>
       <p className="text-note text-slate-500">{tr('They are opened in the browser of this machine, on a wide screen and on a phone, and can reach nothing else. The pictures are in the details of each run.')}</p>
       <button type="submit" className="btn-ghost" disabled={busy || text.trim() === d.pages.join('\n')}>{tr('Save')}</button>
+      <Edits dirty={text.trim() !== d.pages.join('\n')} onUndo={() => setText(d.pages.join('\n'))} />
     </form>
   );
 }

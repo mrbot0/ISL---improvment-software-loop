@@ -7,6 +7,7 @@ import Switch from '../components/fleet/Switch.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import Edits from '../components/Edits.jsx';
 
 /** What the operator wants the fleet to spend its time on. */
 export default function Scope({ toast }) {
@@ -76,11 +77,11 @@ function Editor({ data, toast }) {
   };
 
   return (
-    <>
+    <div className="space-y-4" data-edits>
       <PageHeader title={tr('Scope')} subtitle={tr('You decide what the agents spend their time on: which kind of work, how much of it, and with which directions.')}>
-        {dirty && <span role="status" className="text-body text-warn">{tr('You have changes to save')}</span>}
         <button type="button" onClick={reset} disabled={busy} className="btn-ghost">{tr('Balanced mix')}</button>
         <button type="button" onClick={save} disabled={busy || !dirty} className="btn-primary">{tr('Save')}</button>
+        <Edits dirty={dirty} about="rules:work" onUndo={() => setForm(saved)} />
       </PageHeader>
 
       <section className="card flex items-center gap-4 px-4 py-3">
@@ -104,7 +105,7 @@ function Editor({ data, toast }) {
           <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap text-note leading-relaxed text-slate-300">{data.brief}</pre>
         </details>
       )}
-    </>
+    </div>
   );
 }
 

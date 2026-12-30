@@ -9,7 +9,7 @@ import {
 } from '../secondFactor.js';
 import { authenticate, changePassword, confirmBoth, confirmCode, confirmOwner, confirmPassword } from '../signIn.js';
 import { ssoOffer } from '../sso.js';
-import { createSession, destroySession, endSession, listSessions, proveSession, provedLately } from '../users.js';
+import { createSession, destroySession, endSession, listSessions, proveSession, provedLately, sessionLeft } from '../users.js';
 
 /** What somebody is told about themselves. `mustEnrol`, `mustChangePassword`: nothing else works until it is done. */
 const asSelf = (user) => ({ ...user, rights: rightsOf(user), mustEnrol: hasToEnrol(user), mustChangePassword: !!user.passwordOld, company: user.via === 'sso' ? ssoOffer()?.name ?? null : null });
@@ -25,7 +25,9 @@ export function mountAuthRoutes(app, { wrap }) {
     }
     const token = createSession(result.user.id, { ip: req.ip, agent: req.headers['user-agent'] || null });
     setSessionCookie(res, token, authCfg.sessionTtlMs, { secure: req.secure });
-    return res.json({ user: asSelf(result.user), claimed: !!result.claimed });
+    // The same person going on from the same page: the session that was about to end is of no more use.
+    if (req.user?.id === result.user.id) destroySession(req.sessionToken);
+    return res.json({ user: asSelf(result.user), claimed: !!result.claimed, endsIn: sessionLeft(token) });
   }));
 
   app.post('/api/auth/logout', wrap((req, res) => {
@@ -36,7 +38,7 @@ export function mountAuthRoutes(app, { wrap }) {
   }));
 
   app.get('/api/auth/me', wrap((req, res) => (
-    req.user ? res.json({ user: asSelf(req.user) }) : res.status(401).json({ error: 'Not authenticated' })
+    req.user ? res.json({ user: asSelf(req.user), endsIn: sessionLeft(req.sessionToken) }) : res.status(401).json({ error: 'Not authenticated' })
   )));
 
   app.post('/api/auth/password', requireAuth, wrap(async (req, res) => {

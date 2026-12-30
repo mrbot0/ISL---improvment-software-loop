@@ -4,6 +4,8 @@ import { forgetDrafts } from './components/project/drafts.js';
 import { api } from './api.js';
 import { forgetPrefs, openPrefs, takePrefs, usePref } from './prefs.js';
 import { turnOffPush } from './push.js';
+import { leaving, letGo } from './unsaved.js';
+import { lookingAs, stopLooking } from './lookingAs.js';
 
 /**
  * Authentication gate. Resolves the current user from the session cookie on
@@ -13,17 +15,19 @@ import { turnOffPush } from './push.js';
 export function useAuth() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  const [endsAt, setEndsAt] = useState(null); // when the session ends by itself
+  /** Who is in, as the server said it, from the page to sign in or from a box over this one. */
+  const enter = useCallback(({ user: who, endsIn }) => { setUser(who); setEndsAt(endsIn == null ? null : Date.now() + endsIn); }, []);
 
   const refresh = useCallback(async () => {
     try {
-      const { user } = await api.me();
-      setUser(user);
+      enter(await api.me());
     } catch {
       setUser(null);
     } finally {
       setReady(true);
     }
-  }, []);
+  }, [enter]);
 
   useEffect(() => {
     refresh();
@@ -36,11 +40,13 @@ export function useAuth() {
 
   const login = useCallback(async (email, password, more) => {
     const r = await api.login(email, password, more);
-    setUser(r.user);
+    enter(r);
     return r;
-  }, []);
+  }, [enter]);
 
   const logout = useCallback(async () => {
+    letGo();
+    if (lookingAs()) { stopLooking(); return; } // first they are themselves again
     await turnOffPush().catch(() => { /* the service of the browser may not answer: signing out does not wait for it */ });
     try {
       await api.logout();
@@ -53,7 +59,7 @@ export function useAuth() {
     setUser(null);
   }, []);
 
-  return { user, ready, refresh, login, logout, setUser };
+  return { user, ready, endsAt, enter, refresh, login, logout, setUser };
 }
 
 /** Persisted state, synced to localStorage. */
@@ -91,8 +97,8 @@ export function useHashRoute(fallback) {
   }, []);
   const setView = useCallback((v) => {
     const [path, filters] = v.split('?');
-    if (path !== read() || filters) location.hash = `/${v}`;
-    setViewState(path);
+    const there = () => { if (path !== read() || filters) location.hash = `/${v}`; setViewState(path); };
+    if (path === read() && !filters) there(); else leaving(there);
   }, []);
   return [view, setView];
 }

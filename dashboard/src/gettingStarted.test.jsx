@@ -80,7 +80,7 @@ it('builds approval rules from ready-made ones and from names ISL knows', async 
   expect(READY_RULES.map((r) => newRule([{ rule: { id: r.id } }], r).rule.id)).toEqual(READY_RULES.map((r) => `${r.id}-2`));
   render(<ApprovalPolicy toast={vi.fn()} />);
   fireEvent.change(await screen.findByLabelText('Add a ready-made rule'), { target: { value: 'high-risk' } });
-  const added = screen.getAllByRole('listitem').at(-1);
+  const added = screen.getByDisplayValue('high-risk').closest('li');
   expect(within(added).getByDisplayValue('high-risk')).toBeTruthy();
   fireEvent.change(within(added).getByLabelText('Add a condition'), { target: { value: 'agents' } });
   fireEvent.click(within(added).getByText('+ tests'));

@@ -11,6 +11,7 @@ import { useAction } from './rules/hooks.js';
 import { Field, Note, Panel } from './rules/parts.jsx';
 import CostRates from './rules/CostRates.jsx';
 import { Figures, Kpi } from './charts.jsx';
+import Edits from './Edits.jsx';
 
 /**
  * What the models consumed in this period, and the limits on it. A hard limit is the one setting here that
@@ -127,8 +128,9 @@ function Limits({ budget, toast, onSaved, onClose }) {
       </div>
       <p className="text-note leading-relaxed text-slate-500">{tr('At the stop level nothing more starts and the run in progress is stopped: its work is kept, and goes on in the next period. Alfred still answers. Leave a field empty for no limit. A limit in money only counts the models that have a price.')}</p>
       {upsideDown && <p role="alert" className="text-body text-warn">{tr('The stop level must be higher than the warning.')}</p>}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary" disabled={busy || upsideDown}>{busy && <Spinner />}{tr('Save the limits')}</button>
+        <Edits about="rules:budget" />
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
       </div>
     </form>

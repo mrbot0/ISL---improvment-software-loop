@@ -134,4 +134,7 @@ export default {
   'Answer it': 'Rispondi',
   'Nobody finds it among the views of the team any more. Whoever kept it among theirs still has it.': 'Nessuno la trova più tra le viste della squadra. Chi l’ha tenuta tra le sue ce l’ha ancora.',
   'Stop sharing': 'Smetti di condividere',
+  // Looking as a role
+  'Look at ISL as this role': 'Guarda ISL come questo ruolo',
+  'You see ISL as somebody with this role and no other right. Nothing can be changed until you go back.': 'Vedi ISL come chi ha questo ruolo e nessun altro permesso. Non si può cambiare niente finché non torni indietro.',
 };

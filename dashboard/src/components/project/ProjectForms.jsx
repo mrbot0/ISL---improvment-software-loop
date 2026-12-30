@@ -6,6 +6,7 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Spinner } from '../ui.jsx';
 import FolderField, { useFolderCheck } from './FolderField.jsx';
+import Edits from '../Edits.jsx';
 
 export const Text = ({ label, className = '', ...rest }) => (
   <label className={`block ${className}`}>
@@ -86,9 +87,10 @@ export function EditProject({ project, isActive, root, onReopen, onClose, toast 
             <Text label={tr('Base branch (optional)')} value={v.baseBranch} onChange={set('baseBranch')} placeholder={tr('the branch checked out now')} />
             <Text className="sm:col-span-2" label={tr('Description (optional)')} value={v.description} onChange={set('description')} />
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={onClose} className="btn-ghost">{tr('Cancel')}</button>
             <button type="submit" disabled={!!busy || !changed.length || !v.name.trim()} className="btn-primary">{busy === 'save' && <Spinner />} {tr('Save')}</button>
+            <Edits about={`project:${project.id}`} />
           </div>
         </form>
         <div className="border-t border-ink-800 pt-3">

@@ -102,6 +102,8 @@ export const EVENT_KEYS = {
   // ── more than one person at the same work ─────────────────────────────────
   'comment.changed': ['comments:*', 'comment-counts:*'],
   'inbox.changed': ['inbox', 'inbox-people:*'],
+  'company.notice': ['company-notices', 'admin:notices'],
+  'company.look': ['look'],
   'access.changed': ['access-requests', 'projects', 'governance-roles'],
   'team.changed': ['projects', 'projects-overview', 'campaigns'],
   'campaign.changed': ['campaigns', 'campaign:*', 'projects-overview'],

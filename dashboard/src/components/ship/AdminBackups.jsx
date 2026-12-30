@@ -101,7 +101,7 @@ function Schedule({ d, refetch }) {
       <Field label={tr('Automatic ones to keep')}>
         <input type="number" min="1" max="100" className="input w-24" value={form.value.keep} onChange={(e) => form.set({ keep: Number(e.target.value) })} />
       </Field>
-      <SaveButton busy={!!busy} dirty={form.dirty} />
+      <SaveButton busy={!!busy} dirty={form.dirty} onUndo={form.undo} />
     </form>
   );
 }
@@ -139,7 +139,7 @@ function Keeping({ d, refetch }) {
         ))}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="btn-ghost" disabled={!!busy || form.dirty} onClick={clean}>{busy === 'clean' && <Spinner />} {tr('Clean now')}</button>
-          <SaveButton busy={busy === 'save'} dirty={form.dirty} />
+          <SaveButton busy={busy === 'save'} dirty={form.dirty} onUndo={form.undo} />
         </div>
       </form>
       <dl className="space-y-1 border-t border-ink-800 pt-3 text-body">

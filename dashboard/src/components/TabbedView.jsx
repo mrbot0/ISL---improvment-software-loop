@@ -3,6 +3,7 @@ import { ErrorBoundary } from './ErrorBoundary.jsx';
 import { Arriving } from './Skeletons.jsx';
 import { Count } from './ui.jsx';
 import Icon from './Icon.jsx';
+import { leaving } from '../unsaved.js';
 
 /**
  * MERGING PAGES WITHOUT REWRITING THEM.
@@ -41,12 +42,12 @@ export default function TabbedView({ tabs, active, onTabChange, label }) {
    * just become `tabindex="-1"`: the panel a sighted user sees and the tab a screen reader
    * announces stop agreeing, which is the whole point of the roving tabindex.
    */
-  const select = (id, { focus = false } = {}) => {
+  const select = (id, { focus = false } = {}) => leaving(() => {
     setCurrent(id);
     onTabChange?.(id);
     // The button node survives the re-render, so it can be focused straight away.
     if (focus) listRef.current?.querySelector(`[id="tab-${id}"]`)?.focus();
-  };
+  }, id === tab?.id ? '[data-none]' : undefined); // the tab one is in already loses nothing
 
   return (
     <div className="flex h-full flex-col">

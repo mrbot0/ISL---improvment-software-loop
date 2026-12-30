@@ -113,6 +113,7 @@ function standing(projectId, user) {
 
 /** A role given to this person counts more than what their groups have. */
 function held(projectId, user) {
+  if (user.asRole) return { roles: getRole(user.asRole.id) ? [user.asRole.id] : [], from: 'given', until: null, groups: [] }; // put on for a while: `lookAs.js`
   if (user.role === 'admin' || user.limits?.owner) return { roles: ['owner'], from: 'administrator', until: null, groups: [] };
   const given = grantOf(projectId, user.id);
   if (given) return { roles: getRole(given.role) ? [given.role] : [], from: 'given', until: given.expires_at ?? null, groups: [] };

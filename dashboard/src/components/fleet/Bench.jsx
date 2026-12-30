@@ -38,7 +38,7 @@ function Board({ d, toast }) {
           <button type="button" className="btn-ghost" disabled={busy} onClick={() => during(api.stopBench)}>{tr('Stop')}</button>
         </div>
       ) : (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); during(async () => { await api.startBench(chosen); setChosen([]); }); }}>
+        <form className="space-y-2" data-not-lost onSubmit={(e) => { e.preventDefault(); during(async () => { await api.startBench(chosen); setChosen([]); }); }}>
           <fieldset>
             <legend className="text-body text-slate-400">{tr('Which models do them now? At most {n} at a time.', { n: AT_ONCE })}</legend>
             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-2">

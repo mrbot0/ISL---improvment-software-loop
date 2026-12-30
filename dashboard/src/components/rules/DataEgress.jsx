@@ -67,22 +67,22 @@ function Rules({ data, toast, canWrite }) {
         disabled={busy || !canWrite}
       />
       {policy.mode === 'approved-vendors' && (
-        <div className="space-y-2">
+        <div className="space-y-2" data-edits>
           <Field label={tr('Approved servers, one per line')}>
             <textarea className="input font-mono" rows={3} value={hosts.value.text} disabled={!canWrite} spellCheck={false} placeholder="api.example.com" onChange={(e) => hosts.set({ text: e.target.value })} />
           </Field>
-          {canWrite && <SaveButton busy={busy} dirty={hosts.dirty} onClick={() => save({ approvedHosts: hosts.value.text.split('\n').map((s) => s.trim()).filter(Boolean) })} />}
+          {canWrite && <SaveButton busy={busy} dirty={hosts.dirty} about="rules:company" parts={['whatLeaves.approvedHosts']} onUndo={hosts.undo} onClick={() => save({ approvedHosts: hosts.value.text.split('\n').map((s) => s.trim()).filter(Boolean) })} />}
         </div>
       )}
       <Check label={tr('Let the research search the web')} hint={tr('Short questions about the kind of product go to a search engine, never your code. It does not depend on the choice above.')} checked={policy.webSearch !== false} disabled={busy || !canWrite} onChange={(webSearch) => save({ webSearch })} />
       <Check label={tr('Remove secrets before sending')} hint={tr('Keys, tokens and passwords are replaced in everything that leaves this machine.')} checked={policy.redact} disabled={busy || !canWrite} onChange={(redact) => save({ redact })} />
       <Check label={tr('Hide people and customers from models elsewhere')} hint={tr('Addresses, telephone numbers, cards, bank accounts and tax codes become a made-up name before they leave, and are put back in the answer. Models on this machine see them as they are.')} checked={policy.maskPeople} disabled={busy || !canWrite} onChange={(maskPeople) => save({ maskPeople })} />
       {policy.maskPeople && canWrite && (
-        <div className="space-y-2 pl-6">
+        <div className="space-y-2 pl-6" data-edits>
           <Field label={tr('Hide these words too, one per line')} hint={tr('Names of customers, or codes: a # stands for a digit, so CUST-###### is every customer code of six digits.')}>
             <textarea className="input font-mono" rows={3} value={names.value.text} spellCheck={false} onChange={(e) => names.set({ text: e.target.value })} />
           </Field>
-          <SaveButton busy={busy} dirty={names.dirty} onClick={() => save({ alsoHide: names.value.text.split('\n').map((s) => s.trim()).filter(Boolean) })} />
+          <SaveButton busy={busy} dirty={names.dirty} about="rules:company" parts={['whatLeaves.alsoHide']} onUndo={names.undo} onClick={() => save({ alsoHide: names.value.text.split('\n').map((s) => s.trim()).filter(Boolean) })} />
         </div>
       )}
       {policy.maskPeople && !canWrite && policy.hiddenNames > 0 && <p className="pl-6 text-note text-slate-500">{policy.hiddenNames === 1 ? tr('1 more word is hidden.') : tr('{n} more words are hidden.', { n: policy.hiddenNames })}</p>}
@@ -98,7 +98,7 @@ function Preview({ toast, notShown }) {
   const run = async (e) => { e.preventDefault(); const r = await act(() => api.egressPreview(text)); if (r) setAnswer(r); };
   return (
     <Panel title={tr('Try what is removed')} subtitle={tr('Paste some text and see it as it would leave this machine. Nothing is sent.')}>
-      <form className="space-y-2" onSubmit={run}>
+      <form className="space-y-2" data-not-lost onSubmit={run}>
         <Field label={tr('Text to try')}>
           <textarea className="input font-mono" rows={3} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); setAnswer(null); }} />
         </Field>

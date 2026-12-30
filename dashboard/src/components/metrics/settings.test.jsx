@@ -64,7 +64,7 @@ describe('Settings', () => {
   it('can undo what was not saved', () => {
     render(page({}, actions));
     type('Seconds between two runs', '90');
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo the edits' }));
     expect(screen.getByLabelText('Seconds between two runs')).toHaveValue(60);
   });
 

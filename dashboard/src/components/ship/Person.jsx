@@ -15,6 +15,7 @@ import { Check, Field, Note, Panel } from '../rules/parts.jsx';
 import PasswordDialog from './PasswordDialog.jsx';
 import { useAction } from './useAction.js';
 import { ROLE, USER_STATUS, WHAT_KIND, word } from './words.js';
+import Edits from '../Edits.jsx';
 
 /** One account: who they are, what they open and why, where they are signed in, and what they did last. */
 export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited }) {
@@ -157,7 +158,7 @@ export default function Person({ id, me, lastAdmin, onBack, onChanged, onInvited
 function Account({ data, lastAdmin, busy, onSave }) {
   const { user: u, may } = data;
   // An administrator has every right without any being written down: none is there to keep when they stop being one.
-  const { value, dirty, set } = useDraft({ name: u.name || '', role: u.role, rights: u.role === 'admin' ? [] : u.rights });
+  const { value, dirty, set, undo } = useDraft({ name: u.name || '', role: u.role, rights: u.role === 'admin' ? [] : u.rights });
   const wasAdmin = u.role === 'admin' && value.role !== 'admin';
   const save = (e) => {
     e.preventDefault();
@@ -190,7 +191,7 @@ function Account({ data, lastAdmin, busy, onSave }) {
             </div>
           </fieldset>
         )}
-        {may.change && <div className="flex justify-end"><button type="submit" className="btn-primary" disabled={!dirty || !!busy}>{busy === 'account' && <Spinner />} {tr('Save')}</button></div>}
+        {may.change && <div className="flex flex-wrap justify-end gap-2"><button type="submit" className="btn-primary" disabled={!dirty || !!busy}>{busy === 'account' && <Spinner />} {tr('Save')}</button><Edits dirty={dirty} onUndo={undo} /></div>}
       </form>
     </Panel>
   );

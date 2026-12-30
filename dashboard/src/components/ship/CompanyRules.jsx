@@ -95,7 +95,7 @@ function Form({ data, onSaved }) {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <SaveButton busy={!!busy} dirty={dirty} disabled={!complete} />
+        <SaveButton busy={!!busy} dirty={dirty} about="rules:company" onUndo={() => setForm(toForm(saved))} disabled={!complete} />
         {saved.updatedAt && <span className="text-note text-slate-500">{tr('Version {n}, saved by {who}, {when}', { n: saved.version, who: saved.updatedBy || '—', when: ago(saved.updatedAt) })}</span>}
       </div>
     </form>

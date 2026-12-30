@@ -171,7 +171,7 @@ function Verify() {
 
   return (
     <Panel title={tr('Verify a file')} subtitle={tr('Somebody gave you the evidence of a change, a report on the controls or a signed statement? Check that nobody edited it after ISL wrote it.')}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); check(text); }}>
+      <form className="space-y-3" data-not-lost onSubmit={(e) => { e.preventDefault(); check(text); }}>
         <Field label={tr('Choose the JSON file')}>
           <input type="file" accept="application/json,.json" className="block w-full text-body text-slate-400" onChange={upload} />
         </Field>
