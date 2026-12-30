@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import AgentCard from '../src/components/AgentCard.jsx';
+import AlsoHere from '../src/components/AlsoHere.jsx';
+import AskAccess from '../src/components/AskAccess.jsx';
+import ChangeHistory, { HistoryButton, HistoryList } from '../src/components/ChangeHistory.jsx';
+import Comments, { Thread } from '../src/components/Comments.jsx';
+import CopyLink from '../src/components/CopyLink.jsx';
 import Dialog from '../src/components/Dialog.jsx';
 import DiffViewer from '../src/components/DiffViewer.jsx';
 import Icon, { ICON_NAMES } from '../src/components/Icon.jsx';
@@ -7,8 +12,11 @@ import Keys from '../src/components/Keys.jsx';
 import Menu, { MenuItem, MenuLine, MenuTitle, Segmented } from '../src/components/Menu.jsx';
 import Older from '../src/components/Older.jsx';
 import OnceOnly from '../src/components/OnceOnly.jsx';
+import OtherProject from '../src/components/OtherProject.jsx';
 import Period from '../src/components/Period.jsx';
+import Commented from '../src/components/Said.jsx';
 import Sections from '../src/components/Sections.jsx';
+import ShareWith, { NOBODY_ELSE } from '../src/components/ShareWith.jsx';
 import Steps from '../src/components/Steps.jsx';
 import TabbedView from '../src/components/TabbedView.jsx';
 import Crumbs from '../src/components/shell/Crumbs.jsx';
@@ -33,6 +41,8 @@ import { PROPOSAL_STATUS, REVIEW_STATUS, RISK, RunStatus, SEVERITY, Score, TRUST
 import More from '../src/components/More.jsx';
 import Skeleton from '../src/components/Skeletons.jsx';
 import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Spinner, When } from '../src/components/ui.jsx';
+import Differences from '../src/components/rules/Differences.jsx';
+import { othersAre } from '../src/looking.js';
 import { ADMIN_PARTS } from '../src/sections.js';
 
 /**
@@ -50,8 +60,28 @@ export const ANSWERS = {
     { id: 1, name: 'Nightly build', endsWith: 'aB3d', scope: 'work', project: 'Shop', expiresAt: NOW + 60 * 864e5, expired: false, usedAt: NOW - 3 * 3600e3 },
     { id: 2, name: 'Status page', endsWith: 'x9Qe', scope: 'read', project: null, expiresAt: NOW - 2 * 864e5, expired: true, usedAt: null },
   ] },
+  '/api/comments': {
+    people: [{ id: 'u1', name: 'Ann' }, { id: 'u2', name: 'Bo Larsen' }],
+    list: [
+      { id: 1, by: { id: 'u1', name: 'Ann' }, at: NOW - 5 * 3600e3, mine: false, removed: false, text: 'The discount is taken twice here. @Bo Larsen can you look? https://example.org/rules', named: ['Bo Larsen'], changedAt: null, mayRemove: false },
+      { id: 2, by: { id: 'u3', name: 'Cleo' }, at: NOW - 4 * 3600e3, mine: false, removed: true, text: null, named: [], changedAt: null, mayRemove: false },
+      { id: 3, by: { id: 'u2', name: 'Bo Larsen' }, at: NOW - 3 * 3600e3, mine: true, removed: false, text: 'It is.\nI sent it back with the test that shows it.', named: [], changedAt: NOW - 2 * 3600e3, mayRemove: true },
+    ],
+  },
+  '/api/access-requests': { mine: [
+    { id: 1, page: 'costs', need: 'budget.write', at: NOW - 3600e3, status: 'waiting', answer: null, decidedAt: null },
+    { id: 2, page: 'governance', need: 'governance.write', at: NOW - 48 * 3600e3, status: 'refused', answer: 'Ask me on Monday', decidedAt: NOW - 3600e3 },
+  ] },
+  '/api/history': { more: false, list: [
+    { id: 2, at: NOW - 3600e3, about: 'rules:checks', by: 'Ann', what: 'changed', changes: [{ what: 'gates.minScore', from: '70', to: '80' }, { what: 'gates.coverage', from: null, to: 'enforce' }] },
+    { id: 1, at: NOW - 30 * 3600e3, about: 'rules:goal', by: 'Bo Larsen', what: 'changed', changes: [{ what: 'text', from: null, to: null, hidden: true }] },
+  ] },
 };
 const none = () => {};
+function Looking() {
+  useEffect(() => { othersAre({ about: 'review:4', people: [{ id: 'u1', name: 'Ann' }, { id: 'u2', name: 'Bo Larsen' }] }); return () => othersAre(null); }, []);
+  return <AlsoHere about="review:4" />;
+}
 const row = (...items) => <div className="flex flex-wrap items-center gap-3">{items.map((x, i) => <span key={i}>{x}</span>)}</div>;
 const LONG = 'Read the list of orders one page at a time instead of loading all of them, which takes nine seconds for the largest customers';
 
@@ -224,6 +254,24 @@ export const PIECES = [
     window: () => <Overlay label="Add an entry" onClose={none}><h2 className="page-title">Add an entry</h2><p className="page-sub">What should the agents do?</p></Overlay>,
     side: () => <Overlay label="Security Auditor" side onClose={none}><div className="p-4"><h2 className="page-title">Security Auditor</h2></div></Overlay>,
     keys: () => <Keys onClose={none} />,
+  } },
+  { id: 'together', title: 'More than one person at the same work', from: 'src/components/Comments.jsx', states: {
+    comments: () => <Thread about="run:206" />,
+    'comments, folded in a panel': () => <Comments about="run:206" />,
+    'how many': () => row(<Commented n={1} />, <Commented n={12} />),
+    'nobody else is looking': () => <AlsoHere about="run:206" />,
+    'two others are looking': () => <Looking />,
+    'the address of a thing': () => <CopyLink to="iterations/206" />,
+    'about another project': () => <OtherProject project={{ id: 'blog', name: 'Blog' }} here="Shop" onOpen={none} onStay={none} />,
+    'a page to ask for': () => <AskAccess page="telemetry" need="project.read" />,
+    'a page asked for': () => <AskAccess page="costs" need="budget.write" />,
+    'a page refused': () => <AskAccess page="governance" need="governance.write" />,
+    'who else sees it': () => <ShareWith shared={{ ...NOBODY_ELSE, roles: ['viewer'] }} mayShareWith={{ roles: [{ id: 'viewer', name: 'Viewer', builtIn: true }, { id: 'r9', name: 'Accounts', builtIn: false }], groups: [{ id: 'g1', name: 'Shop team' }] }} onChange={none} hint="Others see the page, and in it what their role shows." />,
+    'before and after': () => <Differences changes={[{ what: 'gates.minScore', from: '70', to: '80' }, { what: 'notes', from: null, to: 'Never on a Friday' }, { what: 'text', from: null, to: null, hidden: true }]} />,
+    'who changed what': () => <><HistoryButton about="rules" title="What was changed" /><HistoryList about="rules" /></>,
+  } },
+  { id: 'history', title: 'What was changed', from: 'src/components/ChangeHistory.jsx', over: true, states: {
+    panel: () => <ChangeHistory about="rules" parts title="What was changed in the rules" onClose={none} />,
   } },
   { id: 'menu', title: 'Menu', from: 'src/components/Menu.jsx', over: true, states: {
     open: () => <Pressed><Menu trigger="Actions" label="Actions">{() => <><MenuTitle>This run</MenuTitle><MenuItem icon="restart" label="Restart" hint="From the last step that went well" /><MenuItem icon="pin" label="Keep it at the top" active /><MenuLine /><MenuItem icon="trash" label="Delete" tone="danger" /><MenuItem icon="lock" label="Not allowed" disabled /></>}</Menu></Pressed>,

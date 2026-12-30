@@ -1,6 +1,7 @@
 import { useDeferredValue, useState } from 'react';
 import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
+import { useOpened } from '../opened.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import HandbookPage, { howUsed } from '../components/fleet/HandbookPage.jsx';
 import Steps from '../components/Steps.jsx';
@@ -28,7 +29,9 @@ export default function Handbook({ toast }) {
   const { can } = useRights();
   const [shelf, setShelf] = useState(null); // until somebody chooses one
   const [text, setText] = useState('');
-  const [open, setOpen] = useState(null); // { page, section }
+  const [opened, openPage] = useOpened('page');
+  const [section, setSection] = useState(null); // the one a search found
+  const setOpen = (o) => { setSection(o?.section ?? null); openPage(o?.page ?? null); };
   const [busy, act] = useAction(toast);
   const words = useDeferredValue(text.trim());
   const choose = (inFront) => act(() => api.setHandbook({ inFront }), tr('Saved')).then((a) => { if (a) invalidateResource('handbook'); });
@@ -41,7 +44,7 @@ export default function Handbook({ toast }) {
           const here = d.pages.filter((p) => p.here);
           const on = shelf ?? (here.length > 2 ? 'here' : 'all');
           const of = (id) => d.pages.filter((p) => p.shelf === id);
-          const page = open && d.pages.find((p) => p.id === open.page);
+          const page = opened && d.pages.find((p) => p.id === opened);
           // In the order they are on the shelves. What a search found is a place in a page, and has no page after it.
           const inOrder = words ? [] : on === 'here' ? here : on === 'security' ? d.groups.flatMap((g) => of('security').filter((p) => p.group === g.id)) : on === 'all' ? d.shelves.flatMap((s) => of(s.id)) : of(on);
           return (
@@ -68,7 +71,7 @@ export default function Handbook({ toast }) {
                       : <Shelf title={on === 'here' ? tr('Used by this project') : tr(SHELVES[on])} pages={on === 'here' ? here : of(on)} nameOf={nameOf} onOpen={setOpen} />}
                 </>
               )}
-              {page && <HandbookPage key={page.id} steps={<Steps ids={inOrder.map((p) => p.id)} current={page.id} onGo={(id) => setOpen({ page: id })} />} page={page} section={open.section} nameOf={nameOf} onClose={() => setOpen(null)} />}
+              {page && <HandbookPage key={page.id} steps={<Steps ids={inOrder.map((p) => p.id)} current={page.id} onGo={(id) => setOpen({ page: id })} />} page={page} section={section} nameOf={nameOf} onClose={() => setOpen(null)} />}
             </>
           );
         }}

@@ -18,7 +18,7 @@ describe('every number says where it comes from', () => {
   });
 
   it('and names an explanation that is there', () => {
-    const named = code.flatMap(([f, text]) => [...text.matchAll(/\babout="([^"]+)"/g)].map((m) => [f, m[1]]));
+    const named = code.flatMap(([f, text]) => [...text.replace(/<HistoryButton\b[^>]*>/g, '').matchAll(/\babout="([^"]+)"/g)].map((m) => [f, m[1]]));
     expect(named.filter(([, key]) => !ABOUT[key]).map((c) => c.join(': '))).toEqual([]);
   });
 

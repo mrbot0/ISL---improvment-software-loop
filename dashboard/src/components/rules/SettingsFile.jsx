@@ -4,13 +4,9 @@ import { t as tr } from '../../i18n.js';
 import Icon from '../Icon.jsx';
 import { fileName, saveFile } from '../saving.js';
 import { Spinner } from '../ui.jsx';
+import Differences, { PARTS } from './Differences.jsx';
 import { useAction, useRights } from './hooks.js';
 import { Note, Panel } from './parts.jsx';
-
-const PARTS = {
-  checks: 'Checks', approvals: 'Approvals', protectedPaths: 'Protected paths', autonomy: 'How far it goes by itself', schedule: 'When it works', work: 'What it works on',
-  managers: 'Managers', agents: 'Agents and their instructions', handbook: 'How much of the handbook the agents read first', models: 'Smaller models for simple work', language: 'Language of what is written',
-};
 
 /** The settings of a project in one file: to begin another one from them, or to keep them with the code. */
 export default function SettingsFile({ toast, canWrite }) {
@@ -78,15 +74,7 @@ const Part = ({ part, allowed, on, onToggle }) => (
     {!allowed && <p className="pl-6 text-note text-warn">{tr('Your role does not allow changing this part.')}</p>}
     <details className="mt-1 pl-6 text-note">
       <summary className="cursor-pointer text-slate-400">{tr('What changes')}</summary>
-      <ul className="mt-1 max-h-64 space-y-2 overflow-y-auto">
-        {part.changes.map((c) => (
-          <li key={c.what} className="break-words">
-            <span className="font-mono text-slate-400">{c.what || tr('all of it')}</span>
-            <div className="text-bad">− {c.from ?? tr('nothing')}</div>
-            <div className="text-good">+ {c.to ?? tr('nothing')}</div>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-1 max-h-64 overflow-y-auto"><Differences changes={part.changes} /></div>
     </details>
   </li>
 );

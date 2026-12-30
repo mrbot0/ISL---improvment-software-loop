@@ -13,6 +13,7 @@ import ManagerCard, { lastDecision } from '../components/fleet/ManagerCard.jsx';
 import { useAgents } from '../components/fleet/useAgents.js';
 import { Empty, PageHeader, ago } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { useOpened } from '../opened.js';
 import { say } from '../serverText.js';
 
 export const KIND = { request: 'question', answer: 'answer', withdrawn: 'question withdrawn', unanswered: 'no answer', decision: 'decision', alert: 'warning', report: 'report', error: 'error', risk: 'risk', insight: 'insight', blocker: 'blocker' };
@@ -28,7 +29,7 @@ export default function Managers({ managers, isAdmin = true }) {
   const { nameOf } = useAgents();
   const toast = useToast();
   const [busy, setBusy] = useState(null);
-  const [open, setOpen] = useState(null); // the name of a manager, or 'rules'
+  const [open, setOpen] = useOpened('manager'); // the name of a manager, or 'rules'
   const [confirm, confirmUI] = useConfirm();
   const [chosen, setChosen] = useState({}); // what was just switched, until the managers say it themselves
   useEffect(() => { setChosen({}); }, [managers]);

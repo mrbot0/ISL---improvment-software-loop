@@ -3,6 +3,9 @@ import { useFocusTrap } from '../useFocusTrap.js';
 import { useResource } from '../hooks.js';
 import { api } from '../api.js';
 import { AGENT_META, ago, Churn, Pill, Spinner } from './ui.jsx';
+import AlsoHere from './AlsoHere.jsx';
+import Comments from './Comments.jsx';
+import CopyLink from './CopyLink.jsx';
 import DiffViewer from './DiffViewer.jsx';
 import { asEntry, asInstructions, useLineComments } from './lineComments.js';
 import Icon from './Icon.jsx';
@@ -71,8 +74,9 @@ function Proposal({ id, onChanged }) {
               {tr('{n}% sure', { n: p.confidence })}
             </Pill>
           )}
-          <span className="ml-auto flex items-center gap-2 text-note text-slate-500">{!isIdea && <Churn additions={p.additions ?? 0} deletions={p.deletions ?? 0} />} {ago(p.createdAt)}</span>
+          <span className="ml-auto flex items-center gap-2 text-note text-slate-500">{!isIdea && <Churn additions={p.additions ?? 0} deletions={p.deletions ?? 0} />} {ago(p.createdAt)} <CopyLink to={`proposals?proposal=${p.id}`} /></span>
         </div>
+        <AlsoHere about={`proposal:${p.id}`} className="mt-1" />
         <h2 className="mt-2 text-head font-semibold text-white">{p.title}</h2>
         <p className="mt-1 text-body leading-relaxed text-slate-400">{p.rationale}</p>
         {!isIdea && !decided && <div className="mt-1"><Sureness agentId={p.agentId} /></div>}
@@ -88,6 +92,7 @@ function Proposal({ id, onChanged }) {
         )}
       </div>
 
+      <Comments about={`proposal:${p.id}`} />
       {p.verification && <Checks result={p.verification} />}
 
       <div className="min-h-0 flex-1 overflow-auto bg-ink-950/60">

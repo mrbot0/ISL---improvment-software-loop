@@ -51,7 +51,7 @@ export const EVENT_KEYS = {
   'control.stuck': ['runs:*', 'inbox', 'health'],
   'control.restart_all_done': ['runs:*', 'iterations*', 'inbox'],
   'languages.changed': ['languages'],
-  'config.changed': ['agent-reads:*', 'timeline:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks', 'review:*', 'admin:company-rules', 'admin:approved-models', 'admin:limits', 'economics:*', 'debt:*', 'research', 'skills', 'handbook'],
+  'config.changed': ['history:*', 'agent-reads:*', 'timeline:*', 'backlog', 'backlog-claims', 'goal', 'scope', 'schedule', 'model-routing', 'models', 'models-installed', 'model-assignments', 'memory', 'health', 'inbox', 'governance-*', 'auto-promote', 'prompts:*', 'writing-language', 'manager-settings', 'manager:*', 'today', 'looks', 'review:*', 'admin:company-rules', 'admin:approved-models', 'admin:limits', 'economics:*', 'debt:*', 'research', 'skills', 'handbook'],
   'coverage.measured': ['coverage-measured', 'coverage', 'impact', 'project-map', 'debt:*'],
 
   // ── models ────────────────────────────────────────────────────────────────
@@ -98,7 +98,11 @@ export const EVENT_KEYS = {
   // A different codebase, or the same one from another folder: nothing cached is about it any more.
   'project.activated': ['*'],
   'project.source_changed': ['*'],
-  'project.changed': ['projects', 'projects-overview'],
+  'project.changed': ['projects', 'projects-overview', 'history:*'],
+  // ── more than one person at the same work ─────────────────────────────────
+  'comment.changed': ['comments:*', 'comment-counts:*'],
+  'inbox.changed': ['inbox', 'inbox-people:*'],
+  'access.changed': ['access-requests', 'projects', 'governance-roles'],
   'team.changed': ['projects', 'projects-overview', 'campaigns'],
   'campaign.changed': ['campaigns', 'campaign:*', 'projects-overview'],
 };

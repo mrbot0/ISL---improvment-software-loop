@@ -36,6 +36,7 @@ import { mountCompanyRulesRoutes } from './routes/companyRulesRoutes.js';
 import { mountForwardingRoutes } from './routes/forwardingRoutes.js';
 import { mountPortfolioRoutes } from './routes/portfolioRoutes.js';
 import { mountBoardRoutes } from './routes/boardRoutes.js';
+import { mountTogetherRoutes } from './routes/togetherRoutes.js';
 import { mountCampaignRoutes } from './routes/campaignRoutes.js';
 import { campaignAtWork } from '../iteration/campaignPart.js';
 import { keepTeam } from './campaigns.js';
@@ -65,7 +66,9 @@ export function mountPlatformRoutes(app, ctx = {}) {
   mountCompanyRulesRoutes(app, { wrap });
   mountForwardingRoutes(app, { wrap });
   mountPortfolioRoutes(app, { wrap });
-  mountBoardRoutes(app, { wrap, projectShown: (req) => shownBy(req) ?? ACTIVE_PROJECT_ID });
+  const projectShown = (req) => shownBy(req) ?? ACTIVE_PROJECT_ID;
+  mountBoardRoutes(app, { wrap, projectShown });
+  mountTogetherRoutes(app, { wrap, projectShown });
   mountCampaignRoutes(app, { wrap });
   mountCompanyRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });

@@ -4,6 +4,7 @@ import { useResource } from '../hooks.js';
 import { useLive } from '../live.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import AgentCard from '../components/AgentCard.jsx';
+import { HistoryButton } from '../components/ChangeHistory.jsx';
 import AgentTable from '../components/fleet/AgentTable.jsx';
 import AgentPanel from '../components/fleet/AgentPanel.jsx';
 import Steps from '../components/Steps.jsx';
@@ -15,20 +16,21 @@ import Icon from '../components/Icon.jsx';
 import { Segmented } from '../components/Menu.jsx';
 import { Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { useOpened } from '../opened.js';
 import { usePref } from '../prefs.js';
 
 const MANY = 24; // beyond this a card each is a page nobody reads to the end
 
 /** The agents: a card or a row each, and a side panel with everything about the one that is opened. */
 export default function Fleet({ agents, orchestrator, metrics, runs, actions, toast }) {
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useOpened('agent');
   const [adding, setAdding] = useState(null); // 'one' | 'plugin'
   const [wanted, setWanted] = useState({ text: '', trade: 'all', from: '' });
   const [chosen, setAs] = usePref('fleetAs', null);
   const as = chosen ?? (agents.length > MANY ? 'rows' : 'cards');
   const live = useLive();
   const thinking = (id) => live[`agent:${id}`]?.thinks.slice(-280);
-  const close = useCallback(() => setOpenId(null), []);
+  const close = useCallback(() => setOpenId(null), [setOpenId]);
   // Extras on the cards. If they cannot be read the cards still stand, and the panel says why.
   const { data: assignments } = useResource('model-assignments', api.modelAssignments, { interval: SAFETY_NET_MS });
   const { data: network } = useResource('decisions', () => api.decisions(), { interval: SAFETY_NET_MS });
@@ -82,6 +84,7 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
     <div className="page">
       <PageHeader title={tr('Agents')} subtitle={tr('The specialists that improve your code. Open one to see how it is doing and what it may touch.')}>
         {agents.length > 0 && <span className="text-body text-slate-400">{tr('{n} of {m} take part in the work', { n: on, m: agents.length })}</span>}
+        <HistoryButton about="agent" title={tr('What was changed in the agents')} />
         <button type="button" className="btn-ghost" onClick={() => setAdding('plugin')}><Icon name="box" /> {tr('Agents of a plugin')}</button>
         <button type="button" className="btn-ghost" data-key="n" onClick={() => setAdding('one')}><Icon name="plus" /> {tr('New agent')}</button>
       </PageHeader>

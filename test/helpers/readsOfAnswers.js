@@ -32,7 +32,7 @@ export function watchAnswers() {
 /** Read and rightly not there: lists by name, where what is missing is zero, and what is sent only when there is something to say. */
 const MAY_BE_MISSING = [
   /^\/api\/dashboard-config\.labels\./, /^\/api\/preferences\.prefs\./, /^\/api\/schedule\.lastRuns\./, /^\/api\/scope\.scope\.caps\./, /\.conflictingCommits\.[0-9a-f]+$/,
-  /^\/api\/backlog\.\w+\.counts\./, /\.proposalsByStatus\./, /^\/api\/health\.ollama\./, /\.payload\.\w+$/,
+  /^\/api\/backlog\.\w+\.counts\./, /\.proposalsByStatus\./, /^\/api\/comments\/counts\.counts\.\d+$/, /^\/api\/health\.ollama\./, /\.payload\.\w+$/,
   /^\/api\/inbox\.items\[\]\.(key|vars)$/, /^\/api\/managers\/today\.stuck\.advice\[\]\.what$/, /^\/api\/state\.managers\.record$/, /^\/api\/iterations\/:id\.plan\./,
   /^\/api\/(state\.)?events\[\]\.\w+$/, // each kind of event has its own fields
 ];

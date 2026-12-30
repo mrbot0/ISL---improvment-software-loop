@@ -7,6 +7,7 @@ import { DraftForm, Field, NumberField, numbers, useDraft } from '../components/
 import LanguageChoice from '../components/LanguageChoice.jsx';
 import WritingLanguage from '../components/metrics/WritingLanguage.jsx';
 import { num } from '../components/metrics/parts.jsx';
+import { HistoryButton } from '../components/ChangeHistory.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import Sections from '../components/Sections.jsx';
 import { t as tr, useLocale } from '../i18n.js';
@@ -38,7 +39,9 @@ export default function Settings({ orchestrator, iteration, actions, theme, setT
 
   return (
     <div className="page pb-8">
-      <PageHeader title={tr('Settings')} subtitle={tr('Each group is saved by itself.')} />
+      <PageHeader title={tr('Settings')} subtitle={tr('Each group is saved by itself.')}>
+        <HistoryButton about="rules" parts title={tr('What was changed in the rules')} />
+      </PageHeader>
       <Sections label={tr('Groups of settings')} groups={groups} current={current} onGo={go}>
         {PARTS.map((g) => (
           <section key={g.id} id={`settings-${g.id}`} aria-labelledby={`settings-${g.id}-title`} className="card scroll-mt-4 p-4 sm:p-5">

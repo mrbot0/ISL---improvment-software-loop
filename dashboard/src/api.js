@@ -1,5 +1,6 @@
 import { say } from './serverText.js';
 import { addressOf, shownTeam } from './team.js';
+import { talkOver } from './looking.js';
 import { passwordAgain } from './passwordAgain.js';
 
 const json = async (res) => {
@@ -54,6 +55,21 @@ export const api = {
   state: () => get('/api/state'),
   health: () => get('/api/health'),
   inbox: () => get('/api/inbox'),
+  inboxPeople: (id) => get('/api/inbox/people?' + new URLSearchParams({ id })),
+  putOff: (id, until) => post('/api/inbox/later', { id, until }),
+  giveItem: (id, body) => post('/api/inbox/give', { id, ...body }),
+  comments: (about) => get('/api/comments?' + new URLSearchParams({ about })),
+  commentCounts: (kind) => get('/api/comments/counts?' + new URLSearchParams({ kind })),
+  addComment: (body) => post('/api/comments', body),
+  changeComment: (id, body) => put(`/api/comments/${id}`, body),
+  removeComment: (id) => del(`/api/comments/${id}`),
+  teamViews: () => get('/api/team-views'),
+  shareView: (body) => post('/api/team-views', body),
+  removeTeamView: (id) => del(`/api/team-views/${id}`),
+  accessRequests: () => get('/api/access-requests'),
+  askForAccess: (body) => post('/api/access-requests', body),
+  answerAccess: (id, body) => post(`/api/access-requests/${id}/answer`, body),
+  history: (about, before) => get('/api/history' + page({ about, before })),
   setIsolation: (body) => put('/api/isolation', body),
   managers: () => get('/api/managers'),
   managersHistory: (during) => get('/api/managers/history' + page(during)),
@@ -658,6 +674,7 @@ export function connectEvents(onEvent, onStatus) {
     ws = new WebSocket(`${proto}://${location.host}/ws${asks && `?${asks}`}`);
 
     ws.onopen = () => {
+      talkOver(ws);
       retry = 500;
       onStatus?.('online');
     };

@@ -6,7 +6,8 @@ import { ToastProvider } from './components/Toast.jsx';
 import { NOW, PIECES } from '../catalog/pieces.jsx';
 
 /** The catalogue is worth something only while it is whole: a piece nobody put in it is one nobody compares. */
-const FILES = ['ui', 'charts', 'charts/Lines', 'Menu', 'Dialog', 'ConfirmDialog', 'Toast', 'Resource', 'table/Table', 'GateRecord', 'Logo', 'TabbedView', 'rules/parts', 'metrics/parts', 'runs/pills', 'runs/Chips', 'runs/PhaseStrip', 'fleet/Switch', 'fleet/Overlay'];
+const FILES = ['ui', 'charts', 'charts/Lines', 'Menu', 'Dialog', 'ConfirmDialog', 'Toast', 'Resource', 'table/Table', 'GateRecord', 'Logo', 'TabbedView', 'rules/parts', 'metrics/parts', 'runs/pills', 'runs/Chips', 'runs/PhaseStrip', 'fleet/Switch', 'fleet/Overlay',
+  'AlsoHere', 'AskAccess', 'ChangeHistory', 'Comments', 'CopyLink', 'OtherProject', 'Said', 'ShareWith', 'rules/Differences'];
 const read = (f) => readFileSync(`${process.cwd()}/${f}`, 'utf8');
 
 beforeAll(() => { vi.spyOn(Date, 'now').mockReturnValue(NOW); });

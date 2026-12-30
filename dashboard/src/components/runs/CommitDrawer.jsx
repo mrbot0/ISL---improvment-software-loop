@@ -1,6 +1,7 @@
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { useFocusTrap } from '../../useFocusTrap.js';
+import CopyLink from '../CopyLink.jsx';
 import DiffViewer from '../DiffViewer.jsx';
 import { useLineComments } from '../lineComments.js';
 import { SendComments } from '../LineComments.jsx';
@@ -27,6 +28,7 @@ export default function CommitDrawer({ steps, commit, onClose }) {
         <div className="flex items-center gap-2 border-b border-ink-800 px-4 py-3">
           <code className="font-mono text-note text-slate-500">{commit.sha?.slice(0, 8)}</code>
           <h2 className="min-w-0 flex-1 truncate text-lead font-semibold text-slate-200">{commit.title || tr('Change from run #{id}', { id: commit.id })}</h2>
+          <CopyLink to={`summary?commit=${commit.id}`} />
           {steps}
           <button type="button" onClick={onClose} className="btn-ghost" aria-label={tr('Close')}><Icon name="x" /></button>
         </div>

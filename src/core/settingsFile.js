@@ -35,7 +35,7 @@ const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 
 const OF_AN_ADDED_ONE = ['theme', 'owner', 'role', 'calledFor'];
-const agentAsSaved = (a) => ({
+export const agentAsSaved = (a) => ({
   enabled: a.enabled, maxProposals: a.maxProposals, maxTokens: a.maxTokens ?? null, scope: a.scope, objective: a.objective, instructions: a.systemPrompt,
   // Not the folder it was read from: that belongs to this computer.
   ...(a.custom ? { custom: { name: a.name, description: a.description, ...pick(a.custom, OF_AN_ADDED_ONE) } } : {}),
@@ -104,7 +104,9 @@ export const PART_NEEDS = Object.freeze({
   autonomy: ['governance.write', 'deploy.promote', 'deploy.revert'], schedule: ['scope.write'], work: ['scope.write'], language: ['scope.write'],
   agents: ['agents.write'], handbook: ['agents.write'], models: ['models.write'],
 });
-const readAll = () => Object.fromEntries(Object.entries(PARTS).map(([k, [get]]) => [k, get()]));
+const readAll = () => settingsNow();
+/** What is in use, part by part. `but` are the parts to leave out. */
+export const settingsNow = ({ but = [] } = {}) => Object.fromEntries(Object.entries(PARTS).filter(([k]) => !but.includes(k)).map(([k, [get]]) => [k, get()]));
 
 export const exportSettings = ({ project = null, version = null } = {}) => ({ format: FORMAT, version: 1, isl: version, project, savedAt: new Date().toISOString(), settings: readAll() });
 

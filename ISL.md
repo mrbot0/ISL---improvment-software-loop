@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-30:** 410 backend modules (~71,100 lines), 53 dashboard views and 242
-components (~40,500 lines), 501 HTTP endpoints, 90 database tables, 21 improvement agents and a team of 88,
+**Scale, as of 2026-12-30:** 417 backend modules (~71,800 lines), 53 dashboard views and 254
+components (~41,600 lines), 516 HTTP endpoints, 96 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  17 pages, 52 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (501 endpoints) + WebSocket
+                               │ REST (516 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -2092,6 +2092,22 @@ figures**: each panel asks the server for itself, with the rights of who is look
 monitor on a wall: nothing around, larger, the time, the next dashboard every so often, and a line that says so when the server stopped
 answering. The address opens it by itself: `#/boards?board=…&wall=1&every=60`.
 
+**More than one person at the same work.** Runs, entries of the backlog, proposals and agents have *comments*: an @ calls
+somebody, who is told, and an entry in a list says how many there are. They are for people: no agent reads them. Whoever opens a run,
+a change to review, a proposal, an entry or an agent sees **who else has it open** at that moment (`dashboard/src/looking.js`, on the
+live connection; nothing is kept). What is open is always in the address (`#/fleet?agent=security`), and *Copy the link* adds the
+project it is about: opened from another project it asks first, because run 206 is there in each of them.
+
+*Needs you* can be **given** to somebody with a word, and **put off** until a day: that is for who puts it off, and it comes back by
+itself. A page with its filters is kept under a name, and *Share* puts it among the views of the team, for everybody, some roles or
+some groups. A page that a role does not open can be **asked for** there and then: whoever may give a role that opens it finds the
+request among what waits, with what each role would take away.
+
+*What was changed* is on the agents, the rules, the company rules and each project: who, when, and every value before and after
+(`platform/changeHistory.js`). It is written in one place around all the requests, so a new page that saves something is in it without
+having to remember. Whoever does not read the code of a project sees that instructions were changed, and not their words. The last
+20,000 changes are kept. What nobody asked for (a manager that picks another model) is in the log and not here.
+
 *Report to print* is for who does not open ISL: a period, the panels one ticks, a few words at the top, the name and the logo of the
 company, and at the end what each number means. The browser prints it or saves it as PDF, on white whatever the theme.
 
@@ -2415,7 +2431,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-501 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+516 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -2428,7 +2444,10 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `auth` · `projects` | 23 · 20 | sign-in, with the company too, password, second factor, keys for scripts, your own sessions and data · create, switch, browse, close, teams, figures, economic return, campaigns |
 | `agents` · `managers` | 13 · 10 | the agents, yours and those of a plugin included, their instructions and trials · what the managers say, their rules, advice, answers |
 | `proposals` · `files` · `languages` · `dora` · `notifications` | 6 each, the last 7 | list, approve, reject, reverify · tree, read, search · the added languages · the releases, how they went, undo one · read, choices, devices |
-| `runs` · `chat` · `dependencies` · `flaky` · `memory` | 5 each | |
+| `runs` · `chat` · `dependencies` · `flaky` · `memory` · `comments` | 5 each | |
+| `inbox` | 4 | what waits, who can be given it, give, put off |
+| `access-requests` · `team-views` | 3 each | ask for a page and answer · the views of the team |
+| `history` | 1 | what was changed in the agents, the rules and the projects, before and after |
 | `boards` | 4 | the dashboards one may see, new, change, delete |
 | `look` | 3 | the name, the logo and the colour of the company |
 | `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
@@ -2518,12 +2537,13 @@ GET  /api/preferences                 per-user settings (scoped by session, neve
 
 ## 40. Data model
 
-**90 tables.** Platform (`platform.db`):
+**96 tables.** Platform (`platform.db`):
 
 `projects` · `users` · `sessions` · `audit` · `audit_checkpoints` · `platform_settings` ·
 `egress_ledger` · `egress_checkpoints` · `model_usage` · `user_prefs` · `project_roles` · `custom_roles` ·
 `people_groups` · `group_members` · `group_roles` · `company_identities` ·
-`api_keys` · `push_devices` · `bench_results` · `campaigns` · `campaign_parts` · `boards`
+`api_keys` · `push_devices` · `bench_results` · `campaigns` · `campaign_parts` · `boards` ·
+`team_views` · `change_history` · `access_requests`
 
 Per project (`agents.db`):
 
@@ -2539,7 +2559,7 @@ Per project (`agents.db`):
 `manager_decisions` · `looks` · `trackers` · `outside_items` ·
 `outside_pages` · `change_requests` · `deliveries` · `attestations` ·
 `skills` · `skill_choices` · `skill_openings` · `handbook_use` · `research_notes` ·
-`online_request` · `brought_in` · `attacks`
+`online_request` · `brought_in` · `attacks` · `comments` · `inbox_given` · `inbox_later`
 
 Two tables are **hash-chained** (`audit`, `egress_ledger`) with a checkpoint table each. More than one process may write in
 them — the main server and the teams (§6) — so a row is added only if it follows the last one, and tried again if not. A row the database has no time for waits in memory,
@@ -2635,6 +2655,8 @@ src/
                  machines (what ISL knows of the others) · routes/machineRoutes
                  campaigns · campaignsDb · economics · timeline · logPages · routes/{campaignRoutes,portfolioRoutes}
                  boards (the dashboards people make) · sharing (who else sees what somebody made) · routes/boardRoutes
+                 comments · presence (who is looking at the same thing) · inboxCare (given, put off) · accessRequests ·
+                 teamViews · changeHistory (before and after) · routes/togetherRoutes
   keep/          several machines: keeper (the program that keeps the turn and starts the server) · store · postgres · copy ·
                  blocks · decide (whose data are the good ones) · waiting (what a machine answers meanwhile) · onlyInTurn
   context/       contextManager · contextAgent · contextDb · codeScan · extract

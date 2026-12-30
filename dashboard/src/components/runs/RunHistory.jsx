@@ -1,5 +1,6 @@
 import { Empty, ago } from '../ui.jsx';
 import Icon from '../Icon.jsx';
+import Said, { useCommentCounts } from '../Said.jsx';
 import { t as tr } from '../../i18n.js';
 import Chips from './Chips.jsx';
 import { FILTERS, filterRuns } from './history.js';
@@ -8,6 +9,7 @@ import { nFeatures, nFiles, nImprovements } from './words.js';
 
 /** The list of runs, with its filters. The filter lives in the page, because opening a run from elsewhere may have to clear it. */
 export default function RunHistory({ runs, shown, day, loading, onAnyDay, filter, onFilter, selected, onSelect, after }) {
+  const said = useCommentCounts('run');
   return (
     <section className="card flex min-h-[18rem] flex-1 flex-col">
       <div className="space-y-2 border-b border-ink-800 p-3">
@@ -40,7 +42,7 @@ export default function RunHistory({ runs, shown, day, loading, onAnyDay, filter
           <Empty icon="search" title={tr('No run matches')} hint={tr('Change the filter or the search to see the others.')} />
         ) : (
           <ul className="divide-y divide-ink-800/60">
-            {shown.map((r) => <li key={r.id}><Row run={r} current={selected === r.id} onSelect={onSelect} /></li>)}
+            {shown.map((r) => <li key={r.id}><Row run={r} said={said[r.id]} current={selected === r.id} onSelect={onSelect} /></li>)}
           </ul>
         )}
         {after}
@@ -49,7 +51,7 @@ export default function RunHistory({ runs, shown, day, loading, onAnyDay, filter
   );
 }
 
-function Row({ run, current, onSelect }) {
+function Row({ run, said, current, onSelect }) {
   const facts = [
     ago(run.startedAt),
     run.filesChanged > 0 && `${nFiles(run.filesChanged)} +${run.additions ?? 0}/−${run.deletions ?? 0}`,
@@ -65,7 +67,7 @@ function Row({ run, current, onSelect }) {
         <Score value={run.scores?.total} className="ml-auto" />
       </span>
       <span className="mt-0.5 block truncate text-body text-slate-300">{run.planTitle || tr('no plan')}</span>
-      <span className="mt-0.5 block text-note text-slate-500">{facts.join(' · ')}</span>
+      <span className="mt-0.5 flex items-center gap-2 text-note text-slate-500">{facts.join(' · ')} <Said n={said} /></span>
     </button>
   );
 }

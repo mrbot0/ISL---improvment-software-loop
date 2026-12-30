@@ -25,7 +25,7 @@ const severityOf = (n) => (n.severity === 'warning' ? 'warn' : SEVERITY[n.severi
 
 const nameOf = (tab) => pageOf(tab).tabs.find((t) => t.id === tab).label;
 const goTo = (target) => {
-  const [tab, id] = target.split('/');
+  const [tab, id] = target.split('?')[0].split('/');
   if (tab !== 'iterations') return tr('Go to: {page}', { page: tr(nameOf(tab)) });
   return id ? tr('Open run #{id}', { id }) : tr('Go to: {page}', { page: tr('Runs') });
 };

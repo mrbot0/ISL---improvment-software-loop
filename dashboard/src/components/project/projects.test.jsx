@@ -79,8 +79,10 @@ describe('editing a project', () => {
     api.projects.mockResolvedValue({ list: [project('shop', { mayChange: false }), project('blog', { mayChange: false }), project('mine')], active: project('shop'), access: { role: 'operator' } });
     show({ user: { id: 2, role: 'user', rights: ['projects.manage'] } });
     expect(await screen.findByRole('button', { name: 'New project' })).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /^Other actions:/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Other actions: mine']);
-    expect((await others('mine')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit', 'Archive']);
+    expect(screen.getAllByRole('button', { name: /^Other actions:/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Other actions: shop', 'Other actions: blog', 'Other actions: mine']);
+    expect((await others('shop')).getAllByRole('button').map((b) => b.textContent)).toEqual(['What was changed']);
+    fireEvent.pointerDown(document.body);
+    expect((await others('mine')).getAllByRole('button').map((b) => b.textContent)).toEqual(['What was changed', 'Edit', 'Archive']);
     expect(screen.queryByText('Where others can add projects')).toBeNull();
     // The folder of the open project may be out of their reach: they start from the ones they choose among.
     await add();
@@ -293,7 +295,7 @@ describe('where others can add projects', () => {
 describe('archiving', () => {
   it('happens at once, and can be undone', async () => {
     show();
-    expect((await others('shop')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit']); // the open one
+    expect((await others('shop')).getAllByRole('button').map((b) => b.textContent)).toEqual(['What was changed', 'Edit']); // the open one
     await choose('blog', 'Archive');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Project archived', { type: 'success', undo: expect.any(Function) }));
     expect(api.archiveProject).toHaveBeenCalledWith('blog');

@@ -13,6 +13,7 @@ import { ago, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 import { hasRight } from '../rights.js';
+import ChangeHistory from '../components/ChangeHistory.jsx';
 import More from '../components/More.jsx';
 
 /**
@@ -26,6 +27,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
   const [starting, setStarting] = useState(null); // the project being taken to its first run
+  const [looking, setLooking] = useState(null); // the project whose history is open
   const [busy, setBusy] = useState(false);
   const mayManage = hasRight(user, 'projects.manage');
   const current = activeId ?? res.data?.active?.id;
@@ -91,6 +93,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
                           {team && <button type="button" disabled={busy} aria-label={`${tr('Send the team home')}: ${p.name}`} onClick={() => run(() => api.stopTeam(p.id), tr('The team went home. Its work is where it left it.'))} className="btn-ghost">{tr('Send the team home')}</button>}
                           {p.id !== current && <button type="button" disabled={busy} aria-label={`${tr('Open')}: ${p.name}`} onClick={() => run(() => onSwitch(p.id), tr('Project switched'))} className="btn-ghost">{tr('Open')}</button>}
                           <More of={p.name} actions={[
+                            { label: tr('What was changed'), icon: 'clock', onClick: () => setLooking(p) },
                             p.mayChange && { label: tr('Edit'), icon: 'edit', onClick: () => setEditing(editing === p.id ? null : p.id) },
                             p.mayChange && !taken && p.id !== current && { label: tr('Archive'), icon: 'box', disabled: busy, onClick: () => archive(p) },
                           ]} />
@@ -125,6 +128,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
           }}
         </Resource>
         {administers && <ProjectPlaces root={root} />}
+        {looking && <ChangeHistory about={`project:${looking.id}`} title={tr('What was changed in {name}', { name: looking.name })} onClose={() => setLooking(null)} />}
       </div>
     </>
   );

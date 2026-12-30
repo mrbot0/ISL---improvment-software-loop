@@ -3,6 +3,7 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
+import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { ago } from '../ui.jsx';
@@ -26,6 +27,7 @@ export default function SkillPanel({ steps, skill, agents, most, busy, onClose, 
           </p>
           {skill.from === 'folder' && <p className="break-all font-mono text-note text-slate-500">{skill.source}</p>}
         </div>
+        <CopyLink to={`skills?skill=${encodeURIComponent(skill.name)}`} />
         {steps}
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
       </header>

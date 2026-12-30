@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useFilter } from '../filters.js';
+import { useOpened } from '../opened.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { ago, Empty, Pill, Spinner } from './ui.jsx';
+import AlsoHere from './AlsoHere.jsx';
+import Comments from './Comments.jsx';
+import CopyLink from './CopyLink.jsx';
 import DiffViewer from './DiffViewer.jsx';
+import Said, { useCommentCounts } from './Said.jsx';
 import Chips from './runs/Chips.jsx';
 import { asEntry, asInstructions, useLineComments } from './lineComments.js';
 import { useReviewKeys } from './runs/reviewKeys.js';
@@ -42,7 +47,11 @@ const refusal = (e) => {
 
 /** The changes that wait for a person: why each one waits, what it does, and the decision. */
 export default function ReviewInbox({ items = [], duty, user, toast }) {
-  const [selected, setSelected] = useState(null);
+  // `?change=4` is the address of one change: written when a person opens it, and not for the one the page opens by itself.
+  const [linked, setLinked] = useOpened('change');
+  const [selected, showOnly] = useState(() => Number(linked) || null);
+  const setSelected = useCallback((id) => { showOnly(id); setLinked(id); }, [setLinked]);
+  useEffect(() => { if (Number(linked)) showOnly(Number(linked)); }, [linked]);
   const [decided, setDecided] = useState(() => new Set());
   const [refused, setRefused] = useState({}); // item id → why the server said no
   const [busy, setBusy] = useState(null); // { id, verdict }
@@ -57,12 +66,13 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
   const waiting = onlyMine && forMe.length ? forMe : all;
   // The choice is kept by id. By position, a change that arrives while you read would take the place of
   // the one on screen, and the buttons would decide that instead.
-  if (selected == null && waiting.length) setSelected(waiting[0].id);
+  if (selected == null && waiting.length) showOnly(waiting[0].id);
   const current = waiting.find((i) => i.id === selected);
   // What was on the screen here, with its diff: only this can be approved together with others.
   const opened = useRef(new Set());
   if (current) opened.current.add(current.id);
 
+  const said = useCommentCounts('run');
   const ticks = useTicks();
   const chosen = waiting.filter(ticks.has);
   const together = useTogether(toast);
@@ -145,7 +155,7 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
                     <Tag of={RISK} is={item.risk} />
                     {isMine(item, user) && <Pill tone="warn">{tr('yours')}</Pill>}
                     {item.assignedTo && <Pill tone={item.assignedTo === user?.id ? 'info' : 'quiet'} className="min-w-0 truncate">{item.assignedTo === user?.id ? tr('for you') : tr('for {name}', { name: item.assignedName || '—' })}</Pill>}
-                    <span className="ml-auto text-note text-slate-500">{ago(item.createdAt)}</span>
+                    <span className="ml-auto flex shrink-0 items-center gap-2 text-note text-slate-500"><Said n={said[item.iterationId]} />{ago(item.createdAt)}</span>
                   </span>
                   <span className="mt-1 line-clamp-2 text-body font-medium text-slate-200">{item.title}</span>
                   <span className="mt-0.5 line-clamp-2 text-note text-slate-400">{reasons[0].text}{reasons.length > 1 && ` ${reasons.length === 2 ? tr('And 1 more reason.') : tr('And {n} more reasons.', { n: reasons.length - 1 })}`}</span>
@@ -207,8 +217,10 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
           <span className="text-note text-slate-500">
             {[item.agent, nFiles(item.filesChanged ?? 0), `+${item.additions ?? 0}/−${item.deletions ?? 0}`].filter(Boolean).join(' · ')} {item.commitSha && <code className="font-mono">{item.commitSha.slice(0, 8)}</code>}
           </span>
+          <span className="ml-auto"><CopyLink to={`review?change=${item.id}`} /></span>
         </div>
         <h3 className="text-lead font-semibold text-white">{item.title}</h3>
+        <AlsoHere about={`review:${item.id}`} />
 
         <div>
           <h4 className="text-note text-slate-500">{tr('Why it is waiting')}</h4>
@@ -255,6 +267,7 @@ function Change({ item, duty, user, toast, mine, approved, refusal: refused, bus
           {tr('The change is already on the work branch. If you reject it, it is not released on its own and the agent learns to avoid it, but the code stays there until you undo it.')}
         </p>
       </div>
+      {item.iterationId && <Comments about={`run:${item.iterationId}`} />}
       <div className="h-[55vh] min-h-0">
         {item.iterationId ? <Diff run={item.iterationId} comments={mine ? null : comments} /> : item.agent === 'pull-request-keeper' && item.commitSha ? <Joined sha={item.commitSha} /> : <Empty icon="file" title={tr('No run is linked to this change, so there is no diff to show.')} hint={tr('The commit is on the work branch: git shows what is in it.')} />}
       </div>

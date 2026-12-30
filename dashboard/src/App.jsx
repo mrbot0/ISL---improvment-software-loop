@@ -3,6 +3,8 @@ import { useDashboardStore } from './store.js';
 import { useHashRoute, useKeyboard, useTheme, useLook, useDensity, useAuth, useLocalStorage, usePreferences, useResource, invalidateResource } from './hooks.js';
 import { SAFETY_NET_MS, keysForEvent } from './liveKeys.js';
 import { api } from './api.js';
+import { linksAreAbout, useLinkProject } from './links.js';
+import { useOpened } from './opened.js';
 import { isSilent } from './quiet.js';
 import { onPushLink, turnOffPush } from './push.js';
 import { showTeam, shownTeam } from './team.js';
@@ -17,6 +19,8 @@ import CommandPalette from './components/CommandPalette.jsx';
 import ActivitySpotlight from './components/ActivitySpotlight.jsx';
 import LiveAnnouncer from './components/LiveAnnouncer.jsx';
 import Chat from './components/Chat.jsx';
+import AskAccess from './components/AskAccess.jsx';
+import OtherProject from './components/OtherProject.jsx';
 import ProposalDetail from './components/ProposalDetail.jsx';
 import Login from './components/Login.jsx';
 import ComingBack from './components/ComingBack.jsx';
@@ -93,7 +97,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const [density, toggleDensity, setDensity] = useDensity();
   const [locale, setLocale] = useLocale(); // re-render on language change
   const [collapsed, setCollapsed] = useLocalStorage('isl.sidebar', false);
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useOpened('proposal');
   const [chatOpen, setChatOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -110,6 +114,12 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   // Until the server has said it, nothing is hidden: it refuses what is not allowed, and says why.
   const allowed = projects.access?.capabilities;
   const can = useCallback((capability) => !allowed || allowed.includes(capability), [allowed?.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A link says which project it is about: under the same number, another one has another run.
+  const [linked, forgetLink] = useLinkProject();
+  const active = projects.active?.id;
+  useEffect(() => { linksAreAbout(active); if (linked && linked === active) forgetLink(); }, [active, linked, forgetLink]);
+  const elsewhere = linked && active && linked !== active ? projects.list.find((p) => p.id === linked) ?? { id: linked } : null;
 
   // Server-persisted preferences. Local values apply instantly (no theme flash on load); the server
   // corrects them once, and every subsequent change is written through so a second machine agrees.
@@ -130,6 +140,8 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   const page = pages.find((p) => p.id === pageId);
   // The page's own first tab may be the one that was hidden, so "default" means the first visible.
   const wanted = view.includes('/') || view !== pageId ? tabId : page?.tabs.find((t) => t.id === tabId)?.id ?? page?.tabs[0]?.id;
+  const needs = pageOf(tabId)?.tabs.find((t) => t.id === tabId)?.needs ?? 'project.read';
+  const closedFor = !pageOf(tabId) ? null : tabId === 'admin' ? (mayAdminister ? null : 'admin') : can(needs) ? null : needs; // what it takes to open it
   const hidden = !!pageOf(tabId) && (!page || !page.tabs.some((t) => t.id === wanted));
 
   const go = useCallback((to) => {
@@ -170,7 +182,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
 
   // What the assistant is told is open, so that "this run" needs no number.
   const runOnPage = Number(/^iterations\/(\d+)/.exec(view)?.[1]) || (wanted === 'flow' ? activeRun?.id : null);
-  const onPage = { page: wanted || pageId, ...(runOnPage && { run: runOnPage }), ...(openId != null && { proposal: openId }) };
+  const onPage = { page: wanted || pageId, ...(runOnPage && { run: runOnPage }), ...(openId && { proposal: Number(openId) }) };
   const openCard = ({ kind, id }) => {
     if (kind === 'proposal') setOpenId(id); else go(`iterations/${id}`);
     setChatOpen(false); // it covers what was just opened, and is as it was when it opens again
@@ -248,11 +260,12 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
   /* ── what waits for attention, by tab ── */
 
   const { data: inbox } = useResource('inbox', api.inbox, { interval: SAFETY_NET_MS });
+  const waiting = inbox ? inbox.counts.urgent + inbox.counts.soon + inbox.counts.whenever : 0; // without what this person put off
   const badges = useMemo(() => {
     const stats = (name) => (managers.briefs || []).find((b) => b.name === name)?.stats || {};
     const on = (n, tone) => (n > 0 ? { n, tone } : null);
     return {
-      inbox: on(inbox?.items?.length, inbox?.counts?.urgent ? 'alert' : 'warn'),
+      inbox: on(waiting, inbox?.counts.urgent ? 'alert' : 'warn'),
       proposals: on(proposals.filter((p) => ['verified', 'failed', 'verifying', 'idea'].includes(p.status)).length, 'info'),
       notifications: on(notifications.unread, 'info'),
       runs: on(control?.restartable?.length, 'warn'),
@@ -262,7 +275,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
       compliance: on(stats('Compliance').openViolations, 'warn'),
       cloud: on(stats('Deployment').openTerraformFindings, 'warn'),
     };
-  }, [inbox, managers, proposals, notifications, control]);
+  }, [inbox, waiting, managers, proposals, notifications, control]);
   const pageBadges = useMemo(() => Object.fromEntries(pages.map((p) => {
     // The inbox already counts what its sibling tabs hold; adding them up would count things twice.
     const own = p.id === 'inbox' ? [badges.inbox] : p.tabs.map((t) => badges[t.id]);
@@ -286,7 +299,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
     // `iterations/206`: the part after the tab names one thing inside it.
     item: /^\d+$/.test(view.split('/')[1] || '') ? Number(view.split('/')[1]) : null,
     ...store, user, theme, setTheme, toast, go, switchProject, reloadConfig,
-    activeProject: projects.active, openProposal: setOpenId, openProposalId: openId,
+    activeProject: projects.active, openProposal: setOpenId, openProposalId: openId && Number(openId),
   };
 
   return (
@@ -345,9 +358,17 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
           {/* Keyed by page: a tab change must not unmount the tab bar and drop the focus on it. Each
               panel has its own boundary inside TabbedView, so a crash is still contained. */}
           <ErrorBoundary key={pageId}>
-            {hidden || !page ? (
+            {elsewhere ? (
+              <OtherProject
+                project={elsewhere} here={projects.active.name} busy={busy}
+                team={elsewhere.id === projects.open || !!projects.teams?.some((t) => t.id === elsewhere.id)}
+                onOpen={() => guard(() => switchProject(elsewhere.id), tr('Project switched'))}
+                onStay={() => { forgetLink(); location.hash = `/${wanted || pageId}`; }}
+              />
+            ) : linked ? null : hidden || !page ? (
               <div className="p-8 text-center text-lead text-slate-500">
-                <p>{!pageOf(tabId) ? tr('There is no page at this address.') : tabId === 'admin' ? tr('This page is for who looks after ISL.') : !can(pageOf(tabId).tabs.find((t) => t.id === tabId)?.needs ?? 'project.read') ? tr('Your role in this project does not open this page.') : tr('This page is hidden by your administrator.')}</p>
+                <p>{!pageOf(tabId) ? tr('There is no page at this address.') : tabId === 'admin' ? tr('This page is for who looks after ISL.') : closedFor ? tr('Your role in this project does not open this page.') : tr('This page is hidden by your administrator.')}</p>
+                {closedFor && <AskAccess page={tabId} need={closedFor} />}
                 {pages[0] && <button type="button" className="btn-ghost mt-3" onClick={() => go(pages[0].id)}>{tr('Go to {page}', { page: tr(pages[0].label) })}</button>}
               </div>
             ) : page.tabs.length > 1 ? (
@@ -386,7 +407,7 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         <Chat key={store.project} onStateChange={actions.refetch} onClose={() => setChatOpen(false)} view={onPage} onOpen={openCard} />
       </div>
 
-      {openId != null && <ProposalDetail id={openId} onClose={() => setOpenId(null)} onChanged={actions.refetch} />}
+      {openId && !linked && <ProposalDetail id={Number(openId)} onClose={() => setOpenId(null)} onChanged={actions.refetch} />}
       {shortcutsOpen && <Shortcuts onClose={() => setShortcutsOpen(false)} />}
       {confirmUI}
     </div>

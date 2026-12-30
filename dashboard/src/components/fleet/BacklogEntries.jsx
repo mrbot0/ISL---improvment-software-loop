@@ -1,5 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useOpened } from '../../opened.js';
+import AlsoHere from '../AlsoHere.jsx';
+import { Thread } from '../Comments.jsx';
+import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
+import { useCommentCounts } from '../Said.jsx';
 import { Empty } from '../ui.jsx';
 import { useFilter } from '../../filters.js';
 import { t as tr } from '../../i18n.js';
@@ -36,6 +41,15 @@ export default function BacklogEntries({ features, areas = [], onUpdate, onUpdat
   const chosen = CAN_GO.includes(status) ? list.filter((f) => picked.has(f.id)) : [];
   const pick = (id) => setPicked((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; });
   const none = () => setPicked(new Set());
+
+  // `?entry=12`: one entry with what people wrote about it. Where the list was looking elsewhere, it goes there.
+  const [opened, setOpened] = useOpened('entry');
+  const wanted = opened && byId.get(Number(opened));
+  const said = useCommentCounts('backlog');
+  useEffect(() => {
+    if (!wanted || (!board && shown.includes(wanted))) return;
+    setBoard(false); setStatus(wanted.status); setArea(''); setQuery(''); setAll(true);
+  }, [wanted?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section className="card">
@@ -74,7 +88,7 @@ export default function BacklogEntries({ features, areas = [], onUpdate, onUpdat
               </label>
             </li>
           )}
-          {shown.map((f) => <Entry key={f.id} entry={f} whole={byId.get(f.parentId)} waits={waitsFor(f)} onUpdate={onUpdate} onDelete={onDelete} picked={picked.has(f.id)} onPick={CAN_GO.includes(status) ? () => pick(f.id) : null} />)}
+          {shown.map((f) => <Entry key={f.id} entry={f} whole={byId.get(f.parentId)} waits={waitsFor(f)} onUpdate={onUpdate} onDelete={onDelete} picked={picked.has(f.id)} onPick={CAN_GO.includes(status) ? () => pick(f.id) : null} said={said[f.id]} open={wanted === f} onOpen={(on) => setOpened(on ? f.id : null)} />)}
         </ul>
       )}
       {!board && (list.length > shown.length || (!narrowed && count(status) > list.length)) && (
@@ -87,7 +101,9 @@ export default function BacklogEntries({ features, areas = [], onUpdate, onUpdat
   );
 }
 
-function Entry({ entry: f, whole, waits, onUpdate, onDelete, picked, onPick }) {
+function Entry({ entry: f, whole, waits, onUpdate, onDelete, picked, onPick, said, open: reading, onOpen }) {
+  const row = useRef(null);
+  useEffect(() => { if (reading) row.current?.scrollIntoView?.({ block: 'nearest' }); }, [reading]);
   const [busy, setBusy] = useState(false);
   const change = async (fn) => {
     setBusy(true);
@@ -99,7 +115,7 @@ function Entry({ entry: f, whole, waits, onUpdate, onDelete, picked, onPick }) {
   const step = (by) => change(() => onUpdate(f.id, { priority: Math.min(100, Math.max(1, f.priority + by)) }));
 
   return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3">
+    <li ref={row} className={`flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 ${reading ? 'bg-ink-800/40' : ''}`}>
       {onPick && <input type="checkbox" className="mr-1 mt-0.5 h-4 w-4 shrink-0 accent-info" checked={picked} onChange={onPick} aria-label={tr('Choose {title}', { title: f.title })} />}
       <div className="min-w-0 flex-1 basis-52">
         <h4 className="break-words text-lead font-medium text-slate-200">{say(f.title)}</h4>
@@ -114,6 +130,7 @@ function Entry({ entry: f, whole, waits, onUpdate, onDelete, picked, onPick }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-ghost" aria-expanded={reading} onClick={() => onOpen(!reading)} aria-label={said ? tr('Comments on {title}: {n}', { title: f.title, n: said }) : tr('Comments on {title}', { title: f.title })} title={tr('Comments')}><Icon name="chat" />{said > 0 && <span className="tabular-nums">{said}</span>}</button>
         {open && (
           <span role="group" aria-label={tr('Priority of {title}', { title: f.title })} className="flex items-center rounded-lg border border-ink-700">
             <button type="button" className="px-2 py-1 text-slate-400 hover:text-white disabled:opacity-40" disabled={busy || f.priority <= 1} onClick={() => step(-10)} aria-label={tr('Lower the priority')} title={tr('Lower the priority')}><Icon name="minus" /></button>
@@ -128,6 +145,12 @@ function Entry({ entry: f, whole, waits, onUpdate, onDelete, picked, onPick }) {
         )}
         <button type="button" className="btn-ghost" disabled={busy} onClick={() => change(() => onDelete(f))} aria-label={tr('Delete: {title}', { title: f.title })} title={tr('Delete')}><Icon name="trash" /></button>
       </div>
+      {reading && (
+        <div className="basis-full space-y-3 border-t border-ink-800 pt-3">
+          <div className="flex items-center gap-3"><AlsoHere about={`backlog:${f.id}`} /><span className="ml-auto"><CopyLink to={`backlog?entry=${f.id}`} of={f.title} /></span></div>
+          <Thread about={`backlog:${f.id}`} />
+        </div>
+      )}
     </li>
   );
 }
