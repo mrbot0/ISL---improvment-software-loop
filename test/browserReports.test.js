@@ -35,7 +35,7 @@ test('the same thing that goes wrong again is counted, and so is how many people
   assert.equal(on, true);
   assert.equal(list.length, 1);
   const { id, version, firstAt, lastAt, ...r } = list[0];
-  assert.deepEqual(r, { ...broken, browsers: ['Chrome', 'Firefox'], people: 2, times: 3, slowestMs: 0 });
+  assert.deepEqual(r, { ...broken, detail: 'at Fleet (http://localhost/assets/Fleet.js:1:20)', browsers: ['Chrome', 'Firefox'], people: 2, times: 3, slowestMs: 0 });
   assert.ok(id && version && firstAt <= lastAt);
   // Who it was is nowhere: not by address, not by the number of the account.
   const kept = JSON.stringify(pdb.prepare('SELECT * FROM browser_reports').all());
@@ -55,6 +55,30 @@ test('what was written in the page does not come with it', async () => {
   for (const theirs of [key, 'ada@example.test', 'secret.js', 'who=ada', 'pay Bob']) assert.ok(!kept.includes(theirs), theirs);
   const answer = list.find((r) => r.kind === 'answer');
   assert.deepEqual([answer.what, answer.times, answer.slowestMs], ['/api/iterations/:id/diff', 2, 9100]);
+  await call('POST', '/api/admin/browser-reports/forget', { as: boss, body: { ids: list.map((r) => r.id) } });
+});
+
+test('the words of an error stay, and what it quotes does not, however it is quoted', async () => {
+  const quoting = [
+    'Unexpected token \'h\', "he said "how much", and pay Bob" is not valid JSON', 'Expected \',\' in JSON at position 4: pay Bob',
+    'Cannot parse "first line\npay Bob\nlast line" here', 'No such thing: \'pay "Bob" now\'', 'Left open: "pay Bob', 'In a template `pay Bob`',
+  ];
+  await tell(ada, ...quoting.map((what) => ({ kind: 'error', page: 'settings', what, detail: `Error: ${what}\nat the party I pay Bob\n    at read (http://localhost/assets/a.js:1:2)\n    at div\nread@http://localhost/assets/b.js:3:4` })));
+  await tell(ada, { kind: 'error', page: 'fleet', what: "Cannot read properties of undefined (reading 'name')" }, { kind: 'error', page: 'fleet', what: "Failed to execute 'removeChild' on 'Node': it is not a child" });
+  const { list } = await read();
+  assert.ok(!/Bob|how much|party/.test(JSON.stringify(list)), JSON.stringify(list));
+  const words = list.map((r) => r.what);
+  for (const kept of ["Cannot read properties of undefined (reading 'name')", "Failed to execute 'removeChild' on 'Node': it is not a child", 'What arrived was not the JSON that was expected']) assert.ok(words.includes(kept), words.join('\n'));
+  assert.equal(list.find((r) => /JSON/.test(r.what)).detail, 'at read (http://localhost/assets/a.js:1:2)\n    at div\nread@http://localhost/assets/b.js:3:4');
+  await call('POST', '/api/admin/browser-reports/forget', { as: boss, body: { ids: list.map((r) => r.id) } });
+});
+
+test('nothing that is sent is kept longer than it has to be', async () => {
+  const long = 'x'.repeat(30_000);
+  for (const r of [{ kind: 'error', what: `a ${long}`, detail: '    at step (http://localhost/assets/a.js:1:2)\n'.repeat(1000) }, { kind: 'answer', what: `/api/${long}/${long}` }, { kind: 'answer', what: long }, { kind: 'freeze', what: long, detail: long, ms: 1e12 }]) assert.equal((await tell(bob, { page: 'fleet', ...r }))[0], 200);
+  const { list } = await read();
+  assert.deepEqual(list.map((r) => r.kind).sort(), ['answer', 'error', 'freeze']);
+  for (const r of list) assert.ok(r.what.length <= 300 && r.detail.length <= 2000 && r.slowestMs <= 600_000, `${r.kind}: ${r.what.length}, ${r.detail.length}`);
   await call('POST', '/api/admin/browser-reports/forget', { as: boss, body: { ids: list.map((r) => r.id) } });
 });
 

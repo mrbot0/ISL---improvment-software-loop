@@ -40,17 +40,32 @@ const KINDS = ['error', 'opening', 'answer', 'freeze'];
 
 export const reportsWanted = () => getPlatformSetting(KEY, {})?.on !== false;
 
-/**
- * Without what may be somebody's: addresses of email, what was asked in an address, whatever looks like a key, and what is between
- * quotes, because an error about something that could not be read quotes a piece of it.
- */
-const clean = (text, most) => redactText(String(text ?? '').slice(0, most * 2)
+/** Without what may be somebody's: addresses of email, what was asked in an address, and whatever looks like a key. */
+const clean = (text, most) => redactText(text
   .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '…@…')
-  .replace(/"[^"\n]{8,}"/g, '"…"')
   .replace(/([a-z]+:\/\/[^\s?#)'"]*)[?#][^\s)'"]*/gi, '$1')).text.replace(/[^\P{C}\n]/gu, ' ').trim().slice(0, most);
 
+/**
+ * The words of an error, without what it quotes: one about something that could not be read quotes a piece of it, whatever it was. It is
+ * taken away from the first quote to the last, because there may be others inside. The names of the code stay, where the browser puts them.
+ */
+const NAME = /\b(reading|setting|property|access|execute|on|of) '([\w$]{1,40})'/g;
+const said = (text) => {
+  const words = String(text ?? '').slice(0, 2000);
+  if (/\bJSON\b/.test(words)) return 'What arrived was not the JSON that was expected';
+  return clean(words.replace(/[‹›]/g, ' ').replace(NAME, '$1 ‹$2›')
+    .replace(/(["'`“«])[^]*["'`”»]/, '$1…').replace(/["`“«][^]*$/, '…').replace(/[‹›]/g, "'"), 300);
+};
+
+/** Of where it happened only the steps, each with its file: the first lines are the words of the error again. */
+const STEP = /^\s*(?:at (?:[\w$.<>[\] ]{1,120} \(\S{1,300}:\d+:\d+\)|\S{1,300}:\d+:\d+|[\w$.]{1,80})|[\w$./<>*]{0,120}@\S{1,300}:\d+:\d+|https?:\/\/\S{1,300}:\d+)\s*$/;
+const steps = (text) => clean(String(text ?? '').slice(0, 8000).split('\n').filter((line) => STEP.test(line)).join('\n'), 2000);
+
 /** `/api/iterations/42/diff` and `/api/iterations/43/diff` are the same request. */
-const shapeOf = (address) => String(address).split(/[?#]/)[0].split('/').slice(0, 7).map((part) => (/^[a-z][a-z-]*$/.test(part) || !part ? part : ':id')).join('/');
+const shapeOf = (address) => {
+  const [where] = String(address ?? '').slice(0, 400).split(/[?#]/);
+  return where.startsWith('/api/') ? where.split('/').slice(0, 7).map((part) => (/^[a-z][a-z-]{0,39}$/.test(part) || !part ? part : ':id')).join('/') : '';
+};
 
 const BROWSERS = [['Edge', /\bEdg\//], ['Opera', /\bOPR\//], ['Firefox', /\bFirefox\//], ['Chrome', /\bChrome\//], ['Safari', /\bSafari\//]];
 const browserOf = (agent) => BROWSERS.find(([, sign]) => sign.test(agent ?? ''))?.[0] ?? 'another';
@@ -77,16 +92,17 @@ export function takeReports(list, { person, agent }) {
   const now = Date.now();
   for (const r of (Array.isArray(list) ? list : []).slice(0, AT_ONCE)) {
     if (!r || !KINDS.includes(r.kind) || !/^[a-z][a-z-]{0,39}$/.test(String(r.page))) continue;
-    const what = r.kind === 'error' ? clean(r.what, 300) : r.kind === 'answer' ? shapeOf(r.what) : '';
+    const what = r.kind === 'error' ? said(r.what) : r.kind === 'answer' ? shapeOf(r.what) : '';
     if (!what && (r.kind === 'error' || r.kind === 'answer')) continue;
     if (!roomFor(person, now)) break;
+    const detail = r.kind === 'error' ? steps(r.detail) : '';
     const ms = Math.min(Math.max(Math.round(Number(r.ms)) || 0, 0), 600_000);
     const id = crypto.createHash('sha256').update([r.kind, r.page, what].join('\n')).digest('hex').slice(0, 16);
     const was = pdb.prepare('SELECT * FROM browser_reports WHERE id = ?').get(id);
     const browsers = JSON.stringify(first(JSON.parse(was?.browsers ?? '[]'), browserOf(agent), BROWSERS.length + 1));
     const people = JSON.stringify(first(JSON.parse(was?.people ?? '[]'), markOf(person), PEOPLE));
-    if (was) pdb.prepare('UPDATE browser_reports SET times = times + 1, detail = ?, version = ?, browsers = ?, people = ?, slowest_ms = ?, last_at = ? WHERE id = ?').run(clean(r.detail, 2000) || was.detail, VERSION, browsers, people, Math.max(was.slowest_ms, ms), now, id);
-    else pdb.prepare('INSERT INTO browser_reports (id, kind, page, what, detail, version, browsers, people, times, slowest_ms, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)').run(id, r.kind, r.page, what, clean(r.detail, 2000), VERSION, browsers, people, ms, now, now);
+    if (was) pdb.prepare('UPDATE browser_reports SET times = times + 1, detail = ?, version = ?, browsers = ?, people = ?, slowest_ms = ?, last_at = ? WHERE id = ?').run(detail || was.detail, VERSION, browsers, people, Math.max(was.slowest_ms, ms), now, id);
+    else pdb.prepare('INSERT INTO browser_reports (id, kind, page, what, detail, version, browsers, people, times, slowest_ms, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)').run(id, r.kind, r.page, what, detail, VERSION, browsers, people, ms, now, now);
   }
   pdb.prepare('DELETE FROM browser_reports WHERE last_at < ? OR id NOT IN (SELECT id FROM browser_reports ORDER BY last_at DESC LIMIT ?)').run(now - KEPT, MOST);
   return { on: true };
