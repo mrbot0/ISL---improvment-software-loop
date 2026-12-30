@@ -15,6 +15,8 @@ export const NEWS = [
       text: 'What is wrong in a form is written under its field. When the fault is of ISL there is a code: who looks after ISL finds it in the log.' },
     { to: 'settings?show=look', name: 'Dates and hours of where you are',
       text: 'Choose your time zone. Hold the pointer on “3 h ago” for the exact moment.' },
+    { name: 'The same letters on every computer',
+      text: 'The pages look the same on Windows, Mac and Linux. The letters come from ISL, so it works without a network too.' },
     { to: 'system', right: 'audit.view', name: 'What goes wrong for the others',
       text: 'Pages that broke or were slow in the browser of a colleague are now in Status, without who it was.' },
   ] },

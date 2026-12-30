@@ -2038,6 +2038,11 @@ half of a wide screen. *See how it comes out* shows it full size before saving. 
 an account, so there should be nothing private in it. Each picture is kept in a setting of its own and answered from an address of its own
 (`/api/look/logo`, `/api/look/logo-dark`, `/api/look/sign-in`).
 
+**The letters.** They are the same on every computer: Inter, in two files of `dashboard/src/fonts` that ISL sends by itself, so no other
+site knows who opens a page, and it works without a network. The first (49 KB) holds every weight and is asked for together with the page; the second
+(80 KB) is only fetched by a page that has letters the first does not, as in *Łucja*. Code keeps the letters of the computer, and so do the few
+symbols that are in neither file, such as an arrow to the right. The licence of Inter goes with it, at `/licences/inter.txt`.
+
 **Which ISL this is.** Who has more than one gives each a label (*Production*, *Test*) with a colour, in the same page. It stands beside the
 place where one is, on every page and on the one to sign in. `ISL_ENVIRONMENT=Test` says it on the computer instead, and wins: a copy
 of the production database, opened to try something, must not go on calling itself production.
@@ -2758,6 +2763,7 @@ dashboard/src/
   components/    shared pieces · shell/ (menu, top bar) · one folder for each area
   team.js        which project this page is showing
   index.css      the look: two themes, high contrast, the palette for who does not tell green from red
+  fonts/         the letters, the same on every computer
 dashboard/tailwind.config.js   the few names views may use: seven sizes, four status colours and the greys, eight colours
                           for categories. design-system.test.js refuses anything else, and measures every contrast
 dashboard/catalog/        every shared component in every state, on one page

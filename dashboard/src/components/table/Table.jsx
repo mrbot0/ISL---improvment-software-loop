@@ -260,7 +260,7 @@ export default function Table({ id, name, rows = [], columns: all, rowKey = (r, 
                     className={`group ${c.num ? 'num' : ''} ${stillClass(box + i)}`} style={{ ...still(box + i), ...(widthOf(c.key) && { width: widthOf(c.key) }) }}>
                     {orderly ? (
                       <button type="button" onClick={() => turn(c.key)} className={`inline-flex max-w-full items-center gap-1 rounded hover:text-slate-200 ${c.num ? 'flex-row-reverse' : ''} ${dir ? 'text-slate-200' : ''}`}>
-                        <span className="truncate">{c.label}</span>
+                        <span className={widthOf(c.key) ? 'truncate' : c.num ? 'text-right' : 'text-left'}>{c.label}</span>
                         <span className={dir ? '' : 'invisible'}><Icon name={dir === 'desc' ? 'down' : 'up'} /></span>
                       </button>
                     ) : c.hideLabel ? <span className="sr-only">{c.label}</span> : c.label}

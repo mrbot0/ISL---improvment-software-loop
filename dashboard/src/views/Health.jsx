@@ -63,7 +63,7 @@ function Score({ h, period }) {
   return (
     <div className="grid gap-4 md:grid-cols-[220px_1fr]">
       <section className="card-main flex flex-col justify-center p-4 text-center" aria-label={tr('Health score')}>
-        <div className={`font-display text-display leading-none tabular-nums ${TONE_TEXT[tone(score)]}`}>{score ?? '—'}</div>
+        <div className={`text-display font-semibold leading-none tabular-nums ${TONE_TEXT[tone(score)]}`}>{score ?? '—'}</div>
         <div className="mt-1 text-body text-slate-500">{!past ? tr('out of 100') : score == null ? tr('not measured in this period') : tr('out of 100, on {date}', { date: day(trend.at(-1).ts) })}</div>
         {(trend.length > 0 || !past) && <p className="mt-3 text-body text-slate-400">{trendSentence(h.delta, since)}</p>}
       </section>

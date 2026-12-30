@@ -25,9 +25,8 @@ export default {
         note: '0.75rem', body: '0.8125rem', lead: '0.875rem', head: '1rem', title: '1.25rem', figure: '1.5rem', display: '1.875rem',
       },
       fontFamily: {
-        // Only what the computer already has: the page asks nobody for a font, and works without a network.
-        display: ['"Bahnschrift Condensed"', 'Bahnschrift', '"Avenir Next Condensed"', '"Roboto Condensed"', '"Arial Narrow"', 'system-ui', 'sans-serif'],
-        sans: ['system-ui', '-apple-system', '"Segoe UI"', 'Roboto', '"Noto Sans"', 'sans-serif'],
+        // The files are in src/fonts, and index.css names them. What follows is for a symbol they do not have, and for the moment before they arrive.
+        sans: ['Inter', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', '"Noto Sans"', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {

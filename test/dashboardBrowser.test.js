@@ -173,6 +173,31 @@ test('the Italian of a page arrives with the page, and before signing in only wh
   await page.close();
 });
 
+test('the letters are the same on every computer: ISL sends them, and only those a page needs', { skip }, async () => {
+  const page = await visitor();
+  const letters = () => page.evaluate(async () => {
+    await document.fonts.ready;
+    return { files: performance.getEntriesByType('resource').map((r) => r.name).filter((f) => /\.woff2?$/.test(f)).sort(), ready: [...document.fonts].filter((f) => f.status === 'loaded').length };
+  });
+  const usual = await letters();
+  assert.equal(usual.ready, 1);
+  assert.match(usual.files.join(), new RegExp(`^${server.base}/assets/inter-latin-[\\w-]+\\.woff2$`), 'once, although the page asks for it before the styles do');
+  const others = await page.evaluate(() => [...new Set([...document.querySelectorAll('body, body *')].map((e) => getComputedStyle(e).fontFamily))].filter((f) => !/^(Inter|ui-monospace),/.test(f)));
+  assert.deepEqual(others, []);
+  // The name of a colleague in Warsaw brings the other file.
+  await page.evaluate(() => { document.querySelector('main').append('Łucja Żółć'); });
+  await page.until(() => [...document.fonts].every((f) => f.status === 'loaded'));
+  const { files } = await letters();
+  assert.equal(files.length, 2);
+  for (const file of files) {
+    const r = await fetch(file);
+    assert.deepEqual([r.status, r.headers.get('content-type'), /immutable/.test(r.headers.get('cache-control'))], [200, 'font/woff2', true]);
+  }
+  assert.match(await (await fetch(`${server.base}/licences/inter.txt`)).text(), /Inter Project Authors[^]*SIL OPEN FONT LICENSE Version 1\.1/);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('what breaks in the page of one person is read by who looks after ISL', { skip }, async () => {
   const theirs = await visitor({ role: 'user', inProject: 'viewer' });
   await theirs.evaluate(() => { location.hash = '#/backlog?q=their-own-words'; setTimeout(() => { throw new Error('This broke by itself'); }, 0); });

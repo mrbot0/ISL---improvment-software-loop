@@ -778,3 +778,6 @@ without that clause anyone could offer it as a closed service and give nothing b
 
     You should have received a copy of the GNU Affero General Public License along with this
     program. If not, see <https://www.gnu.org/licenses/>.
+
+The dashboard is written in [Inter](https://github.com/rsms/inter), copyright The Inter Project Authors, under the SIL Open
+Font License 1.1: its text is in [dashboard/public/licences/inter.txt](dashboard/public/licences/inter.txt).

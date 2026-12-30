@@ -27,7 +27,7 @@ export function BarChart({ rows = [], label, max, format = shown, className = ''
     <div role="img" aria-label={sentences(label, ...rows.map(said))} className={tall ? 'flex flex-1 flex-col justify-around gap-2' : 'space-y-2'}>
       {rows.map((r) => (
         <div key={r.label} className="flex items-center gap-2 text-body">
-          <span className="w-28 shrink-0 truncate text-slate-400 sm:w-40" title={r.label}>{r.label}</span>
+          <span className="w-28 shrink-0 truncate text-slate-400 sm:w-44" title={r.label}>{r.label}</span>
           <div className="relative h-4 min-w-0 flex-1 overflow-hidden rounded bg-ink-800">
             <div
               className="absolute inset-y-0 left-0 rounded"
