@@ -75,7 +75,7 @@ export function LogoMark({ size = 28, tone = 'brand', className = '', animated =
 
 const WORDMARK = ['IS', 'L']; // the last letter is red
 
-/** The full lockup: mark + wordmark, in the brand's display face. */
+/** The full lockup: mark + wordmark. */
 export function Logo({ size = 28, subtitle = 'Improvement Loop', className = '', animated = false }) {
   const { name, logo, logoDark } = useCompanyLook();
   // A logo that has no name beside it says it by itself: many have it drawn in.
@@ -85,9 +85,9 @@ export function Logo({ size = 28, subtitle = 'Improvement Loop', className = '',
       <LogoMark size={size} animated={animated} wide />
       <div className="min-w-0 leading-none">
         {name
-          ? <div className="truncate pb-0.5 font-display text-[17px] text-white" title={name}>{name}</div>
+          ? <div className="truncate pb-0.5 text-[17px] font-semibold tracking-tight text-white" title={name}>{name}</div>
           : (
-            <div role="img" aria-label="ISL" className="font-display text-[19px] tracking-[0.12em] text-white">
+            <div role="img" aria-label="ISL" className="text-[19px] font-bold tracking-[0.12em] text-white">
               {WORDMARK[0]}<span className="text-brand">{WORDMARK[1]}</span>
             </div>
           )}

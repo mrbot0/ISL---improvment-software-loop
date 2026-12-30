@@ -490,6 +490,10 @@ export default {
     'Date e ore di dove sei',
   'Choose your time zone. Hold the pointer on “3 h ago” for the exact moment.':
     'Scegli il tuo fuso orario. Tieni il puntatore su «3 h fa» per il momento esatto.',
+  'The same letters on every computer':
+    'Le stesse lettere su ogni computer',
+  'The pages look the same on Windows, Mac and Linux. The letters come from ISL, so it works without a network too.':
+    'Le pagine sono uguali su Windows, Mac e Linux. Le lettere arrivano da ISL, quindi funziona anche senza rete.',
   'What goes wrong for the others':
     'Che cosa va storto agli altri',
   'Pages that broke or were slow in the browser of a colleague are now in Status, without who it was.':

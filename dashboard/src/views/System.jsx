@@ -185,7 +185,7 @@ const Block = ({ title, icon, ok, state, action, children }) => (
 
 const Fact = ({ label, value }) => (value == null || value === '' ? null : (
   <div className="flex items-baseline justify-between gap-4 text-body">
-    <span className="min-w-0 truncate text-slate-500">{label}</span>
+    <span className="min-w-0 text-slate-500">{label}</span>
     <span className="min-w-0 truncate text-right tabular-nums text-slate-300" title={String(value)}>{value}</span>
   </div>
 ));

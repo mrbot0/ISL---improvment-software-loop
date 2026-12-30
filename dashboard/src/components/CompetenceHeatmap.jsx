@@ -64,10 +64,10 @@ export default function CompetenceHeatmap({ network, nameOf = (id) => id }) {
         <table className="w-full min-w-[520px] table-fixed border-separate border-spacing-0.5 text-note">
           <thead>
             <tr>
-              <th scope="col" className="w-28 text-left font-normal text-slate-500">{tr('Agent')}</th>
+              <th scope="col" className="w-28 text-left font-normal text-slate-500 lg:w-52">{tr('Agent')}</th>
               {areas.map((a) => (
                 <th key={a} scope="col" className="px-1 pb-1 text-left font-normal text-slate-500">
-                  <span className="block max-w-[70px] truncate" title={a}>{a}</span>
+                  <span className="block truncate" title={a}>{a}</span>
                 </th>
               ))}
               <th scope="col" className="w-20 text-right font-normal text-slate-500">{tr('Everywhere')}</th>
@@ -76,7 +76,7 @@ export default function CompetenceHeatmap({ network, nameOf = (id) => id }) {
           <tbody>
             {agents.map((row) => (
               <tr key={row.agent}>
-                <th scope="row" className="max-w-[9rem] truncate pr-2 text-left font-normal text-slate-300" title={nameOf(row.agent)}>{nameOf(row.agent)}</th>
+                <th scope="row" className="truncate pr-2 text-left font-normal text-slate-300" title={nameOf(row.agent)}>{nameOf(row.agent)}</th>
                 {areas.map((area) => {
                   const c = byPair.get(`${row.agent}:${area}`);
                   const st = cellStyle(c);
