@@ -22,7 +22,7 @@
     "test:all": "node --test \"test/*.test.js\" && npm --prefix dashboard test -- --run",
     "pdf": "node tools/pdf/build.mjs",
     "check:routes": "node tools/routeCheck.mjs",
-    "check:look": "node tools/catalog.mjs"
+    "check:look": "node tools/look.mjs"
   },
   "dependencies": {
     "diff": "^7.0.0",

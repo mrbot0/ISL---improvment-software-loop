@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { WORDS } from './wordFiles.js';
 
 /**
  * Minimal internationalisation (ISL_Frontend §9). A dictionary + a `t(key)` lookup, a
@@ -7,29 +8,59 @@ import { useEffect, useState } from 'react';
  * missing translation degrades gracefully instead of blanking the UI.
  */
 /**
- * English text is its own key, so English needs no table. Another language is a file of its own, downloaded when it is
- * chosen. The old dotted keys stay for the few places that still use them.
+ * English text is its own key, so English needs no table. Another language is downloaded when it is chosen, a piece at a time:
+ * the words of a page arrive with the page. The old dotted keys stay for the few places that still use them.
  */
 const DICT = {
   en: { 'resource.failed': 'Could not load this', 'resource.retry': 'try again', 'lang.name': 'English' },
 };
 const SERVER = {}; // what the server says, by language
-const FILES = { it: () => import('./italian.js') };
+const asked = new Set(['common']); // what the interface has drawn so far, in whatever language
+const here = {}; // the pieces of each language that are in place, or `true` when it is whole
 
-/** Puts the words of a language in place. The tests do it by hand, so that they never wait. */
+/** Puts all the words of a language in place. The tests do it by hand, so that they never wait. */
 export function provide(locale, { pages, server }) {
   DICT[locale] = pages;
   SERVER[locale] = server;
+  here[locale] = true;
 }
-const fetching = {};
-function fetchWords(locale) {
-  if (DICT[locale]) return Promise.resolve();
-  fetching[locale] ??= (FILES[locale] ?? (() => fromServer(locale)))().then((m) => provide(locale, m.default)).finally(() => { delete fetching[locale]; });
-  return fetching[locale];
+const piecesOf = (locale) => WORDS[locale] ?? { common: () => fromServer(locale) };
+const missing = (locale) => (locale === 'en' || here[locale] === true ? [] : [...asked].filter((piece) => piecesOf(locale)[piece] && !here[locale]?.has(piece)));
+
+const fetching = new Map();
+function fetchPiece(locale, piece) {
+  const which = `${locale} ${piece}`;
+  if (!fetching.has(which)) {
+    fetching.set(which, piecesOf(locale)[piece]().then(({ default: { pages, server } }) => {
+      if (here[locale] === true) return;
+      // The words of the server are a new table each time: who has looked something up in the old one has to look again.
+      if (pages) DICT[locale] = { ...DICT[locale], ...pages };
+      if (server) SERVER[locale] = { ...SERVER[locale], ...server };
+      (here[locale] ??= new Set()).add(piece);
+    }).finally(() => fetching.delete(which)));
+  }
+  return fetching.get(which);
+}
+const fetchWords = (locale) => Promise.all(missing(locale).map((piece) => fetchPiece(locale, piece)));
+
+/**
+ * The words of a part of the interface that is being opened, and with the first one what the server says. The build writes
+ * this beside each piece that arrives later, so that it is not drawn before its words are here.
+ */
+export function wordsOf(piece) {
+  asked.add(piece);
+  return Promise.all([serverSays(), fetchWords(_locale)]);
+}
+/** What the server says. Something is drawn already, and may have shown a sentence of the server as it came: it is drawn again. */
+export function serverSays() {
+  asked.add('server');
+  const locale = _locale;
+  if (!missing(locale).includes('server')) return Promise.resolve();
+  return fetchPiece(locale, 'server').then(() => { if (locale === _locale) _listeners.forEach((fn) => fn(locale, true)); });
 }
 
 /** The ones that come with ISL. An administrator can add others: those are asked of the server, and may not be there any more. */
-export const LOCALES = ['en', ...Object.keys(FILES)];
+export const LOCALES = ['en', ...Object.keys(WORDS)];
 const possible = (locale) => LOCALES.includes(locale) || /^[a-z]{2}$/.test(locale || '');
 const fromServer = (locale) => fetch(`/api/languages/${locale}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('no such language')))).then((words) => ({ default: words }));
 
@@ -68,8 +99,8 @@ let wanted = null; // the last language asked for: the one that arrives late doe
 export function setLocale(locale) {
   if (!possible(locale)) return;
   wanted = locale;
-  if (DICT[locale]) use(locale);
-  else fetchWords(locale).then(() => { if (wanted === locale) use(locale); }, () => { /* no answer from the server: the language stays the one it was */ });
+  if (!missing(locale).length) use(locale);
+  else fetchWords(locale).then(() => { if (wanted === locale) setLocale(locale); }, () => { /* no answer from the server: the language stays the one it was */ });
 }
 
 /** The words of a language that is being written, again. */

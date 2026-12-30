@@ -24,6 +24,8 @@ const RULES = [
   [/^\/api\/(boards|team-views)(\/|$)/, SELF],
   // Asking for a role is for who has not got it, and who answers is asked for the right to give that one.
   [/^\/api\/access-requests(\/|$)/, SELF],
+  // A page that broke says so whoever was looking at it.
+  [/^\/api\/browser-reports$/, SELF],
   // Whoever sees the project can say something about it, and put off what waits for them.
   [/^\/api\/(comments(\/[^/]+)?|inbox\/later)$/, 'project.read'],
   [/^\/api\/inbox\/give$/, 'project.read'], // the route asks for more, by what is given
@@ -226,7 +228,7 @@ export function eventFor(user, event) {
 const allowedOrigins = () => new Set(String(process.env.ISL_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
 /** What is not about a project: the account, the people, the projects themselves, the models of this computer, and stopping. */
-const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|preferences|boards|team-views|notifications\/devices|projects|languages|look|company-notices)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
+const NOT_ABOUT_A_PROJECT = /^\/api\/(?:(?:auth|admin|browser-reports|preferences|boards|team-views|notifications\/devices|projects|languages|look|company-notices)(?:\/|$)|control\/(?:shutdown|stop|cancel)$|models\/(?:detect|test|pull(?:\/cancel)?)$)/;
 
 /** The page says which project it was showing. If another one was opened meanwhile, the click was not about this one. */
 export function rejectOtherProject(req, res, next) {

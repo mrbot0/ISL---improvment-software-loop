@@ -729,6 +729,7 @@ without anything failing**:
   invent, because those tests used to stay green over pages that read fields nobody sent
 - `dashboardBrowser.test.js` — opens every page in a real browser, wide and on a phone, in both themes and languages. It is
   skipped where there is no browser
+- `lookOfPages.test.js` — that comparing the pages of two versions finds the one that changed and the one that broke, and nothing else
 - `accessPolicy.test.js` — that every route has a line saying who may use it
 - `pluginAgents.test.js` — that an agent brought in from a plugin gets only the tools of its role, and that nothing outside
   its folder is read

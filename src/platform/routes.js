@@ -30,6 +30,7 @@ import { mountDeviceRoutes } from './routes/deviceRoutes.js';
 import { mountEditorRoutes } from './routes/editorRoutes.js';
 import { mountSecretRoutes } from './routes/secretRoutes.js';
 import { mountMachineRoutes } from './routes/machineRoutes.js';
+import { mountBrowserReportRoutes } from './routes/browserReportRoutes.js';
 import { mountLookRoutes } from './routes/lookRoutes.js';
 import { mountCompanyRoutes } from './routes/companyRoutes.js';
 import { mountCompanyRulesRoutes } from './routes/companyRulesRoutes.js';
@@ -66,6 +67,7 @@ export function mountPlatformRoutes(app, ctx = {}) {
   mountCompanyRoutes(app, { wrap });
   mountDataRoutes(app, { wrap, controller, restart });
   mountDeviceRoutes(app, { wrap });
+  mountBrowserReportRoutes(app, { wrap });
   mountLookRoutes(app, { wrap });
   mountEditorRoutes(app, { wrap });
   mountSecretRoutes(app, { wrap });

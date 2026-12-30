@@ -428,6 +428,10 @@ export default {
     'Devo ammettere solo le esecuzioni isolate?',
   'Yes, if you do not trust the code being improved: its tests run with your permissions otherwise.':
     'Sì, se non ti fidi del codice da migliorare: altrimenti i suoi test girano con i tuoi permessi.',
+  'A colleague says that ISL is slow. Where do I look?':
+    'Un collega dice che ISL è lento. Dove guardo?',
+  'Under “In the browsers of who uses ISL”: which page, how long and how many people. If the same address is also in “Speed of the server”, it is the server.':
+    'Sotto «Nei browser di chi usa ISL»: quale pagina, per quanto e quante persone. Se lo stesso indirizzo è anche in «Velocità del server», è il server.',
   'What do I do with a suggestion?':
     'Che cosa faccio con un suggerimento?',
   'Read it and apply it, or not. Afterwards the page says whether it helped, and you can put it back as it was.':
@@ -486,6 +490,10 @@ export default {
     'Date e ore di dove sei',
   'Choose your time zone. Hold the pointer on “3 h ago” for the exact moment.':
     'Scegli il tuo fuso orario. Tieni il puntatore su «3 h fa» per il momento esatto.',
+  'What goes wrong for the others':
+    'Che cosa va storto agli altri',
+  'Pages that broke or were slow in the browser of a colleague are now in Status, without who it was.':
+    'Le pagine che si sono rotte o sono state lente nel browser di un collega ora sono in Stato, senza dire chi era.',
   'Together, and without losing anything':
     'Insieme, e senza perdere niente',
   'Dashboards of your own':

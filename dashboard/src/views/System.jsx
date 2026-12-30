@@ -11,6 +11,7 @@ import { getLocale, t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 import { hasRight } from '../rights.js';
 import Edits from '../components/Edits.jsx';
+import BrowserReports from '../components/ship/BrowserReports.jsx';
 
 /** Seconds as the two largest units: "3d 4h" says more than 273600. */
 export function duration(sec) {
@@ -80,6 +81,7 @@ export default function System({ user, wsStatus, toast, onNavigate }) {
               </div>
               <Isolation status={h.isolation} toast={toast} />
               {seesServer && <SlowRequests />}
+              {seesServer && <BrowserReports mayChange={hasRight(user, 'platform.settings')} toast={toast} />}
             </>
           );
         }}

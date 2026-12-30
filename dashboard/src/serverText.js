@@ -15,11 +15,13 @@ function wordsNow() {
 
 /** The same few texts are drawn again at every event: looking each one up once is enough. */
 const said = new Map();
+let from = null; // the words they were looked up in: more may have arrived
 const MANY = 500, LONG = 2000;
 
 export function say(text) {
   const locale = getLocale(), dict = wordsNow();
   if (!dict || typeof text !== 'string' || !text || text.length > LONG) return text;
+  if (dict !== from) { said.clear(); from = dict; }
   const key = `${locale}:${text}`;
   if (!said.has(key)) {
     if (said.size >= MANY) said.clear();

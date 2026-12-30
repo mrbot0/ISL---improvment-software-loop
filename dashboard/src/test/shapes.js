@@ -33,6 +33,12 @@ export const API_SHAPES = {
   ],
   modelPulls: { roles: ['plan', 'implement', 'review'], active: [], recent: [], assignment: { default: '', chat: '', embed: '', roles: { implement: 'qwen3.6' } }, top: { total: 1, rule: 'largest first', models: [{ id: 'qwen3.6', rank: 1, paramsB: 8, sizeGB: 5, why: 'installed' }] } },
   slowRequests: { since: now, answered: 1200, slow: 3, slowMs: 1000, longestStallMs: 240, routes: [{ method: 'GET', route: '/api/state', times: 3, slowestMs: 2400, lastAt: now, averageMs: 1600 }] },
+  wantReports: {},
+  forgetReports: {},
+  browserReports: { on: true, days: 30, list: [
+    { id: 'a1', kind: 'error', page: 'fleet', what: 'Cannot read properties of undefined', detail: 'TypeError: Cannot read properties of undefined\n    at Fleet (/assets/Fleet.js:1:20)', version: '2.0.0', browsers: ['Chrome'], people: 2, times: 5, slowestMs: 0, firstAt: now, lastAt: now },
+    { id: 'b2', kind: 'answer', page: 'deploy', what: '/api/deploy/plan', detail: '', version: '2.0.0', browsers: ['Edge', 'Firefox'], people: 1, times: 3, slowestMs: 9200, firstAt: now, lastAt: now },
+  ] },
   adminSystem: { version: '2.0.0', node: 'v24.0.0', uptimeSec: 93784, memoryMB: 180, activeSessions: 1, users: 2, projects: 1 },
   toolchain: { detected: [{ dir: '.', test: { id: 'node-test', cmd: 'node --test' }, build: null, lint: { id: 'eslint' } }], supported: {}, counts: {} },
   modelAssignments: {

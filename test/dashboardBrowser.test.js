@@ -126,6 +126,77 @@ test('every page can be read and used on a wide screen and on a phone', { skip }
   assert.deepEqual(notSent(unsent), [], 'the pages read what the server does not send: a field that changed its name on one side only?');
 });
 
+/** In the page: sentences still in English although there is an Italian for them. `said` is what the pages say, English and Italian. */
+function leftInEnglish(said) {
+  const theirs = new Set(Object.values(said));
+  const words = [...document.querySelectorAll('body *')].flatMap((e) => [
+    ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()), e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('placeholder'),
+  ]);
+  return [...new Set(words)].filter((w) => w && Object.hasOwn(said, w) && said[w] !== w && !theirs.has(w));
+}
+
+test('the Italian of a page arrives with the page, and before signing in only what is needed there', { skip }, async () => {
+  const { default: { pages: said } } = await import('../dashboard/src/italian.js');
+  // What has a name of its own keeps it: the managers, the sheets of the handbook, the agents of this project, the one who looks after it.
+  const [{ briefs }, { pages: sheets }] = await Promise.all([asAdmin('GET', '/api/managers'), asAdmin('GET', '/api/handbook')]);
+  const names = new Set([...briefs.map((b) => b.name), ...sheets.map((s) => s.title), 'quality', 'security', 'tests', 'models', 'Administrator']);
+  const wrong = [];
+  // Each page opened by itself, from nothing: the words of another one could hide what is missing.
+  await Promise.all([0, 1, 2, 3].map(async (n) => {
+    const page = await visitor({ language: 'it' });
+    for (const tab of TABS.filter((_, i) => i % 4 === n)) {
+      await page.goto(`${server.base}/?${tab}#/${tab}`);
+      await page.until(() => document.querySelector('main')?.innerText.trim() && !document.querySelector('main .skeleton'), { ms: 15_000 }).catch(() => wrong.push(`${tab}: it goes on loading`));
+      await page.settle(3000);
+      wrong.push(...(await page.evaluate(leftInEnglish, said)).filter((w) => !names.has(w)).map((w) => `${tab}: ${w}`));
+    }
+    await page.close();
+  }));
+  assert.deepEqual(wrong.sort(), []);
+
+  const page = await browser.page({ allow: (u) => u.host === new URL(server.base).host });
+  await page.goto(`${server.base}/api/health`);
+  await page.evaluate(() => localStorage.setItem('isl.locale', 'it'));
+  await page.goto(`${server.base}/`);
+  await page.until(() => !!document.querySelector('form'));
+  await page.settle(3000);
+  const { words, files } = await page.evaluate(() => ({ words: document.body.innerText, files: performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((f) => f.endsWith('.js')) }));
+  assert.match(words, /Accedi/);
+  assert.equal(files.length, 2, `the program and the words that are always there, and not ${files}`);
+  // A wrong password brings what the server says, in Italian too.
+  await page.type('nobody@example.test');
+  await page.key('Tab');
+  await page.type('not the password');
+  await page.key('Enter');
+  await page.until(() => document.body.innerText.includes('Email o password sbagliate'));
+  assert.deepEqual(page.errors.filter((e) => !/401/.test(e)), []);
+  await page.close();
+});
+
+test('what breaks in the page of one person is read by who looks after ISL', { skip }, async () => {
+  const theirs = await visitor({ role: 'user', inProject: 'viewer' });
+  await theirs.evaluate(() => { location.hash = '#/backlog?q=their-own-words'; setTimeout(() => { throw new Error('This broke by itself'); }, 0); });
+  await theirs.until(() => location.hash.startsWith('#/backlog'));
+  // What had not been said yet is said while the page is left.
+  await theirs.evaluate(async () => { await new Promise((r) => { setTimeout(r, 200); }); Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await theirs.settle(3000);
+  const { who } = theirs;
+  await theirs.close();
+
+  const page = await visitor({ language: 'it' });
+  await page.goto(`${server.base}/#/system`);
+  await page.until(() => document.body.innerText.includes('This broke by itself'));
+  const shown = await page.evaluate(() => [...document.querySelectorAll('section')].find((s) => s.innerText.includes('Nei browser di chi usa ISL')).innerText);
+  assert.match(shown, /Si è rotto qualcosa/);
+  const { list } = await asAdmin('GET', '/api/admin/browser-reports');
+  const broken = list.find((r) => r.what.includes('This broke by itself'));
+  assert.deepEqual([broken.page, broken.times, broken.people], ['backlog', 1, 1]);
+  assert.ok(!JSON.stringify(list).includes(who.email) && !JSON.stringify(list).includes('their-own-words'));
+  await asAdmin('POST', '/api/admin/browser-reports/forget', { ids: [broken.id] });
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('a field that the server no longer sends is noticed, and one it sends is not', { skip }, async () => {
   const page = await visitor();
   await page.evaluate(async () => { const { list } = await (await fetch('/api/projects')).json(); return [list[0].name, list[0].oldName, list.map((p) => p.id)]; });
