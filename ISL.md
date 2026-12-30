@@ -2310,7 +2310,7 @@ told only to who can open it. Whoever has just arrived is not told: to them ever
 **What goes wrong in the browser** — an error nobody caught, a page that took more than four seconds to open, an answer that kept somebody
 waiting as long, a page that stood still: the pages say it by themselves (`browserReports.js`), together, every ten seconds and when they are
 left. *Status* shows them to who looks after ISL, with how many times and to how many people. What was written on the page is not
-sent; the words of an error can quote a piece of it, so what is between quotes is taken out, with keys, addresses of email and whatever follows
+sent; the words of an error can quote a piece of it, so nothing is kept from the first quote on, nor keys, addresses of email and whatever follows
 the `?` of an address. In place of who it was there is a mark, made with a key of this ISL, only to count people. They are kept for 30 days, and can be turned off.
 
 **`OnboardingTour`** — **checks reality instead of tracking progress**: each step asks the API whether

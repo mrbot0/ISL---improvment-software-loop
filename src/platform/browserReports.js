@@ -46,15 +46,19 @@ const clean = (text, most) => redactText(text
   .replace(/([a-z]+:\/\/[^\s?#)'"]*)[?#][^\s)'"]*/gi, '$1')).text.replace(/[^\P{C}\n]/gu, ' ').trim().slice(0, most);
 
 /**
- * The words of an error, without what it quotes: one about something that could not be read quotes a piece of it, whatever it was. It is
- * taken away from the first quote to the last, because there may be others inside. The names of the code stay, where the browser puts them.
+ * The words of an error, without what they are about: an error quotes a piece of what it was reading, whatever it was. From the first
+ * quote on nothing is kept, because where a quote ends cannot be known: there may be others inside, and long ones are cut. The names of the
+ * code stay, where the browser puts them, and an apostrophe is not a quote. A few sentences say the value without any quote.
  */
-const NAME = /\b(reading|setting|property|access|execute|on|of) '([\w$]{1,40})'/g;
+const NAME = /\b(reading|setting|property|access|execute|construct|on|of) '([\w$]{1,40})'/g;
+const BARE = [
+  [/\bJSON\b/, 'What arrived was not the JSON that was expected'], [/invalid regular expression/i, 'Invalid regular expression'],
+  [/cannot convert\b/i, 'Cannot convert a value'], [/failed to parse url/i, 'Not an address'],
+];
 const said = (text) => {
   const words = String(text ?? '').slice(0, 2000);
-  if (/\bJSON\b/.test(words)) return 'What arrived was not the JSON that was expected';
-  return clean(words.replace(/[‹›]/g, ' ').replace(NAME, '$1 ‹$2›')
-    .replace(/(["'`“«])[^]*["'`”»]/, '$1…').replace(/["`“«][^]*$/, '…').replace(/[‹›]/g, "'"), 300);
+  return BARE.find(([sign]) => sign.test(words))?.[1]
+    ?? clean(words.replace(/[‹›]/g, ' ').replace(NAME, '$1 ‹$2›').replace(/(["`“„«]|(?<!\w)['‘])[^]*$/, '…').replace(/[‹›]/g, "'"), 300);
 };
 
 /** Of where it happened only the steps, each with its file: the first lines are the words of the error again. */

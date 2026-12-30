@@ -62,13 +62,15 @@ test('the words of an error stay, and what it quotes does not, however it is quo
   const quoting = [
     'Unexpected token \'h\', "he said "how much", and pay Bob" is not valid JSON', 'Expected \',\' in JSON at position 4: pay Bob',
     'Cannot parse "first line\npay Bob\nlast line" here', 'No such thing: \'pay "Bob" now\'', 'Left open: "pay Bob', 'In a template `pay Bob`',
+    "Cut in the middle: 'pay Bob", "Cannot use 'in' operator to search for 'x' in pay Bob", 'Invalid regular expression: /pay Bob(/: Unterminated group',
+    'Cannot convert pay Bob to a BigInt', "Failed to execute 'querySelector' on 'Document': '#pay Bob' is not a valid selector", 'Failed to parse URL from pay Bob',
   ];
   await tell(ada, ...quoting.map((what) => ({ kind: 'error', page: 'settings', what, detail: `Error: ${what}\nat the party I pay Bob\n    at read (http://localhost/assets/a.js:1:2)\n    at div\nread@http://localhost/assets/b.js:3:4` })));
-  await tell(ada, { kind: 'error', page: 'fleet', what: "Cannot read properties of undefined (reading 'name')" }, { kind: 'error', page: 'fleet', what: "Failed to execute 'removeChild' on 'Node': it is not a child" });
+  await tell(ada, { kind: 'error', page: 'fleet', what: "Cannot read properties of undefined (reading 'name')" }, { kind: 'error', page: 'fleet', what: "Failed to execute 'removeChild' on 'Node': it is not a child" }, { kind: 'error', page: 'fleet', what: "This doesn't open: ISL isn't there" });
   const { list } = await read();
   assert.ok(!/Bob|how much|party/.test(JSON.stringify(list)), JSON.stringify(list));
   const words = list.map((r) => r.what);
-  for (const kept of ["Cannot read properties of undefined (reading 'name')", "Failed to execute 'removeChild' on 'Node': it is not a child", 'What arrived was not the JSON that was expected']) assert.ok(words.includes(kept), words.join('\n'));
+  for (const kept of ["Cannot read properties of undefined (reading 'name')", "Failed to execute 'removeChild' on 'Node': it is not a child", "This doesn't open: ISL isn't there", 'What arrived was not the JSON that was expected']) assert.ok(words.includes(kept), words.join('\n'));
   assert.equal(list.find((r) => /JSON/.test(r.what)).detail, 'at read (http://localhost/assets/a.js:1:2)\n    at div\nread@http://localhost/assets/b.js:3:4');
   await call('POST', '/api/admin/browser-reports/forget', { as: boss, body: { ids: list.map((r) => r.id) } });
 });
