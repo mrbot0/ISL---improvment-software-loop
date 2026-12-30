@@ -2,15 +2,15 @@ import { api } from '../api.js';
 import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { AreaChart, BarChart, Figures, Kpi } from '../components/charts.jsx';
-import { HEALTH_PARTS, Panel, compact, num, tone, took, when } from '../components/metrics/parts.jsx';
+import { HEALTH_PARTS, Panel, compact, num, tone, took } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { PageHeader } from '../components/ui.jsx';
 import Period from '../components/Period.jsx';
 import { usePeriod } from '../components/period.js';
 import { openRunsOf, shiftedOnto, useMoments } from '../components/charts/moments.js';
 import { t as tr } from '../i18n.js';
+import { day } from '../dates.js';
 
-const day = (ts) => when(ts, { dateStyle: 'medium' });
 const Line = ({ children }) => <p className="text-body leading-relaxed text-slate-400">{children}</p>;
 
 /**

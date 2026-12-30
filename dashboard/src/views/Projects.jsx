@@ -9,7 +9,7 @@ import NewProject from '../components/project/NewProject.jsx';
 import { EditProject } from '../components/project/ProjectForms.jsx';
 import ProjectPlaces from '../components/project/ProjectPlaces.jsx';
 import ProjectFigures from '../components/project/ProjectFigures.jsx';
-import { ago, PageHeader, Pill } from '../components/ui.jsx';
+import { Ago, filled, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 import { hasRight } from '../rights.js';
@@ -85,7 +85,7 @@ export default function Projects({ user, activeId, events, onSwitch, onNavigate,
                           <div className="mt-0.5 break-all font-mono text-note text-slate-500">{p.codePath}</div>
                           {p.description && <p className="mt-0.5 text-body text-slate-400">{say(p.description)}</p>}
                           <p className="mt-0.5 text-note text-slate-500">
-                            {tr('Added {when}', { when: ago(p.createdAt) })}{p.baseBranch && <> · {tr('Base branch: {name}', { name: p.baseBranch })}</>}
+                            {filled(tr('Added {when}'), { when: <Ago ts={p.createdAt} /> })}{p.baseBranch && <> · {tr('Base branch: {name}', { name: p.baseBranch })}</>}
                           </p>
                         </div>
                         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:shrink-0">

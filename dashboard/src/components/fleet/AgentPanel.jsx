@@ -9,7 +9,7 @@ import { Thread } from '../Comments.jsx';
 import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, filled } from '../ui.jsx';
 import AgentSkills from './AgentSkills.jsx';
 import ModelChoice from './ModelChoice.jsx';
 import { decidedBy, whyModel } from './modelWords.js';
@@ -27,7 +27,7 @@ import { say } from '../../serverText.js';
 const RUN_STATUS = { running: 'in progress', done: 'finished', error: 'failed' };
 
 /** Everything about one agent, and everything that can be done to it, next to the list it came from. */
-export default function AgentPanel({ steps, agent, isRunning, isQueued, thought, runs, stats, onClose, onRun, onUpdate, onRemove, onRemoveAll, toast }) {
+export default function AgentPanel({ steps, agent, isRunning, isQueued, thought, runs, stats, onClose, onRun, onUpdate, onDuplicate, onRemove, onRemoveAll, toast }) {
   const assignments = useResource('model-assignments', api.modelAssignments, { interval: SAFETY_NET_MS });
   const decisions = useResource('decisions', () => api.decisions(), { interval: SAFETY_NET_MS });
   const row = assignments.data?.agents.find((a) => a.agent === agent.id);
@@ -45,6 +45,7 @@ export default function AgentPanel({ steps, agent, isRunning, isQueued, thought,
           {row && <p className="text-body text-slate-500">{tr('Looked after by {manager}', { manager: row.manager })}</p>}
           <AlsoHere about={`agent:${agent.id}`} />
         </div>
+        <button type="button" className="btn-ghost h-7 shrink-0 px-1.5" onClick={onDuplicate} aria-label={tr('Duplicate')} title={tr('Duplicate: a new agent that starts from this one')}><Icon name="copy" /></button>
         <CopyLink to={`fleet?agent=${encodeURIComponent(agent.id)}`} />
         {steps}
         <button type="button" className="btn-ghost" onClick={onClose} aria-label={tr('Close')}><Icon name="x" /></button>
@@ -87,19 +88,19 @@ export default function AgentPanel({ steps, agent, isRunning, isQueued, thought,
         )}
         {trade === 'reviews' && (
           <Part title={tr('Changes it read')}>
-            <Quiet>{agent.custom.called ? tr('It was called on {times} changes and found {points} things wrong. The last time: {when}.', { ...agent.custom.called, when: ago(agent.custom.called.at) }) : tr('No change was about what it knows yet.')}</Quiet>
+            <Quiet>{agent.custom.called ? filled(tr('It was called on {times} changes and found {points} things wrong. The last time: {when}.'), { ...agent.custom.called, when: <Ago ts={agent.custom.called.at} /> }) : tr('No change was about what it knows yet.')}</Quiet>
           </Part>
         )}
 
         {trade === 'advises' && (
           <Part title={tr('Plans it read')}>
-            <Quiet>{agent.custom.called ? tr('It was called on {times} plans and made {points} remarks. The last time: {when}.', { ...agent.custom.called, when: ago(agent.custom.called.at) }) : tr('No plan was about what it knows yet.')}</Quiet>
+            <Quiet>{agent.custom.called ? filled(tr('It was called on {times} plans and made {points} remarks. The last time: {when}.'), { ...agent.custom.called, when: <Ago ts={agent.custom.called.at} /> }) : tr('No plan was about what it knows yet.')}</Quiet>
           </Part>
         )}
 
         {trade === 'researches' && (
           <Part title={tr('Questions it answered')}>
-            <Quiet>{agent.custom.called ? tr('It looked for the answer to {times} questions and brought back {points} things, each with its page. The last time: {when}.', { ...agent.custom.called, when: ago(agent.custom.called.at) }) : tr('Nobody has asked it anything yet.')}</Quiet>
+            <Quiet>{agent.custom.called ? filled(tr('It looked for the answer to {times} questions and brought back {points} things, each with its page. The last time: {when}.'), { ...agent.custom.called, when: <Ago ts={agent.custom.called.at} /> }) : tr('Nobody has asked it anything yet.')}</Quiet>
           </Part>
         )}
 
@@ -213,7 +214,7 @@ const RunLine = ({ run, onRead }) => (
   <li className="text-body leading-relaxed">
     <span className="flex flex-wrap items-baseline gap-x-2 text-slate-500">
       <span className={run.status === 'error' ? 'text-bad' : 'text-slate-300'}>{tr(RUN_STATUS[run.status] || run.status)}</span>
-      <span>{ago(run.startedAt)}</span>
+      <span><Ago ts={run.startedAt} /></span>
       <button type="button" className="text-info underline-offset-2 hover:underline" onClick={onRead} aria-label={tr('Read how run {id} went', { id: run.id })}>{tr('Read how it went')}</button>
     </span>
     {(run.error || run.summary) && <span className="line-clamp-3 break-words text-slate-400">{say(run.error || run.summary)}</span>}

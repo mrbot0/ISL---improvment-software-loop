@@ -6,7 +6,8 @@ import { say } from '../../serverText.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { Pill, Spinner } from '../ui.jsx';
-import { Panel, num, tone, took, when } from './parts.jsx';
+import { Panel, num, tone, took } from './parts.jsx';
+import { when } from '../../dates.js';
 
 const WATCH_MS = 5000;
 /** When the last attempt ended, whether it worked or not. This is how a new result is told from an old one. */

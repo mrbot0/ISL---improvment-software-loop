@@ -4,7 +4,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { SeverityPill, Spinner, ago } from '../ui.jsx';
+import { Ago, SeverityPill, Spinner } from '../ui.jsx';
 import { useAction, useRights } from './hooks.js';
 import { Check, Note, Panel } from './parts.jsx';
 import { t as tr } from '../../i18n.js';
@@ -56,7 +56,7 @@ export default function TrialAttacks({ toast }) {
                   {!last.live ? tr('It started, but no address answered, so nothing can be said about it.')
                     : !last.findings.length ? tr('{tried} attacks on {live} addresses, and nothing gave way.', { tried: last.tried, live: last.live })
                       : tr('{tried} attacks on {live} addresses. What gave way is below.', { tried: last.tried, live: last.live })}
-                  <span className="ml-2 text-note text-slate-500">{ago(last.at)} · {last.isolated ? tr('in a container') : tr('on this computer')}</span>
+                  <span className="ml-2 text-note text-slate-500"><Ago ts={last.at} /> · {last.isolated ? tr('in a container') : tr('on this computer')}</span>
                 </p>
                 {last.left > 0 && <p>{tr('Time ran out before {n} addresses.', { n: last.left })}</p>}
                 {!last.current && <p>{tr('The agents have changed the project since then.')}</p>}

@@ -7,7 +7,7 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
 import Table from '../table/Table.jsx';
 import { useToast } from '../Toast.jsx';
-import { ago, Pill } from '../ui.jsx';
+import { Ago, Pill } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { RELEASE, word } from './words.js';
 import { t as tr } from '../../i18n.js';
@@ -155,7 +155,7 @@ function Releases({ items, busy, onResolve, onUndo }) {
             <code className="font-mono text-slate-500">{x.to}</code>
             <span className="text-slate-400">{x.commits === 1 ? tr('1 commit') : tr('{n} commits', { n: x.commits })}</span>
             <span className="text-slate-500">{tr('{n} by ISL', { n: x.islCommits })}</span>
-            <span className="text-slate-500">{ago(x.ts, '')}</span>
+            <span className="text-slate-500"><Ago ts={x.ts} none="" /></span>
             <div className="flex-1" />
             {x.revertedSha && <span className="text-bad">{tr('undone by')} <code className="font-mono">{x.revertedSha}</code></span>}
             {x.undoes && <span className="text-slate-500">{tr('undoes an earlier release')}</span>}

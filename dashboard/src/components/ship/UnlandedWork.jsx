@@ -10,10 +10,11 @@ import { Spinner } from '../ui.jsx';
 import { FileList, Note } from './PromotionNotes.jsx';
 import RecoveryPatch from './RecoveryPatch.jsx';
 import { useAction } from './useAction.js';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
+import { day } from '../../dates.js';
 
 const FEW = 5;
-const day = (s) => { const d = new Date(s); return Number.isNaN(d.getTime()) ? String(s || '').slice(0, 10) : d.toLocaleDateString(getLocale()); };
+const dayOf = (s) => day(s) || String(s || '').slice(0, 10);
 
 /**
  * Work that never reached the release branch, and the way to start again without losing it.
@@ -140,7 +141,7 @@ function Parked({ items, reading, onRead }) {
             <span className="min-w-0 flex-1 basis-56">
               <code className="block break-all font-mono text-slate-300">{b.branch}</code>
               <span className="text-slate-500">
-                {tr('last commit {date}', { date: day(b.parkedAt) })} · {b.ahead === 1 ? tr('1 commit') : tr('{n} commits', { n: b.ahead })} · {b.unlandedFiles === 0 ? tr('nothing left to recover') : b.unlandedFiles === 1 ? tr('1 different file') : tr('{n} different files', { n: b.unlandedFiles })}
+                {tr('last commit {date}', { date: dayOf(b.parkedAt) })} · {b.ahead === 1 ? tr('1 commit') : tr('{n} commits', { n: b.ahead })} · {b.unlandedFiles === 0 ? tr('nothing left to recover') : b.unlandedFiles === 1 ? tr('1 different file') : tr('{n} different files', { n: b.unlandedFiles })}
               </span>
             </span>
             {b.unlandedFiles > 0 && <button type="button" className="btn-ghost" aria-pressed={reading === b.branch} aria-label={tr('See the patch of {branch}', { branch: b.branch })} onClick={() => onRead(b.branch)}>{tr('See the patch')}</button>}

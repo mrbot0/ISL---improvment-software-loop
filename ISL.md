@@ -2105,6 +2105,24 @@ when something in it is not saved, and only then (`dashboard/src/unsaved.js`). A
 it is compared with what it said before, and with what was sent. Beside the button that saves, a form says **what changes**: *Minimum
 score: 60 → 85* (`components/Edits.jsx`, which reads the form as it is drawn; the value of a password is never shown).
 
+**What is wrong is written where it is wrong.** Under the field, in the words of ISL and not of the browser, until it is put right
+(`dashboard/src/fieldErrors.js`). A form goes on writing `required`, `min`, `type="email"`: the rest happens by itself, also for what only the
+server can know. There a refusal that is about one part of the request says which (`ofField('name', error)` in `core/ofField.js`, `field` in the
+answer), and the page finds the control that holds it.
+
+**A failure says what can be done**, after the reason: ask who manages the project, wait a moment, look whether ISL is running
+(`dashboard/src/failures.js`). Every request has a number (`x-isl-request`, `platform/answers.js`). When the fault is of ISL, or of something it
+called, the page shows it, ready to be copied, and the log has it on the line that says what happened: who looks after ISL does not have to
+guess which of a hundred errors is the one they were told of. What goes wrong inside a panel is said above it,
+away from its buttons, and a message with a code stays until somebody closes it.
+
+**Dates are in the time zone of who reads**, chosen under *Settings* or taken from the computer, and every *3 hours ago* has the exact moment
+behind it (`dashboard/src/dates.js`, the only file that writes a date). What happens at the hours of a machine says of which one.
+Long lists are searched by writing (`components/Pick.jsx`), short ones are the ones of the browser. What a small sign means is read with
+the pointer, with the keyboard and with a finger held on it (`components/Tips.jsx`, which shows the ordinary `title`).
+
+*Duplicate* makes an agent, a role or a rule that starts from another one, also from one that comes with ISL and cannot be changed.
+
 A session that ends leaves the page where it is and covers it: the same person signs in over it, with the second factor or through
 the company, and what they had asked is asked again. In the last ten minutes a line says how long is left, and one can go on from there.
 

@@ -43,6 +43,13 @@ export function newRule(rules, from = null) {
   return keyed({ when: {}, then: 'review', reason: '', ...structuredClone(from?.rule ?? {}), id: called() });
 }
 
+/** The same rule, to be changed in one thing: next to the first, with a name of its own. */
+export function withACopy(rules, key) {
+  const at = rules.findIndex((r) => r.key === key);
+  const { rule } = rules[at];
+  return rules.toSpliced(at + 1, 0, newRule(rules, { id: String(rule.id || 'rule').replace(/-\d+$/, ''), rule }));
+}
+
 export const emptyValue = (condition) => ({ many: [], words: [], flag: true, number: 1 })[typeOf(condition)];
 
 const filled = (condition, value) => (typeOf(condition) === 'number' ? Number(value) >= 1 : typeOf(condition) === 'flag' ? value != null : asList(value).length > 0);

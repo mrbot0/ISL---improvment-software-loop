@@ -4,7 +4,7 @@ import { useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, filled } from '../ui.jsx';
 import { Check, Field, Panel, SaveButton } from '../rules/parts.jsx';
 import { gapOf, ownName, toDraft } from '../rules/policyDraft.js';
 import RuleList from '../rules/RuleList.jsx';
@@ -96,7 +96,7 @@ function Form({ data, onSaved }) {
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <SaveButton busy={!!busy} dirty={dirty} about="rules:company" onUndo={() => setForm(toForm(saved))} disabled={!complete} />
-        {saved.updatedAt && <span className="text-note text-slate-500">{tr('Version {n}, saved by {who}, {when}', { n: saved.version, who: saved.updatedBy || '—', when: ago(saved.updatedAt) })}</span>}
+        {saved.updatedAt && <span className="text-note text-slate-500">{filled(tr('Version {n}, saved by {who}, {when}'), { n: saved.version, who: saved.updatedBy || '—', when: <Ago ts={saved.updatedAt} /> })}</span>}
       </div>
     </form>
   );

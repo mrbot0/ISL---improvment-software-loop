@@ -5,6 +5,7 @@ import { repoFiles } from '../core/projectRoots.js';
 import { addFeature, listFeatures, splitFeature } from '../db_iteration.js';
 import { offLimits } from '../core/offLimits.js';
 import { grepCode } from '../iteration/sandboxTools.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * WORK THAT STARTS FROM SOMETHING A PERSON HAS IN HAND: an error, or a version to move to.
@@ -71,7 +72,7 @@ export function whatWentWrong(text) {
 export function repairFromError({ error, note = '' } = {}) {
   const text = said(error, LONGEST);
   const words = said(note, NOTE);
-  if (text.length < 15) throw bad('Paste the whole error, with the lines that say where it happened.');
+  if (text.length < 15) throw ofField('error', bad('Paste the whole error, with the lines that say where it happened.'));
   const places = placesIn(text).filter((p) => !offLimits(REPO_ROOT, p.file));
   const title = `Repair: ${whatWentWrong(text).slice(0, 150)}`;
   const open = listFeatures({ limit: 400 }).find((f) => f.title === title && ['pending', 'in_progress', 'split'].includes(f.status));
@@ -101,9 +102,9 @@ export const movable = (root = REPO_ROOT) => {
  */
 export async function planUpgrade({ library, to = '', note = '' } = {}) {
   const dep = movable().find((d) => d.name === String(library || '').trim());
-  if (!dep) throw bad('This project does not declare a library with that name.');
+  if (!dep) throw ofField('library', bad('This project does not declare a library with that name.'));
   const target = String(to).trim().replace(/^v/i, '').slice(0, 40);
-  if (target && !/^[\w.+-]+$/.test(target)) throw bad('Write the version as a number, for example 5 or 5.2.0.');
+  if (target && !/^[\w.+-]+$/.test(target)) throw ofField('to', bad('Write the version as a number, for example 5 or 5.2.0.'));
   const where = target ? `${dep.name} ${target}` : `the last version of ${dep.name}`;
   const { lines } = await grepCode(REPO_ROOT, dep.name, [], { word: true });
   const files = [...new Set(lines.map((l) => l.slice(0, l.indexOf(':'))))].filter((f) => !/\.(md|lock|txt)$|lock\.json$/i.test(f));

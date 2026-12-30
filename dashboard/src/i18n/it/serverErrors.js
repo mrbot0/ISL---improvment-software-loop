@@ -59,7 +59,7 @@ export default {
   'unknown egress mode: {0}': 'modo sconosciuto: {0}', 'a http(s) URL is required': 'serve un indirizzo http o https', 'invalid policy: {0}': 'regola non valida: {0}', 'invalid policy': 'regola non valida',
   'paths must be a list, or null to go back to the built-in one': 'i percorsi devono essere un elenco, o niente per tornare a quello di ISL',
   'Choose at least one day (0 is Sunday, 6 is Saturday). To stop the scheduled work, turn it off instead.': 'Scegli almeno un giorno. Per fermare il lavoro programmato, spegnilo.',
-  'there is already a practice called "{0}" for {1}': 'c’è già una pratica chiamata «{0}» per {1}', 'language, title and rule are required': 'servono linguaggio, titolo e regola', 'title is required': 'serve un titolo', 'message is required': 'serve un messaggio',
+  'There is already a rule with this title for this language. Choose another title.': 'Per questo linguaggio c’è già una regola con questo titolo. Scegli un altro titolo.', 'language, title and rule are required': 'servono linguaggio, titolo e regola', 'title is required': 'serve un titolo', 'message is required': 'serve un messaggio',
   '"enabled" must be true or false': 'indica se accendere o spegnere', 'not found or already decided': 'non c’è, o qualcuno ha già deciso', 'Unknown action': 'Azione sconosciuta', 'unknown action "{0}"': 'azione sconosciuta: «{0}»', 'Not found': 'Non trovato',
 
   /* --------------------------------- release -------------------------------- */
@@ -526,4 +526,6 @@ export default {
   'You cannot look at ISL as this role.': 'Non puoi guardare ISL come questo ruolo.',
   'While you look at ISL as another role, nothing is changed.': 'Mentre guardi ISL come un altro ruolo, non si cambia niente.',
   'It ends before it begins.': 'Finisce prima di cominciare.', 'Somebody has changed this while you were writing.': 'Qualcuno lo ha cambiato mentre scrivevi.',
+  // Somebody else that ISL asked
+  'The service that was asked cannot be reached.': 'Il servizio a cui ci si è rivolti non è raggiungibile.',
 };

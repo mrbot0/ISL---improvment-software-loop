@@ -4,7 +4,8 @@ import { useResource } from '../../hooks.js';
 import { usePref } from '../../prefs.js';
 import { t as tr } from '../../i18n.js';
 import { Resource } from '../Resource.jsx';
-import { Panel, num, when } from './parts.jsx';
+import { Panel, num } from './parts.jsx';
+import { when } from '../../dates.js';
 
 const AWAY_MS = 60 * 60_000; // a shorter absence is the same visit
 const NOTE_MS = 5 * 60_000;

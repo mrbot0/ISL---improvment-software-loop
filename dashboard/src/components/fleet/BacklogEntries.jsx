@@ -12,6 +12,7 @@ import { say } from '../../serverText.js';
 import BacklogBoard, { CAN_GO } from './BacklogBoard.jsx';
 import BacklogChange from './BacklogChange.jsx';
 import { STATUS } from './backlogWords.js';
+import Pick from '../Pick.jsx';
 
 const SOURCE = {
   operator: 'added by a person', survey: 'found by reading the code', research: 'idea found online', coverage: 'tests are missing here',
@@ -66,10 +67,7 @@ export default function BacklogEntries({ features, areas = [], onUpdate, onUpdat
         <div className="flex-1" />
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={tr('Search the backlog')} placeholder={tr('Search the backlog')} className="input w-44 py-1 text-body" />
         {areas.length > 0 && (
-          <select value={area} onChange={(e) => setArea(e.target.value)} aria-label={tr('Part of the project')} className="input w-auto max-w-[12rem] py-1 text-body">
-            <option value="">{tr('Any part')}</option>
-            {areas.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
+          <Pick value={area} onChange={setArea} aria-label={tr('Part of the project')} className="input w-auto max-w-[12rem] py-1 text-body" options={[{ value: '', label: tr('Any part') }, ...areas.map((a) => ({ value: a, label: a }))]} />
         )}
         <button type="button" className="btn-ghost" aria-pressed={board} onClick={() => setBoard(!board)}><Icon name={board ? 'list' : 'projects'} /> {board ? tr('As a list') : tr('In columns')}</button>
       </div>

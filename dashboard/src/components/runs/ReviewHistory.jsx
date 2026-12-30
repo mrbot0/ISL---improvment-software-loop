@@ -3,7 +3,7 @@ import { useFilter } from '../../filters.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { Resource } from '../Resource.jsx';
-import { Empty, ago } from '../ui.jsx';
+import { Ago, Empty, filled } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import Chips from './Chips.jsx';
 import { REVIEW_STATUS, RISK, Tag } from './pills.jsx';
@@ -37,7 +37,7 @@ export default function ReviewHistory({ stats = {} }) {
                       <Tag of={REVIEW_STATUS} is={i.status} />
                       <Tag of={RISK} is={i.risk} />
                       <span className="ml-auto text-note text-slate-500">
-                        {i.decidedBy && i.status !== 'auto' ? tr('{who}, {when}', { who: i.decidedBy, when: ago(i.decidedAt) }) : ago(i.decidedAt || i.createdAt)}
+                        {i.decidedBy && i.status !== 'auto' ? filled(tr('{who}, {when}'), { who: i.decidedBy, when: <Ago ts={i.decidedAt} /> }) : <Ago ts={i.decidedAt || i.createdAt} />}
                       </span>
                     </div>
                     <p className="text-body font-medium text-slate-200">{i.title}</p>

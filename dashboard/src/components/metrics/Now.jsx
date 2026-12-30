@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { t as tr } from '../../i18n.js';
 import { AgentWorking, NowRunning } from '../runs/NowRunning.jsx';
 import { RunStatus, Score } from '../runs/pills.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, Spinner } from '../ui.jsx';
 import { runsToday } from '../../runsToday.js';
 import { Panel, kept, num } from './parts.jsx';
 
@@ -88,7 +88,7 @@ export default function Now({ control, activeRun, events, onNavigate }) {
                   <span className="min-w-0 flex-1 truncate text-slate-300" title={r.planTitle || undefined}>{r.planTitle || tr('Run without a plan')}</span>
                   <Score value={r.scores?.total} />
                   <span className="flex shrink-0 justify-end sm:w-32"><RunStatus status={r.status} /></span>
-                  <span className="hidden w-16 shrink-0 text-right text-note text-slate-500 sm:inline">{ago(r.finishedAt || r.startedAt)}</span>
+                  <span className="hidden w-16 shrink-0 text-right text-note text-slate-500 sm:inline"><Ago ts={r.finishedAt || r.startedAt} /></span>
                 </li>
               ))}
             </ul>

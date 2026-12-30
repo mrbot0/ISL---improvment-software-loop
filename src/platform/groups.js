@@ -3,6 +3,7 @@ import { audit, pdb } from './platformDb.js';
 import { listProjects } from './projects.js';
 import { EVERY_PROJECT, accessOf, beneath, can, covers, getRole, lentUntil } from './rbac.js';
 import { DIRECTORY, getUser } from './users.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * GROUPS OF PEOPLE, WITH ROLES GIVEN TO THE GROUP.
@@ -71,8 +72,8 @@ function mayGiveAllOf(actor, id) {
 
 function checkedName(name, id = null) {
   const called = String(name ?? '').trim().slice(0, 120);
-  if (!called) throw no('Give the group a name.', 400);
-  if (pdb.prepare('SELECT 1 FROM people_groups WHERE name = ? COLLATE NOCASE AND id <> ?').get(called, id ?? '')) throw no('There is already a group with this name.', 409);
+  if (!called) throw ofField('name', no('Give the group a name.', 400));
+  if (pdb.prepare('SELECT 1 FROM people_groups WHERE name = ? COLLATE NOCASE AND id <> ?').get(called, id ?? '')) throw ofField('name', no('There is already a group with this name.', 409));
   return called;
 }
 const who = (actor) => actor?.email ?? DIRECTORY;

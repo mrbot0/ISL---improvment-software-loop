@@ -5,6 +5,7 @@ import { notify } from '../db_iteration.js';
 import { audit } from './platformDb.js';
 import { can } from './rbac.js';
 import { getUser, listUsers } from './users.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * WHAT PEOPLE SAY TO EACH OTHER ABOUT ONE THING: a run, an entry of the backlog, a proposal, an agent.
@@ -55,8 +56,8 @@ export const peopleHere = () => active().filter((u) => can(ACTIVE_PROJECT_ID, u,
 
 function textOf(asked) {
   const text = String(asked ?? '').replace(/\r\n?/g, '\n').trim();
-  if (!text) throw fail('Write something first.');
-  if (text.length > LONGEST) throw fail('A comment holds 4000 characters at most.');
+  if (!text) throw ofField('text', fail('Write something first.'));
+  if (text.length > LONGEST) throw ofField('text', fail('A comment holds 4000 characters at most.'));
   return text;
 }
 /** Only who is really written in it: the page sends the ids, and the name has to be there after an @. */

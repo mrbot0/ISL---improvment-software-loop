@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
+import Tips from '../src/components/Tips.jsx';
 import { ToastProvider } from '../src/components/Toast.jsx';
 import '../src/index.css';
 import { letGo } from '../src/unsaved.js';
@@ -52,4 +53,4 @@ function Catalogue() {
     </main>
   );
 }
-createRoot(document.getElementById('root')).render(<Catalogue />);
+createRoot(document.getElementById('root')).render(<><Catalogue /><Tips /></>);

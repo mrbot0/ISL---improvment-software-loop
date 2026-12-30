@@ -6,7 +6,7 @@ import { say } from '../../serverText.js';
 import { useFocusTrap } from '../../useFocusTrap.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { ago, CardHead, Empty, Pill } from '../ui.jsx';
+import { Ago, CardHead, Empty, filled, Pill } from '../ui.jsx';
 import { FINDING_KINDS } from './ContextFindings.jsx';
 
 const count = (n) => Number(n || 0).toLocaleString(getLocale());
@@ -66,7 +66,7 @@ export function DocumentPanel({ id, highlights, findings, onClose }) {
           <div className="min-w-0 flex-1">
             <h2 id="document-title" className="break-words text-head font-semibold text-white">{d?.title || d?.relPath || tr('Document')}</h2>
             {d && <p className="mt-0.5 break-all font-mono text-note text-slate-500">{d.relPath}</p>}
-            {d && <p className="mt-0.5 text-note text-slate-500">{length(d.chars)} · {tr('read {when}', { when: ago(d.indexedAt) })}</p>}
+            {d && <p className="mt-0.5 text-note text-slate-500">{length(d.chars)} · {filled(tr('read {when}'), { when: <Ago ts={d.indexedAt} /> })}</p>}
           </div>
           <button type="button" onClick={onClose} className="btn-ghost shrink-0" aria-label={tr('Close')}><Icon name="x" /></button>
         </div>

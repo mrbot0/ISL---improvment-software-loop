@@ -2,17 +2,15 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { invalidateResource, useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
-import { getLocale, t as tr } from '../i18n.js';
+import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 import Icon from './Icon.jsx';
-import { when } from './metrics/parts.jsx';
 import { Resource } from './Resource.jsx';
+import { dayNamed, hour as hourOf, onTheWall, toField, weekday, when, zoneName } from '../dates.js';
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const DAYS = [1, 2, 3, 4, 5, 6, 0]; // Monday first; 0 is Sunday, as on the server
 const hour = (h) => `${String(h).padStart(2, '0')}:00`;
-// 1 January 2023 was a Sunday.
-const dayName = (d, weekday = 'short') => new Date(2023, 0, 1 + d).toLocaleDateString(getLocale(), { weekday });
 
 const TASKS = [
   { id: 'deps', label: 'Look for vulnerable dependencies' },
@@ -42,7 +40,8 @@ export default function ScheduleGrid({ toast }) {
 
 function Schedule({ s, toast }) {
   const [busy, setBusy] = useState(false);
-  const now = new Date();
+  const there = onTheWall(Date.now(), s.zone); // on the machine where ISL runs, which is where these hours are read
+  const elsewhere = toField(Date.now()) !== toField(Date.now(), s.zone);
 
   const act = async (fn) => {
     setBusy(true);
@@ -65,7 +64,7 @@ function Schedule({ s, toast }) {
 
   const chosen = TASKS.filter((t) => s.tasks[t.id]);
   const hours = DAYS.reduce((n, d) => n + HOURS.filter((h) => isOpen(s, d, h)).length, 0);
-  const state = !s.enabled ? tr('Not in use') : s.inWindow ? tr('Open now') : s.nextWindow ? tr('Opens {when}', { when: when(s.nextWindow, { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) : tr('Closed for now');
+  const state = !s.enabled ? tr('Not in use') : s.inWindow ? tr('Open now') : s.nextWindow ? tr('Opens {when}', { when: when(s.nextWindow, { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: s.zone }) }) : tr('Closed for now');
   const clock = (name, key) => (
     <label className="flex items-center gap-2 text-body text-slate-400">
       {name}
@@ -88,6 +87,8 @@ function Schedule({ s, toast }) {
         {clock(tr('Until'), 'endHour')}
       </div>
 
+      {elsewhere && <p className="text-body text-slate-500">{tr('These are the hours of the machine where ISL runs: there it is {hour} ({zone}).', { hour: hourOf(Date.now(), { timeStyle: 'short', timeZone: s.zone }), zone: zoneName(s.zone) })}</p>}
+
       <div role="group" aria-label={tr('Days')} className="flex flex-wrap gap-2">
         {DAYS.map((d) => {
           const on = s.days.includes(d);
@@ -98,13 +99,13 @@ function Schedule({ s, toast }) {
               key={d}
               type="button"
               aria-pressed={on}
-              aria-label={dayName(d, 'long')}
+              aria-label={weekday(d, 'long')}
               disabled={busy || last}
               title={last ? tr('At least one day has to stay') : undefined}
               onClick={() => save({ days: on ? s.days.filter((x) => x !== d) : [...s.days, d] })}
               className={`rounded-lg border px-2.5 py-1 text-body transition-colors ${on ? 'border-ink-600 bg-ink-800 font-medium text-white' : 'border-ink-700 text-slate-500 hover:text-slate-300'}`}
             >
-              {dayName(d)}
+              {weekday(d)}
             </button>
           );
         })}
@@ -116,8 +117,8 @@ function Schedule({ s, toast }) {
             <span />
             {HOURS.map((h) => <span key={h} className="text-note text-slate-500">{h % 3 === 0 ? String(h).padStart(2, '0') : ''}</span>)}
             {DAYS.map((d) => [
-              <span key={d} className="text-note text-slate-500">{dayName(d)}</span>,
-              ...HOURS.map((h) => <span key={`${d}-${h}`} className={`h-4 rounded ${isOpen(s, d, h) ? 'bg-good' : 'bg-ink-800'} ${d === now.getDay() && h === now.getHours() ? 'ring-1 ring-info' : ''}`} />),
+              <span key={d} className="text-note text-slate-500">{weekday(d)}</span>,
+              ...HOURS.map((h) => <span key={`${d}-${h}`} className={`h-4 rounded ${isOpen(s, d, h) ? 'bg-good' : 'bg-ink-800'} ${d === there.weekday && h === there.hour ? 'ring-1 ring-info' : ''}`} />),
             ])}
           </div>
           {s.startHour >= s.endHour && <p className="mt-2 text-note text-slate-500">{tr('The hours after midnight belong to the day before.')}</p>}
@@ -127,12 +128,12 @@ function Schedule({ s, toast }) {
       <fieldset className="space-y-1" disabled={busy}>
         <legend className="mb-1 text-body font-medium text-slate-300">{tr('What to do, once a day each')}</legend>
         {TASKS.map((t) => {
-          const last = s.lastRuns?.[t.id]?.split('-').map(Number);
+          const last = s.lastRuns?.[t.id];
           return (
             <label key={t.id} className="flex cursor-pointer flex-wrap items-center gap-x-2 text-body text-slate-300">
               <input type="checkbox" className="accent-good" checked={!!s.tasks[t.id]} onChange={(e) => save({ tasks: { [t.id]: e.target.checked } })} />
               <span className="min-w-0 flex-1">{tr(t.label)}</span>
-              <span className="text-note text-slate-500">{last ? tr('last time {when}', { when: when(new Date(last[0], last[1] - 1, last[2]), { dateStyle: 'medium' }) }) : tr('never done')}</span>
+              <span className="text-note text-slate-500">{last ? tr('last time {when}', { when: dayNamed(last) }) : tr('never done')}</span>
             </label>
           );
         })}

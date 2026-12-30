@@ -10,7 +10,7 @@ import Overlay from './fleet/Overlay.jsx';
 import { decidedBy, resultNow, whyModel } from './fleet/modelWords.js';
 import { TRADES, pickAgents, tradeOf } from './fleet/trades.js';
 import { Check } from './rules/parts.jsx';
-import { Empty, ago } from './ui.jsx';
+import { Ago, Empty } from './ui.jsx';
 import Table from './table/Table.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
@@ -88,7 +88,7 @@ export default function ModelAssignments({ toast, agents = [] }) {
               {d.history.length ? (
                 <ul className="mt-2 space-y-2">
                   {d.history.slice(0, 12).map((h) => (
-                    <li key={h.id} className="text-slate-400"><span className="text-slate-500">{ago(h.ts)}</span> <strong className="font-medium text-slate-300">{nameOf(h.agent)}</strong> → <span className="font-mono text-note">{h.model || d.configured}</span> · {say(h.reason)}</li>
+                    <li key={h.id} className="text-slate-400"><span className="text-slate-500"><Ago ts={h.ts} /></span> <strong className="font-medium text-slate-300">{nameOf(h.agent)}</strong> → <span className="font-mono text-note">{h.model || d.configured}</span> · {say(h.reason)}</li>
                   ))}
                 </ul>
               ) : <p className="mt-2 text-slate-500">{tr('No model has been changed yet.')}</p>}

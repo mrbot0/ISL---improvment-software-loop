@@ -103,6 +103,11 @@ The same test watches **which fields the pages read** in the answers of the serv
 is how a field renamed on the server is noticed, since there are no types to say so. A field that may rightly be missing
 goes in the list of `test/helpers/readsOfAnswers.js`, with the reason.
 
+When the server refuses something because of one field, say which: `throw ofField('name', bad('Give it a name.'))`, with the name the
+request uses. The page writes the reason under that field. A route is always inside `wrap` (`src/platform/answers.js`), which gives a
+fault of ISL a number, writes it in the log and does not show the words of the code to who was only using the page.
+Dates are only written by `dashboard/src/dates.js`, and `dates.test.js` fails on any other file that does.
+
 `dashboard/catalog/pieces.jsx` is the **catalogue of the components**. A component exported by one of
 the shared files has to be there, or `dashboard/src/catalog.test.jsx` fails; `test/catalog.test.js`
 measures every state in the browser. No reference picture is kept in the repository, because two

@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCompanyLook } from '../../companyLook.js';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
 import { useFocusTrap } from '../../useFocusTrap.js';
 import Icon from '../Icon.jsx';
 import { Logo } from '../Logo.jsx';
 import Board from './Board.jsx';
+import { hour, longDay } from '../../dates.js';
 
 export const PACES = [0, 30, 60, 300]; // seconds on each dashboard; 0 stays on the first
 const LARGER = '20px'; // everything is in rem: it is read from across the room
 const REST_MS = 4000;
-
-const clock = (now) => new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit' }).format(now);
-const today = (now) => new Intl.DateTimeFormat(getLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
 
 /** The screen stays on while this is open. Not every browser can do it, and it is given back whenever the page is hidden. */
 function useAwake() {
@@ -77,7 +75,7 @@ export default function Wall({ boards, start, every, onEvery, onBoard, context, 
         </div>
         {/* On a wall nobody can tell an old figure from a new one: when the server is not answering, it is written. */}
         {!online && <span role="status" className="rounded bg-warn-soft px-2 py-1 text-body text-warn">{tr('No connection: these figures are old')}</span>}
-        <time className="shrink-0 text-right leading-tight text-slate-300" dateTime={new Date(now).toISOString()}><span className="block text-title font-semibold tabular-nums text-white">{clock(now)}</span><span className="text-note text-slate-500">{today(now)}</span></time>
+        <time className="shrink-0 text-right leading-tight text-slate-300" dateTime={new Date(now).toISOString()}><span className="block text-title font-semibold tabular-nums text-white">{hour(now)}</span><span className="text-note text-slate-500">{longDay(now)}</span></time>
       </header>
       <div className="min-h-0 flex-1 overflow-auto p-6" key={board.id}><Board panels={board.panels} context={context} /></div>
     </div>,

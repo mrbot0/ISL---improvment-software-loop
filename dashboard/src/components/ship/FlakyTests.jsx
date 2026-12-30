@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
-import { ago, CardHead, Pill, Spinner } from '../ui.jsx';
+import { Ago, CardHead, dotted, Pill, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -83,7 +83,7 @@ export default function FlakyTests() {
                         <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-body">
                           <span className="min-w-0 flex-1 truncate text-slate-300">{suite(e)}</span>
                           <span className="text-note text-slate-500">
-                            {[e.attempts === 1 ? tr('passed at the second try') : tr('passed after {n} more tries', { n: e.attempts }), e.iterationId ? tr('run #{id}', { id: e.iterationId }) : null, ago(e.ts, '')].filter(Boolean).join(' · ')}
+                            {dotted([e.attempts === 1 ? tr('passed at the second try') : tr('passed after {n} more tries', { n: e.attempts }), e.iterationId ? tr('run #{id}', { id: e.iterationId }) : null, <Ago ts={e.ts} none="" />])}
                           </span>
                         </li>
                       ))}
@@ -109,7 +109,7 @@ function SetAside({ tests, busy, onRelease }) {
           <div className="min-w-0 flex-1 basis-64">
             <p className="break-words text-slate-200">{t.name}</p>
             <p className="text-note text-slate-500">
-              {[suite(t), t.times === 1 ? tr('seen unstable once') : tr('seen unstable {n} times', { n: t.times }), t.excused ? tr('would have stopped {n} changes', { n: t.excused }) : null, ago(t.lastSeen, '')].filter(Boolean).join(' · ')}
+              {dotted([suite(t), t.times === 1 ? tr('seen unstable once') : tr('seen unstable {n} times', { n: t.times }), t.excused ? tr('would have stopped {n} changes', { n: t.excused }) : null, <Ago ts={t.lastSeen} none="" />])}
             </p>
           </div>
           {t.quarantinedAt
@@ -134,7 +134,7 @@ function Scan({ scan: s }) {
   return (
     <p role="status" className={`mb-3 flex items-start gap-2 rounded-lg bg-ink-800/50 px-3 py-2 text-body ${tone}`}>
       {s.running && <Spinner className="mt-0.5" />}
-      <span>{text}{s.finishedAt ? <span className="ml-1 text-slate-500">{ago(s.finishedAt)}</span> : null}</span>
+      <span>{text}{s.finishedAt ? <span className="ml-1 text-slate-500"><Ago ts={s.finishedAt} /></span> : null}</span>
     </p>
   );
 }

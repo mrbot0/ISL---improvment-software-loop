@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { zone } from './dates.js';
 
 /** This browser as one that is told things with the page closed. The other half is `public/sw.js`; the server's is `src/connect/push.js`. */
 
@@ -36,7 +37,7 @@ export async function turnOnPush(key, { everything = false } = {}) {
   await (await pushManager.getSubscription())?.unsubscribe(); // it may have been made for the keys of another ISL
   const sub = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   try {
-    return await api.addPushDevice({ ...sub.toJSON(), name: nameOfThis(), everything, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    return await api.addPushDevice({ ...sub.toJSON(), name: nameOfThis(), everything, timeZone: zone() });
   } catch (e) { await sub.unsubscribe(); throw e; }
 }
 

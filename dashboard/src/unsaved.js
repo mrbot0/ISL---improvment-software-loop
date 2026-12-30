@@ -78,6 +78,7 @@ export function sending() {
   const told = [...touched.keys()].filter((el) => (from ? from.contains(el) : !formOf(el))).map((el) => [el, valueOf(el)]);
   const f = from && [...forms].find((x) => x.form === from);
   return {
+    form: from,
     writing: f?.about ? `${f.about} ${Date.now() - f.since}` : null,
     /** Of what the others did, what touches the same thing. */
     same: (list) => (!f?.parts ? list : list.map((c) => ({ ...c, changes: c.changes.filter(({ what }) => f.parts.some((p) => what === p || what.startsWith(`${p}.`))) })).filter((c) => c.changes.length)),

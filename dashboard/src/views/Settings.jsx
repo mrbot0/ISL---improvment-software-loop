@@ -5,6 +5,7 @@ import ScheduleGrid from '../components/ScheduleGrid.jsx';
 import ScoreForm from '../components/metrics/ScoreForm.jsx';
 import { DraftForm, Field, NumberField, numbers, useDraft } from '../components/metrics/draft.jsx';
 import LanguageChoice from '../components/LanguageChoice.jsx';
+import ZoneChoice from '../components/ZoneChoice.jsx';
 import WritingLanguage from '../components/metrics/WritingLanguage.jsx';
 import { num } from '../components/metrics/parts.jsx';
 import { HistoryButton } from '../components/ChangeHistory.jsx';
@@ -150,6 +151,10 @@ function Look({ theme, setTheme }) {
       <div>
         <LanguageChoice value={locale} onChange={setLocale} />
         <p className="px-2 text-note text-slate-500">{tr('The language of the menus and of the messages. What the agents write stays as they wrote it.')}</p>
+      </div>
+      <div>
+        <ZoneChoice />
+        <p className="px-2 text-note text-slate-500">{tr('Every day and hour you read or choose here is in this one. Hold the pointer on “3 h ago” for the exact moment.')}</p>
       </div>
     </div>
   );

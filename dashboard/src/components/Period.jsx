@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
-import { PRESETS, addDays, dayStart, dayText, lastDays, usePeriod } from './period.js';
+import { PRESETS, lastDays, usePeriod } from './period.js';
 import { t as tr } from '../i18n.js';
+import { addDays, addMonths, dayStart, dayText } from '../dates.js';
 
 /**
  * The choice of the period, at the top of every page that has charts.
@@ -46,9 +47,7 @@ function Dates({ period, onChoose }) {
   const first = useRef(null);
   useEffect(() => { first.current?.focus(); }, []);
   const month = (back) => {
-    const d = new Date(now);
-    const start = new Date(d.getFullYear(), d.getMonth() - back, 1).getTime();
-    return { from: dayText(start), to: back ? dayText(addDays(new Date(d.getFullYear(), d.getMonth() - back + 1, 1).getTime(), -1)) : today };
+    return { from: dayText(addMonths(now, -back)), to: back ? dayText(addDays(addMonths(now, 1 - back), -1)) : today };
   };
   const wrong = !from || !to ? tr('Both dates are needed') : from > to ? tr('The first day comes after the last one') : from > today ? tr('The first day is still to come') : dayStart(to) - dayStart(from) > 366 * 86_400_000 ? tr('A year is the longest period') : null;
   return (

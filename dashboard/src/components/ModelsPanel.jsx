@@ -6,8 +6,10 @@ import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 import Icon from './Icon.jsx';
 import { DraftForm, Field, useDraft } from './metrics/draft.jsx';
-import { num, when } from './metrics/parts.jsx';
+import { num } from './metrics/parts.jsx';
 import { Resource } from './Resource.jsx';
+import { when } from '../dates.js';
+import Pick from './Pick.jsx';
 
 /** The steps that can have a model of their own, and what each one does with it. */
 const STEPS = [
@@ -91,17 +93,13 @@ function ModelChoice({ d, draft, toast, onDirty }) {
   const provider = (name, p) => (
     <span key={name} className={`flex items-center gap-2 text-body ${p?.ok ? 'text-good' : 'text-warn'}`}>
       <Icon name={p?.ok ? 'check' : 'alert'} /> {name}
-      <span className="text-slate-500">{p?.ok ? (p.count === 1 ? tr('1 model') : p.count == null ? tr('reachable') : tr('{n} models', { n: num(p.count) })) : p?.error || tr('unreachable')}</span>
+      <span className="text-slate-500">{p?.ok ? (p.count === 1 ? tr('1 model') : p.count == null ? tr('reachable') : tr('{n} models', { n: num(p.count) })) : say(p?.error) || tr('unreachable')}</span>
     </span>
   );
   const choice = (name, label, hint, options, none = tr('Use the default')) => (
     <Field key={name} label={label} hint={hint}>
       {(ids) => (
-        <select {...ids} className="input" value={draft.value(name) || ''} onChange={(e) => draft.set(name, e.target.value)}>
-          <option value="">{none}</option>
-          {options.map((m) => <option key={m} value={m} disabled={refused.has(m) && draft.value(name) !== m}>{refused.has(m) ? tr('{model} (not approved)', { model: m }) : m}</option>)}
-          {draft.value(name) && !options.includes(draft.value(name)) && <option value={draft.value(name)}>{tr('{model} (not installed)', { model: draft.value(name) })}</option>}
-        </select>
+        <Pick {...ids} className="input" value={draft.value(name) || ''} onChange={(v) => draft.set(name, v)} options={[{ value: '', label: none }, ...options.map((m) => ({ value: m, label: refused.has(m) ? tr('{model} (not approved)', { model: m }) : m, disabled: refused.has(m) && draft.value(name) !== m })), ...(draft.value(name) && !options.includes(draft.value(name)) ? [{ value: draft.value(name), label: tr('{model} (not installed)', { model: draft.value(name) }) }] : [])]} />
       )}
     </Field>
   );

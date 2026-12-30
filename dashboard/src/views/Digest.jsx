@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Figures, Kpi } from '../components/charts.jsx';
 import { Panel, num, tone } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
-import { PageHeader, ago } from '../components/ui.jsx';
+import { Ago, filled, PageHeader } from '../components/ui.jsx';
 import Period from '../components/Period.jsx';
 import { usePeriod } from '../components/period.js';
 import { t as tr } from '../i18n.js';
@@ -40,7 +40,7 @@ function InShort({ d, period }) {
           {c.total === 0 ? tr('No run was started.') : c.total === 1 ? tr('1 run was started.') : tr('{n} runs were started.', { n: num(c.total) })}{' '}
           {d.totals?.files > 0 && (d.totals.files === 1 ? tr('1 file was changed.') : tr('{n} files were changed.', { n: num(d.totals.files) }))}
         </p>
-        <p className="mt-2 text-note text-slate-500">{tr('Updated {when}', { when: ago(d.generatedAt) })}</p>
+        <p className="mt-2 text-note text-slate-500">{filled(tr('Updated {when}'), { when: <Ago ts={d.generatedAt} /> })}</p>
       </section>
 
       {c.total > 0 && (

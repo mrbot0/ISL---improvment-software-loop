@@ -3,7 +3,7 @@ import { invalidateResource } from '../../hooks.js';
 import { useAction, useRights } from '../rules/hooks.js';
 import { useToast } from '../Toast.jsx';
 import Icon from '../Icon.jsx';
-import { CardHead, Spinner, ago } from '../ui.jsx';
+import { Ago, CardHead, filled, Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 
@@ -26,7 +26,7 @@ export default function Contracts({ contracts: c }) {
       </CardHead>
       <p className="px-4 pt-3 text-body text-slate-500">
         {tr('Read from the code. Trying them sends only requests that change nothing, to the services running on this computer.')}
-        {c.triedAt && ` ${tr('Last tried {time}.', { time: ago(c.triedAt) })}`}
+        {c.triedAt && <> {filled(tr('Last tried {time}.'), { time: <Ago ts={c.triedAt} /> })}</>}
       </p>
       <ul className="divide-y divide-ink-800 p-2">
         {c.calls.map((x) => {

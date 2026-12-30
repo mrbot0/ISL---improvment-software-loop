@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { AreaChart } from '../components/charts.jsx';
 import Coverage from '../components/metrics/Coverage.jsx';
 import ProjectMap from '../components/metrics/ProjectMap.jsx';
-import { HEALTH_PARTS, Panel, TONE_TEXT, num, tone, when } from '../components/metrics/parts.jsx';
+import { HEALTH_PARTS, Panel, TONE_TEXT, num, tone } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import Skeleton from '../components/Skeletons.jsx';
 import { PageHeader, Pill } from '../components/ui.jsx';
@@ -14,6 +14,7 @@ import Period from '../components/Period.jsx';
 import { usePeriod } from '../components/period.js';
 import { openRunsOf, shiftedOnto, useMoments } from '../components/charts/moments.js';
 import { t as tr } from '../i18n.js';
+import { day } from '../dates.js';
 
 const BAR = { good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad', slate: 'bg-slate-500' };
 // How each part is counted, for who asks where the number comes from.
@@ -24,7 +25,6 @@ const HOW = {
   sizeSpread: 'It goes down with how many files are over 500 lines',
 };
 const RISK = { high: 'bad', medium: 'warn', low: 'slate' };
-const day = (ts) => when(ts, { dateStyle: 'medium' });
 
 /** What ISL suggests for a file. The server sends one of a few fixed names. */
 const RECIPE = { 'extract-component': 'Split the component', 'split-god-file': 'Split the file', 'reduce-complexity': 'Simplify it' };

@@ -384,6 +384,14 @@
     @apply w-full rounded-lg border border-ink-700 bg-ink-950/70 px-3 py-2 text-lead text-slate-200
            placeholder:text-slate-600 focus:outline-none;
   }
+  .input[aria-invalid='true'],
+  [data-field]:has([aria-invalid='true']) .input {
+    @apply border-bad;
+  }
+  /* Why it is not right, under the field (`fieldErrors.js`). */
+  .field-wrong {
+    @apply mt-1 block basis-full text-note font-normal leading-relaxed text-bad;
+  }
   /* The figures of a page: as many in a row as fit, two on a phone. */
   .figures {
     @apply grid gap-3;
@@ -488,6 +496,17 @@
   /* Inline status dot — smaller and calmer than a pill when it's just a state. */
   .dot {
     @apply inline-block h-1.5 w-1.5 shrink-0 rounded-full;
+  }
+
+  /*
+   * What has just happened is said in a corner, above everything: under a panel, a save that failed inside it said nothing.
+   * With something open over the page it goes where the buttons of a panel are not.
+   */
+  .toasts { @apply bottom-4 right-4; }
+  body:has([aria-modal='true']) .toasts { @apply left-4 right-auto; }
+  @media not all and (min-width: 1024px) {
+    .toasts { bottom: calc(4.25rem + env(safe-area-inset-bottom)); } /* the first pages are at the bottom of a phone */
+    body:has([aria-modal='true']) .toasts { @apply bottom-auto top-4; }
   }
 
   /* A keyboard hint, used in the palette and tooltips. */

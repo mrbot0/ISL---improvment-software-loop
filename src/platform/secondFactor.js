@@ -3,6 +3,7 @@ import { audit, getPlatformSetting, pdb, setPlatformSetting } from './platformDb
 import { seal, unseal } from './secretBox.js';
 import { nameOfHere } from './look.js';
 import { appAddress, newSecret, stepOfCode } from './totp.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE SECOND FACTOR: something you have, beside the password.
@@ -90,7 +91,7 @@ export function turnOnSecondFactor(uid, code) {
   const secret = unseal(row.totp_secret);
   if (!secret) throw fail(409, 'Start again: there is no key waiting for a code');
   const step = stepOfCode(secret, code);
-  if (step === null) throw fail(400, 'That code is not right. Check that the clock of the phone is set automatically.');
+  if (step === null) throw ofField('code', fail(400, 'That code is not right. Check that the clock of the phone is set automatically.'));
   pdb.prepare('UPDATE users SET totp_since = ?, totp_step = ? WHERE id = ?').run(Date.now(), step, uid);
   audit('user.second_factor_on', { actor: row.email, target: row.email });
   return newRecoveryCodes(uid);

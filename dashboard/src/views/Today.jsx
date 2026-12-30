@@ -4,7 +4,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import Advice from '../components/managers/Advice.jsx';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
-import { CardHead, PageHeader, ago } from '../components/ui.jsx';
+import { Ago, CardHead, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -42,13 +42,13 @@ function Happened({ h }) {
         <p className="text-lead text-slate-200">{said.length ? `${said.join(', ')}.` : tr('Nothing in the last 24 hours.')}</p>
         {h.changes.length > 0 && (
           <ul className="space-y-1">
-            {h.changes.map((c) => <li key={c.id}><a href="#/iterations" className="text-slate-300 hover:underline">{c.title || tr('Run {id}', { id: c.id })}</a> <span className="text-slate-500">{ago(c.at)}</span></li>)}
+            {h.changes.map((c) => <li key={c.id}><a href="#/iterations" className="text-slate-300 hover:underline">{c.title || tr('Run {id}', { id: c.id })}</a> <span className="text-slate-500"><Ago ts={c.at} /></span></li>)}
           </ul>
         )}
         {h.byManagers.length > 0 && (
           <div>
             <h4 className="stat-label">{tr('Done by the managers')}</h4>
-            <ul className="mt-1 space-y-1">{h.byManagers.map((m, i) => <li key={i} className="text-slate-300">{m.by}: {say(m.what)} <span className="text-slate-500">{ago(m.at)}</span></li>)}</ul>
+            <ul className="mt-1 space-y-1">{h.byManagers.map((m, i) => <li key={i} className="text-slate-300">{m.by}: {say(m.what)} <span className="text-slate-500"><Ago ts={m.at} /></span></li>)}</ul>
           </div>
         )}
       </div>
@@ -69,7 +69,7 @@ function Stuck({ s }) {
           <a key={i.id} href={`#/${i.to}`} className="flex items-start gap-2 px-4 py-2.5 hover:bg-ink-800/60">
             <span className={`mt-0.5 ${LEVEL[i.level] || 'text-slate-500'}`}><Icon name={i.level === 'urgent' ? 'alert' : 'clock'} /></span>
             <span className="min-w-0 flex-1 text-slate-300">{i.key ? tr(i.key, i.vars) : say(i.title)}{i.detail && <span className="block break-words text-slate-500">{say(i.detail)}</span>}</span>
-            {i.at > 0 && <span className="text-note text-slate-500">{ago(i.at)}</span>}
+            {i.at > 0 && <span className="text-note text-slate-500"><Ago ts={i.at} /></span>}
           </a>
         ))}
         {s.restartable > 0 && <a href="#/runs" className="block px-4 py-2.5 text-slate-300 hover:bg-ink-800/60">{s.restartable === 1 ? tr('1 run that failed can be restarted') : tr('{n} runs that failed can be restarted', { n: s.restartable })}</a>}

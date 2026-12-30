@@ -1,6 +1,7 @@
 import { Component } from 'react';
 import { isStaleChunkError, reloadForNewBuild } from '../lazyView.js';
 import { t as tr } from '../i18n.js';
+import { CopyCode } from './Failure.jsx';
 import Icon from './Icon.jsx';
 
 /**
@@ -35,6 +36,9 @@ export class ErrorBoundary extends Component {
     this.setState({ error: null });
   };
 
+  /** What is asked first of who writes that a page broke. Without what was after the `?`: there may be something of theirs in it. */
+  details = () => [`${new Date().toISOString()}  ${location.hash.split('?')[0] || '#/'}`, String(this.state.error?.stack || this.state.error).slice(0, 2000), navigator.userAgent].join('\n\n');
+
   render() {
     if (this.state.error) {
       const stale = isStaleChunkError(this.state.error);
@@ -51,9 +55,12 @@ export class ErrorBoundary extends Component {
                 : tr('The rest of ISL keeps working. If it happens again, this is what went wrong:')}
             </p>
             {!stale && <p className="mt-1 break-words font-mono text-note text-slate-400">{String(this.state.error?.message || this.state.error).slice(0, 240)}</p>}
-            <button type="button" onClick={this.reset} className="btn-primary mt-4">
-              {stale ? tr('Reload the page') : tr('Reload view')}
-            </button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={this.reset} className="btn-primary">
+                {stale ? tr('Reload the page') : tr('Reload view')}
+              </button>
+              {!stale && <CopyCode text={this.details()} label={tr('Copy the details, for who looks after ISL')}>{tr('Copy the details')}</CopyCode>}
+            </div>
           </div>
         </div>
       );

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { GatePills } from '../GateRecord.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, dotted } from '../ui.jsx';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
 import { failureOf } from './FailureCard.jsx';
@@ -16,12 +16,12 @@ export default function ProblemRun({ run, busy, onRestart, onClear }) {
   const title = failureText(f?.title);
   const why = failureText(f?.explanation) || run.error;
   const facts = [
-    ago(run.finishedAt || run.startedAt),
+    <Ago ts={run.finishedAt || run.startedAt} />,
     run.totalTasks > 0 && tr('{done} tasks landed, {failed} did not', { done, failed }),
     pending > 0 && tr('{n} never started', { n: pending }),
     run.filesChanged > 0 && nFiles(run.filesChanged),
     run.restarts > 0 && (run.restarts === 1 ? tr('Restarted once') : tr('Restarted {n} times', { n: run.restarts })),
-  ].filter(Boolean);
+  ];
 
   return (
     <li className="card p-3">
@@ -34,7 +34,7 @@ export default function ProblemRun({ run, busy, onRestart, onClear }) {
           <h3 className="mt-1 text-lead font-medium text-slate-200">{run.planTitle || title || tr('Run without a plan')}</h3>
           {title && run.planTitle && <p className={`text-body ${failureOf(f).tint}`}>{title}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-note text-slate-500">
-            <span>{facts.join(' · ')}</span>
+            <span>{dotted(facts)}</span>
             <GatePills gates={run.gates} />
           </div>
         </div>

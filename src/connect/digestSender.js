@@ -16,7 +16,7 @@ const OFF = { every: 'never', hour: 8, weekday: 1, since: 0, sent: 0 };
 
 export const digestSending = () => {
   const { every, hour, weekday, sent } = { ...OFF, ...getSetting(KEY, null) };
-  return { every, hour, weekday, sent: sent || null, listeners: listWebhooks().filter((h) => h.enabled && h.events.includes('digest')).length };
+  return { every, hour, weekday, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, sent: sent || null, listeners: listWebhooks().filter((h) => h.enabled && h.events.includes('digest')).length };
 };
 export function setDigestSending({ every, hour, weekday } = {}, now = Date.now()) {
   const next = { ...OFF, ...getSetting(KEY, null) };

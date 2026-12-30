@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Overlay from '../fleet/Overlay.jsx';
 import { Resource } from '../Resource.jsx';
 import Icon from '../Icon.jsx';
-import { Empty, ago } from '../ui.jsx';
+import { Ago, Empty, filled } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
@@ -70,7 +70,7 @@ function Address({ hook: h, busy, canWrite, onTest, onEdit, onRemove, onHistory,
         <div className="text-note text-slate-500">{h.events.map(nameOf).join(' · ')}</div>
         <div className="text-note text-slate-500">
           {off && <span className="text-warn">{tr('switched off')} · </span>}
-          {h.kind && h.kind !== 'webhook' ? tr(KINDS[h.kind]) : h.hasSecret ? tr('signed') : tr('not signed')} · {h.lastStatus ? tr('last answer: {status}, {when}', { status: say(String(h.lastStatus)), when: ago(h.lastAt) }) : tr('never called yet')}
+          {h.kind && h.kind !== 'webhook' ? tr(KINDS[h.kind]) : h.hasSecret ? tr('signed') : tr('not signed')} · {h.lastStatus ? filled(tr('last answer: {status}, {when}'), { status: say(String(h.lastStatus)), when: <Ago ts={h.lastAt} /> }) : tr('never called yet')}
           {h.waiting > 0 && <span className="text-warn"> · {h.waiting === 1 ? tr('1 message to try again') : tr('{n} messages to try again', { n: h.waiting })}</span>}
         </div>
       </div>
@@ -110,7 +110,7 @@ function History({ hook, canWrite, toast, onClose }) {
                   <div className="min-w-0 flex-1">
                     <div className="text-slate-200">{m.title || nameOf(m.event)}</div>
                     <div className="text-note text-slate-500">
-                      {ago(m.at)} · <span className={HOW[m.status]?.[1]}>{tr(HOW[m.status]?.[0] || m.status)}</span>{m.answer && ` · ${say(m.answer)}`}{m.tries > 1 && ` · ${tr('{n} attempts', { n: m.tries })}`}
+                      <Ago ts={m.at} /> · <span className={HOW[m.status]?.[1]}>{tr(HOW[m.status]?.[0] || m.status)}</span>{m.answer && ` · ${say(m.answer)}`}{m.tries > 1 && ` · ${tr('{n} attempts', { n: m.tries })}`}
                     </div>
                   </div>
                   {canWrite && m.status !== 'sent' && <button type="button" className="btn-ghost" disabled={busy} onClick={async () => { if (await act(() => api.resendDelivery(m.id))) res.refetch(); }}>{tr('Send again')}</button>}

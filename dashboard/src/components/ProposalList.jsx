@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AGENT_META, Churn, Empty, Spinner, ago } from './ui.jsx';
+import { AGENT_META, Ago, Churn, Empty, Spinner } from './ui.jsx';
 import Icon from './Icon.jsx';
 import Chips from './runs/Chips.jsx';
 import DecideTogether from './DecideTogether.jsx';
@@ -71,7 +71,7 @@ export default function ProposalList({ proposals = [], counts, tab: wanted, onTa
                       <Tag of={SEVERITY} is={p.severity} />
                       {p.status !== 'idea' && <Churn additions={p.additions ?? 0} deletions={p.deletions ?? 0} />}
                       {p.status !== 'idea' && p.paths?.[0] && <code className="min-w-0 truncate font-mono text-note text-slate-500">{p.paths[0]}</code>}
-                      <span className="ml-auto flex shrink-0 items-center gap-2 text-note text-slate-500"><Said n={said[p.id]} />{ago(p.createdAt)}</span>
+                      <span className="ml-auto flex shrink-0 items-center gap-2 text-note text-slate-500"><Said n={said[p.id]} /><Ago ts={p.createdAt} /></span>
                     </span>
                   </span>
                 </button>

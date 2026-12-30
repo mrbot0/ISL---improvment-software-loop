@@ -2,14 +2,14 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { t as tr } from '../../i18n.js';
-import { Panel, num, when } from '../metrics/parts.jsx';
+import { Panel, num } from '../metrics/parts.jsx';
 import Period from '../Period.jsx';
 import { usePeriod } from '../period.js';
 import { Resource } from '../Resource.jsx';
 import { STATUS } from './words.js';
+import { day } from '../../dates.js';
 
 const BAR = { idle: 'bg-slate-600', watching: 'bg-info', acting: 'bg-cat-2', alert: 'bg-warn' };
-const day = (ts) => when(ts, { dateStyle: 'medium' });
 
 /** How each manager has been, and how much it decided: not only how it is now. */
 export default function OverTime({ onOpen }) {

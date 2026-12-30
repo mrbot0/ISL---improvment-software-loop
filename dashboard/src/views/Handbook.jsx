@@ -5,7 +5,6 @@ import { useOpened } from '../opened.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import HandbookPage, { howUsed } from '../components/fleet/HandbookPage.jsx';
 import Steps from '../components/Steps.jsx';
-import { flat } from '../components/fleet/trades.js';
 import { useAgents } from '../components/fleet/useAgents.js';
 import Icon from '../components/Icon.jsx';
 import { Resource } from '../components/Resource.jsx';
@@ -13,6 +12,7 @@ import { useAction, useRights } from '../components/rules/hooks.js';
 import Chips from '../components/runs/Chips.jsx';
 import { Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { plain } from '../words.js';
 
 const AMOUNTS = { none: 'Nothing: they open it by themselves', little: 'A little', usual: 'The usual amount', much: 'A lot' };
 const SHELVES = { languages: 'Programming languages', frameworks: 'Frameworks, databases and platforms', security: 'Security', craft: 'The trades' };
@@ -103,7 +103,7 @@ function Shelf({ title, pages, nameOf, onOpen }) {
 
 /** The same search the agents have: what somebody reads here is what they would find. */
 function Found({ words, onOpen }) {
-  const res = useResource(`handbook-search:${flat(words)}`, () => api.searchHandbook(words));
+  const res = useResource(`handbook-search:${plain(words)}`, () => api.searchHandbook(words));
   return (
     <Resource {...res} rows={5}>
       {(d) => (d.found.length === 0 ? <section className="card"><Empty icon="search" title={tr('The handbook says nothing about this')} hint={tr('Try with other words, in English: the pages are written in English.')} /></section> : (

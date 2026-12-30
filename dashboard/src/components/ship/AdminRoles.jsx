@@ -13,6 +13,7 @@ import { useAction } from './useAction.js';
 import More from '../More.jsx';
 import Edits from '../Edits.jsx';
 import { lookAs } from '../../lookingAs.js';
+import { nameOfACopy } from '../../words.js';
 
 /** The roles that can be given in the projects: the ones of ISL, and the ones made here by copying one and ticking. */
 export default function AdminRoles({ me }) {
@@ -57,7 +58,7 @@ export default function AdminRoles({ me }) {
                     <More of={roleName(r.id, r.name)} actions={[
                       { label: tr('Look at ISL as this role'), icon: 'eye', hint: tr('You see ISL as somebody with this role and no other right. Nothing can be changed until you go back.'), onClick: () => lookAs(r.id) },
                       !r.builtIn && { label: tr('Change'), icon: 'edit', disabled: !!busy, onClick: () => setEditing(r) },
-                      { label: tr('Copy'), icon: 'copy', hint: tr('A new role that starts from this one'), disabled: !!busy, onClick: () => setEditing({ from: r.id, name: '', description: '', capabilities: r.capabilities }) },
+                      { label: tr('Duplicate'), icon: 'copy', hint: tr('A new role that starts from this one'), disabled: !!busy, onClick: () => setEditing({ from: r.id, name: nameOfACopy(roleName(r.id, r.name), d.roles.map((x) => roleName(x.id, x.name))), description: r.description || '', capabilities: r.capabilities }) },
                       !r.builtIn && !r.held && { label: tr('Delete'), icon: 'trash', disabled: !!busy, onClick: () => remove(r), danger: true },
                     ]} />
                   )}

@@ -8,7 +8,9 @@ import Icon from '../components/Icon.jsx';
 import { Spinner } from '../components/ui.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { fileName, saveFile } from '../components/saving.js';
-import { getLocale, t as tr } from '../i18n.js';
+import { t as tr } from '../i18n.js';
+import { clock } from '../dates.js';
+import Pick from '../components/Pick.jsx';
 
 const ORDER = { debug: 0, info: 1, warn: 2, error: 3 };
 const LEVELS = Object.keys(ORDER);
@@ -21,11 +23,6 @@ const SHOW = [
   { from: 2, label: 'Warnings and errors' },
   { from: 3, label: 'Errors only' },
 ];
-
-const clock = (ts) => {
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(getLocale(), { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 });
-};
 
 /** The log of the server, as it is written. */
 export default function Logs({ logs: live = [] }) {
@@ -81,10 +78,7 @@ export default function Logs({ logs: live = [] }) {
         <select aria-label={tr('How serious')} value={from} onChange={(e) => setFrom(Number(e.target.value))} className="input w-auto py-1 text-body">
           {SHOW.map((s) => <option key={s.from} value={s.from}>{tr(s.label)} ({logs.filter((l) => (ORDER[l.level] ?? 1) >= s.from).length})</option>)}
         </select>
-        <select aria-label={tr('Written by')} value={source} onChange={(e) => setSource(e.target.value)} className="input w-auto max-w-[12rem] py-1 text-body">
-          <option value="">{tr('Written by anyone')}</option>
-          {sources.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        <Pick aria-label={tr('Written by')} value={source} onChange={setSource} className="input w-auto max-w-[12rem] py-1 text-body" options={[{ value: '', label: tr('Written by anyone') }, ...sources.map((s) => ({ value: s, label: s }))]} />
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={tr('Search in the log')} placeholder={tr('Search in the log')} className="input w-44 py-1 text-body" />
         {run > 0 && <button type="button" onClick={() => setRun(0)} className="btn-ghost" aria-label={tr('Show the lines of every run')}>{tr('Run #{id}', { id: run })} <Icon name="x" /></button>}
         <div className="flex-1" />
@@ -119,7 +113,7 @@ export default function Logs({ logs: live = [] }) {
           <p className="grid h-full place-items-center p-6 text-center font-sans text-body text-slate-500">{logs.length ? tr('No line matches what you are looking for.') : tr('No line yet. They appear here as ISL works.')}</p>
         ) : shown.map((l, i) => (
           <div key={l.id ?? `${l.ts}-${i}`} className="flex flex-wrap gap-x-2 px-1 py-0.5 hover:bg-ink-800/40 sm:flex-nowrap">
-            <span className="shrink-0 text-slate-500">{clock(l.ts)}</span>
+            <span className="shrink-0 text-slate-500">{clock(l.ts, 3)}</span>
             <span className={`w-14 shrink-0 ${LEVEL_CLS[l.level] || 'text-slate-500'}`}>{tr(LEVEL_NAME[l.level] || l.level)}</span>
             <span className="w-28 shrink-0 truncate text-slate-500" title={l.source}>{l.source}</span>
             <span className="min-w-0 basis-full whitespace-pre-wrap break-words text-slate-300 sm:flex-1 sm:basis-0">{l.message}</span>

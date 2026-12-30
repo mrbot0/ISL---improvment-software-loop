@@ -11,7 +11,7 @@ import { useResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import ManagerCard, { lastDecision } from '../components/fleet/ManagerCard.jsx';
 import { useAgents } from '../components/fleet/useAgents.js';
-import { Empty, PageHeader, ago } from '../components/ui.jsx';
+import { Ago, Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { useOpened } from '../opened.js';
 import { say } from '../serverText.js';
@@ -82,7 +82,7 @@ export default function Managers({ managers, isAdmin = true }) {
                 <span className="flex flex-wrap items-baseline gap-x-2 text-note text-slate-500">
                   <span className="text-slate-300">{m.from} → {m.to === 'broadcast' ? tr('everyone') : m.to}</span>
                   <span className={TONE[m.severity] || ''}>{tr(KIND[m.kind] || m.kind)}</span>
-                  <span>{ago(m.ts)}</span>
+                  <span><Ago ts={m.ts} /></span>
                 </span>
                 {m.title && <span className="block break-words text-slate-400">{say(m.title)}</span>}
               </li>

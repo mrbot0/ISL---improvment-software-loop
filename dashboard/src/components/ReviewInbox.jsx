@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { useFilter } from '../filters.js';
 import { useOpened } from '../opened.js';
 import { invalidateResource, useResource } from '../hooks.js';
-import { ago, Empty, Pill, Spinner } from './ui.jsx';
+import { Ago, Empty, Pill, Spinner } from './ui.jsx';
 import AlsoHere from './AlsoHere.jsx';
 import Comments from './Comments.jsx';
 import CopyLink from './CopyLink.jsx';
@@ -155,7 +155,7 @@ export default function ReviewInbox({ items = [], duty, user, toast }) {
                     <Tag of={RISK} is={item.risk} />
                     {isMine(item, user) && <Pill tone="warn">{tr('yours')}</Pill>}
                     {item.assignedTo && <Pill tone={item.assignedTo === user?.id ? 'info' : 'quiet'} className="min-w-0 truncate">{item.assignedTo === user?.id ? tr('for you') : tr('for {name}', { name: item.assignedName || '—' })}</Pill>}
-                    <span className="ml-auto flex shrink-0 items-center gap-2 text-note text-slate-500"><Said n={said[item.iterationId]} />{ago(item.createdAt)}</span>
+                    <span className="ml-auto flex shrink-0 items-center gap-2 text-note text-slate-500"><Said n={said[item.iterationId]} /><Ago ts={item.createdAt} /></span>
                   </span>
                   <span className="mt-1 line-clamp-2 text-body font-medium text-slate-200">{item.title}</span>
                   <span className="mt-0.5 line-clamp-2 text-note text-slate-400">{reasons[0].text}{reasons.length > 1 && ` ${reasons.length === 2 ? tr('And 1 more reason.') : tr('And {n} more reasons.', { n: reasons.length - 1 })}`}</span>

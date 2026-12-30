@@ -6,6 +6,7 @@ import { DATA_DIR, authCfg } from '../config.js';
 import { hashPassword } from './passwords.js';
 import { nowBefore, passwordIsOld, passwordProblem } from './passwordRules.js';
 import { checkRights } from './rights.js';
+import { ofField } from '../core/ofField.js';
 
 const now = () => Date.now();
 const id = () => crypto.randomBytes(9).toString('hex');
@@ -45,8 +46,8 @@ export const getUserByEmail = (email) =>
  */
 export function createUser({ email, name = '', role = 'user', rights = [], password = null, status, source = null, createdBy = 'system' }) {
   const em = String(email || '').trim().toLowerCase();
-  if (!em || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw new Error('A valid email is required');
-  if (getUserByEmail(em)) throw new Error('A user with that email already exists');
+  if (!em || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw ofField('email', new Error('A valid email is required'));
+  if (getUserByEmail(em)) throw ofField('email', new Error('A user with that email already exists'));
   checkRole(role);
   if (password) checkPassword(password, em);
   const may = checkRights(rights);
@@ -68,7 +69,7 @@ function checkRole(role) {
 
 function checkPassword(password, email) {
   const problem = passwordProblem(password, { email });
-  if (problem) throw fail(400, problem);
+  if (problem) throw ofField('password', fail(400, problem));
 }
 
 /** Refuse what would leave nobody able to administer ISL. */

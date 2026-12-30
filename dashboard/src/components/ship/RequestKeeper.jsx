@@ -6,7 +6,7 @@ import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { Choices, Note } from '../rules/parts.jsx';
 import { useToast } from '../Toast.jsx';
-import { ago, Pill, Spinner } from '../ui.jsx';
+import { Ago, filled, Pill, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
@@ -110,7 +110,7 @@ export default function RequestKeeper({ base, onChanged }) {
 
             <p className="mt-1 break-words text-body text-slate-400">
               {r ? <><Out href={r.url}>{r.number} {r.title}</Out> · {d.connected.name}, {d.connected.place}</> : <>{d.connected.name}, {d.connected.place} · {d.lookedAt ? tr('no pull request is open') : tr('not looked at yet')}</>}
-              {d.lookedAt && <span className="text-slate-500"> · {tr('seen {when}', { when: ago(d.lookedAt) })}</span>}
+              {d.lookedAt && <span className="text-slate-500"> · {filled(tr('seen {when}'), { when: <Ago ts={d.lookedAt} /> })}</span>}
             </p>
             {d.error && <p role="alert" className="mt-2 text-body text-bad">{tr('The last look did not work: {reason}', { reason: say(d.error) })}</p>}
 
@@ -145,7 +145,7 @@ export default function RequestKeeper({ base, onChanged }) {
               )}
               {d.last?.solved.length > 0 && (
                 <details className="text-body text-slate-400">
-                  <summary className="cursor-pointer">{tr('What was settled the last time, {when}', { when: ago(d.last.at) })}</summary>
+                  <summary className="cursor-pointer">{filled(tr('What was settled the last time, {when}'), { when: <Ago ts={d.last.at} /> })}</summary>
                   <ul className="mt-1 space-y-1 pl-4">{d.last.solved.map((x) => <li key={x.file}><code className="font-mono text-slate-300">{x.file}</code>: {say(x.how)}{x.by === 'model' && <span className="text-cat-1"> · {tr('chosen by the agent')}</span>}</li>)}</ul>
                 </details>
               )}

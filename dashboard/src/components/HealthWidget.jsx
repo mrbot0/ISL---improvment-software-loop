@@ -37,7 +37,7 @@ export default function HealthWidget({ wsStatus, repo, onNavigate }) {
       {(close) => (
         <>
           <dl className="space-y-1 px-2 py-1.5">
-            <Row label={tr('Model server')} ok={ollamaOk} value={ollamaOk ? tr('reachable') : health?.ollama?.error || tr('unreachable')} />
+            <Row label={tr('Model server')} ok={ollamaOk} value={ollamaOk ? tr('reachable') : say(health?.ollama?.error) || tr('unreachable')} />
             <Row label={tr('Live connection')} ok={online} value={online ? tr('connected') : tr('disconnected')} />
             <Row label={tr('Isolation')} value={health?.isolation?.partial ? tr('in a container') : tr('on this machine')} title={say(health?.isolation?.detail)} />
             <Row label={tr('Improving branch')} ok={baseline ? baselineOk : undefined} value={baseline?.baseBranch || '—'} mono />

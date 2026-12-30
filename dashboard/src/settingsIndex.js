@@ -16,7 +16,7 @@ export const SETTINGS = [
   at('settings', 'How a run is judged', 'Lowest total score', 'Lowest review score'),
   at('settings', 'Proposals of single agents', 'Proposals before a warning', 'Where an approved proposal goes'),
   at('settings', 'What the agents write', 'The agents write in'),
-  at('settings', 'Appearance', 'Theme', 'Contrast', 'Colours', 'Language'),
+  at('settings', 'Appearance', 'Theme', 'Contrast', 'Colours', 'Language', 'Time zone'),
 
   at('governance?show=checks', 'Tests on new code', 'Minimum covered, in %'),
   at('governance?show=checks', 'Tests that notice a mistake'),

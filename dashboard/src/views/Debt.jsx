@@ -4,7 +4,7 @@ import { SAFETY_NET_MS } from '../liveKeys.js';
 import { AreaChart, BarChart, Figures, Kpi } from '../components/charts.jsx';
 import Icon from '../components/Icon.jsx';
 import { openRunsOf, useMoments } from '../components/charts/moments.js';
-import { Panel, TONE_PILL, num, when } from '../components/metrics/parts.jsx';
+import { Panel, TONE_PILL, num } from '../components/metrics/parts.jsx';
 import { LETTER, cash, time } from '../components/metrics/worth.js';
 import Period from '../components/Period.jsx';
 import { usePeriod } from '../components/period.js';
@@ -12,6 +12,7 @@ import { Resource } from '../components/Resource.jsx';
 import { useAction } from '../components/rules/hooks.js';
 import { PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
+import { day } from '../dates.js';
 
 const KINDS = {
   tangled: ['Functions with too many branches', '{name}: about {n} branches'],
@@ -28,7 +29,6 @@ const MISSING = {
   untested: 'The tests were never measured, so the lines they do not reach are not counted.',
   vulnerability: 'The libraries were not checked since ISL started.',
 };
-const day = (ts) => when(ts, { dateStyle: 'medium' });
 
 /** What it would take to put right what is already known to be wrong, in hours and money, part by part. */
 export default function Debt({ toast }) {

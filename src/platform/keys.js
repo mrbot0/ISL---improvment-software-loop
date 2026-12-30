@@ -3,6 +3,7 @@ import { audit, pdb } from './platformDb.js';
 import { getProject } from './projects.js';
 import { hasToEnrol } from './secondFactor.js';
 import { getUser } from './users.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * KEYS FOR SCRIPTS.
@@ -49,7 +50,7 @@ export const listKeys = (userId) => pdb.prepare('SELECT * FROM api_keys WHERE us
 /** @returns the key as it is listed, and `key`: the only time it can be read */
 export function makeKey(user, { name, scope = 'read', days = 90, projectId = null } = {}) {
   const called = String(name || '').trim().slice(0, 60);
-  if (!called) throw bad('Give the key a name, to know what uses it.');
+  if (!called) throw ofField('name', bad('Give the key a name, to know what uses it.'));
   if (!Object.hasOwn(KEY_SCOPES, scope)) throw bad('Choose what the key may do.');
   if (!Number.isInteger(Number(days)) || Number(days) < 1 || Number(days) > 365) throw bad('A key lasts from 1 to 365 days.');
   if (projectId && !getProject(projectId)) throw bad('Unknown project', 404);

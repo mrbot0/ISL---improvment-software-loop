@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useResource } from '../hooks.js';
-import { getLocale, t as tr } from '../i18n.js';
+import { t as tr } from '../i18n.js';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
 import OnceOnly from './OnceOnly.jsx';
 import { Resource } from './Resource.jsx';
 import { useToast } from './Toast.jsx';
-import { Spinner, ago } from './ui.jsx';
+import { Ago, filled, Spinner } from './ui.jsx';
 import { Choices, Field, Note } from './rules/parts.jsx';
+import { day } from '../dates.js';
 
 const WHAT = {
   read: ['Only read', 'The state, the figures, the runs and the code of the project. It changes nothing.'],
@@ -58,8 +59,8 @@ const Key = ({ k, onRemove }) => (
       <div className="text-slate-200">{k.name} <span className="font-mono text-note text-slate-500">…{k.endsWith}</span></div>
       <div className="text-note text-slate-500">
         {tr(WHAT[k.scope]?.[0] || k.scope)}{k.project && ` · ${tr('only for {project}', { project: k.project })}`}
-        {' · '}<span className={k.expired ? 'text-bad' : ''}>{k.expired ? tr('ended {when}', { when: ago(k.expiresAt) }) : tr('until {when}', { when: new Date(k.expiresAt).toLocaleDateString(getLocale()) })}</span>
-        {' · '}{k.usedAt ? tr('last used {when}', { when: ago(k.usedAt) }) : tr('never used')}
+        {' · '}<span className={k.expired ? 'text-bad' : ''}>{k.expired ? filled(tr('ended {when}'), { when: <Ago ts={k.expiresAt} /> }) : tr('until {when}', { when: day(k.expiresAt) })}</span>
+        {' · '}{k.usedAt ? filled(tr('last used {when}'), { when: <Ago ts={k.usedAt} /> }) : tr('never used')}
       </div>
     </div>
     <button type="button" className="btn-ghost" onClick={onRemove} aria-label={tr('Remove the key {name}', { name: k.name })} title={tr('Remove the key {name}', { name: k.name })}><Icon name="trash" /></button>

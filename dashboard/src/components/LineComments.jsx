@@ -6,6 +6,7 @@ import Icon from './Icon.jsx';
 import { useToast } from './Toast.jsx';
 import { Spinner } from './ui.jsx';
 import { asEntry } from './lineComments.js';
+import Pick from './Pick.jsx';
 
 /** One comment, under its line. */
 export function LineComment({ comment: c, onRemove }) {
@@ -38,7 +39,7 @@ export function WriteComment({ place, files, onSave, onClose }) {
       {!place && (
         <div className="flex flex-wrap gap-2">
           <label className="min-w-0 flex-1 basis-60">{tr('File')}
-            <select className="input mt-1 font-mono" value={path} onChange={(e) => setPath(e.target.value)}>{files.map((f, i) => <option key={i} value={f.path}>{f.path}</option>)}</select>
+            <Pick className="input mt-1 font-mono" value={path} onChange={setPath} options={files.map((f) => ({ value: f.path, label: f.path }))} />
           </label>
           <label>{tr('Line')}
             <input type="number" min="1" required className="input mt-1 w-24" value={line} onChange={(e) => setLine(e.target.value)} />

@@ -3,7 +3,7 @@ import { useFilter } from '../filters.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
 import { useResource } from '../hooks.js';
-import { ago, CardHead, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
+import { Ago, CardHead, dotted, Empty, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { useAction } from '../components/ship/useAction.js';
 import { FINDING_KIND, SEVERITY, word } from '../components/ship/words.js';
@@ -98,7 +98,7 @@ function Infrastructure({ terraform: t, findings, busy, onCheck, onResolve }) {
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="text-body text-slate-300">{say(f.message)}</p>
                     {f.suggestion && <p className="mt-0.5 text-note text-good">{f.suggestion}</p>}
-                    <p className="mt-0.5 break-all text-note text-slate-500">{[f.relPath, f.kind && word(FINDING_KIND, f.kind), f.ts && ago(f.ts)].filter(Boolean).join(' · ')}</p>
+                    <p className="mt-0.5 break-all text-note text-slate-500">{dotted([f.relPath, f.kind && word(FINDING_KIND, f.kind), f.ts && <Ago ts={f.ts} />])}</p>
                   </div>
                   <button type="button" disabled={!!busy} onClick={() => onResolve(f.id)} className="btn-ghost">{tr('Mark as solved')}</button>
                 </li>
@@ -126,7 +126,7 @@ function Strategy({ cloud, found, plan: p, busy, onDefine }) {
       </section>
       {p ? (
         <section className="card">
-          <CardHead title={tr('Release plan')}><span className="text-note text-slate-500">{[p.strategy, p.environment, p.ts && ago(p.ts)].filter(Boolean).join(' · ')}</span></CardHead>
+          <CardHead title={tr('Release plan')}><span className="text-note text-slate-500">{dotted([p.strategy, p.environment, p.ts && <Ago ts={p.ts} />])}</span></CardHead>
           <div className="space-y-3 p-3 text-body text-slate-300">
             {p.summary && <p className="text-lead leading-relaxed">{str(p.summary)}</p>}
             <Part title={tr('Before you start')} items={p.prerequisites} />

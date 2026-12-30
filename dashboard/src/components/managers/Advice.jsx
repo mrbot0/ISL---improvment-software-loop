@@ -5,7 +5,7 @@ import { useAction, useRights } from '../rules/hooks.js';
 import { useToast } from '../Toast.jsx';
 import Icon from '../Icon.jsx';
 import More from '../More.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, filled, Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 
@@ -38,7 +38,7 @@ export default function Advice({ advice: a, urgent = false }) {
     <div className="space-y-2">
       <p className={urgent ? 'text-warn' : 'text-slate-300'}>
         {say(a.what ?? a.text)}
-        {a.since && Date.now() - a.since > 86_400_000 && <span className="text-slate-500"> · {tr('first said {time}', { time: ago(a.since) })}</span>}
+        {a.since && Date.now() - a.since > 86_400_000 && <span className="text-slate-500"> · {filled(tr('first said {time}'), { time: <Ago ts={a.since} /> })}</span>}
       </p>
       {does === 'agent_objective' && a.action.added && <p className="whitespace-pre-line rounded-lg border border-ink-800 bg-ink-950/40 p-2 text-note text-slate-400">{a.action.added}</p>}
       <div className="flex flex-wrap gap-2">

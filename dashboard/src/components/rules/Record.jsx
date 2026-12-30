@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
+import { dayAndHour } from '../../dates.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
@@ -8,13 +9,11 @@ import Icon from '../Icon.jsx';
 import Table from '../table/Table.jsx';
 import { usePages } from '../table/usePages.js';
 import { Churn, Empty, Spinner } from '../ui.jsx';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
 import { Field, Kept, Note, Panel, State } from './parts.jsx';
 import Signing, { SignatureNote } from './Signing.jsx';
-
-export const dateTime = (ts) => new Date(ts).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' });
 
 /** Every entry holds the hash of the one before it, so a change or a gap shows. */
 export const ChainState = ({ chain }) => {
@@ -69,7 +68,7 @@ function Trail({ toast, canWrite }) {
       <Resource {...res} isEmpty={() => false}>
         {() => (
           <Table id="record" name={tr('What was done, and by whom')} maxHeight="24rem" rows={res.rows} more={res.more} empty={<Empty icon="report" title={tr('Nothing recorded yet')} hint={tr('What somebody changes is written here, with who did it and when.')} />} columns={[
-            { key: 'when', label: tr('When'), filter: 'date', value: (e) => new Date(e.ts), render: (e) => dateTime(e.ts), className: 'whitespace-nowrap tabular-nums' },
+            { key: 'when', label: tr('When'), filter: 'date', value: (e) => new Date(e.ts), render: (e) => dayAndHour(e.ts), className: 'whitespace-nowrap tabular-nums' },
             { key: 'what', label: tr('What'), filter: 'text', value: (e) => e.action },
             { key: 'who', label: tr('Who'), filter: 'text', value: (e) => e.actor, className: 'break-words' },
             { key: 'target', label: tr('On'), filter: 'text', className: 'break-words' },

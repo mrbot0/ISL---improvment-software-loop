@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api.js';
 import { useAction, useRights } from '../rules/hooks.js';
 import { useToast } from '../Toast.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, filled } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import Edits from '../Edits.jsx';
@@ -48,7 +48,7 @@ function Threshold({ t, onSaved }) {
       {tried && (
         <p role="status" className="mt-2 text-body text-slate-400">
           {tr('In the last {n} days it would have raised its voice {then}. With {value} it did {now}.', { n: tried.days, then: count(tried.then.times), value: tried.now.value, now: count(tried.now.times) })}
-          {tried.then.last && ` ${tr('The last time: {time}.', { time: ago(tried.then.last) })}`}
+          {tried.then.last && <> {filled(tr('The last time: {time}.'), { time: <Ago ts={tried.then.last} /> })}</>}
         </p>
       )}
     </form>

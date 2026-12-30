@@ -6,7 +6,7 @@ import { say } from '../../serverText.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Note, Panel, State } from '../rules/parts.jsx';
 import { Resource } from '../Resource.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, filled, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 
 /** The machines that take turns: which one is at work, and whether another one could go on from here. */
@@ -61,7 +61,7 @@ function Now({ m }) {
   if (m.atWork) return <State ok>{tr('at work')}</State>;
   if (m.ready) return <span className="text-slate-400">{tr('ready to go on')}</span>;
   if (m.trouble) return <State>{tr('it cannot take its turn')}</State>;
-  if (m.seenMs >= 30_000) return <State>{tr('last heard {when}', { when: ago(Date.now() - m.seenMs) })}</State>;
+  if (m.seenMs >= 30_000) return <State>{filled(tr('last heard {when}'), { when: <Ago ts={Date.now() - m.seenMs} /> })}</State>;
   return <span className="text-slate-400">{tr('receiving the data')}</span>;
 }
 
@@ -69,7 +69,7 @@ function Copy({ copy }) {
   if (!copy) return <p className="text-body text-slate-500">{tr('The first one is being made.')}</p>;
   return (
     <>
-      <p className="text-lead text-slate-200">{tr('Up to date {when}.', { when: ago(copy.at) })}</p>
+      <p className="text-lead text-slate-200">{filled(tr('Up to date {when}.'), { when: <Ago ts={copy.at} /> })}</p>
       {copy.late > 0 && <Note>{tr('{n} big databases change all the time, and are copied more seldom: they may be a few minutes behind.', { n: copy.late })}</Note>}
       {copy.error && <Note tone="warn" role="status">{tr('The last time it could not be made: {why}. If it goes on, ISL stops here, because another machine may start.', { why: say(copy.error) })}</Note>}
     </>

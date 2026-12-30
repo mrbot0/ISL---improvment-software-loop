@@ -140,6 +140,7 @@ export function scheduleStatus() {
   const now = new Date();
   return {
     ...schedule,
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone, // the hours are the ones of this machine
     inWindow: inWindow(schedule, now),
     lastRuns: getSetting('improvementWindowRuns', {}) || {},
     nextWindow: schedule.enabled ? nextWindowOpen(schedule, now) : null,

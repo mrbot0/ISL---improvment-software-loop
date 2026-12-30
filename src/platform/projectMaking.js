@@ -9,6 +9,7 @@ import { mayMakeFolder, mayUseFolder } from './projectFolders.js';
 import { emptyOrNew, firstCommit, historyOf, startFromNothing } from './projectStart.js';
 import { branchName, createProject } from './projects.js';
 import { seal } from './secretBox.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * A PROJECT IS ADDED.
@@ -39,7 +40,7 @@ async function branchesThere(t, make) {
 export async function makeProject(user, body = {}) {
   const { kind = null, color } = body;
   const name = String(body.name ?? '').trim();
-  if (!name) throw no('Project name is required');
+  if (!name) throw ofField('name', no('Project name is required'));
   const branch = branchName(body.baseBranch);
   const said = kind && checkedBrief(kind, body.brief);
   const fresh = kind === 'new';
@@ -52,7 +53,7 @@ export async function makeProject(user, body = {}) {
   const there = t && await branchesThere(t, fresh && body.remote.make === true);
   if (fresh && there?.size) throw no('There is already something in that repository: use an empty one, or say that the software exists already.', 409);
   if (copied && !there.size) throw no('That repository is empty: say that this is a new software.', 409);
-  if (copied && branch && !there.has(branch)) throw no(`There is no branch with this name there: ${branch}`);
+  if (copied && branch && !there.has(branch)) throw ofField('baseBranch', no(`There is no branch with this name there: ${branch}`));
   if (t?.token) await tried(t);
 
   const send = async () => {

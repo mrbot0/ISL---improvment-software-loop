@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { useResource, invalidateResource } from '../hooks.js';
 import { SAFETY_NET_MS } from '../liveKeys.js';
 import { Resource } from '../components/Resource.jsx';
-import { Empty, PageHeader, SeverityPill, Spinner, ago } from '../components/ui.jsx';
+import { Ago, Empty, filled, PageHeader, SeverityPill, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import TrialAttacks from '../components/rules/TrialAttacks.jsx';
 import { useAction, useRights, useRunning } from '../components/rules/hooks.js';
@@ -92,7 +92,7 @@ function Injections({ toast }) {
                 <div className="min-w-0 flex-1">
                   <div className="text-slate-200">{tr(ODD[x.kind] || x.kind)}</div>
                   <blockquote className="mt-0.5 break-words border-l-2 border-ink-700 pl-2 text-slate-400">{x.excerpt}</blockquote>
-                  <div className="mt-0.5 break-all text-note text-slate-500">{x.where} · {ago(x.at)}</div>
+                  <div className="mt-0.5 break-all text-note text-slate-500">{x.where} · <Ago ts={x.at} /></div>
                 </div>
                 {can('governance.write') && <button type="button" className="btn-ghost" disabled={busy} onClick={() => away(x.id)}>{tr('I have seen it')}</button>}
               </li>
@@ -173,7 +173,7 @@ function Dependencies({ toast }) {
                 ))}
               </ul>
             )}
-            {scan.scannedAt && <p className="text-note text-slate-500">{tr('Searched {when}', { when: ago(scan.scannedAt) })}</p>}
+            {scan.scannedAt && <p className="text-note text-slate-500">{filled(tr('Searched {when}'), { when: <Ago ts={scan.scannedAt} /> })}</p>}
             {data?.lookup && can('governance.write') && <button type="button" className="text-note text-slate-500 underline hover:text-slate-300" disabled={busy} onClick={forbid}>{tr('Stop asking osv.dev')}</button>}
             {projects.some((p) => p.ecosystem === 'npm' || !p.ecosystem) && found > 0 && <SafeUpgrades toast={toast} />}
           </>

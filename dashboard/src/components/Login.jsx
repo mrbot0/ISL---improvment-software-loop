@@ -5,6 +5,7 @@ import { Spinner } from './ui.jsx';
 import { PlaceLabel } from './Banners.jsx';
 import { Logo } from './Logo.jsx';
 import { t as tr, useLocale } from '../i18n.js';
+import { Remedy } from './Failure.jsx';
 
 const EMPTY = { email: '', password: '', repeat: '', code: '', inviteCode: '' };
 
@@ -97,7 +98,7 @@ export default function Login({ onLogin, onEntered }) {
           )}
 
           {error && (
-            <div role="alert" className="rounded-lg border border-bad bg-bad-soft px-3 py-2 text-body text-bad">{error}</div>
+            <div role="alert" className="rounded-lg border border-bad bg-bad-soft px-3 py-2 text-body text-bad">{error}<Remedy error={error} /></div>
           )}
 
           {asksPassword && (

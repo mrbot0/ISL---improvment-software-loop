@@ -11,6 +11,7 @@ vi.mock('../../api.js', () => ({ api }));
 
 import Fleet from '../../views/Fleet.jsx';
 import AddEntry from './AddEntry.jsx';
+import '../../fieldErrors.js';
 
 /** Work that starts from an error or from a version, and agents that a person adds. */
 const toast = vi.fn();
@@ -33,7 +34,9 @@ describe('adding work', () => {
     const { onDone, onClose, container } = add();
     pick('An error that happened');
     const go = screen.getByRole('button', { name: 'Look for the cause' });
-    expect(go.disabled).toBe(true);
+    fireEvent.click(go);
+    expect(screen.getByText('This cannot be empty.')).toBeTruthy();
+    expect(api.repairFromError).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/The whole error/), { target: { value: 'TypeError: x is undefined\n  at src/a.js:3' } });
     fireEvent.change(screen.getByLabelText(/What you were doing/), { target: { value: 'Saving' } });
     expect((await axe(container)).violations).toEqual([]);
@@ -86,7 +89,9 @@ describe('an agent of this project', () => {
     const go = within(panel).getByRole('button', { name: 'Add the agent' });
     fireEvent.change(within(panel).getByLabelText('Name'), { target: { value: 'Payments keeper' } });
     fireEvent.change(within(panel).getByLabelText(/What it is for/), { target: { value: 'Rounding and currencies' } });
-    expect(go.disabled).toBe(true);
+    fireEvent.click(go); // it says what is missing, and where
+    expect(within(panel).getByText('This cannot be empty.').previousElementSibling).toBe(within(panel).getByLabelText(/Instructions/));
+    expect(api.createAgent).not.toHaveBeenCalled();
     fireEvent.change(within(panel).getByLabelText(/Files it looks after/), { target: { value: 'src/pay/**\n\nsrc/money.js' } });
     fireEvent.change(within(panel).getByLabelText(/Instructions/), { target: { value: 'Every amount is a whole number of cents, and never a decimal.' } });
     expect((await axe(panel)).violations).toEqual([]);
@@ -94,6 +99,18 @@ describe('an agent of this project', () => {
     await waitFor(() => expect(api.createAgent).toHaveBeenCalled());
     expect(api.createAgent.mock.calls[0][0]).toMatchObject({ name: 'Payments keeper', include: ['src/pay/**', 'src/money.js'] });
     await waitFor(() => expect(actions.refetch).toHaveBeenCalled());
+  });
+
+  it('can start from another one, also from one that comes with ISL', async () => {
+    api.createAgent = vi.fn().mockResolvedValue({ ...mine, id: 'implementer-2', name: 'Implementer 2' });
+    fleet([mine, VIEW_PROPS.agents[0]]);
+    fireEvent.click(screen.getByRole('button', { name: 'Implementer' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Implementer' })).getByRole('button', { name: 'Duplicate' }));
+    const panel = await screen.findByRole('dialog', { name: 'Duplicate Implementer' });
+    expect(await within(panel).findByLabelText('Name')).toHaveValue('Implementer 2');
+    expect(within(panel).getByLabelText(/Files it looks after/)).toHaveValue('src/**');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add the agent' }));
+    await waitFor(() => expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({ from: VIEW_PROPS.agents[0].id, name: 'Implementer 2', include: ['src/**'] })));
   });
 
   it('is deleted with a way back, and one of ISL cannot be', async () => {

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { emit } from '../bus.js';
 import { audit, getPlatformSetting, setPlatformSetting } from './platformDb.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE NAME, THE LOGO AND THE COLOUR OF THE COMPANY, in place of those of ISL.
@@ -75,11 +76,11 @@ export function setCompanyLook(patch = {}, { by }) {
   if (patch.name !== undefined) {
     // It ends up in titles and in the sender of an email: one line, with nothing in it that turns the reading around.
     const name = aLine(patch.name);
-    if (name.length > 40) throw bad('The name is too long: 40 characters at most');
+    if (name.length > 40) throw ofField('name', bad('The name is too long: 40 characters at most'));
     next.name = name || null;
   }
   if (patch.color !== undefined) {
-    if (patch.color !== null && !/^#[0-9a-f]{6}$/i.test(String(patch.color))) throw bad('A colour is written like #1a73e8');
+    if (patch.color !== null && !/^#[0-9a-f]{6}$/i.test(String(patch.color))) throw ofField('color', bad('A colour is written like #1a73e8'));
     next.color = patch.color?.toLowerCase() ?? null;
   }
   if (patch.logo !== undefined) next.logo = patch.logo === null ? null : pictureIn(patch.logo);

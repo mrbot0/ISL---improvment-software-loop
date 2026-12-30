@@ -49,7 +49,7 @@ export default function NewCampaign({ projects, toast, onClose }) {
       ]} />
       {!together && <Check label={tr('One project after the other')} hint={tr('In the order of the list: if one does not succeed, the next ones do not begin.')} checked={inTurn} onChange={setInTurn} />}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className="btn-primary" disabled={busy || title.trim().length < 4 || parts.length < (together ? 2 : 1)}>{busy && <Spinner />}{parts.length > 1 ? tr('Start in {n} projects', { n: parts.length }) : tr('Start')}</button>
+        <button type="submit" className="btn-primary" disabled={busy || parts.length < (together ? 2 : 1)}>{busy && <Spinner />}{parts.length > 1 ? tr('Start in {n} projects', { n: parts.length }) : tr('Start')}</button>
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
       </div>
     </form>

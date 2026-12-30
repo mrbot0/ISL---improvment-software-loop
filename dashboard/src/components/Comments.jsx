@@ -7,7 +7,7 @@ import { useConfirm } from './ConfirmDialog.jsx';
 import Icon from './Icon.jsx';
 import { Resource } from './Resource.jsx';
 import { useToast } from './Toast.jsx';
-import { ago } from './ui.jsx';
+import { Ago, filled } from './ui.jsx';
 
 const LONGEST = 4000;
 const drafts = new Map(); // what was being written about each thing: going to the next one and back does not lose it
@@ -50,8 +50,8 @@ export function Thread({ about }) {
               <li key={c.id} className="text-body">
                 <div className="flex flex-wrap items-center gap-x-2 text-note text-slate-500">
                   <span className="font-medium text-slate-300">{c.by.name}</span>
-                  <span>{ago(c.at)}</span>
-                  {c.changedAt && <span>{tr('changed {when}', { when: ago(c.changedAt) })}</span>}
+                  <span><Ago ts={c.at} /></span>
+                  {c.changedAt && <span>{filled(tr('changed {when}'), { when: <Ago ts={c.changedAt} /> })}</span>}
                   {!c.removed && changing !== c.id && (
                     <span className="ml-auto flex gap-2">
                       {c.mine && <button type="button" className="btn-ghost h-7 px-1.5" aria-label={tr('Change this comment')} title={tr('Change this comment')} onClick={() => setChanging(c.id)}><Icon name="edit" /></button>}

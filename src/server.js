@@ -11,6 +11,7 @@ import { startHousekeeping } from './platform/housekeeping.js';
 import { startForwarding } from './connect/forwarding.js';
 import { builtFiles, smallAnswers } from './platform/compression.js';
 import { timeRequests } from './platform/slowRequests.js';
+import { numbered, refuse, wrap } from './platform/answers.js';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -77,7 +78,7 @@ import { ownPass } from './agents/instructions.js';
 import { looksOfRun, pagesToLookAt, picture, setPagesToLookAt, whyNotLook } from './workbench/looks.js';
 import { beginTrial, closeTrial, trialOf, wireTrials } from './agents/trials.js';
 import { taskPieces } from './iteration/implementer.js';
-import { createAgent, removeAgent } from './agents/custom.js';
+import { copyAgent, createAgent, removeAgent, toCopy } from './agents/custom.js';
 import { skillsInFront } from './agents/skills.js';
 import { movable, planUpgrade, repairFromError } from './agents/requests.js';
 import { roleOf } from './agents/roles.js';
@@ -138,6 +139,7 @@ app.enable('case sensitive routing'); // before the first middleware: the router
 app.disable('x-powered-by');
 app.set('trust proxy', TEAM_OF ? 'loopback' : trustedProxies());
 app.use((req, res, next) => (fromTheMainServer(req.headers) ? next() : res.status(403).end()));
+app.use(numbered({ passedOn: !!TEAM_OF }));
 if (!TEAM_OF) app.use(onlyOurNetworks(trustedProxies())); // the server of a team is reached only through this one, which asked already
 app.use(toTheirTeam); // before anything reads the request
 app.use(securityHeaders);
@@ -187,12 +189,6 @@ const repoInfo = () => {
 bus.on('event', (e) => { if (/^(deploy|review|project)\.|^iteration\.(finished|promoted)$/.test(e.type)) repoCache.value = null; });
 
 const ok = (res, data) => res.json(data);
-const wrap = (fn) => (req, res) => {
-  // new Promise so a synchronous throw inside fn is caught too, not just rejections.
-  new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
-    res.status(err.status ?? 400).json({ error: err.message });
-  });
-};
 
 /* --------------------------------- state ---------------------------------- */
 
@@ -718,11 +714,14 @@ app.post('/api/agents/:id/prompts/trial/end', wrap((req, res) => {
 
 app.post('/api/agents', wrap((req, res) => {
   // What a person can say of an agent. The rest belongs to the ones that are read from a plugin.
-  const { name, description, instructions, theme, owner, include, exclude } = req.body ?? {};
-  const agent = createAgent({ name, description, instructions, theme, owner, include, exclude });
+  const { name, description, instructions, theme, owner, include, exclude, from } = req.body ?? {};
+  const asked = { name, description, instructions, theme, owner, include, exclude };
+  const agent = from ? copyAgent(String(from), asked) : createAgent(asked);
   emit('config.changed', { what: 'agents', agentId: agent.id, note: 'agent added' });
   ok(res, agent);
 }));
+/** What another agent can start from. */
+app.get('/api/agents/:id/copy', wrap((req, res) => ok(res, toCopy(req.params.id))));
 app.delete('/api/agents/:id', wrap((req, res) => {
   const answer = gone(req, removeAgent(req.params.id));
   emit('config.changed', { what: 'agents', agentId: req.params.id, note: 'agent removed' });
@@ -838,11 +837,11 @@ if (fs.existsSync(dashboardDist)) {
  * What Express answers by itself is a page with the stack in it: a body that is not JSON or a `%zz` in the
  * address showed the folders of this machine, also to somebody who had not signed in.
  */
-app.use((err, _req, res, next) => {
+app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const status = err.status >= 400 && err.status < 500 ? err.status : 500;
-  if (status === 500) log.error('server', err.stack || err.message);
-  res.status(status).json({ error: status === 413 ? 'That is too large to send.' : status === 500 ? 'Something went wrong inside ISL. The log says what.' : 'The request could not be read.' });
+  if (status === 500) return refuse(req, res, err, { ours: true });
+  return res.status(status).json({ error: status === 413 ? 'That is too large to send.' : 'The request could not be read.' });
 });
 
 /* --------------------------------- server ---------------------------------- */

@@ -4,7 +4,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 const kept = vi.hoisted(() => ({ value: 30, set: vi.fn() }));
 vi.mock('../prefs.js', async (real) => ({ ...(await real()), usePref: () => [kept.value, kept.set] }));
 const { default: Period } = await import('./Period.jsx');
-const { addDays, dayStart, dayText, periodOf, stretch } = await import('./period.js');
+const { periodOf, stretch } = await import('./period.js');
+const { addDays, dayStart, dayText } = await import('../dates.js');
 
 const at = (text, hour = 12) => dayStart(text) + hour * 3_600_000;
 

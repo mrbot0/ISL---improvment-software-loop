@@ -10,7 +10,7 @@ import { num } from '../components/metrics/parts.jsx';
 import { Resource } from '../components/Resource.jsx';
 import { useAction } from '../components/rules/hooks.js';
 import { nFiles } from '../components/runs/words.js';
-import { ago, Churn, PageHeader, Pill } from '../components/ui.jsx';
+import { Ago, Churn, filled, PageHeader, Pill } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 
@@ -69,7 +69,7 @@ function Campaign({ c, toast, first }) {
           <p className="mt-0.5 text-body text-slate-500">
             {tr('{n} of {m} projects ready', { n: num(ready), m: num(c.parts.length) })}
             {c.hidden > 0 && <> · {c.hidden === 1 ? tr('and 1 you cannot see') : tr('and {n} you cannot see', { n: num(c.hidden) })}</>}
-            {' · '}{c.by ? tr('started by {name} {when}', { name: c.by, when: ago(c.createdAt) }) : ago(c.createdAt)}
+            {' · '}{c.by ? filled(tr('started by {name} {when}'), { name: c.by, when: <Ago ts={c.createdAt} /> }) : <Ago ts={c.createdAt} />}
           </p>
           {c.description && <p className="mt-1.5 whitespace-pre-wrap break-words text-body leading-relaxed text-slate-400">{c.description}</p>}
           <Reason of={c.reason} />

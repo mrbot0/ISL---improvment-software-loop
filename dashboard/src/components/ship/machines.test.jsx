@@ -38,7 +38,7 @@ describe('the machines', () => {
     show({ machines: [rome, { ...milan, ready: false, trouble: 'The data were written by a newer version of ISL: update ISL on this machine.' }, { ...milan, name: 'turin', ready: false, has: null }, { ...milan, name: 'genoa', ready: false, seenMs: 300_000 }] });
     expect(await screen.findByText(/update ISL on this machine/)).toBeTruthy();
     expect(screen.getByText('receiving the data')).toBeTruthy();
-    expect(screen.getByText(/last heard 5m ago/)).toBeTruthy();
+    expect(screen.getByText((_, el) => el.textContent === 'last heard 5m ago' && el.querySelector('time'))).toBeTruthy();
     expect((await pass()).disabled).toBe(true);
   });
 

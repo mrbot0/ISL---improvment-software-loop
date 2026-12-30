@@ -3,7 +3,7 @@ import { api } from '../../api.js';
 import { useResource } from '../../hooks.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import { Resource } from '../Resource.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, filled, Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import Table from '../table/Table.jsx';
@@ -36,7 +36,7 @@ export default function SelfEvaluation({ toast, canWrite = true }) {
       >
         {() => (
           <>
-            <p className="text-body text-slate-500">{cases === 1 ? tr('Compared on 1 past change, copied {when}.', { when: ago(set.frozenAt) }) : tr('Compared on {n} past changes, copied {when}.', { n: cases, when: ago(set.frozenAt) })}</p>
+            <p className="text-body text-slate-500">{cases === 1 ? filled(tr('Compared on 1 past change, copied {when}.'), { when: <Ago ts={set.frozenAt} /> }) : filled(tr('Compared on {n} past changes, copied {when}.'), { n: cases, when: <Ago ts={set.frozenAt} /> })}</p>
             <Compare key={set.version} toast={toast} canWrite={canWrite} />
           </>
         )}

@@ -1,6 +1,7 @@
 import { pdb, audit } from './platformDb.js';
 import { checkpointDDL } from './hashChain.js';
 import { CAPABILITIES, ROLE_CAPS, withWhatTheyNeed } from './capabilities.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * WHO MAY DO WHAT IN EACH PROJECT, AND WHO DECIDES IT.
@@ -39,9 +40,9 @@ const slug = (name) => String(name).toLowerCase().normalize('NFKD').replace(/[^a
 
 function checked({ name, description = '', capabilities }, id = null) {
   const called = String(name ?? '').trim().slice(0, 60);
-  if (!called) throw no(400, 'Give the role a name.');
+  if (!called) throw ofField('name', no(400, 'Give the role a name.'));
   const taken = listRoles().some((r) => r.id !== id && (r.name.toLowerCase() === called.toLowerCase()));
-  if (taken) throw no(409, 'There is already a role with this name.');
+  if (taken) throw ofField('name', no(409, 'There is already a role with this name.'));
   if (!Array.isArray(capabilities)) throw no(400, 'Choose what the role may do.');
   const unknown = capabilities.find((c) => !CAPABILITIES.includes(c));
   if (unknown) throw no(400, `Unknown capability: ${unknown}`);
@@ -189,7 +190,7 @@ function endOf(until) {
   if (until === null || until === undefined || until === '') return null;
   // A day means the whole of it.
   const at = /^\d{4}-\d\d-\d\d$/.test(until) ? new Date(`${until}T23:59:59.999`).getTime() : Number(until);
-  if (!Number.isFinite(at) || at <= Date.now() || at > Date.now() + FURTHEST) throw no(400, 'Choose a day that is still to come, within five years.');
+  if (!Number.isFinite(at) || at <= Date.now() || at > Date.now() + FURTHEST) throw ofField('until', no(400, 'Choose a day that is still to come, within five years.'));
   return at;
 }
 

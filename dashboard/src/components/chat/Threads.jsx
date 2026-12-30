@@ -5,7 +5,7 @@ import { t as tr } from '../../i18n.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
-import { ago } from '../ui.jsx';
+import { Ago } from '../ui.jsx';
 
 export const threadTitle = (t) => (t.shared ? tr('Before each person had their own') : t.title);
 
@@ -52,7 +52,7 @@ export default function Threads({ current, onOpen, onGone }) {
                     <>
                       <button type="button" onClick={() => onOpen(t.id)} aria-current={t.id === current || undefined} className="min-w-0 flex-1 px-1.5 py-2 text-left">
                         <span className="block truncate text-body text-slate-200">{threadTitle(t)}</span>
-                        <span className="block text-note text-slate-500">{ago(t.updatedAt)} · {t.messages === 1 ? tr('1 message') : tr('{n} messages', { n: t.messages })}</span>
+                        <span className="block text-note text-slate-500"><Ago ts={t.updatedAt} /> · {t.messages === 1 ? tr('1 message') : tr('{n} messages', { n: t.messages })}</span>
                       </button>
                       {!t.shared && <button type="button" onClick={() => setRenaming({ id: t.id, title: t.title })} className="btn-ghost h-8 border-transparent px-2" aria-label={tr('Change the title of "{title}"', { title: t.title })}><Icon name="edit" /></button>}
                       <button type="button" onClick={() => remove(t)} className="btn-ghost h-8 border-transparent px-2" aria-label={tr('Delete "{title}"', { title: threadTitle(t) })}><Icon name="trash" /></button>

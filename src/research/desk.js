@@ -12,6 +12,7 @@ import { matchesAny } from '../glob.js';
 import { log } from '../logger.js';
 import { lookOnline } from './look.js';
 import { beginNote, closeNote, openNote, readNote, sameQuestion } from './notes.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE DESK OF THOSE WHO LOOK ONLINE.
@@ -97,7 +98,7 @@ const clip = (s, n) => String(s ?? '').trim().slice(0, n);
  */
 export function askOnline({ question, why = null, depth = 'quick', by, to = null, iterationId = null, together = null, urgent = false, again = false, look = lookOnline }) {
   const q = clip(question, 1200);
-  if (q.length < 10) throw bad('Write the question, in at least a few words.');
+  if (q.length < 10) throw ofField('question', bad('Write the question, in at least a few words.'));
   const closed = deskClosed();
   if (closed) throw bad(`Nobody can look online: ${closed}.`, 409);
   if (to && !researchers().some((a) => a.id === to)) throw bad('This agent does not look online, or is switched off.');

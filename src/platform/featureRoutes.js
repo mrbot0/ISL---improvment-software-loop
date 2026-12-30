@@ -83,12 +83,8 @@ import {
 import { getScope, setScope, resetScope, scopeBrief, focusShare, THEMES, THEME_KEYS, themeForAgent } from '../core/scope.js';
 import { detectModels, detectedWithContext, getDetected, getModelConfig, setModelConfig, resetModelConfig, effectiveModels, testModel } from '../core/models.js';
 import { getSetting, db } from '../db.js';
+import { wrap } from './answers.js';
 
-const wrap = (fn) => (req, res) => {
-  new Promise((resolve) => resolve(fn(req, res))).catch((err) => {
-    res.status(err.status ?? 400).json({ error: err.message });
-  });
-};
 
 // Long LLM tasks run in the background; the dashboard learns they finished from
 // the WebSocket events they emit. A per-key guard prevents overlapping runs.

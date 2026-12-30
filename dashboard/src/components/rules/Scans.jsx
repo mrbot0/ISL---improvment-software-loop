@@ -4,7 +4,7 @@ import Icon from '../Icon.jsx';
 import { fileName, saveFile } from '../saving.js';
 import { Resource } from '../Resource.jsx';
 import Table from '../table/Table.jsx';
-import { ago, Pill, SeverityPill, Spinner } from '../ui.jsx';
+import { Ago, Pill, SeverityPill, Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
@@ -40,7 +40,7 @@ function Secrets({ toast, canWrite }) {
           <>
             <Note tone={d.total ? 'warn' : 'good'} role="status">
               {!d.total ? tr('No secrets found in {n} files.', { n: d.scanned }) : d.total === 1 ? tr('1 possible secret in {n} files. Replace it, then take it out of the code.', { n: d.scanned }) : tr('{count} possible secrets in {n} files. Replace them, then take them out of the code.', { count: d.total, n: d.scanned })}
-              {d.scannedAt && <span className="ml-2 text-note text-slate-500">{ago(d.scannedAt)}</span>}
+              {d.scannedAt && <span className="ml-2 text-note text-slate-500"><Ago ts={d.scannedAt} /></span>}
             </Note>
             {d.findings?.length > 0 && (
               <ul className="max-h-96 divide-y divide-ink-800 overflow-y-auto">
@@ -75,7 +75,7 @@ function Copied({ toast, canWrite }) {
           <>
             <Note tone={d.total ? 'warn' : 'good'} role="status">
               {tr('Pieces found: {found}. Files of the project: {n}, libraries read: {packages}.', { found: d.total, n: d.searched, packages: d.packages })}
-              {d.scannedAt && <span className="ml-2 text-note text-slate-500">{ago(d.scannedAt)}</span>}
+              {d.scannedAt && <span className="ml-2 text-note text-slate-500"><Ago ts={d.scannedAt} /></span>}
             </Note>
             {!d.packages && <p className="text-body text-warn">{tr('No library is installed here with its code, so there was nothing to compare with.')}</p>}
             {d.cut && <p className="text-body text-warn">{tr('The libraries are too many for one search: some were not read.')}</p>}
@@ -112,7 +112,7 @@ function Licences({ toast, canWrite }) {
           <>
             <Note tone={d.flaggedCount ? 'warn' : 'good'} role="status">
               {!d.flaggedCount ? tr('{n} packages, none to review.', { n: packages }) : d.flaggedCount === 1 ? tr('{n} packages, 1 to review.', { n: packages }) : tr('{n} packages, {count} to review.', { n: packages, count: d.flaggedCount })}
-              {d.scannedAt && <span className="ml-2 text-note text-slate-500">{ago(d.scannedAt)}</span>}
+              {d.scannedAt && <span className="ml-2 text-note text-slate-500"><Ago ts={d.scannedAt} /></span>}
             </Note>
             {d.unread > 0 && <p className="text-body text-warn">{d.unread === 1 ? tr('1 is not installed on this computer: nobody has read its licence.') : tr('{n} are not installed on this computer: nobody has read their licence.', { n: d.unread })}</p>}
             <div className="flex flex-wrap gap-2">

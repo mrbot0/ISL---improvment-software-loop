@@ -232,7 +232,8 @@ describe('the roles a company makes', () => {
 
   it('begin from a copy, and what is ticked brings what it needs', async () => {
     render(<AdminRoles me={{ role: 'admin' }} />);
-    await choose('Release manager', /^Copy/);
+    await choose('Release manager', /^Duplicate/);
+    expect(screen.getByLabelText('Name').value).toBe('Release manager 2');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Helper' } });
     const reads = screen.getByLabelText('read the code and the changes');
     expect(reads.checked).toBe(false);
@@ -246,8 +247,8 @@ describe('the roles a company makes', () => {
   it('are only read by who is not an administrator, and the ones of ISL are never changed', async () => {
     const { unmount } = render(<AdminRoles me={{ role: 'admin' }} />);
     const names = async (of) => (await others(of)).getAllByRole('button').map((b) => b.querySelector('.font-medium').textContent);
-    expect(await names('Release manager')).toEqual(['Look at ISL as this role', 'Change', 'Copy']); // and not Delete: somebody has it
-    expect(await names('Can look')).toEqual(['Look at ISL as this role', 'Copy']);
+    expect(await names('Release manager')).toEqual(['Look at ISL as this role', 'Change', 'Duplicate']); // and not Delete: somebody has it
+    expect(await names('Can look')).toEqual(['Look at ISL as this role', 'Duplicate']);
     unmount();
     render(<AdminRoles me={{ role: 'user', rights: ['users.manage'] }} />);
     await screen.findByRole('table');

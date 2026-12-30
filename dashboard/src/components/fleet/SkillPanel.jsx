@@ -6,11 +6,12 @@ import { say } from '../../serverText.js';
 import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, dotted, filled } from '../ui.jsx';
 import Overlay from './Overlay.jsx';
 import { fromWhere } from './skillWords.js';
 import Switch from './Switch.jsx';
-import { TRADES, flat } from './trades.js';
+import { TRADES } from './trades.js';
+import { plain } from '../../words.js';
 
 /** One skill: what an agent reads when it opens it, and who has it. `onGive(agent, wanted)` and the rest are missing for who may only look. */
 export default function SkillPanel({ steps, skill, agents, most, busy, onClose, onSwitch, onGive, onEdit, onDelete }) {
@@ -23,7 +24,7 @@ export default function SkillPanel({ steps, skill, agents, most, busy, onClose, 
           <h2 className="break-words text-lead font-semibold text-white">{skill.title}</h2>
           <p>{say(skill.about)}</p>
           <p className="mt-1 text-note text-slate-500">
-            {fromWhere(skill)}{skill.by && ` · ${skill.by}`}{skill.updatedAt && ` · ${ago(skill.updatedAt)}`} · {opened(skill)}
+            {dotted([fromWhere(skill), skill.by, skill.updatedAt && <Ago ts={skill.updatedAt} />, opened(skill)])}
           </p>
           {skill.from === 'folder' && <p className="break-all font-mono text-note text-slate-500">{skill.source}</p>}
         </div>
@@ -47,14 +48,14 @@ export default function SkillPanel({ steps, skill, agents, most, busy, onClose, 
   );
 }
 
-export const opened = (s) => (!s.opened ? tr('never opened yet') : s.opened.times === 1 ? tr('opened once, {when}', { when: ago(s.opened.at) }) : tr('opened {n} times, the last {when}', { n: s.opened.times, when: ago(s.opened.at) }));
+export const opened = (s) => (!s.opened ? tr('never opened yet') : s.opened.times === 1 ? filled(tr('opened once, {when}'), { when: <Ago ts={s.opened.at} /> }) : filled(tr('opened {n} times, the last {when}'), { n: s.opened.times, when: <Ago ts={s.opened.at} /> }));
 
 function WhoHasIt({ skill, agents, most, busy, onGive }) {
   const [text, setText] = useState('');
   const has = new Map(skill.agents.map((a) => [a.id, a]));
   const holders = agents.filter((a) => has.has(a.id));
-  const words = flat(text).split(/\s+/).filter(Boolean);
-  const others = words.length ? agents.filter((a) => !has.has(a.id) && words.every((w) => flat(`${a.name} ${a.id}`).includes(w))) : [];
+  const words = plain(text).split(/\s+/).filter(Boolean);
+  const others = words.length ? agents.filter((a) => !has.has(a.id) && words.every((w) => plain(`${a.name} ${a.id}`).includes(w))) : [];
   const inside = holders.filter((a) => has.get(a.id).inside);
   const reads = holders.some((a) => has.get(a.id).given && a.role !== 'writes');
   return (

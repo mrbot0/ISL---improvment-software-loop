@@ -1,4 +1,5 @@
 import { AGENT_META, AREAS } from '../ui.jsx';
+import { plain } from '../../words.js';
 
 /** What an agent does with a change. The ones that come with ISL all write. */
 export const TRADES = {
@@ -19,13 +20,12 @@ export const metaOf = (agent) => AGENT_META[agent.id] ?? AGENT_META[OF_A_THEME[a
 /** The field an agent works in. */
 export const areaOf = (agent) => { const id = AREAS[agent.custom?.theme] ? agent.custom.theme : metaOf(agent).area ?? 'backend'; return { id, ...AREAS[id] }; };
 
-export const flat = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** The agents that answer to what was written and chosen. `from` is the name of a plugin, `isl`, or nothing. */
 export function pickAgents(agents, { text = '', trade = 'all', from = '' }) {
-  const words = flat(text).split(/\s+/).filter(Boolean);
+  const words = plain(text).split(/\s+/).filter(Boolean);
   return agents.filter((a) => (trade === 'all' || tradeOf(a) === trade)
     && (!from || (from === 'isl' ? !a.custom || a.custom.plugin?.ours : fromPlugin(a)?.name === from))
-    && words.every((w) => flat(`${a.name} ${a.id} ${a.description}`).includes(w)));
+    && words.every((w) => plain(`${a.name} ${a.id} ${a.description}`).includes(w)));
 }
 
 /** The plugins some of these agents come from, with how many. */

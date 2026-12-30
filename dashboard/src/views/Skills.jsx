@@ -15,6 +15,7 @@ import { Empty, PageHeader } from '../components/ui.jsx';
 import { t as tr } from '../i18n.js';
 import { useOpened } from '../opened.js';
 import { say } from '../serverText.js';
+import Pick from '../components/Pick.jsx';
 
 /** What the agents can open while they work: all the skills there are, who has each one, and the ones written here. */
 export default function Skills({ isAdmin, toast }) {
@@ -52,10 +53,7 @@ export default function Skills({ isAdmin, toast }) {
             <>
               <div className="flex flex-wrap items-center gap-3 text-body" role="search">
                 <input type="search" value={wanted.text} onChange={(e) => want({ text: e.target.value })} aria-label={tr('Find a skill')} placeholder={tr('Find a skill')} className="input w-56 py-1 text-body" />
-                <select className="input w-auto max-w-full py-1 text-body" aria-label={tr('Who has it')} value={wanted.agent} onChange={(e) => want({ agent: e.target.value })}>
-                  <option value="">{tr('Of every agent')}</option>
-                  {d.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
+                <Pick className="input w-auto max-w-full py-1 text-body" aria-label={tr('Who has it')} value={wanted.agent} onChange={(v) => want({ agent: v })} options={[{ value: '', label: tr('Of every agent') }, ...d.agents.map((a) => ({ value: a.id, label: a.name }))]} />
                 <span role="status" className="text-slate-500">{shown.length < d.skills.length ? tr('{n} of {m} shown', { n: shown.length, m: d.skills.length }) : ''}</span>
               </div>
               <Chips

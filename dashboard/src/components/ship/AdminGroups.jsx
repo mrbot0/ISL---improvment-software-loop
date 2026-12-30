@@ -9,6 +9,7 @@ import { Resource } from '../Resource.jsx';
 import { Empty, Spinner } from '../ui.jsx';
 import { Field, Note } from '../rules/parts.jsx';
 import { useAction } from './useAction.js';
+import Pick from '../Pick.jsx';
 
 const FROM = { here: 'who is in it is decided here', sso: 'who is in it is said by the sign-in of the company', scim: 'who is in it is said by the directory of the company' };
 const nameOf = (p) => p.name || p.email;
@@ -98,10 +99,7 @@ function Group({ g, data, admin, people, roles, busy, act, onDelete }) {
         {g.source !== 'here' ? <Note>{tr('People come and go as the company says: there is nothing to change here.')}</Note> : outside.length > 0 && (
           <form className="flex items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (await act('member', () => api.joinGroup(g.id, who))) setWho(''); }}>
             <Field label={tr('Person')} className="min-w-0 flex-1">
-              <select className="input" value={who} onChange={(e) => setWho(e.target.value)}>
-                <option value="" disabled>{tr('Choose a person')}</option>
-                {outside.map((p) => <option key={p.id} value={p.id}>{p.name ? `${p.name} (${p.email})` : p.email}</option>)}
-              </select>
+              <Pick className="input" value={who} onChange={setWho} placeholder={tr('Choose a person')} options={outside.map((p) => ({ value: p.id, label: p.name ? `${p.name} (${p.email})` : p.email }))} />
             </Field>
             <button type="submit" className="btn-primary" disabled={busy || !who}>{tr('Add')}</button>
           </form>
@@ -123,16 +121,10 @@ function Group({ g, data, admin, people, roles, busy, act, onDelete }) {
         {places.length > 0 && (
           <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (await act('role', () => api.giveGroupRole(g.id, where, role))) { setWhere(''); setRole(''); } }}>
             <Field label={tr('Project')} className="min-w-0 flex-1 basis-36">
-              <select className="input" value={where} onChange={(e) => setWhere(e.target.value)}>
-                <option value="" disabled>{tr('Choose a project')}</option>
-                {places.map((p) => <option key={p.id} value={p.id}>{p.name}{p.closed ? ` (${tr('closed')})` : ''}</option>)}
-              </select>
+              <Pick className="input" value={where} onChange={setWhere} placeholder={tr('Choose a project')} options={places.map((p) => ({ value: p.id, label: `${p.name}${p.closed ? ` (${tr('closed')})` : ''}` }))} />
             </Field>
             <Field label={tr('Role')} className="min-w-0 flex-1 basis-32">
-              <select className="input" value={role} onChange={(e) => setRole(e.target.value)}>
-                <option value="" disabled>{tr('Choose a role')}</option>
-                {roles.map((r) => <option key={r.id} value={r.id}>{roleName(r.id, r.name)}</option>)}
-              </select>
+              <Pick className="input" value={role} onChange={setRole} placeholder={tr('Choose a role')} options={roles.map((r) => ({ value: r.id, label: roleName(r.id, r.name) }))} />
             </Field>
             <button type="submit" className="btn-primary" disabled={busy || !where || !role}>{tr('Give')}</button>
           </form>

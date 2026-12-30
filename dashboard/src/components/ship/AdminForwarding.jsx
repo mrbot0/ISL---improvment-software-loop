@@ -8,7 +8,7 @@ import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import { useToast } from '../Toast.jsx';
 import VaultHint, { keptHint } from '../VaultHint.jsx';
-import { Spinner, ago } from '../ui.jsx';
+import { Ago, filled, Spinner } from '../ui.jsx';
 import { Check, Field, Note, Panel, State } from '../rules/parts.jsx';
 import { useAction } from './useAction.js';
 import Edits from '../Edits.jsx';
@@ -76,7 +76,7 @@ function Destination({ of: x, onEdit, onChanged }) {
         <div className="min-w-0 flex-1 basis-56">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="break-words text-lead text-slate-200">{x.name}</h4>
-            {!x.on ? <span className="text-body text-slate-500">{tr('off')}</span> : x.error ? <State>{tr('it does not arrive')}</State> : x.sentAt ? <State ok>{tr('last sent {when}', { when: ago(x.sentAt) })}</State> : <span className="text-body text-slate-500">{tr('nothing sent yet')}</span>}
+            {!x.on ? <span className="text-body text-slate-500">{tr('off')}</span> : x.error ? <State>{tr('it does not arrive')}</State> : x.sentAt ? <State ok>{filled(tr('last sent {when}'), { when: <Ago ts={x.sentAt} /> })}</State> : <span className="text-body text-slate-500">{tr('nothing sent yet')}</span>}
           </div>
           <p className="break-all font-mono text-note text-slate-500">{x.address}</p>
           <p className="text-body text-slate-400">{x.sends.map((s) => tr(SENDS[s][0])).join(' · ')}</p>

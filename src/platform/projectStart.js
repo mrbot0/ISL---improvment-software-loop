@@ -5,6 +5,7 @@ import { isSecret } from '../core/offLimits.js';
 import { GENERATED_DIRS } from '../core/projectRoots.js';
 import { gitAsync } from '../sandbox/worktree.js';
 import { linesOf } from './projectBrief.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE FOLDER OF A PROJECT, AND ITS FIRST COMMIT.
@@ -69,9 +70,9 @@ const goodName = (name) => !!name && !/[<>:"/\\|?*\x00-\x1f]|[. ]$/.test(name) &
 /** Only what is not there yet, or a folder with nothing in it. @throws why it cannot be used */
 export function emptyOrNew(folder) {
   const at = there(folder);
-  if (!at) { if (!goodName(path.basename(folder))) throw no('This cannot be the name of a folder.'); return; }
-  if (!at.isDirectory()) throw no('This is a file, not a folder.');
-  if (fs.readdirSync(folder).some((f) => f !== '.git')) throw no('There is already something in this folder. Choose an empty one, or a name that is not there yet; or say that the software exists already.', 409);
+  if (!at) { if (!goodName(path.basename(folder))) throw ofField('codePath', no('This cannot be the name of a folder.')); return; }
+  if (!at.isDirectory()) throw ofField('codePath', no('This is a file, not a folder.'));
+  if (fs.readdirSync(folder).some((f) => f !== '.git')) throw ofField('codePath', no('There is already something in this folder. Choose an empty one, or a name that is not there yet; or say that the software exists already.', 409));
 }
 
 /** The folder of a software that does not exist yet, ready for its first run. `then`: what has to succeed too, or nothing is left here. */

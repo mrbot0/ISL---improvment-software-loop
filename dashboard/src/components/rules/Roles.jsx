@@ -8,9 +8,10 @@ import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import RoleUntil, { untilWords } from '../RoleUntil.jsx';
-import { ago, Empty, Pill } from '../ui.jsx';
+import { Ago, Empty, filled, Pill } from '../ui.jsx';
 import { useAction } from './hooks.js';
 import { Field, Note, Panel } from './parts.jsx';
+import Pick from '../Pick.jsx';
 
 const personName = (p) => p.name || p.email || p.userId || p.id;
 
@@ -83,8 +84,8 @@ function People({ data, canGrant, toast, onChanged }) {
                 <div className="min-w-0 flex-1 basis-40">
                   <div className="truncate text-body text-slate-200">{personName(g)}</div>
                   <div className="truncate text-note text-slate-500">
-                    {tr('given by {who}, {when}', { who: g.grantedBy || '—', when: ago(g.grantedAt) })}
-                    {g.until && <> · {g.ended ? <span className="text-warn">{tr('ended {when}', { when: ago(g.until) })}</span> : untilWords(g.until)}</>}
+                    {filled(tr('given by {who}, {when}'), { who: g.grantedBy || '—', when: <Ago ts={g.grantedAt} /> })}
+                    {g.until && <> · {g.ended ? <span className="text-warn">{filled(tr('ended {when}'), { when: <Ago ts={g.until} /> })}</span> : untilWords(g.until)}</>}
                   </div>
                 </div>
                 <span className={`text-body ${g.ended ? 'text-slate-500 line-through' : 'text-slate-300'}`}>{called(g.role)}</span>
@@ -135,10 +136,7 @@ function Give({ people: all, roles, grants, busy, onGive }) {
     <div className="border-t border-ink-800 pt-3">
       <RoleUntil key={grants.length} roles={roles} busy={busy || !chosen} label={tr('Give the role')} onSave={(role, until) => onGive(chosen, role, until)}>
         <Field label={tr('Person')} className="min-w-0 flex-1 basis-44">
-          <select className="input" value={chosen} onChange={(e) => setWho(e.target.value)}>
-            <option value="" disabled>{tr('Choose a person')}</option>
-            {people.map((u) => <option key={u.id} value={u.id}>{u.name ? `${u.name} (${u.email})` : u.email}</option>)}
-          </select>
+          <Pick className="input" value={chosen} onChange={setWho} placeholder={tr('Choose a person')} options={people.map((u) => ({ value: u.id, label: u.name ? `${u.name} (${u.email})` : u.email }))} />
         </Field>
       </RoleUntil>
     </div>

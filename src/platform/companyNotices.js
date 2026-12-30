@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { emit } from '../bus.js';
 import { audit, getPlatformSetting, setPlatformSetting } from './platformDb.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * WHAT THE COMPANY HAS TO SAY TO EVERYBODY WHO OPENS ISL.
@@ -41,16 +42,16 @@ const hour = (v, otherwise) => {
 
 function checked(body, was) {
   const text = String(body.text ?? was?.text ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim();
-  if (!text) throw fail('Write the message.');
-  if (text.length > LONGEST) throw fail('The message is too long: 400 characters at most.');
+  if (!text) throw ofField('text', fail('Write the message.'));
+  if (text.length > LONGEST) throw ofField('text', fail('The message is too long: 400 characters at most.'));
   const tone = body.tone ?? was?.tone ?? 'info';
   if (!TONES.includes(tone)) throw fail('Choose how much it weighs.');
   const link = String(body.link ?? was?.link ?? '').trim();
-  if (link && !/^https:\/\/[^\s<>"']{3,500}$/.test(link)) throw fail('An address begins with https://');
+  if (link && !/^https:\/\/[^\s<>"']{3,500}$/.test(link)) throw ofField('link', fail('An address begins with https://'));
   const from = hour(body.from, was?.from ?? Date.now());
   const until = 'until' in body || !was ? hour(body.until, null) : was.until;
-  if (until !== null && until <= from) throw fail('It ends before it begins.');
-  if (until !== null && until <= Date.now()) throw fail('It has already ended: choose another hour.');
+  if (until !== null && until <= from) throw ofField('until', fail('It ends before it begins.'));
+  if (until !== null && until <= Date.now()) throw ofField('until', fail('It has already ended: choose another hour.'));
   return { text, tone, link: link || null, from, until };
 }
 

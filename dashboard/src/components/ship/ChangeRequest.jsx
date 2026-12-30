@@ -1,6 +1,6 @@
 import { api } from '../../api.js';
 import Icon from '../Icon.jsx';
-import { ago, Pill, Spinner } from '../ui.jsx';
+import { Ago, filled, Pill, Spinner } from '../ui.jsx';
 import { useToast } from '../Toast.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
@@ -49,7 +49,7 @@ export default function ChangeRequest({ desk, commits, at, base, onChanged }) {
       {r && (
         <p className="mt-2 break-words text-body text-slate-300">
           {r.url ? <a className="underline decoration-ink-600 hover:text-white" href={r.url} target="_blank" rel="noopener noreferrer">{r.number}</a> : r.number}
-          <span className="text-slate-500"> · {tr('asked by {who} {when}', { who: r.askedBy, when: ago(r.askedAt) })}</span>
+          <span className="text-slate-500"> · {filled(tr('asked by {who} {when}'), { who: r.askedBy, when: <Ago ts={r.askedAt} /> })}</span>
           {covered > 0 && <span className="text-warn"> · {covered === 1 ? tr('the last commit is not in it') : tr('the last {n} commits are not in it', { n: covered })}</span>}
           {r.note && <span className="block text-warn">{say(r.note)}</span>}
         </p>

@@ -1,10 +1,12 @@
 import { FIRST_THEME_OWNER, managerNames } from '../core/modelAssignments.js';
 import { THEMES } from '../core/scope.js';
-import { addAgent, db, getAgent } from '../db.js';
+import { addAgent, db, getAgent, inOneWrite } from '../db.js';
 import { takeOut } from '../platform/undo.js';
 import { MOST_GUIDES, ROLES, idOf } from './pluginFolder.js';
-import { forgetChoicesOf } from './skills.js';
+import { forgetChoicesOf, sameSkills } from './skills.js';
+import { SHARED_RULES } from './registry.js';
 import { BUILT_IN } from './specialists.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * AN AGENT SOMEBODY ADDS TO A PROJECT.
@@ -31,10 +33,10 @@ export function createAgent({ id: wanted, name, description, instructions, theme
   const id = wanted ?? idOf(called);
   const about = text(description, 200);
   const said = text(instructions, 20_000);
-  if (id.length < 2) throw bad('Give the agent a name.');
-  if (!about) throw bad('Say in one line what it is for: that is how the work is given to it.');
-  if (said.length < 40) throw bad('Write what it should look for and what a good change is, in at least a couple of lines.');
-  if (BUILT_IN.includes(id) || getAgent(id)) throw bad('There is already an agent with this name.');
+  if (id.length < 2) throw ofField('name', bad('Give the agent a name.'));
+  if (!about) throw ofField('description', bad('Say in one line what it is for: that is how the work is given to it.'));
+  if (said.length < 40) throw ofField('instructions', bad('Write what it should look for and what a good change is, in at least a couple of lines.'));
+  if (BUILT_IN.includes(id) || getAgent(id)) throw ofField('name', bad('There is already an agent with this name.'));
   const kind = Object.hasOwn(THEMES, theme) ? theme : 'backend';
   const files = globs(include);
   addAgent({
@@ -47,6 +49,27 @@ export function createAgent({ id: wanted, name, description, instructions, theme
     },
   }, origin);
   return getAgent(id);
+}
+
+const theFirst = (id) => getAgent(id) ?? (() => { throw Object.assign(new Error('Unknown agent'), { status: 404 }); })();
+/** What a copy starts from. The rules all of them follow are in the text of the ones that come with ISL, and ISL adds them to the others by itself. */
+export function toCopy(id) {
+  const a = theFirst(id);
+  const { include = [], exclude = [] } = a.scope ?? {};
+  return { name: a.name, description: text(a.description, 200), theme: a.custom?.theme ?? Object.keys(THEMES).find((t) => THEMES[t].agents.includes(a.id)) ?? 'backend', include: include.filter((g) => g !== '**/*'), exclude, instructions: a.systemPrompt.replace(SHARED_RULES, '').trim() };
+}
+
+/**
+ * One that starts from another: what it says and which files it looks after come from who asks, who may have changed them.
+ * What is not in the form it takes from there: what it does with a change, when it is called, and the skills it can open.
+ */
+export function copyAgent(from, asked) {
+  const first = theFirst(from);
+  return inOneWrite(() => {
+    const made = createAgent({ ...asked, ...(first.custom?.role && tradeFrom(first.custom)) });
+    sameSkills(first.id, made.id);
+    return made;
+  });
 }
 
 /** Only the ones somebody added. The ones that come with ISL can be switched off, and would come back at the next start. */

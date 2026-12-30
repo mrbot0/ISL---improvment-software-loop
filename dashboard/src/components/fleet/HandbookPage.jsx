@@ -5,7 +5,7 @@ import { t as tr } from '../../i18n.js';
 import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, filled } from '../ui.jsx';
 import Overlay from './Overlay.jsx';
 import PageText from './PageText.jsx';
 
@@ -55,5 +55,5 @@ export function howUsed(used, nameOf) {
   if (!used) return tr('no agent has read it yet in this project');
   const who = used.agents.map((id) => (id === 'reviewer' ? tr('who reviews the changes') : id === 'assistant' ? 'Alfred' : nameOf(id)));
   const names = who.length > 3 ? tr('{names} and {n} more', { names: who.slice(0, 2).join(', '), n: who.length - 2 }) : who.join(', ');
-  return tr('read {n} times, opened on purpose {m}; the last {when}: {names}', { n: used.given + used.opened, m: used.opened, when: ago(used.last), names });
+  return filled(tr('read {n} times, opened on purpose {m}; the last {when}: {names}'), { n: used.given + used.opened, m: used.opened, when: <Ago ts={used.last} />, names });
 }

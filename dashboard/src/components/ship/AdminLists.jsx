@@ -12,7 +12,8 @@ import { useAction } from './useAction.js';
 import { ROLE, word } from './words.js';
 import { browserName } from '../Sessions.jsx';
 import { hasRight } from '../../rights.js';
-import { getLocale, t as tr } from '../../i18n.js';
+import { t as tr } from '../../i18n.js';
+import { dayAndHour } from '../../dates.js';
 
 /** Every codebase ISL knows, with the archived ones. */
 export function AdminProjects({ onNavigate }) {
@@ -58,7 +59,6 @@ export function AdminSessions({ me }) {
   const [confirm, confirmUI] = useConfirm();
   const together = useTogether();
   const toast = useToast();
-  const until = (ts) => new Date(ts).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
   const endThese = async (some) => {
     if (!(await confirm({
       title: some.length === 1 ? tr('End this session?') : tr('End {n} sessions?', { n: some.length }),
@@ -92,7 +92,7 @@ export function AdminSessions({ me }) {
               { key: 'browser', label: tr('Browser'), value: (s) => (s.agent ? browserName(s.agent) : null), render: (s) => (s.agent ? <span title={s.agent}>{browserName(s.agent)}</span> : '—') },
               { key: 'ip', label: tr('Address') },
               { key: 'since', label: tr('Since'), value: (s) => new Date(s.createdAt), render: (s) => <When ts={s.createdAt} /> },
-              { key: 'ends', label: tr('Ends'), value: (s) => new Date(s.expiresAt), render: (s) => until(s.expiresAt) },
+              { key: 'ends', label: tr('Ends'), value: (s) => new Date(s.expiresAt), render: (s) => dayAndHour(s.expiresAt) },
               hasRight(me, 'users.manage') && { key: 'out', label: tr('Sign out'), hideLabel: true, sortable: false, filter: false, file: false, fixed: true, className: 'text-right', render: (s) => <button type="button" disabled={!!busy} onClick={() => end(s)} aria-label={tr('Sign {email} out', { email: s.email })} className="btn-ghost">{tr('Sign out')}</button> },
             ]} />
         )}

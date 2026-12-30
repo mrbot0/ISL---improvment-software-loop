@@ -9,6 +9,7 @@ import { audit } from './platformDb.js';
 import { can } from './rbac.js';
 import { giveReview, whoCanDecide } from './reviewDuty.js';
 import { getUser } from './users.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * WHO TAKES CARE OF WHAT WAITS, AND WHEN.
@@ -70,7 +71,7 @@ export function putOff(user, id, until, { extra = [] } = {}) {
   if (until === null) db.prepare('DELETE FROM inbox_later WHERE user_id = ? AND item_id = ?').run(user.id, id);
   else {
     const at = Number(until);
-    if (!Number.isFinite(at) || at <= Date.now() || at > Date.now() + FURTHEST) throw fail('Choose a day that is still to come, within three months.');
+    if (!Number.isFinite(at) || at <= Date.now() || at > Date.now() + FURTHEST) throw ofField('until', fail('Choose a day that is still to come, within three months.'));
     db.prepare('INSERT INTO inbox_later (user_id, item_id, until) VALUES (?, ?, ?) ON CONFLICT(user_id, item_id) DO UPDATE SET until = excluded.until').run(user.id, id, Math.round(at));
     db.prepare('DELETE FROM inbox_later WHERE until < ?').run(Date.now() - DAY);
   }

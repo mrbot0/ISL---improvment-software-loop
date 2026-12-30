@@ -5,7 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { Resource } from '../Resource.jsx';
 import VaultHint from '../VaultHint.jsx';
-import { Empty, ago } from '../ui.jsx';
+import { Ago, Empty, filled } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import { useAction } from './hooks.js';
@@ -85,7 +85,7 @@ function Connection({ tracker: t, busy, canWrite, onLook, onEdit, onRemove, onSw
         <div className="text-note text-slate-500">{does.join(' · ')}</div>
         <div className="text-note text-slate-500">
           {!t.enabled && <span className="text-warn">{tr('switched off')} · </span>}
-          {t.lastAt ? tr('looked at {when}', { when: ago(t.lastAt) }) : tr('not looked at yet')}
+          {t.lastAt ? filled(tr('looked at {when}'), { when: <Ago ts={t.lastAt} /> }) : tr('not looked at yet')}
           {t.lastAnswer && <span className="text-warn"> · {say(t.lastAnswer)}</span>}
         </div>
         {t.tokenLost && <div className="text-warn">{tr('Its token cannot be read: the key that encrypts it has changed. Write it again.')}</div>}
@@ -176,7 +176,7 @@ function whyRead(is) {
 /** The kinds of change ServiceNow has, each with its own way to the approval. */
 const TYPES = { normal: 'Normal change', standard: 'Standard change', emergency: 'Emergency change' };
 const WORK = { pending: 'in the backlog', split: 'in the backlog', in_progress: 'being done', deferred: 'put aside after failing', done: 'done, not released yet' };
-const stateOf = (i) => (i.state === 'answered' ? tr('answered {when}', { when: ago(i.answeredAt) }) : i.state === 'done' ? tr('released') : i.state === 'held' ? tr('waiting for you') : tr(WORK[i.work] || 'taken out of the backlog'));
+const stateOf = (i) => (i.state === 'answered' ? filled(tr('answered {when}'), { when: <Ago ts={i.answeredAt} /> }) : i.state === 'done' ? tr('released') : i.state === 'held' ? tr('waiting for you') : tr(WORK[i.work] || 'taken out of the backlog'));
 
 function Items({ items, busy, canWrite, onTake }) {
   const held = items.filter((i) => i.state === 'held');

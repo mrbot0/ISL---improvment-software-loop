@@ -1,4 +1,4 @@
-import { Empty, ago } from '../ui.jsx';
+import { Ago, dotted, Empty } from '../ui.jsx';
 import Icon from '../Icon.jsx';
 import Said, { useCommentCounts } from '../Said.jsx';
 import { t as tr } from '../../i18n.js';
@@ -53,11 +53,11 @@ export default function RunHistory({ runs, shown, day, loading, onAnyDay, filter
 
 function Row({ run, said, current, onSelect }) {
   const facts = [
-    ago(run.startedAt),
+    <Ago ts={run.startedAt} />,
     run.filesChanged > 0 && `${nFiles(run.filesChanged)} +${run.additions ?? 0}/−${run.deletions ?? 0}`,
     run.improvements > 0 && nImprovements(run.improvements),
     run.featuresDone > 0 && nFeatures(run.featuresDone),
-  ].filter(Boolean);
+  ];
   return (
     <button type="button" onClick={() => onSelect(run.id)} aria-current={current || undefined} className={`w-full px-3 py-2 text-left transition-colors hover:bg-ink-800/50 ${current ? 'bg-ink-800/70' : ''}`}>
       <span className="flex items-center gap-2">
@@ -67,7 +67,7 @@ function Row({ run, said, current, onSelect }) {
         <Score value={run.scores?.total} className="ml-auto" />
       </span>
       <span className="mt-0.5 block truncate text-body text-slate-300">{run.planTitle || tr('no plan')}</span>
-      <span className="mt-0.5 flex items-center gap-2 text-note text-slate-500">{facts.join(' · ')} <Said n={said} /></span>
+      <span className="mt-0.5 flex items-center gap-2 text-note text-slate-500"><span>{dotted(facts)}</span> <Said n={said} /></span>
     </button>
   );
 }

@@ -8,6 +8,7 @@ import { useToast } from '../Toast.jsx';
 import { CardHead, Spinner } from '../ui.jsx';
 import { useAction } from './useAction.js';
 import { t as tr } from '../../i18n.js';
+import Pick from '../Pick.jsx';
 
 /** What everybody sees in the menu, under which name, and where the dashboard opens. */
 export default function AdminMenu({ onSaved }) {
@@ -61,9 +62,7 @@ function Editor({ saved, onSaved }) {
       <div className="card flex flex-wrap items-end gap-3 p-4">
         <label className="block min-w-0 flex-1 text-body text-slate-400">
           {tr('The dashboard opens on')}
-          <select value={start} onChange={(e) => setHome(e.target.value)} className="input mt-1 max-w-xs">
-            {doors.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-          </select>
+          <Pick value={start} onChange={setHome} className="input mt-1 max-w-xs" options={doors.map((x) => ({ value: x.id, label: x.label }))} />
         </label>
         <button type="button" disabled={!!busy} onClick={save} className="btn-primary">{busy && <Spinner />} {tr('Save')}</button>
       </div>

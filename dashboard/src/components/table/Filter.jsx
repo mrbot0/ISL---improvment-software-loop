@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t as tr } from '../../i18n.js';
+import Pick from '../Pick.jsx';
 import { choicesOf } from './shape.js';
 
 const FIELD = 'input w-full min-w-[5rem] px-2 py-1 text-note font-normal';
@@ -27,12 +28,12 @@ function Choice({ column, rows, value, onChange, name }) {
   const ids = value.split('|').filter(Boolean);
   const gone = ids.filter((id) => !choices.some((c) => c.id === id));
   return (
-    <select className={FIELD} aria-label={name} value={ids.length > 1 ? value : ids[0] || ''} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{tr('All of them')}</option>
-      {ids.length > 1 && <option value={value}>{ids.map((id) => choices.find((c) => c.id === id)?.label ?? id).join(', ')}</option>}
-      {choices.map((c) => <option key={c.id} value={c.id}>{c.label}{c.n != null ? ` (${c.n})` : ''}</option>)}
-      {ids.length === 1 && gone.map((id) => <option key={id} value={id}>{id}</option>)}
-    </select>
+    <Pick className={FIELD} aria-label={name} value={ids.length > 1 ? value : ids[0] || ''} onChange={onChange} options={[
+      { value: '', label: tr('All of them') },
+      ...(ids.length > 1 ? [{ value, label: ids.map((id) => choices.find((c) => c.id === id)?.label ?? id).join(', ') }] : []),
+      ...choices.map((c) => ({ value: c.id, label: `${c.label}${c.n != null ? ` (${c.n})` : ''}` })),
+      ...(ids.length === 1 ? gone.map((id) => ({ value: id, label: id })) : []),
+    ]} />
   );
 }
 

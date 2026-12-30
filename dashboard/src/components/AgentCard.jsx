@@ -1,4 +1,4 @@
-import { Spinner, ago } from './ui.jsx';
+import { Ago, Spinner } from './ui.jsx';
 import Icon from './Icon.jsx';
 import Switch from './fleet/Switch.jsx';
 import { TRADES, fromPlugin, metaOf, tradeOf } from './fleet/trades.js';
@@ -39,7 +39,7 @@ export default function AgentCard({ agent, isRunning, isQueued, liveThought, mod
         <Fact label={tr('Model')} value={model} mono />
         <Fact label={tr('Changes')} value={record?.attempts ? tr('{n} of {m} landed', { n: record.landed, m: record.attempts }) : null} />
         <Fact label={trade === 'advises' ? tr('Plans read') : trade === 'researches' ? tr('Questions answered') : trade === 'merges' ? tr('Pull requests moved') : tr('Changes read')} value={called || null} />
-        <Fact label={tr('Last run')} value={lastRun ? ago(lastRun.startedAt) : null} />
+        <Fact label={tr('Last run')} value={lastRun ? <Ago ts={lastRun.startedAt} /> : null} />
       </dl>
 
       <div className="mt-auto flex flex-wrap items-center gap-2 whitespace-nowrap pt-3">

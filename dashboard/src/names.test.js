@@ -18,7 +18,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 const GIVEN = new Set(`undefined NaN Infinity Object Array String Number Boolean Date Math JSON Map Set WeakMap RegExp Promise Error Proxy Intl Uint8Array parseInt
   encodeURIComponent structuredClone TextEncoder TextDecoder URL URLSearchParams Blob FileReader Image Event AbortController WebSocket fetch atob btoa crypto
   window document location history navigator localStorage sessionStorage console getComputedStyle getSelection
-  MutationObserver IntersectionObserver setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame`.split(/\s+/));
+  MutationObserver IntersectionObserver ResizeObserver setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame`.split(/\s+/));
 
 const files = fs.readdirSync(SRC, { recursive: true }).map(String).filter((f) => /\.jsx?$/.test(f) && !/\.test\./.test(f));
 

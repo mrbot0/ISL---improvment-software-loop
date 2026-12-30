@@ -5,6 +5,7 @@ import { projectAreas } from '../context/contextAgent.js';
 import { lastCoverage } from './coverageRun.js';
 import { healthReport } from './healthIndex.js';
 import { emit } from '../bus.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * THE OBJECTIVE, AND HOW FAR IT IS.
@@ -51,7 +52,7 @@ export function setGoal({ text = '', area = '', measure = '', target = null } = 
   if (measure) {
     if (!Object.hasOwn(MEASURES, measure)) throw bad(`an objective can be measured by one of: ${Object.keys(MEASURES).join(', ')}`);
     const n = Number(target);
-    if (target === null || target === '' || !Number.isFinite(n) || n < 0 || (MEASURES[measure].unit !== 'entries' && n > 100)) throw bad('say the figure to reach, as a number');
+    if (target === null || target === '' || !Number.isFinite(n) || n < 0 || (MEASURES[measure].unit !== 'entries' && n > 100)) throw ofField('target', bad('say the figure to reach, as a number'));
     // The way done is counted from the day the figure was chosen, not from the last time the text was corrected.
     const kept = before?.measure === measure && before.target === n;
     Object.assign(goal, { measure, target: n, start: kept ? before.start : now(measure), ...(kept && { setAt: before.setAt }) });

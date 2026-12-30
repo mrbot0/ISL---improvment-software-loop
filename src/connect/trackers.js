@@ -16,6 +16,7 @@ import { isIn, isOut } from '../deploy/deploymentsDb.js';
 import { followPages } from './companyPages.js';
 import { errorReport } from './errorReport.js';
 import { KINDS } from './trackerKinds.js';
+import { ofField } from '../core/ofField.js';
 
 /**
  * WORK FROM WHERE IT IS BORN.
@@ -98,13 +99,13 @@ export async function checkedConnection({ kind, site, place, user, token, label,
   if (!Object.hasOwn(KINDS, kind)) throw bad('Choose one of the services ISL knows.');
   const is = KINDS[kind];
   const url = await mayCall(String(site || '').trim() || is.site);
-  if (url.protocol !== 'https:' && !isListed(url)) throw bad('A token is only sent over https.');
+  if (url.protocol !== 'https:' && !isListed(url)) throw ofField('site', bad('A token is only sent over https.'));
   const clean = { kind, site: `${url.origin}${url.pathname}`.replace(/\/+$/, ''), place: String(place || '').trim().replace(/^\/+|\/+$/g, '').replace(/\.git$/, ''), user: String(user || '').trim().slice(0, 200) || null, label: String(label ?? (is.errors ? 'production' : 'isl')).trim() };
-  if (!is.place(clean.place)) throw bad(is.wrongPlace);
-  if (is.person && !is.person(clean.user ?? '')) throw bad(is.wrongPerson);
+  if (!is.place(clean.place)) throw ofField('place', bad(is.wrongPlace));
+  if (is.person && !is.person(clean.user ?? '')) throw ofField('user', bad(is.wrongPerson));
   if (is.changes) { clean.label = is.labels.includes(clean.label) ? clean.label : is.labels[0]; } // which kind of change it is
-  else if (!/^[\w][\w .:/-]{0,49}$/.test(clean.label) && !(is.errors && !clean.label)) throw bad(is.errors ? 'This is not the name of an environment.' : 'Write the label: only the reports that have it are taken.');
-  if (!String(token || '').trim() && !tokenless) throw bad('Write the token.');
+  else if (!/^[\w][\w .:/-]{0,49}$/.test(clean.label) && !(is.errors && !clean.label)) throw ofField('label', bad(is.errors ? 'This is not the name of an environment.' : 'Write the label: only the reports that have it are taken.'));
+  if (!String(token || '').trim() && !tokenless) throw ofField('token', bad('Write the token.'));
   const kept = isInVault(token) ? token : null; // where it is, and not what it is, is what stays here
   const asks = !!is.requests && (!!requests || !is.open); // where there are no reports, the pull request is all there is
   return {

@@ -7,7 +7,7 @@ import { useAgents } from '../fleet/useAgents.js';
 import { Resource } from '../Resource.jsx';
 import CopyLink from '../CopyLink.jsx';
 import Icon from '../Icon.jsx';
-import { ago } from '../ui.jsx';
+import { Ago, dotted, filled } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
 import Blocks from './Blocks.jsx';
@@ -46,9 +46,9 @@ export default function ManagerDetail({ steps, name, onClose }) {
                       <li key={a.id} className="py-2">
                         <p className="text-slate-300">{say(a.text)}</p>
                         <p className="text-note text-slate-500">
-                          {[tr(DECIDED[a.status]), a.by && a.decidedAt && `${a.by}, ${ago(a.decidedAt)}`, a.reason && `“${a.reason}”`,
+                          {dotted([tr(DECIDED[a.status]), a.by && a.decidedAt && <>{a.by}, <Ago ts={a.decidedAt} /></>, a.reason && `“${a.reason}”`,
                             a.followed > 0 && (a.solved ? tr('it was enough {n} times out of {of}', { n: a.solved, of: a.followed }) : a.endedAt ? null : tr('done {n} times, and still true', { n: a.followed })),
-                            a.endedAt ? tr('no longer true since {time}', { time: ago(a.endedAt) }) : tr('first said {time}', { time: ago(a.since) })].filter(Boolean).join(' · ')}
+                            a.endedAt ? filled(tr('no longer true since {time}'), { time: <Ago ts={a.endedAt} /> }) : filled(tr('first said {time}'), { time: <Ago ts={a.since} /> })])}
                         </p>
                       </li>
                     ))}
@@ -60,7 +60,7 @@ export default function ManagerDetail({ steps, name, onClose }) {
                   <ol className="max-h-80 space-y-2 overflow-y-auto text-body">
                     {d.decisions.map((x) => (
                       <li key={`${x.ts}${x.agent || ''}`} className="grid gap-x-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
-                        <span className="text-note text-slate-500">{ago(x.ts)}</span>
+                        <span className="text-note text-slate-500"><Ago ts={x.ts} /></span>
                         <span className="text-slate-300">
                           {x.what ? say(x.what) : x.model ? tr('{agent} now works with {model}', { agent: nameOf(x.agent), model: x.model }) : tr('{agent} is back on the model set in Settings', { agent: nameOf(x.agent) })}
                           {x.times > 1 && <span className="text-slate-500"> · {tr('{n} times', { n: x.times })}</span>}
@@ -75,7 +75,7 @@ export default function ManagerDetail({ steps, name, onClose }) {
                 <ol className="space-y-2 text-body">
                   {d.history.map((h) => {
                     const s = STATUS[h.status] || STATUS.idle;
-                    return <li key={h.id} className="grid gap-x-3 sm:grid-cols-[7rem_minmax(0,1fr)]"><span className="text-note text-slate-500">{ago(h.ts)}<span className={`block ${s.cls}`}>{tr(s.label)}</span></span><span className="text-slate-300">{say(h.headline)}</span></li>;
+                    return <li key={h.id} className="grid gap-x-3 sm:grid-cols-[7rem_minmax(0,1fr)]"><span className="text-note text-slate-500"><Ago ts={h.ts} /><span className={`block ${s.cls}`}>{tr(s.label)}</span></span><span className="text-slate-300">{say(h.headline)}</span></li>;
                   })}
                 </ol>
               </Part>

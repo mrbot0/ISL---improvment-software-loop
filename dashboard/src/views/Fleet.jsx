@@ -24,7 +24,7 @@ const MANY = 24; // beyond this a card each is a page nobody reads to the end
 /** The agents: a card or a row each, and a side panel with everything about the one that is opened. */
 export default function Fleet({ agents, orchestrator, metrics, runs, actions, toast }) {
   const [openId, setOpenId] = useOpened('agent');
-  const [adding, setAdding] = useState(null); // 'one' | 'plugin'
+  const [adding, setAdding] = useState(null); // 'one' | 'plugin' | the agent a new one starts from
   const [wanted, setWanted] = useState({ text: '', trade: 'all', from: '' });
   const [chosen, setAs] = usePref('fleetAs', null);
   const as = chosen ?? (agents.length > MANY ? 'rows' : 'cards');
@@ -109,7 +109,7 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
         ))}
       </div>}
 
-      {adding === 'one' && <NewAgent toast={toast} onClose={() => setAdding(null)} onCreated={() => { setAdding(null); actions.refetch?.(); }} />}
+      {(adding === 'one' || adding?.id) && <NewAgent from={adding.id ? adding : null} names={agents.map((a) => a.name)} toast={toast} onClose={() => setAdding(null)} onCreated={(made) => { setAdding(null); actions.refetch?.(); if (adding.id) setOpenId(made.id); }} />}
       {adding === 'plugin' && <ImportPlugin start={plugins[0]?.root} toast={toast} onClose={() => setAdding(null)} onDone={() => { setAdding(null); actions.refetch?.(); }} />}
       {opened && (
         <AgentPanel
@@ -123,6 +123,7 @@ export default function Fleet({ agents, orchestrator, metrics, runs, actions, to
           onClose={close}
           onRun={(instruction) => run(opened, instruction)}
           onUpdate={(patch, done) => update(opened, patch, done)}
+          onDuplicate={() => { setOpenId(null); setAdding(opened); }}
           onRemove={opened.custom ? () => remove(opened) : null}
           onRemoveAll={removeAll}
           toast={toast}

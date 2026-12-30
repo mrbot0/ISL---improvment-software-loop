@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { forgetPrefs, openPrefs, takePrefs, usePref } from './prefs.js';
 import { turnOffPush } from './push.js';
 import { leaving, letGo } from './unsaved.js';
+import { setZone } from './dates.js';
 import { lookingAs, stopLooking } from './lookingAs.js';
 import { stillThem } from './signInAgain.js';
 
@@ -174,6 +175,7 @@ export function usePreferences(user, setters = {}) {
         if (r.prefs.theme && setters.setTheme) setters.setTheme(r.prefs.theme);
         if (r.prefs.density && setters.setDensity) setters.setDensity(r.prefs.density);
         if (r.prefs.locale && setters.setLocale) setters.setLocale(r.prefs.locale);
+        setZone(r.prefs.zone); // also when there is none: the one kept here may be of who was here before
       })
       .catch(() => { /* unauthenticated or offline — local values stand */ });
     return () => { cancelled = true; };
