@@ -4,6 +4,7 @@ import { useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import { Resource } from '../Resource.jsx';
 import Overlay from './Overlay.jsx';
+import Edits from '../Edits.jsx';
 
 /** A skill written here: a new one, or the one in `skill`. `onSave` answers whether it was taken, so a refusal keeps the text. */
 export default function SkillForm({ skill = null, longest, busy, onSave, onClose }) {
@@ -47,7 +48,8 @@ function Fields({ start, fresh = false, longest, busy, onSave, onClose }) {
           </span>
         </label>
       </div>
-      <footer className="flex justify-end gap-3 border-t border-ink-800 px-5 py-3">
+      <footer className="flex flex-wrap justify-end gap-3 border-t border-ink-800 px-5 py-3">
+        {!fresh && <Edits />}
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
         <button type="submit" className="btn-primary" disabled={busy || !ready}>{fresh ? tr('Add the skill') : tr('Save')}</button>
       </footer>

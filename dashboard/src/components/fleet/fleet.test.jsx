@@ -416,14 +416,14 @@ describe('the scope', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Balanced mix' }));
     await waitFor(() => expect(said('success')).toHaveLength(1));
     expect(screen.getByRole('textbox', { name: /^Directions for the agents/ }).value).toBe('');
-    expect(screen.queryByText('You have changes to save')).toBeNull();
+    expect(screen.queryByText('Undo the edits')).toBeNull();
   });
 
   it('really takes a limit away', async () => {
     api.setScope = vi.fn().mockResolvedValue({ scope: { ...scope, caps: {} } });
     render(<Scope toast={toast} />);
     fireEvent.change(await screen.findByLabelText('Limit in percent: UX'), { target: { value: '' } });
-    expect(screen.getByText('You have changes to save')).toBeTruthy();
+    expect(screen.getByText('Undo the edits')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.setScope).toHaveBeenCalled());
     expect(api.setScope.mock.calls[0][0].caps).toEqual({ ux: null });

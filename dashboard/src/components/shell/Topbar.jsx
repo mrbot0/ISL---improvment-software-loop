@@ -1,3 +1,4 @@
+import { PlaceLabel } from '../Banners.jsx';
 import Icon from '../Icon.jsx';
 import HealthWidget from '../HealthWidget.jsx';
 import Bell from './Bell.jsx';
@@ -17,6 +18,7 @@ export default function Topbar({ places, project, access, wsStatus, repo, onMenu
     <header className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-ink-800 bg-ink-950 px-3 sm:px-5">
       <button type="button" className="btn-ghost h-8 px-2 lg:hidden" aria-label={tr('Open menu')} onClick={onMenu}><Icon name="menu" /></button>
       <Crumbs project={project} places={places} />
+      <PlaceLabel />
       {!canRun && (
         <Pill icon="lock" title={tr('Your role in this project is “{role}”: it does not start or stop the fleet.', { role: roleName(access.role, access.roleName) })}>{tr('View only')}</Pill>
       )}

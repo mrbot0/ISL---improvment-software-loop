@@ -45,6 +45,8 @@ function ConfirmDialog({ title = tr('Are you sure?'), message, confirmLabel = tr
       className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
+      data-asks
+      data-not-lost
       aria-label={title}
       aria-describedby={message ? id : undefined}
       // A portal still bubbles to whoever drew it: a click here is not a click on the row behind.

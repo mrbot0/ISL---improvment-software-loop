@@ -26,7 +26,7 @@ it('every request and the live connection name the project in the address', asyn
   history.replaceState(null, '', '/#/overview');
   await api.state();
   connectEvents(() => {}, () => {})();
-  expect(fetch.mock.lastCall[1]).toBeUndefined();
+  expect(fetch.mock.lastCall[1].headers).toEqual({});
   expect(opened[1]).toMatch(/\/ws$/);
 });
 

@@ -516,4 +516,14 @@ export default {
   'You have shared 50 views already: take away one that is not used.': 'Hai già condiviso 50 viste: togline una che non si usa.',
   'Your role in this project cannot give this to somebody.': 'Il tuo ruolo in questo progetto non può affidare questa cosa a qualcuno.',
   'You need the right to change the rules of the company.': 'Serve il diritto di cambiare le regole aziendali.',
+  // Messages, label, looking as a role, changes on top of others
+  'Choose a day within a year.': 'Scegli un giorno entro un anno.', 'Write the message.': 'Scrivi il messaggio.',
+  'The message is too long: 400 characters at most.': 'Il messaggio è troppo lungo: al massimo 400 caratteri.', 'Choose how much it weighs.': 'Scegli quanto conta.',
+  'An address begins with https://': 'Un indirizzo comincia con https://', 'It has already ended: choose another hour.': 'È già finito: scegli un\'altra ora.',
+  'This message is no longer there.': 'Questo messaggio non c\'è più.',
+  'There are twenty messages already: take away one that is not needed.': 'Ci sono già venti messaggi: togline uno che non serve.',
+  'This name is too long: 20 characters at most': 'Questo nome è troppo lungo: al massimo 20 caratteri', 'Choose the colour of the label': 'Scegli il colore dell\'etichetta',
+  'You cannot look at ISL as this role.': 'Non puoi guardare ISL come questo ruolo.',
+  'While you look at ISL as another role, nothing is changed.': 'Mentre guardi ISL come un altro ruolo, non si cambia niente.',
+  'It ends before it begins.': 'Finisce prima di cominciare.', 'Somebody has changed this while you were writing.': 'Qualcuno lo ha cambiato mentre scrivevi.',
 };

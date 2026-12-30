@@ -82,6 +82,14 @@ test('what a browser can measure is found, and a good page has nothing', { skip:
   assert.match(L.report([phone]), /<p> "Faint" is hard to read: its contrast is 1\.9 and has to be 4\.5 \(#bbbbbb on #ffffff\)/);
 });
 
+test('text under something painted over it is told, and what is behind an open box is not', { skip: none }, async () => {
+  const over = (how) => GOOD.replace('</h1>', `</h1><div style="${how}"><div style="background:#fff;width:300px;height:200px;margin:0">A box</div></div>`);
+  page(over('position:absolute;top:0;left:0'));
+  assert.ok((await L.lookAt(sandbox)).looks.some((l) => kinds(l).includes('covered')));
+  page(over('position:fixed;inset:0;background:#0008'));
+  assert.ok((await L.lookAt(sandbox)).looks.every((l) => !kinds(l).includes('covered')));
+});
+
 test('a run that empties a page is refused, one that makes it worse is told, and the next one starts from there', { skip: none }, async () => {
   const id = startIteration('test');
   db.prepare('UPDATE iterations SET base_commit = ? WHERE id = ?').run(base, id);

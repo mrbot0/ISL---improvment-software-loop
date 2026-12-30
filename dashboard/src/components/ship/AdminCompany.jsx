@@ -12,6 +12,7 @@ import { Spinner, ago } from '../ui.jsx';
 import { useDraft } from '../rules/hooks.js';
 import { Check, Field, Note, Panel, State } from '../rules/parts.jsx';
 import { useAction } from './useAction.js';
+import Edits from '../Edits.jsx';
 
 /** How people of the company get in: with its own sign-in, from its directory, from its network, and with which passwords. */
 export default function AdminCompany() {
@@ -63,7 +64,7 @@ const CREATE = [['no', 'Nobody: an administrator invites them first'], ['viewer'
 
 function SignInForm({ saved, onSaved }) {
   const { hasSecret, secretInVault, callback, domains, youAreTied, ...rest } = saved;
-  const { value: v, dirty, set } = useDraft({ ...rest, address: rest.address || location.origin, domains: domains.join(', '), secret: '' });
+  const { value: v, dirty, set, undo } = useDraft({ ...rest, address: rest.address || location.origin, domains: domains.join(', '), secret: '' });
   const [busy, run] = useAction();
   const toast = useToast();
   const text = (k) => ({ className: 'input', value: v[k], onChange: (e) => set({ [k]: e.target.value }) });
@@ -100,6 +101,7 @@ function SignInForm({ saved, onSaved }) {
         {!saved.on && <button type="button" className="btn-ghost" disabled={!!busy || !dirty} onClick={() => save()}>{tr('Save without turning it on')}</button>}
         {saved.on ? <button type="submit" className="btn-primary" disabled={!!busy || !dirty}>{busy && <Spinner />} {tr('Save')}</button>
           : <button type="button" className="btn-primary" disabled={!!busy || !v.issuer || !v.clientId} onClick={() => save({ on: true })}>{busy && <Spinner />} {tr('Check it and turn it on')}</button>}
+        <Edits dirty={dirty} onUndo={undo} />
       </div>
     </form>
   );
@@ -183,7 +185,7 @@ function Rules() {
 }
 
 function Passwords({ saved, busy, onSave }) {
-  const { value: v, dirty, set } = useDraft(saved);
+  const { value: v, dirty, set, undo } = useDraft(saved);
   const number = (k, min, max) => ({ type: 'number', className: 'input', min, max, required: true, value: v[k], onChange: (e) => set({ [k]: e.target.value === '' ? '' : Number(e.target.value) }) });
   return (
     <Panel title={tr('Passwords')} subtitle={tr('For the ones chosen from now on. A long one that never changes, with a second factor, is worth more than one that changes often.')}>
@@ -195,7 +197,7 @@ function Passwords({ saved, busy, onSave }) {
         </div>
         <Check label={tr('With small letters, capital letters and numbers')} checked={v.mixed} onChange={(mixed) => set({ mixed })} />
         {v.days > 0 && v.days !== saved.days && <Note tone="warn">{tr('Whose password is already older than that has to change it as soon as they open a page, you included.')}</Note>}
-        <div className="flex justify-end"><button type="submit" className="btn-primary" disabled={busy || !dirty}>{busy && <Spinner />} {tr('Save')}</button></div>
+        <div className="flex flex-wrap justify-end gap-2"><button type="submit" className="btn-primary" disabled={busy || !dirty}>{busy && <Spinner />} {tr('Save')}</button><Edits dirty={dirty} onUndo={undo} /></div>
       </form>
     </Panel>
   );

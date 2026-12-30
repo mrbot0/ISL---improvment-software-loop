@@ -45,7 +45,7 @@ export default function Autonomy({ toast, canWrite = true }) {
                 <Field label={tr('Slow down after a drop of (points)')} hint={tr('From 1 to 25. A lower number makes the fleet more careful.')}>
                   <input type="number" min="1" max="25" className="input w-28" value={form.value.guardDrop} disabled={!canWrite} onChange={(e) => form.set({ guardDrop: e.target.value === '' ? '' : Number(e.target.value) })} />
                 </Field>
-                {canWrite && <SaveButton busy={busy} dirty={form.dirty} disabled={!(form.value.guardDrop >= 1 && form.value.guardDrop <= 25)} onClick={save} />}
+                {canWrite && <SaveButton busy={busy} dirty={form.dirty} about="rules:autonomy" parts={['healthGuard']} onUndo={form.undo} disabled={!(form.value.guardDrop >= 1 && form.value.guardDrop <= 25)} onClick={save} />}
               </div>
             </>
           );

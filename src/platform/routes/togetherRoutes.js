@@ -30,5 +30,9 @@ export function mountTogetherRoutes(app, { wrap, projectShown }) {
   app.post('/api/access-requests', requireAuth, wrap((req, res) => res.status(201).json(askForAccess(req.user, req.body ?? {}))));
   app.post('/api/access-requests/:id/answer', requireAuth, wrap((req, res) => res.json(answerRequest(req.user, req.params.id, req.body ?? {}))));
 
-  app.get('/api/history', requireAuth, wrap((req, res) => res.json(historyOf(req.user, req.query.about, { before: listBefore(req.query.before), limit: listLimit(req.query.limit, 30) }))));
+  // `since`: what the others did in the last so many ms, for who is writing over the same thing.
+  app.get('/api/history', requireAuth, wrap((req, res) => {
+    const ms = typeof req.query.since === 'string' && /^\d{1,10}$/.test(req.query.since) ? Number(req.query.since) : null;
+    res.json(historyOf(req.user, req.query.about, { before: listBefore(req.query.before), limit: listLimit(req.query.limit, 30), ...(ms !== null && { since: Date.now() - ms, but: req.user.id }) }));
+  }));
 }

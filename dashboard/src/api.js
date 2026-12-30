@@ -2,6 +2,10 @@ import { say } from './serverText.js';
 import { addressOf, shownTeam } from './team.js';
 import { talkOver } from './looking.js';
 import { passwordAgain } from './passwordAgain.js';
+import { signInAgain } from './signInAgain.js';
+import { saveAllTheSame } from './meanwhile.js';
+import { lookingAs, saysAsWho, stopLooking } from './lookingAs.js';
+import { sending } from './unsaved.js';
 
 const json = async (res) => {
   const body = await res.json().catch(() => ({}));
@@ -12,6 +16,10 @@ const json = async (res) => {
     if (Array.isArray(body.errors)) err.errors = body.errors;
     if (body.needsCode) err.needsCode = true;
     if (body.needsPassword) err.needsPassword = true;
+    if (res.status === 401 && body.error === 'Not authenticated') err.ended = true;
+    if (body.meanwhile) err.meanwhile = body.meanwhile;
+    // The role that was put on is gone, or is no longer theirs to give: they are themselves again.
+    if (body.notAs) stopLooking();
     // The rule changed while the page was open: whoever holds the session shows the way to set it up.
     if (body.mustEnrol || body.mustChangePassword) window.dispatchEvent(new Event('isl:enrol'));
     // The team this page was looking at went home: where it can be opened again is what is left to show.
@@ -26,17 +34,35 @@ let shown = null;
 export const showing = (project) => { shown = project ?? null; };
 const about = () => { const id = shown || shownTeam(); return id ? { 'x-isl-project': id } : {}; };
 
-const get = (url) => fetch(url, shownTeam() ? { headers: { 'x-isl-project': shownTeam() } } : undefined).then(json);
+/** As it is: also when the session has ended, for who has to know just that. */
+const look = (url) => fetch(url, { headers: { ...(shownTeam() && { 'x-isl-project': shownTeam() }), ...saysAsWho() } }).then(json);
+/** The session ended with the page open: the page stays, they sign in again over it, and what was asked is asked again. */
+const get = (url) => look(url).catch(async (e) => { if (e.ended && (await signInAgain())) return look(url); throw e; });
+
+const A_TRIAL = /\/(preview|simulate|check|look|try|validate-path)$/; // it sends what is written, and saves nothing
 const send = (method) => async (url, body) => {
+  const from = sending();
+  let { writing } = from;
   const go = () => fetch(url, {
     method,
-    headers: { 'content-type': 'application/json', ...about() },
+    headers: { 'content-type': 'application/json', ...about(), ...saysAsWho(), ...(writing && { 'x-isl-writing': writing }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then(json);
-  try { return await go(); } catch (e) {
-    // It weighs, and the password was typed a while ago: ask for it, then do what was asked.
-    if (e.needsPassword && (await passwordAgain())) return go();
-    throw e;
+  /** What the server wants first, asked to the person: true when it can be tried again. */
+  const settled = async (e) => {
+    if (e.needsPassword) return passwordAgain(); // it weighs, and the password was typed a while ago
+    if (e.ended) return signInAgain();
+    if (!e.meanwhile) return false;
+    writing = null;
+    const theirs = from.same(e.meanwhile); // somebody else changed the page, but not what is being saved
+    return !theirs.length || saveAllTheSame(theirs);
+  };
+  for (let times = 0; ; times++) {
+    try {
+      const answer = await go();
+      if (!A_TRIAL.test(url)) from.arrived();
+      return answer;
+    } catch (e) { if (times > 3 || !(await settled(e))) throw e; }
   }
 };
 
@@ -69,6 +95,7 @@ export const api = {
   accessRequests: () => get('/api/access-requests'),
   askForAccess: (body) => post('/api/access-requests', body),
   answerAccess: (id, body) => post(`/api/access-requests/${id}/answer`, body),
+  historySince: (about, ms) => get('/api/history?' + new URLSearchParams({ about, since: ms })), // what the others did in the last `ms`
   history: (about, before) => get('/api/history' + page({ about, before })),
   setIsolation: (body) => put('/api/isolation', body),
   managers: () => get('/api/managers'),
@@ -103,6 +130,11 @@ export const api = {
   removeLanguage: (code) => del(`/api/languages/${code}`),
   look: () => get('/api/look'),
   saveLook: (look) => put('/api/look', look),
+  companyNotices: () => get('/api/company-notices'), // { list, changesIn }
+  allCompanyNotices: () => get('/api/company-notices/all'),
+  writeNotice: (body) => post('/api/company-notices', body),
+  changeNotice: (id, body) => put(`/api/company-notices/${id}`, body),
+  removeNotice: (id) => del(`/api/company-notices/${id}`),
   setWritingLanguage: (language) => post('/api/writing-language', { language }),
   runAgent: (id, instruction) => post(`/api/agents/${id}/run`, { instruction }),
 
@@ -221,6 +253,8 @@ export const api = {
   login: (email, password, more = {}) => post('/api/auth/login', { email, password, ...more }),
   logout: () => post('/api/auth/logout'),
   me: () => get('/api/auth/me'),
+  /** Without waiting for anybody to sign in: it is what tells whether they have. */
+  whoIsIn: () => look('/api/auth/me'),
   // Is it still them: `{password}`, or `{code}` for who came in through the company. `proof`: did they show it there.
   confirmItIsMe: (body) => post('/api/auth/confirm', body),
   proof: () => get('/api/auth/proof'),
@@ -636,7 +670,7 @@ export const api = {
 export async function* chatStream(message, { signal, images = [], thread, instead, view } = {}) {
   const res = await fetch('/api/chat', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...about() },
+    headers: { 'content-type': 'application/json', ...about(), ...saysAsWho() },
     body: JSON.stringify({ message, images, thread, instead, view }),
     signal,
   });
@@ -670,7 +704,7 @@ export function connectEvents(onEvent, onStatus) {
   const open = () => {
     if (closed) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const asks = new URLSearchParams({ ...(shownTeam() && { project: shownTeam() }), ...(read && { boot: read.boot, after: read.seq }) }).toString();
+    const asks = new URLSearchParams({ ...(shownTeam() && { project: shownTeam() }), ...(lookingAs() && { as: lookingAs() }), ...(read && { boot: read.boot, after: read.seq }) }).toString();
     ws = new WebSocket(`${proto}://${location.host}/ws${asks && `?${asks}`}`);
 
     ws.onopen = () => {

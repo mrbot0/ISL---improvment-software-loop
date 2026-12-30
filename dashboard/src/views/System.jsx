@@ -10,6 +10,7 @@ import { PageHeader } from '../components/ui.jsx';
 import { getLocale, t as tr } from '../i18n.js';
 import { say } from '../serverText.js';
 import { hasRight } from '../rights.js';
+import Edits from '../components/Edits.jsx';
 
 /** Seconds as the two largest units: "3d 4h" says more than 273600. */
 export function duration(sec) {
@@ -131,6 +132,7 @@ function Isolation({ status, toast }) {
           <input className="input mt-1 w-full font-mono" value={image} onChange={(e) => setImage(e.target.value)} placeholder={tr('chosen by ISL from the project')} spellCheck={false} />
         </label>
         <button type="submit" className="btn-ghost" disabled={busy || image.trim() === (status.image || '')}>{tr('Save')}</button>
+        <Edits dirty={image.trim() !== (status.image || '')} about="rules:containers" parts={['image']} />
         <button type="button" className="btn-ghost" disabled={busy} onClick={toggle} aria-pressed={status.required}>
           <Icon name={status.required ? 'lock' : 'unlock'} /> {status.required ? tr('Only isolated runs: on') : tr('Only isolated runs: off')}
         </button>

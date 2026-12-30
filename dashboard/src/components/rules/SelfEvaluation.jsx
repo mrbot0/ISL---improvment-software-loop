@@ -69,7 +69,7 @@ function Compare({ toast, canWrite }) {
   return (
     <Resource {...res} isEmpty={(d) => d?.softFiles == null}>
       {(d) => (
-        <form onSubmit={compare} className="space-y-3">
+        <form onSubmit={compare} data-not-lost className="space-y-3">
           {confirmUI}
           <div className="flex flex-wrap items-end gap-3">
             {[['softFiles', 'Changed files'], ['softAdditions', 'Added lines']].map(([k, label]) => (

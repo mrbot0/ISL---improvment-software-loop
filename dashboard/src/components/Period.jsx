@@ -53,6 +53,7 @@ function Dates({ period, onChoose }) {
   const wrong = !from || !to ? tr('Both dates are needed') : from > to ? tr('The first day comes after the last one') : from > today ? tr('The first day is still to come') : dayStart(to) - dayStart(from) > 366 * 86_400_000 ? tr('A year is the longest period') : null;
   return (
     <form
+      data-not-lost
       role="dialog" aria-label={tr('Other dates')} className="absolute right-0 top-full z-30 mt-1 w-72 rounded-lg border border-ink-600 bg-ink-850 shadow-lift max-w-[calc(100vw-2rem)] space-y-3 p-3 max-sm:left-0 max-sm:right-auto"
       onSubmit={(e) => { e.preventDefault(); if (!wrong) onChoose({ from, to: to > today ? today : to }); }}
     >

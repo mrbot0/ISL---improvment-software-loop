@@ -11,6 +11,7 @@ import VaultHint, { keptHint } from '../VaultHint.jsx';
 import { Spinner, ago } from '../ui.jsx';
 import { Check, Field, Note, Panel, State } from '../rules/parts.jsx';
 import { useAction } from './useAction.js';
+import Edits from '../Edits.jsx';
 
 const KINDS = {
   syslog: ['Syslog', 'syslog+tls://siem.example.com:6514', 'Lines in the CEF format, which Sentinel, QRadar, ArcSight, Elastic and most of the others read.'],
@@ -132,6 +133,7 @@ function Form({ start, kinds, onSaved, onClose }) {
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
         <button type="submit" className="btn-primary" disabled={!!busy || !sends.length}>{busy && <Spinner />} {tr('Save')}</button>
+        <Edits />
       </div>
     </form>
   );

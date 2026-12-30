@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api.js';
 import { invalidateResource, useResource } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
+import { lookAs } from '../../lookingAs.js';
 import { CAPABILITIES, GROUPS, roleName } from '../../rights.js';
 import { useConfirm } from '../ConfirmDialog.jsx';
 import Icon from '../Icon.jsx';
@@ -24,7 +25,7 @@ export default function Roles({ toast }) {
           <Doors closed={d.closed} projectId={d.projectId} canGrant={canGrant} toast={toast} onChanged={res.refetch} />
           <People data={d} canGrant={canGrant} toast={toast} onChanged={res.refetch} />
           {d.groupRoles?.length > 0 && <GroupsHere data={d} />}
-          <WhatTheyDo data={d} />
+          <WhatTheyDo data={d} canGrant={canGrant} />
         </div>
       )}
     </Resource>
@@ -145,11 +146,15 @@ function Give({ people: all, roles, grants, busy, onGive }) {
 }
 
 /** One role at a time, with all that can be allowed: what is missing says as much as what is there. */
-function WhatTheyDo({ data }) {
+function WhatTheyDo({ data, canGrant }) {
   const [shown, setShown] = useState(data.roles.includes(data.you?.role) ? data.you.role : data.roles[0]);
   const has = data.capabilities[shown] || [];
+  // A role can be put on by who could give it, and nobody gives more than they have.
+  const mayPutOn = canGrant && has.every((c) => data.you.capabilities.includes(c));
   return (
-    <Panel title={tr('What each role can do')} subtitle={tr('A company can make its own roles, in Admin, Roles.')}>
+    <Panel title={tr('What each role can do')} subtitle={tr('A company can make its own roles, in Admin, Roles.')}
+      action={mayPutOn && <button type="button" className="btn-ghost" onClick={() => lookAs(shown)}><Icon name="eye" /> {tr('Look at ISL as this role')}</button>}
+    >
       <div role="group" aria-label={tr('Roles')} className="flex flex-wrap gap-2">
         {data.roles.map((r) => (
           <button key={r} type="button" aria-pressed={r === shown} onClick={() => setShown(r)} className={`rounded-lg border px-2.5 py-1 text-body ${r === shown ? 'border-ink-500 bg-ink-800 text-white' : 'border-ink-800 text-slate-400 hover:text-slate-200'}`}>

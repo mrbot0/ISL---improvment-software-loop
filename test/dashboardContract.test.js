@@ -87,7 +87,7 @@ test('the answers the dashboard is tested with are the ones the server sends', {
   const NEED_A_RUN = ['iteration', 'compareConfigs', 'conversation', 'inboxPeople']; // a run, an evaluation set or something that waits: an empty project has none
   const ARGUMENTS = {
     validatePath: [project], refactorPlan: ['src/index.js'], fileRead: ['src/index.js'], fileDiff: ['src/index.js'], filesTree: [''], filesSearch: ['index'], browseFolders: [''],
-    agentPrompts: ['quality'], comments: ['agent:quality'], commentCounts: ['run'], history: ['rules'], agentInstructions: ['quality'], conversations: [{ iteration: 1 }],
+    agentPrompts: ['quality'], comments: ['agent:quality'], commentCounts: ['run'], history: ['rules'], historySince: ['rules', 60_000], agentInstructions: ['quality'], conversations: [{ iteration: 1 }],
     similarChanges: ['add'], contractDiff: ['HEAD'], dbTables: ['platform'], dbRows: ['platform', 'users'], simulatePolicy: [API_SHAPES.policy.policy], digest: [{ days: 1 }],
     blastRadius: ['src/index.js'], compareModels: [{ days: 30 }], managersHistory: [{ days: 30 }],
     manager: ['Quality'], askManager: ['Quality', 'which_check_fails'], tryThreshold: ['passRate', 80], skillText: ['tdd-cycle'], handbookPage: ['python'], searchHandbook: ['asyncio'], setHandbook: [{ inFront: 'much' }], connectEditor: [{ challenge: 'x'.repeat(43), name: 'desk' }],
@@ -130,6 +130,12 @@ test('a release the rules hold back goes ahead only with an explicit yes', { ski
   assert.deepEqual(announced.map((e) => e.type).sort(), ['deploy.promoted', 'docs.updated_check'], 'whoever passes the news on must not send it a second time');
   assert.equal((await api.auditTrail()).entries.some((e) => e.action === 'deploy.override'), true);
   assert.equal((await (await fetch('/api/deploy')).json()).ahead, 0, 'what was just released is no longer waiting');
+});
+
+test('what is saved is answered as it is read, or the page goes on thinking that it has to be saved', { skip }, async () => {
+  assert.deepEqual(await api.setQualityGates({ minScore: 61 }), await api.qualityGates());
+  const { automatic, hours } = (await api.reviewQueue()).duty;
+  assert.deepEqual(await api.setReviewDuty({ hours }), { automatic, hours });
 });
 
 test('a rule that changes is announced to the other pages, a question about it is not', { skip }, async () => {

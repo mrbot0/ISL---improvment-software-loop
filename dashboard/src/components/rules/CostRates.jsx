@@ -5,6 +5,7 @@ import { t as tr } from '../../i18n.js';
 import { useAction } from './hooks.js';
 import Table from '../table/Table.jsx';
 import { Field } from './parts.jsx';
+import Edits from '../Edits.jsx';
 
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF'];
 /** The server keeps prices per thousand tokens; providers publish them per million. */
@@ -50,8 +51,9 @@ export default function CostRates({ rates, used, toast, onSaved, onClose }) {
         <Field label={tr('Another model')} className="min-w-0 flex-1 basis-44"><input className="input" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} /></Field>
         <button type="button" className="btn-ghost" disabled={!name.trim()} onClick={add}>{tr('Add')}</button>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary" disabled={busy}>{busy && <Spinner />}{tr('Save the prices')}</button>
+        <Edits />
         <button type="button" className="btn-ghost" onClick={onClose}>{tr('Cancel')}</button>
       </div>
     </form>

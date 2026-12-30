@@ -94,9 +94,29 @@ it('is changed by who administers, and seen before it is saved', async () => {
   fireEvent.click(await screen.findByLabelText(/On a white background/));
   expect(await axe(container, NO_COLOUR)).toHaveNoViolations();
   fireEvent.click(screen.getByText('Save'));
-  await waitFor(() => expect(api.saveLook).toHaveBeenCalledWith({ name: 'Acme', color: '#0a1f44', plate: true, logo: PNG }));
+  await waitFor(() => expect(api.saveLook).toHaveBeenCalledWith({ name: 'Acme', color: '#0a1f44', plate: true, logo: PNG, place: null }));
   await screen.findByText('This is how everybody sees it now');
   expect(document.getElementById('company-look').textContent).toContain('--brand:');
   fireEvent.click(screen.getByText('Go back to the look of ISL'));
   await waitFor(() => expect(api.saveLook).toHaveBeenLastCalledWith({ name: null, color: null, logo: null, plate: false }));
+});
+
+it('says which ISL this is, unless the machine where it runs has already said it', async () => {
+  api.look.mockResolvedValue({ name: null, color: null, logo: null, plate: false, place: null });
+  api.saveLook = vi.fn().mockResolvedValue({ name: null, color: null, logo: null, plate: false, place: { name: 'Test', tone: 'info', fixed: false } });
+  const { unmount } = render(<ToastProvider><AdminLook /></ToastProvider>);
+  fireEvent.change(await screen.findByLabelText(/^What this ISL is/), { target: { value: ' Test ' } });
+  fireEvent.change(screen.getByLabelText(/^Colour of the label/), { target: { value: 'info' } });
+  expect(screen.getByText(/^This ISL is:/).parentElement.textContent).toBe('This ISL is: Test');
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(api.saveLook).toHaveBeenCalledWith({ name: '', color: null, plate: false, place: { name: 'Test', tone: 'info' } }));
+  unmount();
+  invalidateResource('*');
+  api.look.mockResolvedValue({ name: null, color: null, logo: null, plate: false, place: { name: 'Production', tone: 'bad', fixed: true } });
+  render(<ToastProvider><AdminLook /></ToastProvider>);
+  expect((await screen.findByLabelText(/^What this ISL is/)).disabled).toBe(true);
+  expect(screen.getByText(/decided by ISL_ENVIRONMENT/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Acme' } });
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(api.saveLook).toHaveBeenLastCalledWith({ name: 'Acme', color: null, plate: false }));
 });

@@ -10,8 +10,8 @@ project is only the seeded default of a fresh install (`DEFAULT_PROJECT_NAME` /
 `DEFAULT_PROJECT_PATH`), not a part of ISL. It manages **any** application: point it at a folder
 and it analyses the real layout, detects the languages, and works on them.
 
-**Scale, as of 2026-12-30:** 417 backend modules (~71,800 lines), 53 dashboard views and 254
-components (~41,600 lines), 516 HTTP endpoints, 96 database tables, 21 improvement agents and a team of 88,
+**Scale, as of 2026-12-30:** 419 backend modules (~72,000 lines), 53 dashboard views and 259
+components (~42,500 lines), 521 HTTP endpoints, 96 database tables, 21 improvement agents and a team of 88,
 18 managers, 53 language toolchain adapters.
 
 ---
@@ -180,7 +180,7 @@ loop is a queue that gets bypassed.
 │  DASHBOARD (React 18 + Vite 5 + Tailwind 3)                             │
 │  17 pages, 52 tabs, loaded on demand · live over WebSocket · en/it/more │
 └──────────────────────────────┬──────────────────────────────────────────┘
-                               │ REST (516 endpoints) + WebSocket
+                               │ REST (521 endpoints) + WebSocket
 ┌──────────────────────────────▼──────────────────────────────────────────┐
 │  HTTP LAYER — src/server.js                                             │
 │  express · session cookies · attachUser · route modules                 │
@@ -2032,6 +2032,14 @@ yellow gets darker on the light theme, navy lighter on the dark one, and what is
 saving, and a test asks of fifty colours the contrast that the colours of ISL reach (`companyLook.js`). Green, amber and red keep saying
 how something went. Whoever opens the page to sign in sees name and logo, so there should be nothing private in them.
 
+**Which ISL this is.** Who has more than one gives each a label (*Production*, *Test*) with a colour, in the same page. It stands beside the
+place where one is, on every page and on the one to sign in. `ISL_ENVIRONMENT=Test` says it on the computer instead, and wins: a copy
+of the production database, opened to try something, must not go on calling itself production.
+
+**Messages to everybody.** *Administration → Messages to everybody* puts a line at the top of every page, with how much it weighs, a link,
+and the hours it is true (`platform/companyNotices.js`). It comes and goes by itself on the pages that are already open. Each person can close
+it; written again in other words, it comes back. It is not an email: nobody is called.
+
 **More languages.** An administrator adds one in *Administration → Languages*: a model translates it, or a file brings
 it in. What is missing stays in English.
 
@@ -2091,6 +2099,23 @@ belongs to who made it, who can share it with everybody, with some roles or with
 figures**: each panel asks the server for itself, with the rights of who is looking. The others can make a copy. *Full screen* is for a
 monitor on a wall: nothing around, larger, the time, the next dashboard every so often, and a line that says so when the server stopped
 answering. The address opens it by itself: `#/boards?board=…&wall=1&every=60`.
+
+**Nothing that is being written is lost.** Leaving a page, closing a panel, going back with the browser, closing the tab: each asks first
+when something in it is not saved, and only then (`dashboard/src/unsaved.js`). A form does not have to do anything for it: what somebody wrote in
+it is compared with what it said before, and with what was sent. Beside the button that saves, a form says **what changes**: *Minimum
+score: 60 → 85* (`components/Edits.jsx`, which reads the form as it is drawn; the value of a password is never shown).
+
+A session that ends leaves the page where it is and covers it: the same person signs in over it, with the second factor or through
+the company, and what they had asked is asked again. In the last ten minutes a line says how long is left, and one can go on from there.
+
+If **somebody else changed the same thing** meanwhile, the form says so while one writes, with who and what. Whoever saves all the same is
+asked first: the request carries how long ago the form was opened (`x-isl-writing`), and the server answers 409 with what the others did
+since. Two people on two different parts of the same rules do not stop each other.
+
+**ISL as a role sees it.** Who could give a role can put it on, from *Administration → Roles* or from the rules of the project
+(`platform/lookAs.js`). The page is the one that role would get from the server, and not one's own with something hidden: a role that
+allows less than one thought is seen at once. It is for that tab only, in that project only, nothing can be changed meanwhile, and a line at the
+top brings back. It opens nothing: whoever cannot give a role cannot put it on, and an account that still has to set up the second factor does that first.
 
 **More than one person at the same work.** Runs, entries of the backlog, proposals and agents have *comments*: an @ calls
 somebody, who is told, and an entry in a list says how many there are. They are for people: no agent reads them. Whoever opens a run,
@@ -2375,6 +2400,7 @@ Environment (`.env`), all optional:
 | `ADMIN_EMAIL` | `admin@example.com` | The first administrator, who signs in with the code ISL writes at the first start |
 | `ISL_HOST` | all addresses | Which network address answers; `127.0.0.1` keeps ISL on this machine |
 | `ISL_TRUST_PROXY` | — | Behind a reverse proxy: how many there are, or their addresses |
+| `ISL_ENVIRONMENT` | — | Which ISL this is, on every page: `Production`, `Test`. It wins over the label chosen in Administration |
 | `ISL_SECRET_KEY` | — | Encrypts the secrets in the databases. Empty: a key ISL makes, in `secret.key` in the data folder |
 | `ISL_SECRET_KEY_BEFORE` | — | The key of before, when it changes: it only opens, until everything is closed with the new one |
 | `ISL_DATABASE_KEY` | — | Encrypts the databases and their backups on the disk (§24). Empty: they are in clear text |
@@ -2431,7 +2457,7 @@ schedule, models — live in the database and are edited from the dashboard, not
 
 ## 39. API reference
 
-516 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
+521 endpoints. `GET /api/openapi.json` describes all of them, with the right each one needs. By area:
 
 | Area | Count | Covers |
 |---|---|---|
@@ -2449,7 +2475,8 @@ schedule, models — live in the database and are edited from the dashboard, not
 | `access-requests` · `team-views` | 3 each | ask for a page and answer · the views of the team |
 | `history` | 1 | what was changed in the agents, the rules and the projects, before and after |
 | `boards` | 4 | the dashboards one may see, new, change, delete |
-| `look` | 3 | the name, the logo and the colour of the company |
+| `look` | 3 | the name, the logo and the colour of the company, and which ISL this is |
+| `company-notices` | 5 | the messages of the company to everybody: the ones of now, all of them, write, change, take away |
 | `research` | 8 | start a search for ideas; the desk of those who look online: ask, read, stop, delete, make it work to do |
 | `skills` | 7 | what the agents can open: the list, one text, write, change, delete, look into a folder, bring in |
 | `regression` · `coverage` · `review-queue` · `handbook` | 4 each | |
@@ -2649,7 +2676,7 @@ src/
                  groups · sso (OpenID Connect) · jwt · scim · network · passwordRules · personalData · routes/companyRoutes
                  routes/managerRoutes · compression · slowRequests
                  teams (more projects at work together) · keys · notices · search · undo · recentEvents
-                 projectsOverview · apiDescription · prometheus · look · routes/{openRoutes,trackerRoutes,deviceRoutes,lookRoutes}
+                 projectsOverview · apiDescription · prometheus · look · companyNotices · lookAs (as a role sees it) · routes/{openRoutes,trackerRoutes,deviceRoutes,lookRoutes}
                  editors · changeFiles · vscodeExtension · zip · routes/editorRoutes
                  keptSecrets (all of them, and what is done when the key changes) · closeDatabases (encrypting them at the start) · vaultGate · routes/secretRoutes
                  machines (what ISL knows of the others) · routes/machineRoutes

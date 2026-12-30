@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { emit } from '../bus.js';
 import { audit, getPlatformSetting, setPlatformSetting } from './platformDb.js';
 
 /**
@@ -31,10 +32,24 @@ const KINDS = {
 };
 
 const kept = () => getPlatformSetting(KEY, null) || {};
-/** @returns {{name: string|null, color: string|null, logo: string|null, plate: boolean}} */
+const TONES = ['info', 'good', 'warn', 'bad'];
+const aLine = (v) => String(v ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim();
+/**
+ * Which one this is, when a company has more than one: production, test. Two pages that look the same are how somebody
+ * tries a thing in the wrong one. `ISL_ENVIRONMENT` counts more than what is written in the database: a copy of the one
+ * of production, put in the one for tests, would go on saying production.
+ */
+function whichOne({ place }) {
+  const here = aLine(process.env.ISL_ENVIRONMENT).slice(0, 20);
+  if (here) return { name: here, tone: /prod/i.test(here) ? 'bad' : 'warn', fixed: true };
+  return place ? { ...place, fixed: false } : null;
+}
+
+/** @returns {{name: string|null, color: string|null, logo: string|null, plate: boolean, place: {name: string, tone: string, fixed: boolean}|null}} */
 export function companyLook() {
-  const { name = null, color = null, logo = null, plate = false } = kept();
-  return { name, color, logo: logo ? `/api/look/logo?v=${logo.mark}` : null, plate: !!(logo && plate) };
+  const now = kept();
+  const { name = null, color = null, logo = null, plate = false } = now;
+  return { name, color, logo: logo ? `/api/look/logo?v=${logo.mark}` : null, plate: !!(logo && plate), place: whichOne(now) };
 }
 /** How ISL calls itself with people outside its pages: in an email, in the app of the codes. */
 export const nameOfHere = () => kept().name || 'ISL';
@@ -59,7 +74,7 @@ export function setCompanyLook(patch = {}, { by }) {
   const next = { ...kept() };
   if (patch.name !== undefined) {
     // It ends up in titles and in the sender of an email: one line, with nothing in it that turns the reading around.
-    const name = String(patch.name ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const name = aLine(patch.name);
     if (name.length > 40) throw bad('The name is too long: 40 characters at most');
     next.name = name || null;
   }
@@ -69,7 +84,14 @@ export function setCompanyLook(patch = {}, { by }) {
   }
   if (patch.logo !== undefined) next.logo = patch.logo === null ? null : pictureIn(patch.logo);
   if (patch.plate !== undefined) next.plate = patch.plate === true;
+  if (patch.place !== undefined) {
+    const name = aLine(patch.place?.name);
+    if (name.length > 20) throw bad('This name is too long: 20 characters at most');
+    if (name && !TONES.includes(patch.place.tone)) throw bad('Choose the colour of the label');
+    next.place = name ? { name, tone: patch.place.tone } : null;
+  }
   setPlatformSetting(KEY, next);
-  audit('look.changed', { actor: by, detail: { name: next.name ?? null, color: next.color ?? null, logo: next.logo?.mark ?? null } });
+  audit('look.changed', { actor: by, detail: { name: next.name ?? null, color: next.color ?? null, logo: next.logo?.mark ?? null, place: next.place?.name ?? null } });
+  emit('company.look', {});
   return companyLook();
 }

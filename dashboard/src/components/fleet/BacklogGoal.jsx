@@ -4,6 +4,7 @@ import { invalidateResource, useResource } from '../../hooks.js';
 import { SAFETY_NET_MS } from '../../liveKeys.js';
 import Icon from '../Icon.jsx';
 import { t as tr } from '../../i18n.js';
+import Edits from '../Edits.jsx';
 
 const MEASURE = { coverage: 'code covered by tests', health: 'health of the project', passRate: 'changes that pass the checks', compliance: 'good practices followed', backlog: 'entries left in the backlog' };
 
@@ -95,6 +96,7 @@ export default function BacklogGoal({ areas, toast }) {
         {goal?.text && <button type="button" className="btn-ghost" disabled={busy} onClick={() => save('')}>{tr('Remove the objective')}</button>}
         <button type="button" className="btn-ghost" onClick={() => setDraft(null)}>{tr('Cancel')}</button>
         <button type="submit" className="btn-primary" disabled={busy || !draft.text.trim()}>{tr('Save')}</button>
+        <Edits about="rules:goal" />
       </div>
     </form>
   );

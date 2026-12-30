@@ -15,6 +15,7 @@ import AdminMachines from '../components/ship/AdminMachines.jsx';
 import AdminData from '../components/ship/AdminData.jsx';
 import AdminLanguages from '../components/ship/AdminLanguages.jsx';
 import AdminLook from '../components/ship/AdminLook.jsx';
+import AdminNotices from '../components/ship/AdminNotices.jsx';
 import AdminMenu from '../components/ship/AdminMenu.jsx';
 import { AdminAudit, AdminProjects, AdminServer, AdminSessions } from '../components/ship/AdminLists.jsx';
 import { t as tr } from '../i18n.js';
@@ -44,6 +45,7 @@ export default function Admin({ user, onConfigSaved, onNavigate }) {
         {tab === 'machines' && <AdminMachines />}
         {tab === 'backups' && <AdminBackups me={user} />}
         {tab === 'look' && <AdminLook />}
+        {tab === 'notices' && <AdminNotices />}
         {tab === 'dashboard' && <AdminMenu onSaved={onConfigSaved} />}
         {tab === 'languages' && <AdminLanguages />}
         {tab === 'sessions' && <AdminSessions me={user} />}

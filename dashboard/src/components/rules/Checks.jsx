@@ -52,7 +52,7 @@ export function CoverageGate({ toast, canWrite = true }) {
               <Field label={tr('Minimum covered, in %')} hint={tr('The suggested value is {n}%.', { n: d.defaultMinPct })}>
                 <input type="number" min="0" max="100" className="input w-28" value={form.value.minPct} disabled={!canWrite || form.value.mode === 'off'} onChange={(e) => form.set({ minPct: e.target.value === '' ? '' : Number(e.target.value) })} />
               </Field>
-              {canWrite && <SaveButton busy={busy} dirty={form.dirty} disabled={form.value.minPct === ''} onClick={save} />}
+              {canWrite && <SaveButton busy={busy} dirty={form.dirty} about="rules:checks" parts={['coverage']} onUndo={form.undo} disabled={form.value.minPct === ''} onClick={save} />}
             </div>
           </>
         )}
@@ -62,7 +62,7 @@ export function CoverageGate({ toast, canWrite = true }) {
 }
 
 /** One choice between the three modes, for a check that has nothing else to set. */
-function ModeOnly({ id, load, store, title, subtitle, hints, toast, canWrite }) {
+function ModeOnly({ id, part, load, store, title, subtitle, hints, toast, canWrite }) {
   const res = useResource(id, load);
   const form = useDraft(res.data && { mode: res.data.mode });
   const [busy, act] = useAction(toast);
@@ -76,7 +76,7 @@ function ModeOnly({ id, load, store, title, subtitle, hints, toast, canWrite }) 
         {(d) => (
           <>
             <Choices legend={title} value={form.value.mode} options={modeOptions(d.modes, hints)} onChange={(mode) => form.set({ mode })} disabled={!canWrite} />
-            {canWrite && <SaveButton busy={busy} dirty={form.dirty} onClick={save} />}
+            {canWrite && <SaveButton busy={busy} dirty={form.dirty} about="rules:checks" parts={[part]} onUndo={form.undo} onClick={save} />}
           </>
         )}
       </Resource>
@@ -86,7 +86,7 @@ function ModeOnly({ id, load, store, title, subtitle, hints, toast, canWrite }) 
 
 export const ScopeGate = ({ toast, canWrite = true }) => (
   <ModeOnly
-    id="governance-scope-gate" load={() => api.scopeGate()} store={(mode) => api.setScopeGate(mode)} hints={NAMES} toast={toast} canWrite={canWrite}
+    id="governance-scope-gate" part="scopeGate" load={() => api.scopeGate()} store={(mode) => api.setScopeGate(mode)} hints={NAMES} toast={toast} canWrite={canWrite}
     title={tr('Names that do not exist')}
     subtitle={tr('Finds code that calls something nobody defined. It reads JavaScript files only, and now and then it is wrong: let it report for a while before you let it stop changes.')}
   />
@@ -94,7 +94,7 @@ export const ScopeGate = ({ toast, canWrite = true }) => (
 
 export const MutationCheck = ({ toast, canWrite = true }) => (
   <ModeOnly
-    id="governance-mutation-check" load={() => api.mutationCheck()} store={(mode) => api.setMutationCheck(mode)} hints={MISTAKES} toast={toast} canWrite={canWrite}
+    id="governance-mutation-check" part="mutationCheck" load={() => api.mutationCheck()} store={(mode) => api.setMutationCheck(mode)} hints={MISTAKES} toast={toast} canWrite={canWrite}
     title={tr('Tests that notice a mistake')}
     subtitle={tr('ISL puts up to three small mistakes in the lines a change adds, in its own copy, and runs the tests again: a useful test fails. It is skipped when the tests take more than a minute.')}
   />
@@ -102,7 +102,7 @@ export const MutationCheck = ({ toast, canWrite = true }) => (
 
 export const CopiedCode = ({ toast, canWrite = true }) => (
   <ModeOnly
-    id="governance-copied-code" load={() => api.copiedCode()} store={(mode) => api.setCopiedCode(mode)} hints={COPIES} toast={toast} canWrite={canWrite}
+    id="governance-copied-code" part="copiedCode" load={() => api.copiedCode()} store={(mode) => api.setCopiedCode(mode)} hints={COPIES} toast={toast} canWrite={canWrite}
     title={tr('Code that somebody else wrote')}
     subtitle={tr('Each change is compared with the libraries installed for this project, and searched for the notices of a copy. Code of projects that are not installed here cannot be recognised.')}
   />
@@ -156,7 +156,7 @@ export function QualityGates({ toast, canWrite = true }) {
               {SWITCHES.map(([k, label, hint]) => <Check key={k} label={tr(label)} hint={tr(hint)} checked={form.value[k]} disabled={!canWrite} onChange={(on) => form.set({ [k]: on })} />)}
             </div>
             <p className="text-note text-slate-500">{tr('A change after which the application no longer starts is always undone: this cannot be switched off.')}</p>
-            {canWrite && <SaveButton busy={busy} dirty={form.dirty} disabled={form.value.minScore === ''} onClick={save} />}
+            {canWrite && <SaveButton busy={busy} dirty={form.dirty} about="rules:checks" parts={['gates']} onUndo={form.undo} disabled={form.value.minScore === ''} onClick={save} />}
           </>
         )}
       </Resource>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { t as tr } from '../../i18n.js';
+import Edits from '../Edits.jsx';
 import { useToast } from '../Toast.jsx';
 
 const same = (a, b) => String(a ?? '') === String(b ?? '');
@@ -29,7 +30,7 @@ export function useDraft(saved) {
 export const numbers = (changed) => Object.fromEntries(Object.entries(changed).map(([k, v]) => [k, Number(v)]));
 
 /** A form over a draft: saves the changed fields, says when something is not saved yet, can undo it. */
-export function DraftForm({ draft, onSave, onDirty, saved: savedText, extra, children }) {
+export function DraftForm({ draft, onSave, onDirty, saved: savedText, extra, about, parts, children }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   useEffect(() => { onDirty?.(draft.dirty); }, [draft.dirty]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,9 +56,8 @@ export function DraftForm({ draft, onSave, onDirty, saved: savedText, extra, chi
       {children}
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" className="btn-primary" disabled={!draft.dirty || busy}>{tr('Save')}</button>
-        {draft.dirty && <button type="button" className="btn-ghost" disabled={busy} onClick={draft.reset}>{tr('Discard')}</button>}
-        <span role="status" className="text-body text-warn">{draft.dirty ? tr('Changes not saved yet') : ''}</span>
         {extra && <><div className="flex-1" />{extra}</>}
+        <Edits dirty={draft.dirty} about={about} parts={parts} onUndo={draft.reset} />
       </div>
     </form>
   );

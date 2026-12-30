@@ -228,6 +228,7 @@ export default function Chat({ onStateChange, onClose, view = null, onOpen }) {
 
       {/* input */}
       <form
+        data-not-lost // the panel only closes: what is being written is there when it opens again
         onSubmit={(e) => {
           e.preventDefault();
           submit();

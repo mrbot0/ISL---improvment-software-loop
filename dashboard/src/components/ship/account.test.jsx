@@ -246,8 +246,8 @@ describe('the roles a company makes', () => {
   it('are only read by who is not an administrator, and the ones of ISL are never changed', async () => {
     const { unmount } = render(<AdminRoles me={{ role: 'admin' }} />);
     const names = async (of) => (await others(of)).getAllByRole('button').map((b) => b.querySelector('.font-medium').textContent);
-    expect(await names('Release manager')).toEqual(['Change', 'Copy']); // and not Delete: somebody has it
-    expect(await names('Can look')).toEqual(['Copy']);
+    expect(await names('Release manager')).toEqual(['Look at ISL as this role', 'Change', 'Copy']); // and not Delete: somebody has it
+    expect(await names('Can look')).toEqual(['Look at ISL as this role', 'Copy']);
     unmount();
     render(<AdminRoles me={{ role: 'user', rights: ['users.manage'] }} />);
     await screen.findByRole('table');

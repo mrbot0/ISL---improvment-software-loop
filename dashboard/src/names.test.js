@@ -15,7 +15,7 @@ const traverse = babel.default || babel;
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 // What the pages use of the language and of the browser. A new one is written here, and then it is a choice.
-const GIVEN = new Set(`undefined NaN Infinity Object Array String Number Boolean Date Math JSON Map Set RegExp Promise Error Proxy Intl Uint8Array parseInt
+const GIVEN = new Set(`undefined NaN Infinity Object Array String Number Boolean Date Math JSON Map Set WeakMap RegExp Promise Error Proxy Intl Uint8Array parseInt
   encodeURIComponent structuredClone TextEncoder TextDecoder URL URLSearchParams Blob FileReader Image Event AbortController WebSocket fetch atob btoa crypto
   window document location history navigator localStorage sessionStorage console getComputedStyle getSelection
   MutationObserver IntersectionObserver setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame`.split(/\s+/));

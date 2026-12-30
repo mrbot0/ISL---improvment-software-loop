@@ -19,7 +19,7 @@ export const ADMIN_PARTS = [
     part('backups', 'Backups', 'data.manage'),
   ] },
   { title: 'What everybody sees', items: [
-    part('look', 'Look', 'platform.settings'), part('dashboard', 'Menu', 'platform.settings'), part('languages', 'Languages', 'platform.settings'),
+    part('look', 'Look', 'platform.settings'), part('notices', 'Messages to everybody', 'platform.settings'), part('dashboard', 'Menu', 'platform.settings'), part('languages', 'Languages', 'platform.settings'),
   ] },
   { title: 'Where ISL runs', items: [part('machines', 'Machines'), part('system', 'Server', 'audit.view')] },
 ];

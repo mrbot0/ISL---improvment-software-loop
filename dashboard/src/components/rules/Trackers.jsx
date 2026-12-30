@@ -12,6 +12,7 @@ import { useAction } from './hooks.js';
 import { Check, Field, Note, Panel } from './parts.jsx';
 import { TRACKERS } from './trackerKinds.js';
 import More from '../More.jsx';
+import Edits from '../Edits.jsx';
 
 const EMPTY = { kind: 'github', site: '', place: '', user: '', token: '', label: null, close: true, requests: false, push: false, ask: null, least: 10, watch: true };
 
@@ -157,8 +158,9 @@ function TrackerForm({ tracker = null, busy, onSave, onCancel }) {
         {requests && !work && <Note><p>{tr('ISL opens a pull request with the changes and follows what is said about it: a remark on a line, or a comment that starts with /isl, becomes a correction.')}</p></Note>}
         {requests && <Check label={tr('Send the branch of the agents to {name}', { name: is.name })} hint={tr('Without it, the branch has to be sent by you. ISL never overwrites a commit it did not send.')} checked={v.push} onChange={(push) => set({ push })} />}
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary" disabled={busy}>{tracker ? tr('Save') : tr('Connect')}</button>
+        {tracker && <Edits />}
         <button type="button" className="btn-ghost" onClick={onCancel}>{tr('Cancel')}</button>
       </div>
     </form>

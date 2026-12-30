@@ -4,6 +4,9 @@ import { forgetDrafts } from './components/project/drafts.js';
 import { api } from './api.js';
 import { forgetPrefs, openPrefs, takePrefs, usePref } from './prefs.js';
 import { turnOffPush } from './push.js';
+import { leaving, letGo } from './unsaved.js';
+import { lookingAs, stopLooking } from './lookingAs.js';
+import { stillThem } from './signInAgain.js';
 
 /**
  * Authentication gate. Resolves the current user from the session cookie on
@@ -13,17 +16,25 @@ import { turnOffPush } from './push.js';
 export function useAuth() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  const [endsAt, setEndsAt] = useState(null); // when the session ends by itself
+  const last = useRef(null); // also after they have left: what was read for them is still here
+  if (user) last.current = user.id;
+  /** Who is in, as the server said it: from the page to sign in, from a box over this one, or asked again meanwhile. */
+  const enter = useCallback(({ user: who, endsIn }) => {
+    if (!stillThem(last.current, who.id)) { setUser(null); return; }
+    setUser(who);
+    setEndsAt(endsIn == null ? null : Date.now() + endsIn);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
-      const { user } = await api.me();
-      setUser(user);
+      enter(await api.me());
     } catch {
       setUser(null);
     } finally {
       setReady(true);
     }
-  }, []);
+  }, [enter]);
 
   useEffect(() => {
     refresh();
@@ -36,11 +47,13 @@ export function useAuth() {
 
   const login = useCallback(async (email, password, more) => {
     const r = await api.login(email, password, more);
-    setUser(r.user);
+    enter(r);
     return r;
-  }, []);
+  }, [enter]);
 
   const logout = useCallback(async () => {
+    letGo();
+    if (lookingAs()) { stopLooking(); return; } // first they are themselves again
     await turnOffPush().catch(() => { /* the service of the browser may not answer: signing out does not wait for it */ });
     try {
       await api.logout();
@@ -53,7 +66,10 @@ export function useAuth() {
     setUser(null);
   }, []);
 
-  return { user, ready, refresh, login, logout, setUser };
+  /** Until when, asked again. A page that cannot ask stays as it is. */
+  const lookAgain = useCallback(() => api.whoIsIn().then(enter, () => {}), [enter]);
+
+  return { user, ready, endsAt, enter, refresh, lookAgain, login, logout, setUser };
 }
 
 /** Persisted state, synced to localStorage. */
@@ -91,8 +107,8 @@ export function useHashRoute(fallback) {
   }, []);
   const setView = useCallback((v) => {
     const [path, filters] = v.split('?');
-    if (path !== read() || filters) location.hash = `/${v}`;
-    setViewState(path);
+    const there = () => { if (path !== read() || filters) location.hash = `/${v}`; setViewState(path); };
+    if (path === read() && !filters) there(); else leaving(there);
   }, []);
   return [view, setView];
 }
@@ -270,8 +286,16 @@ export function useResource(key, fetcher, { interval = 0, enabled = true, keep =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, interval, enabled]);
 
+  // Who asks again has just changed something, or saw it fail: a request that left before that would bring back the past.
+  const refetch = useCallback(() => {
+    if (!enabled) return;
+    _inflight.delete(key);
+    const shown = _subs.get(key);
+    if (shown?.has(run)) shown.forEach((ask) => ask()); else run(); // one request, for all the views that show it
+  }, [key, enabled, run]);
+
   const { data, loading, error } = stateRef.current;
-  return { data, loading, error, refetch: run };
+  return { data, loading, error, refetch };
 }
 
 /**

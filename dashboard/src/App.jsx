@@ -9,7 +9,8 @@ import { isSilent } from './quiet.js';
 import { onPushLink, turnOffPush } from './push.js';
 import { showTeam, shownTeam } from './team.js';
 import { usePref } from './prefs.js';
-import { useCompanyLook } from './companyLook.js';
+import { useCompanyLook, wear } from './companyLook.js';
+import { leaving } from './unsaved.js';
 import { Arriving } from './components/Skeletons.jsx';
 import { Spinner } from './components/ui.jsx';
 import { useToast } from './components/Toast.jsx';
@@ -33,6 +34,9 @@ import Topbar from './components/shell/Topbar.jsx';
 import BottomBar from './components/shell/BottomBar.jsx';
 import { ClosedToYou, Shortcuts, ShutdownScreen, Splash } from './components/shell/Screens.jsx';
 import PasswordAgain from './components/PasswordAgain.jsx';
+import SignInAgain from './components/SignInAgain.jsx';
+import Asks from './components/Asks.jsx';
+import Banners from './components/Banners.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { applyDashboardConfig } from './nav.js';
 import { pageOf } from './pages.js';
@@ -64,15 +68,17 @@ export default function App() {
   if (auth.user.mustChangePassword) return <MustChange user={auth.user} onDone={auth.refresh} onLogout={auth.logout} />;
   return (
     <>
-      {asked ? <ConnectEditor asked={asked} user={auth.user} onNo={notNow} /> : <Dashboard user={auth.user} onLogout={auth.logout} onUnauthorized={() => auth.setUser(null)} />}
+      {asked ? <ConnectEditor asked={asked} user={auth.user} onNo={notNow} /> : <Dashboard user={auth.user} endsAt={auth.endsAt} onLook={auth.lookAgain} onLogout={() => leaving(auth.logout)} onUnauthorized={() => auth.setUser(null)} />}
       <PasswordAgain user={auth.user} />
+      <SignInAgain user={auth.user} onEnter={auth.enter} onLeave={() => auth.setUser(null)} />
+      <Asks />
     </>
   );
 }
 
 const NO_PROJECTS = { list: [], active: null, access: null };
 
-function Dashboard({ user, onLogout, onUnauthorized }) {
+function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
   const toast = useToast();
   /*
    * Called once for each event as it arrives. It says what the event made stale (`liveKeys.js`), so
@@ -202,7 +208,11 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
 
   const teamName = shownTeam() && projects.active?.name;
   const look = useCompanyLook();
-  useEffect(() => { document.title = [title, teamName, look.name || 'ISL'].filter(Boolean).join(' · '); }, [title, teamName, look.name]);
+  const which = look.place && `[${look.place.name}]`; // production, test: also in the row of tabs of the browser
+  useEffect(() => { document.title = [[which, title].filter(Boolean).join(' '), teamName, look.name || 'ISL'].filter(Boolean).join(' · '); }, [title, teamName, look.name, which]);
+  // Somebody changed what everybody sees: it is put on here too, without loading the page again.
+  const { data: newLook } = useResource('look', api.look);
+  useEffect(() => { if (newLook) wear(newLook); }, [newLook]);
   // A project with a team at work is shown, in this page only. Any other one is opened: the main team moves there, for everybody.
   const switchProject = async (id) => {
     const now = await api.projects(); // a team that has just arrived is not in the list this page has: opening would move everybody
@@ -317,11 +327,12 @@ function Dashboard({ user, onLogout, onUnauthorized }) {
         onToggleCollapsed={() => setCollapsed((c) => !c)}
         onChat={can('chat.use') ? () => { setDrawerOpen(false); setChatOpen((o) => !o); } : null}
         chatOpen={chatOpen}
-        switcher={{ projects: projects.list, active: projects.active, atWork: [projects.open, ...(projects.teams || []).map((t) => t.id)], busy, onSwitch: (id) => guard(() => switchProject(id), tr('Project switched')), onManage: () => go('projects') }}
+        switcher={{ projects: projects.list, active: projects.active, atWork: [projects.open, ...(projects.teams || []).map((t) => t.id)], busy, onSwitch: (id) => leaving(() => guard(() => switchProject(id), tr('Project switched'))), onManage: () => go('projects') }}
         account={{ user, role: projects.access && roleName(projects.access.role, projects.access.roleName), theme, setTheme, density, setDensity, locale, setLocale, wsStatus, onShortcuts: () => setShortcutsOpen(true), onLogout, onShutdown: hasRight(user, 'platform.settings') ? requestShutdown : null, shuttingDown }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <Banners user={user} endsAt={endsAt} onLook={onLook} />
         <Topbar
           places={places}
           project={projects.active?.name}

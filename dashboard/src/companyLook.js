@@ -8,7 +8,7 @@ import { api } from './api.js';
  * only as far as it takes where it cannot: a yellow gets darker on the white theme, a navy blue lighter on the dark one.
  * Every value that comes out of here reaches the contrast the ones of ISL reach.
  */
-const NONE = { name: null, color: null, logo: null, plate: false };
+const NONE = { name: null, color: null, logo: null, plate: false, place: null };
 let look = NONE;
 const listeners = new Set();
 const listen = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };

@@ -70,7 +70,7 @@ export default function ModelChoice({ rows, models, trades = [], toast, onSaved 
         </fieldset>
       ) : <Note tone="warn">{tr('No model server is answering, so there is nothing to choose from.')}</Note>)}
       {away && <Note tone="warn">{tr('One of these runs elsewhere: what the agent reads leaves this machine, if the rules on outside services allow it.')}</Note>}
-      <div className="flex justify-end"><SaveButton busy={busy} dirty={dirty} disabled={way !== 'manager' && !picked.length} /></div>
+      <div className="flex flex-wrap justify-end gap-2"><SaveButton busy={busy} dirty={dirty} about={rows.length === 1 ? `agent:${rows[0].agent}` : undefined} parts={['model']} disabled={way !== 'manager' && !picked.length} /></div>
     </form>
   );
 }

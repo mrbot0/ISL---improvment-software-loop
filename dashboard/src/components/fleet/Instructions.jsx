@@ -5,6 +5,7 @@ import { SAFETY_NET_MS } from '../../liveKeys.js';
 import { Resource } from '../Resource.jsx';
 import { ago } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
+import Edits from '../Edits.jsx';
 
 /**
  * What an agent is told to be. Every change is a version, with what became of the work done under it: that is how a
@@ -46,6 +47,7 @@ export default function Instructions({ agent, onUpdate, toast }) {
                 {!trial && <p className="text-note text-slate-500">{tr('To know whether they are better, try them on half of the runs: the ones with more accepted proposals stay.')}</p>}
                 <div className="flex flex-wrap gap-2">
                   <button type="submit" className="btn-primary" disabled={busy || !text.trim() || text === active.systemPrompt}>{tr('Save')}</button>
+                  <Edits dirty={text !== active.systemPrompt} about={`agent:${agent.id}`} parts={['instructions']} />
                   {!trial && <button type="button" className="btn-ghost" disabled={busy || !text.trim() || text === active.systemPrompt} onClick={tryIt}>{tr('Try them on half of the runs')}</button>}
                   <button type="button" className="btn-ghost" disabled={busy} onClick={() => setText(null)}>{tr('Discard')}</button>
                 </div>

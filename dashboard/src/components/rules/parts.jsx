@@ -2,6 +2,7 @@ import { useId } from 'react';
 import Icon from '../Icon.jsx';
 import { Spinner } from '../ui.jsx';
 import { t as tr } from '../../i18n.js';
+import Edits from '../Edits.jsx';
 
 export const Panel = ({ title, subtitle, state, action, children }) => (
   <section className="card p-4">
@@ -84,8 +85,15 @@ export const Field = ({ label, hint, className = '', children }) => (
   </label>
 );
 
-export const SaveButton = ({ busy, dirty, disabled, onClick, label }) => (
-  <button type={onClick ? 'button' : 'submit'} className="btn-primary" disabled={busy || !dirty || disabled} onClick={onClick}>
-    {busy && <Spinner />}{label || (dirty ? tr('Save') : tr('Saved'))}
-  </button>
+/**
+ * The button that saves a form over something there is already, and under it what is about to change (`Edits.jsx`).
+ * `edited`: when the button can be pressed also with nothing changed. `about`, `parts`, `onUndo` as there.
+ */
+export const SaveButton = ({ busy, dirty, disabled, onClick, label, edited = dirty, about, parts, onUndo }) => (
+  <>
+    <button type={onClick ? 'button' : 'submit'} className="btn-primary" disabled={busy || !dirty || disabled} onClick={onClick}>
+      {busy && <Spinner />}{label || (dirty ? tr('Save') : tr('Saved'))}
+    </button>
+    <Edits dirty={!!edited} about={about} parts={parts} onUndo={onUndo} />
+  </>
 );

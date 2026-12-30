@@ -140,7 +140,7 @@ function Made({ d, toast }) {
             ))}
           </div>
           <div className="flex gap-2">
-            <SaveButton busy={busy} dirty={form.dirty} />
+            <SaveButton busy={busy} dirty={form.dirty} onUndo={form.undo} />
             <button type="button" className="btn-ghost" onClick={() => { form.replace(null); setOpen(false); }}>{tr('Close')}</button>
           </div>
         </form>

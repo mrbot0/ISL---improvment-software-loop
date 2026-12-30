@@ -143,7 +143,7 @@ function Download({ busy, onDownload, onUse }) {
   const [name, setName] = useState('');
   const model = name.trim();
   return (
-    <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (model) { onDownload(model); setName(''); } }}>
+    <form className="mt-2 flex flex-wrap items-end gap-2" data-not-lost onSubmit={(e) => { e.preventDefault(); if (model) { onDownload(model); setName(''); } }}>
       <label className="min-w-0 flex-1 basis-60 text-body text-slate-500">
         {tr('Its exact name in the Ollama library, for example qwen3:14b')}
         <input className="input mt-1 py-1.5 font-mono text-body" value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} autoComplete="off" />

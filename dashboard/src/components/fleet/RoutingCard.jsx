@@ -5,6 +5,7 @@ import { Resource } from '../Resource.jsx';
 import Switch from './Switch.jsx';
 import { t as tr } from '../../i18n.js';
 import { say } from '../../serverText.js';
+import Edits from '../Edits.jsx';
 
 /** The conditions, with the limits the server enforces. `scale` is the unit people read. */
 const LIMITS = [
@@ -97,6 +98,7 @@ function Routing({ config, agents, models, toast }) {
           </fieldset>
           <div className="flex flex-wrap gap-2">
             <button type="submit" className="btn-primary" disabled={busy || !dirty}>{tr('Save')}</button>
+            <Edits dirty={dirty} about="rules:models" parts={['enabled', 'minParamsB', 'minSavingRatio', 'maxFiles', 'maxSteps', 'maxTargetBytes', 'agents']} onUndo={() => setForm(JSON.parse(saved))} />
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => send({ reset: true }, tr('Back to the recommended values'))}>{tr('Use the recommended values')}</button>
           </div>
         </form>

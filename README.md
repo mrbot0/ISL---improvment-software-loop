@@ -536,6 +536,7 @@ in the page.
 - **Looking after ISL can be shared** without making administrators: people, projects, data, settings, control, the company's rules, one by one
 - **The page of a person** says what they can open and why, where they are signed in, their keys and what they did last
 - **A group can have a role**, and whoever is in it has it: in one project or in all of them
+- **A role can be tried on**: ISL is shown as that role sees it, for that tab only, and nothing can be changed meanwhile
 - Nobody gives more than they have, and changing who may do what asks for the password again
 
 ### In a company
@@ -552,6 +553,10 @@ in the page.
 - **A limit for a person, a group or a project**, in tokens or in money, for a day or a month
 - **Each change to review has a person and a day**, and a substitute when they are away or late
 - **Who starts a change does not approve it**, as long as somebody else could
+- **Messages to everybody** at the top of every page, for the hours you choose, and a label that says whether this ISL is the real
+  one or the one for trying things
+- **What somebody is writing is not lost**: leaving a page asks first, a session that ends is taken up again over the page, and who
+  saves over somebody else is told
 - **What ISL gave back, in hours and money**, with the figures of your company, and the **technical debt** area by area
 - **People and customers are hidden** from the models on other machines: addresses, telephones, cards, accounts and the
   names you write become made-up ones, and come back in the answer

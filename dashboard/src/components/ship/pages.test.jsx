@@ -32,6 +32,7 @@ const SHAPES = {
   backups: API_SHAPES.backups,
   languages: { languages: [{ code: 'es', name: 'Español', sentences: 10, updatedAt: now, working: null, problem: null }] },
   look: API_SHAPES.look,
+  allCompanyNotices: { longest: 400, list: [{ id: 'n1', text: 'Off on Saturday', tone: 'warn', link: null, from: now - 1000, until: now + 86_400_000, by: 'op@example.com', state: 'shown' }, { id: 'n2', text: 'A new version', tone: 'info', link: null, from: now + 1000, until: null, by: 'op@example.com', state: 'waiting' }] },
   adminDashboardConfig: { hidden: [], labels: {}, defaultView: 'overview' },
   adminSessions: [{ userId: 1, email: 'op@example.com', role: 'admin', createdAt: now, expiresAt: now + 86_400_000, ip: '127.0.0.1', agent: 'Browser' }],
   auditPage: { rows: [{ id: 1, ts: now, actor: 'op@example.com', action: 'login', target: null, detail: null }], total: 1, next: null },

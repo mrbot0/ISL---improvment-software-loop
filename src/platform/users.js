@@ -272,6 +272,12 @@ export function resolveSession(token, { editor = false } = {}) {
   return { ...user, via: s.via ?? 'password', passwordOld: user.passwordOld && !/sso$/.test(s.via ?? '') };
 }
 
+/** In how many ms this session ends by itself, or null. */
+export function sessionLeft(token) {
+  const s = token && pdb.prepare('SELECT expires_at FROM sessions WHERE token = ?').get(stored(token));
+  return s ? Math.max(0, s.expires_at - now()) : null;
+}
+
 export function destroySession(token) {
   if (token) pdb.prepare('DELETE FROM sessions WHERE token = ?').run(stored(token));
 }

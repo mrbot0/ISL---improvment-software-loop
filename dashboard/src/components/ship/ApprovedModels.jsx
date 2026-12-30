@@ -80,7 +80,7 @@ function Form({ data, onSaved }) {
           {!data.inUse.length && <li className="text-body text-slate-500">{tr('No model is chosen yet.')}</li>}
         </ul>
       </div>
-      <SaveButton busy={!!busy} dirty={form.dirty} disabled={on && !list.length} />
+      <SaveButton busy={!!busy} dirty={form.dirty} about="rules:company" parts={['models']} onUndo={form.undo} disabled={on && !list.length} />
     </form>
   );
 }

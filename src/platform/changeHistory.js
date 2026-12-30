@@ -104,15 +104,29 @@ function keep(before, after, user, now) {
   }
 }
 
+/** `rules:checks 84000`: what the page is about, and for how many ms somebody has been writing in it. */
+const WRITING = /^((?:agent|rules|project):[\w.-]{1,80}) (\d{1,10})$/;
+/**
+ * What the others did to the same thing while this person was writing. Whoever saves last would undo it without knowing:
+ * so they are told, with who and what, and save again if they still want to.
+ */
+function meanwhile(req) {
+  const [, about, ms] = WRITING.exec(req.headers['x-isl-writing'] ?? '') ?? [];
+  if (!about) return [];
+  try { return historyOf(req.user, about, { limit: 10, since: Date.now() - Number(ms), but: req.user.id }).list; } catch { return []; /* not theirs to read: the route says it better */ }
+}
+
 const readAll = (sources) => new Map(sources.flatMap((read) => [...read()]));
 
-/** In front of every route, after whoever asks was let in. It never stops a request: what it cannot read is not written. */
+/** In front of every route, after whoever asks was let in. What it cannot read is not written; it stops only who would undo, without knowing, what somebody else has just done. */
 export function keepHistory(req, res, next) {
   // The router also takes an address that ends with a slash, so it is made the same as the others before it is compared.
   const at = normalPath(req.path);
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !req.user || NOT_A_CHANGE.test(at)) return next();
   const sources = WATCHED.find(([path]) => path.test(at))?.[1];
   if (!sources) return next();
+  const others = meanwhile(req);
+  if (others.length) return res.status(409).json({ error: 'Somebody has changed this while you were writing.', meanwhile: others });
   const project = ACTIVE_PROJECT_ID;
   let before;
   try { before = readAll(sources); } catch { return next(); }
@@ -138,16 +152,17 @@ const INSTRUCTIONS = /^(instructions|objective)$/; // they quote the code
 
 /**
  * @param {string} about  `agent:security`, `rules:checks`, `project:shop`; `agent` or `rules` for all of them
+ * @param {{since?: number, but?: string|null}} options  `since`: only from then on; `but`: not the ones of this person
  * @returns {{list: object[], more: boolean}} from the last one
  */
-export function historyOf(user, about, { before = null, limit = 30 } = {}) {
+export function historyOf(user, about, { before = null, limit = 30, since = 0, but = null } = {}) {
   const [, kind, id] = (typeof about === 'string' && /^(agent|rules|project)(?::([\w.-]{1,80}))?$/.exec(about)) || [];
   if (!kind || (kind === 'project' && !id)) throw fail('Say of what.', 400);
   const where = kind === 'project' ? id : id === COMPANY ? null : ACTIVE_PROJECT_ID;
   if (where === null && !hasRight(user, 'company.rules')) throw fail('You need the right to change the rules of the company.', 403);
   if (where !== null && !can(where, user, 'project.read')) throw fail('Unknown project', 404);
-  const rows = pdb.prepare(`SELECT * FROM change_history WHERE project_id IS ? AND ${id ? 'about = ?' : "about LIKE ? || ':%'"} AND id < ? ORDER BY id DESC LIMIT ?`)
-    .all(where, id ? `${kind}:${id}` : kind, before ?? Number.MAX_SAFE_INTEGER, limit + 1);
+  const rows = pdb.prepare(`SELECT * FROM change_history WHERE project_id IS ? AND ${id ? 'about = ?' : "about LIKE ? || ':%'"} AND id < ? AND ts >= ? AND user_id IS NOT ? ORDER BY id DESC LIMIT ?`)
+    .all(where, id ? `${kind}:${id}` : kind, before ?? Number.MAX_SAFE_INTEGER, since, but ?? '', limit + 1);
   const reads = where === null || can(where, user, 'code.read');
   const list = rows.slice(0, limit).map((r) => {
     const who = getUser(r.user_id);

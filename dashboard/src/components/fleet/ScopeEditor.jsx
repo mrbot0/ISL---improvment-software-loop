@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useWhenChanged } from '../../hooks.js';
 import { t as tr } from '../../i18n.js';
 import { tradeOf } from './trades.js';
+import Edits from '../Edits.jsx';
 
 const lines = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean);
 const formOf = (agent) => ({
@@ -62,6 +63,7 @@ export default function ScopeEditor({ agent, onSave }) {
           <input type="number" min="10000" step="1000" value={form.maxTokens} onChange={set('maxTokens')} placeholder={tr('worked out')} className="input w-36 py-1" />
         </Field>
         <button type="submit" className="btn-ghost" disabled={busy || !dirty}>{dirty ? tr('Save') : tr('Saved')}</button>
+        <Edits dirty={dirty} about={`agent:${agent.id}`} parts={['objective', 'maxProposals', 'maxTokens', 'scope']} onUndo={() => setForm(JSON.parse(saved))} />
       </div>
     </form>
   );

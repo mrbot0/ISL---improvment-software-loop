@@ -45,14 +45,15 @@ export function measurePage({ phone }) {
     add('wide', widest ? nameOf(widest) : '<body>', wide - has);
   }
   for (const i of document.images) if (i.complete && !i.naturalWidth && i.currentSrc && new URL(i.currentSrc).origin === location.origin) add('image', nameOf(i), new URL(i.currentSrc).pathname);
-  // Text with something painted over it. What stays in place while the page moves under it is meant to be there.
+  // Text with something painted over it. What stays in place while the page moves under it is meant to be there, and so is what it holds: a box in front of the page.
   const covers = (top, e) => {
+    let painted = false;
     for (let n = top; n && !n.contains(e); n = n.parentElement) {
       const s = getComputedStyle(n);
       if (/fixed|sticky/.test(s.position)) return false;
-      if (paint(s.backgroundColor)[3] > 0.3 || s.backgroundImage !== 'none') return true;
+      painted ||= paint(s.backgroundColor)[3] > 0.3 || s.backgroundImage !== 'none';
     }
-    return false;
+    return painted;
   };
   for (const e of all) {
     const t = [...e.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim());

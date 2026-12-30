@@ -1,5 +1,6 @@
 import { useMedia } from '../hooks.js';
 import { t as tr } from '../i18n.js';
+import { leaving } from '../unsaved.js';
 
 /**
  * A page made of many parts: their names on the left, in groups, and the chosen part beside them. Seventeen names in a
@@ -8,7 +9,8 @@ import { t as tr } from '../i18n.js';
  *
  * `groups`: [{ title, items: [{ id, label, note }] }], with the words in English; `note` is already said.
  */
-export default function Sections({ label, groups, current, onGo, children }) {
+export default function Sections({ label, groups, current, onGo: onChange, children }) {
+  const onGo = (id) => { if (id !== current) leaving(() => onChange(id)); };
   const narrow = useMedia('(max-width: 1023px)');
   const shown = groups.filter((g) => g.items.length);
   return (

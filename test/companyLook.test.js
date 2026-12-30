@@ -28,11 +28,11 @@ after(() => { server.close(); server.closeAllConnections(); });
 
 test('it starts as ISL, everybody reads it and only who administers changes it', async () => {
   const first = await call('GET', '/api/look');
-  assert.deepEqual([first.status, await first.json()], [200, { name: null, color: null, logo: null, plate: false }], 'also before signing in');
+  assert.deepEqual([first.status, await first.json()], [200, { name: null, color: null, logo: null, plate: false, place: null }], 'also before signing in');
   assert.equal((await call('GET', '/api/look/logo')).status, 404);
   assert.equal((await put({ name: 'Mine' }, null))[0], 401);
   assert.equal((await put({ name: 'Mine' }, other))[0], 403);
-  assert.deepEqual(await put({ name: '  Acme\r\nBcc: x@example.test\u202e ', color: '#1A73E8' }), [200, { name: 'Acme Bcc: x@example.test', color: '#1a73e8', logo: null, plate: false }]);
+  assert.deepEqual(await put({ name: '  Acme\r\nBcc: x@example.test\u202e ', color: '#1A73E8' }), [200, { name: 'Acme Bcc: x@example.test', color: '#1a73e8', logo: null, plate: false, place: null }]);
   assert.deepEqual((await put({ name: 'Acme' }))[1].color, '#1a73e8', 'what is not named stays');
 });
 
@@ -53,7 +53,7 @@ test('a logo is a picture, and is served as one', async () => {
   ]) { const [status, said] = await put({ logo }); assert.equal(status, 400); assert.match(said.error, why); }
   for (const color of ['red', '#12', '#12345g', '#fff;}', 7]) assert.equal((await put({ color }))[0], 400);
   assert.equal((await put({ name: 'x'.repeat(41) }))[0], 400);
-  assert.deepEqual(await put({ logo: null }), [200, { name: 'Acme', color: '#1a73e8', logo: null, plate: false }]);
+  assert.deepEqual(await put({ logo: null }), [200, { name: 'Acme', color: '#1a73e8', logo: null, plate: false, place: null }]);
 });
 
 test('its name is on what leaves the pages', () => {
@@ -63,6 +63,6 @@ test('its name is on what leaves the pages', () => {
   assert.equal(from(undefined), 'ISL <isl@example.test>');
   assert.equal(from('Acme, "Inc."'), '"Acme, \\"Inc.\\"" <isl@example.test>');
   assert.equal(from('Società'), `=?UTF-8?B?${Buffer.from('Società').toString('base64')}?= <isl@example.test>`);
-  assert.deepEqual(setCompanyLook({ name: null, color: null }, { by: boss.email }), { name: null, color: null, logo: null, plate: false });
+  assert.deepEqual(setCompanyLook({ name: null, color: null }, { by: boss.email }), { name: null, color: null, logo: null, plate: false, place: null });
   assert.equal(nameOfHere(), 'ISL');
 });
