@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import AgentCard from '../src/components/AgentCard.jsx';
 import AlsoHere from '../src/components/AlsoHere.jsx';
 import AskAccess from '../src/components/AskAccess.jsx';
+import Asks from '../src/components/Asks.jsx';
+import Banners, { NoticeStrip, PlaceLabel } from '../src/components/Banners.jsx';
 import ChangeHistory, { HistoryButton, HistoryList } from '../src/components/ChangeHistory.jsx';
 import Comments, { Thread } from '../src/components/Comments.jsx';
 import CopyLink from '../src/components/CopyLink.jsx';
 import Dialog from '../src/components/Dialog.jsx';
 import DiffViewer from '../src/components/DiffViewer.jsx';
+import Edits, { TheirChanges } from '../src/components/Edits.jsx';
 import Icon, { ICON_NAMES } from '../src/components/Icon.jsx';
 import Keys from '../src/components/Keys.jsx';
 import Menu, { MenuItem, MenuLine, MenuTitle, Segmented } from '../src/components/Menu.jsx';
@@ -17,6 +20,7 @@ import Period from '../src/components/Period.jsx';
 import Commented from '../src/components/Said.jsx';
 import Sections from '../src/components/Sections.jsx';
 import ShareWith, { NOBODY_ELSE } from '../src/components/ShareWith.jsx';
+import SignInAgain, { SessionEnding } from '../src/components/SignInAgain.jsx';
 import Steps from '../src/components/Steps.jsx';
 import TabbedView from '../src/components/TabbedView.jsx';
 import Crumbs from '../src/components/shell/Crumbs.jsx';
@@ -43,7 +47,10 @@ import Skeleton from '../src/components/Skeletons.jsx';
 import { CardHead, Churn, Count, Empty, ITER_STATUS, PageHeader, Pill, SeverityPill, Spinner, When } from '../src/components/ui.jsx';
 import Differences from '../src/components/rules/Differences.jsx';
 import { othersAre } from '../src/looking.js';
+import { saveAllTheSame } from '../src/meanwhile.js';
 import { ADMIN_PARTS } from '../src/sections.js';
+import { signInAgain } from '../src/signInAgain.js';
+import { leaving } from '../src/unsaved.js';
 
 /**
  * Every shared piece of the interface, in every state it can be in.
@@ -68,6 +75,7 @@ export const ANSWERS = {
       { id: 3, by: { id: 'u2', name: 'Bo Larsen' }, at: NOW - 3 * 3600e3, mine: true, removed: false, text: 'It is.\nI sent it back with the test that shows it.', named: [], changedAt: NOW - 2 * 3600e3, mayRemove: true },
     ],
   },
+  '/api/company-notices': { changesIn: null, list: [{ id: 'n1', text: 'On Saturday ISL is off from eight to ten, to update the servers.', tone: 'warn', link: 'https://example.org/when', until: NOW + 864e5 }] },
   '/api/access-requests': { mine: [
     { id: 1, page: 'costs', need: 'budget.write', at: NOW - 3600e3, status: 'waiting', answer: null, decidedAt: null },
     { id: 2, page: 'governance', need: 'governance.write', at: NOW - 48 * 3600e3, status: 'refused', answer: 'Ask me on Monday', decidedAt: NOW - 3600e3 },
@@ -101,6 +109,26 @@ function Ask(props) {
   useEffect(() => { confirm(props); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return ui;
 }
+/** A form that somebody has already changed. `then` happens after that. */
+function Changed({ then }) {
+  const saved = { least: '70', hosts: 'a.example\nb.example', test: false };
+  const [v, set] = useState(saved);
+  useEffect(() => { set({ least: '80', hosts: 'b.example\nc.example', test: true }); const t = then && setTimeout(then, 50); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <form className="card space-y-3 p-4">
+      <Field label="Minimum score"><input className="input w-28" value={v.least} onChange={(e) => set({ ...v, least: e.target.value })} /></Field>
+      <Field label="Approved servers"><textarea className="input" rows={2} value={v.hosts} onChange={(e) => set({ ...v, hosts: e.target.value })} /></Field>
+      <Check label="Ask for a test" checked={v.test} onChange={(test) => set({ ...v, test })} />
+      <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary">Save</button><Edits dirty={JSON.stringify(v) !== JSON.stringify(saved)} onUndo={() => set(saved)} /></div>
+    </form>
+  );
+}
+/** What the application asks by itself, asked once. */
+function Asked({ about, children }) {
+  useEffect(() => { about(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return children;
+}
+const ANN = { id: 'u1', email: 'ann@example.com', name: 'Ann' };
 function Said({ messages }) {
   const toast = useToast();
   useEffect(() => { messages.forEach(([text, o]) => toast(text, { ttl: 0, ...o })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -272,6 +300,22 @@ export const PIECES = [
   } },
   { id: 'history', title: 'What was changed', from: 'src/components/ChangeHistory.jsx', over: true, states: {
     panel: () => <ChangeHistory about="rules" parts title="What was changed in the rules" onClose={none} />,
+  } },
+  { id: 'safe', title: 'Before something is saved', from: 'src/components/Edits.jsx', states: {
+    'what changes': () => <Changed />,
+    'what somebody else did meanwhile': () => <TheirChanges list={ANSWERS['/api/history'].list.slice(0, 1)} />,
+  } },
+  { id: 'asks', title: 'Asked before it is lost', from: 'src/components/Asks.jsx', over: true, states: {
+    leaving: () => <><Asks /><Changed then={() => leaving(none)} /></>,
+    'over somebody else': () => <Asked about={() => saveAllTheSame(ANSWERS['/api/history'].list.slice(0, 1))}><Asks /></Asked>,
+    'the session has ended': () => <Asked about={() => signInAgain()}><SignInAgain user={ANN} onEnter={none} onLeave={none} /></Asked>,
+    'the session is about to end': () => <Asked about={() => signInAgain({ soon: true })}><SignInAgain user={{ ...ANN, company: { name: 'Acme' } }} onEnter={none} onLeave={none} /></Asked>,
+  } },
+  { id: 'top', title: 'At the top of every page', from: 'src/components/Banners.jsx', states: {
+    'a message of the company': () => <div className="space-y-2">{['info', 'warn', 'bad'].map((tone) => <NoticeStrip key={tone} tone={tone} text="On Saturday ISL is off from eight to ten." link="https://example.org/when" onClose={none} />)}</div>,
+    'the session is about to end': () => <SessionEnding endsAt={NOW + 4 * 60e3} onLook={none} />,
+    'as another role, and all together': () => <Banners user={{ ...ANN, asRole: { id: 'viewer', name: 'viewer', builtIn: true } }} endsAt={NOW + 60e3} onLook={none} />,
+    'which ISL this is': () => row(...[['Production', 'bad'], ['Test', 'warn'], ['Training', 'info'], ['Copy of Monday', 'good']].map(([name, tone]) => <PlaceLabel key={name} place={{ name, tone }} />)),
   } },
   { id: 'menu', title: 'Menu', from: 'src/components/Menu.jsx', over: true, states: {
     open: () => <Pressed><Menu trigger="Actions" label="Actions">{() => <><MenuTitle>This run</MenuTitle><MenuItem icon="restart" label="Restart" hint="From the last step that went well" /><MenuItem icon="pin" label="Keep it at the top" active /><MenuLine /><MenuItem icon="trash" label="Delete" tone="danger" /><MenuItem icon="lock" label="Not allowed" disabled /></>}</Menu></Pressed>,

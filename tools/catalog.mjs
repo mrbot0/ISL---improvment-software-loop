@@ -89,7 +89,7 @@ export const look = (browser, folder, { theme = 'dark', width = WIDTH, phone = f
     for (const { id, state } of pieces.flatMap((p) => p.states.map((s) => ({ id: p.id, state: s })))) {
       const name = `${id}/${state}`;
       page.errors.length = 0;
-      await page.evaluate((h) => { location.hash = h; }, `#${id}/${encodeURIComponent(state)}`);
+      await page.evaluate((h) => { window.letGo?.(); location.hash = h; }, `#${id}/${encodeURIComponent(state)}`);
       await page.until((n) => document.querySelector('main')?.dataset.state === n, { args: [name] });
       await page.evaluate(still);
       const m = await page.evaluate(measurePage, { phone });

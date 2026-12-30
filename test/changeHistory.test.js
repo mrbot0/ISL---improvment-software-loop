@@ -102,16 +102,20 @@ test('who saves over what somebody else has just changed is told first, with who
   const mate = await call('POST', '/api/admin/users', { email: 'mate@example.test', name: 'Mate', role: 'admin' });
   const uid = mate.body.user?.id ?? mate.body.id;
   const cookie = await s.signIn({ email: 'mate@example.test', password: `${uid}Aa1!`, inviteCode: mate.body.inviteCode ?? mate.body.user?.inviteCode });
-  const writing = (about, ms) => ({ 'x-isl-writing': `${about} ${ms}` });
   await new Promise((r) => setTimeout(r, 60)); // what the tests before did is not of now
+  const opened = Date.now();
+  const writing = (about, ms = Date.now() - opened) => ({ 'x-isl-writing': `${about} ${ms}` }); // however slow the machine
   assert.ok((await call('POST', '/api/governance/gates', { minScore: 66 }, cookie)).status < 300);
-  const refused = await call('POST', '/api/governance/gates', { minScore: 90 }, s.cookie, writing('rules:checks', 50));
+  const refused = await call('POST', '/api/governance/gates', { minScore: 90 }, s.cookie, writing('rules:checks'));
   assert.equal(refused.status, 409);
   assert.deepEqual(refused.body.meanwhile.map((m) => [m.by, m.changes.map((c) => [c.what, c.to])]), [['Mate', [['gates.minScore', '66']]]]);
   assert.equal((await call('GET', '/api/governance/gates')).body.minScore, 66, 'nothing was saved');
+  // The same, while one is still writing: only what the others did, and only since then.
+  const meanwhile = async (since, who) => (await call('GET', `/api/history?about=rules:checks&since=${since}`, undefined, who)).body.list.map((m) => m.by);
+  assert.deepEqual([await meanwhile(Date.now() - opened, s.cookie), await meanwhile(Date.now() - opened, cookie), await meanwhile(0, s.cookie)], [['Mate'], [], []]);
   // Their own change, another thing, and a page that has seen it already: none of them stops.
-  assert.ok((await call('POST', '/api/governance/gates', { minScore: 67 }, cookie, writing('rules:checks', 50))).status < 300);
-  assert.ok((await call('POST', '/api/governance/protected', { paths: ['ops/**'] }, s.cookie, writing('rules:protectedPaths', 50))).status < 300);
+  assert.ok((await call('POST', '/api/governance/gates', { minScore: 67 }, cookie, writing('rules:checks'))).status < 300);
+  assert.ok((await call('POST', '/api/governance/protected', { paths: ['ops/**'] }, s.cookie, writing('rules:protectedPaths'))).status < 300);
   assert.ok((await call('POST', '/api/governance/gates', { minScore: 90 }, s.cookie, writing('rules:checks', 0))).status < 300);
   assert.ok((await call('POST', '/api/governance/gates', { minScore: 91 }, s.cookie, writing('nonsense', 'x'))).status < 300);
   assert.ok((await call('POST', '/api/governance/gates', { minScore: 92 })).status < 300, 'saved all the same, when they say so');

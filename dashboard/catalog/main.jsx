@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import { ToastProvider } from '../src/components/Toast.jsx';
 import '../src/index.css';
+import { letGo } from '../src/unsaved.js';
 import { ANSWERS, NOW, PIECES } from './pieces.jsx';
 
 /**
@@ -20,6 +21,7 @@ window.PIECES = PIECES.map((p) => ({ id: p.id, title: p.title, over: !!p.over, s
 const themeOf = () => new URLSearchParams(location.search).get('theme') || 'dark';
 const setTheme = (t) => { document.documentElement.setAttribute('data-theme', t); document.documentElement.classList.toggle('dark', t === 'dark'); };
 window.setTheme = setTheme;
+window.letGo = letGo; // the forms with something in them are examples: going to another piece loses nothing
 setTheme(themeOf());
 
 const State = ({ piece, name }) => <ToastProvider key={`${piece.id}/${name}`}>{piece.states[name]()}</ToastProvider>;
@@ -40,7 +42,7 @@ function Catalogue() {
           <div className="mt-3 space-y-6">
             {Object.keys(p.states).map((s) => (
               <div key={s}>
-                <p className="mb-1.5 text-note text-slate-400"><a className="hover:underline" href={`#${p.id}/${encodeURIComponent(s)}`}>{s}</a></p>
+                <p className="mb-1.5 text-note text-slate-400"><a className="hover:underline" onClick={() => letGo()} href={`#${p.id}/${encodeURIComponent(s)}`}>{s}</a></p>
                 {p.over ? <iframe title={`${p.title}: ${s}`} src={`?theme=${themeOf()}#${p.id}/${encodeURIComponent(s)}`} className="h-96 w-full rounded-lg border border-ink-800" /> : <State piece={p} name={s} />}
               </div>
             ))}

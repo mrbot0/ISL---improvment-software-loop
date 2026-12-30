@@ -59,7 +59,10 @@ export function useAuth() {
     setUser(null);
   }, []);
 
-  return { user, ready, endsAt, enter, refresh, login, logout, setUser };
+  /** Until when, asked again. A page that cannot ask stays as it is. */
+  const lookAgain = useCallback(() => api.whoIsIn().then(enter, () => {}), [enter]);
+
+  return { user, ready, endsAt, enter, refresh, lookAgain, login, logout, setUser };
 }
 
 /** Persisted state, synced to localStorage. */
@@ -276,8 +279,16 @@ export function useResource(key, fetcher, { interval = 0, enabled = true, keep =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, interval, enabled]);
 
+  // Who asks again has just changed something, or saw it fail: a request that left before that would bring back the past.
+  const refetch = useCallback(() => {
+    if (!enabled) return;
+    _inflight.delete(key);
+    const shown = _subs.get(key);
+    if (shown?.has(run)) shown.forEach((ask) => ask()); else run(); // one request, for all the views that show it
+  }, [key, enabled, run]);
+
   const { data, loading, error } = stateRef.current;
-  return { data, loading, error, refetch: run };
+  return { data, loading, error, refetch };
 }
 
 /**

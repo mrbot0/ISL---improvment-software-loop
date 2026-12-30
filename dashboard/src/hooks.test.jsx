@@ -35,6 +35,21 @@ describe('useResource', () => {
   });
 });
 
+describe('asking again', () => {
+  it('does not take the answer of a request that left before, and tells every view that shows the same', async () => {
+    const answers = [];
+    const fetcher = vi.fn(() => new Promise((r) => { answers.push(r); }));
+    const [a, b] = [renderHook(() => useResource('k4', fetcher)), renderHook(() => useResource('k4', fetcher))];
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => { a.result.current.refetch(); }); // something was saved in the meantime
+    expect(answers).toHaveLength(2);
+    await act(async () => { answers[1]({ n: 'new' }); });
+    await act(async () => { answers[0]({ n: 'old' }); });
+    expect([a.result.current.data, b.result.current.data]).toEqual([{ n: 'new' }, { n: 'new' }]);
+    expect(renderHook(() => useResource('k4', fetcher)).result.current.data).toEqual({ n: 'new' });
+  });
+});
+
 describe('a form over something saved', () => {
   function Form({ saved }) {
     const [value, setValue] = useState(saved);

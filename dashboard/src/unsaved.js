@@ -90,32 +90,35 @@ export function sending() {
 
 /* ---------------------------------- the page --------------------------------- */
 
-const early = { capture: true };
-document.addEventListener('focusin', ({ target: el }) => { if (counts(el) && !touched.has(el)) entered.set(el, valueOf(el)); }, early);
-const written = ({ target: el }) => {
-  if (!counts(el)) return;
-  for (const f of forms) if (f.form === formOf(el)) f.left = false; // they stayed, and went on writing
-  if (!touched.has(el)) touched.set(el, { was: entered.get(el) ?? (el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '' : '1') : el.tagName === 'SELECT' ? undefined : el.defaultValue) });
-  const t = touched.get(el);
-  t.typed = valueOf(el);
-  setTimeout(() => { t.typed = valueOf(el); }); // a field may correct what is typed: in capital letters, without spaces
-};
-document.addEventListener('input', written, early);
-document.addEventListener('change', written, early);
-// A box that only asks for a yes is about the form that opened it.
-const press = ({ target: el }) => { if (el?.closest && !el.closest('[data-asks]')) pressed = formOf(el); };
-for (const what of ['pointerdown', 'click', 'keydown', 'submit']) document.addEventListener(what, press, early);
+function watch() {
+  const early = { capture: true };
+  document.addEventListener('focusin', ({ target: el }) => { if (counts(el) && !touched.has(el)) entered.set(el, valueOf(el)); }, early);
+  const written = ({ target: el }) => {
+    if (!counts(el)) return;
+    for (const f of forms) if (f.form === formOf(el)) f.left = false; // they stayed, and went on writing
+    if (!touched.has(el)) touched.set(el, { was: entered.get(el) ?? (el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '' : '1') : el.tagName === 'SELECT' ? undefined : el.defaultValue) });
+    const t = touched.get(el);
+    t.typed = valueOf(el);
+    setTimeout(() => { t.typed = valueOf(el); }); // a field may correct what is typed: in capital letters, without spaces
+  };
+  document.addEventListener('input', written, early);
+  document.addEventListener('change', written, early);
+  // A box that only asks for a yes is about the form that opened it.
+  const press = ({ target: el }) => { if (el?.closest && !el.closest('[data-asks]')) pressed = formOf(el); };
+  for (const what of ['pointerdown', 'click', 'keydown', 'submit']) document.addEventListener(what, press, early);
 
-window.addEventListener('beforeunload', (e) => { if (unsaved().length) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (unsaved().length) { e.preventDefault(); e.returnValue = ''; } });
 
-/**
- * Back and forward, and an address typed by hand, have already happened when the page hears of them. The address goes back to
- * the one of what is on the page, nobody else is told, and it changes again when they say so.
- */
-window.addEventListener('hashchange', (e) => {
-  if (!box.canAsk() || !unsaved().length) return;
-  e.stopImmediatePropagation();
-  const to = location.hash;
-  history.replaceState(history.state, '', e.oldURL || location.pathname + location.search);
-  leaving(() => { location.hash = to; });
-}, early);
+  /**
+   * Back and forward, and an address typed by hand, have already happened when the page hears of them. The address goes back to
+   * the one of what is on the page, nobody else is told, and it changes again when they say so.
+   */
+  window.addEventListener('hashchange', (e) => {
+    if (!box.canAsk() || !unsaved().length) return;
+    e.stopImmediatePropagation();
+    const to = location.hash;
+    history.replaceState(history.state, '', e.oldURL || location.pathname + location.search);
+    leaving(() => { location.hash = to; });
+  }, early);
+}
+if (typeof document !== 'undefined') watch(); // a program can ask the server with `api.js` too, without a page

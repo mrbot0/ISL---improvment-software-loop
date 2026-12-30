@@ -91,11 +91,12 @@ export function announceRuleChanges(req, res, next) {
 
 export function mountGovernanceRoutes(app, { wrap }) {
   // Quality gates — the organisation's bar for a change, independent of any model's opinion.
-  app.get('/api/governance/gates', wrap((_req, res) => res.json({ ...ownQualityGates(), company: companyRules().gates, bar: scoreBar(getKpi().rollback_threshold ?? 60).min }))); // `bar`: the score a run must reach, whoever asks for it
+  const gatesNow = (own = ownQualityGates()) => ({ ...own, company: companyRules().gates, bar: scoreBar(getKpi().rollback_threshold ?? 60).min }); // `bar`: the score a run must reach, whoever asks for it
+  app.get('/api/governance/gates', wrap((_req, res) => res.json(gatesNow())));
   app.post('/api/governance/gates', wrap((req, res) => {
     const gates = setQualityGates(req.body || {});
     audit('governance.gates_changed', { actor: actorOf(req), target: ACTIVE_PROJECT_ID, detail: gates });
-    res.json({ ...gates, company: companyRules().gates });
+    res.json(gatesNow(gates)); // the same answer as above, or the page thinks that what it shows is still to be saved
   }));
 
   // Protected paths — globs the fleet may never touch autonomously. `saved` tells which of the two it is: the

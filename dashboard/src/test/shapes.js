@@ -70,7 +70,11 @@ export const API_SHAPES = {
     ],
   },
   languages: { languages: [] },
-  look: { name: null, color: null, logo: null, plate: false },
+  look: { name: null, color: null, logo: null, plate: false, place: null },
+  // Whoever has nothing to say to everybody has these two empty: the fields of a message are checked in `test/safeWork.test.js`.
+  companyNotices: { list: [], changesIn: null },
+  allCompanyNotices: { list: [], longest: 400 },
+  historySince: { list: [], more: false },
   writingLanguage: { chosen: null, readers: 'en', languages: ['en', 'it'] },
   backlog: {
     functions: { counts: { pending: 2 }, top: [

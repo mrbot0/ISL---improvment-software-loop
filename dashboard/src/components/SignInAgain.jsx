@@ -99,12 +99,18 @@ function ThroughTheCompany({ user, onBack }) {
   );
 }
 
-/** At the top of the page, in the last minutes of a session. It does not begin at the end: a form takes time to finish. */
-export function SessionEnding({ endsAt }) {
+/**
+ * At the top of the page, in the last minutes of a session. It does not begin at the end: a form takes time to finish.
+ * `onLook` asks the server again: they may have signed in from another tab, which is the same session.
+ */
+export function SessionEnding({ endsAt, onLook }) {
   const [now, setNow] = useState(Date.now);
+  const look = useRef(onLook);
+  look.current = onLook;
   useEffect(() => {
     if (!endsAt) return undefined;
     const left = endsAt - Date.now();
+    if (left > 0 && left <= SOON) look.current?.();
     // A browser does not wait more than 24 days, and a session can last longer: then it is asked again.
     const t = setTimeout(() => setNow(Date.now()), left > SOON ? Math.min(left - SOON + 50, 2 ** 31 - 1) : 15_000);
     return () => clearTimeout(t);

@@ -12,7 +12,7 @@ import { ssoOffer } from '../sso.js';
 import { createSession, destroySession, endSession, listSessions, proveSession, provedLately, sessionLeft } from '../users.js';
 
 /** What somebody is told about themselves. `mustEnrol`, `mustChangePassword`: nothing else works until it is done. */
-const asSelf = (user) => ({ ...user, rights: rightsOf(user), mustEnrol: hasToEnrol(user), mustChangePassword: !!user.passwordOld, company: user.via === 'sso' ? ssoOffer()?.name ?? null : null });
+const asSelf = (user) => ({ ...user, asRole: user.asRole ?? null, rights: rightsOf(user), mustEnrol: hasToEnrol(user), mustChangePassword: !!user.passwordOld, company: user.via === 'sso' ? ssoOffer()?.name ?? null : null });
 
 /** Signing in and out, and what everybody does for their own account: password, second factor, keys, open sessions. */
 export function mountAuthRoutes(app, { wrap }) {

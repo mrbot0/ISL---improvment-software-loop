@@ -7,13 +7,14 @@ await import('../src/db_iteration.js');
 const { openProjectDb, closeProjectDb } = await import('../src/db.js');
 const { resolveProjectConfig, setActiveProjectConfig, authCfg } = await import('../src/config.js');
 const { attachUser } = await import('../src/platform/authMiddleware.js');
-const { lookAsRole } = await import('../src/platform/lookAs.js');
+const { lookAsRole, seenAs } = await import('../src/platform/lookAs.js');
 const { enforceAccess, requireSession } = await import('../src/platform/accessPolicy.js');
 const { mountFeatureRoutes } = await import('../src/platform/featureRoutes.js');
 const { mountPlatformRoutes } = await import('../src/platform/routes.js');
 const { allNotices, noticesNow, saveNotice } = await import('../src/platform/companyNotices.js');
 const { createProject } = await import('../src/platform/projects.js');
-const { createRole, grantRole } = await import('../src/platform/rbac.js');
+const { can, closeProject, createRole, grantRole } = await import('../src/platform/rbac.js');
+const { setWhoNeedsIt } = await import('../src/platform/secondFactor.js');
 const users = await import('../src/platform/users.js');
 
 /** What keeps somebody from losing work, or from doing in one ISL what was meant for another. */
@@ -63,6 +64,25 @@ test('looking as a role gives what that role gets, changes nothing, and is only 
   }
   assert.equal((await call(admin, 'GET', '/api/auth/me', null, as('nothing'))).status, 403);
   assert.equal((await call(null, 'GET', '/api/auth/me', null, as('owner'))).status, 401);
+});
+
+test('a role that is put on is good only in its project, and does not go around what the account still has to do', async () => {
+  const other = createProject({ name: 'Books', codePath: tempDir('books') });
+  const boss = person({ account: 'admin' });
+  closeProject(other.id, boss, true);
+  const owner = person({ role: 'owner' }); // of the shop, and of nothing else
+  const dressed = seenAs(owner, 'owner');
+  assert.deepEqual([can(shop.id, dressed, 'code.read'), can(other.id, owner, 'project.read'), can(other.id, dressed, 'project.read')], [true, false, false]);
+  const names = async (more) => (await call(owner, 'GET', '/api/projects', null, more)).body.list.map((p) => p.name).sort();
+  assert.deepEqual(await names({ 'x-isl-as': 'owner' }), await names(), 'no project more than without it');
+
+  setWhoNeedsIt('admins', 'test');
+  try {
+    for (const more of [{}, { 'x-isl-as': 'owner' }]) {
+      const r = await call(boss, 'GET', '/api/projects', null, more);
+      assert.deepEqual([r.status, r.body.mustEnrol], [403, true], 'an administrator without the second factor sets it up first, whatever they put on');
+    }
+  } finally { setWhoNeedsIt('nobody', 'test'); }
 });
 
 test('a page knows in how long its session ends, and going on ends the one before', async () => {

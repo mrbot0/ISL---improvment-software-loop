@@ -44,7 +44,7 @@ function Editor({ saved, onSaved }) {
   return (
     <section className="card">
       <CardHead title={tr('The look of the company')} level={3} />
-      <form className="space-y-4 p-4" onSubmit={(e) => { e.preventDefault(); save({ name, color, plate, ...(logo === saved.logo ? {} : { logo }), ...(place.fixed ? {} : { place: place.name.trim() ? { name: place.name, tone: place.tone } : null }) }, tr('This is how everybody sees it now')); }}>
+      <form className="space-y-4 p-4" onSubmit={(e) => { e.preventDefault(); save({ name, color, plate, ...(logo === saved.logo ? {} : { logo }), ...(place.fixed ? {} : { place: place.name.trim() ? { name: place.name.trim(), tone: place.tone } : null }) }, tr('This is how everybody sees it now')); }}>
         <p className="text-body leading-relaxed text-slate-400">{tr('It takes the place of the name, the logo and the red of ISL, for everybody, from the page to sign in on. Emails and the app of the codes use the name too.')}</p>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block">

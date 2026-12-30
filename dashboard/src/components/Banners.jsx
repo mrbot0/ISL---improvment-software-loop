@@ -10,12 +10,12 @@ import Icon from './Icon.jsx';
 import { SessionEnding } from './SignInAgain.jsx';
 
 /** What everybody has to know before the page: as whom they are looking, what the company says, and that the session ends. */
-export default function Banners({ user, endsAt }) {
+export default function Banners({ user, endsAt, onLook }) {
   return (
     <>
       {user.asRole && <LookingAsRole role={user.asRole} />}
       <CompanyNotices />
-      <SessionEnding endsAt={endsAt} />
+      <SessionEnding endsAt={endsAt} onLook={onLook} />
     </>
   );
 }

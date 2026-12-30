@@ -68,7 +68,7 @@ export default function App() {
   if (auth.user.mustChangePassword) return <MustChange user={auth.user} onDone={auth.refresh} onLogout={auth.logout} />;
   return (
     <>
-      {asked ? <ConnectEditor asked={asked} user={auth.user} onNo={notNow} /> : <Dashboard user={auth.user} endsAt={auth.endsAt} onLogout={() => leaving(auth.logout)} onUnauthorized={() => auth.setUser(null)} />}
+      {asked ? <ConnectEditor asked={asked} user={auth.user} onNo={notNow} /> : <Dashboard user={auth.user} endsAt={auth.endsAt} onLook={auth.lookAgain} onLogout={() => leaving(auth.logout)} onUnauthorized={() => auth.setUser(null)} />}
       <PasswordAgain user={auth.user} />
       <SignInAgain user={auth.user} onEnter={auth.enter} onLeave={() => auth.setUser(null)} />
       <Asks />
@@ -78,7 +78,7 @@ export default function App() {
 
 const NO_PROJECTS = { list: [], active: null, access: null };
 
-function Dashboard({ user, endsAt, onLogout, onUnauthorized }) {
+function Dashboard({ user, endsAt, onLook, onLogout, onUnauthorized }) {
   const toast = useToast();
   /*
    * Called once for each event as it arrives. It says what the event made stale (`liveKeys.js`), so
@@ -332,7 +332,7 @@ function Dashboard({ user, endsAt, onLogout, onUnauthorized }) {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Banners user={user} endsAt={endsAt} />
+        <Banners user={user} endsAt={endsAt} onLook={onLook} />
         <Topbar
           places={places}
           project={projects.active?.name}

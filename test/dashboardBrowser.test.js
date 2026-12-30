@@ -80,7 +80,7 @@ async function visitor({ name = 'Visitor', language = 'en', role = 'admin', righ
   await page.before(watchRefusals);
   await page.goto(`${server.base}/`);
   await page.until((what) => !!document.querySelector(what), { args: [lands] });
-  return page;
+  return Object.assign(page, { who });
 }
 
 test('somebody signs in with the keyboard alone', { skip }, async () => {
@@ -199,7 +199,7 @@ test('whatever the role, the menu holds only pages that answer, and the others s
 test('each right opens its parts of the administration, on a phone too, and nothing that is refused', { skip }, async () => {
   const wrong = [];
   const { id: somebody } = await asAdmin('POST', '/api/admin/users', { email: 'somebody@example.test', name: 'Somebody with a rather long name', role: 'user' });
-  const rights = { 'users.manage': ['users', 'groups', 'roles', `users&person=${somebody}`], 'projects.manage': ['projects'], 'company.rules': ['rules'], 'data.manage': ['backups'], 'platform.settings': ['look', 'dashboard', 'languages'], 'audit.view': ['sessions', 'audit', 'system'] };
+  const rights = { 'users.manage': ['users', 'groups', 'roles', `users&person=${somebody}`], 'projects.manage': ['projects'], 'company.rules': ['rules'], 'data.manage': ['backups'], 'platform.settings': ['look', 'notices', 'dashboard', 'languages'], 'audit.view': ['sessions', 'audit', 'system'] };
   await Promise.all(Object.entries(rights).map(async ([right, parts]) => {
     const page = await visitor({ role: 'user', rights: [right], language: 'it', width: 390, height: 844, touch: true });
     const mine = parts.filter((p) => !p.includes('&')).length;
@@ -287,6 +287,78 @@ test('two people on the same run see each other, talk about it, and one opens to
   assert.equal(await ann.evaluate(() => document.querySelector('main').textContent.includes('Bob Marsh asks')), false);
   assert.deepEqual([ann.errors, bob.errors], [[], []]);
   await Promise.all([ann.close(), bob.close()]);
+});
+
+test('what is being written is not lost: leaving asks first, and a session that ends comes back over the page', { skip }, async () => {
+  const page = await visitor({ name: 'Ann' });
+  const press = (words, inside = 'main') => page.evaluate((w, where) => [...document.querySelector(where).querySelectorAll('button')].find((b) => b.textContent.trim() === w).click(), words, inside);
+  const reads = (words, inside = 'body') => page.until((w, where) => [...document.querySelectorAll(where)].some((e) => e.textContent.includes(w)), { ms: 20_000, args: [words, inside] });
+  const go = (hash) => page.evaluate((h) => { location.hash = h; }, hash);
+  const field = `[...document.querySelectorAll('main input[type=number]')].find((e) => e.closest('label')?.textContent.startsWith('Minimum score'))`;
+  const score = () => page.evaluate(new Function(`return (${field})?.value ?? null`));
+  const write = async (value) => {
+    await page.until(new Function(`return !!${field}`));
+    await page.evaluate(new Function(`const el = ${field}; el.focus(); el.select();`));
+    await page.type(value);
+  };
+  await go('#/governance?show=checks');
+  await write('83');
+  await reads('83', 'main [aria-label="What changes when you save"]');
+  assert.match(await page.evaluate(() => document.querySelector('[aria-label="What changes when you save"]').textContent), /^Minimum score: \d+.*83$/);
+
+  await go('#/runs');
+  await reads('Leave without saving?', '[role=dialog], [role=alertdialog]');
+  await press('Stay here', '[role=dialog], [role=alertdialog]');
+  assert.deepEqual([await page.evaluate(() => location.hash), await score()], ['#/governance?show=checks', '83']);
+
+  // The session ends while they write: the page is covered, they sign in over it, and what they had asked is done.
+  await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }).then(() => null));
+  await press('Save');
+  await reads('Your session has ended', '[role=dialog], [role=alertdialog]');
+  await page.until(() => document.activeElement?.type === 'password');
+  await page.type(page.who.password);
+  await page.key('Enter');
+  await page.until(() => !document.querySelector('[role=dialog], [role=alertdialog]') && !document.querySelector('main [aria-label="What changes when you save"]'), { ms: 20_000 });
+  assert.equal(await score(), '83');
+  assert.equal((await asAdmin('GET', '/api/governance/gates')).minScore, 83);
+
+  await write('84');
+  await go('#/runs');
+  await reads('Leave without saving?', '[role=dialog], [role=alertdialog]');
+  await press('Leave and lose it', '[role=dialog], [role=alertdialog]');
+  await page.until(() => location.hash.startsWith('#/runs') || location.hash.startsWith('#/iterations'));
+  assert.equal((await asAdmin('GET', '/api/governance/gates')).minScore, 83);
+  assert.deepEqual(page.errors.filter((e) => !/401/.test(e)), []); // the answer that said the session had ended
+  await page.close();
+});
+
+test('a message of the company comes to every page by itself, and a role is tried on without changing anything', { skip }, async () => {
+  const [page, phone] = await Promise.all([visitor({ name: 'Ann' }), visitor({ role: 'user', width: 390, height: 844, touch: true })]);
+  const reads = (where, words, inside = 'body') => where.until((w, at) => [...document.querySelectorAll(at)].some((e) => e.textContent.includes(w)), { ms: 20_000, args: [words, inside] });
+  const { list } = await asAdmin('POST', '/api/company-notices', { text: 'On Saturday ISL is off from eight to ten.', tone: 'warn' });
+  try {
+    await Promise.all([page, phone].map((p) => reads(p, 'On Saturday ISL is off', '[aria-label="Messages from the company"]')));
+    assert.deepEqual((await phone.evaluate(measurePage, { phone: true })).problems.map(tell), []);
+    await phone.evaluate(() => document.querySelector('[aria-label="Messages from the company"] button').click());
+    await phone.until(() => !document.querySelector('[aria-label="Messages from the company"]'));
+
+    await page.evaluate(() => { location.hash = '#/governance?show=roles'; });
+    await reads(page, 'Look at ISL as this role', 'main button');
+    const press = (words, inside) => page.evaluate((w, where) => [...document.querySelectorAll(`${where} button`)].find((b) => b.textContent.trim().startsWith(w)).click(), words, inside);
+    await press('Can look', 'main');
+    await press('Look at ISL as this role', 'main');
+    await reads(page, 'You are looking at ISL as the role', '[role=status]');
+    await page.until(() => !!document.querySelector('nav') && !document.querySelector('main .skeleton'));
+    const menu = (words) => [...document.querySelectorAll('aside button, nav button')].some((b) => b.textContent.trim() === words);
+    assert.deepEqual([await page.evaluate(menu, 'Overview'), await page.evaluate(menu, 'Admin')], [true, false], 'the menu is the one of that role');
+    await press('Go back to being yourself', '[role=status]');
+    await page.until(() => !document.body.textContent.includes('You are looking at ISL as the role'), { ms: 20_000 });
+    await page.until(menu, { args: ['Admin'] });
+    assert.deepEqual([page.errors, phone.errors], [[], []]);
+  } finally {
+    await asAdmin('DELETE', `/api/company-notices/${list[0].id}`);
+    await Promise.all([page.close(), phone.close()]);
+  }
 });
 
 test('a closed project does not show itself to who has no role in it', { skip }, async () => {
